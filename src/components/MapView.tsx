@@ -365,6 +365,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     return map;
   }, [kursowkaOverlay]);
   const [zoomTier, setZoomTier] = useState<"far" | "city" | "close">("city");
+  const [mapBusy, setMapBusy] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const vehicleCanvasRendererRef = useRef<L.Canvas | null>(null);
@@ -736,6 +737,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     // w globals.css) — i tak są wtedy niewidoczne, a kosztują klatki.
     const setBusy = (busy: boolean) => () => {
       container.classList.toggle("map-busy", busy);
+      setMapBusy((current) => (current === busy ? current : busy));
     };
     const syncZoomTier = () => {
       const z = map.getZoom();
@@ -1783,7 +1785,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         selected
       );
 
-      const useCanvas = zoomTier === "far" && !selected && vehicleCanvasRendererRef.current;
+      const useCanvas = zoomTier === "far" && mapBusy && !selected && vehicleCanvasRendererRef.current;
       let canvasEntry = canvasMarkers.get(bus.vehicleId);
       if (useCanvas) {
         const domEntry = existing.get(bus.vehicleId);
@@ -1951,6 +1953,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     tripDestinations,
     indexedLiveRoutes,
     zoomTier,
+    mapBusy,
   ]);
 
   /* Klik w autobus: delegacja na pane'cie pojazdów.
