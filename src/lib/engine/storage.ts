@@ -107,6 +107,53 @@ export async function idbSetKv<T>(key: string, value: T): Promise<void> {
   });
 }
 
+/** Persistent-only KV access for large blobs that must not be kept in JS RAM. */
+export async function idbGetPersistentKv<T>(key: string): Promise<T | null> {
+  const db = await openDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const req = db.transaction(STORE_KV, "readonly").objectStore(STORE_KV).get(key);
+      req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function idbSetPersistentKv<T>(key: string, value: T): Promise<boolean> {
+  const db = await openDb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_KV, "readwrite");
+      tx.objectStore(STORE_KV).put(value, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+export async function idbDeletePersistentKv(key: string): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_KV, "readwrite");
+      tx.objectStore(STORE_KV).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
 export async function loadLiveObservations(): Promise<LiveTripObservation[]> {
   const db = await openDb();
   if (!db) {

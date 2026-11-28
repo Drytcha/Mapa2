@@ -82,13 +82,20 @@ import {
   getSnapshotBusStops,
   mergeRefreshedBusStops,
   stopDisplayName,
-  WALBRZYCH_BOUNDS,
   WALBRZYCH_CENTER,
   WALBRZYCH_ZOOM,
   type Bounds,
 } from "@/lib/busStops";
 import { onRuntimeEvent } from "@/lib/core/runtimeHub";
 import { coordKey, polylineLengthMeters } from "@/lib/core/spatial";
+import { POLAND_GTFS_FEEDS, WALBRZYCH_CITY, type CityProfile } from "@/lib/cityGtfs";
+import {
+  cacheUploadedCityGtfs,
+  getCityGtfsArchive,
+  invalidateCityGtfsArchive,
+  preloadCityGtfsArchives,
+  type CityArchivePreloadProgress,
+} from "@/lib/cityGtfsArchiveCache";
 import PerfHud from "@/components/PerfHud";
 import { formatWarsawClock, readStorageText, writeStorageJson, writeStorageText } from "@/lib/core/time";
 import { setOperatorOverride } from "@/lib/engine/fleetOperators";
@@ -100,6 +107,7 @@ import {
   getCoursePreview,
   getGtfsPreviewStatus,
   getVehicleRouteOverlay,
+  loadCustomGtfsArchivePreview,
   restoreOriginalGtfsArchive,
   type CoursePreviewStop,
   type GtfsPreviewStatus,
@@ -239,6 +247,24 @@ function MapPlanerWorkspace() {
   const [mapStyle, setMapStyle] = useState<MapStyle>(() =>
     loadTheme() === "dark" ? "dark" : "light"
   );
+  const [activeCityId, setActiveCityId] = useState(WALBRZYCH_CITY.id);
+  const [cityGtfsLoading, setCityGtfsLoading] = useState(false);
+  const [cityGtfsError, setCityGtfsError] = useState("");
+  const [cityGtfsErrorId, setCityGtfsErrorId] = useState<string | null>(null);
+  const [cityArchiveProgress, setCityArchiveProgress] = useState<CityArchivePreloadProgress>({
+    complete: 0,
+    available: 0,
+    total: POLAND_GTFS_FEEDS.length,
+    downloadingCityId: null,
+    failedCityIds: [],
+  });
+  const [cityArchiveRun, setCityArchiveRun] = useState(0);
+  const activeCityRef = useRef<CityProfile>(WALBRZYCH_CITY);
+  const activeCity = activeCityId === WALBRZYCH_CITY.id
+    ? WALBRZYCH_CITY
+    : POLAND_GTFS_FEEDS.find((city) => city.id === activeCityId) ?? WALBRZYCH_CITY;
+  const inWalbrzych = activeCityId === WALBRZYCH_CITY.id && !cityGtfsLoading;
+  activeCityRef.current = activeCity;
   const [brigade, setBrigade] = useState<BrigadeInfo>(() => boot?.brigade ?? loadBrigade());
   const [savedBrigades, setSavedBrigades] = useState<SavedBrigadePlan[]>(() =>
     loadSavedBrigades()
@@ -275,9 +301,9 @@ function MapPlanerWorkspace() {
       setVisibility((current) => ({ ...current, [key]: !current[key] })),
     []
   );
-  const showLiveBuses = visibility.liveBuses;
-  const showTrafficSignals = visibility.trafficSignals;
-  const showTurnarounds = visibility.turnarounds;
+  const showLiveBuses = visibility.liveBuses && inWalbrzych;
+  const showTrafficSignals = visibility.trafficSignals && inWalbrzych;
+  const showTurnarounds = visibility.turnarounds && inWalbrzych;
   const [selectedStop, setSelectedStop] = useState<BusStop | null>(null);
   const [contextMenu, setContextMenu] = useState<MapContextMenuState | null>(null);
   const [mapSidebarOpen, setMapSidebarOpen] = useState(false);
@@ -356,6 +382,9 @@ function MapPlanerWorkspace() {
     kursowkiOpen,
     hasSelectedStop: Boolean(selectedStop),
   });
+  const cityLiveVehicles = inWalbrzych ? visibleLiveBuses : EMPTY_LIVE_VEHICLES;
+  const cityHasLiveBuses = inWalbrzych && hasLiveBuses;
+  const cityLiveTraffic = inWalbrzych ? liveTraffic : null;
 
   const [routeAuditOpen, setRouteAuditOpen] = useState(false);
   const [customGtfsBuilderOpen, setCustomGtfsBuilderOpen] = useState(false);
@@ -807,14 +836,100 @@ function MapPlanerWorkspace() {
     }
   }, []);
 
+  const selectCityGtfs = useCallback(async (cityId: string, uploadFile?: File) => {
+    const target = cityId === WALBRZYCH_CITY.id
+      ? WALBRZYCH_CITY
+      : POLAND_GTFS_FEEDS.find((city) => city.id === cityId);
+    if (!target || cityGtfsLoading) return;
+    if (!uploadFile && target.id === activeCityRef.current.id) {
+      mapRef.current?.centerOn(target.lat, target.lon, target.zoom);
+      return;
+    }
+
+    const previousCity = activeCityRef.current;
+    setCityGtfsLoading(true);
+    setCityGtfsError("");
+    setCityGtfsErrorId(target.id);
+    activeCityRef.current = target;
+    setActiveCityId(target.id);
+    setSelectedStop(null);
+    setSelectedLiveBus(null);
+    setKursowkaOverlay(null);
+    setBusOverlay(false);
+    setBusStops(getSnapshotBusStops(target.bounds));
+    let previewArchiveCityId: string | null = null;
+
+    try {
+      if (target.id === WALBRZYCH_CITY.id) {
+        await restoreOriginalGtfsArchive();
+      } else {
+        const archive = uploadFile
+          ? { bytes: new Uint8Array(await uploadFile.arrayBuffer()), stale: false }
+          : await getCityGtfsArchive(target);
+        previewArchiveCityId = target.id;
+        await loadCustomGtfsArchivePreview(
+          archive.bytes,
+          `${target.name} · ${target.agency || "GTFS"}`,
+        );
+        if (uploadFile) {
+          try {
+            await cacheUploadedCityGtfs(target, archive.bytes);
+          } catch {
+            showToast("GTFS działa w tej sesji, ale nie udało się zapisać kopii offline.");
+          }
+        }
+        if (archive.stale) {
+          showToast(`Brak połączenia ze źródłem. Używam zapisanego wcześniej GTFS dla ${target.name}.`);
+        }
+      }
+
+      setFocus({ lat: target.lat, lon: target.lon, zoom: target.zoom, nonce: Date.now() });
+      setCityGtfsError("");
+      setCityGtfsErrorId(null);
+      setBusScope(`${target.name} · GTFS`);
+      showToast(
+        target.id === WALBRZYCH_CITY.id
+          ? "Przywrócono Wałbrzych — rozkład i GPS na żywo."
+          : `Wczytano GTFS: ${target.name}. Dane GPS na żywo są dostępne tylko dla Wałbrzycha.`,
+      );
+    } catch (error) {
+      if (previewArchiveCityId) await invalidateCityGtfsArchive(previewArchiveCityId);
+      activeCityRef.current = previousCity;
+      setActiveCityId(previousCity.id);
+      setBusStops(getSnapshotBusStops(previousCity.bounds));
+      setCityGtfsError(
+        error instanceof Error && error.message
+          ? `${error.message} Pobierz plik ze źródła i wybierz ZIP.`
+          : "Nie udało się wczytać GTFS. Pobierz plik ze źródła i wybierz ZIP.",
+      );
+      setCityGtfsErrorId(target.id);
+    } finally {
+      setCityGtfsLoading(false);
+    }
+  }, [cityGtfsLoading, showToast]);
+
   useEffect(() => {
-    void loadBusStops(WALBRZYCH_BOUNDS, "Wałbrzych i okolice");
+    const controller = new AbortController();
+    // Start bulk archive caching after the initial map settles. It stores ZIPs
+    // sequentially in IndexedDB; only the selected city's GTFS gets parsed.
+    const timer = window.setTimeout(() => {
+      void preloadCityGtfsArchives(POLAND_GTFS_FEEDS, setCityArchiveProgress, controller.signal);
+    }, 3_500);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [cityArchiveRun]);
+
+  useEffect(() => {
+    void loadBusStops(activeCityRef.current.bounds, `${activeCityRef.current.name} · GTFS`);
     const offGtfs = onRuntimeEvent("gtfs:updated", () => {
       // The event has already invalidated the caches. Do not block initial stops
       // on the optional Overpass request for shelter information.
       setGtfsPreviewStatus(getGtfsPreviewStatus());
       setTripNonce((value) => value + 1);
-      void loadBusStops(WALBRZYCH_BOUNDS, "Wałbrzych i okolice");
+      const city = activeCityRef.current;
+      void loadBusStops(city.bounds, `${city.name} · GTFS`);
     });
     return () => {
       offGtfs();
@@ -828,8 +943,8 @@ function MapPlanerWorkspace() {
     // The bus button should not silently refresh an invisible layer.
     if (visibility.stops === "off") updateVisibility({ stops: "all" });
     setSelectedStop(null);
-    void loadBusStops(bounds, "Wałbrzych i okolice + bieżący widok", true, true);
-  }, [loadBusStops, updateVisibility, visibility.stops]);
+    void loadBusStops(bounds, `${activeCity.name} + bieżący widok`, true, true);
+  }, [activeCity, loadBusStops, updateVisibility, visibility.stops]);
 
   const selectBusStop = useCallback((stop: BusStop, center: boolean) => {
     // A late first GPS fix must not move the map away from the selected stop.
@@ -997,9 +1112,9 @@ function MapPlanerWorkspace() {
   }, [locationStatus, showToast, startLocation, userLocation]);
 
   const centerWalbrzych = useCallback(() => {
-    mapRef.current?.centerOn(WALBRZYCH_CENTER[0], WALBRZYCH_CENTER[1], WALBRZYCH_ZOOM);
-    void loadBusStops(WALBRZYCH_BOUNDS, "Wałbrzych i okolice");
-  }, [loadBusStops]);
+    mapRef.current?.centerOn(activeCity.lat, activeCity.lon, activeCity.zoom);
+    void loadBusStops(activeCity.bounds, `${activeCity.name} · GTFS`);
+  }, [activeCity, loadBusStops]);
 
   const updateCoordinate = (
     id: string,
@@ -2055,7 +2170,7 @@ function MapPlanerWorkspace() {
                 }
                 selectBusStop(stop, false);
               }}
-              liveBuses={visibleLiveBuses}
+              liveBuses={cityLiveVehicles}
               showLiveBuses={showLiveBuses}
               busLabelKursowka={visibility.busKursowka}
               busLabelVehicleNumber={visibility.busVehicleNumber}
@@ -2218,11 +2333,7 @@ function MapPlanerWorkspace() {
                     type="button"
                     data-testid="gtfs-preview-restore"
                     onClick={() => {
-                      void restoreOriginalGtfsArchive().then(() => {
-                        setKursowkaOverlay(null);
-                        setSelectedStop(null);
-                        showToast("Przywrócono oryginalny rozkład GTFS Wałbrzych.");
-                      });
+                      void selectCityGtfs(WALBRZYCH_CITY.id);
                     }}
                     className="rounded-md border border-amber-500/45 bg-amber-500/15 px-2 py-0.5 text-[8px] font-extrabold text-amber-800 hover:bg-amber-500/25 dark:text-amber-200"
                   >
@@ -2326,7 +2437,7 @@ function MapPlanerWorkspace() {
                         sidebarOpen={mapSidebarOpen}
                         onToggleSidebar={() => setMapSidebarOpen((open) => !open)}
                         showLiveBuses={showLiveBuses}
-                        hasLiveBuses={hasLiveBuses}
+                        hasLiveBuses={cityHasLiveBuses}
                         busStops={busStops}
                         onSelectBus={handleSelectBus}
                         onSelectStop={selectStopFromFinder}
@@ -2342,15 +2453,15 @@ function MapPlanerWorkspace() {
                         onToggleLiveBuses={() => toggleVisibility("liveBuses")}
                         operatorFilter={operatorFilter}
                         onOperatorFilter={setOperatorFilter}
-                        liveVehicles={liveVehicles}
+                        liveVehicles={inWalbrzych ? liveVehicles : EMPTY_LIVE_VEHICLES}
                         busStops={busStops}
-                        liveTraffic={liveTraffic}
+                        liveTraffic={cityLiveTraffic}
                         onRefreshLive={() => void fetchLiveBuses(true)}
-                        signalCount={isPlanner ? trafficSignals.length : 0}
-                        showTrafficSignals={visibility.trafficSignals}
+                        signalCount={isPlanner && inWalbrzych ? trafficSignals.length : 0}
+                        showTrafficSignals={showTrafficSignals}
                         onToggleTrafficSignals={() => toggleVisibility("trafficSignals")}
-                        turnaroundCount={isPlanner ? turnaroundSpots.length : 0}
-                        showTurnarounds={visibility.turnarounds}
+                        turnaroundCount={isPlanner && inWalbrzych ? turnaroundSpots.length : 0}
+                        showTurnarounds={showTurnarounds}
                         onToggleTurnarounds={() => toggleVisibility("turnarounds")}
                         onSelectBus={handleSelectBus}
                         onSelectStop={selectStopFromFinder}
@@ -2421,7 +2532,7 @@ function MapPlanerWorkspace() {
                   {busError && (
                     <button
                       type="button"
-                      onClick={() => void loadBusStops(WALBRZYCH_BOUNDS, "Wałbrzych i okolice")}
+                      onClick={() => void loadBusStops(activeCity.bounds, `${activeCity.name} · GTFS`)}
                       className="ml-1.5 font-extrabold text-brand-ink underline underline-offset-2"
                     >
                       Ponów
@@ -2435,6 +2546,19 @@ function MapPlanerWorkspace() {
               <MapControls
                 mapStyle={mapStyle}
                 onMapStyle={setMapStyle}
+                cityId={activeCityId}
+                cityName={activeCity.name}
+                cityOptions={POLAND_GTFS_FEEDS}
+                cityLoading={cityGtfsLoading}
+                cityError={cityGtfsError}
+                cityErrorId={cityGtfsErrorId}
+                cityArchiveProgress={cityArchiveProgress}
+                onRetryCityArchive={() => {
+                  setCityArchiveProgress((current) => ({ ...current, complete: 0, available: 0, failedCityIds: [] }));
+                  setCityArchiveRun((value) => value + 1);
+                }}
+                onSelectCity={(id) => void selectCityGtfs(id)}
+                onUploadCityGtfs={(id, file) => void selectCityGtfs(id, file)}
                 onZoomIn={() => mapRef.current?.zoomIn()}
                 onZoomOut={() => mapRef.current?.zoomOut()}
                 onFit={() =>
@@ -2580,8 +2704,8 @@ function MapPlanerWorkspace() {
               }
               updateVisibility(patch);
             }}
-            signalCount={trafficSignals.length}
-            turnaroundCount={turnaroundSpots.length}
+            signalCount={inWalbrzych ? trafficSignals.length : 0}
+            turnaroundCount={inWalbrzych ? turnaroundSpots.length : 0}
             mapStyle={mapStyle}
             onMapStyle={setMapStyle}
             onHome={centerWalbrzych}
@@ -2698,7 +2822,7 @@ function MapPlanerWorkspace() {
                         }
                       : undefined
                   }
-                  liveVehicles={sidebarView === "kursowki" ? liveVehicles : EMPTY_LIVE_VEHICLES}
+                  liveVehicles={sidebarView === "kursowki" && inWalbrzych ? liveVehicles : EMPTY_LIVE_VEHICLES}
                   onSelectBus={handleSelectBus}
                   onShowShapeOverlay={(overlay) => {
                     if (overlayEpoch !== overlayEpochRef.current) return;

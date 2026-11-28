@@ -77,6 +77,7 @@ import {
 import { Pill, VehicleGlyph } from "./UI";
 
 import type { StopDisplayMode } from "@/lib/visibility";
+import type { CityProfile } from "@/lib/cityGtfs";
 
 export type { StopDisplayMode };
 import GtfsSchedule from "./GtfsSchedule";
@@ -1143,6 +1144,16 @@ export function MapControls({
   showFit = false,
   mapStyle = "light",
   onMapStyle,
+  cityId = "walbrzych",
+  cityName = "Wałbrzych",
+  cityOptions = [],
+  cityLoading = false,
+  cityError = "",
+  cityErrorId = null,
+  cityArchiveProgress,
+  onRetryCityArchive,
+  onSelectCity,
+  onUploadCityGtfs,
 }: {
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -1155,19 +1166,43 @@ export function MapControls({
   /** Aktualny podkład mapy i zmiana stylu (jasna / ciemna / satelita). */
   mapStyle?: MapStyle;
   onMapStyle?: (style: MapStyle) => void;
+  cityId?: string;
+  cityName?: string;
+  cityOptions?: CityProfile[];
+  cityLoading?: boolean;
+  cityError?: string;
+  cityErrorId?: string | null;
+  cityArchiveProgress?: {
+    complete: number;
+    available: number;
+    total: number;
+    downloadingCityId: string | null;
+    failedCityIds: string[];
+  };
+  onRetryCityArchive?: () => void;
+  onSelectCity?: (cityId: string) => void;
+  onUploadCityGtfs?: (cityId: string, file: File) => void;
 }) {
   const [styleOpen, setStyleOpen] = useState(false);
+  const [cityOpen, setCityOpen] = useState(false);
+  const [cityQuery, setCityQuery] = useState("");
+  const [uploadTargetId, setUploadTargetId] = useState(cityErrorId ?? cityId);
+  const uploadRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!styleOpen) return;
+    if (!styleOpen && !cityOpen) return;
     const closeOutside = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) {
         setStyleOpen(false);
+        setCityOpen(false);
       }
     };
     const closeEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setStyleOpen(false);
+      if (event.key === "Escape") {
+        setStyleOpen(false);
+        setCityOpen(false);
+      }
     };
     document.addEventListener("pointerdown", closeOutside, true);
     window.addEventListener("keydown", closeEscape);
@@ -1175,7 +1210,7 @@ export function MapControls({
       document.removeEventListener("pointerdown", closeOutside, true);
       window.removeEventListener("keydown", closeEscape);
     };
-  }, [styleOpen]);
+  }, [styleOpen, cityOpen]);
 
   return (
     <div
@@ -1186,6 +1221,24 @@ export function MapControls({
         data-testid="map-controls-bar"
         className="pointer-events-auto flex flex-col gap-0.5 rounded-2xl border border-line/60 bg-surface p-1 shadow-[0_4px_20px_rgba(15,23,42,0.10)]"
       >
+        <button
+          type="button"
+          onClick={() => {
+            setStyleOpen(false);
+            setUploadTargetId(cityErrorId ?? cityId);
+            setCityOpen((current) => !current);
+          }}
+          title={`Miasto: ${cityName}`}
+          aria-label={`Miasto i rozkład GTFS: ${cityName}`}
+          aria-expanded={cityOpen}
+          data-testid="city-gtfs-toggle"
+          className={cn(
+            "grid h-8 w-8 place-items-center rounded-xl transition-colors",
+            cityOpen ? "bg-brand-soft text-brand-ink" : "text-ink-soft hover:bg-soft hover:text-ink",
+          )}
+        >
+          <MapPinned className="h-4 w-4" strokeWidth={2} />
+        </button>
         <button
           type="button"
           onClick={onLocate}
@@ -1267,6 +1320,135 @@ export function MapControls({
         )}
       </div>
 
+      {cityOpen && (
+        <div
+          role="dialog"
+          aria-label="Wybór miasta i rozkładu GTFS"
+          data-testid="city-gtfs-popover"
+          className="pointer-events-auto absolute right-11 top-0 z-30 w-[min(340px,calc(100vw-72px))] rounded-2xl border border-line/65 bg-surface p-2 shadow-[0_14px_38px_rgba(15,23,42,0.20)]"
+        >
+          <div className="mb-1 flex items-center justify-between gap-2 px-1">
+            <div>
+              <div className="text-xs font-extrabold text-ink">Miasto i rozkład</div>
+              <div className="text-[9px] text-mute">GTFS statyczny · GPS na żywo tylko dla Wałbrzycha</div>
+            </div>
+            {cityLoading && <Loader2 className="h-4 w-4 animate-spin text-brand" aria-label="Wczytywanie GTFS" />}
+          </div>
+          {cityArchiveProgress && (
+            <div role="status" className="mb-1 rounded-lg bg-canvas px-2 py-1.5 text-[9px] text-mute">
+              <div className="flex items-center justify-between gap-2">
+                <span>
+                  GTFS zapisane offline: {cityArchiveProgress.available}/{cityArchiveProgress.total}
+                  {cityArchiveProgress.downloadingCityId
+                    ? ` · pobieram ${cityOptions.find((city) => city.id === cityArchiveProgress.downloadingCityId)?.name ?? "feed"}`
+                    : ""}
+                </span>
+                {cityArchiveProgress.downloadingCityId && <Loader2 className="h-3 w-3 shrink-0 animate-spin text-brand" />}
+              </div>
+              <div className="mt-0.5">W RAM ładowane jest tylko aktywne miasto; pozostałe ZIP-y pozostają uśpione.</div>
+              {cityArchiveProgress.complete === cityArchiveProgress.total && cityArchiveProgress.failedCityIds.length > 0 && (
+                <div className="mt-0.5 flex items-center justify-between gap-2">
+                  <span>{cityArchiveProgress.failedCityIds.length} źródeł niedostępnych lub blokuje pobieranie.</span>
+                  <button type="button" onClick={onRetryCityArchive} className="shrink-0 font-bold underline">
+                    Ponów
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={cityLoading}
+            aria-current={cityId === "walbrzych" ? "true" : undefined}
+            onClick={() => {
+              setUploadTargetId("walbrzych");
+              onSelectCity?.("walbrzych");
+              setCityOpen(false);
+            }}
+            className={cn(
+              "mb-1 flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[11px] font-bold",
+              cityId === "walbrzych" ? "bg-brand-soft text-brand-ink" : "hover:bg-soft",
+            )}
+          >
+            <span>Wałbrzych · GPS i GTFS</span>
+            {cityId === "walbrzych" && <Check className="h-3.5 w-3.5" />}
+          </button>
+          <input
+            value={cityQuery}
+            onChange={(event) => setCityQuery(event.target.value)}
+            placeholder="Szukaj miasta lub operatora"
+            aria-label="Szukaj miasta GTFS"
+            className="mb-1.5 h-8 w-full rounded-lg border border-line/60 bg-canvas px-2 text-[11px] outline-none focus:border-brand/50"
+          />
+          <div className="max-h-[min(42vh,360px)] space-y-0.5 overflow-y-auto pr-0.5">
+            {cityOptions
+              .filter((city) =>
+                `${city.name} ${city.agency ?? ""}`.toLocaleLowerCase("pl").includes(cityQuery.toLocaleLowerCase("pl")),
+              )
+              .map((city) => (
+                <button
+                  key={city.id}
+                  type="button"
+                  disabled={cityLoading}
+                  onClick={() => {
+                    setUploadTargetId(city.id);
+                    onSelectCity?.(city.id);
+                    setCityOpen(false);
+                  }}
+                  className={cn(
+                    "flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-soft disabled:opacity-50",
+                    cityId === city.id && "bg-brand-soft",
+                  )}
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-[10.5px] font-bold text-ink">{city.name}</span>
+                    <span className="block truncate text-[9px] text-mute">
+                      {city.agency} · {city.routeCount} linii · {city.stopCount} przystanków
+                      {city.serviceStart || city.serviceEnd ? ` · ${city.serviceStart ?? "?"}–${city.serviceEnd ?? "?"}` : ""}
+                    </span>
+                  </span>
+                  {cityId === city.id && <Check className="h-3.5 w-3.5 shrink-0 text-brand-ink" />}
+                </button>
+              ))}
+          </div>
+          <p className="mt-1.5 px-1 text-[9px] leading-snug text-mute">
+            Feedy i liczby linii pochodzą z katalogu źródłowego i nie są niezależnie weryfikowane; aktualność zależy od operatora. Jeśli pobranie jest zablokowane, wybierz ZIP pobrany od operatora.
+          </p>
+          {cityError && (
+            <div role="alert" className="mt-1.5 rounded-lg border border-warning/30 bg-warning-soft/40 p-2 text-[10px] text-warning">
+              <p>{cityError}</p>
+              {cityErrorId && cityOptions.find((city) => city.id === cityErrorId)?.sourceUrl && (
+                <a
+                  className="mt-1 inline-block font-bold underline"
+                  href={cityOptions.find((city) => city.id === cityErrorId)?.sourceUrl!}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Otwórz źródło GTFS
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => uploadRef.current?.click()}
+                className="ml-2 font-bold underline"
+              >
+                Wybierz pobrany ZIP
+              </button>
+            </div>
+          )}
+          <input
+            ref={uploadRef}
+            type="file"
+            accept=".zip,application/zip"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              if (file) onUploadCityGtfs?.(uploadTargetId, file);
+              event.currentTarget.value = "";
+            }}
+          />
+        </div>
+      )}
       {styleOpen && (
         <div
           role="dialog"

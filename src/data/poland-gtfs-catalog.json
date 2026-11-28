@@ -1,0 +1,701 @@
+{
+  "generatedAt": "2026-11-28T12:06:23.437105+00:00",
+  "attribution": "https://github.com/gtfs-zone/gtfs-zone-feed-list",
+  "feeds": [
+    {
+      "id": "f-014985b430",
+      "city": "Białystok County",
+      "name": "BKM",
+      "agencies": [
+        "Zarząd Białostockiej Komunikacji Miejskiej"
+      ],
+      "lat": 53.10422,
+      "lon": 23.14289,
+      "bounds": {
+        "south": 52.9689,
+        "west": 22.9743,
+        "north": 53.23954,
+        "east": 23.31149
+      },
+      "serviceStart": "2026-11-25",
+      "serviceEnd": "2027-02-22",
+      "routeCount": 62,
+      "stopCount": 1085,
+      "sourceUrl": "https://komunikacja.bialystok.pl/cms/File/download/gtfs/google_transit.zip",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.pl",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-1907",
+      "bundledFile": null
+    },
+    {
+      "id": "f-e9380a9ca9",
+      "city": "Bydgoszcz",
+      "name": "ZDMiKP Bydgoszcz",
+      "agencies": [
+        "ZDMiKP Bydgoszcz"
+      ],
+      "lat": 53.13749,
+      "lon": 18.06354,
+      "bounds": {
+        "south": 52.95113,
+        "west": 17.79535,
+        "north": 53.32385,
+        "east": 18.33173
+      },
+      "serviceStart": "2026-11-21",
+      "serviceEnd": "2027-05-25",
+      "routeCount": 62,
+      "stopCount": 1185,
+      "sourceUrl": "https://mkuran.pl/gtfs/bydgoszcz.zip",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-1009",
+      "bundledFile": null
+    },
+    {
+      "id": "f-a311eaed6b",
+      "city": "Elbląg County",
+      "name": "ZKM Elbląg",
+      "agencies": [
+        "ZKM w Elblągu"
+      ],
+      "lat": 54.1872,
+      "lon": 19.46541,
+      "bounds": {
+        "south": 54.12849,
+        "west": 19.34869,
+        "north": 54.2459,
+        "east": 19.58213
+      },
+      "serviceStart": "2026-01-01",
+      "serviceEnd": "2026-12-31",
+      "routeCount": 21,
+      "stopCount": 379,
+      "sourceUrl": "https://mkuran.pl/gtfs/elblag.zip",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-2597",
+      "bundledFile": null
+    },
+    {
+      "id": "f-a0e27aeede",
+      "city": "Ełk County",
+      "name": "MZK Ełk",
+      "agencies": [
+        "MZK Ełk"
+      ],
+      "lat": 53.84007,
+      "lon": 22.32753,
+      "bounds": {
+        "south": 53.74023,
+        "west": 22.16921,
+        "north": 53.9399,
+        "east": 22.48586
+      },
+      "serviceStart": "2026-11-28",
+      "serviceEnd": "2026-12-30",
+      "routeCount": 16,
+      "stopCount": 296,
+      "sourceUrl": "https://mkuran.pl/gtfs/elk.zip",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-2086",
+      "bundledFile": null
+    },
+    {
+      "id": "f-c17ac539cf",
+      "city": "Gdańsk",
+      "name": "Zarząd Transportu Miejskiego Gdańsk (ZTM Gdańsk)",
+      "agencies": [
+        "Zarząd Transportu Miejskiego w Gdańsku"
+      ],
+      "lat": 54.35634,
+      "lon": 18.64467,
+      "bounds": {
+        "south": 54.23785,
+        "west": 18.35514,
+        "north": 54.47483,
+        "east": 18.93419
+      },
+      "serviceStart": "2026-11-28",
+      "serviceEnd": "2026-12-12",
+      "routeCount": 93,
+      "stopCount": 1623,
+      "sourceUrl": "https://ckan.multimediagdansk.pl/dataset/c24aa637-3619-4dc2-a171-a23eec8f2172/resource/30e783e4-2bec-4a7d-bb22-ee3e3b26ca96/download/gtfsgoogle.zip",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-2093",
+      "bundledFile": null
+    },
+    {
+      "id": "f-0410919a93",
+      "city": "Gdynia",
+      "name": "Zarząd Dróg i Zieleni Gdynia (ZKM Gdynia)",
+      "agencies": [
+        "ZKM Gdynia"
+      ],
+      "lat": 54.48695,
+      "lon": 18.39802,
+      "bounds": {
+        "south": 54.34156,
+        "west": 18.21451,
+        "north": 54.63233,
+        "east": 18.58153
+      },
+      "serviceStart": "2026-11-28",
+      "serviceEnd": "2027-01-29",
+      "routeCount": 95,
+      "stopCount": 1153,
+      "sourceUrl": "http://api.zdiz.gdynia.pl/pt/gtfs.zip",
+      "licenseUrl": "http://www.opendefinition.org/licenses/cc-by",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-2094",
+      "bundledFile": null
+    },
+    {
+      "id": "f-587e4a5229",
+      "city": "Gliwice",
+      "name": "GTVBus",
+      "agencies": [
+        "GTVBUS Polska Sp. z o.o. (organizator: Gmina Rudziniec)"
+      ],
+      "lat": 50.35143,
+      "lon": 18.54028,
+      "bounds": {
+        "south": 50.26971,
+        "west": 18.40395,
+        "north": 50.43315,
+        "east": 18.67661
+      },
+      "serviceStart": "2026-09-01",
+      "serviceEnd": "2027-08-31",
+      "routeCount": 4,
+      "stopCount": 160,
+      "sourceUrl": "http://lordprinz.5v.pl/rudziniec-gtfs.zip",
+      "licenseUrl": null,
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-3644",
+      "bundledFile": null
+    },
+    {
+      "id": "f-1912e9fd29",
+      "city": "Grodzisk Mazowiecki County",
+      "name": "Żyrardowskie Przewozy Autobusowe",
+      "agencies": [
+        "Żyrardowskie Przewozy Autobusowe"
+      ],
+      "lat": 52.05241,
+      "lon": 20.43545,
+      "bounds": {
+        "south": 52.01759,
+        "west": 20.38335,
+        "north": 52.08723,
+        "east": 20.48755
+      },
+      "serviceStart": "2026-09-15",
+      "serviceEnd": "2027-12-31",
+      "routeCount": 10,
+      "stopCount": 130,
+      "sourceUrl": "https://github.com/minkowskimaciej/zyrardow/raw/main/zyrardow.zip",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-3651",
+      "bundledFile": "zyrardow.zip"
+    },
+    {
+      "id": "f-c707267ada",
+      "city": "Jarosław County",
+      "name": "PWiK Jarosław",
+      "agencies": [
+        "Rozkładnik"
+      ],
+      "lat": 50.06208,
+      "lon": 22.67715,
+      "bounds": {
+        "south": 49.99656,
+        "west": 22.62696,
+        "north": 50.12759,
+        "east": 22.72734
+      },
+      "serviceStart": "2026-01-02",
+      "serviceEnd": "2027-09-30",
+      "routeCount": 7,
+      "stopCount": 146,
+      "sourceUrl": "https://github.com/rozkladnik/gtfs-pwik-jaroslaw/releases/latest/download/gtfs.zip",
+      "licenseUrl": "https://github.com/rozkladnik/gtfs-pwik-jaroslaw",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-3189",
+      "bundledFile": null
+    },
+    {
+      "id": "f-2a239bbb8d",
+      "city": "Kielce",
+      "name": "ZTM Kielce",
+      "agencies": [
+        "Zarząd Transportu Miejskiego w Kielcach"
+      ],
+      "lat": 50.83756,
+      "lon": 20.62781,
+      "bounds": {
+        "south": 50.68369,
+        "west": 20.35926,
+        "north": 50.99144,
+        "east": 20.89637
+      },
+      "serviceStart": "2026-11-23",
+      "serviceEnd": "2026-12-31",
+      "routeCount": 56,
+      "stopCount": 1353,
+      "sourceUrl": "https://mkuran.pl/gtfs/kielce.zip",
+      "licenseUrl": "http://www.bip.kielce.eu/pwisp",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/tld-6064",
+      "bundledFile": null
+    },
+    {
+      "id": "f-b69ade930f",
+      "city": "Krakow",
+      "name": "KMŁ",
+      "agencies": [
+        "Koleje Małopolskie sp. z o.o."
+      ],
+      "lat": 49.91726,
+      "lon": 20.23795,
+      "bounds": {
+        "south": 49.26934,
+        "west": 19.00499,
+        "north": 50.56518,
+        "east": 21.47091
+      },
+      "serviceStart": "2026-11-24",
+      "serviceEnd": "2027-03-13",
+      "routeCount": 8,
+      "stopCount": 156,
+      "sourceUrl": "http://kolejemalopolskie.com.pl/rozklady_jazdy/kml-ska-gtfs.zip",
+      "licenseUrl": "https://dane.gov.pl/pl/dataset/3083,transport-wojewodztwa-malopolskiego/resource/46165/table",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-1908",
+      "bundledFile": null
+    },
+    {
+      "id": "f-1f01ac67e0",
+      "city": "Krosno",
+      "name": "Komunikacja Miejska - Krosno",
+      "agencies": [
+        "Miejska Komunikacja Samochodowa Sp. z o.o."
+      ],
+      "lat": 49.72315,
+      "lon": 21.73649,
+      "bounds": {
+        "south": 49.62576,
+        "west": 21.60141,
+        "north": 49.82055,
+        "east": 21.87156
+      },
+      "serviceStart": "2026-11-21",
+      "serviceEnd": "2026-12-31",
+      "routeCount": 42,
+      "stopCount": 644,
+      "sourceUrl": "https://mks.ekrosno.pl/GTFS-ST/GTFS.zip",
+      "licenseUrl": null,
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-3539",
+      "bundledFile": null
+    },
+    {
+      "id": "f-35d9628105",
+      "city": "Kutno County",
+      "name": "MZK Kutno",
+      "agencies": [
+        "MZK Kutno"
+      ],
+      "lat": 52.22968,
+      "lon": 19.37104,
+      "bounds": {
+        "south": 52.19657,
+        "west": 19.29821,
+        "north": 52.26278,
+        "east": 19.44387
+      },
+      "serviceStart": "2026-10-19",
+      "serviceEnd": "2026-12-31",
+      "routeCount": 13,
+      "stopCount": 225,
+      "sourceUrl": "https://api.zbiorkom.live/api6-open/kutno/gtfs/default",
+      "licenseUrl": null,
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-3125",
+      "bundledFile": null
+    },
+    {
+      "id": "f-ee5c0c3e3e",
+      "city": "Lębork County",
+      "name": "SKMT",
+      "agencies": [
+        "PKP Szybka Kolej Miejska w Trójmieście Sp. z o.o."
+      ],
+      "lat": 54.35167,
+      "lon": 17.90335,
+      "bounds": {
+        "south": 54.09748,
+        "west": 17.01655,
+        "north": 54.60585,
+        "east": 18.79014
+      },
+      "serviceStart": "2026-11-24",
+      "serviceEnd": "2027-03-13",
+      "routeCount": 1661,
+      "stopCount": 80,
+      "sourceUrl": "https://www.skm.pkp.pl/gtfs-mi-kpd.zip",
+      "licenseUrl": "https://bip.skm.pkp.pl/c60/rozklad-jazdy",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-1290",
+      "bundledFile": null
+    },
+    {
+      "id": "f-98a337ecba",
+      "city": "Limanowa County",
+      "name": "KMŁ",
+      "agencies": [
+        "Koleje Małopolskie"
+      ],
+      "lat": 49.69068,
+      "lon": 20.22746,
+      "bounds": {
+        "south": 49.05937,
+        "west": 19.20089,
+        "north": 50.32199,
+        "east": 21.25403
+      },
+      "serviceStart": "2026-11-28",
+      "serviceEnd": "2027-12-31",
+      "routeCount": 70,
+      "stopCount": 6650,
+      "sourceUrl": "https://kolejemalopolskie.com.pl/rozklady_jazdy/ald-gtfs.zip",
+      "licenseUrl": "https://dane.gov.pl/pl/dataset/3083,transport-wojewodztwa-malopolskiego/resource/46165/table",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/tld-6055",
+      "bundledFile": null
+    },
+    {
+      "id": "f-8c93dc6606",
+      "city": "Piotrków County",
+      "name": "Lodz Suburban & Regional Bus",
+      "agencies": [
+        "Dynamic Travel",
+        "Kasz-Bus",
+        "Marcel",
+        "MF Transport",
+        "Mix-Trans",
+        "MS Kris",
+        "P.H.U „OLA”",
+        "PKS Gostynin",
+        "PUH NKM Mariusz Nowak",
+        "Sand-Bus",
+        "Wicher Travel"
+      ],
+      "lat": 51.90523,
+      "lon": 19.4343,
+      "bounds": {
+        "south": 51.41025,
+        "west": 19.03353,
+        "north": 52.40021,
+        "east": 19.83506
+      },
+      "serviceStart": "2026-11-15",
+      "serviceEnd": "2027-12-31",
+      "routeCount": 20,
+      "stopCount": 709,
+      "sourceUrl": "https://raw.githubusercontent.com/qbx-tt/gtfs-lodz-suburban/main/gtfs-lodz-suburban.zip",
+      "licenseUrl": null,
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-3477",
+      "bundledFile": "lodz-suburban.zip"
+    },
+    {
+      "id": "f-4981b0c718",
+      "city": "Poznań County",
+      "name": "PUK Komorniki",
+      "agencies": [
+        "Komunikacja Gminy Tarnowo Podgórne TPBUS Sp. z o.o.",
+        "Kórnickie Przedsiębiorstwo Autobusowe KOMBUS Sp. z o.o.",
+        "Miejskie Przedsiębiorstwo Komunikacyjne Sp. z o.o. w Poznaniu",
+        "Przedsiębiorstwo Komunikacji Samochodowej w Poznaniu Spółka Akcyjna",
+        "Przedsiębiorstwo Transportowe Translub Sp. z o.o.",
+        "Przedsiębiorstwo Usług Komunalnych Komorniki sp. z o.o.",
+        "Przedsiębiorstwo Usług Komunalnych sp. z o.o. w Mosinie",
+        "Przedsiębiorstwo Wielobranżowe TRANSKOM Sp. z o.o.",
+        "Swarzędzkie Przedsiębiorstwo Komunalne Sp. z o.o.",
+        "Urząd Gminy Dopiewo",
+        "Urząd Miasta i Gminy Murowana Goślina",
+        "Zakład Komunalny w Kleszczewie Sp. z o.o.",
+        "Zakład Komunikacji Publicznej Suchy Las Sp. z o.o.",
+        "Zakład Usług Komunikacyjnych ROKBUS Sp. z o.o."
+      ],
+      "lat": 52.45139,
+      "lon": 16.86934,
+      "bounds": {
+        "south": 52.15166,
+        "west": 16.45753,
+        "north": 52.75112,
+        "east": 17.28115
+      },
+      "serviceStart": "2026-11-28",
+      "serviceEnd": "2026-12-13",
+      "routeCount": 227,
+      "stopCount": 3382,
+      "sourceUrl": "https://www.ztm.poznan.pl/pl/dla-deweloperow/getGTFSFile",
+      "licenseUrl": "https://www.ztm.poznan.pl/assets/pliki/Zasady-korzystania-ZTM-Poznan.pdf",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-982",
+      "bundledFile": null
+    },
+    {
+      "id": "f-5b88437cfc",
+      "city": "Pruszków County",
+      "name": "WKD",
+      "agencies": [
+        "Warszawska Kolej Dojazdowa"
+      ],
+      "lat": 52.16423,
+      "lon": 20.81603,
+      "bounds": {
+        "south": 52.10065,
+        "west": 20.62843,
+        "north": 52.22781,
+        "east": 21.00363
+      },
+      "serviceStart": "2025-12-14",
+      "serviceEnd": "2026-12-12",
+      "routeCount": 2,
+      "stopCount": 60,
+      "sourceUrl": "https://mkuran.pl/gtfs/wkd.zip",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-2091",
+      "bundledFile": null
+    },
+    {
+      "id": "f-59bbd5befe",
+      "city": "Przemyśl County",
+      "name": "Komunikacja Miejska Przemyśl",
+      "agencies": [
+        "MZK Przemyśl"
+      ],
+      "lat": 49.77244,
+      "lon": 22.76173,
+      "bounds": {
+        "south": 49.70096,
+        "west": 22.66815,
+        "north": 49.84392,
+        "east": 22.85531
+      },
+      "serviceStart": "2026-11-16",
+      "serviceEnd": "2026-12-31",
+      "routeCount": 17,
+      "stopCount": 342,
+      "sourceUrl": "https://api.zbiorkom.live/api6-open/przemysl/gtfs/default",
+      "licenseUrl": null,
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-3538",
+      "bundledFile": null
+    },
+    {
+      "id": "f-5e40b50941",
+      "city": "Radom",
+      "name": "MZDiK Radom",
+      "agencies": [
+        "MZDiK Radom"
+      ],
+      "lat": 51.38909,
+      "lon": 21.18087,
+      "bounds": {
+        "south": 51.31018,
+        "west": 21.03423,
+        "north": 51.468,
+        "east": 21.32751
+      },
+      "serviceStart": "2026-11-03",
+      "serviceEnd": "2026-12-31",
+      "routeCount": 30,
+      "stopCount": 709,
+      "sourceUrl": "https://mkuran.pl/gtfs/radom.zip",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-2090",
+      "bundledFile": null
+    },
+    {
+      "id": "f-e36bddb78f",
+      "city": "Ropczyce-Sędziszów County",
+      "name": "PKS Rzeszów",
+      "agencies": [
+        "PKS w Rzeszowie S.A."
+      ],
+      "lat": 50.07629,
+      "lon": 22.17601,
+      "bounds": {
+        "south": 49.79744,
+        "west": 21.69545,
+        "north": 50.35514,
+        "east": 22.65657
+      },
+      "serviceStart": "2026-10-31",
+      "serviceEnd": "2026-12-31",
+      "routeCount": 90,
+      "stopCount": 1860,
+      "sourceUrl": "https://www.mpkrzeszow.pl/gtfs-pks/latest.zip",
+      "licenseUrl": "https://pks.rzeszow.pl/",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-3180",
+      "bundledFile": null
+    },
+    {
+      "id": "f-c466ae18c8",
+      "city": "Rzeszów",
+      "name": "ZTM Rzeszów",
+      "agencies": [
+        "Rzeszowski Transport Miejski"
+      ],
+      "lat": 50.02071,
+      "lon": 22.01863,
+      "bounds": {
+        "south": 49.91869,
+        "west": 21.80792,
+        "north": 50.12272,
+        "east": 22.22934
+      },
+      "serviceStart": "2026-11-08",
+      "serviceEnd": "2026-12-31",
+      "routeCount": 59,
+      "stopCount": 955,
+      "sourceUrl": "https://www.mpkrzeszow.pl/gtfs/latest.zip",
+      "licenseUrl": "https://bip.erzeszow.pl/pl/319-informacja-publiczna-ponowne-wykorzystywanie-informacji-sektora-publicznego/4570-zasady-dostepu-do-informacji-publicznej.html",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-3156",
+      "bundledFile": null
+    },
+    {
+      "id": "f-119fde25bd",
+      "city": "Rzeszów County",
+      "name": "Zarząd Transportu Miejskiego Rzeszów (ZTM Rzeszów)",
+      "agencies": [
+        "Zarząd Transportu Miejskiego w Rzeszowie"
+      ],
+      "lat": 50.02071,
+      "lon": 22.01863,
+      "bounds": {
+        "south": 49.91869,
+        "west": 21.80792,
+        "north": 50.12272,
+        "east": 22.22934
+      },
+      "serviceStart": "2026-10-01",
+      "serviceEnd": "2026-12-31",
+      "routeCount": 69,
+      "stopCount": 957,
+      "sourceUrl": "https://mkuran.pl/gtfs/rzeszow.zip",
+      "licenseUrl": null,
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-2387",
+      "bundledFile": null
+    },
+    {
+      "id": "f-61f309ecea",
+      "city": "Szczecin",
+      "name": "ZDiTM",
+      "agencies": [
+        "ZDiTM Szczecin"
+      ],
+      "lat": 53.43854,
+      "lon": 14.54445,
+      "bounds": {
+        "south": 53.28248,
+        "west": 14.30976,
+        "north": 53.59459,
+        "east": 14.77914
+      },
+      "serviceStart": "2026-09-26",
+      "serviceEnd": "2027-03-31",
+      "routeCount": 94,
+      "stopCount": 1630,
+      "sourceUrl": "https://www.zditm.szczecin.pl/storage/gtfs/gtfs.zip",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-981",
+      "bundledFile": null
+    },
+    {
+      "id": "f-c4b7d4d286",
+      "city": "Świdnik County",
+      "name": "ZTM Lublin",
+      "agencies": [
+        "ZDiTM Lublin"
+      ],
+      "lat": 51.24256,
+      "lon": 22.56554,
+      "bounds": {
+        "south": 51.08638,
+        "west": 22.35103,
+        "north": 51.39875,
+        "east": 22.78006
+      },
+      "serviceStart": "2026-10-31",
+      "serviceEnd": "2027-03-01",
+      "routeCount": 76,
+      "stopCount": 1341,
+      "sourceUrl": "https://mkuran.pl/gtfs/lublin.zip",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-1013",
+      "bundledFile": null
+    },
+    {
+      "id": "f-b411d91473",
+      "city": "Toruń",
+      "name": "UM Toruń",
+      "agencies": [
+        "MZK Toruń"
+      ],
+      "lat": 53.01456,
+      "lon": 18.62634,
+      "bounds": {
+        "south": 52.92632,
+        "west": 18.32991,
+        "north": 53.1028,
+        "east": 18.92277
+      },
+      "serviceStart": "2026-11-27",
+      "serviceEnd": "2026-12-31",
+      "routeCount": 63,
+      "stopCount": 874,
+      "sourceUrl": "https://mkuran.pl/gtfs/torun.zip",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-2089",
+      "bundledFile": null
+    },
+    {
+      "id": "f-275bc2d6b1",
+      "city": "Warsaw",
+      "name": "ZTM",
+      "agencies": [
+        "Warszawski Transport Publiczny"
+      ],
+      "lat": 52.20769,
+      "lon": 21.02508,
+      "bounds": {
+        "south": 51.92187,
+        "west": 20.58637,
+        "north": 52.49352,
+        "east": 21.46378
+      },
+      "serviceStart": "2026-11-28",
+      "serviceEnd": "2026-12-28",
+      "routeCount": 324,
+      "stopCount": 7284,
+      "sourceUrl": "https://mkuran.pl/gtfs/warsaw.zip",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-2092",
+      "bundledFile": null
+    },
+    {
+      "id": "f-13c8b46238",
+      "city": "Wejherowo County",
+      "name": "MZK Wejherowo",
+      "agencies": [
+        "MZK Wejherowo"
+      ],
+      "lat": 54.60416,
+      "lon": 18.25061,
+      "bounds": {
+        "south": 54.56756,
+        "west": 18.09787,
+        "north": 54.64077,
+        "east": 18.40336
+      },
+      "serviceStart": "2026-09-01",
+      "serviceEnd": "2026-12-31",
+      "routeCount": 18,
+      "stopCount": 385,
+      "sourceUrl": "https://mkuran.pl/gtfs/wejherowo.zip",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "source": "https://mobilitydatabase.org/feeds/gtfs/mdb-2084",
+      "bundledFile": null
+    }
+  ]
+}
