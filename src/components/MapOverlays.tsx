@@ -348,6 +348,9 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   onSelectStop,
   isPlanner = false,
   hideSearch = false,
+  favoritesOnly = false,
+  onToggleFavoritesOnly,
+  favoriteBusCount = 0,
 }: {
   /** Planista widzi szczegóły dopasowania brygad; podróżny tylko wynik. */
   isPlanner?: boolean;
@@ -370,6 +373,11 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   onToggleTurnarounds: () => void;
   onSelectBus: (bus: LiveBusVehicle) => void;
   onSelectStop?: (stop: BusStop) => void;
+  /** Filtr „tylko ulubione”: na mapie i liście zostają wyłącznie ulubione autobusy. */
+  favoritesOnly?: boolean;
+  onToggleFavoritesOnly?: (next: boolean) => void;
+  /** Liczba ulubionych autobusów, pokazywana na przycisku filtra. */
+  favoriteBusCount?: number;
 }) {
   const [legendExpanded, setLegendExpanded] = useState(false);
   const [runtimeLoading, setRuntimeLoading] = useState(false);
@@ -379,7 +387,9 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   }, [propLiveLoading]);
   const liveLoading = propLiveLoading ?? runtimeLoading;
   const dutyStats = dutyAssignmentStats(liveVehicles);
-  const counts = liveTraffic?.operatorBreakdown ?? {
+  // Przy filtrze „tylko ulubione” liczniki muszą opisywać widoczną flotę,
+  // a nie cały ruch w mieście.
+  const counts = (favoritesOnly ? null : liveTraffic?.operatorBreakdown) ?? {
     mzuk: liveVehicles.filter((v) => v.operatorKey === "mzuk").length,
     ska: liveVehicles.filter((v) => v.operatorKey === "ska").length,
     other: 0,
@@ -412,6 +422,33 @@ export const LiveFleetControl = memo(function LiveFleetControl({
 
         {showLiveBuses && (
           <div className="flex flex-wrap items-center gap-0.5">
+            <button
+              type="button"
+              data-testid="live-favorites-filter"
+              aria-pressed={favoritesOnly}
+              disabled={!onToggleFavoritesOnly}
+              onClick={() => onToggleFavoritesOnly?.(!favoritesOnly)}
+              title={
+                favoritesOnly
+                  ? "Pokaż wszystkie autobusy"
+                  : "Pokaż na mapie tylko ulubione autobusy"
+              }
+              aria-label={
+                favoritesOnly
+                  ? `Filtruj: tylko ulubione (${favoriteBusCount}) — kliknij, aby pokazać wszystkie`
+                  : `Filtruj: tylko ulubione autobusy (${favoriteBusCount})`
+              }
+              className={cn(
+                "flex h-6.5 items-center gap-1 rounded-xl px-2 text-[9.5px] font-bold transition-colors",
+                favoritesOnly
+                  ? "bg-rose-500/12 text-rose-600"
+                  : "text-mute hover:bg-rose-500/10 hover:text-rose-600",
+                !favoriteBusCount && !favoritesOnly && "opacity-70",
+              )}
+            >
+              <Heart className="h-3 w-3" fill={favoritesOnly ? "currentColor" : "none"} />
+              Ulubione ({favoriteBusCount})
+            </button>
             {(
               [
                 { id: "all", label: `Wszystkie (${liveVehicles.length})` },
