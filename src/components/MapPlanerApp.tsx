@@ -79,6 +79,7 @@ import {
   fetchBusStops,
   filterStops,
   findRefreshedBusStop,
+  getBusStopsCacheInfo,
   getSnapshotBusStops,
   mergeRefreshedBusStops,
   stopDisplayName,
@@ -86,11 +87,13 @@ import {
   WALBRZYCH_CENTER,
   WALBRZYCH_ZOOM,
   type Bounds,
+  type BusStopsCacheInfo,
 } from "@/lib/busStops";
 import { onRuntimeEvent } from "@/lib/core/runtimeHub";
 import { coordKey, polylineLengthMeters } from "@/lib/core/spatial";
+import { foldStopKey } from "@/lib/core/text";
 import PerfHud from "@/components/PerfHud";
-import { formatWarsawClock, readStorageText, writeStorageJson, writeStorageText } from "@/lib/core/time";
+import { formatWarsawClock, readStorageJson, readStorageText, writeStorageJson, writeStorageText } from "@/lib/core/time";
 import { setOperatorOverride } from "@/lib/engine/fleetOperators";
 import { courseStopTarget } from "@/lib/courseRoute";
 import { liveBusTap } from "@/lib/liveBusProgress";
@@ -154,9 +157,40 @@ const MapView = lazy(() => import("./MapView"));
 
 const THEME_STORAGE_KEY = "mapplaner.theme";
 const ROLE_STORAGE_KEY = "mapplaner.role";
+const FAVORITE_STOPS_STORAGE_KEY = "mapplaner.favorite-stops.v1";
 const EMPTY_STRING_SET = new Set<string>();
 const EMPTY_NEAR_MAP = new Map<string, number>();
 const EMPTY_LIVE_VEHICLES: LiveBusVehicle[] = [];
+
+function loadFavoriteStops(): BusStop[] {
+  const saved = readStorageJson<unknown>(FAVORITE_STOPS_STORAGE_KEY);
+  if (!Array.isArray(saved)) return [];
+  return saved
+    .filter((value): value is BusStop => {
+      if (!value || typeof value !== "object") return false;
+      const stop = value as Partial<BusStop>;
+      return Boolean(
+        typeof stop.id === "string" &&
+          typeof stop.name === "string" &&
+          Number.isFinite(stop.lat) &&
+          Number.isFinite(stop.lon) &&
+          Array.isArray(stop.lines),
+      );
+    })
+    .slice(0, 100);
+}
+
+function favoriteStopKey(stop: BusStop): string {
+  return `${foldStopKey(stop.name)}|${stop.ref ?? ""}|${coordKey(stop.lat, stop.lon, 4)}`;
+}
+
+function formatCacheAge(ageMs: number): string {
+  const minutes = Math.max(1, Math.floor(ageMs / 60_000));
+  if (minutes < 60) return `${minutes} min temu`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} godz. temu`;
+  return `${Math.floor(hours / 24)} dni temu`;
+}
 
 function loadRole(): AppRole {
   return readStorageText(ROLE_STORAGE_KEY) === "planner" ? "planner" : "traveler";
@@ -259,6 +293,13 @@ function MapPlanerWorkspace() {
   const [busStops, setBusStops] = useState<BusStop[]>(() => getSnapshotBusStops());
   const [busLoading, setBusLoading] = useState(false);
   const [busError, setBusError] = useState("");
+  const [networkOnline, setNetworkOnline] = useState(
+    () => typeof navigator === "undefined" || navigator.onLine,
+  );
+  const [busCacheInfo, setBusCacheInfo] = useState<BusStopsCacheInfo | null>(() =>
+    getBusStopsCacheInfo(WALBRZYCH_BOUNDS),
+  );
+  const [favoriteStops, setFavoriteStops] = useState<BusStop[]>(loadFavoriteStops);
   const [busQuery, setBusQuery] = useState("");
   const [stopScope, setStopScope] = useState<"all" | "near" | "used">("all");
   const [busScope, setBusScope] = useState("Wałbrzych i okolice");
@@ -296,6 +337,26 @@ function MapPlanerWorkspace() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const showToast = useCallback((message: string) => setToastMessage(message), []);
   const closeToast = useCallback(() => setToastMessage(null), []);
+  const isFavoriteStop = useCallback(
+    (stop: BusStop) => favoriteStops.some((favorite) => favoriteStopKey(favorite) === favoriteStopKey(stop)),
+    [favoriteStops],
+  );
+  const toggleFavoriteStop = useCallback((stop: BusStop) => {
+    const key = favoriteStopKey(stop);
+    const wasFavorite = favoriteStops.some((favorite) => favoriteStopKey(favorite) === key);
+    const next = wasFavorite
+      ? favoriteStops.filter((favorite) => favoriteStopKey(favorite) !== key)
+      : [...favoriteStops, { ...stop, lines: [...stop.lines] }].slice(-100);
+    setFavoriteStops(next);
+    const saved = writeStorageJson(FAVORITE_STOPS_STORAGE_KEY, next);
+    showToast(
+      wasFavorite
+        ? "Usunięto przystanek z ulubionych."
+        : saved
+          ? "Dodano przystanek do ulubionych. Zapisano go na tym urządzeniu."
+          : "Dodano do ulubionych na czas tej sesji; zapis lokalny jest niedostępny.",
+    );
+  }, [favoriteStops, showToast]);
   const clearContextMenu = useCallback(() => setContextMenu(null), []);
   const clearSelectedStop = useCallback(() => setSelectedStop(null), []);
 
@@ -782,6 +843,7 @@ function MapPlanerWorkspace() {
         // Keep the saved snapshot if the entire timetable has no usable stops.
         if (!preserveOutside) return;
       }
+      setBusCacheInfo(getBusStopsCacheInfo(bounds));
       setBusStops((current) =>
         preserveOutside ? mergeRefreshedBusStops(current, stops, bounds) : stops
       );
@@ -797,6 +859,7 @@ function MapPlanerWorkspace() {
       setBusScope(scope);
     } catch (error) {
       if (controller.signal.aborted) return;
+      setBusCacheInfo(getBusStopsCacheInfo(bounds));
       setBusError(
         error instanceof Error && error.name !== "AbortError"
           ? error.message
@@ -819,6 +882,20 @@ function MapPlanerWorkspace() {
     return () => {
       offGtfs();
       busAbortRef.current?.abort();
+    };
+  }, [loadBusStops]);
+
+  useEffect(() => {
+    const handleOffline = () => setNetworkOnline(false);
+    const handleOnline = () => {
+      setNetworkOnline(true);
+      void loadBusStops(WALBRZYCH_BOUNDS, "Wałbrzych i okolice", true);
+    };
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
+    return () => {
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
     };
   }, [loadBusStops]);
 
@@ -2408,21 +2485,31 @@ function MapPlanerWorkspace() {
                   }}
                 />
               )}
-              {stopDisplay !== "off" && (showingSnapshotStops || busError) && (
+              {(!networkOnline || Boolean(busError) || (stopDisplay !== "off" && (showingSnapshotStops || busCacheInfo?.stale))) && (
                 <div
                   role="status"
+                  aria-live="polite"
                   data-testid="stop-data-status"
-                  className="pointer-events-auto max-w-[300px] rounded-xl border border-line bg-surface/95 px-3 py-2 text-[11px] font-semibold leading-snug text-ink shadow-[0_8px_24px_rgba(13,42,28,0.14)] "
+                  className="pointer-events-auto max-w-[320px] rounded-xl border border-line bg-surface/95 px-3 py-2 text-[11px] font-semibold leading-snug text-ink shadow-[0_8px_24px_rgba(13,42,28,0.14)]"
                 >
-                  {busError || (busLoading
-                    ? "Pokazuję zapisaną migawkę przystanków. Wczytuję aktualny rozkład…"
-                    : "Przystanki pochodzą z zapisanej migawki i mogą być nieaktualne.")}
-                  {busError && showingSnapshotStops && " Przystanki z migawki mogą być nieaktualne."}
-                  {busError && (
+                  {!networkOnline
+                    ? "Brak połączenia z internetem. Pokazuję ostatnie zapisane przystanki lub migawkę Wałbrzycha."
+                    : busError || (busLoading
+                      ? "Pokazuję zapisaną migawkę przystanków. Wczytuję aktualny rozkład…"
+                      : busCacheInfo?.stale
+                        ? "Pokazuję starszą kopię przystanków, dopóki nie uda się jej odświeżyć."
+                        : "Przystanki pochodzą z zapisanej migawki i mogą być nieaktualne.")}
+                  {busCacheInfo && (busCacheInfo.stale || !networkOnline) && (
+                    <span className="ml-1 font-medium text-mute">
+                      Zapisano {formatCacheAge(busCacheInfo.ageMs)} ({busCacheInfo.stopCount} przystanków).
+                    </span>
+                  )}
+                  {(busError || !networkOnline || (busCacheInfo?.stale && !busLoading)) && (
                     <button
                       type="button"
-                      onClick={() => void loadBusStops(WALBRZYCH_BOUNDS, "Wałbrzych i okolice")}
-                      className="ml-1.5 font-extrabold text-brand-ink underline underline-offset-2"
+                      disabled={!networkOnline || busLoading}
+                      onClick={() => void loadBusStops(WALBRZYCH_BOUNDS, "Wałbrzych i okolice", true)}
+                      className="ml-1.5 font-extrabold text-brand-ink underline underline-offset-2 disabled:opacity-45"
                     >
                       Ponów
                     </button>
@@ -2562,6 +2649,8 @@ function MapPlanerWorkspace() {
             pdfDisabled={!exportReady}
             isRouting={isRouting}
             busStops={busStops}
+            favoriteStops={favoriteStops}
+            onToggleFavoriteStop={toggleFavoriteStop}
             onSelectBus={handleSelectBus}
             onSelectStop={selectStopFromFinder}
             showLiveBuses={showLiveBuses}
@@ -2727,6 +2816,8 @@ function MapPlanerWorkspace() {
                   isPlanner={isPlanner}
                   alreadyInRoute={selectedStopInRoute}
                   canAdd={waypoints.length < MAX_WAYPOINTS}
+                  isFavorite={isFavoriteStop(selectedStop)}
+                  onToggleFavorite={() => toggleFavoriteStop(selectedStop)}
                   onClose={() => {
                     setSelectedStop(null);
                     setSidebarView("home");

@@ -12,6 +12,7 @@ import {
   CornerUpLeft,
   Crosshair,
   Flag,
+  Heart,
   Layers,
   ListOrdered,
   Loader2,
@@ -2064,6 +2065,8 @@ export function BusStopCard({
   onSetTripStart,
   onSetTripEnd,
   onCenter,
+  isFavorite = false,
+  onToggleFavorite,
   onOpenKursowka,
   onPreviewCourse,
 }: {
@@ -2080,6 +2083,8 @@ export function BusStopCard({
   onSetTripStart?: () => void;
   onSetTripEnd?: () => void;
   onCenter: () => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   onOpenKursowka?: (kursowkaId: string, kursowkaCode: string) => void;
   onPreviewCourse?: (tripId: string, dateId: string) => Promise<boolean>;
 }) {
@@ -2115,6 +2120,22 @@ export function BusStopCard({
             {stop.name}
           </h3>
         </div>
+        {onToggleFavorite && (
+          <button
+            type="button"
+            onClick={onToggleFavorite}
+            aria-label={isFavorite ? "Usuń z ulubionych przystanków" : "Dodaj do ulubionych przystanków"}
+            aria-pressed={isFavorite}
+            title={isFavorite ? "Usuń z ulubionych" : "Dodaj do ulubionych"}
+            data-testid="favorite-stop-toggle"
+            className={cn(
+              "grid h-7 w-7 shrink-0 place-items-center rounded-lg transition-colors",
+              isFavorite ? "text-rose-600 hover:bg-rose-500/10" : "text-mute hover:bg-soft hover:text-ink",
+            )}
+          >
+            <Heart className="h-4 w-4" fill={isFavorite ? "currentColor" : "none"} />
+          </button>
+        )}
         <button
           type="button"
           onClick={onCenter}

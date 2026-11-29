@@ -85,6 +85,15 @@ export function findRefreshedBusStop(selected: BusStop, refreshed: BusStop[]): B
 const LEGACY_CACHE_PREFIXES = ["mapplaner.stops.v5.", "mapplaner.stops.v6.", "mapplaner.stops.v7.", "mapplaner.stops.v8."];
 const CACHE_PREFIX = "mapplaner.stops.v9.";
 const CACHE_TTL = 12 * 60 * 60_000;
+const OFFLINE_FALLBACK_TTL = 30 * 24 * 60 * 60_000;
+
+export interface BusStopsCacheInfo {
+  cachedAt: number;
+  ageMs: number;
+  stale: boolean;
+  stopCount: number;
+}
+
 const memoryCache = new LruTtlCache<string, BusStop[]>(24, CACHE_TTL);
 let legacyPurged = false;
 
@@ -300,16 +309,39 @@ export function stopDisplayName(stop: BusStop): string {
   return display;
 }
 
+function readStoredCache(
+  key: string,
+  maxAgeMs = CACHE_TTL,
+): { at: number; stops: BusStop[] } | null {
+  const parsed = readStorageJson<{ at: number; stops: BusStop[] }>(key);
+  if (
+    !parsed?.at ||
+    Date.now() - parsed.at > maxAgeMs ||
+    !Array.isArray(parsed.stops) ||
+    !parsed.stops.length
+  ) return null;
+  return parsed;
+}
+
 function readCache(key: string): BusStop[] | null {
   purgeLegacyStopCache();
   const hit = memoryCache.get(key);
   if (hit?.length) return hit;
-  const parsed = readStorageJson<{ at: number; stops: BusStop[] }>(key);
-  if (!parsed?.at || Date.now() - parsed.at > CACHE_TTL || !Array.isArray(parsed.stops) || !parsed.stops.length) {
-    return null;
-  }
+  const parsed = readStoredCache(key);
+  if (!parsed) return null;
   memoryCache.set(key, parsed.stops, parsed.at);
   return parsed.stops;
+}
+
+export function getBusStopsCacheInfo(bounds: Bounds = WALBRZYCH_BOUNDS): BusStopsCacheInfo | null {
+  const cached = readStoredCache(keyFor(bounds), OFFLINE_FALLBACK_TTL);
+  if (!cached) return null;
+  const ageMs = Math.max(0, Date.now() - cached.at);
+  return { cachedAt: cached.at, ageMs, stale: ageMs > CACHE_TTL, stopCount: cached.stops.length };
+}
+
+function readOfflineFallback(key: string): BusStop[] | null {
+  return readStoredCache(key, OFFLINE_FALLBACK_TTL)?.stops ?? null;
 }
 
 function writeCache(key: string, stops: BusStop[]) {
@@ -388,10 +420,12 @@ export async function fetchBusStops(
     if (cached) return cached;
   }
 
-  const run = async () => {
+  const staleFallback = readOfflineFallback(key);
+  const runFresh = async () => {
     const timetable = (await fetchTimetableStops(signal, force)).filter(
       (stop) => stop.lines.length > 0 && isInsideBounds(stop.lat, stop.lon, bounds)
     );
+    if (!timetable.length && staleFallback?.length) return staleFallback;
 
     const area = (bounds.north - bounds.south) * (bounds.east - bounds.west);
     if (!force || timetable.length === 0 || area > 0.6) {
@@ -436,6 +470,18 @@ out tags center;`;
     const stops = mergeTimetableWithOsm(timetable, elementsToStops(elements));
     writeCache(key, stops);
     return stops;
+  };
+
+  const run = async () => {
+    try {
+      return await runFresh();
+    } catch (error) {
+      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      // Keep the last successful stop set available during outages, even when
+      // its normal 12-hour freshness window has passed (up to 30 days).
+      if (staleFallback?.length) return staleFallback;
+      throw error;
+    }
   };
 
   return signal || force ? run() : runDeduped(`busStops:${key}`, run);
