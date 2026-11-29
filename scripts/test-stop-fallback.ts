@@ -3,6 +3,7 @@ import { strToU8, zipSync } from "fflate";
 import {
   fetchBusStops,
   findRefreshedBusStop,
+  getBusStopsCacheInfo,
   getSnapshotBusStops,
   mergeRefreshedBusStops,
   stopDisplayName,
@@ -23,6 +24,17 @@ const zip = zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) 
 const calls: string[] = [];
 let overpassMode: "timeout" | "success" | "hang" = "timeout";
 let overpassStarted: (() => void) | undefined;
+const localStorageRows = new Map<string, string>();
+Object.defineProperty(globalThis, "localStorage", {
+  configurable: true,
+  value: {
+    get length() { return localStorageRows.size; },
+    getItem: (key: string) => localStorageRows.get(key) ?? null,
+    setItem: (key: string, value: string) => localStorageRows.set(key, value),
+    removeItem: (key: string) => localStorageRows.delete(key),
+    key: (index: number) => [...localStorageRows.keys()][index] ?? null,
+  },
+});
 
 globalThis.fetch = async (input, init) => {
   const url = String(input);
@@ -98,4 +110,20 @@ const pending = fetchBusStops(WALBRZYCH_BOUNDS, { force: true, signal: controlle
 await started;
 controller.abort();
 await assert.rejects(pending, (error) => error instanceof DOMException && error.name === "AbortError");
+
+// A stop cache older than the normal 12-hour TTL remains a usable offline
+// fallback for up to 30 days, and its age is exposed to the status UI.
+const offlineBounds = { south: 0, west: 0, north: 0.01, east: 0.01 };
+const offlineCacheKey = "mapplaner.stops.v9.0.000,0.000,0.010,0.010";
+const offlineStop: BusStop = {
+  id: "offline-1", name: "Przystanek offline", lat: 0.005, lon: 0.005,
+  lines: ["A"], shelter: false, source: "timetable",
+};
+localStorageRows.set(offlineCacheKey, JSON.stringify({
+  at: Date.now() - 13 * 60 * 60_000,
+  stops: [offlineStop],
+}));
+assert.equal(getBusStopsCacheInfo(offlineBounds)?.stale, true);
+const offlineResult = await fetchBusStops(offlineBounds, { force: true });
+assert.deepEqual(offlineResult.map((stop) => stop.id), ["offline-1"]);
 console.log("stop fallback and refresh tests passed");

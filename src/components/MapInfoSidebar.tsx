@@ -10,6 +10,7 @@ import {
   EyeOff,
   FileDown,
   FileSpreadsheet,
+  Heart,
   ListOrdered,
   Loader2,
   LocateFixed,
@@ -65,6 +66,7 @@ import { Logo } from "./UI";
 
 export type SidebarView =
   | "home"
+  | "favorites"
   | "trip"
   | "lines"
   | "kursowki"
@@ -82,6 +84,7 @@ const formatUserSpeed = (kmh: number) =>
   (kmh < 10 ? kmh.toFixed(1) : String(Math.round(kmh))).replace(".", ",");
 
 const VIEW_TITLES: Record<Exclude<SidebarView, "home">, string> = {
+  favorites: "Ulubione przystanki",
   trip: "Wyznacz dojazd",
   lines: "Linie autobusowe",
   kursowki: "Kursówki i brygady",
@@ -265,6 +268,8 @@ export interface MapInfoSidebarProps {
   isRouting?: boolean;
   // Search inside open sidebar
   busStops?: BusStop[];
+  favoriteStops?: BusStop[];
+  onToggleFavoriteStop?: (stop: BusStop) => void;
   onSelectBus?: (bus: LiveBusVehicle) => void;
   onSelectStop?: (stop: BusStop) => void;
   // Live fleet & operator filters (optional — GPS bar lives on the map)
@@ -361,6 +366,8 @@ function MapInfoSidebarInner({
   pdfDisabled = true,
   isRouting = false,
   busStops = [],
+  favoriteStops = [],
+  onToggleFavoriteStop,
   onSelectBus,
   onSelectStop,
   liveVehicles,
@@ -535,6 +542,14 @@ function MapInfoSidebarInner({
           />
 
           <span className="my-0.5 h-px w-6 bg-line/55" aria-hidden="true" />
+
+          <RailButton
+            testId="rail-favorites"
+            label={`Ulubione przystanki${favoriteStops.length ? ` (${favoriteStops.length})` : ""}`}
+            active={open && view === "favorites"}
+            onClick={() => handleRailSelect("favorites")}
+            icon={<Heart className="h-4.5 w-4.5" strokeWidth={2} />}
+          />
 
           {!isPlanner && (
             <RailButton
@@ -975,6 +990,20 @@ function MapInfoSidebarInner({
                 </section>
               )}
 
+              <section className="flex flex-col gap-0.5">
+                <span className="px-2.5 pb-1 text-[11px] font-semibold text-mute">
+                  Szybki dostęp
+                </span>
+                <SidebarSummaryRow
+                  testId="sidebar-favorite-stops"
+                  icon={<Heart className="h-4.5 w-4.5" strokeWidth={2} />}
+                  title="Ulubione przystanki"
+                  summary={favoriteStops.length ? `${favoriteStops.length} zapisane` : "Zapisz przystanki na później"}
+                  badge={favoriteStops.length > 0 ? <span className="metric rounded-full bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold text-brand-ink">{favoriteStops.length}</span> : undefined}
+                  onClick={() => setView("favorites")}
+                />
+              </section>
+
               {/* Ustawienia mapy — gładka lista skrótów do pojedynczych widoków */}
               <section className="flex flex-col gap-0.5">
                 <span className="px-2.5 pb-1 text-[11px] font-semibold text-mute">
@@ -1038,6 +1067,44 @@ function MapInfoSidebarInner({
               </div>
             ) : null}
           </>
+        )}
+
+        {view === "favorites" && (
+          <div
+            role="region"
+            aria-label="Ulubione przystanki"
+            data-testid="favorite-stops-list"
+            className="scroll-area flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-3 py-3"
+          >
+            {favoriteStops.length === 0 ? (
+              <div className="m-1 rounded-2xl bg-soft/65 p-4 text-[12px] leading-relaxed text-mute">
+                Nie masz jeszcze ulubionych przystanków. Otwórz kartę przystanku i dotknij serca, aby zapisać go tutaj.
+              </div>
+            ) : favoriteStops.map((stop, index) => (
+              <div key={`${stop.id}-${index}`} className="flex items-stretch gap-1 rounded-xl border border-line/55 bg-surface">
+                <button
+                  type="button"
+                  onClick={() => onSelectStop?.(stop)}
+                  aria-label={`Pokaż przystanek ${stop.name}`}
+                  className="min-w-0 flex-1 rounded-l-xl px-3 py-2.5 text-left transition-colors hover:bg-soft/70"
+                >
+                  <span className="block truncate text-[12px] font-bold text-ink">{stop.name}{stop.ref ? ` · stan. ${stop.ref}` : ""}</span>
+                  <span className="mt-0.5 block truncate text-[10px] text-mute">
+                    {stop.lines.length ? `Linie ${stop.lines.slice(0, 8).join(", ")}${stop.lines.length > 8 ? "…" : ""}` : "Rozkład Wałbrzycha"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onToggleFavoriteStop?.(stop)}
+                  aria-label={`Usuń przystanek ${stop.name} z ulubionych`}
+                  title="Usuń z ulubionych"
+                  className="grid w-10 shrink-0 place-items-center rounded-r-xl text-rose-600 transition-colors hover:bg-rose-500/10"
+                >
+                  <Heart className="h-4 w-4" fill="currentColor" />
+                </button>
+              </div>
+            ))}
+          </div>
         )}
 
         {/* ================================================================ */}
