@@ -618,6 +618,8 @@ export function LiveBusCard({
   onCenter,
   onSetOperator,
   isPlanner = false,
+  isFavorite = false,
+  onToggleFavorite,
 }: {
   /** Widok osadzony w lewym sidebarze zamiast osobnej karty na mapie. */
   embedded?: boolean;
@@ -628,6 +630,8 @@ export function LiveBusCard({
   onOpenKursowka: (kursowkaCode: string) => void;
   onCenter: () => void;
   onSetOperator: (vehicleId: string, key: WalbrzychOperatorKey | null) => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
 }) {
   const style = DELAY_STYLES[delayTone(bus.delaySeconds)];
   const operators: Array<{ key: WalbrzychOperatorKey; label: string }> = [
@@ -1089,6 +1093,19 @@ export function LiveBusCard({
               Wszystkie kursy {bus.dutyCode}
             </button>
           )}
+          {onToggleFavorite && (
+            <button
+              type="button"
+              onClick={onToggleFavorite}
+              aria-label={isFavorite ? "Usuń autobus z ulubionych" : "Dodaj autobus do ulubionych"}
+              aria-pressed={isFavorite}
+              title={isFavorite ? "Usuń z ulubionych" : "Dodaj do ulubionych"}
+              data-testid="favorite-bus-toggle"
+              className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line bg-surface transition-colors hover:bg-rose-500/10", isFavorite ? "text-rose-600" : "text-ink-soft hover:text-rose-600")}
+            >
+              <Heart className="h-4 w-4" fill={isFavorite ? "currentColor" : "none"} />
+            </button>
+          )}
           <button
             type="button"
             onClick={onCenter}
@@ -1144,6 +1161,8 @@ export function MapControls({
   showFit = false,
   mapStyle = "light",
   onMapStyle,
+  favoriteCount = 0,
+  onOpenFavorites,
 }: {
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -1156,6 +1175,8 @@ export function MapControls({
   /** Aktualny podkład mapy i zmiana stylu (jasna / ciemna / satelita). */
   mapStyle?: MapStyle;
   onMapStyle?: (style: MapStyle) => void;
+  favoriteCount?: number;
+  onOpenFavorites?: () => void;
 }) {
   const [styleOpen, setStyleOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -1215,6 +1236,24 @@ export function MapControls({
             <LocateFixed className="h-4 w-4" strokeWidth={2} />
           )}
         </button>
+
+        {onOpenFavorites && (
+          <button
+            type="button"
+            onClick={onOpenFavorites}
+            title="Ulubione przystanki, autobusy i linie"
+            aria-label={`Ulubione${favoriteCount ? `, ${favoriteCount} zapisane` : ""}`}
+            data-testid="map-favorites-toggle"
+            className="relative grid h-8 w-8 place-items-center rounded-xl text-ink-soft transition-colors hover:bg-rose-500/10 hover:text-rose-600"
+          >
+            <Heart className="h-4 w-4" strokeWidth={2} />
+            {favoriteCount > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-rose-600 px-0.5 text-[8px] font-extrabold text-white">
+                {favoriteCount > 99 ? "99+" : favoriteCount}
+              </span>
+            )}
+          </button>
+        )}
 
         <button
           type="button"

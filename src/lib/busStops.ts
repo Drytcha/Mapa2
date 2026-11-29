@@ -415,6 +415,10 @@ export async function fetchBusStops(
 ): Promise<BusStop[]> {
   const { signal, force = false, onProgress } = options;
   const key = keyFor(bounds);
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    const offlineStops = readOfflineFallback(key);
+    if (offlineStops?.length) return offlineStops;
+  }
   if (!force) {
     const cached = readCache(key);
     if (cached) return cached;

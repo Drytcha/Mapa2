@@ -621,6 +621,18 @@ async function fetchArchiveBytes(
     return { bytes: cached.bytes, source: cached.source };
   }
 
+  // Offline startup should reuse a valid stale archive immediately instead of
+  // waiting through several network request timeouts before the same fallback.
+  if (
+    typeof navigator !== "undefined" &&
+    navigator.onLine === false &&
+    cached?.bytes instanceof Uint8Array &&
+    isZipArchive(cached.bytes)
+  ) {
+    archiveFromIndexedDb = true;
+    return { bytes: cached.bytes, source: cached.source };
+  }
+
   // Fast initial load: bundled official gtfs.walbrzych.eu archive
   try {
     const bundledRes = await fetch(assetUrl("data/walbrzych-gtfs.zip"), {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Eye, Loader2, MapPinned, Navigation, Pencil, Search, Waypoints, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, Heart, Loader2, MapPinned, Navigation, Pencil, Search, Waypoints, X } from "lucide-react";
 import { DateTime } from "luxon";
 import { onRuntimeEvent } from "@/lib/core/runtimeHub";
 import { foldPolish, isPlannerOnlyLine } from "@/lib/core/text";
@@ -11,6 +11,7 @@ import {
   type LineVariant,
 } from "@/lib/engine/lineRoutes";
 import { lineLegend } from "@/lib/lineLegend";
+import type { FavoriteLineItem } from "@/lib/favorites";
 import { cn } from "@/utils/cn";
 import type { KursowkaShapeOverlay } from "./MapView";
 import { Dialog } from "./Modals";
@@ -27,6 +28,11 @@ interface Props {
   onStartLineNavigation?: (overlay: KursowkaShapeOverlay) => void;
   /** Tylko dla Planisty: otwiera interaktywny edytor przebiegu trasy wybranego wariantu. */
   onEditLineRoute?: (lineShort: string, variantKey?: string | null) => void;
+  favoriteLines?: FavoriteLineItem[];
+  onToggleFavoriteLine?: (line: FavoriteLineItem) => void;
+  onActiveFavoriteLineChange?: (line: FavoriteLineItem | null) => void;
+  focusLineShortName?: string | null;
+  onFavoriteLineFocusHandled?: () => void;
 }
 
 const VARIANTS_COLLAPSED = 6;
@@ -151,6 +157,11 @@ export default function LinesDialog({
   onShowShapeOverlay,
   onStartLineNavigation,
   onEditLineRoute,
+  favoriteLines = [],
+  onToggleFavoriteLine,
+  onActiveFavoriteLineChange,
+  focusLineShortName = null,
+  onFavoriteLineFocusHandled,
 }: Props) {
   const [entries, setEntries] = useState<LineEntry[]>([]);
   const [loading, setLoading] = useState(false);
@@ -208,6 +219,37 @@ export default function LinesDialog({
 
   const selected =
     visible.find((entry) => entry.shortName === selectedLine) ?? filtered[0] ?? visible[0] ?? null;
+
+  useEffect(() => {
+    if (!open || !selected) return;
+    onActiveFavoriteLineChange?.({
+      shortName: selected.shortName,
+      longName: selected.longName,
+      color: selected.color,
+      textColor: selected.textColor,
+    });
+  }, [open, selected?.shortName, selected?.longName, selected?.color, selected?.textColor, onActiveFavoriteLineChange]);
+
+  useEffect(() => {
+    if (!open || !focusLineShortName) return;
+    const target = visible.find((entry) => entry.shortName === focusLineShortName);
+    if (!target) {
+      if (visible.length) onFavoriteLineFocusHandled?.();
+      return;
+    }
+    setSelectedLine(target.shortName);
+    setSelectedKey(null);
+    setExpanded(false);
+    setEmbeddedDetailOpen(true);
+    onActiveFavoriteLineChange?.({
+      shortName: target.shortName,
+      longName: target.longName,
+      color: target.color,
+      textColor: target.textColor,
+    });
+    onFavoriteLineFocusHandled?.();
+  }, [open, focusLineShortName, visible, onFavoriteLineFocusHandled, onActiveFavoriteLineChange]);
+
   const activeKey =
     selected && selected.variants.some((variant) => variant.key === selectedKey) ? selectedKey : null;
   const shownVariants = selected
@@ -326,6 +368,7 @@ export default function LinesDialog({
                 const isActive = selected?.shortName === entry.shortName;
                 return (
                   <li key={entry.shortName}>
+                    <div className="flex items-stretch gap-1">
                     <button
                       type="button"
                       data-testid="line-card"
@@ -349,7 +392,7 @@ export default function LinesDialog({
                         }
                       }}
                       className={cn(
-                        "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors",
+                        "flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors",
                         !embedded && isActive
                           ? "bg-brand-soft"
                           : "hover:bg-soft/75",
@@ -371,6 +414,22 @@ export default function LinesDialog({
                         </span>
                       </span>
                     </button>
+                    <button
+                      type="button"
+                      aria-label={favoriteLines.some((line) => line.shortName === entry.shortName) ? `Usuń linię ${entry.shortName} z ulubionych` : `Dodaj linię ${entry.shortName} do ulubionych`}
+                      aria-pressed={favoriteLines.some((line) => line.shortName === entry.shortName)}
+                      data-testid="favorite-line-toggle"
+                      onClick={() => onToggleFavoriteLine?.({ shortName: entry.shortName, longName: entry.longName, color: entry.color, textColor: entry.textColor })}
+                      className={cn(
+                        "grid w-9 shrink-0 place-items-center rounded-xl transition-colors",
+                        favoriteLines.some((line) => line.shortName === entry.shortName)
+                          ? "bg-rose-500/10 text-rose-600"
+                          : "text-mute hover:bg-soft hover:text-rose-600",
+                      )}
+                    >
+                      <Heart className="h-4 w-4" fill={favoriteLines.some((line) => line.shortName === entry.shortName) ? "currentColor" : "none"} />
+                    </button>
+                    </div>
                   </li>
                 );
               })}
