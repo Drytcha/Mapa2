@@ -60,6 +60,7 @@ import {
   type VisibilitySettings,
 } from "@/lib/visibility";
 import { cn } from "@/utils/cn";
+import type { FavoriteBusItem, FavoriteLineItem } from "@/lib/favorites";
 import BusSearch from "./BusSearch";
 import { MapRouteCard } from "./MapOverlays";
 import { Logo } from "./UI";
@@ -84,7 +85,7 @@ const formatUserSpeed = (kmh: number) =>
   (kmh < 10 ? kmh.toFixed(1) : String(Math.round(kmh))).replace(".", ",");
 
 const VIEW_TITLES: Record<Exclude<SidebarView, "home">, string> = {
-  favorites: "Ulubione przystanki",
+  favorites: "Ulubione",
   trip: "Wyznacz dojazd",
   lines: "Linie autobusowe",
   kursowki: "Kursówki i brygady",
@@ -269,7 +270,18 @@ export interface MapInfoSidebarProps {
   // Search inside open sidebar
   busStops?: BusStop[];
   favoriteStops?: BusStop[];
+  favoriteBuses?: FavoriteBusItem[];
+  favoriteLines?: FavoriteLineItem[];
+  activeFavoriteStop?: BusStop | null;
+  activeFavoriteStopIsSaved?: boolean;
+  activeFavoriteBus?: LiveBusVehicle | null;
+  activeFavoriteLine?: FavoriteLineItem | null;
   onToggleFavoriteStop?: (stop: BusStop) => void;
+  onToggleFavoriteBus?: (bus: LiveBusVehicle) => void;
+  onToggleFavoriteBusItem?: (bus: FavoriteBusItem) => void;
+  onToggleFavoriteLine?: (line: FavoriteLineItem) => void;
+  onSelectFavoriteBus?: (bus: FavoriteBusItem) => void;
+  onSelectFavoriteLine?: (line: FavoriteLineItem) => void;
   onSelectBus?: (bus: LiveBusVehicle) => void;
   onSelectStop?: (stop: BusStop) => void;
   // Live fleet & operator filters (optional — GPS bar lives on the map)
@@ -367,7 +379,18 @@ function MapInfoSidebarInner({
   isRouting = false,
   busStops = [],
   favoriteStops = [],
+  favoriteBuses = [],
+  favoriteLines = [],
+  activeFavoriteStop,
+  activeFavoriteStopIsSaved = false,
+  activeFavoriteBus,
+  activeFavoriteLine,
   onToggleFavoriteStop,
+  onToggleFavoriteBus,
+  onToggleFavoriteBusItem,
+  onToggleFavoriteLine,
+  onSelectFavoriteBus,
+  onSelectFavoriteLine,
   onSelectBus,
   onSelectStop,
   liveVehicles,
@@ -453,6 +476,8 @@ function MapInfoSidebarInner({
       window.removeEventListener("keydown", onKey);
     };
   }, [open, view, onClose]);
+
+  const favoriteTotal = favoriteStops.length + favoriteBuses.length + favoriteLines.length;
 
   const stopOptions: Array<{
     id: StopDisplayMode;
@@ -545,7 +570,7 @@ function MapInfoSidebarInner({
 
           <RailButton
             testId="rail-favorites"
-            label={`Ulubione przystanki${favoriteStops.length ? ` (${favoriteStops.length})` : ""}`}
+            label={`Ulubione${favoriteTotal ? ` (${favoriteTotal})` : ""}`}
             active={open && view === "favorites"}
             onClick={() => handleRailSelect("favorites")}
             icon={<Heart className="h-4.5 w-4.5" strokeWidth={2} />}
@@ -998,8 +1023,8 @@ function MapInfoSidebarInner({
                   testId="sidebar-favorite-stops"
                   icon={<Heart className="h-4.5 w-4.5" strokeWidth={2} />}
                   title="Ulubione przystanki"
-                  summary={favoriteStops.length ? `${favoriteStops.length} zapisane` : "Zapisz przystanki na później"}
-                  badge={favoriteStops.length > 0 ? <span className="metric rounded-full bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold text-brand-ink">{favoriteStops.length}</span> : undefined}
+                  summary={favoriteTotal ? `${favoriteStops.length} przystanków · ${favoriteBuses.length} autobusów · ${favoriteLines.length} linii` : "Zapisz przystanki, autobusy i linie"}
+                  badge={favoriteTotal > 0 ? <span className="metric rounded-full bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold text-brand-ink">{favoriteTotal}</span> : undefined}
                   onClick={() => setView("favorites")}
                 />
               </section>
@@ -1072,38 +1097,80 @@ function MapInfoSidebarInner({
         {view === "favorites" && (
           <div
             role="region"
-            aria-label="Ulubione przystanki"
+            aria-label="Ulubione przystanki, autobusy i linie"
             data-testid="favorite-stops-list"
-            className="scroll-area flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-3 py-3"
+            className="scroll-area flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3"
           >
-            {favoriteStops.length === 0 ? (
-              <div className="m-1 rounded-2xl bg-soft/65 p-4 text-[12px] leading-relaxed text-mute">
-                Nie masz jeszcze ulubionych przystanków. Otwórz kartę przystanku i dotknij serca, aby zapisać go tutaj.
-              </div>
-            ) : favoriteStops.map((stop, index) => (
-              <div key={`${stop.id}-${index}`} className="flex items-stretch gap-1 rounded-xl border border-line/55 bg-surface">
-                <button
-                  type="button"
-                  onClick={() => onSelectStop?.(stop)}
-                  aria-label={`Pokaż przystanek ${stop.name}`}
-                  className="min-w-0 flex-1 rounded-l-xl px-3 py-2.5 text-left transition-colors hover:bg-soft/70"
-                >
-                  <span className="block truncate text-[12px] font-bold text-ink">{stop.name}{stop.ref ? ` · stan. ${stop.ref}` : ""}</span>
-                  <span className="mt-0.5 block truncate text-[10px] text-mute">
-                    {stop.lines.length ? `Linie ${stop.lines.slice(0, 8).join(", ")}${stop.lines.length > 8 ? "…" : ""}` : "Rozkład Wałbrzycha"}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onToggleFavoriteStop?.(stop)}
-                  aria-label={`Usuń przystanek ${stop.name} z ulubionych`}
-                  title="Usuń z ulubionych"
-                  className="grid w-10 shrink-0 place-items-center rounded-r-xl text-rose-600 transition-colors hover:bg-rose-500/10"
-                >
-                  <Heart className="h-4 w-4" fill="currentColor" />
-                </button>
-              </div>
-            ))}
+            {(activeFavoriteStop || activeFavoriteBus || activeFavoriteLine) && (
+              <section className="rounded-xl border border-brand/20 bg-brand-soft/45 p-2.5">
+                <h3 className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wide text-brand-ink">Dodaj bieżący wybór</h3>
+                {activeFavoriteStop && (
+                  <button type="button" onClick={() => onToggleFavoriteStop?.(activeFavoriteStop)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[11px] font-bold text-ink hover:bg-surface/70">
+                    <Heart className="h-3.5 w-3.5 shrink-0 text-rose-600" fill={activeFavoriteStopIsSaved ? "currentColor" : "none"} />
+                    {activeFavoriteStopIsSaved ? "Usuń" : "Dodaj"} przystanek: {activeFavoriteStop.name}
+                  </button>
+                )}
+                {activeFavoriteBus && (
+                  <button type="button" onClick={() => onToggleFavoriteBus?.(activeFavoriteBus)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[11px] font-bold text-ink hover:bg-surface/70">
+                    <Heart className="h-3.5 w-3.5 shrink-0 text-rose-600" fill={favoriteBuses.some((bus) => bus.vehicleId === activeFavoriteBus.vehicleId) ? "currentColor" : "none"} />
+                    {favoriteBuses.some((bus) => bus.vehicleId === activeFavoriteBus.vehicleId) ? "Usuń" : "Dodaj"} autobus {activeFavoriteBus.vehicleId} · linia {activeFavoriteBus.routeName}
+                  </button>
+                )}
+                {activeFavoriteLine && (
+                  <button type="button" onClick={() => onToggleFavoriteLine?.(activeFavoriteLine)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[11px] font-bold text-ink hover:bg-surface/70">
+                    <Heart className="h-3.5 w-3.5 shrink-0 text-rose-600" fill={favoriteLines.some((line) => line.shortName === activeFavoriteLine.shortName) ? "currentColor" : "none"} />
+                    {favoriteLines.some((line) => line.shortName === activeFavoriteLine.shortName) ? "Usuń" : "Dodaj"} linię {activeFavoriteLine.shortName}
+                  </button>
+                )}
+              </section>
+            )}
+
+            <section aria-label="Ulubione przystanki" className="flex flex-col gap-1.5">
+              <h3 className="px-1 text-[10px] font-extrabold uppercase tracking-wide text-mute">Przystanki · {favoriteStops.length}</h3>
+              {favoriteStops.length === 0 ? (
+                <p className="rounded-xl bg-soft/65 p-3 text-[11px] text-mute">Dodaj sercem z karty przystanku.</p>
+              ) : favoriteStops.map((stop, index) => (
+                <div key={`${stop.id}-${index}`} className="flex items-stretch gap-1 rounded-xl border border-line/55 bg-surface">
+                  <button type="button" onClick={() => onSelectStop?.(stop)} aria-label={`Pokaż przystanek ${stop.name}`} className="min-w-0 flex-1 rounded-l-xl px-3 py-2.5 text-left transition-colors hover:bg-soft/70">
+                    <span className="block truncate text-[12px] font-bold text-ink">{stop.name}{stop.ref ? ` · stan. ${stop.ref}` : ""}</span>
+                    <span className="mt-0.5 block truncate text-[10px] text-mute">{stop.lines.length ? `Linie ${stop.lines.slice(0, 8).join(", ")}${stop.lines.length > 8 ? "…" : ""}` : "Rozkład Wałbrzycha"}</span>
+                  </button>
+                  <button type="button" onClick={() => onToggleFavoriteStop?.(stop)} aria-label={`Usuń przystanek ${stop.name} z ulubionych`} title="Usuń z ulubionych" className="grid w-10 shrink-0 place-items-center rounded-r-xl text-rose-600 transition-colors hover:bg-rose-500/10">
+                    <Heart className="h-4 w-4" fill="currentColor" />
+                  </button>
+                </div>
+              ))}
+            </section>
+
+            <section aria-label="Ulubione autobusy" className="flex flex-col gap-1.5">
+              <h3 className="px-1 text-[10px] font-extrabold uppercase tracking-wide text-mute">Autobusy · {favoriteBuses.length}</h3>
+              {favoriteBuses.length === 0 ? <p className="rounded-xl bg-soft/65 p-3 text-[11px] text-mute">Dodaj autobus z jego karty GPS na żywo.</p> : favoriteBuses.map((bus) => (
+                <div key={bus.vehicleId} className="flex items-stretch gap-1 rounded-xl border border-line/55 bg-surface">
+                  <button type="button" onClick={() => onSelectFavoriteBus?.(bus)} aria-label={`Pokaż autobus ${bus.vehicleId}`} className="min-w-0 flex-1 rounded-l-xl px-3 py-2.5 text-left hover:bg-soft/70">
+                    <span className="block truncate text-[12px] font-bold text-ink">Autobus {bus.vehicleId} · linia {bus.routeName || "—"}</span>
+                    <span className="mt-0.5 block truncate text-[10px] text-mute">{bus.operatorName} · ostatni sygnał {new Date(bus.lastSeen).toLocaleString("pl-PL")}</span>
+                  </button>
+                  <button type="button" onClick={() => onToggleFavoriteBusItem?.(bus)} aria-label={`Usuń autobus ${bus.vehicleId} z ulubionych`} className="grid w-10 shrink-0 place-items-center rounded-r-xl text-rose-600 hover:bg-rose-500/10">
+                    <Heart className="h-4 w-4" fill="currentColor" />
+                  </button>
+                </div>
+              ))}
+            </section>
+
+            <section aria-label="Ulubione linie" className="flex flex-col gap-1.5">
+              <h3 className="px-1 text-[10px] font-extrabold uppercase tracking-wide text-mute">Linie · {favoriteLines.length}</h3>
+              {favoriteLines.length === 0 ? <p className="rounded-xl bg-soft/65 p-3 text-[11px] text-mute">Dodaj linię sercem na liście linii.</p> : favoriteLines.map((line) => (
+                <div key={line.shortName} className="flex items-stretch gap-1 rounded-xl border border-line/55 bg-surface">
+                  <button type="button" onClick={() => onSelectFavoriteLine?.(line)} aria-label={`Otwórz linię ${line.shortName}`} className="flex min-w-0 flex-1 items-center gap-2 rounded-l-xl px-3 py-2 text-left hover:bg-soft/70">
+                    <span className="metric grid min-w-9 place-items-center rounded-md px-1.5 py-1 text-[11px] font-extrabold" style={{ backgroundColor: line.color, color: line.textColor ?? "#fff" }}>{line.shortName}</span>
+                    <span className="truncate text-[11px] font-semibold text-ink">{line.longName}</span>
+                  </button>
+                  <button type="button" onClick={() => onToggleFavoriteLine?.(line)} aria-label={`Usuń linię ${line.shortName} z ulubionych`} className="grid w-10 shrink-0 place-items-center rounded-r-xl text-rose-600 hover:bg-rose-500/10">
+                    <Heart className="h-4 w-4" fill="currentColor" />
+                  </button>
+                </div>
+              ))}
+            </section>
           </div>
         )}
 

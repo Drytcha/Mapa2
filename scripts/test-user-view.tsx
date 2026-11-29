@@ -220,6 +220,19 @@ const controlsWithFitHtml = renderToStaticMarkup(
   />,
 );
 assert.match(controlsWithFitHtml, /Dopasuj trasę do widoku/);
+const controlsWithFavoritesHtml = renderToStaticMarkup(
+  <MapControls
+    onZoomIn={noop}
+    onZoomOut={noop}
+    onFit={noop}
+    onLocate={noop}
+    locateState="idle"
+    onOpenFavorites={noop}
+    favoriteCount={3}
+  />,
+);
+assert.match(controlsWithFavoritesHtml, /data-testid="map-favorites-toggle"/);
+assert.match(controlsWithFavoritesHtml, /Ulubione, 3 zapisane/);
 
 // ── 2. Kompaktowy pasek na mapie (MapQuickBar) + wysuwany sidebar (MapInfoSidebar) ──
 const sampleStops: BusStop[] = [
@@ -513,6 +526,7 @@ assert.match(desktopClosedWithRailHtml, /data-testid="map-icon-rail"/, "na deskt
 for (const railId of [
   "map-sidebar-toggle",
   "rail-trip",
+  "rail-favorites",
   "rail-lines",
   "rail-kursowki",
   "rail-visibility",
@@ -556,6 +570,8 @@ const embeddedStopHtml = renderToStaticMarkup(
         isPlanner={false}
         alreadyInRoute={false}
         canAdd={true}
+        isFavorite
+        onToggleFavorite={noop}
         onClose={noop}
         onAddVia={noop}
         onSetStart={noop}
@@ -568,11 +584,41 @@ const embeddedStopHtml = renderToStaticMarkup(
 assert.match(embeddedStopHtml, /data-view="stop"/);
 assert.match(embeddedStopHtml, /data-testid="map-sidebar-back"/, "widok przystanku pozwala jednym kliknięciem wrócić do menu");
 assert.match(embeddedStopHtml, /Piłsudskiego - Plac Tuwima/);
+assert.match(embeddedStopHtml, /data-testid="favorite-stop-toggle"/);
 assert.equal(
   (embeddedStopHtml.match(/data-testid="user-speed"/g) ?? []).length,
   1,
   "wskaźnik prędkości GPS pozostaje widoczny na pasku ikon podczas przeglądania przystanku",
 );
+
+const favoriteSidebarHtml = renderToStaticMarkup(
+  <MapInfoSidebar
+    {...baseSidebarProps}
+    open
+    showRail
+    view="favorites"
+    isPlanner={false}
+    userLocation={sampleUserLocation}
+    locationStatus="active"
+    favoriteStops={[sampleStops[0]]}
+    favoriteBuses={[{ vehicleId: sampleVehicles[0].vehicleId, routeName: sampleVehicles[0].routeName, operatorName: sampleVehicles[0].operatorName, lat: sampleVehicles[0].lat, lon: sampleVehicles[0].lon, lastSeen: sampleVehicles[0].timestamp }]}
+    favoriteLines={[{ shortName: "7", longName: "Linia 7", color: "#14532d", textColor: "#ffffff" }]}
+    activeFavoriteStop={sampleStops[0]}
+    activeFavoriteStopIsSaved
+    activeFavoriteBus={sampleVehicles[0]}
+    activeFavoriteLine={{ shortName: "7", longName: "Linia 7", color: "#14532d", textColor: "#ffffff" }}
+    onToggleFavoriteStop={noop}
+    onToggleFavoriteBus={noop}
+    onToggleFavoriteBusItem={noop}
+    onToggleFavoriteLine={noop}
+    onSelectFavoriteBus={noop}
+    onSelectFavoriteLine={noop}
+  />,
+);
+assert.match(favoriteSidebarHtml, /Dodaj bieżący wybór/);
+assert.match(favoriteSidebarHtml, /Autobusy · 1/);
+assert.match(favoriteSidebarHtml, /Linie · 1/);
+assert.match(favoriteSidebarHtml, /Usuń autobus/);
 
 const embeddedBusHtml = renderToStaticMarkup(
   <MapInfoSidebar
@@ -586,6 +632,8 @@ const embeddedBusHtml = renderToStaticMarkup(
         embedded
         isPlanner={false}
         bus={sampleVehicles[0]}
+        isFavorite
+        onToggleFavorite={noop}
         onClose={noop}
         onOpenKursowka={noop}
         onSetOperator={noop}
@@ -595,6 +643,7 @@ const embeddedBusHtml = renderToStaticMarkup(
   />,
 );
 assert.match(embeddedBusHtml, /data-view="bus"/);
+assert.match(embeddedBusHtml, /data-testid="favorite-bus-toggle"/);
 assert.doesNotMatch(embeddedBusHtml, /data-mobile-sheet="bus"/, "w trybie embedded karta autobusu nie tworzy osobnej dolnej szuflady");
 
 const embeddedCourseHtml = renderToStaticMarkup(

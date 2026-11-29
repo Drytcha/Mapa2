@@ -92,6 +92,15 @@ import {
 import { onRuntimeEvent } from "@/lib/core/runtimeHub";
 import { coordKey, polylineLengthMeters } from "@/lib/core/spatial";
 import { foldStopKey } from "@/lib/core/text";
+import {
+  favoriteBusFromLive,
+  loadFavoriteBuses,
+  loadFavoriteLines,
+  saveFavoriteBuses,
+  saveFavoriteLines,
+  type FavoriteBusItem,
+  type FavoriteLineItem,
+} from "@/lib/favorites";
 import PerfHud from "@/components/PerfHud";
 import { formatWarsawClock, readStorageJson, readStorageText, writeStorageJson, writeStorageText } from "@/lib/core/time";
 import { setOperatorOverride } from "@/lib/engine/fleetOperators";
@@ -300,6 +309,10 @@ function MapPlanerWorkspace() {
     getBusStopsCacheInfo(WALBRZYCH_BOUNDS),
   );
   const [favoriteStops, setFavoriteStops] = useState<BusStop[]>(loadFavoriteStops);
+  const [favoriteBuses, setFavoriteBuses] = useState<FavoriteBusItem[]>(loadFavoriteBuses);
+  const [favoriteLines, setFavoriteLines] = useState<FavoriteLineItem[]>(loadFavoriteLines);
+  const [activeFavoriteLine, setActiveFavoriteLine] = useState<FavoriteLineItem | null>(null);
+  const [focusFavoriteLine, setFocusFavoriteLine] = useState<string | null>(null);
   const [busQuery, setBusQuery] = useState("");
   const [stopScope, setStopScope] = useState<"all" | "near" | "used">("all");
   const [busScope, setBusScope] = useState("Wałbrzych i okolice");
@@ -357,6 +370,57 @@ function MapPlanerWorkspace() {
           : "Dodano do ulubionych na czas tej sesji; zapis lokalny jest niedostępny.",
     );
   }, [favoriteStops, showToast]);
+  const isFavoriteBus = useCallback(
+    (vehicleId: string) => favoriteBuses.some((bus) => bus.vehicleId === vehicleId),
+    [favoriteBuses],
+  );
+  const toggleFavoriteBus = useCallback((bus: LiveBusVehicle) => {
+    const wasFavorite = favoriteBuses.some((item) => item.vehicleId === bus.vehicleId);
+    const next = wasFavorite
+      ? favoriteBuses.filter((item) => item.vehicleId !== bus.vehicleId)
+      : [...favoriteBuses, favoriteBusFromLive(bus)].slice(-100);
+    setFavoriteBuses(next);
+    const saved = saveFavoriteBuses(next);
+    showToast(
+      wasFavorite
+        ? "Usunięto autobus z ulubionych."
+        : saved
+          ? "Dodano autobus do ulubionych na tym urządzeniu."
+          : "Nie udało się zapisać ulubionego autobusu lokalnie.",
+    );
+  }, [favoriteBuses, showToast]);
+  const toggleFavoriteBusItem = useCallback((bus: FavoriteBusItem) => {
+    const next = favoriteBuses.filter((item) => item.vehicleId !== bus.vehicleId);
+    setFavoriteBuses(next);
+    saveFavoriteBuses(next);
+    showToast(`Usunięto autobus ${bus.vehicleId} z ulubionych.`);
+  }, [favoriteBuses, showToast]);
+  const isFavoriteLine = useCallback(
+    (shortName: string) => favoriteLines.some((line) => line.shortName === shortName),
+    [favoriteLines],
+  );
+  const toggleFavoriteLine = useCallback((line: FavoriteLineItem) => {
+    const wasFavorite = favoriteLines.some((item) => item.shortName === line.shortName);
+    const next = wasFavorite
+      ? favoriteLines.filter((item) => item.shortName !== line.shortName)
+      : [...favoriteLines, line].slice(-100);
+    setFavoriteLines(next);
+    const saved = saveFavoriteLines(next);
+    showToast(
+      wasFavorite
+        ? `Usunięto linię ${line.shortName} z ulubionych.`
+        : saved
+          ? `Dodano linię ${line.shortName} do ulubionych.`
+          : `Nie udało się zapisać ulubionej linii ${line.shortName}.`,
+    );
+  }, [favoriteLines, showToast]);
+  const openFavoriteLine = useCallback((line: FavoriteLineItem) => {
+    setFocusFavoriteLine(line.shortName);
+    setKursowkiOpen(false);
+    setLinesOpen(true);
+    setSidebarView("lines");
+    setMapSidebarOpen(true);
+  }, []);
   const clearContextMenu = useCallback(() => setContextMenu(null), []);
   const clearSelectedStop = useCallback(() => setSelectedStop(null), []);
 
@@ -1801,6 +1865,16 @@ function MapPlanerWorkspace() {
       });
   }, [showToast]);
 
+  const selectFavoriteBus = useCallback((favorite: FavoriteBusItem) => {
+    const live = liveVehicles.find((bus) => bus.vehicleId === favorite.vehicleId);
+    if (live) {
+      handleSelectBus(live);
+      return;
+    }
+    mapRef.current?.centerOn(favorite.lat, favorite.lon, 16);
+    showToast(`Autobus ${favorite.vehicleId} nie nadaje teraz GPS. Pokazano jego ostatnią zapisaną pozycję.`);
+  }, [liveVehicles, handleSelectBus, mapRef, showToast]);
+
   const handleSetOperator = useCallback(
     async (vehicleId: string, key: WalbrzychOperatorKey | null) => {
       // Przewoźnika może zmieniać wyłącznie planista.
@@ -2439,6 +2513,8 @@ function MapPlanerWorkspace() {
                     <LiveBusCard
                       isPlanner={isPlanner}
                       bus={selectedLiveBus}
+                      isFavorite={isFavoriteBus(selectedLiveBus.vehicleId)}
+                      onToggleFavorite={() => toggleFavoriteBus(selectedLiveBus)}
                       onClose={closeLiveBus}
                       onOpenKursowka={(code) => handleOpenKursowkaFromItem("", code)}
                       onSetOperator={handleSetOperator}
@@ -2522,6 +2598,14 @@ function MapPlanerWorkspace() {
               <MapControls
                 mapStyle={mapStyle}
                 onMapStyle={setMapStyle}
+                favoriteCount={favoriteStops.length + favoriteBuses.length + favoriteLines.length}
+                onOpenFavorites={() => {
+                  setLinesOpen(false);
+                  setKursowkiOpen(false);
+                  setCourseSidebarOpen(false);
+                  setMapSidebarOpen(true);
+                  setSidebarView("favorites");
+                }}
                 onZoomIn={() => mapRef.current?.zoomIn()}
                 onZoomOut={() => mapRef.current?.zoomOut()}
                 onFit={() =>
@@ -2650,7 +2734,18 @@ function MapPlanerWorkspace() {
             isRouting={isRouting}
             busStops={busStops}
             favoriteStops={favoriteStops}
+            favoriteBuses={favoriteBuses}
+            favoriteLines={favoriteLines}
+            activeFavoriteStop={selectedStop}
+            activeFavoriteStopIsSaved={Boolean(selectedStop && isFavoriteStop(selectedStop))}
+            activeFavoriteBus={selectedLiveBus}
+            activeFavoriteLine={activeFavoriteLine}
             onToggleFavoriteStop={toggleFavoriteStop}
+            onToggleFavoriteBus={toggleFavoriteBus}
+            onToggleFavoriteBusItem={toggleFavoriteBusItem}
+            onToggleFavoriteLine={toggleFavoriteLine}
+            onSelectFavoriteBus={selectFavoriteBus}
+            onSelectFavoriteLine={openFavoriteLine}
             onSelectBus={handleSelectBus}
             onSelectStop={selectStopFromFinder}
             showLiveBuses={showLiveBuses}
@@ -2739,6 +2834,11 @@ function MapPlanerWorkspace() {
                   open={sidebarView === "lines"}
                   embedded
                   isPlanner={isPlanner}
+                  favoriteLines={favoriteLines}
+                  onToggleFavoriteLine={toggleFavoriteLine}
+                  onActiveFavoriteLineChange={setActiveFavoriteLine}
+                  focusLineShortName={focusFavoriteLine}
+                  onFavoriteLineFocusHandled={() => setFocusFavoriteLine(null)}
                   onClose={() => {
                     setLinesOpen(false);
                     setSidebarView("home");
@@ -2842,6 +2942,8 @@ function MapPlanerWorkspace() {
                   embedded
                   isPlanner={isPlanner}
                   bus={selectedLiveBus}
+                  isFavorite={isFavoriteBus(selectedLiveBus.vehicleId)}
+                  onToggleFavorite={() => toggleFavoriteBus(selectedLiveBus)}
                   onClose={closeLiveBus}
                   onOpenKursowka={(code) => handleOpenKursowkaFromItem("", code)}
                   onSetOperator={handleSetOperator}
