@@ -924,6 +924,9 @@ function MapPlanerWorkspace() {
     setKursowkaOverlay(null);
     // The information window is available only to a logged-in planner.
     setSettingsOpen(false);
+    // Szuflada planera ma stan zwinięcia z poprzedniej sesji — startuj zwinięta,
+    // inaczej na telefonie od razu przykrywa mapę.
+    setMobileExpanded(false);
     setRole(next);
     showToast(
       next === "planner"
@@ -3134,8 +3137,12 @@ function MapPlanerWorkspace() {
 
           {!isDesktop && isPlanner && (
             <MobilePlannerSheet
+              // Na telefonie panel boczny i szuflada planera nachodziły na siebie:
+              // szuflada zasłaniała dolne akcje panelu (m.in. wyjście z planisty).
+              hidden={mapSidebarOpen}
               expanded={mobileExpanded}
               onToggle={() => setMobileExpanded((current) => !current)}
+              onExitPlanner={() => handleRoleChange("traveler")}
               waypoints={waypoints}
               metrics={metrics}
               vehicleShort={metrics.short}

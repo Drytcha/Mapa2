@@ -13,6 +13,7 @@ import {
   LiveFleetControl,
   MapControls,
   MapEdgeFavoriteTab,
+  MobilePlannerSheet,
   MapQuickBar,
 } from "../src/components/MapOverlays";
 import { buildBusMarker } from "../src/lib/busMarker";
@@ -973,6 +974,78 @@ for (const emptyRoute of ["", "   ", "?", "-"]) {
   );
   assert.doesNotMatch(noLineMarker.html, /live-bus-line|>\?<|live-bus-veh-group/);
 }
+
+// ── 7. Telefon: szuflada planera nie może nachodzić na panel boczny mapy ──
+const mobileSheetProps = {
+  expanded: false,
+  onToggle: noop,
+  waypoints: [],
+  metrics: {
+    id: "bus12" as never,
+    distance: 0,
+    duration: 0,
+    restrictions: 0,
+    toll: 0,
+    automaticDuration: 0,
+  },
+  routeReady: false,
+};
+
+const mobileSheetHtml = renderToStaticMarkup(
+  <MobilePlannerSheet {...mobileSheetProps} onExitPlanner={noop} />,
+);
+assert.match(mobileSheetHtml, /data-testid="mobile-planner-sheet"/);
+assert.match(
+  mobileSheetHtml,
+  /bottom-0 z-\[640\]/,
+  "szuflada planera leży pod panelem bocznym mapy (z-650), więc go nie zasłania",
+);
+assert.equal(
+  mobileSheetHtml.includes("z-[750]"),
+  false,
+  "stary, zbyt wysoki z-index szuflady (750) nie może wrócić",
+);
+
+const mobileSheetExpandedHtml = renderToStaticMarkup(
+  <MobilePlannerSheet {...mobileSheetProps} expanded onExitPlanner={noop} />,
+);
+assert.match(mobileSheetExpandedHtml, /data-testid="mobile-planner-exit"/);
+assert.match(
+  mobileSheetExpandedHtml,
+  /Wyjdź z planera/,
+  "z rozwiniętej szuflady na telefonie można wrócić do widoku pasażera",
+);
+
+// Gdy panel boczny jest otwarty, szuflada chowa się (2 boxy na sobie).
+const mobileSheetHiddenHtml = renderToStaticMarkup(
+  <MobilePlannerSheet {...mobileSheetProps} hidden onExitPlanner={noop} />,
+);
+assert.match(
+  mobileSheetHiddenHtml,
+  /class="[^"]*\bhidden\b/,
+  "przy otwartym panelu bocznym szuflada planera jest ukryta",
+);
+assert.match(
+  mobileSheetHiddenHtml,
+  /aria-hidden="true"/,
+  "ukryta szuflada jest też niewidoczna dla czytników ekranu",
+);
+assert.match(
+  mobileSheetHiddenHtml,
+  /data-testid="mobile-planner-sheet"/,
+  "szuflada zostaje w drzewie, żeby panel planera nie tracił stanu",
+);
+
+assert.match(
+  appSource,
+  /<MobilePlannerSheet[\s\S]{0,200}?hidden=\{mapSidebarOpen\}/,
+  "aplikacja chowa szufladę, gdy otwarty jest panel boczny mapy",
+);
+assert.match(
+  appSource,
+  /onExitPlanner=\{\(\) => handleRoleChange\("traveler"\)\}/,
+  "szuflada ma wyjście z widoku planisty",
+);
 
 const mapViewSource = await readFile(new URL("../src/components/MapView.tsx", import.meta.url), "utf8");
 assert.match(mapViewSource, /dataset\.zoomTier/, "MapView aktualizuje data-zoom-tier przy zmianie przybliżenia");

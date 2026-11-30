@@ -2063,6 +2063,8 @@ export function QuickComparison({
 export function MobilePlannerSheet({
   expanded,
   onToggle,
+  onExitPlanner,
+  hidden = false,
   waypoints,
   metrics,
   vehicleShort,
@@ -2072,6 +2074,14 @@ export function MobilePlannerSheet({
 }: {
   expanded: boolean;
   onToggle: () => void;
+  /** Wyjście z widoku planisty (powrót do widoku pasażera). */
+  onExitPlanner?: () => void;
+  /**
+   * Panel boczny mapy jest otwarty — szuflada chowa się całkowicie, żeby nie
+   * nachodziła na niego na telefonie (wcześniej zasłaniała dolne akcje panelu,
+   * m.in. wyjście z widoku planisty).
+   */
+  hidden?: boolean;
   waypoints: Waypoint[];
   metrics: ProfileMetrics;
   vehicleShort?: string;
@@ -2086,15 +2096,23 @@ export function MobilePlannerSheet({
   const brigadeTitle = formatBrigadeTitle(brigade);
   return (
     <div
+      data-testid="mobile-planner-sheet"
+      aria-hidden={hidden ? "true" : undefined}
+      inert={hidden}
       className={cn(
-        "absolute inset-x-0 bottom-0 z-[750] flex flex-col overflow-hidden rounded-t-[20px] border-t border-line bg-canvas shadow-[0_-18px_60px_rgba(0,0,0,0.24)] transition-[height] duration-300 lg:hidden",
+        // z-[640] trzyma szufladę POD panelem bocznym mapy (650) i paskiem ikon
+        // (660), więc nigdy nie zasłania jego przycisków na telefonie.
+        "absolute inset-x-0 bottom-0 z-[640] flex flex-col overflow-hidden rounded-t-[20px] border-t border-line bg-canvas shadow-[0_-18px_60px_rgba(0,0,0,0.24)] transition-[height] duration-300 pb-[env(safe-area-inset-bottom)] lg:hidden",
         expanded ? "h-[82%]" : "h-auto",
+        // Chowamy samym CSS, a nie odmontowaniem: panel planera (i edytor tras)
+        // zachowuje wtedy stan po powrocie z panelu bocznego.
+        hidden && "hidden",
       )}
     >
       <button
         type="button"
         onClick={onToggle}
-        className="w-full shrink-0 select-none px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-1.5 text-left"
+        className="w-full shrink-0 select-none px-4 pb-3 pt-1.5 text-left"
       >
         <span className="mx-auto block h-1 w-9 rounded-full bg-line-strong" />
         <span className="mt-2 flex items-center justify-between gap-2">
@@ -2161,17 +2179,24 @@ export function MobilePlannerSheet({
       </button>
       {expanded && (
         <div className="flex min-h-0 flex-1 flex-col border-t border-line bg-canvas">
-          <div className="flex shrink-0 items-center justify-between bg-surface px-3.5 py-1.5">
-            <span className="text-[8px] font-extrabold uppercase tracking-[0.16em] text-mute">
-              Edycja trasy
-            </span>
+          <div className="flex shrink-0 items-center justify-between gap-2 bg-surface px-3.5 py-1.5">
             <button
               type="button"
               onClick={onToggle}
-              className="text-[8px] font-bold text-brand-ink"
+              className="text-[8.5px] font-extrabold uppercase tracking-[0.14em] text-brand-ink"
             >
-              Zwiń panel
+              ⌄ Zwiń panel
             </button>
+            {onExitPlanner && (
+              <button
+                type="button"
+                data-testid="mobile-planner-exit"
+                onClick={onExitPlanner}
+                className="shrink-0 rounded-lg border border-line bg-canvas px-2 py-1 text-[8.5px] font-bold text-ink-soft"
+              >
+                Wyjdź z planera
+              </button>
+            )}
           </div>
           <div className="min-h-0 flex-1">{children}</div>
         </div>
