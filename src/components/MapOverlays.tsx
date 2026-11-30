@@ -84,6 +84,8 @@ import GtfsSchedule from "./GtfsSchedule";
 import LiveBusRunPanel from "./LiveBusRunPanel";
 import { getVehicleTripStops } from "@/lib/engine/gtfsStore";
 import { FUTURE_ROUTE_COLOR, pastRouteColor } from "@/lib/routeProgress";
+import { describeSighting, sightingLines, type FavoriteBusSighting } from "@/lib/favorites";
+import { formatWarsawClock, formatWarsawShortDate } from "@/lib/core/time";
 import {
   tripVariantLabel,
   vehicleChipLabel,
@@ -348,6 +350,9 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   onSelectStop,
   isPlanner = false,
   hideSearch = false,
+  favoritesOnly = false,
+  onToggleFavoritesOnly,
+  favoriteBusCount = 0,
 }: {
   /** Planista widzi szczegóły dopasowania brygad; podróżny tylko wynik. */
   isPlanner?: boolean;
@@ -370,6 +375,11 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   onToggleTurnarounds: () => void;
   onSelectBus: (bus: LiveBusVehicle) => void;
   onSelectStop?: (stop: BusStop) => void;
+  /** Filtr „tylko ulubione”: na mapie i liście zostają wyłącznie ulubione autobusy. */
+  favoritesOnly?: boolean;
+  onToggleFavoritesOnly?: (next: boolean) => void;
+  /** Liczba ulubionych autobusów, pokazywana na przycisku filtra. */
+  favoriteBusCount?: number;
 }) {
   const [legendExpanded, setLegendExpanded] = useState(false);
   const [runtimeLoading, setRuntimeLoading] = useState(false);
@@ -379,7 +389,9 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   }, [propLiveLoading]);
   const liveLoading = propLiveLoading ?? runtimeLoading;
   const dutyStats = dutyAssignmentStats(liveVehicles);
-  const counts = liveTraffic?.operatorBreakdown ?? {
+  // Przy filtrze „tylko ulubione” liczniki muszą opisywać widoczną flotę,
+  // a nie cały ruch w mieście.
+  const counts = (favoritesOnly ? null : liveTraffic?.operatorBreakdown) ?? {
     mzuk: liveVehicles.filter((v) => v.operatorKey === "mzuk").length,
     ska: liveVehicles.filter((v) => v.operatorKey === "ska").length,
     other: 0,
@@ -407,11 +419,38 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           <Radio
             className={cn("h-3 w-3", showLiveBuses && "animate-pulse")}
           />
-          GPS ({liveVehicles.length})
+          {favoritesOnly ? `Ulubione (${favoriteBusCount})` : `GPS (${liveVehicles.length})`}
         </button>
 
         {showLiveBuses && (
           <div className="flex flex-wrap items-center gap-0.5">
+            <button
+              type="button"
+              data-testid="live-favorites-filter"
+              aria-pressed={favoritesOnly}
+              disabled={!onToggleFavoritesOnly}
+              onClick={() => onToggleFavoritesOnly?.(!favoritesOnly)}
+              title={
+                favoritesOnly
+                  ? "Pokaż wszystkie autobusy"
+                  : "Pokaż na mapie tylko ulubione autobusy"
+              }
+              aria-label={
+                favoritesOnly
+                  ? `Filtruj: tylko ulubione (${favoriteBusCount}) — kliknij, aby pokazać wszystkie`
+                  : `Filtruj: tylko ulubione autobusy (${favoriteBusCount})`
+              }
+              className={cn(
+                "flex h-6.5 items-center gap-1 rounded-xl px-2 text-[9.5px] font-bold transition-colors",
+                favoritesOnly
+                  ? "bg-rose-500/12 text-rose-600"
+                  : "text-mute hover:bg-rose-500/10 hover:text-rose-600",
+                !favoriteBusCount && !favoritesOnly && "opacity-70",
+              )}
+            >
+              <Heart className="h-3 w-3" fill={favoritesOnly ? "currentColor" : "none"} />
+              Ulubione ({favoriteBusCount})
+            </button>
             {(
               [
                 { id: "all", label: `Wszystkie (${liveVehicles.length})` },
@@ -620,6 +659,7 @@ export function LiveBusCard({
   isPlanner = false,
   isFavorite = false,
   onToggleFavorite,
+  favoriteLog,
 }: {
   /** Widok osadzony w lewym sidebarze zamiast osobnej karty na mapie. */
   embedded?: boolean;
@@ -632,6 +672,8 @@ export function LiveBusCard({
   onSetOperator: (vehicleId: string, key: WalbrzychOperatorKey | null) => void;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  /** Dziennik ulubionego wozu: kiedy widziany i na jakich liniach. */
+  favoriteLog?: FavoriteBusSighting[];
 }) {
   const style = DELAY_STYLES[delayTone(bus.delaySeconds)];
   const operators: Array<{ key: WalbrzychOperatorKey; label: string }> = [
@@ -1116,6 +1158,48 @@ export function LiveBusCard({
             <Crosshair className="h-3.5 w-3.5" />
           </button>
       </div>
+
+      {/* Dziennik ulubionego wozu: kiedy nadawał GPS i na jakich liniach. */}
+      {favoriteLog?.length ? (
+        <div
+          className="mt-2 rounded-lg border border-rose-500/25 bg-rose-500/5 px-2 py-1.5"
+          data-testid="live-bus-favorite-log"
+        >
+          <p className="text-[8.5px] font-extrabold uppercase tracking-[0.12em] text-rose-600">
+            Dziennik ulubionego
+          </p>
+          <p className="mt-0.5 text-[8.5px] font-semibold text-ink-soft">
+            Ostatnio: {describeSighting(favoriteLog.at(-1))}
+          </p>
+          {favoriteLog.length > 1 && (
+            <details className="mt-0.5">
+              <summary className="cursor-pointer text-[8px] font-bold text-brand-ink">
+                Historia ({favoriteLog.length})
+              </summary>
+              <ul className="mt-1 flex max-h-24 flex-col gap-0.5 overflow-y-auto">
+                {[...favoriteLog].reverse().map((sight, index) => (
+                  <li
+                    key={`${sight.at}-${index}`}
+                    className="flex items-baseline justify-between gap-1.5 text-[8px] text-ink-soft"
+                  >
+                    <span className="truncate">
+                      {formatWarsawShortDate(sight.at)}, {formatWarsawClock(sight.at)}
+                    </span>
+                    <span className="shrink-0 font-bold">
+                      {sight.line ? `linia ${sight.line}` : "bez linii"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {sightingLines(favoriteLog).length > 0 && (
+            <p className="mt-0.5 truncate text-[8px] text-mute">
+              Linie: {sightingLines(favoriteLog).join(", ")}
+            </p>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

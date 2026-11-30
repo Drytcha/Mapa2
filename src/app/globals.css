@@ -727,6 +727,30 @@ path.course-stop--tappable:hover {
   gap: 3px;
 }
 
+/* Serduszko na pigułce ulubionego autobusu — widoczne na każdym zoomie. */
+.live-bus-favorite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 11px;
+  height: 11px;
+  flex: 0 0 auto;
+  color: #e11d48;
+  filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.9));
+}
+.live-bus-favorite svg {
+  width: 10px;
+  height: 10px;
+}
+[data-zoom-tier="far"] .live-bus-wrap:not(.live-bus-wrap--selected) .live-bus-favorite svg {
+  width: 9px;
+  height: 9px;
+}
+/* Ulubione nie znikają w tłumie — delikatna obwódka odróżnia je bez krzyku. */
+.live-bus-wrap--favorite:not(.live-bus-wrap--selected) .live-bus {
+  border-color: rgba(225, 29, 72, 0.55);
+}
+
 /* Numer przystanku (1, 2, 3…) wewnątrz kółka na wybranej trasie kursu / linii */
 .course-stop-num-wrap {
   display: grid;
