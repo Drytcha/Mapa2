@@ -21,6 +21,8 @@ import { formatDistanceCompact } from "@/lib/geo";
 import { legendCodeForTrip, legendLineLabel, legendText } from "@/lib/lineLegend";
 import { OPERATOR_STYLES } from "@/lib/transit";
 import { cn } from "@/utils/cn";
+import { layerStyle } from "@/config/ui";
+import { PANEL_ICON_BUTTON } from "./UI";
 
 interface Props {
   course: CoursePreview;
@@ -139,10 +141,11 @@ export default function CoursePreviewCard({
   return (
     <div
       data-testid="course-preview-sidebar-root"
+      style={embedded ? undefined : layerStyle("mapPanel")}
       className={cn(
         embedded
           ? "flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-surface"
-          : "pointer-events-none absolute inset-0 z-[560] overflow-hidden",
+          : "pointer-events-none absolute inset-0 overflow-hidden",
       )}
     >
       {/* Delikatna strefa kliknięcia na telefonie: stuknięcie w mapę z lewej zwija
@@ -230,7 +233,7 @@ export default function CoursePreviewCard({
               onClick={() => setDrawerOpen(false)}
               aria-label="Zwiń panel kursu do prawej krawędzi"
               title="Zwiń panel i pokaż mapę"
-              className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg border border-line bg-surface px-2 text-[8.5px] font-extrabold text-brand-ink transition-colors hover:bg-raised"
+              className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg border border-line bg-surface px-2 text-[8.5px] font-extrabold text-brand-ink transition-colors hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               Mapa
               <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
@@ -240,7 +243,7 @@ export default function CoursePreviewCard({
             type="button"
             onClick={onClose}
             aria-label="Zamknij podgląd kursu"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mute transition-colors hover:bg-soft hover:text-ink"
+            className={PANEL_ICON_BUTTON}
           >
             <X className="h-3.5 w-3.5" strokeWidth={2.3} />
           </button>

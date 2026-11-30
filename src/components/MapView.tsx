@@ -35,6 +35,7 @@ import type { TurnaroundSpot } from "@/lib/engine/turnarounds";
 import { getVehicleDestinations } from "@/lib/engine/gtfsStore";
 import type { CoursePreview, CoursePreviewStop } from "@/lib/engine/gtfsStore";
 import { formatWarsawClock } from "@/lib/core/time";
+import { LAYERS } from "@/config/ui";
 
 /**
  * Przystanki rysujemy tylko wokół widoku: przy ~550 przystankach cała warstwa
@@ -643,73 +644,51 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     );
     mapRef.current = map;
 
-    const labelPane = map.createPane("labels");
-    labelPane.style.zIndex = "250";
-    labelPane.style.pointerEvents = "none";
-
-    const kursowkaPane = map.createPane("kursowka");
-    kursowkaPane.style.zIndex = "510";
-
-    // Odcinek trasy już przejechany przez autobus — nad linią kursu, pod przystankami.
-    const routeDonePane = map.createPane("routeDone");
-    routeDonePane.style.zIndex = "512";
-    routeDonePane.style.pointerEvents = "none";
-
-    const courseStopsPane = map.createPane("courseStops");
-    courseStopsPane.style.zIndex = "625";
-
-    const courseStopLabelsPane = map.createPane("courseStopLabels");
-    courseStopLabelsPane.style.zIndex = "626";
-    courseStopLabelsPane.style.pointerEvents = "none";
-
-    const stopPane = map.createPane("stops");
-    stopPane.style.zIndex = "540";
-
-    const signalPane = map.createPane("signals");
-    signalPane.style.zIndex = "550";
-
-    const vehicleCanvasPane = map.createPane("vehicleCanvas");
-    vehicleCanvasPane.style.zIndex = "679";
-    // Renderer Canvas to jeden pełnowymiarowy <canvas> na cały widok mapy.
-    // Bez `pointer-events: none` leży nad edytorem tras (640/660) i nad
-    // przystankami, więc przechwytuje kliknięcia: nie dało się złapać
-    // wierzchołka, kliknąć linii ani dodać punktu. Kropki floty i tak są
-    // tylko wizualne (ich panele są nieklikalne podczas ruchu mapy).
-    vehicleCanvasPane.style.pointerEvents = "none";
-
-    const vehicleTooltipPane = map.createPane("vehicleTooltips");
-    vehicleTooltipPane.style.zIndex = "720";
+    /**
+     * Warstwy Leafleta — kolejność od dołu do góry ma znaczenie funkcjonalne,
+     * dlatego trzymamy ją w jednym miejscu i w jednej tabeli. Wcześniej liczby
+     * były wpisane przy każdym `createPane`, więc łatwo było przypadkiem
+     * położyć klikalną warstwę pod inną (tak zniknęła obsługa edytora tras).
+     */
+    const MAP_PANES: Array<{
+      name: string;
+      z: string;
+      /** Wizualna warstwa: nie może przechwytywać kliknięć mapy. */
+      passive?: boolean;
+    }> = [
+      { name: "labels", z: "250", passive: true },
+      { name: "routeArrows", z: "450", passive: true },
+      { name: "kursowka", z: "510" },
+      { name: "routeDone", z: "512", passive: true },
+      // Segment „trasa do przystanku” leży nad linią kursu, ale pod kropkami
+      // przystanków (540), żeby te pozostały klikalne.
+      { name: "courseTarget", z: "520", passive: true },
+      { name: "stops", z: "540" },
+      { name: "signals", z: "550" },
+      { name: "trip", z: "575" },
+      { name: "courseStops", z: "625" },
+      { name: "courseStopLabels", z: "626", passive: true },
+      { name: "lineEditor", z: "640" },
+      { name: "lineEditorHandles", z: "660" },
+      // Renderer Canvas to jeden pełnowymiarowy <canvas> na cały widok mapy.
+      // Bez `pointer-events: none` leży nad edytorem tras (640/660) i nad
+      // przystankami, więc przechwytuje kliknięcia: nie dało się złapać
+      // wierzchołka, kliknąć linii ani dodać punktu. Kropki floty i tak są
+      // tylko wizualne (ich panele są nieklikalne podczas ruchu mapy).
+      { name: "vehicleCanvas", z: "679", passive: true },
+      { name: "vehicles", z: "680" },
+      { name: "user", z: "690", passive: true },
+      { name: "vehicleTooltips", z: "720" },
+    ];
+    for (const pane of MAP_PANES) {
+      const layerPane = map.createPane(pane.name);
+      layerPane.style.zIndex = pane.z;
+      if (pane.passive) layerPane.style.pointerEvents = "none";
+    }
 
     const vehicleCanvasRenderer = L.canvas({ pane: "vehicleCanvas", padding: 0.35 });
     vehicleCanvasRenderer.addTo(map);
     vehicleCanvasRendererRef.current = vehicleCanvasRenderer;
-
-    const vehiclePane = map.createPane("vehicles");
-    vehiclePane.style.zIndex = "680";
-
-    const tripPane = map.createPane("trip");
-    tripPane.style.zIndex = "575";
-
-    // Strzałki kierunku trasy: nad linią trasy, pod przystankami i pinezkami.
-    const routeArrowPane = map.createPane("routeArrows");
-    routeArrowPane.style.zIndex = "450";
-    routeArrowPane.style.pointerEvents = "none";
-
-    const userPane = map.createPane("user");
-    userPane.style.zIndex = "690";
-    userPane.style.pointerEvents = "none";
-
-    // Segment „trasa do przystanku” — nad linią całego kursu, ale pod kropkami
-    // przystanków (625), żeby te pozostały klikalne.
-    const courseTargetPane = map.createPane("courseTarget");
-    courseTargetPane.style.zIndex = "520";
-    courseTargetPane.style.pointerEvents = "none";
-
-    const lineEditorPane = map.createPane("lineEditor");
-    lineEditorPane.style.zIndex = "640";
-
-    const lineEditorHandlesPane = map.createPane("lineEditorHandles");
-    lineEditorHandlesPane.style.zIndex = "660";
 
     routeGroupRef.current = L.layerGroup().addTo(map);
     kursowkaGroupRef.current = L.layerGroup().addTo(map);
@@ -2894,8 +2873,9 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       {selectionBox && (
         <div
           data-testid="line-editor-selection-box"
-          className="pointer-events-none absolute z-[700] rounded-sm border-2 border-dashed border-red-500 bg-red-500/15"
+          className="pointer-events-none absolute rounded-sm border-2 border-dashed border-red-500 bg-red-500/15"
           style={{
+            zIndex: LAYERS.mapSelection,
             left: `${selectionBox.left}px`,
             top: `${selectionBox.top}px`,
             width: `${selectionBox.width}px`,
@@ -2910,7 +2890,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       {lineRouteEditor && selectedCount > 0 && (
         <div
           data-testid="line-editor-selection-bar"
-          className="pointer-events-auto absolute left-1/2 top-3 z-[710] flex -translate-x-1/2 items-center gap-2 rounded-xl border border-red-500/40 bg-surface px-3 py-1.5 text-[10px] font-extrabold text-ink shadow-[0_12px_32px_rgba(0,0,0,0.28)]"
+          className="pointer-events-auto absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-red-500/40 bg-surface px-3 py-1.5 text-[10px] font-extrabold text-ink shadow-[0_12px_32px_rgba(0,0,0,0.28)]"
+          style={{ zIndex: LAYERS.mapSelectionBar }}
         >
           <span className="flex items-center gap-1.5 whitespace-nowrap">
             <span className="h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-yellow-200" />

@@ -997,13 +997,8 @@ const mobileSheetHtml = renderToStaticMarkup(
 assert.match(mobileSheetHtml, /data-testid="mobile-planner-sheet"/);
 assert.match(
   mobileSheetHtml,
-  /bottom-0 z-\[640\]/,
-  "szuflada planera leży pod panelem bocznym mapy (z-650), więc go nie zasłania",
-);
-assert.equal(
-  mobileSheetHtml.includes("z-[750]"),
-  false,
-  "stary, zbyt wysoki z-index szuflady (750) nie może wrócić",
+  /style="z-index:640"/,
+  "szuflada planera leży pod panelem bocznym mapy (650), więc go nie zasłania",
 );
 
 const mobileSheetExpandedHtml = renderToStaticMarkup(
@@ -1060,17 +1055,17 @@ assert.equal(
 // Kanwa floty (L.canvas) to pełnoekranowy <canvas>. Gdyby została klikalna,
 // leżałaby nad warstwami edytora tras (z-index 640/660) i blokowała
 // przesuwanie wierzchołków, klikanie linii i dodawanie punktów u Planisty.
-const vehicleCanvasPaneMatch = mapViewSource.match(
-  /createPane\("vehicleCanvas"\)[\s\S]{0,900}?style\.pointerEvents = "none"/,
-);
 assert.ok(
-  vehicleCanvasPaneMatch,
+  /MAP_PANES[\s\S]{0,2000}?name: "vehicleCanvas", z: "679", passive: true/.test(mapViewSource),
   "warstwa Canvas z autobusami nie przechwytuje kliknięć (inaczej edycja tras przestaje działać)",
 );
-assert.match(
-  mapViewSource,
-  /lineEditorHandlesPane\.style\.zIndex = "660"/,
+assert.ok(
+  /name: "lineEditorHandles", z: "660"/.test(mapViewSource),
   "uchwyty edytora tras leżą w osobnej warstwie nad linią trasy",
+);
+assert.ok(
+  /for \(const pane of MAP_PANES\)[\s\S]{0,400}?pointerEvents = "none"/.test(mapViewSource),
+  "warstwy oznaczone jako wizualne naprawdę dostają pointer-events: none",
 );
 
 // ── 6. Porównywarka NS vs NH wyłącznie w widoku Planisty ──
@@ -1267,5 +1262,132 @@ const hudOffRouteHtml = renderToStaticMarkup(
   />,
 );
 assert.match(hudOffRouteHtml, /course-nav-offroute/, "sterownik ostrzega o zjechaniu z trasy linii");
+
+// ── 8. Jedna skala warstw i wspólne panele/guziki ──
+// Wszystkie panele nad mapą muszą brać kolejność z `src/config/ui.ts`, a nie z
+// własnych, ręcznie wpisanych liczb. Bez tego dwie warstwy potrafiły wypaść
+// obok siebie (np. szuflada planera 750 nad panelem bocznym 650) i zasłonić
+// wyjście z widoku planisty.
+const { LAYERS, LAYER_ORDER } = await import("../src/config/ui");
+const orderedValues = LAYER_ORDER.map((name) => LAYERS[name]);
+assert.deepEqual(
+  orderedValues,
+  [...orderedValues].sort((a, b) => a - b),
+  "kolejność warstw w LAYERS rośnie od dołu do góry — bez remisów",
+);
+assert.equal(
+  new Set(orderedValues).size,
+  orderedValues.length,
+  "każda warstwa ma unikalny numer (remis = kolejność zależna od DOM)",
+);
+const gaps = orderedValues.slice(1).map((value, index) => value - orderedValues[index]);
+assert.ok(
+  gaps.every((gap) => gap >= 10),
+  "między warstwami jest zapas min. 10, więc poprawka jednej nie przestawia sąsiadów",
+);
+assert.ok(
+  LAYERS.mobileSheet < LAYERS.sidebar && LAYERS.sidebar < LAYERS.sidebarRail,
+  "dolna szuflada planera leży pod panelem bocznym i paskiem ikon",
+);
+assert.ok(
+  LAYERS.mobileCard < LAYERS.mobileSheet,
+  "karta autobusu leży pod szufladą planera na telefonie",
+);
+assert.ok(
+  LAYERS.developerHud < LAYERS.contextMenu && LAYERS.contextMenu < LAYERS.modal && LAYERS.modal < LAYERS.toast,
+  "diagnostyka < menu kontekstowe < okna modalne < powiadomienia",
+);
+
+// Żaden panel nie może wrócić do własnego `z-[...]` w JSX ani do rozproszonych
+// warstw poza `src/config/ui.ts`. Wszystkie panele biorą numer z LAYERS.
+const uiSources = await Promise.all(
+  [
+    "../src/components/MapOverlays.tsx",
+    "../src/components/MapPlanerApp.tsx",
+    "../src/components/MapInfoSidebar.tsx",
+    "../src/components/MapView.tsx",
+    "../src/components/CoursePreviewCard.tsx",
+    "../src/components/Modals.tsx",
+    "../src/components/Toast.tsx",
+    "../src/components/PerfHud.tsx",
+    "../src/components/BusSearch.tsx",
+    "../src/components/RouteForm.tsx",
+    "../src/components/TripPlannerPanel.tsx",
+  ].map((path) => readFile(new URL(path, import.meta.url), "utf8")),
+);
+for (const [index, source] of uiSources.entries()) {
+  assert.doesNotMatch(
+    source,
+    /z-\[\d+\]/,
+    `warstwy paneli biorą numer z LAYERS, a nie z klasy z-[...] (plik #${index + 1})`,
+  );
+}
+
+// Geometria przycisków: w panelach nie ma już 28-px ikonek w kilku wariantach
+// promienia. Nowe przyciski używają 10 px (`rounded-[10px]`) albo wspólnej stałej.
+const overlaysSource = uiSources[0];
+assert.doesNotMatch(
+  overlaysSource,
+  /rounded-md/,
+  "panele nad mapą nie mieszają promienia `rounded-md` z resztą kontrolek",
+);
+
+// Szuflada planera ma akcje przyklejone do góry treści: wyjście z planera nie
+// może zależeć od długości panelu, który renderuje się pod nim.
+assert.match(
+  mobileSheetExpandedHtml,
+  /border-b border-line\/60 bg-surface px-3\.5 py-1\.5/,
+  "pasek akcji szuflady planera jest oddzielony od treści i nie przewija się z nią",
+);
+
+// Wspólne powłoki: karta autobusu, HUD nawigacji i porównywarka mają ten sam
+// promień, obramowanie i cień.
+const floatingBusCardHtml = renderToStaticMarkup(
+  <LiveBusCard
+    isPlanner={false}
+    bus={sampleVehicles[0]}
+    onClose={noop}
+    onOpenKursowka={noop}
+    onSetOperator={noop}
+    onCenter={noop}
+  />,
+);
+assert.match(
+  floatingBusCardHtml,
+  /rounded-\[14px\] border border-line\/80 bg-surface\/96/,
+  "karta autobusu używa wspólnej powłoki paneli",
+);
+assert.match(
+  floatingBusCardHtml,
+  /style="z-index:620"/,
+  "karta autobusu na telefonie ma warstwę z LAYERS",
+);
+assert.match(
+  floatingBusCardHtml,
+  /max-sm:bottom-2[^"]*env\(safe-area-inset-bottom\)/,
+  "karta autobusu na telefonie omija dolny pasek gestów",
+);
+
+// Pasek narzędzi mapy: wszystkie ikonki mają jeden rozmiar i jeden promień.
+const toolClassMatches = [...controlsHtml.matchAll(/class="([^"]*grid h-8 w-8[^"]*)"/g)].map(
+  (match) => match[1],
+);
+assert.ok(toolClassMatches.length >= 3, "pasek narzędzi mapy ma co najmniej 3 ikonki");
+for (const className of toolClassMatches) {
+  assert.match(className, /rounded-\[10px\]/, "ikonki paska narzędzi mają jeden promień (10px)");
+  assert.doesNotMatch(className, /rounded-xl|rounded-lg/, "stare promienie ikonek nie wracają");
+}
+
+// Powiadomienia: jedna implementacja i jedna warstwa.
+const toastModule = await readFile(new URL("../src/components/Toast.tsx", import.meta.url), "utf8");
+assert.match(toastModule, /layerStyle\("toast"\)|LAYERS\.toast/, "toast bierze warstwę z LAYERS");
+assert.match(toastModule, /env\(safe-area-inset-bottom\)/, "toast nie wchodzi pod pasek gestów na telefonie");
+const modalsModule = await readFile(new URL("../src/components/Modals.tsx", import.meta.url), "utf8");
+assert.match(modalsModule, /export \{ Toast \}/, "Modals re-eksportuje wspólny Toast zamiast własnej kopii");
+assert.equal(
+  (modalsModule.match(/function Toast\(/g) ?? []).length,
+  0,
+  "w Modals nie ma drugiej, rozjeżdżającej się kopii powiadomienia",
+);
 
 console.log("user view tests passed");

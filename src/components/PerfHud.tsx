@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getTimings, onTimings, type PerfTiming } from "@/lib/core/perfMarks";
+import { LAYERS } from "@/config/ui";
 
 /**
  * Opt-in licznik płynności (FPS + najdłuższa klatka + liczba węzłów DOM).
@@ -104,7 +105,8 @@ export default function PerfHud() {
   return (
     <div
       data-testid="perf-hud"
-      className={`pointer-events-none fixed bottom-2 left-2 z-[900] select-none rounded-md px-2 py-1 font-mono text-[10px] font-bold leading-tight shadow-lg ${tone}`}
+      style={{ zIndex: LAYERS.developerHud }}
+      className={`pointer-events-none fixed bottom-2 left-2 select-none rounded-lg px-2 py-1 font-mono text-[10px] font-bold leading-tight shadow-lg ${tone}`}
     >
       <div>{sample.fps} fps</div>
       <div>

@@ -292,7 +292,7 @@ export default function BusSearch({
           role="region"
           aria-label="Wyniki wyszukiwania"
           className={cn(
-            "scroll-area absolute top-full z-[60] flex max-h-[min(380px,56dvh)] flex-col overflow-hidden rounded-xl border border-line bg-surface p-1.5 shadow-[0_18px_46px_rgba(0,0,0,0.26)]",
+            "scroll-area absolute top-full z-30 flex max-h-[min(380px,56dvh)] flex-col overflow-hidden rounded-xl border border-line bg-surface p-1.5 shadow-[0_18px_46px_rgba(0,0,0,0.26)]",
             embedded ? "-left-[38px] mt-2" : "left-0 mt-1.5",
             hasStopSearch
               ? "w-[min(332px,calc(100vw-20px))]"

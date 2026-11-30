@@ -210,7 +210,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
           type="button"
           onClick={props.onOpenPdf}
           disabled={!props.exportReady}
-          className="mb-2 flex h-9 w-full items-center justify-between rounded-lg border border-brand/25 bg-brand-soft px-3 text-[11px] font-bold text-brand-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-50"
+          className="mb-2 flex h-9 w-full items-center justify-between rounded-[10px] border border-brand/25 bg-brand-soft px-3 text-[11px] font-bold text-brand-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <span className="flex items-center gap-2">
             <FileDown className="h-3.5 w-3.5" /> Pobierz trasę PDF
@@ -223,7 +223,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
             type="button"
             data-testid="open-line-route-editor"
             onClick={props.onOpenLineEditor}
-            className="mb-2 flex h-9 w-full items-center justify-between rounded-lg border border-line bg-raised px-3 text-[10.5px] font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/60"
+            className="mb-2 flex h-9 w-full items-center justify-between rounded-[10px] border border-line bg-raised px-3 text-[10.5px] font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/60"
           >
             <span className="flex items-center gap-2">
               <Pencil className="h-3.5 w-3.5 text-brand-ink" /> Edytor przebiegu tras linii
@@ -241,7 +241,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
             type="button"
             data-testid="open-schedule-diff"
             onClick={props.onOpenScheduleDiff}
-            className="mb-2 flex h-9 w-full items-center justify-between rounded-lg border border-line bg-raised px-3 text-[10.5px] font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/60"
+            className="mb-2 flex h-9 w-full items-center justify-between rounded-[10px] border border-line bg-raised px-3 text-[10.5px] font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/60"
           >
             <span className="flex items-center gap-2">
               <GitCompareArrows className="h-3.5 w-3.5 text-brand-ink" /> Porównanie rozkładów GTFS
@@ -257,7 +257,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
             type="button"
             data-testid="open-ns-nh-diff"
             onClick={props.onOpenNsNhDiff}
-            className="mb-2 flex h-9 w-full items-center justify-between rounded-lg border border-amber-500/35 bg-amber-500/8 px-3 text-[10.5px] font-bold text-ink transition-colors hover:border-amber-500/60 hover:bg-amber-500/15"
+            className="mb-2 flex h-9 w-full items-center justify-between rounded-[10px] border border-amber-500/35 bg-amber-500/8 px-3 text-[10.5px] font-bold text-ink transition-colors hover:border-amber-500/60 hover:bg-amber-500/15"
           >
             <span className="flex items-center gap-2">
               <ShoppingBag className="h-3.5 w-3.5 text-amber-700 dark:text-amber-300" /> Porównywarka NS vs NH
@@ -273,7 +273,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
             type="button"
             data-testid="open-route-audit"
             onClick={props.onOpenRouteAudit}
-            className="mb-2 flex h-9 w-full items-center justify-between rounded-lg border border-line bg-raised px-3 text-[10.5px] font-bold text-ink transition-colors hover:border-rose-500/50 hover:bg-rose-500/8"
+            className="mb-2 flex h-9 w-full items-center justify-between rounded-[10px] border border-line bg-raised px-3 text-[10.5px] font-bold text-ink transition-colors hover:border-rose-500/50 hover:bg-rose-500/8"
           >
             <span className="flex items-center gap-2">
               <ShieldAlert className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" /> Audyt jakości tras GTFS
@@ -289,7 +289,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
             type="button"
             data-testid="open-custom-gtfs-builder"
             onClick={props.onOpenCustomGtfsBuilder}
-            className="mb-2.5 flex h-9 w-full items-center justify-between rounded-lg border border-line bg-raised px-3 text-[10.5px] font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/60"
+            className="mb-2.5 flex h-9 w-full items-center justify-between rounded-[10px] border border-line bg-raised px-3 text-[10.5px] font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/60"
           >
             <span className="flex items-center gap-2">
               <FileArchive className="h-3.5 w-3.5 text-brand-ink" /> Kreator linii i eksport GTFS
@@ -343,7 +343,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
         {props.routingError && (
           <div
             role="alert"
-            className="mt-2 rounded-lg border border-warning/20 bg-warning-soft px-3 py-2 text-[10px] leading-relaxed text-warning"
+            className="mt-2 rounded-[10px] border border-warning/20 bg-warning-soft px-3 py-2 text-[10px] leading-relaxed text-warning"
           >
             {props.routingError} Poprzednia trasa została wyczyszczona. Eksport jest zablokowany do
             udanego przeliczenia.

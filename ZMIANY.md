@@ -45,6 +45,47 @@ Sprawdzone na prawdziwym silniku (`loadBrigades`, 1.12.2026, linia 30):
 Test (`scripts/check-course.ts`, 210 kształtów, OSRM niedostępny = najgorszy przypadek):
 kursy z przerwami **172 → 0**.
 
+## Spójne panele i guziki (jedna skala warstw)
+
+**Przyczyna.** Każdy panel nad mapą miał własną, ręcznie wpisaną warstwę:
+560 (podgląd kursu), 620 (karta autobusu na telefonie), 640 (szuflada planera),
+650/660 (panel boczny i pasek ikon), 679-720 (warstwy Leafleta), 1150 (menu
+kontekstowe), 3000 (okna), 4000 (toast). Dwie liczby potrafiły wypaść blisko
+siebie, a o kolejności decydowała kolejność w DOM — stąd szuflada planera
+zasłaniająca panel boczny i dolne akcje planera na telefonie. Obok tego stały
+cztery warianty promienia (`rounded-md/lg/xl/[9px]`), cztery wysokości
+przycisków (24/26/28/32 px) i dwa różne paski powiadomień.
+
+**Poprawki**
+- `src/config/ui.ts` — jedno źródło prawdy: `LAYERS` (mapHud 500, mapPanel 560,
+  mapEdgeTab 600, mobileCard 620, mobileSheet 640, sidebar 650, sidebarRail 660,
+  mapSelection 700, mapSelectionBar 710, mapProgress 800, developerHud 900,
+  contextMenu 1150, modal 3000, toast 4000) oraz wspólne powłoki
+  (`MAP_PANEL_SURFACE`, `MAP_PANEL_HEADER`, `MAP_HUD_SURFACE`,
+  `MAP_POPOVER_SURFACE`, `MOBILE_SHEET_SURFACE`, `SAFE_AREA_BOTTOM`).
+  W JSX nie ma już ani jednej klasy `z-[...]` — warstwy ustawia `layerStyle()`.
+- `MapView.tsx` — wszystkie panele Leafleta w jednej tabeli `MAP_PANES`
+  (z-index + `passive` dla warstw czysto wizualnych), więc nie da się już
+  położyć klikalnej warstwy pod inną.
+- `UI.tsx` — `CONTROL_RADIUS` (10 px), `CONTROL_FOCUS`, `PANEL_ICON_BUTTON`,
+  `PANEL_TITLE`, `PANEL_EYEBROW`; `IconButton`, `Button` i `CollapseToggle`
+  korzystają z tych samych stałych.
+- Panele nad mapą (karta autobusu, karta przystanku, HUD nawigacji, porównywarka,
+  podgląd kursu, szuflada planera) używają wspólnej powłoki i wspólnego
+  nagłówka; przyciski-ikonki w nagłówkach mają jeden wariant (28 px).
+- Telefon: karta autobusu i szuflada planera kończą się nad paskiem gestów
+  (`env(safe-area-inset-bottom)` z bezpiecznym `bottom-2`), a serce ulubionych
+  ustępuje dolnej karcie autobusu, zamiast wchodzić na jej przycisk zamknięcia.
+- Powiadomienia: jedna implementacja (`Toast.tsx`, re-eksport z `Modals.tsx`),
+  jedna warstwa, zawijanie długiego tekstu i odstęp od dolnej krawędzi.
+- Akcje główne w panelach planera i karcie autobusu mają tę samą wysokość
+  (32 px) i promień (10 px); przyciski mają widoczny focus także na klawiaturze.
+
+Test regresyjny (`scripts/test-user-view.tsx`, sekcja 8) pilnuje, że warstwy
+rosną bez remisów i z zapasem min. 10, że szuflada planera leży pod panelem
+bocznym, że w JSX nie wraca `z-[...]`, że panele używają wspólnej powłoki i że
+nie wraca druga kopia powiadomienia.
+
 ## Dla tej wersji (Vite)
 Ta kopia działa jako statyczna strona (`dist/index.html`), bez Next.js/PostgreSQL:
 `index.html` ustawia tryb statyczny, a `src/embeddedGtfs.ts` podmienia pobieranie

@@ -156,7 +156,7 @@ function WaypointField({
         <FieldLabel>{label}</FieldLabel>
         <div
           className={cn(
-            "mt-0.5 flex h-[34px] items-center gap-1 rounded-lg border bg-raised px-2 transition-all",
+            "mt-0.5 flex h-[34px] items-center gap-1 rounded-[10px] border bg-raised px-2 transition-all",
             open
               ? "border-brand/50 bg-surface ring-2 ring-brand/10"
               : "border-transparent hover:border-line-strong",
@@ -282,7 +282,7 @@ function WaypointField({
       {open && (
         <div
           className={cn(
-            "absolute left-[32px] z-[700] w-[calc(100%-32px)] overflow-hidden rounded-xl border border-line bg-surface shadow-[0_18px_45px_rgba(12,42,29,0.16)] animate-fade-in",
+            "absolute left-[32px] z-30 w-[calc(100%-32px)] overflow-hidden rounded-xl border border-line bg-surface shadow-[0_18px_45px_rgba(12,42,29,0.16)] animate-fade-in",
             isLast ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"
           )}
           onMouseDown={(event) => event.preventDefault()}
@@ -531,7 +531,7 @@ export default function RouteForm({
             aria-pressed={addMode}
             disabled={waypoints.length >= MAX_WAYPOINTS && !addMode}
             className={cn(
-              "mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border text-[10px] font-bold transition-colors disabled:opacity-50",
+              "mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] border text-[10px] font-bold transition-colors disabled:opacity-50",
               addMode
                 ? "border-brand bg-brand text-on-brand"
                 : "border-brand/25 bg-brand-soft text-brand-ink hover:border-brand/50"

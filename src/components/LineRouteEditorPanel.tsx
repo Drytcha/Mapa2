@@ -1428,7 +1428,7 @@ export default function LineRouteEditorPanel({
           <button
             type="button"
             onClick={handleRequestClose}
-            className="flex h-7 items-center gap-1 rounded-lg border border-line bg-raised px-2 text-[9.5px] font-bold text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
+            className="flex h-7 items-center gap-1 rounded-[10px] border border-line bg-raised px-2 text-[9.5px] font-bold text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
           >
             <ArrowLeft className="h-3 w-3" />
             Planer
@@ -1453,7 +1453,7 @@ export default function LineRouteEditorPanel({
         </div>
 
         <div className="mt-2 flex items-center gap-2">
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand text-on-brand">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[10px] bg-brand text-on-brand">
             <Pencil className="h-3.5 w-3.5" />
           </span>
           <div className="min-w-0">
@@ -1555,7 +1555,7 @@ export default function LineRouteEditorPanel({
                     <span className="text-[8px] font-bold uppercase tracking-[0.1em] text-mute">
                       Zakres edycji
                     </span>
-                    <div className="mt-1 grid grid-cols-2 gap-1 rounded-lg border border-line bg-surface p-0.5">
+                    <div className="mt-1 grid grid-cols-2 gap-1 rounded-[10px] border border-line bg-surface p-0.5">
                       <button
                         type="button"
                         data-testid="editor-scope-direction"
@@ -1624,7 +1624,7 @@ export default function LineRouteEditorPanel({
                               data-testid={`editor-direction-${group.directionId}`}
                               onClick={() => selectDirection(group.directionId)}
                               className={cn(
-                                "rounded-lg border px-2 py-1.5 text-left transition-all",
+                                "rounded-[10px] border px-2 py-1.5 text-left transition-all",
                                 isActive
                                   ? "border-brand bg-brand/10 ring-1 ring-brand/40"
                                   : "border-line bg-surface hover:border-line-strong",
@@ -1681,7 +1681,7 @@ export default function LineRouteEditorPanel({
                       {/* Pokrycie wariantów tego kierunku na żywo */}
                       {directionCoverage && (
                         <div
-                          className="rounded-lg border border-line bg-surface px-2 py-1.5"
+                          className="rounded-[10px] border border-line bg-surface px-2 py-1.5"
                           data-testid="editor-direction-coverage"
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -1798,7 +1798,7 @@ export default function LineRouteEditorPanel({
                       {/* Przejmowanie trasy z kierunku przeciwnego */}
                       {oppositeDirectionGroup?.savedCorridor && (
                         <div
-                          className="rounded-lg border border-brand/35 bg-brand/8 p-2"
+                          className="rounded-[10px] border border-brand/35 bg-brand/8 p-2"
                           data-testid="editor-opposite-helper"
                         >
                           <div className="flex items-center gap-1 text-[8.5px] font-extrabold text-brand-ink">
@@ -1858,7 +1858,7 @@ export default function LineRouteEditorPanel({
                               e.target.value,
                             )
                           }
-                          className="mt-1 h-8 w-full rounded-lg border border-line bg-surface px-2 text-[9.5px] font-bold text-ink outline-none focus:border-brand/60"
+                          className="mt-1 h-8 w-full rounded-[10px] border border-line bg-surface px-2 text-[9.5px] font-bold text-ink outline-none focus:border-brand/60"
                         >
                           {selectedLine.variants.map((variant) => {
                             const scopeTag =
@@ -2005,7 +2005,7 @@ export default function LineRouteEditorPanel({
                             }
                           }}
                           className={cn(
-                            "flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2 text-[9.5px] font-bold transition-colors",
+                            "flex h-8 items-center justify-center gap-1.5 rounded-[10px] border px-2 text-[9.5px] font-bold transition-colors",
                             tool.spanFull && "col-span-2",
                             active
                               ? tool.id === "box-delete"
@@ -2022,7 +2022,7 @@ export default function LineRouteEditorPanel({
                   </div>
 
                   {/* Kontekstowa instrukcja dla wybranego trybu */}
-                  <div className="mt-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[8.5px] leading-snug text-ink-soft">
+                  <div className="mt-2 rounded-[10px] border border-line bg-surface px-2.5 py-1.5 text-[8.5px] leading-snug text-ink-soft">
                     {mode === "vertices" && (
                       <>
                         <b>Przeciągnij</b> punkt, aby przesunąć trasę ·{" "}
@@ -2140,7 +2140,7 @@ export default function LineRouteEditorPanel({
                   </div>
 
                   {/* Przyciąganie do dróg OSRM */}
-                  <label className="mt-2 flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5">
+                  <label className="mt-2 flex cursor-pointer items-center justify-between gap-2 rounded-[10px] border border-line bg-surface px-2.5 py-1.5">
                     <span className="min-w-0">
                       <span className="block text-[9.5px] font-bold text-ink">
                         Przyciągaj do dróg (OSRM)
@@ -2160,7 +2160,7 @@ export default function LineRouteEditorPanel({
                   {busyMessage && (
                     <div
                       role="status"
-                      className="mt-2 flex items-center gap-1.5 rounded-lg border border-brand/30 bg-brand-soft px-2.5 py-1.5 text-[9px] font-bold text-brand-ink"
+                      className="mt-2 flex items-center gap-1.5 rounded-[10px] border border-brand/30 bg-brand-soft px-2.5 py-1.5 text-[9px] font-bold text-brand-ink"
                     >
                       <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
                       {busyMessage}
@@ -2267,7 +2267,7 @@ export default function LineRouteEditorPanel({
                     maxLength={240}
                     placeholder="Notatka (np. prosto ul. Żeromskiego bez objazdu)"
                     aria-label="Notatka do zmiany trasy"
-                    className="mt-1.5 h-8 w-full rounded-lg border border-line bg-surface px-2.5 text-[9.5px] font-semibold text-ink outline-none placeholder:font-normal placeholder:text-mute focus:border-brand/60"
+                    className="mt-1.5 h-8 w-full rounded-[10px] border border-line bg-surface px-2.5 text-[9.5px] font-semibold text-ink outline-none placeholder:font-normal placeholder:text-mute focus:border-brand/60"
                   />
 
                   <div className="mt-2 space-y-1.5">
@@ -2278,7 +2278,7 @@ export default function LineRouteEditorPanel({
                           data-testid="editor-save-publish"
                           disabled={saving || publishing || draftPath.length < 2}
                           onClick={() => void handleSave(true)}
-                          className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-3 text-[10.5px] font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-50"
+                          className="flex h-9 w-full items-center justify-center gap-1.5 rounded-[10px] bg-brand px-3 text-[10.5px] font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-50"
                         >
                           {saving || publishing ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2294,7 +2294,7 @@ export default function LineRouteEditorPanel({
                           data-testid="editor-save-local"
                           disabled={saving || publishing || draftPath.length < 2}
                           onClick={() => void handleSave(false)}
-                          className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[9.5px] font-bold text-ink-soft hover:text-ink disabled:opacity-50"
+                          className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] border border-line bg-surface px-3 text-[9.5px] font-bold text-ink-soft hover:text-ink disabled:opacity-50"
                         >
                           <Save className="h-3 w-3" /> Zapisz lokalnie (roboczo)
                         </button>
@@ -2305,7 +2305,7 @@ export default function LineRouteEditorPanel({
                         data-testid="editor-save"
                         disabled={saving || draftPath.length < 2}
                         onClick={() => void handleSave(false)}
-                        className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-3 text-[10.5px] font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-50"
+                        className="flex h-9 w-full items-center justify-center gap-1.5 rounded-[10px] bg-brand px-3 text-[10.5px] font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-50"
                       >
                         {saving ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2324,7 +2324,7 @@ export default function LineRouteEditorPanel({
 
                     {justSavedOppositeDirId !== null && oppositeDirectionGroup && (
                       <div
-                        className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-2"
+                        className="rounded-[10px] border border-emerald-500/35 bg-emerald-500/10 p-2"
                         data-testid="editor-saved-next-direction"
                       >
                         <p className="text-[8.5px] font-bold text-emerald-800 dark:text-emerald-200">
@@ -2349,7 +2349,7 @@ export default function LineRouteEditorPanel({
                         type="button"
                         data-testid="editor-restore-gtfs"
                         onClick={() => void handleRestoreGtfs()}
-                        className="flex h-7 w-full items-center justify-center gap-1 rounded-lg border border-warning/30 bg-warning-soft text-[9px] font-bold text-warning hover:border-warning/60"
+                        className="flex h-7 w-full items-center justify-center gap-1 rounded-[10px] border border-warning/30 bg-warning-soft text-[9px] font-bold text-warning hover:border-warning/60"
                       >
                         <RotateCcw className="h-3 w-3" />
                         {editScope === "direction"
@@ -2452,7 +2452,7 @@ export default function LineRouteEditorPanel({
 
               {publishSectionOpen && (
                 <div className="space-y-2.5 border-t border-line px-2.5 pb-2.5 pt-2 text-[9px]">
-                  <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2 py-1.5">
+                  <div className="flex items-center justify-between gap-2 rounded-[10px] border border-line bg-surface px-2 py-1.5">
                     <div className="min-w-0">
                       <div className="font-bold text-ink">
                         Opublikowane: {summary.publishedCount} · Lokalne zmiany:{" "}
@@ -2486,7 +2486,7 @@ export default function LineRouteEditorPanel({
                   </div>
 
                   {/* Bezpośrednia publikacja na GitHub */}
-                  <div className="space-y-1.5 rounded-lg border border-line bg-surface p-2">
+                  <div className="space-y-1.5 rounded-[10px] border border-line bg-surface p-2">
                     <div className="flex items-center gap-1.5 font-extrabold text-ink">
                       <GitBranch className="h-3 w-3 text-brand-ink" />
                       Publikacja bezpośrednia na GitHub
@@ -2582,7 +2582,7 @@ export default function LineRouteEditorPanel({
                       data-testid="editor-publish-github"
                       disabled={publishing || !ghConfig.token.trim()}
                       onClick={() => void handlePublishAllToGitHub()}
-                      className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-2.5 text-[9.5px] font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-45"
+                      className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] bg-brand px-2.5 text-[9.5px] font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-45"
                     >
                       {publishing ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -2594,7 +2594,7 @@ export default function LineRouteEditorPanel({
                   </div>
 
                   {/* Eksport / Import JSON (bez tokena) */}
-                  <div className="space-y-1.5 rounded-lg border border-line bg-surface p-2">
+                  <div className="space-y-1.5 rounded-[10px] border border-line bg-surface p-2">
                     <div className="font-extrabold text-ink">
                       Bez tokena: plik <code>line-route-overrides.json</code>
                     </div>
@@ -2680,7 +2680,7 @@ export default function LineRouteEditorPanel({
                             <button
                               type="button"
                               onClick={() => selectOverrideTarget(ovr)}
-                              className="flex w-full items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5 text-left transition-colors hover:border-brand/50"
+                              className="flex w-full items-center gap-2 rounded-[10px] border border-line bg-surface px-2 py-1.5 text-left transition-colors hover:border-brand/50"
                             >
                               <span
                                 className="metric grid h-6 min-w-[28px] shrink-0 place-items-center rounded px-1 text-[10px] font-extrabold"
