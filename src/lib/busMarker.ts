@@ -19,6 +19,8 @@ export interface BusLabelOptions {
    * „Nowy Julianów”, choć kurs kończy na pętli Strzegomska – Kozice.
    */
   destination?: string | null;
+  /** Autobus zapisany w ulubionych — marker dostaje serduszko. */
+  favorite?: boolean;
 }
 
 /** Zwraca oczyszczony numer linii albo pusty ciąg, gdy autobus nie ma wybranej linii. */
@@ -119,10 +121,14 @@ export function buildBusMarker(
   const operatorBadge = compact
     ? ""
     : `<span class="live-bus-op live-bus-op--${bus.operatorKey}">${opLetter}</span>`;
-  const pill = `${operatorBadge}${direction}<span class="live-bus-label">${labelHtml}</span>`;
+  // Serduszko na pigułce: ulubione autobusy od razu widać na mapie.
+  const favoriteBadge = options.favorite
+    ? `<span class="live-bus-favorite" data-testid="live-bus-favorite-badge" title="Ulubiony autobus" aria-label="Ulubiony autobus"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.3-9A5.6 5.6 0 0 1 12 6.4 5.6 5.6 0 0 1 21.3 12C19.5 16.4 12 21 12 21z"/></svg></span>`
+    : "";
+  const pill = `${operatorBadge}${direction}${favoriteBadge}<span class="live-bus-label">${labelHtml}</span>`;
 
   const html = [
-    `<div class="live-bus-wrap${selected ? " live-bus-wrap--selected" : ""}" data-vehicle-id="${escapeHtml(bus.vehicleId)}" style="--delay-bg:${style.bg};--delay-fg:${style.fg};">`,
+    `<div class="live-bus-wrap${selected ? " live-bus-wrap--selected" : ""}${options.favorite ? " live-bus-wrap--favorite" : ""}" data-vehicle-id="${escapeHtml(bus.vehicleId)}" style="--delay-bg:${style.bg};--delay-fg:${style.fg};">`,
     `<div class="live-bus${compact ? " live-bus--compact" : " live-bus--with-op"}${selected ? " live-bus--selected" : ""}" style="--route-color:${escapeHtml(bus.routeColor || "#0d4f3b")}">`,
     pill,
     `</div>`,
@@ -155,7 +161,7 @@ export function buildBusMarker(
   const directionTemplate = hasBearing
     ? `<span class="live-bus-arrow" style="transform:rotate(0deg)" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="M12 2L20.5 20.5L12 16.2L3.5 20.5L12 2Z" fill="currentColor" stroke="rgba(255,255,255,0.9)" stroke-width="2.2" stroke-linejoin="round"/></svg></span>`
     : direction;
-  const templateKey = `${selected ? 1 : 0}|${style.bg}|${style.fg}|${bus.routeColor || "#0d4f3b"}|${operatorBadge}|${directionTemplate}|${labelHtml}|${speedText}|${delayText}|${delayDescription}`;
+  const templateKey = `${selected ? 1 : 0}|${options.favorite ? 1 : 0}|${style.bg}|${style.fg}|${bus.routeColor || "#0d4f3b"}|${operatorBadge}|${directionTemplate}|${labelHtml}|${speedText}|${delayText}|${delayDescription}`;
 
   return { html, tooltip, templateKey };
 }

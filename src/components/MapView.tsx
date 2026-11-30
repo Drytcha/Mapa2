@@ -174,6 +174,8 @@ interface MapViewProps {
   /** Opt-in identifiers; direction, line, speed and delay are always shown. */
   busLabelKursowka?: boolean;
   busLabelVehicleNumber?: boolean;
+  /** Identyfikatory ulubionych autobusów — ich pigułka dostaje serduszko. */
+  favoriteBusIds?: ReadonlySet<string>;
   selectedLiveBusId?: string | null;
   onLiveBusClick?: (bus: LiveBusVehicle) => void;
   trafficSignals?: TrafficSignalIntersection[];
@@ -307,6 +309,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     showLiveBuses = true,
     busLabelKursowka = false,
     busLabelVehicleNumber = false,
+    favoriteBusIds,
     selectedLiveBusId = null,
     onLiveBusClick,
     trafficSignals = [],
@@ -1781,11 +1784,16 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           kursowka: busLabelKursowka,
           vehicleNumber: busLabelVehicleNumber,
           destination: tripDestinations.get(bus.vehicleId) ?? null,
+          favorite: favoriteBusIds?.has(bus.vehicleId) ?? false,
         },
         selected
       );
 
-      const useCanvas = zoomTier === "far" && mapBusy && !selected && vehicleCanvasRendererRef.current;
+      // Ulubione trzymają pełną pigułkę z serduszkiem także przy oddalonej
+      // mapie — użytkownik musi widzieć, że to jego autobus.
+      const isFavoriteBus = favoriteBusIds?.has(bus.vehicleId) ?? false;
+      const useCanvas =
+        zoomTier === "far" && mapBusy && !selected && !isFavoriteBus && vehicleCanvasRendererRef.current;
       let canvasEntry = canvasMarkers.get(bus.vehicleId);
       if (useCanvas) {
         const domEntry = existing.get(bus.vehicleId);
@@ -1950,6 +1958,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     selectedLiveBusId,
     busLabelKursowka,
     busLabelVehicleNumber,
+    favoriteBusIds,
     tripDestinations,
     indexedLiveRoutes,
     zoomTier,

@@ -403,6 +403,41 @@ const liveFleetOffHtml = renderToStaticMarkup(
     onSelectStop={noop}
   />,
 );
+// Filtr „tylko ulubione” na pasku GPS: własny przycisk z licznikiem i stanem
+const liveFleetFavoritesHtml = renderToStaticMarkup(
+  <LiveFleetControl
+    hideSearch
+    showLiveBuses={true}
+    onToggleLiveBuses={noop}
+    operatorFilter="all"
+    onOperatorFilter={noop}
+    liveVehicles={sampleVehicles}
+    busStops={sampleStops}
+    liveTraffic={null}
+    liveLoading={false}
+    onRefreshLive={noop}
+    signalCount={0}
+    showTrafficSignals={false}
+    onToggleTrafficSignals={noop}
+    turnaroundCount={0}
+    showTurnarounds={false}
+    onToggleTurnarounds={noop}
+    onSelectBus={noop}
+    onSelectStop={noop}
+    favoritesOnly={true}
+    onToggleFavoritesOnly={noop}
+    favoriteBusCount={1}
+  />,
+);
+assert.match(liveFleetFavoritesHtml, /data-testid="live-favorites-filter"/);
+assert.match(liveFleetFavoritesHtml, /Ulubione \(1\)/);
+assert.match(
+  liveFleetFavoritesHtml,
+  /aria-label="Filtruj: tylko ulubione \(1\)/,
+  "włączony filtr ulubionych opisuje stan i licznik",
+);
+assert.match(liveFleetFavoritesHtml, /Pokaż wszystkie autobusy/);
+
 assert.match(liveFleetOffHtml, /aria-pressed="false"/);
 assert.doesNotMatch(liveFleetOffHtml, /Wszystkie \(1\)/, "po wyłączeniu GPS filtry chowają się, a sam przycisk GPS pozostaje na mapie");
 
@@ -613,12 +648,58 @@ const favoriteSidebarHtml = renderToStaticMarkup(
     onToggleFavoriteLine={noop}
     onSelectFavoriteBus={noop}
     onSelectFavoriteLine={noop}
+    onToggleFavoritesOnly={noop}
+    favoriteBusCount={1}
   />,
 );
 assert.match(favoriteSidebarHtml, /Dodaj bieżący wybór/);
 assert.match(favoriteSidebarHtml, /Autobusy · 1/);
 assert.match(favoriteSidebarHtml, /Linie · 1/);
 assert.match(favoriteSidebarHtml, /Usuń autobus/);
+
+// W widoku ulubionych jest przełącznik „pokaż na mapie tylko ulubione autobusy”.
+assert.match(favoriteSidebarHtml, /data-testid="map-buses-favorites-toggle"/);
+assert.match(favoriteSidebarHtml, /Pokaż na mapie tylko ulubione autobusy/);
+
+const favoritesFilteredHtml = renderToStaticMarkup(
+  <MapInfoSidebar
+    {...baseSidebarProps}
+    open
+    showRail
+    view="favorites"
+    isPlanner={false}
+    userLocation={sampleUserLocation}
+    locationStatus="active"
+    favoritesOnly
+    onToggleFavoritesOnly={noop}
+    favoriteBusCount={1}
+    favoriteBuses={[{ vehicleId: sampleVehicles[0].vehicleId, routeName: sampleVehicles[0].routeName, operatorName: sampleVehicles[0].operatorName, lat: sampleVehicles[0].lat, lon: sampleVehicles[0].lon, lastSeen: sampleVehicles[0].timestamp }]}
+  />,
+);
+assert.match(
+  favoritesFilteredHtml,
+  /Tylko ulubione \(1\) — kliknij, aby pokazać wszystkie/,
+  "włączony filtr opisuje, że na mapie widać wyłącznie ulubione autobusy",
+);
+assert.match(favoritesFilteredHtml, /aria-pressed="true"/);
+
+// Filtr floty jest też dostępny w panelu bocznym (na wąskich ekranach pasek GPS chowa się)
+const favoriteFleetSidebarHtml = renderToStaticMarkup(
+  <MapInfoSidebar
+    {...baseSidebarProps}
+    open
+    showRail
+    view="home"
+    isPlanner={false}
+    liveVehicles={sampleVehicles}
+    favoritesOnly
+    onToggleFavoritesOnly={noop}
+    favoriteBusCount={1}
+  />,
+);
+assert.match(favoriteFleetSidebarHtml, /data-testid="sidebar-favorites-filter"/);
+assert.match(favoriteFleetSidebarHtml, /Tylko ulubione autobusy \(1\)/);
+assert.match(favoriteFleetSidebarHtml, /włączone/);
 
 const embeddedBusHtml = renderToStaticMarkup(
   <MapInfoSidebar
@@ -706,6 +787,29 @@ assert.doesNotMatch(
   cssSource,
   /\.live-bus-veh[^{]*\{[^}]*display:\s*none/,
   "CSS nie ukrywa numeru pojazdu przy oddaleniu mapy",
+);
+
+// Ulubiony autobus ma serduszko na pigułce, a zwykły nie — i to na każdym zoomie.
+const favoriteBusMarker = buildBusMarker(
+  sampleVehicles[0],
+  { kursowka: true, vehicleNumber: true, favorite: true },
+  false,
+);
+assert.match(
+  favoriteBusMarker.html,
+  /data-testid="live-bus-favorite-badge"/,
+  "ulubiony autobus dostaje serduszko na pigułce na mapie",
+);
+assert.match(favoriteBusMarker.html, /live-bus-wrap--favorite/);
+assert.doesNotMatch(
+  busMarkerSample.html,
+  /live-bus-favorite/,
+  "zwykły autobus nie ma serduszka na mapie",
+);
+assert.doesNotMatch(
+  cssSource,
+  /\[data-zoom-tier="[a-z]+"\][^{]*\.live-bus-favorite[^{]*\{[^}]*display:\s*none/,
+  "serduszko ulubionego autobusu nie chowa się przy zmianie zoomu",
 );
 
 // Autobus bez wybranej linii pokazuje wyłącznie sam numer autobusu (bez '?' i bez linii)

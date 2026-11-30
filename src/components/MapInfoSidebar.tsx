@@ -290,6 +290,10 @@ export interface MapInfoSidebarProps {
   operatorFilter?: "all" | WalbrzychOperatorKey;
   onOperatorFilter?: (value: "all" | WalbrzychOperatorKey) => void;
   liveVehicles?: LiveBusVehicle[];
+  /** Filtr „tylko ulubione” współdzielony z paskiem GPS na mapie. */
+  favoritesOnly?: boolean;
+  onToggleFavoritesOnly?: (next: boolean) => void;
+  favoriteBusCount?: number;
   liveTraffic?: LiveTrafficSummary | null;
   liveLoading?: boolean;
   onRefreshLive?: () => void;
@@ -394,6 +398,9 @@ function MapInfoSidebarInner({
   onSelectBus,
   onSelectStop,
   liveVehicles,
+  favoritesOnly = false,
+  onToggleFavoritesOnly,
+  favoriteBusCount = 0,
   mapStopCount,
   busLoading,
   onRefreshBusStops,
@@ -802,6 +809,37 @@ function MapInfoSidebarInner({
         {/* ================================================================ */}
         {view === "home" && (
           <>
+            {open && onToggleFavoritesOnly && (
+              <div className="shrink-0 px-3.5 pt-3">
+                <button
+                  type="button"
+                  data-testid="sidebar-favorites-filter"
+                  aria-pressed={favoritesOnly}
+                  onClick={() => onToggleFavoritesOnly(!favoritesOnly)}
+                  title={
+                    favoritesOnly
+                      ? "Pokaż wszystkie autobusy"
+                      : "Pokaż tylko ulubione autobusy"
+                  }
+                  className={cn(
+                    "flex w-full items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition-colors",
+                    favoritesOnly
+                      ? "border-rose-500/45 bg-rose-500/10 text-rose-600"
+                      : "border-line/70 bg-surface text-ink-soft hover:bg-soft",
+                  )}
+                >
+                  <Heart
+                    className="h-3.5 w-3.5 shrink-0"
+                    fill={favoritesOnly ? "currentColor" : "none"}
+                  />
+                  Tylko ulubione autobusy ({favoriteBusCount})
+                  <span className="ml-auto text-[10px] font-semibold text-mute">
+                    {favoritesOnly ? "włączone" : "wyłączone"}
+                  </span>
+                </button>
+              </div>
+            )}
+
             {open && onSelectBus && onSelectStop && (
               <div className="shrink-0 px-3.5 pb-1 pt-3">
                 <BusSearch
@@ -1101,6 +1139,49 @@ function MapInfoSidebarInner({
             data-testid="favorite-stops-list"
             className="scroll-area flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3"
           >
+            {onToggleFavoritesOnly && (
+              <section className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-2.5">
+                <h3 className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wide text-rose-600">
+                  Autobusy na mapie
+                </h3>
+                <button
+                  type="button"
+                  data-testid="map-buses-favorites-toggle"
+                  aria-pressed={favoritesOnly}
+                  onClick={() => onToggleFavoritesOnly(!favoritesOnly)}
+                  className={cn(
+                    "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[11.5px] font-bold transition-colors",
+                    favoritesOnly
+                      ? "bg-rose-500/15 text-rose-600"
+                      : "text-ink hover:bg-surface/70",
+                  )}
+                >
+                  <Heart
+                    className="h-4 w-4 shrink-0 text-rose-600"
+                    fill={favoritesOnly ? "currentColor" : "none"}
+                  />
+                  <span className="min-w-0 flex-1">
+                    {favoritesOnly
+                      ? `Tylko ulubione (${favoriteBusCount}) — kliknij, aby pokazać wszystkie`
+                      : "Pokaż na mapie tylko ulubione autobusy"}
+                  </span>
+                  <span
+                    className={cn(
+                      "shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-extrabold uppercase",
+                      favoritesOnly ? "bg-rose-600 text-white" : "bg-soft text-mute",
+                    )}
+                  >
+                    {favoritesOnly ? "wł." : "wył."}
+                  </span>
+                </button>
+                {favoriteBuses.length === 0 && (
+                  <p className="mt-1 px-1 text-[10px] leading-snug text-mute">
+                    Nie masz jeszcze ulubionych autobusów — dodaj je sercem w karcie GPS na żywo.
+                  </p>
+                )}
+              </section>
+            )}
+
             {(activeFavoriteStop || activeFavoriteBus || activeFavoriteLine) && (
               <section className="rounded-xl border border-brand/20 bg-brand-soft/45 p-2.5">
                 <h3 className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wide text-brand-ink">Dodaj bieżący wybór</h3>
