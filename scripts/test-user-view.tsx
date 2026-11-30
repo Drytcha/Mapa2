@@ -657,6 +657,14 @@ assert.match(favoriteSidebarHtml, /Autobusy · 1/);
 assert.match(favoriteSidebarHtml, /Linie · 1/);
 assert.match(favoriteSidebarHtml, /Usuń autobus/);
 
+// Karta ulubionego autobusu pokazuje, kiedy był logowany i na jakiej linii.
+assert.match(favoriteSidebarHtml, /data-testid="favorite-bus-log"/);
+assert.match(
+  favoriteSidebarHtml,
+  /Ostatnio widziany: <\/span>brak zapisanych sygnałów/,
+  "bez zapisów panel mówi wprost, że nie ma historii kontaktu",
+);
+
 // W widoku ulubionych jest przełącznik „pokaż na mapie tylko ulubione autobusy”.
 assert.match(favoriteSidebarHtml, /data-testid="map-buses-favorites-toggle"/);
 assert.match(favoriteSidebarHtml, /Pokaż na mapie tylko ulubione autobusy/);
@@ -682,6 +690,96 @@ assert.match(
   "włączony filtr opisuje, że na mapie widać wyłącznie ulubione autobusy",
 );
 assert.match(favoritesFilteredHtml, /aria-pressed="true"/);
+
+// ── Dziennik ulubionego autobusu: kiedy widziany i na jakiej linii ──
+const {
+  describeAge,
+  describeSighting,
+  recordFavoriteBusSightings,
+  sightingLines,
+  MAX_SIGHTINGS,
+} = await import("../src/lib/favorites");
+
+const sightingBase = Date.UTC(2026, 10, 27, 9, 30, 0);
+const logged = recordFavoriteBusSightings(
+  [
+    {
+      vehicleId: sampleVehicles[0].vehicleId,
+      routeName: "7",
+      operatorName: "ŚKA",
+      lat: 50.77,
+      lon: 16.28,
+      lastSeen: sightingBase,
+      sightings: [],
+    },
+  ],
+  [sampleVehicles[0]],
+  sightingBase,
+);
+assert.ok(logged, "pierwszy kontakt ulubionego autobusu trafia do dziennika");
+assert.equal(logged![0].sightings?.length, 1);
+assert.equal(logged![0].sightings?.[0].line, "7", "dziennik zapisuje linię, na której jechał wóz");
+assert.equal(
+  describeSighting(logged![0].sightings?.[0], sightingBase),
+  "pt., 27.11, 10:30 · linia 7 · teraz",
+  "opis kontaktu zawiera datę, godzinę i linię",
+);
+
+// Ten sam kontakt w odstępie poniżej minuty nie mnoży wpisów.
+assert.equal(
+  recordFavoriteBusSightings(logged!, [sampleVehicles[0]], sightingBase + 20_000),
+  null,
+  "kolejne odświeżenie GPS w tej samej minucie nie zaśmieca historii",
+);
+
+// Zmiana linii jest odnotowana od razu, bez czekania na odstęp.
+const relined = recordFavoriteBusSightings(
+  logged!,
+  [{ ...sampleVehicles[0], routeName: "11" }],
+  sightingBase + 30_000,
+);
+assert.ok(relined, "przesiadka na inną linię jest nowym wpisem w dzienniku");
+assert.equal(relined![0].sightings?.at(-1)?.line, "11");
+assert.equal(relined![0].routeName, "11", "ulubiony pokazuje aktualną linię wozu");
+assert.deepEqual(sightingLines(relined![0].sightings), ["11", "7"], "podsumowanie linii sortuje od najczęstszej");
+assert.match(describeAge(sightingBase, sightingBase + 2 * 60_000), /2 min temu/);
+assert.match(describeAge(sightingBase, sightingBase + 3 * 3_600_000), /3 godz. temu/);
+
+// Dziennik jest przycinany, żeby nie rozdmuchiwał localStorage.
+const manySightings = Array.from({ length: MAX_SIGHTINGS + 10 }, (_, index) => ({
+  at: sightingBase + index * 2 * 60_000,
+  line: "7",
+  operatorName: "ŚKA",
+}));
+const trimmed = recordFavoriteBusSightings(
+  [{ vehicleId: "404", routeName: "7", operatorName: "ŚKA", lat: 50.77, lon: 16.28, lastSeen: sightingBase, sightings: manySightings }],
+  [sampleVehicles[0]],
+  sightingBase + (MAX_SIGHTINGS + 10) * 2 * 60_000,
+);
+assert.equal(trimmed![0].sightings?.length, MAX_SIGHTINGS, "dziennik trzyma tylko ostatnie wpisy");
+
+// Zapisany dziennik od razu zasila kartę autobusu i panel ulubionych.
+const loggedSightings = relined![0].sightings ?? [];
+const sidebarWithLogHtml = renderToStaticMarkup(
+  <MapInfoSidebar
+    {...baseSidebarProps}
+    open
+    showRail
+    view="favorites"
+    isPlanner={false}
+    favoriteBuses={[relined![0]]}
+    onToggleFavoriteBusItem={noop}
+    onSelectFavoriteBus={noop}
+  />,
+);
+assert.match(
+  sidebarWithLogHtml,
+  /Ostatnio widziany: <\/span>.*linia 11/s,
+  "panel ulubionych pokazuje datę, godzinę i linię ostatniego kontaktu",
+);
+assert.match(sidebarWithLogHtml, /Linie w dzienniku: 11, 7/);
+assert.match(sidebarWithLogHtml, /Historia \(2\)/);
+
 
 // Filtr floty jest też dostępny w panelu bocznym (na wąskich ekranach pasek GPS chowa się)
 const favoriteFleetSidebarHtml = renderToStaticMarkup(
@@ -725,6 +823,24 @@ const embeddedBusHtml = renderToStaticMarkup(
 );
 assert.match(embeddedBusHtml, /data-view="bus"/);
 assert.match(embeddedBusHtml, /data-testid="favorite-bus-toggle"/);
+
+const busCardWithLogHtml = renderToStaticMarkup(
+  <LiveBusCard
+    embedded
+    isPlanner={false}
+    bus={sampleVehicles[0]}
+    isFavorite
+    onToggleFavorite={noop}
+    favoriteLog={loggedSightings}
+    onClose={noop}
+    onOpenKursowka={noop}
+    onSetOperator={noop}
+    onCenter={noop}
+  />,
+);
+assert.match(busCardWithLogHtml, /data-testid="live-bus-favorite-log"/);
+assert.match(busCardWithLogHtml, /Dziennik ulubionego/);
+assert.match(busCardWithLogHtml, /Ostatnio: .*linia 11/);
 assert.doesNotMatch(embeddedBusHtml, /data-mobile-sheet="bus"/, "w trybie embedded karta autobusu nie tworzy osobnej dolnej szuflady");
 
 const embeddedCourseHtml = renderToStaticMarkup(

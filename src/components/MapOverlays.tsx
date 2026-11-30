@@ -84,6 +84,8 @@ import GtfsSchedule from "./GtfsSchedule";
 import LiveBusRunPanel from "./LiveBusRunPanel";
 import { getVehicleTripStops } from "@/lib/engine/gtfsStore";
 import { FUTURE_ROUTE_COLOR, pastRouteColor } from "@/lib/routeProgress";
+import { describeSighting, sightingLines, type FavoriteBusSighting } from "@/lib/favorites";
+import { formatWarsawClock, formatWarsawShortDate } from "@/lib/core/time";
 import {
   tripVariantLabel,
   vehicleChipLabel,
@@ -657,6 +659,7 @@ export function LiveBusCard({
   isPlanner = false,
   isFavorite = false,
   onToggleFavorite,
+  favoriteLog,
 }: {
   /** Widok osadzony w lewym sidebarze zamiast osobnej karty na mapie. */
   embedded?: boolean;
@@ -669,6 +672,8 @@ export function LiveBusCard({
   onSetOperator: (vehicleId: string, key: WalbrzychOperatorKey | null) => void;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  /** Dziennik ulubionego wozu: kiedy widziany i na jakich liniach. */
+  favoriteLog?: FavoriteBusSighting[];
 }) {
   const style = DELAY_STYLES[delayTone(bus.delaySeconds)];
   const operators: Array<{ key: WalbrzychOperatorKey; label: string }> = [
@@ -1153,6 +1158,48 @@ export function LiveBusCard({
             <Crosshair className="h-3.5 w-3.5" />
           </button>
       </div>
+
+      {/* Dziennik ulubionego wozu: kiedy nadawał GPS i na jakich liniach. */}
+      {favoriteLog?.length ? (
+        <div
+          className="mt-2 rounded-lg border border-rose-500/25 bg-rose-500/5 px-2 py-1.5"
+          data-testid="live-bus-favorite-log"
+        >
+          <p className="text-[8.5px] font-extrabold uppercase tracking-[0.12em] text-rose-600">
+            Dziennik ulubionego
+          </p>
+          <p className="mt-0.5 text-[8.5px] font-semibold text-ink-soft">
+            Ostatnio: {describeSighting(favoriteLog.at(-1))}
+          </p>
+          {favoriteLog.length > 1 && (
+            <details className="mt-0.5">
+              <summary className="cursor-pointer text-[8px] font-bold text-brand-ink">
+                Historia ({favoriteLog.length})
+              </summary>
+              <ul className="mt-1 flex max-h-24 flex-col gap-0.5 overflow-y-auto">
+                {[...favoriteLog].reverse().map((sight, index) => (
+                  <li
+                    key={`${sight.at}-${index}`}
+                    className="flex items-baseline justify-between gap-1.5 text-[8px] text-ink-soft"
+                  >
+                    <span className="truncate">
+                      {formatWarsawShortDate(sight.at)}, {formatWarsawClock(sight.at)}
+                    </span>
+                    <span className="shrink-0 font-bold">
+                      {sight.line ? `linia ${sight.line}` : "bez linii"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {sightingLines(favoriteLog).length > 0 && (
+            <p className="mt-0.5 truncate text-[8px] text-mute">
+              Linie: {sightingLines(favoriteLog).join(", ")}
+            </p>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

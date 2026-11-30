@@ -93,13 +93,16 @@ import { onRuntimeEvent } from "@/lib/core/runtimeHub";
 import { coordKey, polylineLengthMeters } from "@/lib/core/spatial";
 import { foldStopKey } from "@/lib/core/text";
 import {
+  describeSighting,
   favoriteBusFromLive,
   loadFavoriteBuses,
   loadFavoriteLines,
+  recordFavoriteBusSightings,
   saveFavoriteBuses,
   saveFavoriteLines,
   type FavoriteBusItem,
   type FavoriteLineItem,
+  type FavoriteBusSighting,
 } from "@/lib/favorites";
 import PerfHud from "@/components/PerfHud";
 import { formatWarsawClock, readStorageJson, readStorageText, writeStorageJson, writeStorageText } from "@/lib/core/time";
@@ -378,7 +381,20 @@ function MapPlanerWorkspace() {
     const wasFavorite = favoriteBuses.some((item) => item.vehicleId === bus.vehicleId);
     const next = wasFavorite
       ? favoriteBuses.filter((item) => item.vehicleId !== bus.vehicleId)
-      : [...favoriteBuses, favoriteBusFromLive(bus)].slice(-100);
+      : [
+          ...favoriteBuses,
+          // Od razu zapisujemy pierwszy kontakt: kiedy i na jakiej linii.
+          {
+            ...favoriteBusFromLive(bus),
+            sightings: [
+              {
+                at: Date.now(),
+                line: String(bus.routeName ?? "").trim(),
+                operatorName: bus.operatorName,
+              } satisfies FavoriteBusSighting,
+            ],
+          },
+        ].slice(-100);
     setFavoriteBuses(next);
     const saved = saveFavoriteBuses(next);
     showToast(
@@ -495,6 +511,16 @@ function MapPlanerWorkspace() {
   useEffect(() => {
     if (favoritesOnlyFleet && favoriteBuses.length === 0) setFavoritesOnlyFleet(false);
   }, [favoritesOnlyFleet, favoriteBuses.length]);
+  // Dziennik ulubionych autobusów: przy każdej nowej pozycji GPS dopisujemy
+  // „kiedy widziany” i „na jakiej linii”, więc po godzinach widać historię
+  // even po zniknięciu wozu z mapy.
+  useEffect(() => {
+    if (!favoriteBuses.length || !liveVehicles.length) return;
+    const next = recordFavoriteBusSightings(favoriteBuses, liveVehicles);
+    if (!next) return;
+    setFavoriteBuses(next);
+    saveFavoriteBuses(next);
+  }, [favoriteBuses, liveVehicles]);
   /** Flota po filtrze przewoźnika i filtrze „tylko ulubione” — to trafia na mapę. */
   const fleetVisibleBuses = useMemo(
     () =>
@@ -1899,7 +1925,13 @@ function MapPlanerWorkspace() {
       return;
     }
     mapRef.current?.centerOn(favorite.lat, favorite.lon, 16);
-    showToast(`Autobus ${favorite.vehicleId} nie nadaje teraz GPS. Pokazano jego ostatnią zapisaną pozycję.`);
+    const latest = favorite.sightings?.at(-1);
+    const log = latest
+      ? ` Ostatnio widziany: ${describeSighting(latest)}.`
+      : "";
+    showToast(
+      `Autobus ${favorite.vehicleId} nie nadaje teraz GPS. Pokazano jego ostatnią zapisaną pozycję.${log}`,
+    );
   }, [liveVehicles, handleSelectBus, mapRef, showToast]);
 
   const handleSetOperator = useCallback(
@@ -2546,6 +2578,7 @@ function MapPlanerWorkspace() {
                       bus={selectedLiveBus}
                       isFavorite={isFavoriteBus(selectedLiveBus.vehicleId)}
                       onToggleFavorite={() => toggleFavoriteBus(selectedLiveBus)}
+                      favoriteLog={favoriteBuses.find((bus) => bus.vehicleId === selectedLiveBus.vehicleId)?.sightings}
                       onClose={closeLiveBus}
                       onOpenKursowka={(code) => handleOpenKursowkaFromItem("", code)}
                       onSetOperator={handleSetOperator}
@@ -2984,6 +3017,7 @@ function MapPlanerWorkspace() {
                   bus={selectedLiveBus}
                   isFavorite={isFavoriteBus(selectedLiveBus.vehicleId)}
                   onToggleFavorite={() => toggleFavoriteBus(selectedLiveBus)}
+                  favoriteLog={favoriteBuses.find((bus) => bus.vehicleId === selectedLiveBus.vehicleId)?.sightings}
                   onClose={closeLiveBus}
                   onOpenKursowka={(code) => handleOpenKursowkaFromItem("", code)}
                   onSetOperator={handleSetOperator}

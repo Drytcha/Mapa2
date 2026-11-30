@@ -59,8 +59,14 @@ import {
   type StopDisplayMode,
   type VisibilitySettings,
 } from "@/lib/visibility";
+import { formatWarsawClock, formatWarsawShortDate } from "@/lib/core/time";
 import { cn } from "@/utils/cn";
-import type { FavoriteBusItem, FavoriteLineItem } from "@/lib/favorites";
+import {
+  describeSighting,
+  sightingLines,
+  type FavoriteBusItem,
+  type FavoriteLineItem,
+} from "@/lib/favorites";
 import BusSearch from "./BusSearch";
 import { MapRouteCard } from "./MapOverlays";
 import { Logo } from "./UI";
@@ -1225,17 +1231,57 @@ function MapInfoSidebarInner({
 
             <section aria-label="Ulubione autobusy" className="flex flex-col gap-1.5">
               <h3 className="px-1 text-[10px] font-extrabold uppercase tracking-wide text-mute">Autobusy · {favoriteBuses.length}</h3>
-              {favoriteBuses.length === 0 ? <p className="rounded-xl bg-soft/65 p-3 text-[11px] text-mute">Dodaj autobus z jego karty GPS na żywo.</p> : favoriteBuses.map((bus) => (
-                <div key={bus.vehicleId} className="flex items-stretch gap-1 rounded-xl border border-line/55 bg-surface">
-                  <button type="button" onClick={() => onSelectFavoriteBus?.(bus)} aria-label={`Pokaż autobus ${bus.vehicleId}`} className="min-w-0 flex-1 rounded-l-xl px-3 py-2.5 text-left hover:bg-soft/70">
-                    <span className="block truncate text-[12px] font-bold text-ink">Autobus {bus.vehicleId} · linia {bus.routeName || "—"}</span>
-                    <span className="mt-0.5 block truncate text-[10px] text-mute">{bus.operatorName} · ostatni sygnał {new Date(bus.lastSeen).toLocaleString("pl-PL")}</span>
-                  </button>
-                  <button type="button" onClick={() => onToggleFavoriteBusItem?.(bus)} aria-label={`Usuń autobus ${bus.vehicleId} z ulubionych`} className="grid w-10 shrink-0 place-items-center rounded-r-xl text-rose-600 hover:bg-rose-500/10">
-                    <Heart className="h-4 w-4" fill="currentColor" />
-                  </button>
+              {favoriteBuses.length === 0 ? <p className="rounded-xl bg-soft/65 p-3 text-[11px] text-mute">Dodaj autobus z jego karty GPS na żywo.</p> : favoriteBuses.map((bus) => {
+                const sights = bus.sightings ?? [];
+                const latest = sights.at(-1);
+                const knownLines = sightingLines(sights);
+                return (
+                <div key={bus.vehicleId} className="rounded-xl border border-line/55 bg-surface" data-testid="favorite-bus-item">
+                  <div className="flex items-stretch gap-1">
+                    <button type="button" onClick={() => onSelectFavoriteBus?.(bus)} aria-label={`Pokaż autobus ${bus.vehicleId}`} className="min-w-0 flex-1 rounded-l-xl px-3 py-2.5 text-left hover:bg-soft/70">
+                      <span className="block truncate text-[12px] font-bold text-ink">Autobus {bus.vehicleId} · linia {bus.routeName || "—"}</span>
+                      <span className="mt-0.5 block truncate text-[10px] text-mute">{bus.operatorName} · ostatni sygnał {new Date(bus.lastSeen).toLocaleString("pl-PL")}</span>
+                    </button>
+                    <button type="button" onClick={() => onToggleFavoriteBusItem?.(bus)} aria-label={`Usuń autobus ${bus.vehicleId} z ulubionych`} className="grid w-10 shrink-0 place-items-center rounded-r-xl text-rose-600 hover:bg-rose-500/10">
+                      <Heart className="h-4 w-4" fill="currentColor" />
+                    </button>
+                  </div>
+                  <div className="border-t border-line/45 px-3 py-1.5" data-testid="favorite-bus-log">
+                    <p className="text-[10px] font-semibold text-ink-soft">
+                      <span className="text-mute">Ostatnio widziany: </span>
+                      {latest ? describeSighting(latest) : "brak zapisanych sygnałów"}
+                    </p>
+                    {knownLines.length > 0 && (
+                      <p className="mt-0.5 truncate text-[10px] text-mute">
+                        Linie w dzienniku: {knownLines.join(", ")}
+                      </p>
+                    )}
+                    {sights.length > 1 && (
+                      <details className="mt-0.5">
+                        <summary className="cursor-pointer text-[9.5px] font-bold text-brand-ink">
+                          Historia ({sights.length}) — kiedy i na jakiej linii
+                        </summary>
+                        <ul className="mt-1 flex flex-col gap-0.5">
+                          {[...sights].reverse().map((sight, index) => (
+                            <li
+                              key={`${sight.at}-${index}`}
+                              className="flex items-baseline justify-between gap-2 text-[9.5px] text-ink-soft"
+                            >
+                              <span className="truncate">
+                                {formatWarsawShortDate(sight.at)}, {formatWarsawClock(sight.at)}
+                              </span>
+                              <span className="shrink-0 font-bold">
+                                {sight.line ? `linia ${sight.line}` : "bez linii"}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                  </div>
                 </div>
-              ))}
+                );
+              })}
             </section>
 
             <section aria-label="Ulubione linie" className="flex flex-col gap-1.5">
