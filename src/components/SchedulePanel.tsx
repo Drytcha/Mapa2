@@ -113,7 +113,7 @@ export function ScheduleReadout({
       </div>
 
       {timing.targetArrival !== undefined && (
-        <p className="mt-2 rounded-lg bg-brand-soft/60 px-2.5 py-1.5 text-[9px] font-semibold text-brand-ink">
+        <p className="mt-2 rounded-[10px] bg-brand-soft/60 px-2.5 py-1.5 text-[9px] font-semibold text-brand-ink">
           Zapas przed terminem: {Math.round(timing.bufferSeconds / 60)} min · cel na mecie:{" "}
           {journeyClock(timing.targetArrival, false)}
         </p>
@@ -194,7 +194,7 @@ export default function SchedulePanel({
 
       {!collapsed && (
         <div className="p-3.5">
-          <div className="flex gap-1 rounded-lg bg-soft p-1" aria-label="Tryb planowania">
+          <div className="flex gap-1 rounded-[10px] bg-soft p-1" aria-label="Tryb planowania">
             {modes.map((mode) => (
               <button
                 type="button"
@@ -234,7 +234,7 @@ export default function SchedulePanel({
                   value={settings.date}
                   onChange={(e) => update({ date: e.target.value })}
                   aria-label="Data przejazdu"
-                  className="mt-1 h-9 w-full min-w-0 rounded-lg border border-line bg-raised px-2 text-[11px] font-bold text-ink outline-none focus:border-brand"
+                  className="mt-1 h-9 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2 text-[11px] font-bold text-ink outline-none focus:border-brand"
                 />
               </label>
               <label className="min-w-0">
@@ -249,7 +249,7 @@ export default function SchedulePanel({
                   aria-label={
                     settings.mode === "arrival" ? "Godzina przyjazdu na metę" : "Godzina wyjazdu"
                   }
-                  className="mt-1 h-9 w-full min-w-0 rounded-lg border border-line bg-raised px-2 text-[13px] font-bold text-ink outline-none focus:border-brand"
+                  className="mt-1 h-9 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2 text-[13px] font-bold text-ink outline-none focus:border-brand"
                 />
               </label>
             </div>
@@ -264,7 +264,7 @@ export default function SchedulePanel({
                 onChange={(e) =>
                   update({ occurrence: e.target.value as ScheduleSettings["occurrence"] })
                 }
-                className="mt-1 h-9 w-full rounded-lg border border-line bg-raised px-2 text-[10px] text-ink"
+                className="mt-1 h-9 w-full rounded-[10px] border border-line bg-raised px-2 text-[10px] text-ink"
               >
                 <option value="earlier">Pierwsze wystąpienie (czas letni)</option>
                 <option value="later">Drugie wystąpienie (czas zimowy)</option>
@@ -325,7 +325,7 @@ export default function SchedulePanel({
               </span>
             </button>
 
-            <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-raised px-2.5 py-1.5 text-[9.5px]">
+            <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[10px] bg-raised px-2.5 py-1.5 text-[9.5px]">
               <span className="font-semibold text-ink-soft">
                 {signalsLoading
                   ? "Analizuję sygnalizację na trasie…"
@@ -333,7 +333,7 @@ export default function SchedulePanel({
               </span>
               <strong className="metric text-brand-ink">{signalCount}</strong>
             </div>
-            <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-raised px-2.5 py-1.5 text-[9.5px]">
+            <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[10px] bg-raised px-2.5 py-1.5 text-[9.5px]">
               <span className="font-semibold text-ink-soft" title="Ronda i duże skrzyżowania, gdzie wóz ≥ 12 m może zawrócić; małe skrzyżowania tylko dla osobowych są pomijane">
                 {turnaroundLengthM >= 12
                   ? "Miejsca na zawrotkę wozu ≥ 12 m (ronda, duże skrzyżowania):"
@@ -406,7 +406,7 @@ export default function SchedulePanel({
               role="switch"
               aria-checked={settings.liveTrafficEnabled}
               onClick={() => update({ liveTrafficEnabled: !settings.liveTrafficEnabled })}
-              className="mt-2 flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-raised px-2.5 py-1.5 text-left"
+              className="mt-2 flex w-full items-center justify-between gap-2 rounded-[10px] border border-line bg-raised px-2.5 py-1.5 text-left"
               aria-label="Uwzględnij opóźnienia GPS Wałbrzych"
             >
               <span className="flex min-w-0 items-center gap-1.5 text-[9.5px] font-bold text-ink-soft">
@@ -493,7 +493,7 @@ export default function SchedulePanel({
           {evaluation.error ? (
             <p
               role="alert"
-              className="mt-3 rounded-lg bg-warning-soft p-2 text-[10px] font-semibold leading-relaxed text-warning"
+              className="mt-3 rounded-[10px] bg-warning-soft p-2 text-[10px] font-semibold leading-relaxed text-warning"
             >
               {evaluation.error}
             </p>

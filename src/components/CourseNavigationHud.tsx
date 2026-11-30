@@ -131,7 +131,10 @@ function CourseNavigationHudInner({
     <section
       aria-label="Sterownik nawigacji po trasie kursu"
       data-testid="course-nav-hud"
-      className="pointer-events-auto w-[min(410px,calc(100vw-20px))] overflow-hidden rounded-2xl border border-line/60 bg-surface/98 shadow-[0_14px_38px_rgba(15,23,42,0.22)]"
+      // `max-w-full` jest konieczne: sterownik stoi w kolumnie nad mapą, która
+      // na telefonie kończy się przed paskiem narzędzi — bez tego szeroki HUD
+      // wchodził pod przyciski przy prawej krawędzi.
+      className="pointer-events-auto w-[min(410px,calc(100vw-20px))] max-w-full overflow-hidden rounded-2xl border border-line/60 bg-surface/98 shadow-[0_14px_38px_rgba(15,23,42,0.22)]"
     >
       {/* Górny wiersz sterownika: linia, kierunek, punktualność i zamknięcie */}
       <div className="flex items-center gap-2 border-b border-line/50 bg-raised/70 px-3 py-2">

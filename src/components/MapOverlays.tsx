@@ -16,6 +16,7 @@ import {
   Layers,
   ListOrdered,
   Loader2,
+  LogOut,
   LocateFixed,
   LocateOff,
   MapPinned,
@@ -75,7 +76,16 @@ import {
   formatVehicleNumber,
   type DelayTone,
 } from "@/lib/delay";
-import { Pill, VehicleGlyph } from "./UI";
+import { PANEL_ICON_BUTTON, Pill, VehicleGlyph } from "./UI";
+import {
+  MAP_HUD_SURFACE,
+  MAP_PANEL_HEADER,
+  MAP_PANEL_SURFACE,
+  MAP_POPOVER_SURFACE,
+  MOBILE_SHEET_SURFACE,
+  SAFE_AREA_BOTTOM,
+  layerStyle,
+} from "@/config/ui";
 
 import type { StopDisplayMode } from "@/lib/visibility";
 
@@ -124,7 +134,7 @@ export function MapRouteCard({
     <div className="w-full select-none rounded-xl border border-line/80 bg-surface px-2.5 py-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <span className="grid h-5 w-5 place-items-center rounded-md bg-brand text-on-brand">
+          <span className="grid h-5 w-5 place-items-center rounded-[7px] bg-brand text-on-brand">
             <ArrowUpRight className="h-3 w-3" strokeWidth={2.4} />
           </span>
           <span className="text-[8px] font-extrabold uppercase tracking-[0.16em] text-mute">
@@ -197,7 +207,7 @@ export function MapRouteCard({
             </span>
           </div>
         </div>
-        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-line bg-raised text-brand-ink">
+        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-[7px] border border-line bg-raised text-brand-ink">
           <VehicleGlyph id={vehicle} className="h-3 w-3" />
         </span>
       </div>
@@ -276,7 +286,10 @@ export const MapQuickBar = memo(function MapQuickBar({
   return (
     <div
       data-testid="map-quick-bar"
-      className="pointer-events-auto flex h-10 w-[min(272px,calc(100vw-60px))] items-center gap-1.5 rounded-2xl border border-line/60 bg-surface px-2 shadow-[0_4px_20px_rgba(15,23,42,0.10)] sm:w-[292px]"
+      className={cn(
+        MAP_HUD_SURFACE,
+        "flex h-10 w-[min(272px,calc(100vw-60px))] items-center gap-1.5 px-2 sm:w-[292px]",
+      )}
     >
       {!hideToggle && (
         <>
@@ -291,7 +304,7 @@ export const MapQuickBar = memo(function MapQuickBar({
             title="Otwórz boczny panel menu i ustawień"
             onClick={onToggleSidebar}
             className={cn(
-              "relative grid h-7 w-7 shrink-0 place-items-center rounded-xl transition-colors",
+              "relative grid h-7 w-7 shrink-0 place-items-center rounded-[10px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
               sidebarOpen
                 ? "bg-brand text-on-brand"
                 : "text-brand-ink hover:bg-soft",
@@ -403,14 +416,14 @@ export const LiveFleetControl = memo(function LiveFleetControl({
       data-testid="live-fleet-bar"
       className="pointer-events-none flex flex-wrap items-center gap-1.5 select-none"
     >
-      <div className="pointer-events-auto flex w-fit flex-wrap items-center gap-1 rounded-2xl border border-line/60 bg-surface/96 px-2 py-1 shadow-[0_4px_20px_rgba(15,23,42,0.10)]">
+      <div className={cn(MAP_HUD_SURFACE, "flex w-fit flex-wrap items-center gap-1 bg-surface/96 px-2 py-1")}>
         <button
           type="button"
           data-testid="live-gps-toggle"
           aria-pressed={showLiveBuses}
           onClick={onToggleLiveBuses}
           className={cn(
-            "flex h-6.5 items-center gap-1 rounded-xl px-2.5 text-[10px] font-extrabold transition-colors",
+            "flex h-7 items-center gap-1 rounded-[10px] px-2.5 text-[10px] font-extrabold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
             showLiveBuses
               ? "bg-brand text-on-brand"
               : "bg-soft text-mute hover:text-ink",
@@ -441,7 +454,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                   : `Filtruj: tylko ulubione autobusy (${favoriteBusCount})`
               }
               className={cn(
-                "grid h-6.5 w-6.5 place-items-center rounded-xl transition-colors",
+                "grid h-7 w-7 place-items-center rounded-[10px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
                 favoritesOnly
                   ? "bg-rose-500/15 text-rose-600"
                   : "text-mute hover:bg-rose-500/10 hover:text-rose-600",
@@ -463,7 +476,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                 aria-pressed={activeOp === item.id}
                 onClick={() => onOperatorFilter(item.id)}
                 className={cn(
-                  "h-6.5 rounded-xl px-2 text-[9.5px] font-bold transition-colors",
+                  "h-7 rounded-[10px] px-2 text-[9.5px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
                   activeOp === item.id
                     ? "bg-brand-soft text-brand-ink"
                     : "text-mute hover:bg-soft hover:text-ink",
@@ -483,7 +496,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           disabled={liveLoading}
           title="Odśwież pozycje GPS autobusów"
           aria-label="Odśwież pozycje GPS autobusów"
-          className="grid h-6.5 w-6.5 place-items-center rounded-xl text-mute transition-colors hover:bg-soft hover:text-brand-ink disabled:opacity-40"
+          className="grid h-7 w-7 place-items-center rounded-[10px] text-mute transition-colors hover:bg-soft hover:text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-40"
         >
           <RefreshCw className={cn("h-3.5 w-3.5", liveLoading && "animate-spin")} />
         </button>
@@ -526,7 +539,10 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           onClick={() => setLegendExpanded((v) => !v)}
           title="Pokaż / ukryj legendę punktualności GPS"
           aria-expanded={legendExpanded}
-          className="pointer-events-auto flex min-h-8.5 w-fit flex-wrap items-center gap-1.5 rounded-2xl border border-line/60 bg-surface/96 px-2.5 py-1 text-[9.5px] font-bold text-mute shadow-[0_4px_20px_rgba(15,23,42,0.10)] transition-colors hover:text-ink"
+          className={cn(
+            MAP_HUD_SURFACE,
+            "flex min-h-8.5 w-fit flex-wrap items-center gap-1.5 bg-surface/96 px-2.5 py-1 text-[9.5px] font-bold text-mute transition-colors hover:text-ink",
+          )}
         >
           {(
             [
@@ -553,7 +569,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           type="button"
           onClick={onToggleTrafficSignals}
           className={cn(
-            "pointer-events-auto flex h-8 w-fit items-center gap-1.5 rounded-xl border px-2.5 text-[8.5px] font-extrabold shadow-[0_8px_24px_rgba(13,42,28,0.12)] transition-colors",
+            "pointer-events-auto flex h-8 w-fit shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-[8.5px] font-extrabold shadow-[0_8px_24px_rgba(13,42,28,0.12)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
             showTrafficSignals
               ? "border-amber-500/40 bg-surface/94 text-amber-700 dark:text-amber-300"
               : "border-line/80 bg-surface/94 text-mute",
@@ -570,7 +586,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           onClick={onToggleTurnarounds}
           title="Miejsca na zawrócenie wozu ≥ 12 m: ronda i duże skrzyżowania"
           className={cn(
-            "pointer-events-auto flex h-8 w-fit items-center gap-1.5 rounded-xl border px-2.5 text-[8.5px] font-extrabold shadow-[0_8px_24px_rgba(13,42,28,0.12)] transition-colors",
+            "pointer-events-auto flex h-8 w-fit shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-[8.5px] font-extrabold shadow-[0_8px_24px_rgba(13,42,28,0.12)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
             showTurnarounds
               ? "border-sky-500/40 bg-surface/94 text-sky-700 dark:text-sky-300"
               : "border-line/80 bg-surface/94 text-mute",
@@ -602,7 +618,7 @@ export function ShapeOverlayControl({
   dark?: boolean;
 }) {
   return (
-    <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-2.5 py-1.5 text-[8.5px] font-extrabold text-brand-ink shadow-md">
+    <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-brand/40 bg-brand-soft px-2.5 py-1.5 text-[8.5px] font-extrabold text-brand-ink shadow-md">
       <BusFront className="h-3 w-3 shrink-0" />
       <span className="min-w-0 break-words">{title}</span>
       {progress && (
@@ -636,7 +652,7 @@ export function ShapeOverlayControl({
         onClick={onClear}
         aria-label="Ukryj przebieg z mapy"
         title="Ukryj przebieg z mapy"
-        className="grid h-7 w-7 shrink-0 place-items-center rounded hover:bg-surface"
+        className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-brand-ink transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
       >
         <X className="h-3.5 w-3.5" />
       </button>
@@ -747,12 +763,19 @@ export function LiveBusCard({
         embedded
           ? "pointer-events-auto flex h-full min-h-0 w-full flex-1 select-none flex-col overflow-hidden bg-surface"
           : cn(
-              "pointer-events-auto flex select-none flex-col overflow-hidden rounded-[14px] border border-line/80 bg-surface/96 shadow-[0_16px_44px_rgba(13,42,28,0.19)] animate-rise-in dark:bg-surface/93 max-sm:fixed max-sm:inset-x-2 max-sm:bottom-2 max-sm:z-[620] max-sm:w-auto max-sm:max-w-none max-sm:rounded-2xl max-sm:shadow-[0_-10px_40px_rgba(9,35,23,0.35)]",
+              MAP_PANEL_SURFACE,
+              "animate-rise-in",
+              "max-sm:fixed max-sm:inset-x-2 max-sm:w-auto max-sm:max-w-none max-sm:rounded-2xl max-sm:shadow-[0_-10px_40px_rgba(9,35,23,0.35)]",
               isPlanner
                 ? "max-h-[calc(100dvh-140px)] w-[324px] max-w-[calc(100vw-24px)] max-sm:max-h-[52dvh]"
                 : "max-h-[calc(100dvh-190px)] w-[300px] max-w-[calc(100vw-24px)] max-sm:max-h-[38dvh]",
+              // Telefon: karta staje się dolną szufladą nad mapą. Dolna krawędź
+              // musi omijać pasek gestów — `env()` jest bezpiecznikiem, ale
+              // jeśli przeglądarka go nie zna, zostaje zwykłe `bottom-2`.
+              "max-sm:bottom-2 max-sm:pb-2 [@supports(bottom:env(safe-area-inset-bottom))]:max-sm:bottom-[env(safe-area-inset-bottom)]",
             ),
       )}
+      style={embedded ? undefined : layerStyle("mobileCard")}
       data-mobile-sheet={embedded ? undefined : "bus"}
     >
       {/* Uchwyt dolnej karty: na telefonie zwija kartę do paska z kierunkiem. */}
@@ -768,7 +791,7 @@ export function LiveBusCard({
           <span className="h-1 w-10 rounded-full bg-line-strong/70" />
         </button>
       )}
-      <div className={cn("flex shrink-0 items-start gap-2.5 border-b border-line/55 px-3.5 py-3", !embedded && "bg-brand-soft/80")}>
+      <div className={cn(MAP_PANEL_HEADER, "items-start px-3.5 py-3", !embedded && "bg-brand-soft/80")}>
         <span
           className="metric mt-px grid h-8 min-w-[34px] shrink-0 place-items-center rounded-lg px-1.5 text-[12px] font-extrabold shadow-xs"
           style={{
@@ -798,7 +821,7 @@ export function LiveBusCard({
               aria-expanded={identityHelp}
               aria-describedby={`bus-identity-help-${bus.vehicleId}`}
               aria-label="Oznaczenie autobusu — naciśnij, aby zobaczyć objaśnienie linii, brygady i numeru taborowego"
-              className="flex max-w-full flex-wrap items-center gap-1 rounded-md text-left text-[13px] font-extrabold leading-tight tracking-[-0.02em] text-ink outline-none transition-colors hover:bg-surface/50 focus-visible:ring-2 focus-visible:ring-brand/35"
+              className="flex max-w-full flex-wrap items-center gap-1 rounded-[7px] text-left text-[13px] font-extrabold leading-tight tracking-[-0.02em] text-ink outline-none transition-colors hover:bg-surface/50 focus-visible:ring-2 focus-visible:ring-brand/35"
             >
               {cleanDutyCode && sameLineDuty ? (
                 <span className="text-brand-ink">Brygada {cleanDutyCode}</span>
@@ -834,7 +857,7 @@ export function LiveBusCard({
               id={`bus-identity-help-${bus.vehicleId}`}
               role="tooltip"
               className={cn(
-                "pointer-events-none absolute left-0 top-full z-[120] mt-2 w-[258px] origin-top-left rounded-xl border border-line/90 bg-surface p-2.5 text-left shadow-[0_18px_46px_rgba(9,35,23,0.24)] transition-all duration-150",
+                "pointer-events-none absolute left-0 top-full z-30 mt-2 w-[258px] origin-top-left rounded-xl border border-line/90 bg-surface p-2.5 text-left shadow-[0_18px_46px_rgba(9,35,23,0.24)] transition-all duration-150",
                 "invisible translate-y-1 opacity-0 group-hover/identity:visible group-hover/identity:translate-y-0 group-hover/identity:opacity-100 group-focus-within/identity:visible group-focus-within/identity:translate-y-0 group-focus-within/identity:opacity-100",
                 identityHelp && "visible translate-y-0 opacity-100",
               )}
@@ -907,9 +930,9 @@ export function LiveBusCard({
           type="button"
           onClick={onClose}
           aria-label="Zamknij kartę autobusu"
-          className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-mute transition-colors hover:bg-surface hover:text-ink"
+          className={PANEL_ICON_BUTTON}
         >
-          <X className="h-3 w-3" strokeWidth={2.3} />
+          <X className="h-3.5 w-3.5" strokeWidth={2.3} />
         </button>
       </div>
 
@@ -1055,7 +1078,7 @@ export function LiveBusCard({
             Prędkość | Punktualność:
           </span>
           <span
-            className="metric inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-extrabold"
+            className="metric inline-flex items-center gap-1.5 rounded-[7px] px-2 py-0.5 font-extrabold"
             style={{ backgroundColor: style.bg, color: style.fg }}
             title={`${formatSpeed(bus.speedKmh)} | ${describeDelay(bus.delaySeconds)}`}
           >
@@ -1106,7 +1129,7 @@ export function LiveBusCard({
                       : undefined
                   }
                   className={cn(
-                    "h-6 rounded-md border text-[9px] font-extrabold transition-colors",
+                    "h-6 rounded-[7px] border text-[9px] font-extrabold transition-colors",
                     bus.operatorKey === operator.key
                       ? "border-transparent"
                       : "border-line bg-surface text-ink-soft hover:bg-raised",
@@ -1128,7 +1151,7 @@ export function LiveBusCard({
             <button
               type="button"
               onClick={() => onOpenKursowka(bus.dutyCode!)}
-              className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand text-[9.5px] font-extrabold text-on-brand transition-opacity hover:opacity-90"
+              className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-brand text-[9.5px] font-extrabold text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               <BusFront className="h-3.5 w-3.5" />
               Wszystkie kursy {bus.dutyCode}
@@ -1142,7 +1165,10 @@ export function LiveBusCard({
               aria-pressed={isFavorite}
               title={isFavorite ? "Usuń z ulubionych" : "Dodaj do ulubionych"}
               data-testid="favorite-bus-toggle"
-              className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line bg-surface transition-colors hover:bg-rose-500/10", isFavorite ? "text-rose-600" : "text-ink-soft hover:text-rose-600")}
+              className={cn(
+                "grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border border-line bg-surface transition-colors hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                isFavorite ? "text-rose-600" : "text-ink-soft hover:text-rose-600",
+              )}
             >
               <Heart className="h-4 w-4" fill={isFavorite ? "currentColor" : "none"} />
             </button>
@@ -1150,7 +1176,7 @@ export function LiveBusCard({
           <button
             type="button"
             onClick={onCenter}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line bg-surface text-ink-soft hover:bg-raised"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border border-line bg-surface text-ink-soft hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             title="Wyśrodkuj na autobusie"
             aria-label="Wyśrodkuj na autobusie"
           >
@@ -1225,7 +1251,9 @@ export const MapEdgeFavoriteTab = memo(function MapEdgeFavoriteTab({
       data-testid="map-favorites-toggle"
       title={`Ulubione${count ? ` · ${count}` : ""}`}
       aria-label={`Ulubione przystanki, autobusy i linie${count ? `, ${count} zapisane` : ""}`}
-      className="pointer-events-auto relative flex h-11 w-6 items-center justify-center rounded-l-full border border-r-0 border-line/55 bg-surface/90 text-rose-600 shadow-[-3px_0_12px_rgba(15,23,42,0.10)] backdrop-blur-sm transition-[width,background-color] hover:w-7 hover:bg-rose-500/10 focus-visible:w-7 focus-visible:outline-none"
+      // Minimalna szerokość (24 px) i ten sam promień co karty paneli; przy
+      // najechaniu i na klawiaturze rośnie o 4 px, żeby dało się w nią trafić.
+      className="pointer-events-auto relative flex h-11 w-6 items-center justify-center rounded-l-full border border-r-0 border-line/55 bg-surface/90 text-rose-600 shadow-[-3px_0_12px_rgba(15,23,42,0.10)] backdrop-blur-sm transition-[width,background-color] hover:w-7 hover:bg-rose-500/10 focus-visible:w-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
     >
       <Heart className="h-3.5 w-3.5" strokeWidth={2.4} />
       {count > 0 && (
@@ -1292,6 +1320,8 @@ export function MapControls({
 }) {
   const [styleOpen, setStyleOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const toolButton =
+    "grid h-8 w-8 shrink-0 place-items-center rounded-[10px] text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40";
 
   useEffect(() => {
     if (!styleOpen) return;
@@ -1318,7 +1348,7 @@ export function MapControls({
     >
       <div
         data-testid="map-controls-bar"
-        className="pointer-events-auto flex flex-col gap-0.5 rounded-2xl border border-line/60 bg-surface p-1 shadow-[0_4px_20px_rgba(15,23,42,0.10)]"
+        className={cn(MAP_HUD_SURFACE, "flex flex-col gap-0.5 p-1")}
       >
         <button
           type="button"
@@ -1332,12 +1362,10 @@ export function MapControls({
           aria-pressed={locateState === "following"}
           data-testid="center-on-me"
           className={cn(
-            "relative grid h-8 w-8 place-items-center rounded-xl transition-colors",
-            locateState === "following"
-              ? "bg-brand text-on-brand"
-              : locateState === "denied"
-                ? "text-warning hover:bg-warning-soft"
-                : "text-ink-soft hover:bg-soft hover:text-ink",
+            toolButton,
+            "relative",
+            locateState === "following" && "bg-brand text-on-brand hover:bg-brand hover:text-on-brand",
+            locateState === "denied" && "text-warning hover:bg-warning-soft hover:text-warning",
           )}
         >
           {locateState === "denied" ? (
@@ -1356,12 +1384,7 @@ export function MapControls({
           title="Styl mapy"
           aria-label="Styl mapy"
           aria-expanded={styleOpen}
-          className={cn(
-            "grid h-8 w-8 place-items-center rounded-xl transition-colors",
-            styleOpen
-              ? "bg-brand-soft text-brand-ink"
-              : "text-ink-soft hover:bg-soft hover:text-ink",
-          )}
+          className={cn(toolButton, styleOpen && "bg-brand-soft text-brand-ink")}
         >
           <Layers className="h-4 w-4" strokeWidth={2} />
         </button>
@@ -1372,7 +1395,7 @@ export function MapControls({
           onClick={onZoomIn}
           title="Przybliż"
           aria-label="Przybliż mapę"
-          className="grid h-8 w-8 place-items-center rounded-xl text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+          className={toolButton}
         >
           <Plus className="h-4 w-4" strokeWidth={2} />
         </button>
@@ -1381,7 +1404,7 @@ export function MapControls({
           onClick={onZoomOut}
           title="Oddal"
           aria-label="Oddal mapę"
-          className="grid h-8 w-8 place-items-center rounded-xl text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+          className={toolButton}
         >
           <Minus className="h-4 w-4" strokeWidth={2} />
         </button>
@@ -1393,7 +1416,7 @@ export function MapControls({
               onClick={onFit}
               title="Dopasuj trasę do widoku"
               aria-label="Dopasuj trasę do widoku"
-              className="grid h-8 w-8 place-items-center rounded-xl text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+              className={toolButton}
             >
               <Maximize2 className="h-4 w-4" strokeWidth={2} />
             </button>
@@ -1406,7 +1429,7 @@ export function MapControls({
           role="dialog"
           aria-label="Styl mapy"
           data-testid="map-style-popover"
-          className="pointer-events-auto absolute right-11 top-0 z-20 w-[202px] rounded-2xl border border-line/65 bg-surface p-1.5 shadow-[0_14px_38px_rgba(15,23,42,0.20)]"
+          className={cn(MAP_POPOVER_SURFACE, "pointer-events-auto absolute right-11 top-0 z-20 w-[202px] p-1.5")}
         >
           <div className="px-2.5 py-1 text-[10px] font-bold text-mute">
             Styl mapy
@@ -1509,7 +1532,6 @@ export const MapContextMenu = forwardRef<
       role="menu"
       data-testid="map-context-menu"
       aria-label="Menu punktu na mapie"
-      style={{ left, top }}
       onContextMenu={(event) => event.preventDefault()}
       onKeyDown={(event) => {
         if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
@@ -1530,7 +1552,8 @@ export const MapContextMenu = forwardRef<
         }
         items[nextIndex]?.focus();
       }}
-      className="pointer-events-auto absolute z-[1150] w-[248px] max-w-[calc(100vw-16px)] select-none overflow-hidden rounded-[12px] border border-line bg-surface/98 p-1 shadow-[0_16px_40px_rgba(8,30,20,0.28)] animate-fade-in"
+      style={{ left, top, ...layerStyle("contextMenu") }}
+      className="pointer-events-auto absolute w-[248px] max-w-[calc(100vw-16px)] select-none overflow-hidden rounded-[12px] border border-line bg-surface/98 p-1 shadow-[0_16px_40px_rgba(8,30,20,0.28)] animate-fade-in"
     >
       <div className="px-2.5 py-2">
         <span className="flex items-center gap-1.5 text-[8.5px] font-extrabold uppercase tracking-[0.14em] text-mute">
@@ -1713,7 +1736,7 @@ export function MapDrawingBanner({
           onClick={onUndo}
           disabled={count <= 2}
           aria-label="Cofnij ostatni punkt"
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-line text-mute hover:bg-soft disabled:opacity-40"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border border-line text-mute hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-40"
         >
           <Undo2 className="h-3.5 w-3.5" />
         </button>
@@ -1721,7 +1744,7 @@ export function MapDrawingBanner({
       <button
         type="button"
         onClick={onDone}
-        className="mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-highlight text-[10px] font-extrabold text-[#16240f]"
+        className="mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-[10px] font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
       >
         <Check className="h-3 w-3" /> Gotowe, wyznacz trasę
       </button>
@@ -1766,11 +1789,11 @@ export function NavigationHud({
   return (
     <div
       className={cn(
-        "pointer-events-auto select-none overflow-hidden rounded-[14px] border border-line/80 bg-surface/94 shadow-[0_16px_45px_rgba(13,42,28,0.18)] dark:bg-surface/92",
+        MAP_PANEL_SURFACE,
         minimized ? "w-fit" : "w-[292px] max-w-[calc(100vw-116px)]",
       )}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-line/80 bg-raised/70 px-2.5 py-1.5">
+      <div className={cn(MAP_PANEL_HEADER, "justify-between py-1.5")}>
         <button
           type="button"
           onClick={() => setMinimized((v) => !v)}
@@ -1874,7 +1897,7 @@ export function NavigationHud({
             <button
               type="button"
               onClick={active ? onToggle : onStart}
-              className="flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md bg-highlight text-[9px] font-extrabold text-[#16240f] transition-all hover:brightness-[0.97]"
+              className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-[9px] font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               {active && playing ? (
                 <Pause
@@ -1890,7 +1913,7 @@ export function NavigationHud({
             <button
               type="button"
               onClick={onOpenSteps}
-              className="grid h-7 w-7 place-items-center rounded-md border border-line bg-surface text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+              className="grid h-7 w-7 place-items-center rounded-[10px] border border-line bg-surface text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
               title="Wszystkie instrukcje"
               aria-label="Wszystkie instrukcje"
             >
@@ -1900,7 +1923,7 @@ export function NavigationHud({
               <button
                 type="button"
                 onClick={onStop}
-                className="grid h-7 w-7 place-items-center rounded-md border border-line bg-surface text-mute transition-colors hover:bg-soft hover:text-danger"
+                className="grid h-7 w-7 place-items-center rounded-[10px] border border-line bg-surface text-mute transition-colors hover:bg-soft hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                 title="Zakończ nawigację"
                 aria-label="Zakończ nawigację"
               >
@@ -1937,7 +1960,7 @@ export function QuickComparison({
   return (
     <div
       className={cn(
-        "pointer-events-auto select-none overflow-hidden rounded-[14px] border border-line/80 bg-surface/94 shadow-[0_16px_45px_rgba(13,42,28,0.18)] dark:bg-surface/92",
+        MAP_PANEL_SURFACE,
         minimized ? "w-fit" : "w-[276px]",
       )}
     >
@@ -1945,7 +1968,7 @@ export function QuickComparison({
         type="button"
         onClick={() => setMinimized((v) => !v)}
         aria-expanded={!minimized}
-        className="flex w-full items-center justify-between gap-2 border-b border-line/80 px-2.5 py-2 text-left"
+        className={cn(MAP_PANEL_HEADER, "w-full justify-between text-left")}
         title={
           minimized ? "Rozwiń porównanie czasów" : "Zwiń porównanie czasów"
         }
@@ -1990,7 +2013,7 @@ export function QuickComparison({
                 >
                   <span
                     className={cn(
-                      "grid h-6 w-6 shrink-0 place-items-center rounded-md border",
+                      "grid h-6 w-6 shrink-0 place-items-center rounded-[7px] border",
                       active
                         ? "border-brand bg-brand text-on-brand"
                         : "border-line bg-surface text-ink-soft",
@@ -2063,6 +2086,8 @@ export function QuickComparison({
 export function MobilePlannerSheet({
   expanded,
   onToggle,
+  onExitPlanner,
+  hidden = false,
   waypoints,
   metrics,
   vehicleShort,
@@ -2072,6 +2097,14 @@ export function MobilePlannerSheet({
 }: {
   expanded: boolean;
   onToggle: () => void;
+  /** Wyjście z widoku planisty (powrót do widoku pasażera). */
+  onExitPlanner?: () => void;
+  /**
+   * Panel boczny mapy jest otwarty — szuflada chowa się całkowicie, żeby nie
+   * nachodziła na niego na telefonie (wcześniej zasłaniała dolne akcje panelu,
+   * m.in. wyjście z widoku planisty).
+   */
+  hidden?: boolean;
   waypoints: Waypoint[];
   metrics: ProfileMetrics;
   vehicleShort?: string;
@@ -2086,15 +2119,26 @@ export function MobilePlannerSheet({
   const brigadeTitle = formatBrigadeTitle(brigade);
   return (
     <div
+      data-testid="mobile-planner-sheet"
+      aria-hidden={hidden ? "true" : undefined}
+      inert={hidden}
       className={cn(
-        "absolute inset-x-0 bottom-0 z-[750] flex flex-col overflow-hidden rounded-t-[20px] border-t border-line bg-canvas shadow-[0_-18px_60px_rgba(0,0,0,0.24)] transition-[height] duration-300 lg:hidden",
+        // Szuflada leży POD panelem bocznym mapy i paskiem ikon (patrz LAYERS),
+        // więc nigdy nie zasłania ich przycisków na telefonie.
+        "absolute inset-x-0 bottom-0 flex flex-col overflow-hidden transition-[height] duration-300 lg:hidden",
+        MOBILE_SHEET_SURFACE,
+        SAFE_AREA_BOTTOM,
         expanded ? "h-[82%]" : "h-auto",
+        // Chowamy samym CSS, a nie odmontowaniem: panel planera (i edytor tras)
+        // zachowuje wtedy stan po powrocie z panelu bocznego.
+        hidden && "hidden",
       )}
+      style={layerStyle("mobileSheet")}
     >
       <button
         type="button"
         onClick={onToggle}
-        className="w-full shrink-0 select-none px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-1.5 text-left"
+        className="w-full shrink-0 select-none px-4 pb-3 pt-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/40"
       >
         <span className="mx-auto block h-1 w-9 rounded-full bg-line-strong" />
         <span className="mt-2 flex items-center justify-between gap-2">
@@ -2161,17 +2205,31 @@ export function MobilePlannerSheet({
       </button>
       {expanded && (
         <div className="flex min-h-0 flex-1 flex-col border-t border-line bg-canvas">
-          <div className="flex shrink-0 items-center justify-between bg-surface px-3.5 py-1.5">
-            <span className="text-[8px] font-extrabold uppercase tracking-[0.16em] text-mute">
-              Edycja trasy
-            </span>
+          {/* Pasek akcji na górze rozwiniętej szuflady. Zostaje widoczny bez
+              względu na długość panelu planera — wyjście z planera nie może
+              zależeć od przewinięcia treści do końca. */}
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line/60 bg-surface px-3.5 py-1.5">
             <button
               type="button"
               onClick={onToggle}
-              className="text-[8px] font-bold text-brand-ink"
+              className="flex h-7 items-center gap-1 rounded-lg px-1.5 text-[8.5px] font-extrabold uppercase tracking-[0.14em] text-brand-ink transition-colors hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
+              <ChevronDown className="h-3 w-3" strokeWidth={2.4} aria-hidden="true" />
               Zwiń panel
             </button>
+            <div className="flex shrink-0 items-center gap-1">
+              {onExitPlanner && (
+                <button
+                  type="button"
+                  data-testid="mobile-planner-exit"
+                  onClick={onExitPlanner}
+                  className="flex h-7 items-center gap-1 rounded-lg border border-line bg-canvas px-2 text-[8.5px] font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                >
+                  <LogOut className="h-3 w-3" strokeWidth={2.2} aria-hidden="true" />
+                  Wyjdź z planera
+                </button>
+              )}
+            </div>
           </div>
           <div className="min-h-0 flex-1">{children}</div>
         </div>
@@ -2231,11 +2289,14 @@ export function BusStopCard({
       className={cn(
         embedded
           ? "pointer-events-auto flex h-full min-h-0 w-full flex-1 select-none flex-col overflow-hidden bg-surface"
-          : "pointer-events-auto flex min-h-0 w-[352px] max-w-[calc(100vw-72px)] select-none flex-col overflow-hidden rounded-[14px] border border-line/80 bg-surface/96 shadow-[0_16px_44px_rgba(13,42,28,0.17)] animate-rise-in dark:bg-surface/93",
+          : cn(
+              MAP_PANEL_SURFACE,
+              "flex min-h-0 w-[352px] max-w-[calc(100vw-72px)] animate-rise-in",
+            ),
         className,
       )}
     >
-      <div className={cn("flex items-start gap-2.5 border-b border-line/55 px-3.5 py-3", !embedded && "bg-brand-soft/70")}>
+      <div className={cn(MAP_PANEL_HEADER, "items-start px-3.5 py-3", !embedded && "bg-brand-soft/70")}>
         <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand text-on-brand">
           <Bus className="h-3.5 w-3.5" strokeWidth={2.1} />
         </span>
@@ -2262,8 +2323,8 @@ export function BusStopCard({
             title={isFavorite ? "Usuń z ulubionych" : "Dodaj do ulubionych"}
             data-testid="favorite-stop-toggle"
             className={cn(
-              "grid h-7 w-7 shrink-0 place-items-center rounded-lg transition-colors",
-              isFavorite ? "text-rose-600 hover:bg-rose-500/10" : "text-mute hover:bg-soft hover:text-ink",
+              PANEL_ICON_BUTTON,
+              isFavorite && "text-rose-600 hover:bg-rose-500/10 hover:text-rose-600",
             )}
           >
             <Heart className="h-4 w-4" fill={isFavorite ? "currentColor" : "none"} />
@@ -2273,7 +2334,7 @@ export function BusStopCard({
           type="button"
           onClick={onCenter}
           aria-label="Pokaż przystanek na mapie"
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mute hover:bg-soft hover:text-ink"
+          className={PANEL_ICON_BUTTON}
         >
           <Maximize2 className="h-3.5 w-3.5" />
         </button>
@@ -2281,7 +2342,7 @@ export function BusStopCard({
           type="button"
           onClick={onClose}
           aria-label="Zamknij kartę przystanku"
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mute transition-colors hover:bg-soft hover:text-ink"
+          className={PANEL_ICON_BUTTON}
         >
           <X className="h-3.5 w-3.5" strokeWidth={2.3} />
         </button>
@@ -2305,7 +2366,7 @@ export function BusStopCard({
                         : `Pokaż wszystkie odjazdy linii ${line}`
                     }
                     className={cn(
-                      "metric rounded-md border px-1.5 py-[2px] text-[9px] font-bold transition-colors",
+                      "metric rounded-[7px] border px-1.5 py-[2px] text-[9px] font-bold transition-colors",
                       lineFilter === line
                         ? "border-brand bg-brand text-on-brand"
                         : "border-line bg-raised text-ink-soft hover:border-line-strong",
@@ -2315,7 +2376,7 @@ export function BusStopCard({
                   </button>
                 ))}
                 {stop.lines.length > 10 && (
-                  <span className="rounded-md px-1 py-[2px] text-[8px] font-semibold text-mute">
+                  <span className="rounded-[7px] px-1 py-[2px] text-[8px] font-semibold text-mute">
                     +{stop.lines.length - 10}
                   </span>
                 )}
@@ -2354,7 +2415,7 @@ export function BusStopCard({
                 <button
                   type="button"
                   onClick={onSetEnd}
-                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-highlight text-[10px] font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] active:translate-y-px"
+                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-[10px] font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 active:translate-y-px"
                 >
                   <Flag className="h-3.5 w-3.5" strokeWidth={2.4} />
                   Jedź tutaj
@@ -2363,7 +2424,7 @@ export function BusStopCard({
                   <button
                     type="button"
                     onClick={onSetStart}
-                    className="flex h-7 items-center justify-center gap-1 rounded-lg border border-line bg-surface text-[9px] font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink"
+                    className="flex h-8 items-center justify-center gap-1 rounded-[10px] border border-line bg-surface text-[9px] font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                   >
                     <Crosshair className="h-2.5 w-2.5" /> Start stąd
                   </button>
@@ -2371,7 +2432,7 @@ export function BusStopCard({
                     type="button"
                     onClick={onAddVia}
                     disabled={!canAdd}
-                    className="flex h-7 items-center justify-center gap-1 rounded-lg border border-line bg-surface text-[9px] font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
+                    className="flex h-8 items-center justify-center gap-1 rounded-[10px] border border-line bg-surface text-[9px] font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <Plus className="h-2.5 w-2.5" /> Dodaj jako punkt trasy
                   </button>
@@ -2380,7 +2441,7 @@ export function BusStopCard({
                   <button
                     type="button"
                     onClick={onCenter}
-                    className="flex h-7 items-center justify-center gap-1 rounded-lg border border-line bg-surface text-[9px] font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink"
+                    className="flex h-8 items-center justify-center gap-1 rounded-[10px] border border-line bg-surface text-[9px] font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                   >
                     <Maximize2 className="h-2.5 w-2.5" /> Pokaż na mapie
                   </button>
@@ -2405,7 +2466,7 @@ export function BusStopCard({
               <button
                 type="button"
                 onClick={onSetTripEnd}
-                className="flex h-7 min-w-0 items-center justify-center gap-1 rounded-lg border border-line bg-raised px-2 text-[9px] font-bold text-ink transition-colors hover:border-rose-500/50 hover:bg-rose-500/10"
+                className="flex h-8 min-w-0 items-center justify-center gap-1 rounded-[10px] border border-line bg-raised px-2 text-[9px] font-bold text-ink transition-colors hover:border-rose-500/50 hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
               >
                 <span className="h-2 w-2 shrink-0 rounded-full bg-rose-600" />
                 <span className="truncate">Cel tutaj</span>

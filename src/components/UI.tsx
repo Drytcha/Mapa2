@@ -11,6 +11,33 @@ import { cn } from "../utils/cn";
 import type { VehicleId } from "../lib/types";
 import { APP_NAME, APP_TAGLINE } from "../config/branding";
 
+/**
+ * Jedna geometria kontrolek. Wszystkie przyciski w aplikacji mają ten sam
+ * promień (`--radius-control` = 10px), ikonki ten sam rozmiar bazowy, a
+ * wszystkie klikalne elementy wspólny, widoczny na klawiaturze focus.
+ *
+ * Wcześniej obok siebie stały `rounded-lg`, `rounded-xl`, `rounded-[9px]`,
+ * `rounded-md` i `h-6`, `h-6.5`, `h-7`, `h-8` — przy tej samej funkcji.
+ */
+export const CONTROL_RADIUS = "rounded-[10px]";
+export const CONTROL_FOCUS =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-1 focus-visible:ring-offset-surface";
+/** Ikonka w przycisku o wysokości 32px (pasek narzędzi mapy). */
+export const ICON_SIZE = "h-4 w-4";
+
+/**
+ * Mały przycisk-ikonka w nagłówku panelu (28 px). Jeden wariant dla wszystkich
+ * paneli: zamknij, zwiń, pokaż na mapie, ulubione. Wcześniej każdy panel miał
+ * własne `h-7 w-7 rounded-lg` / `h-6 w-6 rounded-md` / `rounded-xl`.
+ */
+export const PANEL_ICON_BUTTON =
+  "grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mute transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40";
+
+/** Nagłówek panelu: ta sama wysokość, padding i typografia w każdym panelu. */
+export const PANEL_TITLE = "text-[12.5px] font-extrabold leading-tight tracking-[-0.01em] text-ink";
+export const PANEL_EYEBROW =
+  "text-[7.5px] font-extrabold uppercase tracking-[0.15em] text-mute";
+
 export function VehicleGlyph({ id, className }: { id: VehicleId; className?: string }) {
   return <Bus data-vehicle-id={id} className={className} strokeWidth={1.9} aria-hidden="true" />;
 }
@@ -81,7 +108,8 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cn(
-        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-line bg-surface text-ink-soft transition-colors hover:border-line-strong hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-50",
+        `inline-flex h-8 w-8 shrink-0 items-center justify-center ${CONTROL_RADIUS} border border-line bg-surface text-ink-soft transition-colors hover:border-line-strong hover:bg-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-50`,
+        CONTROL_FOCUS,
         active && "border-brand/30 bg-brand-soft text-brand-ink",
         className
       )}
@@ -107,7 +135,8 @@ export function Button({
     <button
       type="button"
       className={cn(
-        "inline-flex h-10 items-center justify-center gap-2 rounded-[10px] px-3.5 text-[12px] font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-wait disabled:opacity-80",
+        `inline-flex h-10 items-center justify-center gap-2 ${CONTROL_RADIUS} px-3.5 text-[12px] font-bold transition-all disabled:cursor-wait disabled:opacity-80`,
+        CONTROL_FOCUS,
         variant === "primary" &&
           "bg-brand text-on-brand shadow-[0_5px_14px_rgba(13,79,59,0.16)] hover:brightness-[1.06] active:translate-y-px",
         variant === "secondary" &&
@@ -211,7 +240,8 @@ export function CollapseToggle({
       aria-label={collapsed ? `Rozwiń sekcję ${sectionName}` : `Zwiń sekcję ${sectionName}`}
       title={collapsed ? `Rozwiń: ${sectionName}` : `Zwiń: ${sectionName}`}
       className={cn(
-        "grid h-6 w-6 shrink-0 place-items-center rounded-md text-mute transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+        "grid h-6 w-6 shrink-0 place-items-center rounded-md text-mute transition-colors hover:bg-soft hover:text-ink",
+        CONTROL_FOCUS,
         className
       )}
     >

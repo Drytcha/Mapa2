@@ -165,6 +165,8 @@ import {
   type WalbrzychOperatorKey,
   type Waypoint,
 } from "@/lib/types";
+import { LAYERS } from "@/config/ui";
+import { cn } from "@/utils/cn";
 
 const MapView = lazy(() => import("./MapView"));
 
@@ -924,6 +926,9 @@ function MapPlanerWorkspace() {
     setKursowkaOverlay(null);
     // The information window is available only to a logged-in planner.
     setSettingsOpen(false);
+    // Szuflada planera ma stan zwinięcia z poprzedniej sesji — startuj zwinięta,
+    // inaczej na telefonie od razu przykrywa mapę.
+    setMobileExpanded(false);
     setRole(next);
     showToast(
       next === "planner"
@@ -2397,7 +2402,10 @@ function MapPlanerWorkspace() {
             />
           </Suspense>
 
-          <div className="pointer-events-none absolute inset-0 z-[500] select-none">
+          <div
+            className="pointer-events-none absolute inset-0 select-none"
+            style={{ zIndex: LAYERS.mapHud }}
+          >
             <div
               className={`pointer-events-none absolute top-3 flex max-h-[calc(100%-24px)] max-w-[calc(100%-64px)] flex-col items-start gap-2 ${
                 isRailViewport
@@ -2631,7 +2639,7 @@ function MapPlanerWorkspace() {
                   role="status"
                   aria-live="polite"
                   data-testid="stop-data-status"
-                  className="pointer-events-auto max-w-[320px] rounded-xl border border-line bg-surface/95 px-3 py-2 text-[11px] font-semibold leading-snug text-ink shadow-[0_8px_24px_rgba(13,42,28,0.14)]"
+                  className="pointer-events-auto w-fit max-w-[min(320px,100%)] rounded-xl border border-line bg-surface/95 px-3 py-2 text-[11px] font-semibold leading-snug text-ink shadow-[0_8px_24px_rgba(13,42,28,0.14)]"
                 >
                   {!networkOnline
                     ? "Brak połączenia z internetem. Pokazuję ostatnie zapisane przystanki lub migawkę Wałbrzycha."
@@ -2659,8 +2667,16 @@ function MapPlanerWorkspace() {
               )}
             </div>
 
-            {/* Ulubione jak podpis przy prawej krawędzi mapy — sama ikona serca, bez napisu. */}
-            <div className="pointer-events-none absolute bottom-7 right-0 z-[600]">
+            {/* Ulubione jak podpis przy prawej krawędzi mapy — sama ikona serca,
+                bez napisu. Na telefonie serce ustępuje dolnej karcie autobusu,
+                bo obie siedzą przy dolnej krawędzi i nachodziły na siebie. */}
+            <div
+              className={cn(
+                "pointer-events-none absolute bottom-7 right-0",
+                selectedLiveBus && "max-sm:hidden",
+              )}
+              style={{ zIndex: LAYERS.mapEdgeTab }}
+            >
               <MapEdgeFavoriteTab
                 count={favoriteStops.length + favoriteBuses.length + favoriteLines.length}
                 onOpen={() => {
@@ -3111,7 +3127,10 @@ function MapPlanerWorkspace() {
           )}
 
           {contextMenu && (
-            <div className="pointer-events-none absolute inset-0 z-[1200]">
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{ zIndex: LAYERS.contextMenu }}
+            >
               <MapContextMenu
                 ref={contextMenuRef}
                 lat={contextMenu.lat}
@@ -3134,8 +3153,12 @@ function MapPlanerWorkspace() {
 
           {!isDesktop && isPlanner && (
             <MobilePlannerSheet
+              // Na telefonie panel boczny i szuflada planera nachodziły na siebie:
+              // szuflada zasłaniała dolne akcje panelu (m.in. wyjście z planisty).
+              hidden={mapSidebarOpen}
               expanded={mobileExpanded}
               onToggle={() => setMobileExpanded((current) => !current)}
+              onExitPlanner={() => handleRoleChange("traveler")}
               waypoints={waypoints}
               metrics={metrics}
               vehicleShort={metrics.short}
@@ -3163,7 +3186,10 @@ function MapPlanerWorkspace() {
           )}
 
           {isRouting && (
-            <div className="pointer-events-none absolute left-0 top-0 z-[800] h-[3px] w-full overflow-hidden bg-brand/15">
+            <div
+              className="pointer-events-none absolute left-0 top-0 h-[3px] w-full overflow-hidden bg-brand/15"
+              style={{ zIndex: LAYERS.mapProgress }}
+            >
               <div className="route-progress h-full w-1/3 rounded-full bg-highlight" />
             </div>
           )}

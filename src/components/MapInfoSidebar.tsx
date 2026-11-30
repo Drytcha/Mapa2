@@ -61,6 +61,8 @@ import {
 } from "@/lib/visibility";
 import { formatWarsawClock, formatWarsawShortDate } from "@/lib/core/time";
 import { cn } from "@/utils/cn";
+import { layerStyle } from "@/config/ui";
+import { PANEL_ICON_BUTTON } from "./UI";
 import {
   describeSighting,
   sightingLines,
@@ -120,7 +122,7 @@ function SidebarSwitch({
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-soft/75"
+      className="flex w-full items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 text-left transition-colors hover:bg-soft/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
     >
       <span className="min-w-0">
         <span className="block text-[12.5px] font-semibold text-ink">
@@ -172,7 +174,7 @@ function SidebarSummaryRow({
       data-testid={testId}
       aria-label={ariaLabel}
       onClick={onClick}
-      className="group flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-soft/80"
+      className="group flex w-full items-center gap-3 rounded-[10px] px-2.5 py-2.5 text-left transition-colors hover:bg-soft/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
     >
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-soft text-brand-ink transition-colors group-hover:bg-brand-soft">
         {icon}
@@ -220,7 +222,7 @@ function RailButton({
       title={label}
       onClick={onClick}
       className={cn(
-        "relative grid h-9 w-9 place-items-center rounded-xl transition-colors",
+        "relative grid h-9 w-9 place-items-center rounded-[10px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
         active
           ? "bg-brand-soft text-brand-ink"
           : "text-ink-soft hover:bg-soft hover:text-ink",
@@ -557,7 +559,8 @@ function MapInfoSidebarInner({
   return (
     <div
       data-testid="map-info-sidebar-root"
-      className="pointer-events-none absolute inset-0 z-[650] overflow-hidden"
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+      style={layerStyle("sidebar")}
     >
       {/* Stały wąski pasek ikon przy lewej krawędzi (desktop md+) */}
       {showRail && (
@@ -565,7 +568,8 @@ function MapInfoSidebarInner({
           ref={railRef}
           aria-label="Pasek nawigacji mapy"
           data-testid="map-icon-rail"
-          className="pointer-events-auto absolute inset-y-0 left-0 z-[660] flex w-12 flex-col items-center gap-1.5 border-r border-line/55 bg-surface py-2.5"
+          style={layerStyle("sidebarRail")}
+          className="pointer-events-auto absolute inset-y-0 left-0 flex w-12 flex-col items-center gap-1.5 border-r border-line/55 bg-surface py-2.5"
         >
           <RailButton
             testId="map-sidebar-toggle"
@@ -735,7 +739,7 @@ function MapInfoSidebarInner({
                       ? "Włącz ciemny motyw"
                       : "Włącz jasny motyw"
                   }
-                  className="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+                  className={PANEL_ICON_BUTTON}
                 >
                   {theme === "light" ? (
                     <Moon className="h-4 w-4" strokeWidth={2} />
@@ -750,7 +754,7 @@ function MapInfoSidebarInner({
                 onClick={onClose}
                 aria-label="Zwiń panel boczny mapy"
                 title="Zwiń panel boczny"
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+                className={PANEL_ICON_BUTTON}
               >
                 <ChevronLeft className="h-4.5 w-4.5" strokeWidth={2.2} />
               </button>
@@ -763,7 +767,7 @@ function MapInfoSidebarInner({
               data-testid="map-sidebar-back"
               onClick={() => setView("home")}
               aria-label="Wróć do głównego panelu"
-              className="flex h-8 shrink-0 items-center gap-1 rounded-xl px-2.5 text-[12px] font-bold text-brand-ink transition-colors hover:bg-soft"
+              className="flex h-8 shrink-0 items-center gap-1 rounded-[10px] px-2.5 text-[12px] font-bold text-brand-ink transition-colors hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               <ArrowLeft className="h-4 w-4" strokeWidth={2.2} />
               Menu
@@ -777,7 +781,7 @@ function MapInfoSidebarInner({
               onClick={onClose}
               aria-label="Zwiń panel boczny mapy"
               title="Zwiń panel boczny"
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+              className={PANEL_ICON_BUTTON}
             >
               <ChevronLeft className="h-4.5 w-4.5" strokeWidth={2.2} />
             </button>
@@ -789,7 +793,7 @@ function MapInfoSidebarInner({
               data-testid="map-sidebar-back"
               onClick={() => setView("home")}
               aria-label="Wróć do głównego panelu"
-              className="flex h-8 shrink-0 items-center gap-1 rounded-xl px-2.5 text-[12px] font-bold text-brand-ink transition-colors hover:bg-soft"
+              className="flex h-8 shrink-0 items-center gap-1 rounded-[10px] px-2.5 text-[12px] font-bold text-brand-ink transition-colors hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               <ArrowLeft className="h-4 w-4" strokeWidth={2.2} />
               Wróć
@@ -803,7 +807,7 @@ function MapInfoSidebarInner({
               onClick={onClose}
               aria-label="Zwiń panel boczny mapy"
               title="Zwiń panel boczny"
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+              className={PANEL_ICON_BUTTON}
             >
               <ChevronLeft className="h-4.5 w-4.5" strokeWidth={2.2} />
             </button>
@@ -833,7 +837,7 @@ function MapInfoSidebarInner({
                   }
                   onClick={() => onToggleFavoritesOnly(!favoritesOnly)}
                   className={cn(
-                    "grid h-7 w-7 place-items-center rounded-xl border transition-colors",
+                    "grid h-7 w-7 place-items-center rounded-[10px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
                     favoritesOnly
                       ? "border-rose-500/45 bg-rose-500/10 text-rose-600"
                       : "border-line/70 bg-surface text-mute hover:bg-rose-500/10 hover:text-rose-600",
@@ -1008,7 +1012,7 @@ function MapInfoSidebarInner({
                           aria-label={item.label}
                           onClick={item.onClick}
                           className={cn(
-                            "flex h-10 items-center gap-2 rounded-xl px-3 text-[12px] font-bold transition-colors",
+                            "flex h-10 items-center gap-2 rounded-[10px] px-3 text-[12px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
                             item.active
                               ? "bg-brand-soft text-brand-ink"
                               : "bg-soft/60 text-ink-soft hover:bg-soft hover:text-ink",
@@ -1033,7 +1037,7 @@ function MapInfoSidebarInner({
                           onClose();
                           onOpenPdf();
                         }}
-                        className="flex h-9 items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-[11.5px] font-bold text-on-brand transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-brand px-3 text-[11.5px] font-bold text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <FileDown className="h-4 w-4" />
                         Eksport PDF
@@ -1047,7 +1051,7 @@ function MapInfoSidebarInner({
                           onClose();
                           onOpenSettings();
                         }}
-                        className="flex h-9 items-center justify-center gap-1.5 rounded-xl bg-soft/70 px-3 text-[11.5px] font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+                        className="flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-soft/70 px-3 text-[11.5px] font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                       >
                         <Settings2 className="h-4 w-4 text-brand-ink" />
                         Źródła danych
@@ -1111,7 +1115,7 @@ function MapInfoSidebarInner({
                   type="button"
                   onClick={onHome}
                   aria-label="Wróć do widoku Wałbrzycha"
-                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-soft/75 px-3 text-[11.5px] font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-soft/75 px-3 text-[11.5px] font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                 >
                   <Crosshair className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
                   Widok Wałbrzycha
@@ -1125,7 +1129,7 @@ function MapInfoSidebarInner({
                       onRoleChange("traveler");
                     }}
                     title="Profil Planista — przełącz na widok użytkownika"
-                    className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-soft/75 px-3 text-[11.5px] font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+                    className="flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-soft/75 px-3 text-[11.5px] font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                   >
                     <LogOut className="h-3.5 w-3.5 text-brand-ink" />
                     Planista · Wyloguj

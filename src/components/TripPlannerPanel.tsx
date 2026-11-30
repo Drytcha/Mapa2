@@ -933,7 +933,7 @@ export default function TripPlannerPanel({
               {pickButton("destination")}
             </div>
             {results.length > 0 && (
-              <div className="absolute inset-x-0 top-full z-[130] mt-1 overflow-hidden rounded-lg border border-line bg-surface shadow-[0_12px_32px_rgba(9,35,23,0.2)]">
+              <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-lg border border-line bg-surface shadow-[0_12px_32px_rgba(9,35,23,0.2)]">
                 {results.map((stop) => (
                   <button
                     key={stop.id}

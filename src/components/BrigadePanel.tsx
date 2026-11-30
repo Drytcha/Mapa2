@@ -87,7 +87,7 @@ export default function BrigadePanel({
                 placeholder="np. 2"
                 aria-label="Numer linii"
                 autoComplete="off"
-                className="mt-1 h-8 w-full min-w-0 rounded-lg border border-line bg-raised px-2.5 font-mono text-[11.5px] font-bold text-ink outline-none placeholder:font-sans placeholder:font-medium placeholder:text-mute focus:border-brand/50 focus:bg-surface"
+                className="mt-1 h-8 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2.5 font-mono text-[11.5px] font-bold text-ink outline-none placeholder:font-sans placeholder:font-medium placeholder:text-mute focus:border-brand/50 focus:bg-surface"
               />
             </label>
             <label className="min-w-0">
@@ -101,7 +101,7 @@ export default function BrigadePanel({
                 placeholder="np. 02/01"
                 aria-label="Numer służby / brygady"
                 autoComplete="off"
-                className="mt-1 h-8 w-full min-w-0 rounded-lg border border-line bg-raised px-2.5 font-mono text-[11.5px] font-bold text-ink outline-none placeholder:font-sans placeholder:font-medium placeholder:text-mute focus:border-brand/50 focus:bg-surface"
+                className="mt-1 h-8 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2.5 font-mono text-[11.5px] font-bold text-ink outline-none placeholder:font-sans placeholder:font-medium placeholder:text-mute focus:border-brand/50 focus:bg-surface"
               />
             </label>
           </div>
@@ -141,7 +141,7 @@ export default function BrigadePanel({
                 {savedBrigades.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center gap-1.5 rounded-lg border border-line bg-raised px-2 py-1.5"
+                    className="flex items-center gap-1.5 rounded-[10px] border border-line bg-raised px-2 py-1.5"
                   >
                     <button
                       type="button"
