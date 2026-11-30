@@ -403,6 +403,41 @@ const liveFleetOffHtml = renderToStaticMarkup(
     onSelectStop={noop}
   />,
 );
+// Filtr „tylko ulubione” na pasku GPS: własny przycisk z licznikiem i stanem
+const liveFleetFavoritesHtml = renderToStaticMarkup(
+  <LiveFleetControl
+    hideSearch
+    showLiveBuses={true}
+    onToggleLiveBuses={noop}
+    operatorFilter="all"
+    onOperatorFilter={noop}
+    liveVehicles={sampleVehicles}
+    busStops={sampleStops}
+    liveTraffic={null}
+    liveLoading={false}
+    onRefreshLive={noop}
+    signalCount={0}
+    showTrafficSignals={false}
+    onToggleTrafficSignals={noop}
+    turnaroundCount={0}
+    showTurnarounds={false}
+    onToggleTurnarounds={noop}
+    onSelectBus={noop}
+    onSelectStop={noop}
+    favoritesOnly={true}
+    onToggleFavoritesOnly={noop}
+    favoriteBusCount={1}
+  />,
+);
+assert.match(liveFleetFavoritesHtml, /data-testid="live-favorites-filter"/);
+assert.match(liveFleetFavoritesHtml, /Ulubione \(1\)/);
+assert.match(
+  liveFleetFavoritesHtml,
+  /aria-label="Filtruj: tylko ulubione \(1\)/,
+  "włączony filtr ulubionych opisuje stan i licznik",
+);
+assert.match(liveFleetFavoritesHtml, /Pokaż wszystkie autobusy/);
+
 assert.match(liveFleetOffHtml, /aria-pressed="false"/);
 assert.doesNotMatch(liveFleetOffHtml, /Wszystkie \(1\)/, "po wyłączeniu GPS filtry chowają się, a sam przycisk GPS pozostaje na mapie");
 
@@ -619,6 +654,24 @@ assert.match(favoriteSidebarHtml, /Dodaj bieżący wybór/);
 assert.match(favoriteSidebarHtml, /Autobusy · 1/);
 assert.match(favoriteSidebarHtml, /Linie · 1/);
 assert.match(favoriteSidebarHtml, /Usuń autobus/);
+
+// Filtr floty jest też dostępny w panelu bocznym (na wąskich ekranach pasek GPS chowa się)
+const favoriteFleetSidebarHtml = renderToStaticMarkup(
+  <MapInfoSidebar
+    {...baseSidebarProps}
+    open
+    showRail
+    view="home"
+    isPlanner={false}
+    liveVehicles={sampleVehicles}
+    favoritesOnly
+    onToggleFavoritesOnly={noop}
+    favoriteBusCount={1}
+  />,
+);
+assert.match(favoriteFleetSidebarHtml, /data-testid="sidebar-favorites-filter"/);
+assert.match(favoriteFleetSidebarHtml, /Tylko ulubione autobusy \(1\)/);
+assert.match(favoriteFleetSidebarHtml, /włączone/);
 
 const embeddedBusHtml = renderToStaticMarkup(
   <MapInfoSidebar
