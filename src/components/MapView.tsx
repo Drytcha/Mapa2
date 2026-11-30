@@ -670,6 +670,12 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
 
     const vehicleCanvasPane = map.createPane("vehicleCanvas");
     vehicleCanvasPane.style.zIndex = "679";
+    // Renderer Canvas to jeden pełnowymiarowy <canvas> na cały widok mapy.
+    // Bez `pointer-events: none` leży nad edytorem tras (640/660) i nad
+    // przystankami, więc przechwytuje kliknięcia: nie dało się złapać
+    // wierzchołka, kliknąć linii ani dodać punktu. Kropki floty i tak są
+    // tylko wizualne (ich panele są nieklikalne podczas ruchu mapy).
+    vehicleCanvasPane.style.pointerEvents = "none";
 
     const vehicleTooltipPane = map.createPane("vehicleTooltips");
     vehicleTooltipPane.style.zIndex = "720";

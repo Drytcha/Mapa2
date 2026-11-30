@@ -984,6 +984,22 @@ assert.equal(
   "numery przystanków są renderowane na trasach kursów, linii i autobusów GPS",
 );
 
+// Kanwa floty (L.canvas) to pełnoekranowy <canvas>. Gdyby została klikalna,
+// leżałaby nad warstwami edytora tras (z-index 640/660) i blokowała
+// przesuwanie wierzchołków, klikanie linii i dodawanie punktów u Planisty.
+const vehicleCanvasPaneMatch = mapViewSource.match(
+  /createPane\("vehicleCanvas"\)[\s\S]{0,900}?style\.pointerEvents = "none"/,
+);
+assert.ok(
+  vehicleCanvasPaneMatch,
+  "warstwa Canvas z autobusami nie przechwytuje kliknięć (inaczej edycja tras przestaje działać)",
+);
+assert.match(
+  mapViewSource,
+  /lineEditorHandlesPane\.style\.zIndex = "660"/,
+  "uchwyty edytora tras leżą w osobnej warstwie nad linią trasy",
+);
+
 // ── 6. Porównywarka NS vs NH wyłącznie w widoku Planisty ──
 const passengerKursowkiHtml = renderToStaticMarkup(
   <KursowkiDialog
