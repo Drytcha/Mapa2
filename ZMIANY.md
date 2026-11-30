@@ -45,6 +45,38 @@ Sprawdzone na prawdziwym silniku (`loadBrigades`, 1.12.2026, linia 30):
 Test (`scripts/check-course.ts`, 210 kształtów, OSRM niedostępny = najgorszy przypadek):
 kursy z przerwami **172 → 0**.
 
+## Dziennik ulubionego autobusu: okresy linii
+
+**Pomysł.** Historia mówiła tylko „kiedy widziany i na jakiej linii”, więc nie
+było z niej widać najważniejszego: **czy i o której wóz zmienił linię**.
+Teraz panel ulubionych pokazuje to jednym zdaniem:
+
+- jedna linia → `Linia 5 · 05:30–16:00`,
+- zmiana linii → `Linia 5 od 05:30 do 16:00, potem linia 18 od 16:00`,
+- kilka dni → `2 dni · linia 5, 18` (dni nie są sklejane w jeden przedział).
+
+**Jak to liczymy**
+- `sightingLinePeriods()` (`src/lib/favorites.ts`) skleja kolejne wpisy w
+  nieprzerwane okresy jednej linii. Jeden dzień = jedna oś czasu, więc zmiana
+  linii po północy startuje nowy okres.
+- Koniec okresu rozciągamy do następnego zapisu: `recordFavoriteBusSightings`
+  wpisuje kontakt co `SIGHTING_MIN_GAP_MS`, więc ostatnie minuty jazdy linią 5
+  nie mogą zostać obcięte do „15:55” (zamiast 16:00).
+- Ostatni okres nie ma godziny końca — wóz nadal na niej jedzie.
+- `describeLinePeriods()` / `hasLineChanges()` dają gotowe zdanie do panelu.
+
+**Dokładność godzin**
+- `SIGHTING_MIN_GAP_MS` 60 s → **5 min**, `MAX_SIGHTINGS` 24 → **320** (ok. 6 dni
+  po 8 h albo 2 dni po 24 h w localStorage),
+- `recordFavoriteBusSightings` przyjmuje stałą w sesji fazę próbkowania
+  (`sightingPhaseRef`), więc zapisy nie „przyklejają się” do pełnych 5 minut
+  i godzina zmiany linii jest dokładna, a historia nie zapisuje pozycji co 10 s.
+- `warsawDayKey()` i `warsawMinutesToMs()` (`src/lib/core/time.ts`) liczą dzień
+  i godziny w `Europe/Warsaw` (zmiana CET/CEST nie przesuwa opisu).
+
+Test regresyjny: `scripts/test-user-view.tsx` (okresy 5 → 18, brak komunikatu
+przy jednej linii, pojedynczy kontakt, dzień letni, wiele dni, SSR panelu).
+
 ## Spójne panele i guziki (jedna skala warstw)
 
 **Przyczyna.** Każdy panel nad mapą miał własną, ręcznie wpisaną warstwę:

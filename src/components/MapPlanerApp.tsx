@@ -101,6 +101,7 @@ import {
   recordFavoriteBusSightings,
   saveFavoriteBuses,
   saveFavoriteLines,
+  SIGHTING_MIN_GAP_MS,
   type FavoriteBusItem,
   type FavoriteLineItem,
   type FavoriteBusSighting,
@@ -281,6 +282,8 @@ function MapPlanerWorkspace() {
   const [isDesktop, setIsDesktop] = useState(() => true);
   const [isRailViewport, setIsRailViewport] = useState(() => true);
   const isRailViewportRef = useRef(true);
+  /** Stała faza próbkowania dziennika ulubionych (patrz `recordFavoriteBusSightings`). */
+  const sightingPhaseRef = useRef(Math.floor(Math.random() * SIGHTING_MIN_GAP_MS));
   isRailViewportRef.current = isRailViewport;
   const [role, setRole] = useState<AppRole>(() => loadRole());
   const isPlanner = role === "planner";
@@ -519,7 +522,16 @@ function MapPlanerWorkspace() {
   // even po zniknięciu wozu z mapy.
   useEffect(() => {
     if (!favoriteBuses.length || !liveVehicles.length) return;
-    const next = recordFavoriteBusSightings(favoriteBuses, liveVehicles);
+    // Przesunięta faza próbkowania: bez niej kolejne wpisy „przyklejały się”
+    // do wielokrotności odstępu od pierwszego kontaktu, a godzina zmiany linii
+    // wypadała do 5 minut za późno. Faza jest stała w obrębie sesji, więc
+    // zapisy nadal nie mnożą się przy każdym odświeżeniu GPS.
+    const next = recordFavoriteBusSightings(
+      favoriteBuses,
+      liveVehicles,
+      Date.now(),
+      sightingPhaseRef.current,
+    );
     if (!next) return;
     setFavoriteBuses(next);
     saveFavoriteBuses(next);

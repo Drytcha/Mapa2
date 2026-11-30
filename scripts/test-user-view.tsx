@@ -23,6 +23,7 @@ import {
 } from "../src/lib/courseNavigation";
 import { EMPTY_ROUTE } from "../src/lib/data";
 import { DEFAULT_VISIBILITY } from "../src/lib/visibility";
+import { warsawMinutesToMs } from "../src/lib/core/time";
 import type { CoursePreview } from "../src/lib/engine/gtfsStore";
 import type { BusStop, LiveBusVehicle } from "../src/lib/types";
 
@@ -718,10 +719,14 @@ assert.match(favoritesFilteredHtml, /aria-pressed="true"/);
 // ── Dziennik ulubionego autobusu: kiedy widziany i na jakiej linii ──
 const {
   describeAge,
+  describeLinePeriods,
   describeSighting,
+  hasLineChanges,
   recordFavoriteBusSightings,
+  sightingLinePeriods,
   sightingLines,
   MAX_SIGHTINGS,
+  SIGHTING_MIN_GAP_MS,
 } = await import("../src/lib/favorites");
 
 const sightingBase = Date.UTC(2026, 10, 27, 9, 30, 0);
@@ -749,11 +754,15 @@ assert.equal(
   "opis kontaktu zawiera datę, godzinę i linię",
 );
 
-// Ten sam kontakt w odstępie poniżej minuty nie mnoży wpisów.
+// Ten sam kontakt w odstępie kilku sekund nie mnoży wpisów (minuta zapasu).
 assert.equal(
   recordFavoriteBusSightings(logged!, [sampleVehicles[0]], sightingBase + 20_000),
   null,
   "kolejne odświeżenie GPS w tej samej minucie nie zaśmieca historii",
+);
+assert.ok(
+  SIGHTING_MIN_GAP_MS <= 5 * 60_000,
+  "odstęp próbkowania jest krótki, żeby godzina zmiany linii była dokładna",
 );
 
 // Zmiana linii jest odnotowana od razu, bez czekania na odstęp.
@@ -778,7 +787,7 @@ const manySightings = Array.from({ length: MAX_SIGHTINGS + 10 }, (_, index) => (
 const trimmed = recordFavoriteBusSightings(
   [{ vehicleId: "404", routeName: "7", operatorName: "ŚKA", lat: 50.77, lon: 16.28, lastSeen: sightingBase, sightings: manySightings }],
   [sampleVehicles[0]],
-  sightingBase + (MAX_SIGHTINGS + 10) * 2 * 60_000,
+  sightingBase + (MAX_SIGHTINGS + 10) * 2 * 60_000 + 15 * 60_000,
 );
 assert.equal(trimmed![0].sightings?.length, MAX_SIGHTINGS, "dziennik trzyma tylko ostatnie wpisy");
 
@@ -801,8 +810,98 @@ assert.match(
   /Ostatnio widziany: <\/span>.*linia 11/s,
   "panel ulubionych pokazuje datę, godzinę i linię ostatniego kontaktu",
 );
-assert.match(sidebarWithLogHtml, /Linie w dzienniku: 11, 7/);
 assert.match(sidebarWithLogHtml, /Historia \(2\)/);
+
+// Okresy linii: pokazujemy, KIEDY wóz jeździł którą linią — i tylko wtedy
+// dopisujemy zdanie o zmianie, gdy naprawdę się zmieniła.
+const periodDay = "2026-11-27";
+const periodAt = (minutes: number) => warsawMinutesToMs(periodDay, minutes);
+const daySightings = [
+  { at: periodAt(330), line: "5", operatorName: "MZUK" },
+  { at: periodAt(600), line: "5", operatorName: "MZUK" },
+  { at: periodAt(955), line: "5", operatorName: "MZUK" },
+  { at: periodAt(960), line: "18", operatorName: "MZUK" },
+  { at: periodAt(1080), line: "18", operatorName: "MZUK" },
+];
+assert.deepEqual(
+  sightingLinePeriods(daySightings).map((period) => [period.line, period.count]),
+  [["5", 3], ["18", 2]],
+  "dziennik dzieli się na nieprzerwane okresy jazdy jedną linią",
+);
+assert.equal(
+  describeLinePeriods(daySightings),
+  "Linia 5 od 05:30 do 16:00, potem linia 18 od 16:00",
+  "przy zmianie linii piszemy kiedy i na jaką linię przesiadł się wóz",
+);
+assert.equal(hasLineChanges(daySightings), true);
+assert.equal(
+  describeLinePeriods(daySightings.slice(0, 3)),
+  "Linia 5 · 05:30–15:55",
+  "bez zmiany linii zostaje sam zakres godzin",
+);
+assert.equal(hasLineChanges(daySightings.slice(0, 3)), false);
+assert.equal(
+  describeLinePeriods([{ at: periodAt(330), line: "5", operatorName: "MZUK" }]),
+  "Linia 5 · 05:30–05:30",
+  "pojedynczy kontakt to punkt, nie wymyślony przedział",
+);
+// Zmiana czasu zimowego/lata nie przesuwa godzin w opisie.
+assert.equal(
+  describeLinePeriods([
+    { at: warsawMinutesToMs("2026-07-01", 330), line: "5", operatorName: "MZUK" },
+    { at: warsawMinutesToMs("2026-07-01", 960), line: "18", operatorName: "MZUK" },
+  ]),
+  "Linia 5 od 05:30 do 16:00, potem linia 18 od 16:00",
+  "godziny okresów nie zależą od zmiany czasu (CET/CEST)",
+);
+// Dwa dni: nie sklejamy ich w jeden przedział.
+assert.match(
+  describeLinePeriods([
+    ...daySightings,
+    { at: warsawMinutesToMs("2026-11-28", 400), line: "5", operatorName: "MZUK" },
+  ]),
+  /^2 dni · linia /,
+  "kilka dni to osobne okresy, nie jeden przedział godzin",
+);
+
+const sidebarWithChangedLineHtml = renderToStaticMarkup(
+  <MapInfoSidebar
+    {...baseSidebarProps}
+    open
+    showRail
+    view="favorites"
+    isPlanner={false}
+    favoriteBuses={[{ ...relined![0], sightings: daySightings }]}
+    onToggleFavoriteBusItem={noop}
+    onSelectFavoriteBus={noop}
+  />,
+);
+assert.match(
+  sidebarWithChangedLineHtml,
+  /data-testid="favorite-bus-line-periods"[^>]*>Linia 5 od 05:30 do 16:00, potem linia 18 od 16:00</,
+  "panel ulubionych pokazuje okresy linii z godzinami zmiany",
+);
+assert.match(
+  sidebarWithChangedLineHtml,
+  /data-testid="favorite-bus-line-change"/,
+  "zmiana linii jest dodatkowo oznaczona w panelu ulubionych",
+);
+assert.doesNotMatch(
+  renderToStaticMarkup(
+    <MapInfoSidebar
+      {...baseSidebarProps}
+      open
+      showRail
+      view="favorites"
+      isPlanner={false}
+      favoriteBuses={[{ ...relined![0], sightings: daySightings.slice(0, 3) }]}
+      onToggleFavoriteBusItem={noop}
+      onSelectFavoriteBus={noop}
+    />,
+  ),
+  /data-testid="favorite-bus-line-change"/,
+  "bez zmiany linii nie ma zbędnego komunikatu — zostaje sam zakres",
+);
 
 
 // Filtr floty jest też dostępny w panelu bocznym (na wąskich ekranach pasek GPS chowa się)

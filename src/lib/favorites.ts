@@ -1,5 +1,11 @@
 import type { LiveBusVehicle } from "./types";
-import { formatWarsawClock, formatWarsawShortDate, readStorageJson, writeStorageJson } from "./core/time";
+import {
+  formatWarsawClock,
+  formatWarsawShortDate,
+  readStorageJson,
+  warsawDayKey,
+  writeStorageJson,
+} from "./core/time";
 
 /** Pojedyncze „widzenie” autobusu: kiedy nadawał GPS i na jakiej linii jechał. */
 export interface FavoriteBusSighting {
@@ -26,10 +32,19 @@ export interface FavoriteLineItem {
   textColor?: string;
 }
 
-/** Ile pojedynczych zapisów trzymamy na jeden ulubiony autobus. */
-export const MAX_SIGHTINGS = 24;
-/** Dwa zapisy bliżej siebie niż 60 s to ten sam „kontakt” — nie mnożymy wpisów. */
-export const SIGHTING_MIN_GAP_MS = 60_000;
+/**
+ * Ile pojedynczych zapisów trzymamy na jeden ulubiony autobus.
+ * Historia ma pokazywać **zmiany linii w ciągu dnia** (np. 5 do 16:00, potem 18),
+ * więc zapas musi starczyć na kilka godzin jazdy: przy 15-minutowym odstępie to
+ * ok. 6 dni po ~8 godzin albo 2 dni po 24 h.
+ */
+export const MAX_SIGHTINGS = 320;
+/**
+ * Minimalny odstęp między wpisami. Zmiana linii i tak jest zapisywana od razu;
+ * ten odstęp ogranicza tylko „te sama linia” — im krótszy, tym dokładniejsza
+ * godzina zakończenia okresu (i tym więcej wpisów w localStorage).
+ */
+export const SIGHTING_MIN_GAP_MS = 5 * 60_000;
 
 const FAVORITE_BUSES_KEY = "mapplaner.favorite-buses.v1";
 const FAVORITE_LINES_KEY = "mapplaner.favorite-lines.v1";
@@ -93,6 +108,12 @@ export function recordFavoriteBusSightings(
   favorites: FavoriteBusItem[],
   vehicles: LiveBusVehicle[],
   nowMs = Date.now(),
+  /**
+   * Faza próbkowania (0…`SIGHTING_MIN_GAP_MS`). Dzięki temu kolejne kontakty
+   * rozkładają się po całym oknie, a nie „przyklejają” do pełnych minut od
+   * pierwszego zapisu — godzina zmiany linii jest dokładniejsza.
+   */
+  phaseMs = 0,
 ): FavoriteBusItem[] | null {
   if (!favorites.length || !vehicles.length) return null;
   const byId = new Map(vehicles.map((vehicle) => [vehicle.vehicleId, vehicle]));
@@ -101,10 +122,13 @@ export function recordFavoriteBusSightings(
   const next = favorites.map((favorite) => {
     const live = byId.get(favorite.vehicleId);
     if (!live) return favorite;
-    const sights = normalizeSightings(favorite.sightings);
+    // Bez normalizacji przy każdym odczycie: sortowanie i przycinanie kopii
+    // na każdą pozycję GPS (co ~10 s) to niepotrzebna praca. Wpisy i tak
+    // dopisujemy chronologicznie, a porządek ustala `loadFavoriteBuses`.
+    const sights = favorite.sightings ?? [];
     const last = sights.at(-1);
     const line = String(live.routeName ?? "").trim();
-    const fresh = !last || nowMs - last.at >= SIGHTING_MIN_GAP_MS;
+    const fresh = !last || nowMs - last.at >= SIGHTING_MIN_GAP_MS + phaseMs;
     // Nowy wpis tylko przy świeżym kontakcie albo zmianie linii — zwykłe
     // odświeżenie pozycji co 10 s aktualizuje wyłącznie współrzędne.
     const newEntry = fresh || (last?.line ?? "") !== line;
@@ -183,6 +207,122 @@ export function sightingLines(sightings: FavoriteBusSighting[] | undefined): str
   return [...stats.entries()]
     .sort((a, b) => b[1].count - a[1].count || b[1].lastAt - a[1].lastAt)
     .map(([line]) => line);
+}
+
+/** Jeden nieprzerwany okres jazdy wozu na jednej linii, w jednym dniu. */
+export interface SightingLinePeriod {
+  /** `YYYY-MM-DD` w strefie warszawskiej — okresy nigdy nie mieszają dni. */
+  day: string;
+  line: string;
+  startMs: number;
+  endMs: number;
+  /** Ile kontaktów GPS potwierdziło ten okres — im więcej, tym pewniejszy. */
+  count: number;
+}
+
+/** Dwie linie z rzędu traktujemy jako zmianę dopiero po tylu minutach ciszy. */
+export const LINE_GAP_MINUTES = 2;
+
+/**
+ * Grupuje dziennik GPS w okresy „ta sama linia bez przerwy”.
+ *
+ * `recordFavoriteBusSightings` zapisuje wpis tylko przy świeżym kontakcie
+ * (≥ `SIGHTING_MIN_GAP_MS`), więc rzeczywisty koniec jazdy linią wypada
+ * pomiędzy ostatnim a następnym wpisem. Dlatego koniec okresu rozciągamy do
+ * następnego zapisu: dzięki temu „linia 5 od 5:30 do 16:00, potem 18” nie
+ * gubi ostatnich minut i nie robi sztucznej przerwy między liniami.
+ *
+ * Jeden dzień to jedna oś czasu — zmiana linii po północy startuje nowy okres
+ * (i nie rozciąga poprzedniego w nieskończoność).
+ */
+export function sightingLinePeriods(
+  sightings: FavoriteBusSighting[] | undefined,
+): SightingLinePeriod[] {
+  if (!sightings?.length) return [];
+  const sorted = [...sightings]
+    .filter((sighting) => Number.isFinite(sighting.at) && sighting.at > 0)
+    .sort((a, b) => a.at - b.at);
+  const periods: SightingLinePeriod[] = [];
+  for (const sighting of sorted) {
+    const day = warsawDayKey(sighting.at);
+    const line = sighting.line.trim();
+    // Wpis „bez linii” nie przerywa okresu: wóz mógł po prostu nie mieć linii
+    // w jednym sygnale GPS. Aktualizujemy wtedy tylko koniec okresu.
+    if (!line) {
+      const open = periods.at(-1);
+      if (open && open.day === day) open.endMs = Math.max(open.endMs, sighting.at);
+      continue;
+    }
+    const open = periods.at(-1);
+    if (open && open.day === day && open.line === line) {
+      open.endMs = Math.max(open.endMs, sighting.at);
+      open.count += 1;
+      continue;
+    }
+    // Nowa linia w tym samym dniu: poprzedni okres kończymy na tym zapisie.
+    if (open && open.day === day) open.endMs = Math.max(open.endMs, sighting.at);
+    periods.push({ day, line, startMs: sighting.at, endMs: sighting.at, count: 1 });
+  }
+  return periods;
+}
+
+/** Czy w dzienniku wóz naprawdę zmienił linię (a nie tylko potwierdzał jedną). */
+export function hasLineChanges(sightings: FavoriteBusSighting[] | undefined): boolean {
+  return new Set(sightingLinePeriods(sightings).map((period) => period.line)).size > 1;
+}
+
+/** Minuty od północy w strefie warszawskiej (0–1439). */
+function minuteOfDay(ms: number): number {
+  const clock = formatWarsawClock(ms);
+  if (clock === "—") return 0;
+  const [hours, minutes] = clock.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+const clockLabel = (minutes: number) =>
+  `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(
+    minutes % 60,
+  ).padStart(2, "0")}`;
+
+/**
+ * Jedno zdanie do panelu ulubionych:
+ * - jedna linia → „Linia 5 · 05:30–16:00”,
+ * - zmiana linii → „Linia 5 od 05:30 do 16:00, potem linia 18 od 16:00”,
+ *   (ostatni okres nie ma godziny końca — wóz nadal na niej jedzie),
+ * - kilka dni → „2 dni · linia 5, 18”.
+ */
+export function describeLinePeriods(
+  sightings: FavoriteBusSighting[] | undefined,
+): string {
+  const periods = sightingLinePeriods(sightings);
+  if (!periods.length) return "brak zapisanych linii";
+  const lines = [...new Set(periods.map((period) => period.line))];
+  const days = new Set(periods.map((period) => period.day));
+
+  if (days.size > 1) {
+    return `${days.size} ${days.size === 1 ? "dzień" : "dni"} · linia ${lines.join(", ")}`;
+  }
+  if (lines.length === 1) {
+    return `Linia ${periods[0].line} · ${clockLabel(minuteOfDay(periods[0].startMs))}–${clockLabel(
+      minuteOfDay(periods.at(-1)!.endMs),
+    )}`;
+  }
+  return periods
+    .map((period, index) => {
+      const from = clockLabel(minuteOfDay(period.startMs));
+      const isLast = index === periods.length - 1;
+      const to = isLast ? null : clockLabel(minuteOfDay(period.endMs));
+      if (index === 0) {
+        return to
+          ? `Linia ${period.line} od ${from} do ${to}`
+          : `Linia ${period.line} od ${from}`;
+      }
+      const prefix = index === 1 ? "potem" : "następnie";
+      return to
+        ? `${prefix} linia ${period.line} od ${from} do ${to}`
+        : `${prefix} linia ${period.line} od ${from}`;
+    })
+    .join(", ");
 }
 
 export function loadFavoriteLines(): FavoriteLineItem[] {
