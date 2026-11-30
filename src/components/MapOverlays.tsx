@@ -94,7 +94,11 @@ import GtfsSchedule from "./GtfsSchedule";
 import LiveBusRunPanel from "./LiveBusRunPanel";
 import { getVehicleTripStops } from "@/lib/engine/gtfsStore";
 import { FUTURE_ROUTE_COLOR, pastRouteColor } from "@/lib/routeProgress";
-import { describeSighting, sightingLines, type FavoriteBusSighting } from "@/lib/favorites";
+import {
+  describeLinePeriods,
+  describeSighting,
+  type FavoriteBusSighting,
+} from "@/lib/favorites";
 import { formatWarsawClock, formatWarsawShortDate } from "@/lib/core/time";
 import {
   tripVariantLabel,
@@ -1218,9 +1222,9 @@ export function LiveBusCard({
               </ul>
             </details>
           )}
-          {sightingLines(favoriteLog).length > 0 && (
-            <p className="mt-0.5 truncate text-[8px] text-mute">
-              Linie: {sightingLines(favoriteLog).join(", ")}
+          {favoriteLog.length > 1 && (
+            <p className="mt-0.5 text-[8px] leading-snug text-mute">
+              {describeLinePeriods(favoriteLog)}
             </p>
           )}
         </div>

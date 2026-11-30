@@ -63,9 +63,11 @@ import { formatWarsawClock, formatWarsawShortDate } from "@/lib/core/time";
 import { cn } from "@/utils/cn";
 import { layerStyle } from "@/config/ui";
 import { PANEL_ICON_BUTTON } from "./UI";
+import { warsawDayKey } from "@/lib/core/time";
 import {
+  describeLinePeriods,
   describeSighting,
-  sightingLines,
+  sightingLinePeriods,
   type FavoriteBusItem,
   type FavoriteLineItem,
 } from "@/lib/favorites";
@@ -1244,7 +1246,14 @@ function MapInfoSidebarInner({
               {favoriteBuses.length === 0 ? <p className="rounded-xl bg-soft/65 p-3 text-[11px] text-mute">Dodaj autobus z jego karty GPS na żywo.</p> : favoriteBuses.map((bus) => {
                 const sights = bus.sightings ?? [];
                 const latest = sights.at(-1);
-                const knownLines = sightingLines(sights);
+                const periods = sightingLinePeriods(sights);
+                const changedLine = new Set(periods.map((period) => period.line)).size > 1;
+                // Na dziś: „linia 5 od 05:30 do 16:00, potem 18 od 16:00”.
+                // Starsze dni zostają w nagłówku jako „N dni · linia …”.
+                const today = periods.at(-1)?.day;
+                const todaySightings = today
+                  ? sights.filter((sight) => warsawDayKey(sight.at) === today)
+                  : [];
                 return (
                 <div key={bus.vehicleId} className="rounded-xl border border-line/55 bg-surface" data-testid="favorite-bus-item">
                   <div className="flex items-stretch gap-1">
@@ -1261,9 +1270,20 @@ function MapInfoSidebarInner({
                       <span className="text-mute">Ostatnio widziany: </span>
                       {latest ? describeSighting(latest) : "brak zapisanych sygnałów"}
                     </p>
-                    {knownLines.length > 0 && (
-                      <p className="mt-0.5 truncate text-[10px] text-mute">
-                        Linie w dzienniku: {knownLines.join(", ")}
+                    {periods.length > 0 && (
+                      <p
+                        className="mt-0.5 text-[10px] leading-snug text-mute"
+                        data-testid="favorite-bus-line-periods"
+                      >
+                        {describeLinePeriods(todaySightings)}
+                      </p>
+                    )}
+                    {changedLine && (
+                      <p
+                        className="mt-0.5 text-[9.5px] font-semibold text-brand-ink"
+                        data-testid="favorite-bus-line-change"
+                      >
+                        Linia zmieniła się w ciągu dnia — widać to w okresach powyżej.
                       </p>
                     )}
                     {sights.length > 1 && (
