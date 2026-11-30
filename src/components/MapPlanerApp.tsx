@@ -374,28 +374,6 @@ function MapPlanerWorkspace() {
     (vehicleId: string) => favoriteBuses.some((bus) => bus.vehicleId === vehicleId),
     [favoriteBuses],
   );
-  // Filtr floty: pokaż wyłącznie ulubione autobusy (mapa, pasek GPS i lista).
-  const [favoritesOnlyFleet, setFavoritesOnlyFleet] = useState(false);
-  const favoriteBusIds = useMemo(
-    () => new Set(favoriteBuses.map((bus) => bus.vehicleId)),
-    [favoriteBuses],
-  );
-  const fleetBusCount = useMemo(
-    () => liveVehicles.filter((bus) => favoriteBusIds.has(bus.vehicleId)).length,
-    [liveVehicles, favoriteBusIds],
-  );
-  // Ostatni ulubiony autobus usunięty = nie zostawiaj mapy bez floty.
-  useEffect(() => {
-    if (favoritesOnlyFleet && favoriteBuses.length === 0) setFavoritesOnlyFleet(false);
-  }, [favoritesOnlyFleet, favoriteBuses.length]);
-  /** Flota po filtrze przewoźnika i filtrze „tylko ulubione” — to trafia na mapę. */
-  const fleetVisibleBuses = useMemo(
-    () =>
-      favoritesOnlyFleet
-        ? visibleLiveBuses.filter((bus) => favoriteBusIds.has(bus.vehicleId))
-        : visibleLiveBuses,
-    [favoritesOnlyFleet, visibleLiveBuses, favoriteBusIds],
-  );
   const toggleFavoriteBus = useCallback((bus: LiveBusVehicle) => {
     const wasFavorite = favoriteBuses.some((item) => item.vehicleId === bus.vehicleId);
     const next = wasFavorite
@@ -1845,11 +1823,6 @@ function MapPlanerWorkspace() {
 
   const handleSelectBus = useCallback((bus: LiveBusVehicle) => {
     setOperatorFilter("all");
-    // Wybrany autobus musi być widoczny na mapie — gdy ukryłby go filtr
-    // „tylko ulubione”, filtr wyłącza się sam.
-    if (favoritesOnlyFleet && !favoriteBusIds.has(bus.vehicleId)) {
-      setFavoritesOnlyFleet(false);
-    }
     updateVisibility({ liveBuses: true });
     setSelectedStop(null);
     setSelectedLiveBus(bus);
@@ -1890,7 +1863,7 @@ function MapPlanerWorkspace() {
           showToast("Nie udało się narysować trasy tego kursu.");
         }
       });
-  }, [showToast, favoritesOnlyFleet, favoriteBusIds]);
+  }, [showToast]);
 
   const selectFavoriteBus = useCallback((favorite: FavoriteBusItem) => {
     const live = liveVehicles.find((bus) => bus.vehicleId === favorite.vehicleId);
@@ -2233,7 +2206,7 @@ function MapPlanerWorkspace() {
                 }
                 selectBusStop(stop, false);
               }}
-              liveBuses={fleetVisibleBuses}
+              liveBuses={visibleLiveBuses}
               showLiveBuses={showLiveBuses}
               busLabelKursowka={visibility.busKursowka}
               busLabelVehicleNumber={visibility.busVehicleNumber}
@@ -2504,7 +2477,7 @@ function MapPlanerWorkspace() {
                         sidebarOpen={mapSidebarOpen}
                         onToggleSidebar={() => setMapSidebarOpen((open) => !open)}
                         showLiveBuses={showLiveBuses}
-                        hasLiveBuses={favoritesOnlyFleet ? fleetBusCount > 0 : hasLiveBuses}
+                        hasLiveBuses={hasLiveBuses}
                         busStops={busStops}
                         onSelectBus={handleSelectBus}
                         onSelectStop={selectStopFromFinder}
@@ -2520,10 +2493,7 @@ function MapPlanerWorkspace() {
                         onToggleLiveBuses={() => toggleVisibility("liveBuses")}
                         operatorFilter={operatorFilter}
                         onOperatorFilter={setOperatorFilter}
-                        liveVehicles={fleetVisibleBuses}
-                        favoritesOnly={favoritesOnlyFleet}
-                        onToggleFavoritesOnly={setFavoritesOnlyFleet}
-                        favoriteBusCount={fleetBusCount}
+                        liveVehicles={liveVehicles}
                         busStops={busStops}
                         liveTraffic={liveTraffic}
                         onRefreshLive={() => void fetchLiveBuses(true)}
@@ -2778,17 +2748,8 @@ function MapPlanerWorkspace() {
             onSelectFavoriteLine={openFavoriteLine}
             onSelectBus={handleSelectBus}
             onSelectStop={selectStopFromFinder}
-            liveVehicles={fleetVisibleBuses}
             showLiveBuses={showLiveBuses}
             onToggleLiveBuses={() => toggleVisibility("liveBuses")}
-            favoritesOnly={favoritesOnlyFleet}
-            onToggleFavoritesOnly={(next) => {
-              setFavoritesOnlyFleet(next);
-              if (next && fleetBusCount === 0) {
-                showToast("Nie masz jeszcze ulubionych autobusów — dodaj je sercem w karcie GPS.");
-              }
-            }}
-            favoriteBusCount={fleetBusCount}
             operatorFilter={operatorFilter}
             onOperatorFilter={setOperatorFilter}
             onRefreshLive={() => void fetchLiveBuses(true)}
@@ -2840,7 +2801,7 @@ function MapPlanerWorkspace() {
                 <Suspense fallback={null}>
                   <TripPlannerPanel
                     embedded
-                    buses={sidebarView === "trip" ? fleetVisibleBuses : EMPTY_LIVE_VEHICLES}
+                    buses={sidebarView === "trip" ? liveVehicles : EMPTY_LIVE_VEHICLES}
                     origin={tripOrigin}
                     destination={tripDest}
                     onOriginChange={updateTripOrigin}

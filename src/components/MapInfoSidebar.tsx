@@ -290,10 +290,6 @@ export interface MapInfoSidebarProps {
   operatorFilter?: "all" | WalbrzychOperatorKey;
   onOperatorFilter?: (value: "all" | WalbrzychOperatorKey) => void;
   liveVehicles?: LiveBusVehicle[];
-  /** Filtr „tylko ulubione” współdzielony z paskiem GPS na mapie. */
-  favoritesOnly?: boolean;
-  onToggleFavoritesOnly?: (next: boolean) => void;
-  favoriteBusCount?: number;
   liveTraffic?: LiveTrafficSummary | null;
   liveLoading?: boolean;
   onRefreshLive?: () => void;
@@ -398,9 +394,6 @@ function MapInfoSidebarInner({
   onSelectBus,
   onSelectStop,
   liveVehicles,
-  favoritesOnly = false,
-  onToggleFavoritesOnly,
-  favoriteBusCount = 0,
   mapStopCount,
   busLoading,
   onRefreshBusStops,
@@ -809,37 +802,6 @@ function MapInfoSidebarInner({
         {/* ================================================================ */}
         {view === "home" && (
           <>
-            {open && onToggleFavoritesOnly && (
-              <div className="shrink-0 px-3.5 pt-3">
-                <button
-                  type="button"
-                  data-testid="sidebar-favorites-filter"
-                  aria-pressed={favoritesOnly}
-                  onClick={() => onToggleFavoritesOnly(!favoritesOnly)}
-                  title={
-                    favoritesOnly
-                      ? "Pokaż wszystkie autobusy"
-                      : "Pokaż tylko ulubione autobusy"
-                  }
-                  className={cn(
-                    "flex w-full items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition-colors",
-                    favoritesOnly
-                      ? "border-rose-500/45 bg-rose-500/10 text-rose-600"
-                      : "border-line/70 bg-surface text-ink-soft hover:bg-soft",
-                  )}
-                >
-                  <Heart
-                    className="h-3.5 w-3.5 shrink-0"
-                    fill={favoritesOnly ? "currentColor" : "none"}
-                  />
-                  Tylko ulubione autobusy ({favoriteBusCount})
-                  <span className="ml-auto text-[10px] font-semibold text-mute">
-                    {favoritesOnly ? "włączone" : "wyłączone"}
-                  </span>
-                </button>
-              </div>
-            )}
-
             {open && onSelectBus && onSelectStop && (
               <div className="shrink-0 px-3.5 pb-1 pt-3">
                 <BusSearch
