@@ -12,6 +12,7 @@ import {
   LiveBusCard,
   LiveFleetControl,
   MapControls,
+  MapEdgeFavoriteTab,
   MapQuickBar,
 } from "../src/components/MapOverlays";
 import { buildBusMarker } from "../src/lib/busMarker";
@@ -220,19 +221,35 @@ const controlsWithFitHtml = renderToStaticMarkup(
   />,
 );
 assert.match(controlsWithFitHtml, /Dopasuj trasę do widoku/);
-const controlsWithFavoritesHtml = renderToStaticMarkup(
+// Serce nie siedzi już w pionowym pasku narzędzi — jest osobną zakładką
+// przyklejoną do prawej krawędzi mapy, bez napisu i bez licznika w treści.
+const controlsWithoutFavoritesHtml = renderToStaticMarkup(
   <MapControls
     onZoomIn={noop}
     onZoomOut={noop}
     onFit={noop}
     onLocate={noop}
     locateState="idle"
-    onOpenFavorites={noop}
-    favoriteCount={3}
   />,
 );
-assert.match(controlsWithFavoritesHtml, /data-testid="map-favorites-toggle"/);
-assert.match(controlsWithFavoritesHtml, /Ulubione, 3 zapisane/);
+assert.doesNotMatch(
+  controlsWithoutFavoritesHtml,
+  /data-testid="map-favorites-toggle"/,
+  "serce ulubionych nie zajmuje miejsca w pionowym pasku narzędzi mapy",
+);
+
+const edgeFavoriteTabHtml = renderToStaticMarkup(
+  <MapEdgeFavoriteTab count={3} onOpen={noop} />,
+);
+assert.match(edgeFavoriteTabHtml, /data-testid="map-favorites-toggle"/);
+assert.match(edgeFavoriteTabHtml, /rounded-l-full/, "zakładka jest przyklejona do prawej krawędzi mapy");
+assert.match(edgeFavoriteTabHtml, /Ulubione · 3/, "liczba ulubionych zostaje w podpowiedzi");
+assert.doesNotMatch(
+  edgeFavoriteTabHtml,
+  />\s*Ulubione\s*</,
+  "zakładka ma tylko ikonę serca — bez napisu zajmującego miejsce",
+);
+assert.doesNotMatch(edgeFavoriteTabHtml, /\d+<\/span>\s*<\/button>/, "bez widocznego licznika w zakładce");
 
 // ── 2. Kompaktowy pasek na mapie (MapQuickBar) + wysuwany sidebar (MapInfoSidebar) ──
 const sampleStops: BusStop[] = [
@@ -430,7 +447,11 @@ const liveFleetFavoritesHtml = renderToStaticMarkup(
   />,
 );
 assert.match(liveFleetFavoritesHtml, /data-testid="live-favorites-filter"/);
-assert.match(liveFleetFavoritesHtml, /Ulubione \(1\)/);
+assert.doesNotMatch(
+  liveFleetFavoritesHtml,
+  /Ulubione \(1\)/,
+  "filtr ulubionych na pasku GPS to sama ikonka serca — bez napisu",
+);
 assert.match(
   liveFleetFavoritesHtml,
   /aria-label="Filtruj: tylko ulubione \(1\)/,
@@ -665,9 +686,11 @@ assert.match(
   "bez zapisów panel mówi wprost, że nie ma historii kontaktu",
 );
 
-// W widoku ulubionych jest przełącznik „pokaż na mapie tylko ulubione autobusy”.
+// W widoku ulubionych jest kompaktowy przełącznik filtra (serce + licznik),
+// bez długiego napisu zajmującego miejsce w panelu.
 assert.match(favoriteSidebarHtml, /data-testid="map-buses-favorites-toggle"/);
 assert.match(favoriteSidebarHtml, /Pokaż na mapie tylko ulubione autobusy/);
+assert.match(favoriteSidebarHtml, /wszystkie/, "stan filtra to krótka plakietka, nie zdanie");
 
 const favoritesFilteredHtml = renderToStaticMarkup(
   <MapInfoSidebar
@@ -686,7 +709,7 @@ const favoritesFilteredHtml = renderToStaticMarkup(
 );
 assert.match(
   favoritesFilteredHtml,
-  /Tylko ulubione \(1\) — kliknij, aby pokazać wszystkie/,
+  /Pokaż wszystkie autobusy \(filtr ulubionych włączony, 1\)/,
   "włączony filtr opisuje, że na mapie widać wyłącznie ulubione autobusy",
 );
 assert.match(favoritesFilteredHtml, /aria-pressed="true"/);
@@ -796,8 +819,16 @@ const favoriteFleetSidebarHtml = renderToStaticMarkup(
   />,
 );
 assert.match(favoriteFleetSidebarHtml, /data-testid="sidebar-favorites-filter"/);
-assert.match(favoriteFleetSidebarHtml, /Tylko ulubione autobusy \(1\)/);
-assert.match(favoriteFleetSidebarHtml, /włączone/);
+assert.match(
+  favoriteFleetSidebarHtml,
+  /Pokaż wszystkie autobusy \(filtr ulubionych włączony, 1\)/,
+  "filtr floty w panelu to sama ikonka serca z opisem w aria-label",
+);
+assert.doesNotMatch(
+  favoriteFleetSidebarHtml,
+  /Tylko ulubione autobusy \(/,
+  "napisz „Tylko ulubione autobusy” nie zajmuje już miejsca w panelu",
+);
 
 const embeddedBusHtml = renderToStaticMarkup(
   <MapInfoSidebar
