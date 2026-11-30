@@ -419,7 +419,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           <Radio
             className={cn("h-3 w-3", showLiveBuses && "animate-pulse")}
           />
-          {favoritesOnly ? `Ulubione (${favoriteBusCount})` : `GPS (${liveVehicles.length})`}
+          GPS ({liveVehicles.length})
         </button>
 
         {showLiveBuses && (
@@ -441,15 +441,14 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                   : `Filtruj: tylko ulubione autobusy (${favoriteBusCount})`
               }
               className={cn(
-                "flex h-6.5 items-center gap-1 rounded-xl px-2 text-[9.5px] font-bold transition-colors",
+                "grid h-6.5 w-6.5 place-items-center rounded-xl transition-colors",
                 favoritesOnly
-                  ? "bg-rose-500/12 text-rose-600"
+                  ? "bg-rose-500/15 text-rose-600"
                   : "text-mute hover:bg-rose-500/10 hover:text-rose-600",
-                !favoriteBusCount && !favoritesOnly && "opacity-70",
+                !favoriteBusCount && !favoritesOnly && "opacity-60",
               )}
             >
               <Heart className="h-3 w-3" fill={favoritesOnly ? "currentColor" : "none"} />
-              Ulubione ({favoriteBusCount})
             </button>
             {(
               [
@@ -1206,6 +1205,39 @@ export function LiveBusCard({
 
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Ulubione jak podpis firmy: dyskretna zakładka przy prawej krawędzi mapy,
+ * nad atrybucją. Sama ikona serca — bez napisu i bez licznika w treści.
+ * Nie zajmuje miejsca w pionowym pasku narzędzi; liczba ulubionych jest
+ * w podpowiedzi (title/aria-label).
+ */
+export const MapEdgeFavoriteTab = memo(function MapEdgeFavoriteTab({
+  count = 0,
+  onOpen,
+}: {
+  count?: number;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      data-testid="map-favorites-toggle"
+      title={`Ulubione${count ? ` · ${count}` : ""}`}
+      aria-label={`Ulubione przystanki, autobusy i linie${count ? `, ${count} zapisane` : ""}`}
+      className="pointer-events-auto relative flex h-11 w-6 items-center justify-center rounded-l-full border border-r-0 border-line/55 bg-surface/90 text-rose-600 shadow-[-3px_0_12px_rgba(15,23,42,0.10)] backdrop-blur-sm transition-[width,background-color] hover:w-7 hover:bg-rose-500/10 focus-visible:w-7 focus-visible:outline-none"
+    >
+      <Heart className="h-3.5 w-3.5" strokeWidth={2.4} />
+      {count > 0 && (
+        <span
+          aria-hidden="true"
+          className="absolute -left-0.5 top-1 h-1.5 w-1.5 rounded-full bg-rose-500"
+        />
+      )}
+    </button>
+  );
+});
+
 const MAP_CONTROL_STYLES: Array<{
   id: MapStyle;
   label: string;
@@ -1245,8 +1277,6 @@ export function MapControls({
   showFit = false,
   mapStyle = "light",
   onMapStyle,
-  favoriteCount = 0,
-  onOpenFavorites,
 }: {
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -1259,8 +1289,6 @@ export function MapControls({
   /** Aktualny podkład mapy i zmiana stylu (jasna / ciemna / satelita). */
   mapStyle?: MapStyle;
   onMapStyle?: (style: MapStyle) => void;
-  favoriteCount?: number;
-  onOpenFavorites?: () => void;
 }) {
   const [styleOpen, setStyleOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -1320,24 +1348,6 @@ export function MapControls({
             <LocateFixed className="h-4 w-4" strokeWidth={2} />
           )}
         </button>
-
-        {onOpenFavorites && (
-          <button
-            type="button"
-            onClick={onOpenFavorites}
-            title="Ulubione przystanki, autobusy i linie"
-            aria-label={`Ulubione${favoriteCount ? `, ${favoriteCount} zapisane` : ""}`}
-            data-testid="map-favorites-toggle"
-            className="relative grid h-8 w-8 place-items-center rounded-xl text-ink-soft transition-colors hover:bg-rose-500/10 hover:text-rose-600"
-          >
-            <Heart className="h-4 w-4" strokeWidth={2} />
-            {favoriteCount > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-rose-600 px-0.5 text-[8px] font-extrabold text-white">
-                {favoriteCount > 99 ? "99+" : favoriteCount}
-              </span>
-            )}
-          </button>
-        )}
 
         <button
           type="button"

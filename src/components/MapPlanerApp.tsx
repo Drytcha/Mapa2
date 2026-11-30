@@ -29,6 +29,7 @@ import {
   MapContextMenu,
   MapControls,
   MapDrawingBanner,
+  MapEdgeFavoriteTab,
   MapQuickBar,
   MobilePlannerSheet,
   NavigationHud,
@@ -2658,18 +2659,24 @@ function MapPlanerWorkspace() {
               )}
             </div>
 
-            <div className="pointer-events-none absolute right-2.5 top-2.5">
-              <MapControls
-                mapStyle={mapStyle}
-                onMapStyle={setMapStyle}
-                favoriteCount={favoriteStops.length + favoriteBuses.length + favoriteLines.length}
-                onOpenFavorites={() => {
+            {/* Ulubione jak podpis przy prawej krawędzi mapy — sama ikona serca, bez napisu. */}
+            <div className="pointer-events-none absolute bottom-7 right-0 z-[600]">
+              <MapEdgeFavoriteTab
+                count={favoriteStops.length + favoriteBuses.length + favoriteLines.length}
+                onOpen={() => {
                   setLinesOpen(false);
                   setKursowkiOpen(false);
                   setCourseSidebarOpen(false);
                   setMapSidebarOpen(true);
                   setSidebarView("favorites");
                 }}
+              />
+            </div>
+
+            <div className="pointer-events-none absolute right-2.5 top-2.5">
+              <MapControls
+                mapStyle={mapStyle}
+                onMapStyle={setMapStyle}
                 onZoomIn={() => mapRef.current?.zoomIn()}
                 onZoomOut={() => mapRef.current?.zoomOut()}
                 onFit={() =>
