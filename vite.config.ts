@@ -10,6 +10,13 @@ import { jspdfLitePlugin } from "./scripts/vite-plugin-jspdf-lite";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const LARGE_DATA_FILES = [
+  "live-duty-snapshot.json",
+  "walbrzych-official-stops.json",
+  "walbrzych-signals.json",
+  "walbrzych-turnarounds.json",
+];
+
 const OVERRIDES_FILE = path.resolve(__dirname, "src/data/line-route-overrides.json");
 const MAX_OVERRIDES_BODY_BYTES = 12 * 1024 * 1024;
 
@@ -156,10 +163,13 @@ export default defineConfig({
         rollupOptions: {
           output: {
             manualChunks(id) {
+              // Tylko duże migawki trafiają do osobnego, leniwego chunku.
+              // Małe pliki (`live-duty-lines.json` ~110 B, `live-duty-operators.json`
+              // ~7 kB) muszą zostać w chunku głównym — wspólny `transit-data`
+              // powodował, że przeglądarka preloadowała razem z nimi ~170 kB migawek.
               if (
                 id.includes("/src/data/") &&
-                id.endsWith(".json") &&
-                !id.includes("line-route-overrides.json")
+                LARGE_DATA_FILES.some((file) => id.endsWith(`/${file}`))
               ) {
                 return "transit-data";
               }
@@ -184,6 +194,16 @@ export default defineConfig({
               }
               if (id.includes("/jspdf/")) {
                 return "vendor-pdf";
+              }
+              // `@babel/runtime` helpers used by jsPDF belong with it; on their
+              // own they would form a tiny chunk that the entry preloads eagerly.
+              if (id.includes("/@babel/runtime/")) {
+                return "vendor-pdf";
+              }
+              // Core-js is imported by `canvg`, which we stub out (see
+              // scripts/vite-plugin-jspdf-lite.ts). Keep it off the entry chunk.
+              if (id.includes("/core-js/")) {
+                return "vendor-polyfills";
               }
               if (id.includes("/luxon/")) {
                 return "vendor-luxon";
