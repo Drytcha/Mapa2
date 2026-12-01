@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 import { AlertTriangle, Check, ClipboardCopy, RotateCcw } from "lucide-react";
 import {
   flushDiagnostics,
+  readActionTrace,
   reportDiagnostic,
   readPersistedDiagnostics,
 } from "@/lib/core/diagnostics";
@@ -97,6 +98,19 @@ export class ErrorBoundary extends Component<Props, State> {
       error.stack ? `\n${error.stack}` : "",
       componentStack ? `\nComponent stack:${componentStack}` : "",
     ];
+
+    // Ogon działań: ostatnie kliknięcia/wybory przed awarią. Bez tego raport
+    // mówi tylko, że pętla jest „gdzieś w MapPlanerApp”.
+    const trace = readActionTrace().slice(-12);
+    if (trace.length) {
+      lines.push(
+        "",
+        "Ostatnie działania:",
+        ...trace.map(
+          (entry) => `  ${new Date(entry.at).toISOString().slice(11, 19)} ${entry.action}`,
+        ),
+      );
+    }
 
     const diagnostics = readPersistedDiagnostics().slice(-10);
     if (diagnostics.length) {

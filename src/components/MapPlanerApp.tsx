@@ -95,6 +95,7 @@ import {
   type BusStopsCacheInfo,
 } from "@/lib/busStops";
 import { onRuntimeEvent } from "@/lib/core/runtimeHub";
+import { guardEffect, traceAction } from "@/lib/core/diagnostics";
 import { coordKey, polylineLengthMeters } from "@/lib/core/spatial";
 import { foldStopKey } from "@/lib/core/text";
 import {
@@ -508,12 +509,14 @@ function MapPlanerWorkspace() {
   );
   // Ostatni ulubiony autobus usunięty = nie zostawiaj mapy bez floty.
   useEffect(() => {
+    guardEffect("Map/ulubiony-filtr-floty");
     if (favoritesOnlyFleet && favoriteBuses.length === 0) setFavoritesOnlyFleet(false);
   }, [favoritesOnlyFleet, favoriteBuses.length]);
   // Dziennik ulubionych autobusów: przy każdej nowej pozycji GPS dopisujemy
   // „kiedy widziany” i „na jakiej linii”, więc po godzinach widać historię
   // even po zniknięciu wozu z mapy.
   useEffect(() => {
+    guardEffect("Map/dziennik-ulubionych");
     if (!favoriteBuses.length || !liveVehicles.length) return;
     // Przesunięta faza próbkowania: bez niej kolejne wpisy „przyklejały się”
     // do wielokrotności odstępu od pierwszego kontaktu, a godzina zmiany linii
@@ -736,6 +739,7 @@ function MapPlanerWorkspace() {
   }, []);
 
   useEffect(() => {
+    guardEffect("Map/menu-kontekstowe");
     if (!contextMenu) return;
     const dismissOutside = (event: PointerEvent) => {
       const target = event.target as Node;
@@ -817,6 +821,7 @@ function MapPlanerWorkspace() {
   }, [savedBrigades]);
 
   useEffect(() => {
+    guardEffect("Map/widok-panelu-wg-roli");
     if (!isPlanner && sidebarView === "planner") {
       sidebarActions.setView("home");
     } else if (!isStaff && sidebarView === "mileage") {
@@ -838,6 +843,7 @@ function MapPlanerWorkspace() {
   // na wąskim ekranie telefonu podczas wskazywania punktu na mapie tymczasowo
   // chowamy szufladę, aby odsłonić mapę pod palcem.
   useEffect(() => {
+    guardEffect("Map/otwarcie-dojazdu");
     if (isPlanner || !tripOpen) return;
     if (tripPick && !isRailViewport) {
       sidebarActions.setOpen(false);
@@ -1062,6 +1068,7 @@ function MapPlanerWorkspace() {
   }, [loadBusStops, visibility.stops]);
 
   const selectBusStop = useCallback((stop: BusStop, center: boolean) => {
+    traceAction(`wybór przystanku ${stop.name}`);
     // A late first GPS fix must not move the map away from the selected stop.
     userPannedRef.current = true;
     setFollowUser(false);
@@ -1191,6 +1198,7 @@ function MapPlanerWorkspace() {
   // Do not automatically abandon Wałbrzych when GPS is far from its stops.
   // Explicitly pressing the location button still works anywhere in the world.
   useEffect(() => {
+    guardEffect("Map/auto-centrowanie-gps");
     if (!userLocation || autoCenteredRef.current) return;
     autoCenteredRef.current = true;
     if (userPannedRef.current || followUser) return;
@@ -1743,6 +1751,7 @@ function MapPlanerWorkspace() {
   };
 
   const handleOpenKursowkaFromItem = useCallback((kursowkaId: string, kursowkaCode: string) => {
+    traceAction(`otwarcie kursówki ${kursowkaCode || kursowkaId || "—"}`);
     setKursowkaDeepLink({ id: kursowkaId || null, code: kursowkaCode || null });
     setKursowkaReturnDateId(null);
     setLinesOpen(false);
@@ -1753,6 +1762,7 @@ function MapPlanerWorkspace() {
 
   const handlePreviewCourse = useCallback(
     async (tripId: string, dateId: string, options?: { silent?: boolean }): Promise<boolean> => {
+      traceAction(`podgląd kursu ${tripId} (${dateId})`);
       const epoch = overlayEpochRef.current;
       try {
         const course = await getCoursePreview(tripId, dateId);
@@ -1807,6 +1817,7 @@ function MapPlanerWorkspace() {
     ? `${kursowkaOverlay.course.tripId}|${kursowkaOverlay.course.dateId}`
     : null;
   useEffect(() => {
+    guardEffect("Map/nowy-kurs-cel");
     setCourseTargetStop(null);
     // Nowy podgląd kursu startuje z otwartym panelem (na telefonie karta sama
     // startuje zwinięta i zgłosi to przez `onDrawerOpenChange`).
@@ -1816,6 +1827,7 @@ function MapPlanerWorkspace() {
   // Karta pojazdu zamknięta (dowolną drogą) → jej trasa też znika z mapy,
   // żeby nie zostawała „sierota” po wybraniu innego obiektu.
   useEffect(() => {
+    guardEffect("Map/trasa-autobusu-po-zamknieciu");
     if (selectedLiveBus) return;
     busOverlayRequestRef.current = null;
     if (!busOverlay) return;
@@ -1895,6 +1907,7 @@ function MapPlanerWorkspace() {
   );
 
   const closeLiveBus = useCallback(() => {
+    traceAction("zamknięcie karty autobusu");
     busOverlayRequestRef.current = null;
     setSelectedLiveBus(null);
     // Zustand nie przyjmuje aktualizatora funkcją — czytamy stan wprost.
@@ -1903,6 +1916,7 @@ function MapPlanerWorkspace() {
 
   const handleSelectBus = useCallback(
     (bus: LiveBusVehicle) => {
+      traceAction(`klik w autobus #${bus.vehicleId} (linia ${bus.routeName || "—"})`);
       setOperatorFilter("all");
       // Wybrany autobus musi być widoczny na mapie — gdy ukryłby go filtr
       // „tylko ulubione”, filtr wyłącza się sam.
