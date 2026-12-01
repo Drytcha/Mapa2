@@ -14,20 +14,25 @@ const css = await read("src/app/globals.css");
 
 // ── 1. Skala jest zdefiniowana w @theme ───────────────────────────────────
 const steps: Array<[string, number]> = [
-  ["3xs", 6],
-  ["2xs", 7],
-  ["tiny", 8],
-  ["mini", 9],
-  ["2sm", 10],
-  ["sm2", 11],
-  ["body", 12],
-  ["md", 13],
-  ["lg2", 14],
-  ["xl2", 16],
-  ["2xl2", 20],
-  ["3xl2", 24],
-  ["4xl2", 34],
+  ["3xs", 5],
+  ["2xs", 6],
+  ["tiny", 7],
+  ["mini", 8],
+  ["2sm", 9],
+  ["sm2", 10],
+  ["body", 11],
+  ["md", 12],
+  ["lg2", 13],
+  ["xl2", 14],
+  ["2xl2", 18],
+  ["3xl2", 22],
+  ["4xl2", 30],
 ];
+// Skala została zmniejszona o ~12% (2026-12-01, zgłoszenie: „wszędzie czcionka
+// za duża, rozjeżdża tekst”). Wcześniejsze wartości (8/9/10/11…) pochodziły
+// z migracji starych `text-[8.5px]` i po niej okazały się o stopień za duże.
+// 7px to dolna granica: mniejsze numery linii na mapie przestają być czytelne
+// na telefonie w ruchu, więc `tiny` = 7, a nie 6.
 // Uwaga: stopnie `lg`, `xl`, `2xl`, `3xl`, `4xl` NIE są nadpisywane, bo są
 // domyślnymi klasami Tailwinda używanymi w kilkunastu miejscach. Nadpisanie
 // `--text-4xl` na 34 px zmieniłoby rozmiar tekstu w tych miejscach po cichu.
@@ -93,5 +98,41 @@ assert.match(
   /gęste etykiety mapy/,
   "skala tłumaczy, skąd biorą się bardzo małe rozmiary (etykiety mapy)",
 );
+
+// ── 4. Komponenty nie używają domyślnych stopni Tailwinda ────────────────
+// `text-xs` (12px), `text-lg` (18px), `text-2xl` (24px) itd. żyją w Tailwindzie
+// niezależnie od naszego `@theme`, więc element z taką klasą jest WIĘKSZY od
+// całej reszty interfejsu — dokładnie to „rozjeżdżało” tekst. Nasze stopnie
+// mają własne nazwy (`tiny`, `2sm`, `body`, …), więc domyślnych nie potrzebujemy.
+{
+  const files: string[] = [];
+  const walk = async (dir: URL) => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const url = new URL(entry.name + (entry.isDirectory() ? "/" : ""), dir);
+      if (entry.isDirectory()) await walk(url);
+      else if (/\.tsx?$/.test(entry.name)) files.push(url.pathname);
+    }
+  };
+  await walk(new URL("../src/", import.meta.url));
+
+  // Klasy bierzemy z `className=...`, nie z całych linii: w komentarzach
+  // i nazwach zmiennych słowo „text-lg2” może wystąpić w dowolnym kontekście.
+  const className = /className=(?:"([^"]*)"|\{`([^`]*)`\})/g;
+  const defaultScale = /(?<![\w-])text-(xs|sm|base|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl|8xl|9xl)(?![\w-])/;
+  const offenders: string[] = [];
+  for (const file of files) {
+    const source = await readFile(file, "utf8");
+    for (const match of source.matchAll(className)) {
+      const classes = match[1] ?? match[2] ?? "";
+      const hit = classes.match(defaultScale);
+      if (hit) offenders.push(`${file.split("/src/").pop()}: ${hit[0]}`);
+    }
+  }
+  assert.deepEqual(
+    offenders.slice(0, 5),
+    [],
+    `domyślne stopnie Tailwinda są większe od naszej skali — użyj nazwanych stopni: ${offenders.slice(0, 5).join(", ")}`,
+  );
+}
 
 console.log(`OK: skala typograficzna @theme (${steps.length} stopni, zero arbitralnych px)`);

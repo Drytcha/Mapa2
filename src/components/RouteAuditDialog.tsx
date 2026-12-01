@@ -273,7 +273,7 @@ export default function RouteAuditDialog({
       ) : error && !report ? (
         <div
           role="alert"
-          className="m-4 rounded-lg border border-warning/30 bg-warning-soft p-4 text-xs text-warning"
+          className="m-4 rounded-lg border border-warning/30 bg-warning-soft p-4 text-body text-warning"
         >
           {error}
         </div>
@@ -301,7 +301,7 @@ export default function RouteAuditDialog({
                 Błędy krytyczne
               </div>
               <div
-                className="metric mt-0.5 text-lg font-extrabold text-rose-700 dark:text-rose-300"
+                className="metric mt-0.5 text-xl2 font-extrabold text-rose-700 dark:text-rose-300"
                 data-testid="audit-error-count"
               >
                 {report.errorVariants}
@@ -326,7 +326,7 @@ export default function RouteAuditDialog({
                 Ostrzeżenia
               </div>
               <div
-                className="metric mt-0.5 text-lg font-extrabold text-amber-700 dark:text-amber-300"
+                className="metric mt-0.5 text-xl2 font-extrabold text-amber-700 dark:text-amber-300"
                 data-testid="audit-warning-count"
               >
                 {report.warningVariants}
@@ -351,7 +351,7 @@ export default function RouteAuditDialog({
                 Poprawne
               </div>
               <div
-                className="metric mt-0.5 text-lg font-extrabold text-emerald-700 dark:text-emerald-300"
+                className="metric mt-0.5 text-xl2 font-extrabold text-emerald-700 dark:text-emerald-300"
                 data-testid="audit-ok-count"
               >
                 {report.okVariants}

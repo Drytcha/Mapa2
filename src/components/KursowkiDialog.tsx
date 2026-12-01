@@ -152,7 +152,7 @@ export default function KursowkiDialog({
               Wczytywanie linii i brygad…
             </div>
           ) : loadError && !routes.length ? (
-            <div role="alert" className="rounded-xl bg-warning-soft p-4 text-xs text-warning">
+            <div role="alert" className="rounded-xl bg-warning-soft p-4 text-body text-warning">
               {loadError}
             </div>
           ) : (
@@ -253,7 +253,7 @@ export default function KursowkiDialog({
         ) : loadError && !routes.length ? (
           <div
             role="alert"
-            className="rounded-lg border border-warning/30 bg-warning-soft p-4 text-xs text-warning"
+            className="rounded-lg border border-warning/30 bg-warning-soft p-4 text-body text-warning"
           >
             {loadError}
           </div>

@@ -57,7 +57,7 @@ export function Logo({
           {showName && (
             <div className="flex min-w-0 items-baseline gap-[3px]">
               <span
-                className="max-w-[120px] truncate text-lg font-extrabold tracking-[-0.045em] text-ink sm:max-w-[220px] sm:text-xl2"
+                className="max-w-[120px] truncate text-xl2 font-extrabold tracking-[-0.045em] text-ink sm:max-w-[220px] sm:text-xl2"
                 data-testid="brand-name"
               >
                 {APP_NAME}

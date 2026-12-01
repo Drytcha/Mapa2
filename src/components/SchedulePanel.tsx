@@ -31,7 +31,7 @@ export function ScheduleReadout({
           <div
             className={cn(
               "metric mt-1 font-bold tracking-tight text-brand-ink",
-              compact ? "text-xl" : "text-3xl",
+              compact ? "text-2xl2" : "text-4xl2",
             )}
             data-testid="scheduled-departure"
           >
@@ -47,7 +47,7 @@ export function ScheduleReadout({
           <div
             className={cn(
               "metric mt-1 font-bold tracking-tight text-ink",
-              compact ? "text-xl" : "text-2xl2",
+              compact ? "text-2xl2" : "text-2xl2",
             )}
             data-testid="scheduled-arrival"
           >
