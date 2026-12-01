@@ -32,7 +32,10 @@ import type {
   Waypoint,
 } from "@/lib/types";
 import type { TurnaroundSpot } from "@/lib/engine/turnarounds";
-import { getVehicleDestinations } from "@/lib/engine/gtfsStore";
+// `gtfsStore` jest duży (parsowanie, indeksy, PDF-owe pomocnicze) i nie może
+// trafić do chunku startowego tylko po to, żeby po 400 ms dopytać o kierunki
+// autobusów. Statyczny import zamieniamy na leniwy, wywoływany w tle.
+const importGtfsStore = () => import("@/lib/engine/gtfsStore");
 import type { CoursePreview, CoursePreviewStop } from "@/lib/engine/gtfsStore";
 import { formatWarsawClock } from "@/lib/core/time";
 import { LAYERS } from "@/config/ui";
@@ -1582,7 +1585,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     }
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      void getVehicleDestinations(liveBuses)
+      void importGtfsStore()
+        .then(({ getVehicleDestinations }) => getVehicleDestinations(liveBuses))
         .then((next) => {
           if (!cancelled) setTripDestinations(next);
         })
@@ -2063,7 +2067,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
 
       if (!showNames) {
         if (labelled.size) {
-          labelled.forEach((id) => stopMarkersRef.current.get(id)?.closeTooltip());
+          labelled.forEach((id) => closeStopLabel(stopMarkersRef.current.get(id)));
           labelled.clear();
         }
         return;
@@ -2088,12 +2092,12 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       const wanted = new Set(candidates.map((item) => item.id));
       labelled.forEach((id) => {
         if (wanted.has(id)) return;
-        stopMarkersRef.current.get(id)?.closeTooltip();
+        closeStopLabel(stopMarkersRef.current.get(id));
         labelled.delete(id);
       });
       for (const item of candidates) {
         if (labelled.has(item.id)) continue;
-        item.marker.openTooltip();
+        openStopLabel(item.marker);
         labelled.add(item.id);
       }
     };
@@ -2110,6 +2114,24 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         labelFrame = 0;
         refreshLabels();
       });
+    };
+
+    /**
+     * Etykiety przystanków otwieramy/zamykamy przy każdym `moveend`. Leaflet przy
+     * `openTooltip()` na już otwartym tooltipie ponownie mierzy i wstawia DOM —
+     * dla 80 etykiet to kilkadziesiąt wymuszonych przeliczeń layoutu na ruch mapy.
+     * Flaga na markerze pozwala pominąć powtórne wywołania.
+     */
+    const labelState = new WeakMap<L.Marker, boolean>();
+    const openStopLabel = (marker: L.Marker | undefined) => {
+      if (!marker || labelState.get(marker)) return;
+      marker.openTooltip();
+      labelState.set(marker, true);
+    };
+    const closeStopLabel = (marker: L.Marker | undefined) => {
+      if (!marker || !labelState.get(marker)) return;
+      marker.closeTooltip();
+      labelState.set(marker, false);
     };
 
     const createStopMarker = (stop: BusStop) => {
@@ -2177,6 +2199,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         if (id === selectedId) continue;
         if (keepBounds.contains(marker.getLatLng())) continue;
         group.removeLayer(marker);
+        labelState.delete(marker);
         stopMarkersRef.current.delete(id);
         stopStateRef.current.delete(id);
         labelled.delete(id);

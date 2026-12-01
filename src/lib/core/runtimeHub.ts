@@ -236,17 +236,90 @@ let fleetFetcher: FleetFetcher | null = null;
 let latestFleet: { at: number; snapshot: LiveFleetSnapshot; signature: string } | null = null;
 let fleetLoading = false;
 let fleetTimer: ReturnType<typeof setTimeout> | null = null;
+/** Liczba nieudanych pobrań floty z rzędu — steruje backoffem antywykładniczym. */
+let fleetFailureCount = 0;
 let fleetVisibilityAttached = false;
 const fleetDemands = new Map<string, FleetDemand>();
 
+/**
+ * Sygnatura floty bez budowania wielkiego stringa.
+ *
+ * Wcześniej każdy poll składał `join("|")` z ~50 pól na autobus — przy 120
+ * wozach i 2,5 s odpytywaniu to kilkadziesiąt kB alokacji na sekundę. Teraz
+ * liczymy 32-bitowy FNV-1a po tych samych polach; porównanie dwóch liczb
+ * wystarcza do wykrycia każdej realnej zmiany pozycji/kursu.
+ */
 export function computeFleetSignature(snapshot: LiveFleetSnapshot): string {
-  const vPart = snapshot.vehicles
-    .map(
-      (v) =>
-        `${v.vehicleId}:${v.lat.toFixed(5)},${v.lon.toFixed(5)}:${v.delaySeconds}:${v.dutyCode ?? ""}:${v.operatorKey}:${v.speedKmh === null ? "-" : Math.round(v.speedKmh)}:${v.routeName}:${v.tripId ?? ""}:${v.upcomingStops[0]?.sequence ?? ""}:${v.upcomingStops[0]?.scheduledDeparture ?? ""}`
-    )
-    .join("|");
-  return `${snapshot.vehicles.length}#${snapshot.traffic.recommendedPeakPercent}#${vPart}`;
+  let hash = 0x811c9dc5;
+  const mix = (value: number) => {
+    hash ^= value & 0xff;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+    hash ^= (value >>> 8) & 0xffff;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  };
+  const mixText = (text: string | number | null | undefined) => {
+    if (text === null || text === undefined) {
+      mix(0);
+      return;
+    }
+    const value = String(text);
+    mix(value.length);
+    for (let i = 0; i < value.length; i += 1) {
+      mix(value.charCodeAt(i));
+    }
+  };
+
+  for (const v of snapshot.vehicles) {
+    mixText(v.vehicleId);
+    // Pozycja z dokładnością ~1 m — taka sama jak wcześniej (toFixed(5)).
+    mix(Math.round(v.lat * 100_000));
+    mix(Math.round(v.lon * 100_000));
+    mix(v.delaySeconds ?? 0);
+    mixText(v.dutyCode);
+    mixText(v.operatorKey);
+    mix(v.speedKmh === null || v.speedKmh === undefined ? 0 : Math.round(v.speedKmh));
+    mixText(v.routeName);
+    mixText(v.tripId);
+    // Postęp kursu (kolejny przystanek + godzina) musi zmieniać sygnaturę:
+    // bez tego panel autobusu i pasek „za nami / przed nami” nie odświeżały
+    // się, gdy wóz przejeżdżał przystanek bez zmiany pozycji z dokładnością 1 m.
+    const next = v.upcomingStops[0];
+    mix(next?.sequence ?? -1);
+    mix(next?.scheduledDeparture ?? -1);
+    mix(v.upcomingStops.length);
+    mix(snapshot.vehicles.length);
+  }
+
+  return `${snapshot.vehicles.length}:${snapshot.traffic.recommendedPeakPercent}:${hash.toString(36)}`;
+}
+
+/**
+ * Sygnatura pojedynczego pojazdu i szybkie „czy lista się zmieniła”.
+ *
+ * `useLiveFleetState` odświeża stan przy każdym evencie floty. Porównanie
+ * pełnej sygnatury przez `join("|")` alokowało nowy, kilkudziesięciokilobajtowy
+ * string co 2,5 s. Tutaj liczby wystarczają: to tylko detekcja zmiany.
+ */
+export function isSameFleetVehicles(
+  prev: LiveBusVehicle[],
+  next: LiveBusVehicle[],
+): boolean {
+  if (prev === next) return true;
+  if (prev.length !== next.length) return false;
+  for (let i = 0; i < next.length; i += 1) {
+    if (fleetVehicleToken(prev[i]) !== fleetVehicleToken(next[i])) return false;
+  }
+  return true;
+}
+
+function fleetVehicleToken(vehicle: LiveBusVehicle): string {
+  return `${vehicle.vehicleId}|${vehicle.lat.toFixed(5)}|${vehicle.lon.toFixed(5)}|${
+    vehicle.delaySeconds
+  }|${vehicle.speedKmh?.toFixed(1) ?? ""}|${vehicle.routeName}|${vehicle.kursowka ?? ""}|${
+    vehicle.bearing?.toFixed(0) ?? ""
+  }|${vehicle.tripId ?? ""}|${vehicle.upcomingStops[0]?.sequence ?? ""}|${
+    vehicle.upcomingStops[0]?.scheduledDeparture ?? ""
+  }`;
 }
 
 export function registerFleetFetcher(fetcher: FleetFetcher): void {
@@ -291,13 +364,25 @@ function clearFleetTimer(): void {
   }
 }
 
+/**
+ * Odstęp do kolejnego pobrania floty. Po serii nieudanych pobrań nie
+ * bombardujemy serwera co 2,5 s — opóźnienie rośnie wykładniczo (×2, ×4, …)
+ * i nigdy nie przekracza 60 s. Pierwsze udane pobranie natychmiast wraca do
+ * normalnego rytmu.
+ */
+export function computeFleetPollDelay(baseMs: number, failures: number): number {
+  if (failures <= 0) return baseMs;
+  const backoff = Math.min(2 ** (Math.min(failures, 6) - 1), 32);
+  return Math.min(baseMs * backoff, 60_000);
+}
+
 function scheduleNextFleetPoll(): void {
   clearFleetTimer();
   const delay = desiredPollIntervalMs();
   if (delay === null || !fleetFetcher) return;
   fleetTimer = setTimeout(() => {
     void triggerFleetRefresh(false);
-  }, delay);
+  }, computeFleetPollDelay(delay, fleetFailureCount));
 }
 
 export async function triggerFleetRefresh(force = false): Promise<LiveFleetSnapshot | null> {
@@ -308,8 +393,10 @@ export async function triggerFleetRefresh(force = false): Promise<LiveFleetSnaps
   }
   try {
     const data = await fleetFetcher(force);
+    fleetFailureCount = 0;
     return recordFleetSnapshot(data);
   } catch {
+    fleetFailureCount = Math.min(fleetFailureCount + 1, 6);
     return latestFleet?.snapshot ?? null;
   } finally {
     if (fleetLoading) {

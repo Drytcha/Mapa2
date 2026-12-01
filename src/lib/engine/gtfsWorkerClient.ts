@@ -16,6 +16,8 @@ let workerInstance: Worker | null = null;
 let workerDisabled = false;
 let nextRequestId = 1;
 let workerKnownIdentity: string | null = null;
+/** Ostatnia rewizja korekt tras, którą Worker już dostał (219 kB danych). */
+let workerKnownOverridesRevision = -1;
 const pendingRequests = new Map<number, PendingRequest>();
 
 function makeAbortError(): Error {
@@ -74,6 +76,7 @@ function getOrCreateWorker(): Worker | null {
       workerDisabled = true;
       workerInstance = null;
       workerKnownIdentity = null;
+      workerKnownOverridesRevision = -1;
       const err = new Error(
         event.message || "Web Worker GTFS zakończył działanie z błędem.",
       );
@@ -237,7 +240,11 @@ export async function planJourneysViaWorker(params: {
 
   try {
     const dutyOperators = exportDynamicDutyOperators();
-    const overridesOverlay = exportOverridesOverlay();
+    // Pełna mapa korekt tras to ~219 kB. Wysyłamy ją tylko wtedy, gdy Worker
+    // jeszcze jej nie zna — kolejne zapytania niosą sam numer rewizji.
+    const overlay = exportOverridesOverlay();
+    const overridesOverlay =
+      overlay.revision === workerKnownOverridesRevision ? undefined : overlay;
     const plan = await sendWorkerRequest<JourneyPlan>(
       (id) => ({
         id,
@@ -260,6 +267,9 @@ export async function planJourneysViaWorker(params: {
     );
     if (zipBytes) {
       workerKnownIdentity = params.identity;
+    }
+    if (overridesOverlay) {
+      workerKnownOverridesRevision = overridesOverlay.revision;
     }
     return plan;
   } catch (error) {

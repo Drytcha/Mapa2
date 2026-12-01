@@ -4,7 +4,7 @@ import { dedupeLines, foldStopKey } from "@/lib/core/text";
 import type { BusStop } from "@/lib/types";
 import { ensureGtfsSeeded } from "./gtfsStore";
 import { boardableStopInfo } from "./boardableStops";
-import { OFFICIAL_STOPS_BY_ID, loadOfficialStops } from "./officialStops";
+import { loadOfficialStops, loadOfficialStopsAsync, loadOfficialStopsByIdAsync } from "./officialStops";
 import { mergeTimetableStops, type StopVector } from "./mergeTimetableStops";
 
 export interface TimetableStopsResult {
@@ -134,15 +134,19 @@ export async function getTimetableStops(force = false): Promise<TimetableStopsRe
         vectors.set(current.id, list);
       }
     }
+    // Migawka przystanków to osobny, leniwy chunk — tu i tak jesteśmy w async,
+    // więc czekamy na nią, zamiast czytać pusty cache.
+    const officialStops = await loadOfficialStopsAsync();
+    const officialStopsById = await loadOfficialStopsByIdAsync();
     const officialByName = new Map<string, ReturnType<typeof loadOfficialStops>["stops"]>();
-    for (const official of loadOfficialStops().stops) {
+    for (const official of officialStops) {
       const key = foldStopKey(official.name);
       const list = officialByName.get(key) ?? [];
       list.push(official);
       officialByName.set(key, list);
     }
     const evidence = new Map(stops.map((s) => {
-      const official = s.gtfsId ? OFFICIAL_STOPS_BY_ID.get(s.gtfsId) : undefined;
+      const official = s.gtfsId ? officialStopsById.get(s.gtfsId) : undefined;
       const gtfs = s.gtfsId ? store.base.stopsById.get(s.gtfsId) : undefined;
       const name = foldStopKey(s.name);
       let symbol = official && foldStopKey(official.name) === name &&

@@ -11,6 +11,8 @@
  *     exported/imported as `line-route-overrides.json`.
  */
 
+import { ROUTE_OVERRIDES_URL } from "../../config/env";
+import { reportDiagnostic } from "../core/diagnostics";
 import { emitRuntimeEvent, runDeduped } from "../core/runtimeHub";
 import { foldStopKey } from "../core/text";
 import {
@@ -29,6 +31,8 @@ export const DEFAULT_OVERRIDES_REPO_PATH = "src/data/line-route-overrides.json";
 const LOCAL_DIFF_KV_KEY = "line_route_overrides_local_diff_v1";
 const REMOTE_CACHE_KV_KEY = "line_route_overrides_remote_cache_v1";
 const GITHUB_CONFIG_STORAGE_KEY = "mapplaner.githubPublish.v1";
+/** Token publikacji żyje tylko w `sessionStorage` (patrz `saveGitHubPublishConfig`). */
+const GITHUB_TOKEN_STORAGE_KEY = "mapplaner.githubPublish.token.v1";
 const DEV_API_ENDPOINT = "/api/line-route-overrides";
 
 export type OverrideScope = "variant" | "direction";
@@ -259,8 +263,17 @@ let localDiff: LocalDiffState = { saved: {}, deleted: [] };
 let mergedMap = new Map<string, LineRouteOverride>();
 let revision = 0;
 let initialized = false;
+/**
+ * Pełny widok korekt wstrzyknięty z wątku głównego (Web Worker).
+ *
+ * Worker nie ma własnej kopii `line-route-overrides.json` — 219 kB JSON-a
+ * pobieranego i parsowanego drugi raz tylko po to, żeby skrócić trasy kursów
+ * w planerze. Wątek główny wysyła gotową mapę razem z `revision`.
+ */
+let injectedBase: Map<string, LineRouteOverride> | null = null;
 
 function basePublishedMap(): Map<string, LineRouteOverride> {
+  if (injectedBase) return new Map(injectedBase);
   const out = new Map<string, LineRouteOverride>();
   const source =
     remoteFile &&
@@ -297,7 +310,9 @@ if (typeof window !== "undefined") {
     (window as Window & { requestIdleCallback?: (cb: () => void) => number })
       .requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 120));
   schedule(() => {
-    void initLineRouteOverrides().catch(() => undefined);
+    void initLineRouteOverrides().catch((error) => {
+      reportDiagnostic("warn", "route-overrides", error, "init");
+    });
   });
 } else if (bundledLoaded) {
   rebuildMerged(false);
@@ -311,6 +326,11 @@ export interface OverridesWorkerOverlay {
   revision: number;
   saved: Record<string, LineRouteOverride>;
   deleted: string[];
+  /**
+   * Scalony widok (wbudowany plik + zdalna publikacja + lokalne zmiany).
+   * Wysyłany do Workera, żeby nie importował drugi raz 219 kB JSON-a.
+   */
+  base?: Record<string, LineRouteOverride>;
 }
 
 export function exportOverridesOverlay(): OverridesWorkerOverlay {
@@ -318,10 +338,14 @@ export function exportOverridesOverlay(): OverridesWorkerOverlay {
     revision,
     saved: localDiff.saved,
     deleted: localDiff.deleted,
+    base: Object.fromEntries(mergedMap),
   };
 }
 
 export function applyOverridesOverlay(overlay: OverridesWorkerOverlay): void {
+  if (overlay.base) {
+    injectedBase = new Map(Object.entries(overlay.base));
+  }
   localDiff = {
     saved: overlay.saved ?? {},
     deleted: overlay.deleted ?? [],
@@ -563,13 +587,7 @@ function buildEffectiveFile(): LineRouteOverridesFile {
 }
 
 function customRemoteUrl(): string | null {
-  try {
-    const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-    const url = env?.VITE_ROUTE_OVERRIDES_URL?.trim();
-    return url || null;
-  } catch {
-    return null;
-  }
+  return ROUTE_OVERRIDES_URL ?? null;
 }
 
 function githubRawUrl(cfg: Pick<GitHubPublishConfig, "owner" | "repo" | "branch" | "path">): string {
@@ -631,7 +649,9 @@ async function fetchJsonWithTimeout(
       return { ok: false, status: res.status, json: null };
     }
     return { ok: true, status: res.status, json: JSON.parse(text) };
-  } catch {
+  } catch (error) {
+    // Timeout/CORS to normalny stan offline — zapisujemy tylko do diagnostyki.
+    reportDiagnostic("warn", "route-overrides", error, url);
     return { ok: false, status: 0, json: null };
   } finally {
     clearTimeout(timer);
@@ -650,8 +670,9 @@ async function tryWriteDevApi(file: LineRouteOverridesFile): Promise<boolean> {
       devApiAvailable = true;
       return true;
     }
-  } catch {
+  } catch (error) {
     /* Static build or offline — fall through cleanly. */
+    reportDiagnostic("warn", "route-overrides", error, "dev-api PUT");
   }
   return false;
 }
@@ -1090,24 +1111,60 @@ export function loadGitHubPublishConfig(): GitHubPublishConfig {
     path: DEFAULT_OVERRIDES_REPO_PATH,
     token: "",
   };
-  if (typeof localStorage === "undefined") return defaults;
+  let token = "";
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      token = sessionStorage.getItem(GITHUB_TOKEN_STORAGE_KEY)?.trim() || "";
+    } catch {
+      /* Optional storage */
+    }
+  }
+  if (typeof localStorage === "undefined") return { ...defaults, token };
   try {
     const raw = localStorage.getItem(GITHUB_CONFIG_STORAGE_KEY);
-    if (!raw) return defaults;
+    if (!raw) return { ...defaults, token };
     const parsed = JSON.parse(raw) as Partial<GitHubPublishConfig>;
     return {
       owner: parsed.owner?.trim() || defaults.owner,
       repo: parsed.repo?.trim() || defaults.repo,
       branch: parsed.branch?.trim() || defaults.branch,
       path: parsed.path?.trim() || defaults.path,
-      token: parsed.token?.trim() || "",
+      // Starsze wersje zapisywały token obok konfiguracji — nadal go honorujemy,
+      // ale przy najbliższym zapisie zostanie przeniesiony do `sessionStorage`.
+      token: token || parsed.token?.trim() || "",
     };
   } catch {
-    return defaults;
+    return { ...defaults, token };
   }
 }
 
+function oldTokenInLocalStorage(): boolean {
+  if (typeof localStorage === "undefined") return false;
+  try {
+    const raw = localStorage.getItem(GITHUB_CONFIG_STORAGE_KEY);
+    if (!raw) return false;
+    return "token" in (JSON.parse(raw) as Record<string, unknown>);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Adres repozytorium jest publiczny i może zostać w `localStorage`.
+ * Token NIE — trzymamy go wyłącznie w `sessionStorage`, żeby skradziony XSS-em
+ * albo pozostawiona otwarta karta nie dawały trwałego zapisu do repozytorium.
+ * Po zamknięciu karty token znika i trzeba go wkleić ponownie.
+ */
 export function saveGitHubPublishConfig(config: GitHubPublishConfig): void {
+  const token = config.token.trim();
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      if (token) sessionStorage.setItem(GITHUB_TOKEN_STORAGE_KEY, token);
+      else sessionStorage.removeItem(GITHUB_TOKEN_STORAGE_KEY);
+    } catch {
+      /* Optional storage */
+    }
+  }
   if (typeof localStorage === "undefined") return;
   try {
     localStorage.setItem(
@@ -1117,15 +1174,28 @@ export function saveGitHubPublishConfig(config: GitHubPublishConfig): void {
         repo: config.repo.trim() || DEFAULT_GITHUB_REPO,
         branch: config.branch.trim() || DEFAULT_GITHUB_BRANCH,
         path: config.path.trim() || DEFAULT_OVERRIDES_REPO_PATH,
-        token: config.token.trim(),
       }),
     );
+    // Sprzątamy token zapisany przez starsze wersje aplikacji.
+    if (oldTokenInLocalStorage()) {
+      const raw = localStorage.getItem(GITHUB_CONFIG_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && "token" in parsed) delete parsed.token;
+      localStorage.setItem(GITHUB_CONFIG_STORAGE_KEY, JSON.stringify(parsed ?? {}));
+    }
   } catch {
     /* Optional storage */
   }
 }
 
 export function clearGitHubPublishToken(): void {
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      sessionStorage.removeItem(GITHUB_TOKEN_STORAGE_KEY);
+    } catch {
+      /* Optional storage */
+    }
+  }
   const cfg = loadGitHubPublishConfig();
   saveGitHubPublishConfig({ ...cfg, token: "" });
 }
@@ -1138,5 +1208,6 @@ export function resetLineRouteOverridesForTests(): void {
   devApiAvailable = false;
   localDiff = { saved: {}, deleted: [] };
   initialized = false;
+  injectedBase = null;
   rebuildMerged(false);
 }

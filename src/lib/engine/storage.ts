@@ -3,6 +3,8 @@
  * Gracefully degrades to an in-memory map if IndexedDB is unavailable.
  */
 
+import { reportDiagnostic } from "../core/diagnostics";
+
 const DB_NAME = "mapplaner-walbrzych-v1";
 const DB_VERSION = 1;
 
@@ -58,9 +60,16 @@ function openDb(): Promise<IDBDatabase | null> {
         }
       };
       request.onsuccess = () => resolve(request.result);
-      request.onerror = () => resolve(null);
-      request.onblocked = () => resolve(null);
-    } catch {
+      request.onerror = () => {
+        reportDiagnostic("error", "storage", request.error, "IndexedDB open");
+        resolve(null);
+      };
+      request.onblocked = () => {
+        reportDiagnostic("warn", "storage", "blocked", "IndexedDB open");
+        resolve(null);
+      };
+    } catch (error) {
+      reportDiagnostic("error", "storage", error, "IndexedDB open");
       resolve(null);
     }
   });

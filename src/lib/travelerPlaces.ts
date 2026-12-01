@@ -1,9 +1,9 @@
+import { STATIC_PAGES } from "../config/env";
 import { runDeduped } from "./core/runtimeHub";
 import { readStorageJson, readStorageText, writeStorageJson, writeStorageText } from "./core/time";
 import type { JourneyPoint } from "./journeyPlanner";
 
 const CLIENT_ID_STORAGE_KEY = "mapplaner.travelerClientId.v1";
-const STATIC_PAGES = process.env.NEXT_PUBLIC_STATIC_EXPORT === "1";
 const LOCAL_PLACES_KEY = "mapplaner.pages.savedPlaces.v1";
 const LOCAL_TRIP_KEY = "mapplaner.pages.lastTrip.v1";
 

@@ -83,6 +83,7 @@ import {
   findRefreshedBusStop,
   getBusStopsCacheInfo,
   getSnapshotBusStops,
+  getSnapshotBusStopsAsync,
   mergeRefreshedBusStops,
   stopDisplayName,
   WALBRZYCH_BOUNDS,
@@ -1052,6 +1053,21 @@ function MapPlanerWorkspace() {
     } finally {
       if (!controller.signal.aborted) setBusLoading(false);
     }
+  }, []);
+
+  // Migawka przystanków to osobny chunk: pierwszy render rusza bez niej,
+  // a gdy dane dojdą, lista uzupełnia się o przystanki spoza wybranego zakresu.
+  useEffect(() => {
+    let cancelled = false;
+    void getSnapshotBusStopsAsync().then((snapshot) => {
+      if (cancelled || snapshot.length === 0) return;
+      setBusStops((current) =>
+        current.length ? mergeRefreshedBusStops(current, snapshot, WALBRZYCH_BOUNDS) : snapshot,
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {

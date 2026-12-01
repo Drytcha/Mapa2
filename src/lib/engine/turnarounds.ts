@@ -1,4 +1,3 @@
-import walbrzychTurnaroundData from "@/data/walbrzych-turnarounds.json";
 import { queryOverpass } from "@/lib/core/overpass";
 import {
   computePaddedBounds,
@@ -10,6 +9,7 @@ import {
   pointToSegmentMeters,
   type GeoBounds,
 } from "@/lib/core/spatial";
+import { loadBuiltInData } from "./builtInData";
 import { idbGetKv, idbSetKv } from "./storage";
 
 export type TurnaroundKind = "roundabout" | "crossing";
@@ -51,13 +51,21 @@ const WALBRZYCH_BBOX: GeoBounds = {
 const CACHE_TTL_MS = 7 * 24 * 3600_000;
 const CACHE_PREFIX = "mapplaner.turnarounds.v1.";
 
-const LOCAL_WALBRZYCH_SPOTS: RawSpot[] = (walbrzychTurnaroundData as Array<RawSpot>).filter(
-  (el) =>
-    el &&
-    typeof el.lat === "number" &&
-    typeof el.lon === "number" &&
-    (el.kind === "roundabout" || el.kind === "crossing")
-);
+/** Migawka rond/skrzyżowań z `src/data` — leniwy chunk, raz na sesję. */
+let localSpots: RawSpot[] | null = null;
+
+async function loadLocalSpots(): Promise<RawSpot[]> {
+  if (localSpots) return localSpots;
+  const rows = await loadBuiltInData("turnarounds");
+  localSpots = (rows ?? []).filter(
+    (el) =>
+      el &&
+      typeof el.lat === "number" &&
+      typeof el.lon === "number" &&
+      (el.kind === "roundabout" || el.kind === "crossing"),
+  );
+  return localSpots;
+}
 
 function buildSpotsFromElements(elements: OverpassElement[]): RawSpot[] {
   const roundSpots: Array<{ id: string; lat: number; lon: number }> = [];
@@ -165,9 +173,10 @@ export async function detectTurnaroundSpotsAlongRoute(
 
   let spots: RawSpot[] = [];
   let source = "osm-walbrzych-local";
+  const local = await loadLocalSpots();
 
   if (isBoundsWithin(bounds, WALBRZYCH_BBOX, 0.005)) {
-    spots = LOCAL_WALBRZYCH_SPOTS.filter((s) => isInsideBounds(s.lat, s.lon, bounds));
+    spots = local.filter((s) => isInsideBounds(s.lat, s.lon, bounds));
   } else {
     const bboxKey = CACHE_PREFIX + formatBbox(bounds, 2);
     const cached = await idbGetKv<{ spots: RawSpot[]; fetchedAt: number }>(bboxKey);

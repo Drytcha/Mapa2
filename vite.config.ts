@@ -5,11 +5,47 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { viteSingleFile } from "vite-plugin-singlefile";
+import { jspdfLitePlugin } from "./scripts/vite-plugin-jspdf-lite";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const LARGE_DATA_FILES = [
+  "live-duty-snapshot.json",
+  "walbrzych-official-stops.json",
+  "walbrzych-signals.json",
+  "walbrzych-turnarounds.json",
+];
+
 const OVERRIDES_FILE = path.resolve(__dirname, "src/data/line-route-overrides.json");
+
+/**
+ * Worker nie potrzebuje kopii pliku z korektami tras (219 kB JSON-a).
+ *
+ * Wątek główny wysyła gotowy, scalony widok w `overridesOverlay.base`
+ * (patrz `exportOverridesOverlay`), więc import w Workerze nigdy się nie
+ * wykonuje — ale Rollup i tak emitowałby drugą, 219-kilobajtową kopię chunku
+ * w passie produkującym `gtfsWorker.js`. Podmieniamy sam import na pusty
+ * moduł, żeby ten plik nie trafił do `dist`. Ścieżka awaryjna (brak
+ * `overlay.base`) kończy się wtedy pustym zestawem korekt — tak samo, jak
+ * przy uszkodzonym pliku.
+ */
+function workerOverridesStub(): Plugin {
+  const STUB_ID = "\0worker-line-route-overrides-stub";
+  return {
+    name: "worker-line-route-overrides-stub",
+    enforce: "pre",
+    resolveId(source) {
+      if (source.includes("line-route-overrides.json")) return STUB_ID;
+      if (source === STUB_ID) return STUB_ID;
+      return undefined;
+    },
+    load(id) {
+      if (id !== STUB_ID) return undefined;
+      return "export default { version: 1, updatedAt: 0, overrides: {} };\n";
+    },
+  };
+}
 const MAX_OVERRIDES_BODY_BYTES = 12 * 1024 * 1024;
 
 function lineRouteOverridesDevApi(): Plugin {
@@ -104,10 +140,12 @@ function lineRouteOverridesDevApi(): Plugin {
 }
 
 // GitHub Pages serwuje repo pod /Mapa2/, więc assets muszą mieć ten prefiks.
+// Kolejność: NEXT_PUBLIC_BASE_PATH (starsze pipeline'y) -> BASE_PATH -> "/".
 // Lokalnie (bez env) używamy "/", żeby `npm run dev` działał pod localhost:5173/.
-const basePath = process.env.NEXT_PUBLIC_BASE_PATH
-  ? `${process.env.NEXT_PUBLIC_BASE_PATH.replace(/\/+$/, "")}/`
-  : "/";
+const rawBasePath = process.env.NEXT_PUBLIC_BASE_PATH || process.env.BASE_PATH;
+const basePath = rawBasePath ? `${rawBasePath.replace(/\/+$/, "")}/` : "/";
+const isStaticBuild =
+  process.env.VITE_STATIC_PAGES === "1" || process.env.NEXT_PUBLIC_STATIC_EXPORT === "1";
 
 // Domyślnie budujemy rozbite, cache'owalne paczki JS/CSS + leniwe chunki Planisty.
 // Pojedynczy plik HTML można nadal wymusić przez SINGLE_FILE=1.
@@ -120,14 +158,31 @@ export default defineConfig({
     host: "0.0.0.0",
     allowedHosts: [".e2b.app"],
   },
+  // `?url` na archiwum GTFS/PDF-owym foncie nie może zamienić się w data-URL:
+  // pliki muszą wylądować w `dist/assets` (albo zostać wbudowane dopiero przez
+  // wtyczkę single-file, która sama podejmuje decyzję).
+  assetsInclude: ["**/*.woff2"],
   plugins: [
     lineRouteOverridesDevApi(),
+    jspdfLitePlugin(),
     react(),
     tailwindcss(),
     ...(useSingleFile ? [viteSingleFile()] : []),
   ],
   worker: {
     format: "es",
+    plugins: () => [workerOverridesStub()],
+  },
+  // Eksponujemy konfigurację jako `import.meta.env` (patrz `src/config/env.ts`).
+  // `define` jest tu tylko dla starszych ścieżek czytających `process.env`
+  // w kodzie zależności — aplikacja sama nie czyta już `process`.
+  define: {
+    __APP_STATIC_PAGES__: JSON.stringify(isStaticBuild),
+  },
+  optimizeDeps: {
+    // jsPDF jest ładowany dopiero przy eksporcie PDF; niech esbuild przygotuje
+    // go z wyprzedzeniem, żeby pierwszy eksport nie czekał na analizę paczki.
+    include: ["jspdf", "leaflet", "luxon", "fflate"],
   },
   build: useSingleFile
     ? undefined
@@ -137,12 +192,30 @@ export default defineConfig({
         rollupOptions: {
           output: {
             manualChunks(id) {
+              // The Vite preload helper is shared by the entry and every lazy
+              // chunk. Rollup parks it inside the first chunk that imports it
+              // (`vendor-pdf`), which made the entry pull 384 kB of jsPDF on
+              // load. Pin it to its own 1 kB chunk instead.
+              if (id.includes("preload-helper")) {
+                return "vite-helpers";
+              }
+              // Tylko duże migawki trafiają do osobnego, leniwego chunku.
+              // Małe pliki (`live-duty-lines.json` ~110 B, `live-duty-operators.json`
+              // ~7 kB) muszą zostać w chunku głównym — wspólny `transit-data`
+              // powodował, że przeglądarka preloadowała razem z nimi ~170 kB migawek.
               if (
                 id.includes("/src/data/") &&
-                id.endsWith(".json") &&
-                !id.includes("line-route-overrides.json")
+                LARGE_DATA_FILES.some((file) => id.endsWith(`/${file}`))
               ) {
                 return "transit-data";
+              }
+              // The Worker imports the same override module as the main thread.
+              // Without a shared chunk Rollup emitted the 219 kB JSON twice.
+              if (id.includes("line-route-overrides.json")) {
+                return "route-overrides";
+              }
+              if (id.includes("/node_modules/lucide-react/")) {
+                return "vendor-icons";
               }
               if (!id.includes("node_modules")) return undefined;
               if (

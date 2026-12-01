@@ -14,7 +14,9 @@ import {
 } from "../core/time";
 import { formatVehicleNumber } from "../delay";
 import { legendCodeForTrip, legendText, lineLegendNeedsStops } from "../lineLegend";
+import { OFFICIAL_GTFS_PROXY_ENDPOINT, STATIC_PAGES } from "../../config/env";
 import { assetUrl } from "../services";
+import { getBundledGtfsUrl } from "./bundledArchive";
 import { normalizeDutyCode, serviceForDate } from "../transit";
 import type {
   LiveBusVehicle,
@@ -87,8 +89,7 @@ const tripMatchCache = new Map<
   { tripId: string; dayStartMs: number }
 >();
 const TRIP_MATCH_CACHE_MAX = 600;
-const STATIC_PAGES = process.env.NEXT_PUBLIC_STATIC_EXPORT === "1";
-const OFFICIAL_GTFS_PROXY_URL = "/api/transit/gtfs";
+const OFFICIAL_GTFS_PROXY_URL = OFFICIAL_GTFS_PROXY_ENDPOINT;
 const ZBIORKOM_FALLBACK_GTFS_URL =
   "https://api.zbiorkom.live/api6-open/walbrzych/gtfs/default";
 const ARCHIVE_KV_KEY = "gtfs_archive_walbrzych_eu_v2";
@@ -635,7 +636,9 @@ async function fetchArchiveBytes(
 
   // Fast initial load: bundled official gtfs.walbrzych.eu archive
   try {
-    const bundledRes = await fetch(assetUrl("data/walbrzych-gtfs.zip"), {
+    // W buildzie paczka jest częścią bundla — pytamy wprost o jej adres, bez
+    // podmieniania globalnego `fetch`.
+    const bundledRes = await fetch(getBundledGtfsUrl() ?? assetUrl("data/walbrzych-gtfs.zip"), {
       signal: AbortSignal.timeout(8_000),
       cache: "default",
     });
@@ -1995,7 +1998,7 @@ export async function getStopDepartures(options: {
       (row) => activeServices.has(row.rawServiceId) && !row.kursowkaCode
     );
     const dutyByTrip = needsRoster
-      ? getCachedRosterDutiesForDay(store, dateStr, dateKey, dayStartMs)
+      ? await getCachedRosterDutiesForDay(store, dateStr, dateKey, dayStartMs)
       : null;
 
     for (const row of stopTimesRows) {
@@ -2127,12 +2130,12 @@ function getActiveStopsForBase(base: ParsedArchiveBase): GtfsStopRecord[] {
   return cached;
 }
 
-function getCachedRosterDutiesForDay(
+async function getCachedRosterDutiesForDay(
   store: GtfsMemoryStore,
   dateStr: string,
   dateKey: number,
   dayStartMs: number
-): Map<string, string> {
+): Promise<Map<string, string>> {
   let perStore = dayRosterDutyCache.get(store);
   if (!perStore) {
     perStore = new Map();
@@ -2149,7 +2152,7 @@ function getCachedRosterDutiesForDay(
     return empty;
   }
 
-  const mapped = rosterDutiesForTrips(
+  const mapped = await rosterDutiesForTrips(
     dateStr,
     store.base.rawTrips
       .filter((trip) => rawServices.has(trip.serviceId))

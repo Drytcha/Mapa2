@@ -22,12 +22,18 @@
  */
 
 import { DateTime } from "luxon";
-import snapshotJson from "@/data/live-duty-snapshot.json";
+import knownLinesJson from "@/data/live-duty-lines.json";
+import dutyOperatorsJson from "@/data/live-duty-operators.json";
 import { formatDutyCode, TECHNICAL_ROUTE_CODES } from "../core/text";
 import { WARSAW_ZONE } from "../core/time";
 import type { LiveBusVehicle, WalbrzychOperatorKey } from "../types";
 import { LINE_SEVEN_DUTY } from "./lineSevenDuty";
 import { fetchLiveBlocks } from "./liveBrigades";
+import {
+  loadBuiltInData,
+  peekBuiltInData,
+  type DutySnapshotFile,
+} from "./builtInData";
 import { idbGetKv, idbSetKv } from "./storage";
 
 export const DUTY_VERIFICATION_ZONE = WARSAW_ZONE;
@@ -37,36 +43,48 @@ export type DutyEvidence = "trip" | "schedule" | "signal" | "memory";
 
 type TimeWindow = [number, number];
 
-interface SnapshotDuty {
-  operator?: "ska" | "mzuk" | "other";
-  servedLines: string[];
-  /** Minutes from the service-day midnight, per line actually driven. */
-  windows: Record<string, TimeWindow[]>;
+/**
+ * Migawka brygad (85 kB JSON) jest ładowana leniwie, raz na sesję.
+ * Do czasu jej wczytania działa rozkład z sieci/GTFS oraz statyczna lista
+ * linii (`live-duty-lines.json`, ~110 B) — ta sama, którą migawka zawiera.
+ */
+let snapshot: DutySnapshotFile | null =
+  peekBuiltInData<DutySnapshotFile>("dutySnapshot") ?? null;
+let snapshotLoad: Promise<void> | null = null;
+
+async function ensureSnapshot(): Promise<DutySnapshotFile | null> {
+  if (snapshot) return snapshot;
+  if (!snapshotLoad) {
+    snapshotLoad = loadBuiltInData("dutySnapshot")
+      .then((file) => {
+        if (!file) return;
+        snapshot = file as DutySnapshotFile;
+        // Nowe wzorce mogą zmienić rozkład brygad — unieważniamy pochodne.
+        rosterRevision += 1;
+        snapshotRosters.clear();
+        tripIndexCache.clear();
+      })
+      .finally(() => {
+        snapshotLoad = null;
+      });
+  }
+  await snapshotLoad;
+  return snapshot;
 }
 
-interface SnapshotPattern {
-  id: string;
-  label: string;
-  sourceDate: string;
-  signature: string;
-  dates: string[];
-  duties: Record<string, SnapshotDuty>;
+/** Startuje wczytywanie migawki w tle (np. po pierwszym renderze). */
+export function prefetchDutySnapshot(): void {
+  if (!snapshot) void ensureSnapshot();
 }
 
-interface SnapshotFile {
-  version: number;
-  generatedAt: string;
-  zone: string;
-  feed: { from: string; to: string };
-  routes: string[];
-  dutyOperators?: Record<string, "ska" | "mzuk">;
-  patterns: SnapshotPattern[];
-}
-
-const SNAPSHOT = snapshotJson as unknown as SnapshotFile;
-
+/**
+ * Przewoźnicy per kursówka (`387_NH|15/02` → ska/mzuk). To mały, stabilny plik
+ * (7 kB), więc jedzie w głównym chunku — dzięki temu dopasowanie operatora
+ * jest synchroniczne i działa od pierwszej klatki. Pełna migawka rozkładu
+ * brygad (85 kB) pozostaje leniwa.
+ */
 const dynamicDutyOperators = new Map<string, "ska" | "mzuk">(
-  Object.entries(SNAPSHOT.dutyOperators ?? {}) as Array<[string, "ska" | "mzuk"]>
+  Object.entries(dutyOperatorsJson as Record<string, "ska" | "mzuk">),
 );
 
 const defaultOperatorByDuty = new Map<string, "ska" | "mzuk">();
@@ -135,11 +153,11 @@ export function expectedDutyNumbersForServices(
 }
 
 /** Zwraca oficjalnego przewoźnika (ŚKA lub MZUK) dla brygady na konkretny dzień YYYYMMDD. */
-export function resolveDutyOperatorForDate(
+export async function resolveDutyOperatorForDate(
   dateId: string,
   blockOrCode: string | null | undefined,
   activeServices?: Iterable<string>
-): WalbrzychOperatorKey {
+): Promise<WalbrzychOperatorKey> {
   if (!blockOrCode) return "other";
   const slashCode = formatDutyCode(blockOrCode, "/");
   if (activeServices) {
@@ -148,7 +166,8 @@ export function resolveDutyOperatorForDate(
       if (exact) return exact;
     }
   }
-  const pattern = SNAPSHOT.patterns.find((p) => p.dates.includes(dateId));
+  const file = await ensureSnapshot();
+  const pattern = file?.patterns.find((p) => p.dates.includes(dateId));
   if (pattern) {
     const exact = dynamicDutyOperators.get(`${pattern.id}|${slashCode}`);
     if (exact) return exact;
@@ -160,14 +179,9 @@ export function resolveDutyOperatorForDate(
 }
 
 /** Linie z rozkładu Wałbrzycha. Tylko one mogą być prefiksem numeru brygady. */
-export const KNOWN_OPERATIONAL_LINES: ReadonlySet<string> = new Set([
-  ...SNAPSHOT.routes.map((line) => line.trim().toUpperCase()),
-  "30",
-  "S1",
-  "S2",
-  "S3",
-  "S4",
-]);
+export const KNOWN_OPERATIONAL_LINES: ReadonlySet<string> = new Set(
+  (knownLinesJson as string[]).map((line) => line.trim().toUpperCase()),
+);
 
 /** Przejazdy techniczne (przejazd, wyjazd, zjazd) — to nie są linie. */
 const NON_REVENUE_ROUTES = TECHNICAL_ROUTE_CODES;
@@ -329,9 +343,10 @@ export function registerLineSevenRosters(
   tripIndexCache.clear();
 }
 
-function snapshotRoster(dateId: string): DayRoster | null {
+async function snapshotRoster(dateId: string): Promise<DayRoster | null> {
   if (snapshotRosters.has(dateId)) return snapshotRosters.get(dateId) ?? null;
-  const pattern = SNAPSHOT.patterns.find((entry) => entry.dates.includes(dateId));
+  const file = await ensureSnapshot();
+  const pattern = file?.patterns.find((entry) => entry.dates.includes(dateId));
   const midnight = serviceMidnight(dateId);
   let roster: DayRoster | null = null;
   if (pattern && midnight !== null) {
@@ -433,23 +448,32 @@ async function loadNetworkRoster(dateId: string): Promise<void> {
 /** Wczytuje w tle rozkład brygad dla dni spoza (lub z podejrzanych) wzorców. */
 export function ensureDutyRosters(dateIds: string[]): void {
   for (const dateId of new Set(dateIds)) {
-    const trustedSnapshot = snapshotRoster(dateId) && !suspectSnapshots.has(dateId);
-    if (trustedSnapshot || networkRosters.has(dateId)) continue;
+    if (networkRosters.has(dateId)) continue;
     const state = networkState.get(dateId);
     if (state?.loading) continue;
     if (state?.failedAt && Date.now() - state.failedAt < NETWORK_RETRY_MS) continue;
     networkState.set(dateId, { loading: true });
-    loadNetworkRoster(dateId)
-      .then(() => networkState.set(dateId, { loading: false }))
-      .catch(() => networkState.set(dateId, { loading: false, failedAt: Date.now() }));
+    void (async () => {
+      // Migawka jest leniwa: sprawdzamy ją dopiero, gdy mamy już dane.
+      const trustedSnapshot =
+        (await snapshotRoster(dateId)) && !suspectSnapshots.has(dateId);
+      if (trustedSnapshot || networkRosters.has(dateId)) {
+        networkState.set(dateId, { loading: false });
+        return;
+      }
+      await loadNetworkRoster(dateId);
+      networkState.set(dateId, { loading: false });
+    })().catch(() =>
+      networkState.set(dateId, { loading: false, failedAt: Date.now() }),
+    );
   }
 }
 
-function rosterFor(dateId: string): DayRoster | null {
+async function rosterFor(dateId: string): Promise<DayRoster | null> {
   const official =
     suspectSnapshots.has(dateId) && networkRosters.has(dateId)
       ? networkRosters.get(dateId) ?? null
-      : snapshotRoster(dateId) ?? networkRosters.get(dateId) ?? null;
+      : (await snapshotRoster(dateId)) ?? networkRosters.get(dateId) ?? null;
   const supplemental = supplementalRosters.get(dateId);
   if (!supplemental || official?.duties.some((duty) => duty.code === supplemental.code)) {
     return official;
@@ -862,10 +886,10 @@ function checkSnapshotHealth(dateId: string, roster: DayRoster, buses: LiveBusVe
  * wzorców lub wczytanego wcześniej rozkładu; brakujące dni zwraca w
  * `missingDates`, żeby można je było wczytać w tle.
  */
-export function resolveFleetDuties(
+export async function resolveFleetDuties(
   vehicles: LiveBusVehicle[],
   now: number = Date.now()
-): { vehicles: LiveBusVehicle[]; missingDates: string[] } {
+): Promise<{ vehicles: LiveBusVehicle[]; missingDates: string[] }> {
   const groups = new Map<string, LiveBusVehicle[]>();
   for (const bus of vehicles) {
     const dateId = serviceDateFor(bus, now);
@@ -878,7 +902,7 @@ export function resolveFleetDuties(
   const missingDates: string[] = [];
 
   for (const [dateId, buses] of groups) {
-    const roster = rosterFor(dateId);
+    const roster = await rosterFor(dateId);
     if (!roster) {
       missingDates.push(dateId);
       for (const bus of buses) {
@@ -973,11 +997,11 @@ const tripIndexCache = new Map<
  * godziny, potem przesunięte o kilka minut. Gdy dwa kursy brygad pasują tak
  * samo dobrze, kurs zostaje bez brygady — nie zgadujemy.
  */
-export function rosterDutiesForTrips(
+export async function rosterDutiesForTrips(
   dateId: string,
   trips: Array<{ id: string; line: string; startMs: number }>
-): Map<string, string> {
-  const roster = rosterFor(dateId);
+): Promise<Map<string, string>> {
+  const roster = await rosterFor(dateId);
   if (!roster) {
     ensureDutyRosters([dateId]);
     return new Map();

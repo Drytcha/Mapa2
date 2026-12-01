@@ -15,9 +15,7 @@
       rel="stylesheet"
     />
     <script>
-      /* Aplikacja działa jako statyczna strona (bez serwera Next.js / PostgreSQL). */
-      window.process = window.process || { env: {} };
-      window.process.env.NEXT_PUBLIC_STATIC_EXPORT = "1";
+      /* Motyw ustawiany przed pierwszym renderem, żeby uniknąć mignięcia jasnego tła. */
       try {
         var t = localStorage.getItem("mapplaner.theme");
         document.documentElement.classList.toggle("dark", t !== "light");

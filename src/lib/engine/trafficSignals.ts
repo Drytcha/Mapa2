@@ -1,4 +1,3 @@
-import walbrzychSignalsData from "@/data/walbrzych-signals.json";
 import { queryOverpass } from "@/lib/core/overpass";
 import {
   computePaddedBounds,
@@ -10,6 +9,7 @@ import {
   pointToSegmentMeters,
   type GeoBounds,
 } from "@/lib/core/spatial";
+import { loadBuiltInData } from "./builtInData";
 import { getCachedTrafficSignals, setCachedTrafficSignals } from "./storage";
 
 export interface RawSignalNode {
@@ -34,15 +34,26 @@ const WALBRZYCH_BBOX: GeoBounds = {
 
 const CACHE_TTL_MS = 7 * 24 * 3600_000;
 
-const LOCAL_WALBRZYCH_SIGNALS: RawSignalNode[] = (
-  walbrzychSignalsData as Array<{ id?: number | string; lat?: number; lon?: number }>
-)
-  .filter((el) => typeof el.lat === "number" && typeof el.lon === "number")
-  .map((el) => ({
-    id: String(el.id ?? `${el.lat},${el.lon}`),
-    lat: el.lat!,
-    lon: el.lon!,
-  }));
+/**
+ * Migawka sygnalizacji z `src/data`. Pobierana leniwie i raz na sesję —
+ * wcześniej statyczny `import` wrzucał cały plik do chunku startowego.
+ */
+let localSignals: RawSignalNode[] | null = null;
+
+async function loadLocalSignals(): Promise<RawSignalNode[]> {
+  if (localSignals) return localSignals;
+  const rows = await loadBuiltInData("signals");
+  localSignals = (rows ?? [])
+    .filter(
+      (el) => typeof el.lat === "number" && typeof el.lon === "number",
+    )
+    .map((el) => ({
+      id: String(el.id ?? `${el.lat},${el.lon}`),
+      lat: el.lat!,
+      lon: el.lon!,
+    }));
+  return localSignals;
+}
 
 async function fetchOverpassSignals(
   bounds: GeoBounds,
@@ -76,9 +87,10 @@ export async function detectTrafficSignalsAlongRoute(
 
   let nodes: RawSignalNode[] = [];
   let source = "osm-walbrzych-local";
+  const local = await loadLocalSignals();
 
   if (isBoundsWithin(bounds, WALBRZYCH_BBOX)) {
-    nodes = LOCAL_WALBRZYCH_SIGNALS.filter((n) => isInsideBounds(n.lat, n.lon, bounds));
+    nodes = local.filter((n) => isInsideBounds(n.lat, n.lon, bounds));
   } else {
     const bboxKey = formatBbox(bounds, 2);
     const cached = await getCachedTrafficSignals(bboxKey);
@@ -88,7 +100,7 @@ export async function detectTrafficSignalsAlongRoute(
       source = "osm-overpass-cache";
     } else {
       const remote = await fetchOverpassSignals(bounds, signal);
-      const localOverlap = LOCAL_WALBRZYCH_SIGNALS.filter((n) =>
+      const localOverlap = local.filter((n) =>
         isInsideBounds(n.lat, n.lon, bounds)
       );
       const merged = new Map<string, RawSignalNode>();

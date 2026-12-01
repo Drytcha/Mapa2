@@ -7,6 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "check:env": "tsx scripts/check-env-usage.ts",
+    "test:unit": "npm run -s test:optimizations && npm run -s test:geometry && npm run -s test:load && npm run -s test:legend && npm run -s test:arrows && npm run -s test:perf && npm run -s test:board && npm run -s test:stops && npm run -s test:publish-config",
+    "test": "npm run -s typecheck && npm run -s check:env && npm run -s test:unit",
     "test:bus": "tsx scripts/test-live-bus-progress.ts && tsx scripts/test-live-bus-card.tsx && tsx scripts/test-live-bus-route.ts && tsx scripts/test-route-progress.ts",
     "test:progress": "tsx scripts/test-route-progress.ts",
     "test:bus:e2e": "node scripts/test-live-bus-map.mjs",
@@ -30,7 +34,8 @@
     "test:route-audit": "tsx scripts/test-route-audit.ts && tsx scripts/test-route-audit-ui.tsx",
     "test:gtfs-builder": "tsx scripts/test-gtfs-export-builder.ts && tsx scripts/test-gtfs-export-builder-ui.tsx",
     "test:dispatcher": "tsx scripts/test-dispatcher-mileage.tsx",
-    "test:optimizations": "tsx scripts/test-optimizations.ts"
+    "test:optimizations": "tsx scripts/test-optimizations.ts",
+    "test:publish-config": "tsx scripts/test-publish-config.ts"
   },
   "dependencies": {
     "clsx": "2.1.1",

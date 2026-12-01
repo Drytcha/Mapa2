@@ -6,6 +6,7 @@ import {
 } from "@/lib/core/runtimeHub";
 import type { LiveBusVehicle, LiveTrafficSummary } from "@/lib/types";
 import { DateTime } from "luxon";
+import { reportDiagnostic } from "../core/diagnostics";
 import {
   DUTY_VERIFICATION_ZONE,
   ensureDutyRosters,
@@ -163,8 +164,9 @@ async function fetchGtfsRtTrips(): Promise<Map<string, RtVehicleTrip>> {
         /* One malformed entity must not hide the remaining vehicles. */
       }
     }
-  } catch {
-    // Non-fatal: positions JSON still works without GTFS-RT trip data
+  } catch (error) {
+    // Non-fatal: positions JSON still works without GTFS-RT trip data.
+    reportDiagnostic("warn", "gtfs-rt", error, "GTFS-RT trips");
   }
   return map;
 }
@@ -328,7 +330,7 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
   // Kod nigdy nie powstaje ze sklejenia aktualnej linii z numerem (np. 19/01).
   // Dopasowanie zależy od kursu (nie od pozycji), więc wynik jest memoizowany —
   // przy odświeżaniu co 3 s liczy się tylko przy realnej zmianie kursów.
-  const fleet = resolveFleetDutiesMemo(vehicles);
+  const fleet = await resolveFleetDutiesMemo(vehicles);
   if (fleet.missingDates.length) ensureDutyRosters(fleet.missingDates);
   const dutiesResolved = fleet.vehicles;
 
@@ -402,7 +404,9 @@ function dutySignature(vehicles: LiveBusVehicle[]): string {
   return `${getDutyRosterRevision()}|${parts.sort().join("|")}`;
 }
 
-function resolveFleetDutiesMemo(vehicles: LiveBusVehicle[]) {
+async function resolveFleetDutiesMemo(
+  vehicles: LiveBusVehicle[],
+): Promise<{ vehicles: LiveBusVehicle[]; missingDates: string[] }> {
   const signature = dutySignature(vehicles);
   if (dutyMemo && dutyMemo.signature === signature) {
     // Cache zawiera wyłącznie wynik przypisania, nigdy starą pozycję GPS,
@@ -426,7 +430,7 @@ function resolveFleetDutiesMemo(vehicles: LiveBusVehicle[]) {
       }),
     };
   }
-  const fleet = resolveFleetDuties(vehicles);
+  const fleet = await resolveFleetDuties(vehicles);
   // Gdy rozkład brygad na dany dzień jeszcze się wczytuje, wyniku nie
   // zapamiętujemy — następne odświeżenie ma go policzyć na kompletnym rozkładzie.
   if (fleet.missingDates.length === 0) dutyMemo = { signature, fleet };
@@ -464,7 +468,7 @@ async function persistLiveBrigades(vehicles: LiveBusVehicle[]): Promise<void> {
       emitRuntimeEvent("observations:updated", undefined);
       for (const listener of observationListeners) listener();
     }
-  } catch {
-    // Non-fatal
+  } catch (error) {
+    reportDiagnostic("warn", "gtfs-rt", error, "observation persist");
   }
 }

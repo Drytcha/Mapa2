@@ -30,7 +30,7 @@ import {
 } from "./gtfsStore";
 import { getLiveWalbrzychBuses } from "./gtfsRt";
 import { blockNumber, fetchLiveTrips } from "./liveBrigades";
-import { OFFICIAL_STOPS_BY_ID } from "./officialStops";
+import { loadOfficialStopsByIdAsync } from "./officialStops";
 import { loadLiveObservations } from "./storage";
 
 export const BRIGADE_ZONE = WARSAW_ZONE;
@@ -274,7 +274,7 @@ export async function loadBrigades(
   ).toMillis();
 
   const tripLengths = await getTripLengthMap();
-  const officialById = OFFICIAL_STOPS_BY_ID;
+  const officialById = await loadOfficialStopsByIdAsync();
 
   const toStop = (id: string, fallbackName: string): BrigadeStop => {
     const gtfs = store.base.stopsById.get(id);
@@ -372,7 +372,7 @@ export async function loadBrigades(
         ? "mzuk"
         : bucket.operatorCounts.ska > 0
           ? "ska"
-          : resolveDutyOperatorForDate(dateId, bucket.number, bucket.serviceIds);
+          : await resolveDutyOperatorForDate(dateId, bucket.number, bucket.serviceIds);
 
     const times: [number, number][] = bucket.trips.map((t) => [t.startMs, t.endMs]);
     const metrics = summariseBrigade(bucket.trips);
@@ -497,7 +497,7 @@ async function buildFallbackUnnumberedBrigades(
     };
   });
 
-  const dutyByTrip = rosterDutiesForTrips(
+  const dutyByTrip = await rosterDutiesForTrips(
     dateId,
     builderTrips.map((trip) => ({
       id: trip.id,
@@ -521,7 +521,7 @@ async function buildFallbackUnnumberedBrigades(
   const out: BrigadeItem[] = [];
   for (const brigade of built) {
     if (brigade.unassigned) continue;
-    const opKey = resolveDutyOperatorForDate(dateId, brigade.number);
+    const opKey = await resolveDutyOperatorForDate(dateId, brigade.number);
     const trips: BrigadeTripView[] = brigade.trips.map((trip) => ({
       id: trip.id,
       lineId: trip.line,
@@ -604,7 +604,7 @@ export async function loadBrigadeTrips(
   const raw = await fetchLiveTrips(item.blockId);
   if (!raw.length) return item.trips;
 
-  const officialById = OFFICIAL_STOPS_BY_ID;
+  const officialById = await loadOfficialStopsByIdAsync();
   const resolveStop = (rawStop?: { id: string; scheduled: number }): BrigadeStop => {
     if (!rawStop) return { id: "", name: "—" };
     const official = officialById.get(String(rawStop.id));

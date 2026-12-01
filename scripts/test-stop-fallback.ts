@@ -5,6 +5,7 @@ import {
   findRefreshedBusStop,
   getBusStopsCacheInfo,
   getSnapshotBusStops,
+  getSnapshotBusStopsAsync,
   mergeRefreshedBusStops,
   stopDisplayName,
   WALBRZYCH_BOUNDS,
@@ -59,8 +60,12 @@ globalThis.fetch = async (input, init) => {
   return new Response("", { status: 404 });
 };
 
-const snapshot = getSnapshotBusStops();
+// Migawka jest teraz leniwym chunkiem: asynchroniczny wariant czeka na dane,
+// synchroniczny zwraca to, co już jest w pamięci (po prefetchu — komplet).
+assert.deepEqual(getSnapshotBusStops(), [], "before prefetch the sync snapshot is empty");
+const snapshot = await getSnapshotBusStopsAsync();
 assert.ok(snapshot.length > 400, "the built-in snapshot should make stops available immediately");
+assert.ok(getSnapshotBusStops().length > 400, "after await the sync snapshot is warm too");
 assert.ok(snapshot.every((stop) => stop.source === "snapshot" && stop.lines.length > 0 && !stop.gtfsId));
 const snapshotStop = snapshot.find((stop) => stop.name === "Piłsudskiego - Plac Tuwima");
 assert.ok(snapshotStop);
@@ -127,3 +132,36 @@ assert.equal(getBusStopsCacheInfo(offlineBounds)?.stale, true);
 const offlineResult = await fetchBusStops(offlineBounds, { force: true });
 assert.deepEqual(offlineResult.map((stop) => stop.id), ["offline-1"]);
 console.log("stop fallback and refresh tests passed");
+
+/* -------------------------------------------------------------------------- */
+/*  Regresja: wbudowane archiwum GTFS jest podawane adresem, nie przez fetch  */
+/* -------------------------------------------------------------------------- */
+{
+  const { getBundledGtfsUrl, setBundledGtfsUrl } = await import(
+    "../src/lib/engine/bundledArchive"
+  );
+  assert.equal(getBundledGtfsUrl(), null, "domyślnie brak adresu archiwum");
+
+  setBundledGtfsUrl("https://example.com/assets/walbrzych-gtfs.zip");
+  assert.equal(
+    getBundledGtfsUrl(),
+    "https://example.com/assets/walbrzych-gtfs.zip",
+    "adres archiwum jest odczytywany przez gtfsStore",
+  );
+  setBundledGtfsUrl(null);
+  assert.equal(getBundledGtfsUrl(), null, "adres można wyczyścić");
+
+  // `installEmbeddedGtfs` nie może już podmieniać globalnego `fetch`.
+  const source = await import("node:fs/promises").then((fs) =>
+    fs.readFile(new URL("../src/embeddedGtfs.ts", import.meta.url), "utf8"),
+  );
+  assert.ok(
+    !source.includes("window.fetch ="),
+    "wbudowany GTFS nie podmienia globalnego fetch",
+  );
+  assert.ok(
+    source.includes("setBundledGtfsUrl"),
+    "wbudowany GTFS rejestruje adres przez bundledArchive",
+  );
+  console.log("OK: wbudowane archiwum GTFS jest rejestrowane bez podmiany fetch");
+}

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { DateTime } from "luxon";
 import sample from "./fixtures/zbiorkom-stop-sample.json";
-import { getSnapshotBusStops } from "../src/lib/busStops";
+import { getSnapshotBusStopsAsync } from "../src/lib/busStops";
 import { getFallbackStopDepartures, matchFallbackStop } from "../src/lib/engine/stopScheduleFallback";
 
 // The sample contains real, historical API responses; every test below is a
 // deterministic replay, not a claim about current service.
-const stop = getSnapshotBusStops().find((entry) => entry.id === "snapshot-3")!;
+const stop = (await getSnapshotBusStopsAsync()).find((entry) => entry.id === "snapshot-3")!;
 assert.ok(stop);
 const actual = { id: "pilsudskiego-plac-tuwima-a8ncm", name: stop.name, lat: stop.lat, lon: stop.lon };
 const opposite = { ...actual, id: "opposite", lat: actual.lat + 0.0003 };

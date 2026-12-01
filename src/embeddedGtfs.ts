@@ -5,10 +5,14 @@
  * od 1 grudnia) ani linii planistycznych S1–S4. Dlatego do aplikacji trafia
  * wyłącznie paczka "full".
  *
- * Aplikacja zawsze prosi o `data/walbrzych-gtfs.zip`. Ten moduł podmienia to
- * żądanie na paczkę zapakowaną w bundle, więc działa to także wtedy, gdy serwowany
- * jest sam plik index.html (bez katalogu `data/`).
+ * Wcześniej ten moduł podmieniał globalny `window.fetch` regexem na adres
+ * `data/walbrzych-gtfs.zip`. Każdy inny kod, który przypadkiem pobierał ten sam
+ * adres, dostawał wtedy cicho inne bajty, a podmiana żyła do końca sesji.
+ * Teraz rejestrujemy adres w jednym, jawnym miejscu (`bundledArchive`), a
+ * `gtfsStore` pyta o niego wprost.
  */
+import { setBundledGtfsUrl } from "./lib/engine/bundledArchive";
+
 // The deployment workflow supplies this archive. A local checkout may not have it;
 // in that case the regular GTFS fallback and the saved stop snapshot still work.
 const embeddedArchives = import.meta.glob<string>("./assets/walbrzych-gtfs.zip", {
@@ -18,19 +22,6 @@ const embeddedArchives = import.meta.glob<string>("./assets/walbrzych-gtfs.zip",
 });
 const embeddedGtfsUrl = embeddedArchives["./assets/walbrzych-gtfs.zip"];
 
-const GTFS_REQUEST = /(^|\/)data\/walbrzych-gtfs\.zip(\?|#|$)/;
-
-function requestUrl(input: RequestInfo | URL): string {
-  if (typeof input === "string") return input;
-  if (input instanceof URL) return input.href;
-  return input.url;
-}
-
 export function installEmbeddedGtfs(): void {
-  if (!embeddedGtfsUrl || typeof window === "undefined" || typeof window.fetch !== "function") return;
-  const nativeFetch = window.fetch.bind(window);
-  window.fetch = (input: RequestInfo | URL, init?: RequestInit) =>
-    GTFS_REQUEST.test(requestUrl(input))
-      ? nativeFetch(embeddedGtfsUrl, init)
-      : nativeFetch(input, init);
+  if (embeddedGtfsUrl) setBundledGtfsUrl(embeddedGtfsUrl);
 }

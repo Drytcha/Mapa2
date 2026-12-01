@@ -1,6 +1,6 @@
-const ENV_APP_NAME = process.env.NEXT_PUBLIC_APP_NAME?.trim();
+import { APP_NAME_ENV } from "./env";
 
-export const APP_NAME = ENV_APP_NAME || "MapPlaner";
+export const APP_NAME = APP_NAME_ENV?.trim() || "MapPlaner";
 
 export const APP_TAGLINE = "Wałbrzych · kursówki & GPS";
 export const APP_TITLE = `${APP_NAME} — planer tras, kursówki Wałbrzych i PDF`;
