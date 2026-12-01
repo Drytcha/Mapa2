@@ -1,3 +1,4 @@
+import { fetchWithRetry } from "@/lib/core/fetchRetry";
 import { runDeduped } from "../core/runtimeHub";
 import { waitFor } from "../requests";
 import { idbGetKv, idbSetKv } from "./storage";
@@ -45,19 +46,16 @@ const PROXIES: Array<(url: string) => string> = [
 ];
 
 async function fetchText(url: string, timeoutMs: number): Promise<string> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      cache: "no-store",
-      headers: { Accept: "application/json, text/plain" },
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.text();
-  } finally {
-    clearTimeout(timer);
-  }
+  // Proxye publiczne (jina, allorigins, codetabs) często odpowiadają 429/502
+  // przy chwilowym przeciążeniu. Jedna ponowna próba po ~0,5 s ratuje dane
+  // brygad, zanim aplikacja przejdzie do kolejnego proxy w `attempts`.
+  const res = await fetchWithRetry(
+    url,
+    { cache: "no-store", headers: { Accept: "application/json, text/plain" } },
+    { attempts: 2, baseDelayMs: 500, timeoutMs },
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return await res.text();
 }
 
 /** Text proxies wrap JSON in a Markdown document — extract the array payload. */

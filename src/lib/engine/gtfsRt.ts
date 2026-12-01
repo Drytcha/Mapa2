@@ -1,3 +1,4 @@
+import { fetchWithRetry } from "@/lib/core/fetchRetry";
 import {
   emitRuntimeEvent,
   onRuntimeEvent,
@@ -136,10 +137,13 @@ function decodeVehicleLabel(bytes: Uint8Array): string {
 async function fetchGtfsRtTrips(): Promise<Map<string, RtVehicleTrip>> {
   const map = new Map<string, RtVehicleTrip>();
   try {
-    const res = await fetch(ZBIORKOM_GTFS_RT_URL, {
-      signal: AbortSignal.timeout(6000),
-      cache: "no-store",
-    });
+    const res = await fetchWithRetry(
+      ZBIORKOM_GTFS_RT_URL,
+      { cache: "no-store" },
+      // Feed GTFS-RT bywa odrzucany przy burstach (429/503) — dwie dodatkowe
+      // próby ratują podpisy kursów, zanim UI pokaże „brak danych”.
+      { attempts: 3, baseDelayMs: 350, timeoutMs: 6_000 },
+    );
     if (!res.ok) return map;
     const buf = new Uint8Array(await res.arrayBuffer());
     for (const [field, entity] of wireFields(buf)) {
@@ -235,10 +239,13 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
 
   const job = (async (): Promise<LiveFleetPayload> => {
     const [posRes, tripMap] = await Promise.all([
-      fetch(ZBIORKOM_POSITIONS_URL, {
-        signal: AbortSignal.timeout(7000),
-        cache: "no-store",
-      }),
+      fetchWithRetry(
+        ZBIORKOM_POSITIONS_URL,
+        { cache: "no-store" },
+        // Pozycje GPS to najważniejszy strumień w aplikacji — jedna nieudana
+        // próba nie może oznaczać pustej mapy na cały cykl odświeżania.
+        { attempts: 3, baseDelayMs: 300, timeoutMs: 7_000 },
+      ),
       getGtfsRtTripsCached(),
     ]);
 
