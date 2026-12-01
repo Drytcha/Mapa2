@@ -14,25 +14,28 @@ const css = await read("src/app/globals.css");
 
 // ── 1. Skala jest zdefiniowana w @theme ───────────────────────────────────
 const steps: Array<[string, number]> = [
-  ["3xs", 5],
-  ["2xs", 6],
-  ["tiny", 7],
-  ["mini", 8],
-  ["2sm", 9],
-  ["sm2", 10],
-  ["body", 11],
-  ["md", 12],
-  ["lg2", 13],
-  ["xl2", 14],
-  ["2xl2", 18],
-  ["3xl2", 22],
-  ["4xl2", 30],
+  ["3xs", 6],
+  ["2xs", 7],
+  ["tiny", 8],
+  ["mini", 9],
+  ["2sm", 10],
+  ["sm2", 11],
+  ["body", 12],
+  ["md", 13],
+  ["lg2", 14],
+  ["xl2", 15],
+  ["2xl2", 19],
+  ["3xl2", 23],
+  ["4xl2", 31],
 ];
-// Skala została zmniejszona o ~12% (2026-12-01, zgłoszenie: „wszędzie czcionka
-// za duża, rozjeżdża tekst”). Wcześniejsze wartości (8/9/10/11…) pochodziły
-// z migracji starych `text-[8.5px]` i po niej okazały się o stopień za duże.
-// 7px to dolna granica: mniejsze numery linii na mapie przestają być czytelne
-// na telefonie w ruchu, więc `tiny` = 7, a nie 6.
+// Historia skali (2026-12-01): migracja na nazwane stopnie zaokrąglała drobny
+// tekst w górę, potem skala poszła o stopień w dół, a na końcu wróciła +1 px
+// na życzenie użytkownika. Efekt netto: `tiny` = 8 (tyle co przed migracją),
+// a `3xs`/`2xs` są o 1 px mniejsze niż wtedy — bo to etykiety mapy, gdzie
+// liczy się każdy piksel.
+//
+// Ważne: NIE zaokrąglamy „najbliższym stopniem” przy zmianach — to właśnie
+// zaokrąglanie w górę dało poczucie „wszystko spuchło”.
 // Uwaga: stopnie `lg`, `xl`, `2xl`, `3xl`, `4xl` NIE są nadpisywane, bo są
 // domyślnymi klasami Tailwinda używanymi w kilkunastu miejscach. Nadpisanie
 // `--text-4xl` na 34 px zmieniłoby rozmiar tekstu w tych miejscach po cichu.
