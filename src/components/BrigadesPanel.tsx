@@ -711,7 +711,12 @@ export default function BrigadesPanel({
     String(value).replace(/^(\d{4})(\d{2})(\d{2})$/, "$3.$2.$1");
 
   return (
-    <div className="duty-panel flex h-full min-h-0 min-w-0 flex-col gap-1.5">
+    <div
+      className={cn(
+        "duty-panel flex min-w-0 flex-col gap-1.5",
+        compact ? "min-h-full" : "h-full min-h-0",
+      )}
+    >
       {/* ── Pasek narzędzi: data, filtr firm MZUK/ŚKA, wyszukiwarka ─────── */}
       <div className="flex flex-wrap items-center gap-1.5">
         <div className="flex h-7 items-center rounded-md border border-line bg-raised p-0.5">
@@ -1009,7 +1014,11 @@ export default function BrigadesPanel({
       )}
 
       {/* ── Podsumowanie pracy przewozowej wg firm dla Planisty ─────────── */}
-      {showTechnicalNotes && result && !loading && filtered.length > 0 && (
+      {showTechnicalNotes &&
+        result &&
+        !loading &&
+        filtered.length > 0 &&
+        !(compact && mobileView === "detail") && (
         <div
           data-testid="planner-fleet-summary"
           className={cn(
@@ -1160,11 +1169,17 @@ export default function BrigadesPanel({
 
       {/* ── Lista brygad + szczegóły wybranej brygady ──────────────────── */}
       <div
-        className="duty-browser-grid min-h-0 flex-1 gap-1.5"
+        className={cn(
+          "duty-browser-grid gap-1.5",
+          compact ? "shrink-0" : "min-h-0 flex-1",
+        )}
         data-mobile-view={mobileView}
       >
         <section
-          className="duty-list-pane flex min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-surface"
+          className={cn(
+            "duty-list-pane flex flex-col rounded-lg border border-line bg-surface",
+            compact ? "overflow-visible" : "min-h-0 overflow-hidden",
+          )}
           aria-label="Lista brygad"
         >
           <div className="flex shrink-0 items-center gap-1.5 border-b border-line px-2 py-1">
@@ -1221,7 +1236,12 @@ export default function BrigadesPanel({
             {showTechnicalNotes && <span className="text-right">Km</span>}
           </div>
 
-          <div className="duty-list-scroll min-h-0 flex-1 overflow-y-auto">
+          <div
+            className={cn(
+              "duty-list-scroll",
+              compact ? "overflow-visible" : "min-h-0 flex-1 overflow-y-auto",
+            )}
+          >
             {loading ? (
               <div
                 className="space-y-1 p-2"
@@ -1374,7 +1394,10 @@ export default function BrigadesPanel({
 
         {/* ── Prawa kolumna: szczegóły brygady, metryki planisty i kursy ── */}
         <section
-          className="duty-detail-pane flex min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-surface"
+          className={cn(
+            "duty-detail-pane flex flex-col rounded-lg border border-line bg-surface",
+            compact ? "overflow-visible" : "min-h-0 overflow-hidden",
+          )}
           aria-label="Kursy wybranej brygady"
           data-testid="brigade-detail-pane"
         >
@@ -1705,7 +1728,14 @@ export default function BrigadesPanel({
                 </div>
               )}
 
-              <div className={cn("duty-trips-scroll min-h-0 flex-1 overflow-y-auto", compact && "mt-1 border-t border-line")}>
+              <div
+                className={cn(
+                  "duty-trips-scroll",
+                  compact
+                    ? "mt-1 border-t border-line overflow-visible"
+                    : "min-h-0 flex-1 overflow-y-auto",
+                )}
+              >
                 {shownDetail.map((trip, index) => {
                   const durationMinutes = Math.max(
                     0,

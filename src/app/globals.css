@@ -1251,6 +1251,30 @@ input[type="range"] {
     display: none;
   }
 }
+
+/* Wąski widok osadzony w lewym sidebarze (.sidebar-single-col) oraz ekrany <900px:
+   jeden płynny pionowy scroll całego panelu, dzięki czemu po zjechaniu w dół
+   całe miejsce ma lista brygad lub pełny wykaz kursów wybranej kursówki (bez „martwego” ucięcia). */
+.sidebar-single-col .duty-panel {
+  height: auto;
+  min-height: 100%;
+}
+.sidebar-single-col .duty-browser-grid {
+  flex: 0 0 auto;
+  min-height: auto;
+}
+.sidebar-single-col .duty-list-pane,
+.sidebar-single-col .duty-detail-pane {
+  min-height: auto;
+  overflow: visible;
+}
+.sidebar-single-col .duty-list-scroll,
+.sidebar-single-col .duty-trips-scroll {
+  flex: none;
+  max-height: none;
+  overflow: visible;
+}
+
 @media (max-width: 899px) {
   .duty-panel {
     height: auto;

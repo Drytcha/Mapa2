@@ -1558,4 +1558,34 @@ assert.match(
   "pasek floty GPS dla Planisty/Dyspozytora ma szybki przełącznik widoczności brygad na autobusach",
 );
 
+// Osadzony widok Kursówek w sidebarze (.sidebar-single-col) nie może ograniczać wysokości
+// .duty-panel do 100% rodzica (co na desktopie >=900px ucinało wykaz kursów bez możliwości przewinięcia).
+assert.match(
+  cssSource,
+  /\.sidebar-single-col\s+\.duty-panel\s*\{\s*height:\s*auto;\s*min-height:\s*100%;/,
+  "osadzony w sidebarze panel kursówek rozwija się w dół i pozwala przewinąć całą kursówkę",
+);
+assert.match(
+  cssSource,
+  /\.sidebar-single-col\s+\.duty-detail-pane\s*\{[\s\S]*?overflow:\s*visible;/,
+  "szczegóły wybranej brygady w sidebarze nie przycinają kursów przez overflow:hidden",
+);
+const embeddedKursowkiHtml = renderToStaticMarkup(
+  <KursowkiDialog
+    open={true}
+    embedded={true}
+    isPlanner={true}
+    liveVehicles={[]}
+    onSelectBus={noop}
+    onClose={noop}
+    onLoadTripToPlanner={noop}
+  />,
+);
+assert.match(embeddedKursowkiHtml, /sidebar-single-col/);
+assert.doesNotMatch(
+  embeddedKursowkiHtml,
+  /duty-panel[^"]*(?:^|\s)h-full(?:\s|$)/,
+  "w trybie compact/sidebar duty-panel nie ma klasy h-full blokującej przewijanie w dół",
+);
+
 console.log("user view tests passed");
