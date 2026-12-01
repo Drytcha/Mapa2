@@ -366,8 +366,11 @@ function buildLiveAdjust(
   graph: StopGraph,
   buses: LiveBusVehicle[],
   nowSec: number,
+  /** Czy dopinać GPS w ogóle — patrz komentarz przy wywołaniu. */
+  enabled = true,
 ): LiveAdjust {
   const byRun = new Map<string, LiveRun>();
+  if (!enabled) return { byRun };
   for (const bus of buses) {
     let runs: Array<[number, number]> | undefined;
     if (bus.tripId) runs = tt.runsByTripId.get(bus.tripId);
@@ -907,7 +910,15 @@ export async function planJourneysFromBase(
     };
   }
 
-  const live = buildLiveAdjust(tt, graph, options.liveBuses, nowSec);
+  // Żywe GPS-y mają sens tylko wtedy, gdy planujemy na **dziś**. Przy wyborze
+  // innego dnia w planerze `tt.dayStartMs` to północ wybranego dnia, a kursy
+  // dopasowują się do pojazdów po `tripId` — ten sam kurs jeździ codziennie,
+  // więc GPS z dziś „przykleiłby” dzisiejsze opóźnienie (i pozycję w kursie)
+  // do soboty. Dlatego opóźnienia GPS wchodzą wyłącznie do dzisiejszego
+  // rozkładu; plan na inny dzień to czysty GTFS.
+  const todayStartMs = DateTime.fromMillis(nowMs, { zone: JOURNEY_ZONE }).startOf("day").toMillis();
+  const sameDay = tt.dayStartMs === todayStartMs;
+  const live = buildLiveAdjust(tt, graph, options.liveBuses, nowSec, sameDay);
   const egressMeters = new Map(egress);
   const walking = new JourneyWalking();
 

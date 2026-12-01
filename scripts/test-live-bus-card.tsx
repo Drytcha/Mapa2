@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import LiveBusRunPanel from "../src/components/LiveBusRunPanel";
 import { LiveBusCard } from "../src/components/MapOverlays";
+import FleetOperatorPanel from "../src/components/FleetOperatorPanel";
 import type { VehicleTripStop } from "../src/lib/engine/gtfsStore";
 
 /**
@@ -149,5 +150,78 @@ assert.match(
   card,
   /aria-pressed="true"[^>]*data-testid="bus-pane-odjazdy"|data-testid="bus-pane-odjazdy"[^>]*aria-pressed="true"/,
 );
+
+// 9. Panel planisty „Przewoźnik wozów” — zmiana firmy bez klikania autobusu na mapie.
+// Do tej pory przewoźnika dało się ustawić tylko w karcie pojazdu, czyli po
+// kliknięciu konkretnego wozu; przy pustej liście GPS nie było żadnej drogi.
+const skaBus = {
+  ...bus,
+  vehicleId: "501",
+  operatorKey: "ska" as const,
+  operatorName: "Śląskie Konsorcjum Autobusowe (ŚKA)",
+  operatorSource: "manual" as const,
+};
+const operatorPanel = renderToStaticMarkup(
+  <FleetOperatorPanel
+    buses={[bus, skaBus]}
+    onSetOperator={() => undefined}
+    collapsed={false}
+    onToggleCollapse={() => undefined}
+  />,
+);
+assert.match(operatorPanel, /data-testid="fleet-operator-panel"/);
+assert.match(operatorPanel, /Przewoźnik wozów/);
+assert.match(operatorPanel, /Przypisanie firmy do numeru wozu/);
+assert.match(
+  operatorPanel,
+  /data-testid="operator-row-1234"/,
+  "każdy wóz z GPS ma swój wiersz z przyciskami MZUK / ŚKA",
+);
+assert.match(operatorPanel, /1 ręcznie/, "nagłówek liczy ręczne przypisania");
+assert.match(operatorPanel, /Przywróć auto \(1\)/, "jest zbiorcze przywrócenie automatu");
+assert.match(
+  operatorPanel,
+  /aria-pressed="true"[^>]*aria-label="Ustaw Śląskie Konsorcjum Autobusowe \(ŚKA\) dla wozu #501/,
+  "wiersz pokazuje, że wóz 501 jest ustawiony ręcznie na ŚKA",
+);
+assert.match(
+  operatorPanel,
+  /aria-pressed="true"[^>]*aria-label="Ustaw MZUK Sp\. z o\.o\. dla wozu #1234/,
+  "wozy bez ręcznego przypisania pokazują operatora z automatu",
+);
+
+const emptyOperatorPanel = renderToStaticMarkup(
+  <FleetOperatorPanel
+    buses={[]}
+    onSetOperator={() => undefined}
+    collapsed={false}
+    onToggleCollapse={() => undefined}
+  />,
+);
+assert.match(
+  emptyOperatorPanel,
+  /zadziała także wtedy, gdy autobus pojawi się na mapie później/,
+  "przy pustej liście GPS panel tłumaczy, że przypisanie per numer nadal działa",
+);
+
+// Karta pojazdu (widok planisty): przycisków przewoźnika jest dwóch, więc siatka
+// nie może mieć trzech kolumn (trzeci slot był pusty i ściskał MZUK / ŚKA).
+const plannerCard = renderToStaticMarkup(
+  <LiveBusCard
+    bus={bus}
+    isPlanner
+    onClose={() => undefined}
+    onOpenKursowka={() => undefined}
+    onCenter={() => undefined}
+    onSetOperator={() => undefined}
+  />,
+);
+assert.match(plannerCard, /data-testid="operator-editor"/, "planista widzi edytor przewoźnika");
+assert.match(
+  plannerCard,
+  /grid-cols-2 gap-1/,
+  "przyciski przewoźnika w karcie mają dwa równe slots",
+);
+assert.doesNotMatch(plannerCard, /grid-cols-3 gap-1/);
 
 console.log("OK: karta przebiegu kursu — wszystkie przystanki, oś, GPS, legenda, zakładki");

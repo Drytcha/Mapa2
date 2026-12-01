@@ -29,7 +29,6 @@ import {
   MapContextMenu,
   MapControls,
   MapDrawingBanner,
-  MapEdgeFavoriteTab,
   MapQuickBar,
   NavigationHud,
   PickBanner,
@@ -171,7 +170,6 @@ import {
   type Waypoint,
 } from "@/lib/types";
 import { LAYERS } from "@/config/ui";
-import { cn } from "@/utils/cn";
 
 const MapView = lazy(() => import("./MapView"));
 
@@ -2011,7 +2009,9 @@ function MapPlanerWorkspace() {
         showToast(error instanceof Error ? error.message : "Nie udało się zapisać przypisania.");
       }
     },
-    [fetchLiveBuses, showToast, isPlanner],
+    // `isStaff` (a nie `isPlanner`) jest tym, co realnie decyduje o bramce wyżej —
+    // trzymanie go w deps zapobiega nieaktualnemu callbackowi po zmianie roli.
+    [fetchLiveBuses, showToast, isStaff],
   );
 
   const handleLoadTripToPlanner = useCallback(
@@ -2213,6 +2213,11 @@ function MapPlanerWorkspace() {
     onOpenRouteAudit: () => setRouteAuditOpen(true),
     onOpenCustomGtfsBuilder: () => setCustomGtfsBuilderOpen(true),
     onPreviewCourse: handlePreviewCourse,
+    // Wozy z GPS zasilają sekcję „Przewoźnik wozów”. Bierzemy pełną listę
+    // (bez filtra mapy), bo ręczne przypisanie dotyczy konkretnego numeru
+    // taborowego, a nie tego, co akurat widać po filtrze.
+    liveBuses: liveVehicles,
+    onSetOperator: isPlanner ? handleSetOperator : undefined,
     mapStyle,
     onFit: () =>
       lineEditorOpen && lineEditorMapState
@@ -2607,8 +2612,6 @@ function MapPlanerWorkspace() {
                         onOperatorFilter={setOperatorFilter}
                         liveVehicles={fleetVisibleBuses}
                         favoritesOnly={favoritesOnlyFleet}
-                        onToggleFavoritesOnly={setFavoritesOnlyFleet}
-                        favoriteBusCount={fleetBusCount}
                         busKursowka={visibility.busKursowka}
                         onToggleBusKursowka={() =>
                           rolePreferenceActions.toggleVisibility("busKursowka")
@@ -2725,28 +2728,6 @@ function MapPlanerWorkspace() {
                   )}
                 </div>
               )}
-            </div>
-
-            {/* Ulubione jak podpis przy prawej krawędzi mapy — sama ikona serca,
-                bez napisu. Na telefonie serce ustępuje dolnej karcie autobusu,
-                bo obie siedzą przy dolnej krawędzi i nachodziły na siebie. */}
-            <div
-              className={cn(
-                "pointer-events-none absolute bottom-7 right-0",
-                selectedLiveBus && "max-sm:hidden",
-              )}
-              style={{ zIndex: LAYERS.mapEdgeTab }}
-            >
-              <MapEdgeFavoriteTab
-                count={favoriteStops.length + favoriteBuses.length + favoriteLines.length}
-                onOpen={() => {
-                  setLinesOpen(false);
-                  setKursowkiOpen(false);
-                  setCourseSidebarOpen(false);
-                  sidebarActions.setOpen(true);
-                  sidebarActions.setView("favorites");
-                }}
-              />
             </div>
 
             <div className="pointer-events-none absolute right-2.5 top-2.5">
@@ -2907,13 +2888,6 @@ function MapPlanerWorkspace() {
             showLiveBuses={showLiveBuses}
             onToggleLiveBuses={() => rolePreferenceActions.toggleVisibility("liveBuses")}
             favoritesOnly={favoritesOnlyFleet}
-            onToggleFavoritesOnly={(next) => {
-              setFavoritesOnlyFleet(next);
-              if (next && fleetBusCount === 0) {
-                showToast("Nie masz jeszcze ulubionych autobusów — dodaj je sercem w karcie GPS.");
-              }
-            }}
-            favoriteBusCount={fleetBusCount}
             operatorFilter={operatorFilter}
             onOperatorFilter={setOperatorFilter}
             onRefreshLive={() => void fetchLiveBuses(true)}

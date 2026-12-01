@@ -543,14 +543,6 @@ function MapInfoSidebarInner({
 
           <span className="my-0.5 h-px w-6 bg-line/55" aria-hidden="true" />
 
-          <RailButton
-            testId="rail-favorites"
-            label={`Ulubione${favoriteTotal ? ` (${favoriteTotal})` : ""}`}
-            active={open && view === "favorites"}
-            onClick={() => handleRailSelect("favorites")}
-            icon={<Heart className="h-4.5 w-4.5" strokeWidth={2} />}
-          />
-
           {isPlanner ? (
             <RailButton
               testId="rail-planner"
@@ -779,35 +771,6 @@ function MapInfoSidebarInner({
         {/* ================================================================ */}
         {view === "home" && (
           <>
-            {open && onToggleFavoritesOnly && (
-              <div className="shrink-0 px-3.5 pt-3">
-                <button
-                  type="button"
-                  data-testid="sidebar-favorites-filter"
-                  aria-pressed={favoritesOnly}
-                  aria-label={
-                    favoritesOnly
-                      ? `Pokaż wszystkie autobusy (filtr ulubionych włączony, ${favoriteBusCount})`
-                      : `Pokaż tylko ulubione autobusy (${favoriteBusCount})`
-                  }
-                  title={
-                    favoritesOnly
-                      ? "Filtruj: tylko ulubione — kliknij, aby pokazać wszystkie"
-                      : "Filtruj autobusy: tylko ulubione"
-                  }
-                  onClick={() => onToggleFavoritesOnly(!favoritesOnly)}
-                  className={cn(
-                    "grid h-7 w-7 place-items-center rounded-[10px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-                    favoritesOnly
-                      ? "border-rose-500/45 bg-rose-500/10 text-rose-600"
-                      : "border-line/70 bg-surface text-mute hover:bg-rose-500/10 hover:text-rose-600",
-                  )}
-                >
-                  <Heart className="h-3.5 w-3.5" fill={favoritesOnly ? "currentColor" : "none"} />
-                </button>
-              </div>
-            )}
-
             {open && onSelectBus && onSelectStop && (
               <div className="shrink-0 px-3.5 pb-1 pt-3">
                 <BusSearch
