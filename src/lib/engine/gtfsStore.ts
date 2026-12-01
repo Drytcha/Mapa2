@@ -16,6 +16,7 @@ import { formatVehicleNumber } from "../delay";
 import { legendCodeForTrip, legendText, lineLegendNeedsStops } from "../lineLegend";
 import { OFFICIAL_GTFS_PROXY_ENDPOINT, STATIC_PAGES } from "../../config/env";
 import { assetUrl } from "../services";
+import { getBundledGtfsUrl } from "./bundledArchive";
 import { normalizeDutyCode, serviceForDate } from "../transit";
 import type {
   LiveBusVehicle,
@@ -635,7 +636,9 @@ async function fetchArchiveBytes(
 
   // Fast initial load: bundled official gtfs.walbrzych.eu archive
   try {
-    const bundledRes = await fetch(assetUrl("data/walbrzych-gtfs.zip"), {
+    // W buildzie paczka jest częścią bundla — pytamy wprost o jej adres, bez
+    // podmieniania globalnego `fetch`.
+    const bundledRes = await fetch(getBundledGtfsUrl() ?? assetUrl("data/walbrzych-gtfs.zip"), {
       signal: AbortSignal.timeout(8_000),
       cache: "default",
     });
