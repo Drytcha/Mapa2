@@ -1,5 +1,9 @@
 # Audyt Mapa2 — funkcjonalny i konstrukcyjny
-**Data:** 2026-12-01 · **Branch:** `arena/97e9e749-mapa2` (z `main@4d59f51`) · **Build:** ✅ `vite build` przechodzi (7.8 s, 2514 modułów)
+**Data:** 2026-12-01 · **Branch:** `arena/97e9e749-mapa2` (z `main@4d59f51`) · **Build:** ✅ `vite build` (7.0 s)
+
+> **Status wdrożenia:** punkty §2.1, §2.2, §2.3, §2.4, §2.5 oraz quick-winy z §3.1 są
+> **zrobione** — szczegóły, liczby przed/po i lista commitów w §6. Otwarte zostają
+> przebudowy z §4 (podział `MapPlanerApp` / `gtfsStore` / `MapView`) i reszta §3.2.
 
 ## 1. Obraz projektu
 
@@ -94,14 +98,16 @@ Skutki: martwe gałęzie `STATIC_PAGES` w `gtfsStore` (proxy `/api/transit/gtfs`
 
 ## 5. Plan działania
 
-**< 1 dzień (quick wins):**
-- [ ] Migracja `process.env.NEXT_PUBLIC_*` → `import.meta.env.VITE_*` + `define`, usunięcie shima
-- [ ] Subset Lato + wycięcie `html2canvas` z jsPDF
-- [ ] `tsc --noEmit` + testy w `deploy.yml`
-- [ ] Usunięcie duplikatu `line-route-overrides` z Workera
+**< 1 dzień (quick wins):** — ✅ **zrobione** (patrz §6)
+- [x] Migracja `process.env.NEXT_PUBLIC_*` → `import.meta.env.VITE_*`, usunięcie shima
+- [x] Subset Lato + wycięcie `html2canvas` / `dompurify` / `canvg` z jsPDF
+- [x] `tsc --noEmit` + testy w `deploy.yml`
+- [x] Usunięcie duplikatu `line-route-overrides` z Workera
+- [x] Token GitHub poza `localStorage`, koniec monkey-patcha `fetch`
+- [x] Backoff pollingu floty
 
 **1–2 tygodnie:**
-- [ ] Lazy `transit-data` + podział `index` 443 kB
+- [x] Lazy `transit-data` + `vite-helpers` poza `vendor-pdf` (initial load bez jsPDF)
 - [ ] Luxon tylko w Workerze, `L.canvas()` w Leaflecie
 - [ ] Cache OSRM/Nominatim w IndexedDB, backoff pollingu, pauza w tle
 - [ ] ESLint + Prettier + Vitest dla `scripts/test-*.ts`
@@ -110,3 +116,96 @@ Skutki: martwe gałęzie `STATIC_PAGES` w `gtfsStore` (proxy `/api/transit/gtfs`
 - [ ] Store per rola (Zustand), podział `MapPlanerApp` / `MapView` / `gtfsStore`
 - [ ] Service Worker + manifest PWA
 - [ ] Sentry / telemetria błędów GTFS i live
+
+
+---
+
+## 6. Co zostało wdrożone (faza 2)
+
+### 6.1 Bundle — przed / po
+
+| Metryka | Przed audytem | Teraz | Δ |
+|---|---|---|---|
+| **Initial load (HTML + preload + CSS)** | — | **864 kB raw / 255 kB gzip** | — |
+| `vendor-pdf` w initial load | tak (394 kB / 130 kB gz) | **nie** | −130 kB gz |
+| `transit-data` w initial load | tak (171 kB / 34 kB gz) | **nie** (lazy `import()`) | −34 kB gz |
+| `latoFont` (TTF base64) | 875 kB / 437 kB gz | **0** (asset 57,5 kB pobierany przy 1. PDF) | −437 kB gz |
+| `html2canvas.esm` | 201 kB | **0** | −201 kB |
+| `index.es` (canvg + core-js) | 159 kB | **0** | −159 kB |
+| `purify.es` | 29,6 kB | **0** | −29,6 kB |
+| Duplikat `line-route-overrides` | 2× 219 kB | **1×** (Worker dostaje mapę przez `postMessage`) | −219 kB |
+| `live-duty-snapshot.json` | 85,8 kB eager | lazy (prefetch po idle) | — |
+| `line-route-overrides.json` | 648 kB (sformatowany) | **219 kB** (zminifikowany) | −429 kB |
+| **`dist/` łącznie** | **4,1 MB** | **2,7 MB** | **−1,4 MB** |
+
+### 6.2 Co dokładnie zmieniono
+
+**Konfiguracja i środowisko (§2.1)**
+- `src/config/env.ts` — jedno źródło prawdy: `import.meta.env.VITE_*` w przeglądarce,
+  `process.env` w Node/CI. Usunięto shim `window.process` z `index.html`.
+- `scripts/check-env-usage.ts` + `npm run check:env` — blokuje powrót `process.env` do `src/`.
+- `src/vite-env.d.ts` — typy `VITE_*` i assetów (`*.zip?url`, `*.woff2?url`, `*.ttf?url`).
+
+**Duplikat overrides w Workerze (§2.2)**
+- `exportOverridesOverlay()` niesie w `base` gotową, scaloną mapę korekt; Worker nie
+  importuje już `line-route-overrides.json` (wtyczka `workerOverridesStub()` w `vite.config.ts`
+  podstawia pusty moduł, żeby Rollup nie wyemitował drugiej kopii).
+- Kolejne zapytania do Workera nie wysyłają 219 kB ponownie — tylko numer rewizji.
+
+**CI (§2.3)**
+- `.github/workflows/deploy.yml`: przed buildem `npm run typecheck` oraz
+  `npm run check:env && npm run test:unit`.
+- `npm run test` = `typecheck → check:env → test:unit` (jedna komenda dla człowieka i CI).
+
+**Bezpieczeństwo (§2.4)**
+- Token publikacji na GitHubie trzymany wyłącznie w `sessionStorage`; stary zapis
+  z `localStorage` jest czytany i przy pierwszym zapisie migrowany i usuwany.
+  Test: `scripts/test-publish-config.ts` (w `test:unit`).
+- `src/embeddedGtfs.ts` nie podmienia już `window.fetch` — rejestruje adres paczki
+  w `src/lib/engine/bundledArchive.ts`, a `gtfsStore` pyta o niego wprost.
+  Test regresyjny w `scripts/test-stop-fallback.ts`.
+
+**Diagnostyka (§2.5)**
+- `src/lib/core/diagnostics.ts` — pierścień błędów + `window.__mappaperf`; `gtfsStore`,
+  `lineRouteOverrides`, `storage`, `gtfsRt` raportują błędy zamiast je połykać.
+
+**PDF i fonty (§3.1 pkt 1–2)**
+- `scripts/vite-plugin-jspdf-lite.ts` — atrapy `html2canvas`, `dompurify`, `canvg`
+  (błąd dopiero przy realnym wywołaniu, którego jsPDF nie robi).
+- `src/assets/fonts/lato-pl-subset.ttf` (57,5 kB) zamiast 656 kB base64 w JS;
+  w Node plik czytany z dysku, w przeglądarce `fetch` z cache raz na sesję.
+
+**Leniwe dane i podział chunku (§3.1 pkt 3–4)**
+- `builtInData.ts` — rejestr lazy dla `officialStops / signals / turnarounds / dutySnapshot`
+  + `prefetchBuiltInData()` po `requestIdleCallback`.
+- Kaskada async w `officialStops`, `busStops`, `timetableStops`, `trafficSignals`,
+  `turnarounds`, `brigades`, `gtfsStore`.
+- `manualChunks`: `transit-data` tylko dla plików ≥ 10 kB; małe JSON-y zostają w entry.
+- `vite-helpers` — wyciągnięty `vite/preload-helper`; wcześniej Rollup wkładał go do
+  `vendor-pdf`, przez co entry importował cały jsPDF.
+- `MapView` ładuje `gtfsStore` przez `import()` (kierunki autobusów w tle).
+
+**Runtime (§3.2)**
+- `computeFleetSignature` — FNV-1a zamiast `join("|")` po wszystkich pojazdach;
+  `isSameFleetVehicles` porównuje pole-po-polu. Uwzględnia `upcomingStops[0]` i długość
+  listy (bez tego flota nie odświeżała się po przejechaniu przystanku).
+- `MapView` — `WeakMap` na stanie etykiet przystanków; `openTooltip`/`closeTooltip` tylko
+  przy realnej zmianie (wcześniej każde przeliczenie klatki wołało oba).
+- Polling floty: pauza przy `document.hidden` (już była) + **nowy wykładniczy backoff**
+  po błędach (`computeFleetPollDelay`, sufit 60 s) i natychmiastowy powrót po sukcesie.
+
+**Konstrukcja**
+- Usunięto martwy `src/lib/engine/overridesData.ts` (bez konsumenta).
+- 7 commitów na branchu; `npm run test` zielone po każdej zmianie.
+
+### 6.3 Co zostaje otwarte
+
+| Priorytet | Zadanie | Uzasadnienie |
+|---|---|---|
+| Wysoki | Podział `MapPlanerApp` (3379 l.) / `gtfsStore` (3134 l.) / `MapView` (2933 l.) | Zmiana ryzykowna bez testów komponentowych; wymaga stopniowego wyciągania store'a per rola |
+| Wysoki | Cache OSRM / Nominatim / Overpass w IndexedDB | Publiczne instancje bez SLA; dotąd tylko `LruTtlCache` w pamięci |
+| Średni | `L.canvas()` dla warstw przystanków | ~550 markerów DOM; zysk przy pan/zoom, ale wymaga sprawdzenia klikania w markery |
+| Średni | ESLint + Prettier + Vitest | 40 skryptów jako `tsx` działa, ale nie ma watcha ani raportu pokrycia |
+| Średni | `Luxon` tylko w Workerze | 71 kB / 22 kB gz w initial load; `core/time.ts` już używa `Intl` |
+| Niski | Service Worker + manifest PWA | Aplikacja transitowa bez offline po pierwszej wizycie |
+| Niski | Sentry / telemetria | `diagnostics.ts` zbiera błędy tylko lokalnie |
