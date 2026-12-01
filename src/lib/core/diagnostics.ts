@@ -57,6 +57,67 @@ function exposeToWindow(): void {
   target.__mappaperf = api;
 }
 
+/**
+ * Ogon działań („co użytkownik zrobił przed błędem”).
+ *
+ * Sam `Error #185` mówi, że komponent wpadł w pętlę, ale nie mówi **po czym**
+ * — a pętle w tym projekcie startują z konkretnej interakcji (klik w autobus,
+ * wybór brygady, wejście w kursówkę). Bufor jest celowo tani: 24 ostatnie
+ * akcje, wyłącznie nazwy zdarzeń, bez argumentów i bez danych osobowych.
+ * Trafia do raportu błędu razem z diagnostyką.
+ */
+const MAX_TRACES = 24;
+const traceBuffer: Array<{ at: number; action: string }> = [];
+
+export function traceAction(action: string): void {
+  traceBuffer.push({ at: Date.now(), action: action.slice(0, 80) });
+  if (traceBuffer.length > MAX_TRACES) traceBuffer.splice(0, traceBuffer.length - MAX_TRACES);
+}
+
+export function readActionTrace(): Array<{ at: number; action: string }> {
+  return traceBuffer.slice();
+}
+
+/**
+ * Strażnik przed pętlą aktualizacji (React #185).
+ *
+ * React przerywa pętlę i rzuca anonimowy „Maximum update depth exceeded”,
+ * a `componentStack` pokazuje tylko komponent, w którym pętla wybuchła — nie
+ * mówi **który efekt** ją napędza. Tutaj każdy podejrzany efekt melduje się
+ * pod nazwą; gdy ten sam efekt odpali się zbyt często w krótkim czasie,
+ * zostawiamy nazwę w diagnostyce, więc raport błędu mówi wprost: „pętla
+ * w efekcie: <nazwa>”.
+ *
+ * Strażnik nic nie blokuje (nie zmieniamy zachowania aplikacji) — tylko
+ * zbiera dowód dla kolejnego zgłoszenia.
+ */
+const GUARD_WINDOW_MS = 1000;
+const GUARD_LIMIT = 30;
+const guardHits = new Map<string, number[]>();
+/** Ostatni raport per efekt — dwie różne pętle nie mogą się wzajemnie wyciszyć. */
+const lastGuardReportAt = new Map<string, number>();
+
+export function guardEffect(name: string): void {
+  const now = Date.now();
+  const hits = guardHits.get(name) ?? [];
+  hits.push(now);
+  while (hits.length && now - hits[0] > GUARD_WINDOW_MS) hits.shift();
+  guardHits.set(name, hits);
+  if (hits.length < GUARD_LIMIT) return;
+  // Jeden wpis na sekundę **na efekt** — w pętli ta funkcja leci setki razy
+  // i zalałaby bufor, ale inna pętla musi zostać zauważona osobno.
+  const lastAt = lastGuardReportAt.get(name) ?? 0;
+  if (now - lastAt < GUARD_WINDOW_MS) return;
+  lastGuardReportAt.set(name, now);
+  reportDiagnostic(
+    "warn",
+    "render-loop",
+    `Pętla aktualizacji w efekcie: ${name}`,
+    `${hits.length}/s`,
+  );
+  flushDiagnostics();
+}
+
 /** Kopiuje bufor do `sessionStorage`, żeby przetrwał odświeżenie strony. */
 export function flushDiagnostics(): void {
   if (typeof window === "undefined") return;
@@ -65,6 +126,11 @@ export function flushDiagnostics(): void {
   } catch {
     /* tryb prywatny / brak miejsca — bufor w pamięci wystarczy */
   }
+}
+
+/** Bieżący bufor w pamięci (bez `sessionStorage` — przydaje się w testach). */
+export function readDiagnostics(): DiagnosticEntry[] {
+  return entries.slice();
 }
 
 export function readPersistedDiagnostics(): DiagnosticEntry[] {
