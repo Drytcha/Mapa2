@@ -462,6 +462,16 @@ export default function TripPlannerPanel({
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
   const [departInput, setDepartInput] = useState("");
+  /**
+   * Dzień jazdy w formacie `yyyy-LL-dd` (pusty = dziś).
+   *
+   * Wcześniej `departMsFromInput` zawsze liczyło od `DateTime.now()`, więc
+   * wybór godziny oznaczał **wyłącznie dziś** — nie dało się sprawdzić
+   * połączenia na jutro ani na weekend, mimo że rozkład GTFS ma wzorce
+   * na wiele dni. Data jest tu niezależna od godziny: godzina mówi „o której”,
+   * data mówi „którego dnia”.
+   */
+  const [travelDate, setTravelDate] = useState("");
   const [plan, setPlan] = useState<PlanState>({ status: "idle" });
   const [refreshing, setRefreshing] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -518,14 +528,55 @@ export default function TripPlannerPanel({
     };
   }, [query]);
 
+  /**
+   * Moment odjazdu z pól formularza.
+   *
+   * Trzy przypadki:
+   * - brak godziny i brak daty → `undefined` (planer liczy od „teraz”),
+   * - data bez godziny → odjazd o 00:00 wybranego dnia? Nie: bierzemy bieżącą
+   *   godzinę dnia, żeby „sprawdź połączenia na sobotę” nie zaczynało się od
+   *   północy i nie pokazywało pierwszego porannego kursu,
+   * - data + godzina → konkretny moment w wybranym dniu.
+   *
+   * Strefa jest zawsze `JOURNEY_ZONE` (Warszawa): GTFS liczy czasy lokalnie,
+   * a użytkownik wybiera dzień w kalendarzu, nie w UTC.
+   */
   const departMsFromInput = (): number | undefined => {
-    if (!/^\d{2}:\d{2}$/.test(departInput)) return undefined;
-    const [hour, minute] = departInput.split(":").map(Number);
-    return DateTime.now()
-      .setZone(JOURNEY_ZONE)
-      .set({ hour, minute, second: 0, millisecond: 0 })
-      .toMillis();
+    const hasTime = /^\d{2}:\d{2}$/.test(departInput);
+    const hasDate = /^\d{4}-\d{2}-\d{2}$/.test(travelDate);
+    if (!hasTime && !hasDate) return undefined;
+
+    let base = DateTime.now().setZone(JOURNEY_ZONE);
+    if (hasDate) {
+      const parsed = DateTime.fromISO(travelDate, { zone: JOURNEY_ZONE });
+      if (parsed.isValid) {
+        base = parsed.startOf("day");
+        // Dzień bez godziny = ta sama godzina zegara co teraz, ale w wybranym
+        // dniu. Inaczej „sobota” pokazywałaby kursy od 00:00, które już pojechały
+        // (albo te, które są dopiero wieczorem, gdy ktoś sprawdza o 8:00).
+        const nowParts = DateTime.now().setZone(JOURNEY_ZONE);
+        base = base.set({ hour: nowParts.hour, minute: nowParts.minute });
+      }
+    }
+    if (hasTime) {
+      const [hour, minute] = departInput.split(":").map(Number);
+      base = base.set({ hour, minute, second: 0, millisecond: 0 });
+    }
+    return base.toMillis();
   };
+
+  /** Czy wybrano dzień inny niż dziś — do etykiety i podpowiedzi. */
+  const travelDateLabel = (() => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(travelDate)) return null;
+    const parsed = DateTime.fromISO(travelDate, { zone: JOURNEY_ZONE });
+    if (!parsed.isValid) return null;
+    const today = DateTime.now().setZone(JOURNEY_ZONE).startOf("day");
+    const dayDiff = Math.round(parsed.startOf("day").diff(today, "days").days);
+    if (dayDiff === 0) return "dziś";
+    if (dayDiff === 1) return "jutro";
+    if (dayDiff === -1) return "wczoraj";
+    return parsed.setLocale("pl").toFormat("d MMMM");
+  })();
 
   const originCoordKey = origin
     ? `${origin.lat.toFixed(6)},${origin.lon.toFixed(6)},${origin.stopId ?? ""}`
@@ -546,7 +597,7 @@ export default function TripPlannerPanel({
     }
     let cancelled = false;
     const controller = new AbortController();
-    const key = `${originCoordKey}|${destCoordKey}|${departInput}`;
+    const key = `${originCoordKey}|${destCoordKey}|${travelDate}|${departInput}`;
     const silent = planRef.current.status === "done" && searchKeyRef.current === key;
     searchKeyRef.current = key;
     busyRef.current = true;
@@ -596,7 +647,7 @@ export default function TripPlannerPanel({
       busyRef.current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [originCoordKey, destCoordKey, departInput, refreshNonce, autoTick]);
+  }, [originCoordKey, destCoordKey, travelDate, departInput, refreshNonce, autoTick]);
 
   useEffect(() => {
     if (!originCoordKey || !destCoordKey) return;
@@ -1003,17 +1054,24 @@ export default function TripPlannerPanel({
           </div>
         )}
 
-        {/* Odjazd */}
-        <div className="mt-3 flex items-center gap-1.5">
+        {/* Odjazd: dzień + godzina.
+            Data i godzina są rozdzielone, bo to dwie niezależne decyzje:
+            „w który dzień” i „o której”. Wcześniej istniała tylko godzina,
+            więc planer zawsze liczył od dziś i nie dało się sprawdzić soboty. */}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
           <span className="text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
             Odjazd
           </span>
           <button
             type="button"
-            onClick={() => setDepartInput("")}
+            onClick={() => {
+              setDepartInput("");
+              setTravelDate("");
+            }}
+            aria-pressed={departInput === "" && travelDate === ""}
             className={cn(
               "rounded-md border px-1.5 py-1 text-tiny font-extrabold transition-colors",
-              departInput === ""
+              departInput === "" && travelDate === ""
                 ? "border-brand/50 bg-brand-soft text-brand-ink"
                 : "border-line text-ink-soft hover:bg-raised hover:text-ink",
             )}
@@ -1021,13 +1079,38 @@ export default function TripPlannerPanel({
             Teraz
           </button>
           <input
+            type="date"
+            value={travelDate}
+            onChange={(event) => setTravelDate(event.target.value)}
+            aria-label="Dzień odjazdu"
+            // `min` blokuje daty wstecz: rozkład na przeszłe dni mógłby
+            // istnieć w GTFS, ale planowanie „wczoraj” jest mylące (trasa
+            // i tak by się nie odbyła). Zostawiamy dzisiejszy dzień jako granicę.
+            min={DateTime.now().setZone(JOURNEY_ZONE).toFormat("yyyy-LL-dd")}
+            max={DateTime.now().setZone(JOURNEY_ZONE).plus({ days: 60 }).toFormat("yyyy-LL-dd")}
+            className="h-6 rounded-md border border-line bg-surface px-1.5 font-mono text-tiny font-bold text-ink outline-none focus:border-brand/60"
+          />
+          <input
             type="time"
             value={departInput}
             onChange={(event) => setDepartInput(event.target.value)}
             aria-label="Godzina odjazdu"
             className="h-6 rounded-md border border-line bg-surface px-1.5 font-mono text-tiny font-bold text-ink outline-none focus:border-brand/60"
           />
-          {departInput && <span className="text-2xs font-semibold text-mute">dziś</span>}
+          {travelDateLabel && (
+            <span className="text-2xs font-semibold text-mute">{travelDateLabel}</span>
+          )}
+          {travelDate && (
+            <button
+              type="button"
+              onClick={() => setTravelDate("")}
+              aria-label="Wyczyść dzień (wróć do dziś)"
+              title="Wyczyść dzień — wróć do dziś"
+              className="grid h-5 w-5 place-items-center rounded text-mute transition-colors hover:bg-raised hover:text-ink"
+            >
+              <X className="h-2.5 w-2.5" strokeWidth={2.6} />
+            </button>
+          )}
         </div>
 
         {/* Wyniki */}
@@ -1036,7 +1119,11 @@ export default function TripPlannerPanel({
             <span className="text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
               {ready
                 ? plan.status === "done"
-                  ? `Połączenia od ${clock(plan.plan.searchedFromMs)}`
+                  ? // Dzień jest częścią nagłówka: bez niego „od 08:00” wygląda
+                    // jak dzisiejsze, nawet gdy użytkownik wybrał sobotę.
+                    travelDateLabel && travelDateLabel !== "dziś"
+                    ? `Połączenia ${travelDateLabel}, od ${clock(plan.plan.searchedFromMs)}`
+                    : `Połączenia od ${clock(plan.plan.searchedFromMs)}`
                   : "Połączenia"
                 : "Jak to działa"}
             </span>

@@ -12,7 +12,6 @@ import {
   LiveBusCard,
   LiveFleetControl,
   MapControls,
-  MapEdgeFavoriteTab,
   MapQuickBar,
 } from "../src/components/MapOverlays";
 import { buildBusMarker } from "../src/lib/busMarker";
@@ -339,23 +338,14 @@ assert.doesNotMatch(
   "serce ulubionych nie zajmuje miejsca w pionowym pasku narzędzi mapy",
 );
 
-const edgeFavoriteTabHtml = renderToStaticMarkup(<MapEdgeFavoriteTab count={3} onOpen={noop} />);
-assert.match(edgeFavoriteTabHtml, /data-testid="map-favorites-toggle"/);
-assert.match(
-  edgeFavoriteTabHtml,
-  /rounded-l-full/,
-  "zakładka jest przyklejona do prawej krawędzi mapy",
-);
-assert.match(edgeFavoriteTabHtml, /Ulubione · 3/, "liczba ulubionych zostaje w podpowiedzi");
-assert.doesNotMatch(
-  edgeFavoriteTabHtml,
-  />\s*Ulubione\s*</,
-  "zakładka ma tylko ikonę serca — bez napisu zajmującego miejsce",
-);
-assert.doesNotMatch(
-  edgeFavoriteTabHtml,
-  /\d+<\/span>\s*<\/button>/,
-  "bez widocznego licznika w zakładce",
+// Serce przy krawędzi mapy zostało usunięte — ulubione mają jedno wejście
+// (wiersz „Ulubione przystanki” w menu głównym). Eksport nie może wrócić,
+// bo dublował to samo miejsce trzy razy.
+const mapOverlaysExports = await import("../src/components/MapOverlays");
+assert.equal(
+  "MapEdgeFavoriteTab" in mapOverlaysExports,
+  false,
+  "zakładka serca przy krawędzi mapy nie może wrócić jako eksport",
 );
 
 // ── 2. Kompaktowy pasek na mapie (MapQuickBar) + wysuwany sidebar (MapInfoSidebar) ──
@@ -539,7 +529,9 @@ const liveFleetOffHtml = renderToStaticMarkup(
     onSelectStop={noop}
   />,
 );
-// Filtr „tylko ulubione” na pasku GPS: własny przycisk z licznikiem i stanem
+// Serce filtra floty zniknęło z paska GPS — filtr „tylko ulubione” ma jedno
+// miejsce (widok Ulubionych), a pasek GPS zajmuje się wyłącznie GPS-em
+// i przewoźnikami. Sterowanie filtrem nie może wrócić jako duplikat.
 const liveFleetFavoritesHtml = renderToStaticMarkup(
   <LiveFleetControl
     hideSearch
@@ -561,22 +553,19 @@ const liveFleetFavoritesHtml = renderToStaticMarkup(
     onSelectBus={noop}
     onSelectStop={noop}
     favoritesOnly={true}
-    onToggleFavoritesOnly={noop}
-    favoriteBusCount={1}
   />,
 );
-assert.match(liveFleetFavoritesHtml, /data-testid="live-favorites-filter"/);
 assert.doesNotMatch(
   liveFleetFavoritesHtml,
-  /Ulubione \(1\)/,
-  "filtr ulubionych na pasku GPS to sama ikonka serca — bez napisu",
+  /data-testid="live-favorites-filter"/,
+  "pasek GPS nie powiela już serca filtra ulubionych",
 );
+assert.doesNotMatch(liveFleetFavoritesHtml, /Filtruj: tylko ulubione/);
 assert.match(
   liveFleetFavoritesHtml,
-  /aria-label="Filtruj: tylko ulubione \(1\)/,
-  "włączony filtr ulubionych opisuje stan i licznik",
+  /data-testid="live-gps-toggle"/,
+  "pasek GPS nadal działa — usunięte jest tylko serce",
 );
-assert.match(liveFleetFavoritesHtml, /Pokaż wszystkie autobusy/);
 
 assert.match(liveFleetOffHtml, /aria-pressed="false"/);
 assert.doesNotMatch(
@@ -732,7 +721,6 @@ assert.match(
 for (const railId of [
   "map-sidebar-toggle",
   "rail-trip",
-  "rail-favorites",
   "rail-lines",
   "rail-kursowki",
   "rail-visibility",
@@ -746,6 +734,11 @@ for (const railId of [
   );
 }
 assert.doesNotMatch(desktopClosedWithRailHtml, /rail-gps|rail-appearance/);
+assert.doesNotMatch(
+  desktopClosedWithRailHtml,
+  /data-testid="rail-favorites"/,
+  "serce nie dubluje wejścia do ulubionych na pasku ikon — zostaje wiersz w menu",
+);
 assert.equal(
   (desktopClosedWithRailHtml.match(/data-testid="map-sidebar-toggle"/g) ?? []).length,
   1,
@@ -1101,7 +1094,8 @@ assert.doesNotMatch(
   "bez zmiany linii nie ma zbędnego komunikatu — zostaje sam zakres",
 );
 
-// Filtr floty jest też dostępny w panelu bocznym (na wąskich ekranach pasek GPS chowa się)
+// Filtr floty w widoku głównym: serce zostało usunięte, bo dublowało widok
+// Ulubionych. Sterowanie filtrem żyje tylko tam („Autobusy na mapie”).
 const favoriteFleetSidebarHtml = renderToStaticMarkup(
   <MapInfoSidebar
     {...baseSidebarProps}
@@ -1115,16 +1109,15 @@ const favoriteFleetSidebarHtml = renderToStaticMarkup(
     favoriteBusCount={1}
   />,
 );
-assert.match(favoriteFleetSidebarHtml, /data-testid="sidebar-favorites-filter"/);
-assert.match(
-  favoriteFleetSidebarHtml,
-  /Pokaż wszystkie autobusy \(filtr ulubionych włączony, 1\)/,
-  "filtr floty w panelu to sama ikonka serca z opisem w aria-label",
-);
 assert.doesNotMatch(
   favoriteFleetSidebarHtml,
-  /Tylko ulubione autobusy \(/,
-  "napisz „Tylko ulubione autobusy” nie zajmuje już miejsca w panelu",
+  /data-testid="sidebar-favorites-filter"/,
+  "widok główny nie ma już serca filtra — filtr jest w widoku Ulubionych",
+);
+assert.match(
+  favoriteFleetSidebarHtml,
+  /data-testid="sidebar-favorite-stops"/,
+  "wejście do ulubionych zostaje jako wiersz „Ulubione przystanki”",
 );
 
 const embeddedBusHtml = renderToStaticMarkup(
@@ -1316,9 +1309,12 @@ assert.match(
   /if \(!isPlanner && sidebarView === "planner"\)/,
   "widok planera wciąż wraca do menu, gdy użytkownik nie jest planistą",
 );
+// Panel boczny jest sterowany przez `sidebarActions` (setView/setOpen), a nie
+// przez stare settery `setSidebarView`/`setMapSidebarOpen` — inaczej ten test
+// sprawdzał nieistniejący już kod.
 assert.match(
   appSource,
-  /onOpenPlanner=\{\(\) => \{[\s\S]{0,200}?setSidebarView\("planner"\)[\s\S]{0,80}?setMapSidebarOpen\(true\)/,
+  /onOpenPlanner=\{\(\) => \{[\s\S]{0,220}?sidebarActions\.setView\("planner"\)[\s\S]{0,120}?sidebarActions\.setOpen\(true\)/,
   "każde wejście w planer otwiera go w panelu bocznym — także na telefonie",
 );
 assert.match(

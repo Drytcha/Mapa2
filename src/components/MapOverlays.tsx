@@ -337,8 +337,6 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   isPlanner = false,
   hideSearch = false,
   favoritesOnly = false,
-  onToggleFavoritesOnly,
-  favoriteBusCount = 0,
   busKursowka = false,
   onToggleBusKursowka,
 }: {
@@ -363,11 +361,8 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   onToggleTurnarounds: () => void;
   onSelectBus: (bus: LiveBusVehicle) => void;
   onSelectStop?: (stop: BusStop) => void;
-  /** Filtr „tylko ulubione”: na mapie i liście zostają wyłącznie ulubione autobusy. */
+  /** Czy mapa pokazuje wyłącznie ulubione autobusy (ustawia to widok Ulubionych). */
   favoritesOnly?: boolean;
-  onToggleFavoritesOnly?: (next: boolean) => void;
-  /** Liczba ulubionych autobusów, pokazywana na przycisku filtra. */
-  favoriteBusCount?: number;
   /** Szybki przełącznik pokazywania kodu kursówki (/brygady) na znacznikach autobusów. */
   busKursowka?: boolean;
   onToggleBusKursowka?: () => void;
@@ -416,32 +411,6 @@ export const LiveFleetControl = memo(function LiveFleetControl({
 
         {showLiveBuses && (
           <div className="flex flex-wrap items-center gap-0.5">
-            <button
-              type="button"
-              data-testid="live-favorites-filter"
-              aria-pressed={favoritesOnly}
-              disabled={!onToggleFavoritesOnly}
-              onClick={() => onToggleFavoritesOnly?.(!favoritesOnly)}
-              title={
-                favoritesOnly
-                  ? "Pokaż wszystkie autobusy"
-                  : "Pokaż na mapie tylko ulubione autobusy"
-              }
-              aria-label={
-                favoritesOnly
-                  ? `Filtruj: tylko ulubione (${favoriteBusCount}) — kliknij, aby pokazać wszystkie`
-                  : `Filtruj: tylko ulubione autobusy (${favoriteBusCount})`
-              }
-              className={cn(
-                "grid h-7 w-7 place-items-center rounded-[10px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-                favoritesOnly
-                  ? "bg-rose-500/15 text-rose-600"
-                  : "text-mute hover:bg-rose-500/10 hover:text-rose-600",
-                !favoriteBusCount && !favoritesOnly && "opacity-60",
-              )}
-            >
-              <Heart className="h-3 w-3" fill={favoritesOnly ? "currentColor" : "none"} />
-            </button>
             {(
               [
                 { id: "all", label: `Wszystkie (${liveVehicles.length})` },
@@ -958,6 +927,61 @@ export function LiveBusCard({
             </span>
           )}
         </div>
+        {/* Przewoźnik: poza zakładkami. Wcześniej siedział w „Szczegółach”,
+            więc planista musiał trafić w kartę autobusu *i* przełączyć zakładkę,
+            żeby zmienić firmę — a przy pustej liście GPS nie miał żadnej drogi. */}
+        {isPlanner && (
+          <div
+            className="mt-1.5 border-t border-line/70 pt-1.5"
+            data-testid="operator-editor"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
+                Przewoźnik{" "}
+                {bus.operatorSource === "manual" ? "(ustawiony ręcznie)" : "(automatycznie)"}
+              </span>
+              {bus.operatorSource === "manual" && (
+                <button
+                  type="button"
+                  onClick={() => onSetOperator(bus.vehicleId, null)}
+                  className="text-tiny font-bold text-brand-ink underline underline-offset-2"
+                >
+                  Przywróć auto
+                </button>
+              )}
+            </div>
+            {/* grid-cols-2: przewoźników jest dwóch (MZUK, ŚKA). Przy trzech
+                kolumnach trzeci slot zostawał pusty i w wąskiej karcie
+                przyciski były niepotrzebnie ściśnięte. */}
+            <div className="mt-1 grid grid-cols-2 gap-1">
+              {operators.map((operator) => (
+                <button
+                  key={operator.key}
+                  type="button"
+                  onClick={() => onSetOperator(bus.vehicleId, operator.key)}
+                  aria-pressed={bus.operatorKey === operator.key}
+                  style={
+                    bus.operatorKey === operator.key
+                      ? {
+                          background: OPERATOR_STYLES[operator.key].bg,
+                          color: OPERATOR_STYLES[operator.key].fg,
+                        }
+                      : undefined
+                  }
+                  className={cn(
+                    "h-6 rounded-[7px] border text-mini font-extrabold transition-colors",
+                    bus.operatorKey === operator.key
+                      ? "border-transparent"
+                      : "border-line bg-surface text-ink-soft hover:bg-raised",
+                  )}
+                >
+                  {operator.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div
           className={cn(
             "mt-1.5 flex items-center gap-2.5 text-tiny font-bold",
@@ -1072,51 +1096,6 @@ export function LiveBusCard({
               {describeDelay(bus.delaySeconds)}
             </div>
 
-            {isPlanner && (
-              <div className="mt-2 border-t border-line/70 pt-2" data-testid="operator-editor">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
-                    Przewoźnik{" "}
-                    {bus.operatorSource === "manual" ? "(ustawiony ręcznie)" : "(automatycznie)"}
-                  </span>
-                  {bus.operatorSource === "manual" && (
-                    <button
-                      type="button"
-                      onClick={() => onSetOperator(bus.vehicleId, null)}
-                      className="text-tiny font-bold text-brand-ink underline underline-offset-2"
-                    >
-                      Przywróć auto
-                    </button>
-                  )}
-                </div>
-                <div className="mt-1 grid grid-cols-3 gap-1">
-                  {operators.map((operator) => (
-                    <button
-                      key={operator.key}
-                      type="button"
-                      onClick={() => onSetOperator(bus.vehicleId, operator.key)}
-                      aria-pressed={bus.operatorKey === operator.key}
-                      style={
-                        bus.operatorKey === operator.key
-                          ? {
-                              background: OPERATOR_STYLES[operator.key].bg,
-                              color: OPERATOR_STYLES[operator.key].fg,
-                            }
-                          : undefined
-                      }
-                      className={cn(
-                        "h-6 rounded-[7px] border text-mini font-extrabold transition-colors",
-                        bus.operatorKey === operator.key
-                          ? "border-transparent"
-                          : "border-line bg-surface text-ink-soft hover:bg-raised",
-                      )}
-                    >
-                      {operator.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </>
         )}
       </div>
@@ -1203,43 +1182,6 @@ export function LiveBusCard({
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-
-/**
- * Ulubione jak podpis firmy: dyskretna zakładka przy prawej krawędzi mapy,
- * nad atrybucją. Sama ikona serca — bez napisu i bez licznika w treści.
- * Nie zajmuje miejsca w pionowym pasku narzędzi; liczba ulubionych jest
- * w podpowiedzi (title/aria-label).
- */
-export const MapEdgeFavoriteTab = memo(function MapEdgeFavoriteTab({
-  count = 0,
-  onOpen,
-}: {
-  count?: number;
-  onOpen: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      data-testid="map-favorites-toggle"
-      title={`Ulubione${count ? ` · ${count}` : ""}`}
-      aria-label={`Ulubione przystanki, autobusy i linie${count ? `, ${count} zapisane` : ""}`}
-      // Minimalna szerokość (24 px) i ten sam promień co karty paneli; przy
-      // najechaniu i na klawiaturze rośnie o 4 px, żeby dało się w nią trafić.
-      className="pointer-events-auto relative flex h-11 w-6 items-center justify-center rounded-l-full border border-r-0 border-line/55 bg-surface/95 text-rose-600 shadow-[-3px_0_12px_rgba(15,23,42,0.10)] transition-[width,background-color] hover:w-7 hover:bg-rose-500/10 focus-visible:w-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-    >
-      <Heart className="h-3.5 w-3.5" strokeWidth={2.4} />
-      {count > 0 && (
-        <span
-          aria-hidden="true"
-          className="absolute -left-0.5 top-1 h-1.5 w-1.5 rounded-full bg-rose-500"
-        />
-      )}
-    </button>
-  );
-});
 
 const MAP_CONTROL_STYLES: Array<{
   id: MapStyle;

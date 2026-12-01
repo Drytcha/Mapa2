@@ -58,6 +58,8 @@ interface FeedSpec {
   }>;
   /** Dodatkowe kolumny `calendar.txt`; domyślnie codziennie. */
   serviceId?: string;
+  /** Dni kursowania w `calendar_dates.txt` (YYYYMMDD); domyślnie 1 grudnia. */
+  serviceDates?: string[];
 }
 
 function buildFeed(spec: FeedSpec): Uint8Array {
@@ -85,7 +87,10 @@ function buildFeed(spec: FeedSpec): Uint8Array {
       "route_id,service_id,trip_id,trip_headsign\n" +
       spec.trips.map((t) => `${t.route},${serviceId},${t.id},${t.headsign}`).join("\n") +
       "\n",
-    "calendar_dates.txt": `service_id,date,exception_type\n${serviceId},20261201,1\n`,
+    "calendar_dates.txt":
+      "service_id,date,exception_type\n" +
+      (spec.serviceDates ?? ["20261201"]).map((date) => `${serviceId},${date},1`).join("\n") +
+      "\n",
     "stop_times.txt":
       "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n" +
       spec.trips
@@ -326,6 +331,100 @@ const transferFeed = buildFeed({
     bus.scheduledDepartMs,
     at("08:20"),
     "rozkładowa godzina zostaje nietknięta (baza do porównania w UI)",
+  );
+}
+
+// ── 4b. Inny dzień niż dziś: GPS nie może psuć rozkładu ──────────────────
+{
+  // Wybranie przyszłego dnia w planerze przestawia `tt.dayStartMs` na północ
+  // *tego* dnia. Żywe opóźnienia GPS są liczone względem dziś — gdyby trafiły
+  // do planu na inny dzień, dopasowanie kursów po godzinie startu rozjechałoby
+  // się i autobus „zjechałby” z trasy. Plan na inny dzień to czysty GTFS.
+  const twoDayFeed = buildFeed({
+    routes: [{ id: "r7", short: "7" }],
+    stops: [
+      { id: "a", name: "Przystanek A", lat: 50.77, lon: 16.28 },
+      { id: "b", name: "Przystanek B", lat: 50.78, lon: 16.29 },
+    ],
+    trips: [
+      {
+        id: "t7",
+        route: "r7",
+        headsign: "Do B",
+        stops: [
+          ["a", "08:20:00"],
+          ["b", "08:30:00"],
+        ],
+      },
+    ],
+    serviceDates: ["20261201", "20261202"],
+  });
+  const base = await parseArchiveBytesDirect(twoDayFeed, "test", {
+    cooperative: false,
+    nowMs: Date.parse("2026-12-01T06:00:00+01:00"),
+  });
+  const live: LiveBusVehicle = {
+    vehicleId: "W1",
+    model: null,
+    operatorKey: "mzuk",
+    operatorName: "MZUK",
+    operatorSource: "auto",
+    routeName: "7",
+    routeColor: "#7c44a9",
+    brigade: "01",
+    kursowka: "",
+    tripId: "t7",
+    lat: 50.7701,
+    lon: 16.2801,
+    bearing: 0,
+    delaySeconds: 900,
+    speedKmh: 30,
+    headsign: "Do B",
+    timestamp: at("07:40"),
+    upcomingStops: [],
+  };
+  const options = {
+    origin: { lat: 50.7703, lon: 16.2803, label: "Start" },
+    destination: { lat: 50.79, lon: 16.3, label: "Meta" },
+    liveBuses: [live],
+  } as const;
+
+  // Dziś jest 1 grudnia 07:50, ale podróżny wybiera 2 grudnia 07:50.
+  // `nowMs` (zegar aplikacji) zostaje na dziś — tak samo robi `planJourneys`.
+  const nextDay = await planJourneysFromBase(base, {
+    ...options,
+    nowMs: at("07:50"),
+    departMs: Date.parse("2026-12-02T07:50:00+01:00"),
+  });
+  const busLeg = nextDay.journeys
+    .flatMap((journey) => journey.legs)
+    .find((leg) => leg.kind === "bus");
+  assert.ok(busLeg && busLeg.kind === "bus", "na kolejny dzień też da się zaplanować kurs");
+  assert.equal(
+    busLeg.live,
+    null,
+    "plan na inny dzień nie dopina GPS z dnia dzisiejszego (opóźnienie 15 min)",
+  );
+  assert.equal(
+    busLeg.departMs,
+    busLeg.scheduledDepartMs,
+    "odjazd w innym dniu jest rozkładowy, bez opóźnienia z dzisiejszego GPS",
+  );
+
+  // Kontrola: tego samego dnia GPS ma prawo przesunąć odjazd.
+  const sameDay = await planJourneysFromBase(base, {
+    ...options,
+    nowMs: at("07:50"),
+    departMs: at("07:50"),
+  });
+  const sameDayLeg = sameDay.journeys
+    .flatMap((journey) => journey.legs)
+    .find((leg) => leg.kind === "bus");
+  assert.ok(sameDayLeg && sameDayLeg.kind === "bus");
+  assert.equal(
+    sameDayLeg.departMs - sameDayLeg.scheduledDepartMs,
+    900_000,
+    "dzisiaj opóźnienie GPS nadal przesuwa realny odjazd",
   );
 }
 

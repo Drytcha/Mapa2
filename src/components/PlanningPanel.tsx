@@ -16,6 +16,7 @@ import type {
   AvoidOptions,
   BrigadeInfo,
   BusStop,
+  LiveBusVehicle,
   LiveTrafficSummary,
   Place,
   MapStyle,
@@ -24,6 +25,7 @@ import type {
   ScheduleSettings,
   SpeedOverrides,
   VehicleId,
+  WalbrzychOperatorKey,
   Waypoint,
 } from "@/lib/types";
 import type { SavedBrigadePlan } from "@/lib/brigade";
@@ -32,6 +34,7 @@ import BrigadePanel from "./BrigadePanel";
 import DutyMileageCalculator from "./DutyMileageCalculator";
 import RouteForm from "./RouteForm";
 import FleetSpeedPanel from "./FleetSpeedPanel";
+import FleetOperatorPanel from "./FleetOperatorPanel";
 import BusStopPanel from "./BusStopPanel";
 import SchedulePanel from "./SchedulePanel";
 import type { ScheduleEvaluation } from "@/lib/schedule";
@@ -43,12 +46,20 @@ import { MapRouteCard } from "./MapOverlays";
 const SIDEBAR_COLLAPSED_KEY = "mapplaner.sidebar.v2";
 
 type SidebarSection =
-  "brigade" | "route" | "fleet" | "schedule" | "stops" | "summary" | "comparison";
+  | "brigade"
+  | "operator"
+  | "route"
+  | "fleet"
+  | "schedule"
+  | "stops"
+  | "summary"
+  | "comparison";
 
 type CollapsedState = Record<SidebarSection, boolean>;
 
 const DEFAULT_COLLAPSED: CollapsedState = {
   brigade: true,
+  operator: true,
   route: false,
   fleet: true,
   schedule: false,
@@ -65,6 +76,7 @@ function loadCollapsedState(): CollapsedState {
     if (!parsed || typeof parsed !== "object") return DEFAULT_COLLAPSED;
     return {
       brigade: parsed.brigade !== false,
+      operator: parsed.operator !== false,
       route: parsed.route === true,
       fleet: parsed.fleet !== false,
       schedule: parsed.schedule === true,
@@ -157,6 +169,12 @@ interface PlanningPanelProps {
   onOpenRouteAudit?: () => void;
   onOpenCustomGtfsBuilder?: () => void;
   onPreviewCourse?: (tripId: string, dateId: string) => Promise<boolean>;
+  /**
+   * Przewoźnicy floty (MZUK / ŚKA). Panel planisty dostaje w ten sposób
+   * przypisanie firmy do wozu bez klikania go na mapie.
+   */
+  liveBuses: LiveBusVehicle[];
+  onSetOperator?: (vehicleId: string, key: WalbrzychOperatorKey | null) => void;
   mapStyle?: MapStyle;
   /** Dopasowanie aktualnej trasy do widoku mapy (dawniej widok „Parametry trasy"). */
   onFit?: () => void;
@@ -413,6 +431,15 @@ export default function PlanningPanel(props: PlanningPanelProps) {
             {warning}
           </div>
         ))}
+
+        <div className="mt-2.5">
+          <FleetOperatorPanel
+            buses={props.liveBuses}
+            onSetOperator={props.onSetOperator}
+            collapsed={collapsed.operator}
+            onToggleCollapse={() => toggleSection("operator")}
+          />
+        </div>
 
         <div className="mt-2.5">
           <FleetSpeedPanel
