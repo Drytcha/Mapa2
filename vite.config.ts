@@ -18,6 +18,34 @@ const LARGE_DATA_FILES = [
 ];
 
 const OVERRIDES_FILE = path.resolve(__dirname, "src/data/line-route-overrides.json");
+
+/**
+ * Worker nie potrzebuje kopii pliku z korektami tras (219 kB JSON-a).
+ *
+ * Wątek główny wysyła gotowy, scalony widok w `overridesOverlay.base`
+ * (patrz `exportOverridesOverlay`), więc import w Workerze nigdy się nie
+ * wykonuje — ale Rollup i tak emitowałby drugą, 219-kilobajtową kopię chunku
+ * w passie produkującym `gtfsWorker.js`. Podmieniamy sam import na pusty
+ * moduł, żeby ten plik nie trafił do `dist`. Ścieżka awaryjna (brak
+ * `overlay.base`) kończy się wtedy pustym zestawem korekt — tak samo, jak
+ * przy uszkodzonym pliku.
+ */
+function workerOverridesStub(): Plugin {
+  const STUB_ID = "\0worker-line-route-overrides-stub";
+  return {
+    name: "worker-line-route-overrides-stub",
+    enforce: "pre",
+    resolveId(source) {
+      if (source.includes("line-route-overrides.json")) return STUB_ID;
+      if (source === STUB_ID) return STUB_ID;
+      return undefined;
+    },
+    load(id) {
+      if (id !== STUB_ID) return undefined;
+      return "export default { version: 1, updatedAt: 0, overrides: {} };\n";
+    },
+  };
+}
 const MAX_OVERRIDES_BODY_BYTES = 12 * 1024 * 1024;
 
 function lineRouteOverridesDevApi(): Plugin {
@@ -143,6 +171,7 @@ export default defineConfig({
   ],
   worker: {
     format: "es",
+    plugins: () => [workerOverridesStub()],
   },
   // Eksponujemy konfigurację jako `import.meta.env` (patrz `src/config/env.ts`).
   // `define` jest tu tylko dla starszych ścieżek czytających `process.env`

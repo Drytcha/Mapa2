@@ -32,7 +32,10 @@ import type {
   Waypoint,
 } from "@/lib/types";
 import type { TurnaroundSpot } from "@/lib/engine/turnarounds";
-import { getVehicleDestinations } from "@/lib/engine/gtfsStore";
+// `gtfsStore` jest duży (parsowanie, indeksy, PDF-owe pomocnicze) i nie może
+// trafić do chunku startowego tylko po to, żeby po 400 ms dopytać o kierunki
+// autobusów. Statyczny import zamieniamy na leniwy, wywoływany w tle.
+const importGtfsStore = () => import("@/lib/engine/gtfsStore");
 import type { CoursePreview, CoursePreviewStop } from "@/lib/engine/gtfsStore";
 import { formatWarsawClock } from "@/lib/core/time";
 import { LAYERS } from "@/config/ui";
@@ -1582,7 +1585,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     }
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      void getVehicleDestinations(liveBuses)
+      void importGtfsStore()
+        .then(({ getVehicleDestinations }) => getVehicleDestinations(liveBuses))
         .then((next) => {
           if (!cancelled) setTripDestinations(next);
         })

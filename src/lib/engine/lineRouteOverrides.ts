@@ -261,8 +261,17 @@ let localDiff: LocalDiffState = { saved: {}, deleted: [] };
 let mergedMap = new Map<string, LineRouteOverride>();
 let revision = 0;
 let initialized = false;
+/**
+ * Pełny widok korekt wstrzyknięty z wątku głównego (Web Worker).
+ *
+ * Worker nie ma własnej kopii `line-route-overrides.json` — 219 kB JSON-a
+ * pobieranego i parsowanego drugi raz tylko po to, żeby skrócić trasy kursów
+ * w planerze. Wątek główny wysyła gotową mapę razem z `revision`.
+ */
+let injectedBase: Map<string, LineRouteOverride> | null = null;
 
 function basePublishedMap(): Map<string, LineRouteOverride> {
+  if (injectedBase) return new Map(injectedBase);
   const out = new Map<string, LineRouteOverride>();
   const source =
     remoteFile &&
@@ -315,6 +324,11 @@ export interface OverridesWorkerOverlay {
   revision: number;
   saved: Record<string, LineRouteOverride>;
   deleted: string[];
+  /**
+   * Scalony widok (wbudowany plik + zdalna publikacja + lokalne zmiany).
+   * Wysyłany do Workera, żeby nie importował drugi raz 219 kB JSON-a.
+   */
+  base?: Record<string, LineRouteOverride>;
 }
 
 export function exportOverridesOverlay(): OverridesWorkerOverlay {
@@ -322,10 +336,14 @@ export function exportOverridesOverlay(): OverridesWorkerOverlay {
     revision,
     saved: localDiff.saved,
     deleted: localDiff.deleted,
+    base: Object.fromEntries(mergedMap),
   };
 }
 
 export function applyOverridesOverlay(overlay: OverridesWorkerOverlay): void {
+  if (overlay.base) {
+    injectedBase = new Map(Object.entries(overlay.base));
+  }
   localDiff = {
     saved: overlay.saved ?? {},
     deleted: overlay.deleted ?? [],

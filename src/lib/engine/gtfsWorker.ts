@@ -87,6 +87,15 @@ const workerScope = self as unknown as {
 async function ensureWorkerOverrides(
   overlay?: OverridesWorkerOverlay,
 ): Promise<void> {
+  // Gdy wątek główny przysyła gotowy widok korekt, Worker nie inicjalizuje
+  // własnego magazynu — pominęlibyśmy wtedy pobranie i sparsowanie 219 kB
+  // `line-route-overrides.json` w drugim kontekście.
+  if (overlay?.base) {
+    if (overlay.revision === appliedOverridesRevision) return;
+    applyOverridesOverlay(overlay);
+    appliedOverridesRevision = overlay.revision;
+    return;
+  }
   if (!overridesReadyPromise) {
     overridesReadyPromise = initLineRouteOverrides().catch(() => undefined);
   }
