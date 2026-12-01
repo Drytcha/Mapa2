@@ -44,15 +44,15 @@ export default function BrigadePanel({
           <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-brand-soft text-brand-ink">
             <BusFront className="h-3 w-3" strokeWidth={2.2} />
           </span>
-          <h2 className="truncate text-[11.5px] font-extrabold tracking-[-0.01em] text-ink">
+          <h2 className="truncate text-body font-extrabold tracking-[-0.01em] text-ink">
             Brygada i służba
           </h2>
           {filled ? (
-            <Pill tone="green" className="max-w-[140px] truncate font-mono text-[8px]">
+            <Pill tone="green" className="max-w-[140px] truncate font-mono text-tiny">
               {title}
             </Pill>
           ) : (
-            <span className="text-[8.5px] font-semibold text-mute">opcjonalnie</span>
+            <span className="text-tiny font-semibold text-mute">opcjonalnie</span>
           )}
         </button>
         <div className="flex shrink-0 items-center gap-1">
@@ -87,7 +87,7 @@ export default function BrigadePanel({
                 placeholder="np. 2"
                 aria-label="Numer linii"
                 autoComplete="off"
-                className="mt-1 h-8 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2.5 font-mono text-[11.5px] font-bold text-ink outline-none placeholder:font-sans placeholder:font-medium placeholder:text-mute focus:border-brand/50 focus:bg-surface"
+                className="mt-1 h-8 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2.5 font-mono text-body font-bold text-ink outline-none placeholder:font-sans placeholder:font-medium placeholder:text-mute focus:border-brand/50 focus:bg-surface"
               />
             </label>
             <label className="min-w-0">
@@ -101,13 +101,13 @@ export default function BrigadePanel({
                 placeholder="np. 02/01"
                 aria-label="Numer służby / brygady"
                 autoComplete="off"
-                className="mt-1 h-8 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2.5 font-mono text-[11.5px] font-bold text-ink outline-none placeholder:font-sans placeholder:font-medium placeholder:text-mute focus:border-brand/50 focus:bg-surface"
+                className="mt-1 h-8 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2.5 font-mono text-body font-bold text-ink outline-none placeholder:font-sans placeholder:font-medium placeholder:text-mute focus:border-brand/50 focus:bg-surface"
               />
             </label>
           </div>
 
           <div className="mt-2 flex items-start justify-between gap-2">
-            <p className="min-w-0 flex-1 break-words text-[10px] font-semibold leading-snug text-mute">
+            <p className="min-w-0 flex-1 break-words text-2sm font-semibold leading-snug text-mute">
               {filled ? (
                 <span>
                   Oznaczenie wydruków: <strong className="text-brand-ink">{title}</strong>
@@ -127,7 +127,7 @@ export default function BrigadePanel({
                     ? "Najpierw wyznacz trasę"
                     : `Zapisz trasę jako ${title}`
               }
-              className="flex h-7 shrink-0 items-center gap-1 rounded-[10px] border border-brand/25 bg-brand-soft px-2.5 text-[10px] font-bold text-brand-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-45"
+              className="flex h-7 shrink-0 items-center gap-1 rounded-[10px] border border-brand/25 bg-brand-soft px-2.5 text-2sm font-bold text-brand-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <BookmarkPlus className="h-3 w-3" />
               Zapisz brygadę
@@ -151,10 +151,10 @@ export default function BrigadePanel({
                     >
                       <FolderOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-ink" />
                       <span className="min-w-0 flex-1">
-                        <span className="block break-words text-[10.5px] font-extrabold leading-snug text-ink">
+                        <span className="block break-words text-2sm font-extrabold leading-snug text-ink">
                           {item.title}
                         </span>
-                        <span className="mt-0.5 block break-words text-[9px] leading-snug text-mute">
+                        <span className="mt-0.5 block break-words text-mini leading-snug text-mute">
                           {item.waypoints[0]?.short ?? "Start"} →{" "}
                           {item.waypoints[item.waypoints.length - 1]?.short ?? "Meta"} ·{" "}
                           {item.waypoints.length} pkt

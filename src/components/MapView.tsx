@@ -3113,7 +3113,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
             height: `${selectionBox.height}px`,
           }}
         >
-          <span className="absolute -top-6 right-0 whitespace-nowrap rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow">
+          <span className="absolute -top-6 right-0 whitespace-nowrap rounded bg-red-600 px-1.5 py-0.5 text-2sm font-extrabold text-white shadow">
             {selectionBox.count} pkt
           </span>
         </div>
@@ -3121,7 +3121,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       {lineRouteEditor && selectedCount > 0 && (
         <div
           data-testid="line-editor-selection-bar"
-          className="pointer-events-auto absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-red-500/40 bg-surface px-3 py-1.5 text-[10px] font-extrabold text-ink shadow-[0_12px_32px_rgba(0,0,0,0.28)]"
+          className="pointer-events-auto absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-red-500/40 bg-surface px-3 py-1.5 text-2sm font-extrabold text-ink shadow-[0_12px_32px_rgba(0,0,0,0.28)]"
           style={{ zIndex: LAYERS.mapSelectionBar }}
         >
           <span className="flex items-center gap-1.5 whitespace-nowrap">
@@ -3132,14 +3132,14 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
             type="button"
             data-testid="map-delete-selected-vertices"
             onClick={() => onLineEditorDeleteSelected?.()}
-            className="rounded-lg bg-red-600 px-2.5 py-1 text-[10px] font-extrabold text-white transition-colors hover:bg-red-700"
+            className="rounded-lg bg-red-600 px-2.5 py-1 text-2sm font-extrabold text-white transition-colors hover:bg-red-700"
           >
             Usuń zaznaczone
           </button>
           <button
             type="button"
             onClick={() => onLineEditorClearSelection?.()}
-            className="rounded-lg border border-line bg-raised px-2 py-1 text-[9.5px] font-bold text-ink-soft hover:text-ink"
+            className="rounded-lg border border-line bg-raised px-2 py-1 text-2sm font-bold text-ink-soft hover:text-ink"
           >
             Odznacz
           </button>

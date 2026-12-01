@@ -2494,7 +2494,7 @@ function MapPlanerWorkspace() {
                 <div
                   role="status"
                   data-testid="gtfs-preview-banner"
-                  className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-xl border border-emerald-500/45 bg-surface/96 px-2.5 py-1.5 text-[9px] font-bold text-ink shadow-[0_10px_28px_rgba(13,42,28,0.22)]"
+                  className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-xl border border-emerald-500/45 bg-surface/96 px-2.5 py-1.5 text-mini font-bold text-ink shadow-[0_10px_28px_rgba(13,42,28,0.22)]"
                 >
                   <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
                   <span className="max-w-[240px] truncate font-extrabold text-emerald-700 dark:text-emerald-300">
@@ -2504,7 +2504,7 @@ function MapPlanerWorkspace() {
                     <button
                       type="button"
                       onClick={() => setCustomGtfsBuilderOpen(true)}
-                      className="rounded-md border border-line bg-raised px-2 py-0.5 text-[8px] font-extrabold text-ink hover:border-brand/50"
+                      className="rounded-md border border-line bg-raised px-2 py-0.5 text-tiny font-extrabold text-ink hover:border-brand/50"
                     >
                       Kreator
                     </button>
@@ -2519,7 +2519,7 @@ function MapPlanerWorkspace() {
                         showToast("Przywrócono oryginalny rozkład GTFS Wałbrzych.");
                       });
                     }}
-                    className="rounded-md border border-amber-500/45 bg-amber-500/15 px-2 py-0.5 text-[8px] font-extrabold text-amber-800 hover:bg-amber-500/25 dark:text-amber-200"
+                    className="rounded-md border border-amber-500/45 bg-amber-500/15 px-2 py-0.5 text-tiny font-extrabold text-amber-800 hover:bg-amber-500/25 dark:text-amber-200"
                   >
                     Wróć do oryginału
                   </button>
@@ -2723,7 +2723,7 @@ function MapPlanerWorkspace() {
                   role="status"
                   aria-live="polite"
                   data-testid="stop-data-status"
-                  className="pointer-events-auto w-fit max-w-[min(320px,100%)] rounded-xl border border-line bg-surface/95 px-3 py-2 text-[11px] font-semibold leading-snug text-ink shadow-[0_8px_24px_rgba(13,42,28,0.14)]"
+                  className="pointer-events-auto w-fit max-w-[min(320px,100%)] rounded-xl border border-line bg-surface/95 px-3 py-2 text-sm2 font-semibold leading-snug text-ink shadow-[0_8px_24px_rgba(13,42,28,0.14)]"
                 >
                   {!networkOnline
                     ? "Brak połączenia z internetem. Pokazuję ostatnie zapisane przystanki lub migawkę Wałbrzycha."

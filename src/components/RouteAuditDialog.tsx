@@ -211,10 +211,10 @@ export default function RouteAuditDialog({
           <ShieldAlert className="h-4 w-4" />
         </span>
         <div className="min-w-0">
-          <h2 className="text-[13.5px] font-extrabold tracking-[-0.02em] text-ink">
+          <h2 className="text-lg2 font-extrabold tracking-[-0.02em] text-ink">
             Audyt jakości tras GTFS („Mapa błędów”)
           </h2>
-          <p className="hidden text-[8.5px] text-mute sm:block">
+          <p className="hidden text-tiny text-mute sm:block">
             Automatyczne skanowanie wszystkich linii: przystanki &gt; 60 m od trasy, skoki &gt; 120
             m, zygzaki, brak shapes.txt i rozbieżność długości.
           </p>
@@ -226,7 +226,7 @@ export default function RouteAuditDialog({
             data-testid="audit-show-map-all"
             disabled={!problematicFiltered.length}
             onClick={handleShowAllErrorsOnMap}
-            className="flex h-7 items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/10 px-2.5 text-[9px] font-extrabold text-rose-700 transition-colors hover:border-rose-500/60 disabled:opacity-45 dark:text-rose-300"
+            className="flex h-7 items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/10 px-2.5 text-mini font-extrabold text-rose-700 transition-colors hover:border-rose-500/60 disabled:opacity-45 dark:text-rose-300"
           >
             <MapPinned className="h-3 w-3" />
             Mapa błędów ({problematicFiltered.length})
@@ -236,7 +236,7 @@ export default function RouteAuditDialog({
             data-testid="audit-rescan"
             disabled={loading}
             onClick={() => void scan()}
-            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-[9px] font-bold text-ink-soft hover:border-brand/50 hover:text-ink disabled:opacity-45"
+            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-mini font-bold text-ink-soft hover:border-brand/50 hover:text-ink disabled:opacity-45"
           >
             <RefreshCw className={cn("h-3 w-3", loading && "animate-spin")} />
             Skanuj
@@ -246,7 +246,7 @@ export default function RouteAuditDialog({
             data-testid="audit-export-csv"
             disabled={!report}
             onClick={handleExportCsv}
-            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-[9px] font-bold text-ink-soft hover:border-brand/50 hover:text-ink disabled:opacity-45"
+            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-mini font-bold text-ink-soft hover:border-brand/50 hover:text-ink disabled:opacity-45"
           >
             <Download className="h-3 w-3" />
             CSV
@@ -265,7 +265,7 @@ export default function RouteAuditDialog({
       {loading && !report ? (
         <div
           role="status"
-          className="flex flex-1 items-center justify-center gap-2 p-8 text-[11px] text-mute"
+          className="flex flex-1 items-center justify-center gap-2 p-8 text-sm2 text-mute"
         >
           <Loader2 className="h-4 w-4 animate-spin" />
           Skanowanie geometrii wszystkich linii i przystanków GTFS…
@@ -297,16 +297,16 @@ export default function RouteAuditDialog({
                   : "border-rose-500/30 bg-rose-500/8 hover:border-rose-500/55",
               )}
             >
-              <div className="text-[7.5px] font-bold uppercase tracking-[0.08em] text-rose-700 dark:text-rose-300">
+              <div className="text-tiny font-bold uppercase tracking-[0.08em] text-rose-700 dark:text-rose-300">
                 Błędy krytyczne
               </div>
               <div
-                className="metric mt-0.5 text-[15px] font-extrabold text-rose-700 dark:text-rose-300"
+                className="metric mt-0.5 text-lg font-extrabold text-rose-700 dark:text-rose-300"
                 data-testid="audit-error-count"
               >
                 {report.errorVariants}
               </div>
-              <div className="text-[7.5px] text-mute">wariantów do naprawy</div>
+              <div className="text-tiny text-mute">wariantów do naprawy</div>
             </button>
 
             <button
@@ -322,16 +322,16 @@ export default function RouteAuditDialog({
                   : "border-amber-500/30 bg-amber-500/8 hover:border-amber-500/55",
               )}
             >
-              <div className="text-[7.5px] font-bold uppercase tracking-[0.08em] text-amber-700 dark:text-amber-300">
+              <div className="text-tiny font-bold uppercase tracking-[0.08em] text-amber-700 dark:text-amber-300">
                 Ostrzeżenia
               </div>
               <div
-                className="metric mt-0.5 text-[15px] font-extrabold text-amber-700 dark:text-amber-300"
+                className="metric mt-0.5 text-lg font-extrabold text-amber-700 dark:text-amber-300"
                 data-testid="audit-warning-count"
               >
                 {report.warningVariants}
               </div>
-              <div className="text-[7.5px] text-mute">do weryfikacji</div>
+              <div className="text-tiny text-mute">do weryfikacji</div>
             </button>
 
             <button
@@ -347,16 +347,16 @@ export default function RouteAuditDialog({
                   : "border-emerald-500/30 bg-emerald-500/8 hover:border-emerald-500/55",
               )}
             >
-              <div className="text-[7.5px] font-bold uppercase tracking-[0.08em] text-emerald-700 dark:text-emerald-300">
+              <div className="text-tiny font-bold uppercase tracking-[0.08em] text-emerald-700 dark:text-emerald-300">
                 Poprawne
               </div>
               <div
-                className="metric mt-0.5 text-[15px] font-extrabold text-emerald-700 dark:text-emerald-300"
+                className="metric mt-0.5 text-lg font-extrabold text-emerald-700 dark:text-emerald-300"
                 data-testid="audit-ok-count"
               >
                 {report.okVariants}
               </div>
-              <div className="text-[7.5px] text-mute">
+              <div className="text-tiny text-mute">
                 z {report.totalVariants} ({report.customizedVariants} edyt.)
               </div>
             </button>
@@ -374,13 +374,13 @@ export default function RouteAuditDialog({
                   : "border-line bg-raised/50 hover:border-line-strong",
               )}
             >
-              <div className="text-[7.5px] font-bold uppercase tracking-[0.08em] text-mute">
+              <div className="text-tiny font-bold uppercase tracking-[0.08em] text-mute">
                 Przystanki &gt; 60 m
               </div>
-              <div className="metric mt-0.5 text-[14px] font-extrabold text-ink">
+              <div className="metric mt-0.5 text-lg2 font-extrabold text-ink">
                 {report.byKindCount["stop-off-route"]}
               </div>
-              <div className="text-[7.5px] text-mute">poza linią trasy</div>
+              <div className="text-tiny text-mute">poza linią trasy</div>
             </button>
 
             <button
@@ -396,13 +396,13 @@ export default function RouteAuditDialog({
                   : "border-line bg-raised/50 hover:border-line-strong",
               )}
             >
-              <div className="text-[7.5px] font-bold uppercase tracking-[0.08em] text-mute">
+              <div className="text-tiny font-bold uppercase tracking-[0.08em] text-mute">
                 Skoki / zygzaki
               </div>
-              <div className="metric mt-0.5 text-[14px] font-extrabold text-ink">
+              <div className="metric mt-0.5 text-lg2 font-extrabold text-ink">
                 {report.byKindCount["straight-jump"]} / {report.byKindCount["sharp-zigzag"]}
               </div>
-              <div className="text-[7.5px] text-mute">&gt; 120 m / cofki</div>
+              <div className="text-tiny text-mute">&gt; 120 m / cofki</div>
             </button>
 
             <button
@@ -418,13 +418,13 @@ export default function RouteAuditDialog({
                   : "border-line bg-raised/50 hover:border-line-strong",
               )}
             >
-              <div className="text-[7.5px] font-bold uppercase tracking-[0.08em] text-mute">
+              <div className="text-tiny font-bold uppercase tracking-[0.08em] text-mute">
                 Brak shape / długość
               </div>
-              <div className="metric mt-0.5 text-[14px] font-extrabold text-ink">
+              <div className="metric mt-0.5 text-lg2 font-extrabold text-ink">
                 {report.byKindCount["missing-shape"]} / {report.byKindCount["length-mismatch"]}
               </div>
-              <div className="text-[7.5px] text-mute">shapes.txt / proporcja</div>
+              <div className="text-tiny text-mute">shapes.txt / proporcja</div>
             </button>
           </div>
 
@@ -435,7 +435,7 @@ export default function RouteAuditDialog({
                 type="button"
                 onClick={() => setLineFilter("ALL")}
                 className={cn(
-                  "h-6 rounded-md border px-2 text-[8.5px] font-extrabold transition-colors",
+                  "h-6 rounded-md border px-2 text-tiny font-extrabold transition-colors",
                   lineFilter === "ALL"
                     ? "border-brand bg-brand text-on-brand"
                     : "border-line bg-surface text-ink-soft hover:text-ink",
@@ -453,7 +453,7 @@ export default function RouteAuditDialog({
                     data-testid={`audit-line-${line.lineShort}`}
                     onClick={() => setLineFilter(active ? "ALL" : line.lineShort)}
                     className={cn(
-                      "relative flex h-6 min-w-[30px] items-center justify-center gap-1 rounded-md px-1.5 text-[9.5px] font-extrabold transition-all",
+                      "relative flex h-6 min-w-[30px] items-center justify-center gap-1 rounded-md px-1.5 text-2sm font-extrabold transition-all",
                       active
                         ? "ring-2 ring-brand ring-offset-1 ring-offset-surface"
                         : issueCount === 0
@@ -499,7 +499,7 @@ export default function RouteAuditDialog({
                     data-testid={`audit-kind-${pill.id}`}
                     onClick={() => setKindFilter(pill.id)}
                     className={cn(
-                      "h-6 rounded-md border px-2 text-[8.5px] font-bold transition-colors",
+                      "h-6 rounded-md border px-2 text-tiny font-bold transition-colors",
                       kindFilter === pill.id
                         ? "border-brand bg-brand/12 text-brand-ink"
                         : "border-line bg-surface text-ink-soft hover:text-ink",
@@ -510,7 +510,7 @@ export default function RouteAuditDialog({
                 ))}
               </div>
 
-              <label className="flex cursor-pointer items-center gap-1 text-[8.5px] font-semibold text-ink-soft">
+              <label className="flex cursor-pointer items-center gap-1 text-tiny font-semibold text-ink-soft">
                 <input
                   type="checkbox"
                   checked={severityFilter === "issues"}
@@ -520,7 +520,7 @@ export default function RouteAuditDialog({
                 Tylko podejrzane
               </label>
 
-              <label className="flex cursor-pointer items-center gap-1 text-[8.5px] font-semibold text-ink-soft">
+              <label className="flex cursor-pointer items-center gap-1 text-tiny font-semibold text-ink-soft">
                 <input
                   type="checkbox"
                   checked={onlyMain}
@@ -530,7 +530,7 @@ export default function RouteAuditDialog({
                 Tylko główne
               </label>
 
-              <label className="flex cursor-pointer items-center gap-1 text-[8.5px] font-semibold text-ink-soft">
+              <label className="flex cursor-pointer items-center gap-1 text-tiny font-semibold text-ink-soft">
                 <input
                   type="checkbox"
                   checked={hideCustomized}
@@ -547,7 +547,7 @@ export default function RouteAuditDialog({
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Szukaj linii, pętli, przystanku…"
                   aria-label="Szukaj w wynikach audytu"
-                  className="min-w-0 flex-1 bg-transparent text-[9.5px] font-semibold text-ink outline-none placeholder:text-mute"
+                  className="min-w-0 flex-1 bg-transparent text-2sm font-semibold text-ink outline-none placeholder:text-mute"
                 />
                 {query && (
                   <button
@@ -568,10 +568,10 @@ export default function RouteAuditDialog({
             {filteredVariants.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-line bg-raised/40 p-10 text-center">
                 <CheckCircle2 className="h-7 w-7 text-emerald-500" />
-                <div className="text-[11.5px] font-extrabold text-ink">
+                <div className="text-body font-extrabold text-ink">
                   Brak błędów dla wybranych filtrów!
                 </div>
-                <p className="max-w-[420px] text-[9.5px] text-mute">
+                <p className="max-w-[420px] text-2sm text-mute">
                   Wszystkie pasujące warianty przeszły sprawdzenie geometrii bez zastrzeżeń.
                 </p>
                 {severityFilter !== "all" && (
@@ -581,7 +581,7 @@ export default function RouteAuditDialog({
                       setSeverityFilter("all");
                       setKindFilter("ALL");
                     }}
-                    className="mt-1 rounded-md border border-line bg-surface px-3 py-1 text-[9px] font-bold text-brand-ink hover:border-brand/50"
+                    className="mt-1 rounded-md border border-line bg-surface px-3 py-1 text-mini font-bold text-brand-ink hover:border-brand/50"
                   >
                     Pokaż wszystkie {report.totalVariants} wariantów
                   </button>
@@ -601,7 +601,7 @@ export default function RouteAuditDialog({
                   >
                     <div className="flex flex-wrap items-start gap-2.5">
                       <span
-                        className="metric grid h-8 min-w-[36px] shrink-0 place-items-center rounded-md px-2 text-[12px] font-extrabold"
+                        className="metric grid h-8 min-w-[36px] shrink-0 place-items-center rounded-md px-2 text-body font-extrabold"
                         style={{
                           backgroundColor: variant.lineColor,
                           color: variant.lineTextColor,
@@ -612,24 +612,24 @@ export default function RouteAuditDialog({
 
                       <div className="min-w-[180px] flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[10.5px] font-extrabold text-ink">
+                          <span className="text-2sm font-extrabold text-ink">
                             {variant.firstStop} → {variant.lastStop}
                           </span>
                           <span
                             className={cn(
-                              "rounded-full border px-1.5 py-px text-[7.5px] font-extrabold uppercase",
+                              "rounded-full border px-1.5 py-px text-tiny font-extrabold uppercase",
                               meta.badgeClass,
                             )}
                           >
                             {meta.label}
                           </span>
                           {variant.main && (
-                            <span className="rounded bg-brand px-1.5 py-px text-[7.5px] font-extrabold uppercase text-on-brand">
+                            <span className="rounded bg-brand px-1.5 py-px text-tiny font-extrabold uppercase text-on-brand">
                               Główny
                             </span>
                           )}
                           {variant.customized && (
-                            <span className="rounded border border-emerald-500/40 bg-emerald-500/12 px-1.5 py-px text-[7.5px] font-extrabold uppercase text-emerald-700 dark:text-emerald-300">
+                            <span className="rounded border border-emerald-500/40 bg-emerald-500/12 px-1.5 py-px text-tiny font-extrabold uppercase text-emerald-700 dark:text-emerald-300">
                               {variant.customScope === "direction"
                                 ? "Poprawiona (kierunek)"
                                 : "Poprawiona"}
@@ -637,7 +637,7 @@ export default function RouteAuditDialog({
                           )}
                         </div>
 
-                        <div className="metric mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[8.5px] font-semibold text-mute">
+                        <div className="metric mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-tiny font-semibold text-mute">
                           <span>{variant.stopCount} przyst.</span>
                           <span>{variant.refCount} kursów/dzień</span>
                           <span>
@@ -667,7 +667,7 @@ export default function RouteAuditDialog({
                               <li
                                 key={`${issue.kind}-${idx}`}
                                 className={cn(
-                                  "flex items-start gap-1.5 rounded-lg border px-2 py-1 text-[8.5px]",
+                                  "flex items-start gap-1.5 rounded-lg border px-2 py-1 text-tiny",
                                   issue.severity === "error"
                                     ? "border-rose-500/25 bg-rose-500/6"
                                     : "border-amber-500/25 bg-amber-500/6",
@@ -683,10 +683,10 @@ export default function RouteAuditDialog({
                                 />
                                 <div className="min-w-0 flex-1">
                                   <span className="font-extrabold text-ink">{issue.title}</span>
-                                  <span className="ml-1.5 rounded bg-surface px-1 py-px text-[7.5px] font-bold text-mute">
+                                  <span className="ml-1.5 rounded bg-surface px-1 py-px text-tiny font-bold text-mute">
                                     {issueKindLabel(issue.kind)}
                                   </span>
-                                  <div className="text-[8px] leading-snug text-ink-soft">
+                                  <div className="text-tiny leading-snug text-ink-soft">
                                     {issue.detail}
                                   </div>
                                 </div>
@@ -701,7 +701,7 @@ export default function RouteAuditDialog({
                           type="button"
                           data-testid="audit-show-on-map"
                           onClick={() => handleShowVariantOnMap(variant)}
-                          className="flex h-8 items-center gap-1 rounded-lg border border-line bg-raised px-2.5 text-[9px] font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
+                          className="flex h-8 items-center gap-1 rounded-lg border border-line bg-raised px-2.5 text-mini font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
                         >
                           <Eye className="h-3 w-3" />
                           Mapa
@@ -713,7 +713,7 @@ export default function RouteAuditDialog({
                             onFixInEditor(variant.lineShort, variant.variantKey);
                             onClose();
                           }}
-                          className="flex h-8 items-center gap-1 rounded-lg bg-brand px-2.5 text-[9px] font-extrabold text-on-brand transition-opacity hover:opacity-90"
+                          className="flex h-8 items-center gap-1 rounded-lg bg-brand px-2.5 text-mini font-extrabold text-on-brand transition-opacity hover:opacity-90"
                         >
                           <Pencil className="h-3 w-3" />
                           Napraw w edytorze

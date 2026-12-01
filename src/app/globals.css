@@ -18,6 +18,34 @@
   --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
 
+  /*
+   * Skala typograficzna.
+   *
+   * Wcześniej w projekcie było 1248 arbitralnych klas `text-[Npx]` w ~30
+   * rozmiarach z krokiem 0.5 px (7, 7.5, 8, 8.5, 9, 9.5…). Nie dało się tego
+   * sensownie przeglądać ani zmienić globalnie: każdy ekran miał własne
+   * „prawie takie samo” rozmiary. Teraz każdy stopień ma nazwę i jedno źródło
+   * prawdy, a arbitralne wartości nie są już w kodzie (pilnuje tego test).
+   *
+   * Rozmiary poniżej 12 px są celowe: to gęste etykiety mapy (numer przystanku,
+   * opóźnienie, chip linii), gdzie liczy się każdy piksel. Nazwy (`tiny`,
+   * `mini`, `2sm`) opisują rolę, nie wartość — gdyby skala kiedyś się zmieniła,
+   * wystarczy zmienić jedno miejsce.
+   */
+  --text-3xs: 6px;
+  --text-2xs: 7px;
+  --text-tiny: 8px;
+  --text-mini: 9px;
+  --text-2sm: 10px;
+  --text-sm2: 11px;
+  --text-body: 12px;
+  --text-md: 13px;
+  --text-lg2: 14px;
+  --text-xl2: 16px;
+  --text-2xl2: 20px;
+  --text-3xl2: 24px;
+  --text-4xl2: 34px;
+
   --color-canvas: #f1f3ee;
   --color-surface: #ffffff;
   --color-raised: #f7f8f4;

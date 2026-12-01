@@ -113,8 +113,8 @@ function SidebarSwitch({
       className="flex w-full items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 text-left transition-colors hover:bg-soft/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
     >
       <span className="min-w-0">
-        <span className="block text-[12.5px] font-semibold text-ink">{label}</span>
-        {hint && <span className="mt-0.5 block text-[11px] leading-snug text-mute">{hint}</span>}
+        <span className="block text-body font-semibold text-ink">{label}</span>
+        {hint && <span className="mt-0.5 block text-sm2 leading-snug text-mute">{hint}</span>}
       </span>
       <span
         className={cn(
@@ -163,10 +163,10 @@ function SidebarSummaryRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
-          <span className="truncate text-[13px] font-bold text-ink">{title}</span>
+          <span className="truncate text-md font-bold text-ink">{title}</span>
           {badge}
         </span>
-        <span className="mt-0.5 block truncate text-[11px] text-mute">{summary}</span>
+        <span className="mt-0.5 block truncate text-sm2 text-mute">{summary}</span>
       </span>
       <ChevronRight
         className="h-4 w-4 shrink-0 text-mute/70 transition-transform group-hover:translate-x-0.5 group-hover:text-ink"
@@ -331,7 +331,7 @@ function UserLocationFreshnessWarning({
   const stale = ageS > STALE_AFTER_S;
   if (!stale && !weak) return null;
   return (
-    <p className="rounded-xl bg-warning-soft/75 px-3 py-2.5 text-[11px] font-semibold text-warning">
+    <p className="rounded-xl bg-warning-soft/75 px-3 py-2.5 text-sm2 font-semibold text-warning">
       {stale ? `Ostatni odczyt GPS ${ageS} s temu.` : "Słaby sygnał GPS — pozycja przybliżona."}
     </p>
   );
@@ -621,11 +621,11 @@ function MapInfoSidebarInner({
                   data-testid={
                     !(open && (view === "home" || view === "location")) ? "user-speed" : undefined
                   }
-                  className="metric text-[10px] font-extrabold leading-tight"
+                  className="metric text-2sm font-extrabold leading-tight"
                 >
                   {userLocation.speedKmh === null ? "0,0" : formatUserSpeed(userLocation.speedKmh)}
                 </span>
-                <span className="text-[7.5px] font-semibold uppercase leading-none text-mute">
+                <span className="text-tiny font-semibold uppercase leading-none text-mute">
                   km/h
                 </span>
               </button>
@@ -688,7 +688,7 @@ function MapInfoSidebarInner({
               {isDispatcher && (
                 <span
                   data-testid="dispatcher-role-badge"
-                  className="rounded-full bg-brand-soft px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-[0.08em] text-brand-ink"
+                  className="rounded-full bg-brand-soft px-2 py-0.5 text-2sm font-extrabold uppercase tracking-[0.08em] text-brand-ink"
                 >
                   Dyspozytor
                 </span>
@@ -729,14 +729,12 @@ function MapInfoSidebarInner({
               data-testid="map-sidebar-back"
               onClick={() => setView("home")}
               aria-label="Wróć do głównego panelu"
-              className="flex h-8 shrink-0 items-center gap-1 rounded-[10px] px-2.5 text-[12px] font-bold text-brand-ink transition-colors hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              className="flex h-8 shrink-0 items-center gap-1 rounded-[10px] px-2.5 text-body font-bold text-brand-ink transition-colors hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               <ArrowLeft className="h-4 w-4" strokeWidth={2.2} />
               Menu
             </button>
-            <span className="truncate text-[12px] font-semibold text-mute">
-              {VIEW_TITLES[view]}
-            </span>
+            <span className="truncate text-body font-semibold text-mute">{VIEW_TITLES[view]}</span>
             <button
               type="button"
               data-testid="map-sidebar-close"
@@ -755,12 +753,12 @@ function MapInfoSidebarInner({
               data-testid="map-sidebar-back"
               onClick={() => setView("home")}
               aria-label="Wróć do głównego panelu"
-              className="flex h-8 shrink-0 items-center gap-1 rounded-[10px] px-2.5 text-[12px] font-bold text-brand-ink transition-colors hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              className="flex h-8 shrink-0 items-center gap-1 rounded-[10px] px-2.5 text-body font-bold text-brand-ink transition-colors hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               <ArrowLeft className="h-4 w-4" strokeWidth={2.2} />
               Wróć
             </button>
-            <h2 className="min-w-0 flex-1 truncate text-center text-[13.5px] font-bold text-ink">
+            <h2 className="min-w-0 flex-1 truncate text-center text-lg2 font-bold text-ink">
               {VIEW_TITLES[view]}
             </h2>
             <button
@@ -828,10 +826,8 @@ function MapInfoSidebarInner({
               {isDispatcher ? (
                 <section className="flex flex-col gap-2 px-1">
                   <div className="flex items-center justify-between px-1.5">
-                    <span className="text-[11px] font-semibold text-mute">
-                      Narzędzia dyspozytora
-                    </span>
-                    <span className="text-[10.5px] font-semibold text-brand-ink">
+                    <span className="text-sm2 font-semibold text-mute">Narzędzia dyspozytora</span>
+                    <span className="text-2sm font-semibold text-brand-ink">
                       MZK · Nadzór ruchu
                     </span>
                   </div>
@@ -843,7 +839,7 @@ function MapInfoSidebarInner({
                       title="Kalkulator km kursówki"
                       summary="Wybierz kursówkę oraz godziny od–do i oblicz przejechane km"
                       badge={
-                        <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[9px] font-extrabold text-brand-ink">
+                        <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-mini font-extrabold text-brand-ink">
                           od–do
                         </span>
                       }
@@ -899,7 +895,7 @@ function MapInfoSidebarInner({
                 </section>
               ) : !isPlanner ? (
                 <section className="flex flex-col gap-0.5">
-                  <span className="px-2.5 pb-1 text-[11px] font-semibold text-mute">
+                  <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">
                     Podróż i rozkłady
                   </span>
 
@@ -961,9 +957,9 @@ function MapInfoSidebarInner({
               ) : (
                 <section className="flex flex-col gap-2 px-1">
                   <div className="flex items-center justify-between px-1.5">
-                    <span className="text-[11px] font-semibold text-mute">Moduły planisty</span>
+                    <span className="text-sm2 font-semibold text-mute">Moduły planisty</span>
                     {engineLabel && (
-                      <span className="text-[10.5px] font-medium text-mute">{engineLabel}</span>
+                      <span className="text-2sm font-medium text-mute">{engineLabel}</span>
                     )}
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -1052,7 +1048,7 @@ function MapInfoSidebarInner({
                           aria-label={item.label}
                           onClick={item.onClick}
                           className={cn(
-                            "flex h-10 items-center gap-2 rounded-[10px] px-3 text-[12px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                            "flex h-10 items-center gap-2 rounded-[10px] px-3 text-body font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
                             item.active
                               ? "bg-brand-soft text-brand-ink"
                               : "bg-soft/60 text-ink-soft hover:bg-soft hover:text-ink",
@@ -1074,7 +1070,7 @@ function MapInfoSidebarInner({
                           onClose();
                           onOpenPdf();
                         }}
-                        className="flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-brand px-3 text-[11.5px] font-bold text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-brand px-3 text-body font-bold text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <FileDown className="h-4 w-4" />
                         Eksport PDF
@@ -1088,7 +1084,7 @@ function MapInfoSidebarInner({
                           onClose();
                           onOpenSettings();
                         }}
-                        className="flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-soft/70 px-3 text-[11.5px] font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                        className="flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-soft/70 px-3 text-body font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                       >
                         <Settings2 className="h-4 w-4 text-brand-ink" />
                         Źródła danych
@@ -1099,9 +1095,7 @@ function MapInfoSidebarInner({
               )}
 
               <section className="flex flex-col gap-0.5">
-                <span className="px-2.5 pb-1 text-[11px] font-semibold text-mute">
-                  Szybki dostęp
-                </span>
+                <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">Szybki dostęp</span>
                 <SidebarSummaryRow
                   testId="sidebar-favorite-stops"
                   icon={<Heart className="h-4.5 w-4.5" strokeWidth={2} />}
@@ -1113,7 +1107,7 @@ function MapInfoSidebarInner({
                   }
                   badge={
                     favoriteTotal > 0 ? (
-                      <span className="metric rounded-full bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold text-brand-ink">
+                      <span className="metric rounded-full bg-brand-soft px-1.5 py-0.5 text-mini font-bold text-brand-ink">
                         {favoriteTotal}
                       </span>
                     ) : undefined
@@ -1124,7 +1118,7 @@ function MapInfoSidebarInner({
 
               {/* Ustawienia mapy — gładka lista skrótów do pojedynczych widoków */}
               <section className="flex flex-col gap-0.5">
-                <span className="px-2.5 pb-1 text-[11px] font-semibold text-mute">
+                <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">
                   Ustawienia mapy
                 </span>
 
@@ -1152,7 +1146,7 @@ function MapInfoSidebarInner({
                   type="button"
                   onClick={onHome}
                   aria-label="Wróć do widoku Wałbrzycha"
-                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-soft/75 px-3 text-[11.5px] font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-soft/75 px-3 text-body font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                 >
                   <Crosshair className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
                   Widok Wałbrzycha
@@ -1171,7 +1165,7 @@ function MapInfoSidebarInner({
                         ? "Profil Dyspozytor — wyloguj do widoku pasażera"
                         : "Profil Planista — przełącz na widok użytkownika"
                     }
-                    className="flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-soft/75 px-3 text-[11.5px] font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                    className="flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-soft/75 px-3 text-body font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                   >
                     <LogOut className="h-3.5 w-3.5 text-brand-ink" />
                     {isDispatcher ? "Dyspozytor · Wyloguj" : "Planista · Wyloguj"}
@@ -1191,7 +1185,7 @@ function MapInfoSidebarInner({
           >
             {onToggleFavoritesOnly && (
               <section className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-2.5">
-                <h3 className="mb-1 text-[9px] font-extrabold uppercase tracking-wide text-rose-600">
+                <h3 className="mb-1 text-mini font-extrabold uppercase tracking-wide text-rose-600">
                   Autobusy na mapie
                 </h3>
                 <button
@@ -1210,7 +1204,7 @@ function MapInfoSidebarInner({
                   }
                   onClick={() => onToggleFavoritesOnly(!favoritesOnly)}
                   className={cn(
-                    "flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[10.5px] font-bold transition-colors",
+                    "flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-2sm font-bold transition-colors",
                     favoritesOnly
                       ? "bg-rose-500/15 text-rose-600"
                       : "text-ink-soft hover:bg-surface/70",
@@ -1225,7 +1219,7 @@ function MapInfoSidebarInner({
                   </span>
                   <span
                     className={cn(
-                      "shrink-0 rounded-full px-1.5 py-0.5 text-[8.5px] font-extrabold uppercase",
+                      "shrink-0 rounded-full px-1.5 py-0.5 text-tiny font-extrabold uppercase",
                       favoritesOnly ? "bg-rose-600 text-white" : "bg-soft text-mute",
                     )}
                   >
@@ -1233,7 +1227,7 @@ function MapInfoSidebarInner({
                   </span>
                 </button>
                 {favoriteBuses.length === 0 && (
-                  <p className="mt-1 px-1 text-[10px] leading-snug text-mute">
+                  <p className="mt-1 px-1 text-2sm leading-snug text-mute">
                     Nie masz jeszcze ulubionych autobusów — dodaj je sercem w karcie GPS na żywo.
                   </p>
                 )}
@@ -1242,14 +1236,14 @@ function MapInfoSidebarInner({
 
             {(activeFavoriteStop || activeFavoriteBus || activeFavoriteLine) && (
               <section className="rounded-xl border border-brand/20 bg-brand-soft/45 p-2.5">
-                <h3 className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wide text-brand-ink">
+                <h3 className="mb-1.5 text-2sm font-extrabold uppercase tracking-wide text-brand-ink">
                   Dodaj bieżący wybór
                 </h3>
                 {activeFavoriteStop && (
                   <button
                     type="button"
                     onClick={() => onToggleFavoriteStop?.(activeFavoriteStop)}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[11px] font-bold text-ink hover:bg-surface/70"
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm2 font-bold text-ink hover:bg-surface/70"
                   >
                     <Heart
                       className="h-3.5 w-3.5 shrink-0 text-rose-600"
@@ -1263,7 +1257,7 @@ function MapInfoSidebarInner({
                   <button
                     type="button"
                     onClick={() => onToggleFavoriteBus?.(activeFavoriteBus)}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[11px] font-bold text-ink hover:bg-surface/70"
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm2 font-bold text-ink hover:bg-surface/70"
                   >
                     <Heart
                       className="h-3.5 w-3.5 shrink-0 text-rose-600"
@@ -1283,7 +1277,7 @@ function MapInfoSidebarInner({
                   <button
                     type="button"
                     onClick={() => onToggleFavoriteLine?.(activeFavoriteLine)}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[11px] font-bold text-ink hover:bg-surface/70"
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm2 font-bold text-ink hover:bg-surface/70"
                   >
                     <Heart
                       className="h-3.5 w-3.5 shrink-0 text-rose-600"
@@ -1305,11 +1299,11 @@ function MapInfoSidebarInner({
             )}
 
             <section aria-label="Ulubione przystanki" className="flex flex-col gap-1.5">
-              <h3 className="px-1 text-[10px] font-extrabold uppercase tracking-wide text-mute">
+              <h3 className="px-1 text-2sm font-extrabold uppercase tracking-wide text-mute">
                 Przystanki · {favoriteStops.length}
               </h3>
               {favoriteStops.length === 0 ? (
-                <p className="rounded-xl bg-soft/65 p-3 text-[11px] text-mute">
+                <p className="rounded-xl bg-soft/65 p-3 text-sm2 text-mute">
                   Dodaj sercem z karty przystanku.
                 </p>
               ) : (
@@ -1324,11 +1318,11 @@ function MapInfoSidebarInner({
                       aria-label={`Pokaż przystanek ${stop.name}`}
                       className="min-w-0 flex-1 rounded-l-xl px-3 py-2.5 text-left transition-colors hover:bg-soft/70"
                     >
-                      <span className="block truncate text-[12px] font-bold text-ink">
+                      <span className="block truncate text-body font-bold text-ink">
                         {stop.name}
                         {stop.ref ? ` · stan. ${stop.ref}` : ""}
                       </span>
-                      <span className="mt-0.5 block truncate text-[10px] text-mute">
+                      <span className="mt-0.5 block truncate text-2sm text-mute">
                         {stop.lines.length
                           ? `Linie ${stop.lines.slice(0, 8).join(", ")}${stop.lines.length > 8 ? "…" : ""}`
                           : "Rozkład Wałbrzycha"}
@@ -1349,11 +1343,11 @@ function MapInfoSidebarInner({
             </section>
 
             <section aria-label="Ulubione autobusy" className="flex flex-col gap-1.5">
-              <h3 className="px-1 text-[10px] font-extrabold uppercase tracking-wide text-mute">
+              <h3 className="px-1 text-2sm font-extrabold uppercase tracking-wide text-mute">
                 Autobusy · {favoriteBuses.length}
               </h3>
               {favoriteBuses.length === 0 ? (
-                <p className="rounded-xl bg-soft/65 p-3 text-[11px] text-mute">
+                <p className="rounded-xl bg-soft/65 p-3 text-sm2 text-mute">
                   Dodaj autobus z jego karty GPS na żywo.
                 </p>
               ) : (
@@ -1381,10 +1375,10 @@ function MapInfoSidebarInner({
                           aria-label={`Pokaż autobus ${bus.vehicleId}`}
                           className="min-w-0 flex-1 rounded-l-xl px-3 py-2.5 text-left hover:bg-soft/70"
                         >
-                          <span className="block truncate text-[12px] font-bold text-ink">
+                          <span className="block truncate text-body font-bold text-ink">
                             Autobus {bus.vehicleId} · linia {bus.routeName || "—"}
                           </span>
-                          <span className="mt-0.5 block truncate text-[10px] text-mute">
+                          <span className="mt-0.5 block truncate text-2sm text-mute">
                             {bus.operatorName} · ostatni sygnał{" "}
                             {new Date(bus.lastSeen).toLocaleString("pl-PL")}
                           </span>
@@ -1402,13 +1396,13 @@ function MapInfoSidebarInner({
                         className="border-t border-line/45 px-3 py-1.5"
                         data-testid="favorite-bus-log"
                       >
-                        <p className="text-[10px] font-semibold text-ink-soft">
+                        <p className="text-2sm font-semibold text-ink-soft">
                           <span className="text-mute">Ostatnio widziany: </span>
                           {latest ? describeSighting(latest) : "brak zapisanych sygnałów"}
                         </p>
                         {periods.length > 0 && (
                           <p
-                            className="mt-0.5 text-[10px] leading-snug text-mute"
+                            className="mt-0.5 text-2sm leading-snug text-mute"
                             data-testid="favorite-bus-line-periods"
                           >
                             {describeLinePeriods(todaySightings)}
@@ -1416,7 +1410,7 @@ function MapInfoSidebarInner({
                         )}
                         {changedLine && (
                           <p
-                            className="mt-0.5 text-[9.5px] font-semibold text-brand-ink"
+                            className="mt-0.5 text-2sm font-semibold text-brand-ink"
                             data-testid="favorite-bus-line-change"
                           >
                             Linia zmieniła się w ciągu dnia — widać to w okresach powyżej.
@@ -1424,14 +1418,14 @@ function MapInfoSidebarInner({
                         )}
                         {sights.length > 1 && (
                           <details className="mt-0.5">
-                            <summary className="cursor-pointer text-[9.5px] font-bold text-brand-ink">
+                            <summary className="cursor-pointer text-2sm font-bold text-brand-ink">
                               Historia ({sights.length}) — kiedy i na jakiej linii
                             </summary>
                             <ul className="mt-1 flex flex-col gap-0.5">
                               {[...sights].reverse().map((sight, index) => (
                                 <li
                                   key={`${sight.at}-${index}`}
-                                  className="flex items-baseline justify-between gap-2 text-[9.5px] text-ink-soft"
+                                  className="flex items-baseline justify-between gap-2 text-2sm text-ink-soft"
                                 >
                                   <span className="truncate">
                                     {formatWarsawShortDate(sight.at)}, {formatWarsawClock(sight.at)}
@@ -1452,11 +1446,11 @@ function MapInfoSidebarInner({
             </section>
 
             <section aria-label="Ulubione linie" className="flex flex-col gap-1.5">
-              <h3 className="px-1 text-[10px] font-extrabold uppercase tracking-wide text-mute">
+              <h3 className="px-1 text-2sm font-extrabold uppercase tracking-wide text-mute">
                 Linie · {favoriteLines.length}
               </h3>
               {favoriteLines.length === 0 ? (
-                <p className="rounded-xl bg-soft/65 p-3 text-[11px] text-mute">
+                <p className="rounded-xl bg-soft/65 p-3 text-sm2 text-mute">
                   Dodaj linię sercem na liście linii.
                 </p>
               ) : (
@@ -1472,12 +1466,12 @@ function MapInfoSidebarInner({
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-l-xl px-3 py-2 text-left hover:bg-soft/70"
                     >
                       <span
-                        className="metric grid min-w-9 place-items-center rounded-md px-1.5 py-1 text-[11px] font-extrabold"
+                        className="metric grid min-w-9 place-items-center rounded-md px-1.5 py-1 text-sm2 font-extrabold"
                         style={{ backgroundColor: line.color, color: line.textColor ?? "#fff" }}
                       >
                         {line.shortName}
                       </span>
-                      <span className="truncate text-[11px] font-semibold text-ink">
+                      <span className="truncate text-sm2 font-semibold text-ink">
                         {line.longName}
                       </span>
                     </button>
@@ -1544,9 +1538,7 @@ function MapInfoSidebarInner({
             className="scroll-area flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3.5 py-3.5"
           >
             <div>
-              <span className="px-1 text-[11px] font-semibold text-mute">
-                Przystanki autobusowe
-              </span>
+              <span className="px-1 text-sm2 font-semibold text-mute">Przystanki autobusowe</span>
               <div className="mt-2 flex gap-1 rounded-xl bg-soft p-1">
                 {stopOptions.map((option) => {
                   const Icon = option.icon;
@@ -1558,7 +1550,7 @@ function MapInfoSidebarInner({
                       aria-pressed={active}
                       onClick={() => onVisibilityChange({ stops: option.id })}
                       className={cn(
-                        "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg text-[12px] font-bold transition-colors",
+                        "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg text-body font-bold transition-colors",
                         active ? "bg-surface text-brand-ink shadow-xs" : "text-mute hover:text-ink",
                       )}
                     >
@@ -1574,7 +1566,7 @@ function MapInfoSidebarInner({
                 onClick={onRefreshBusStops}
                 disabled={busLoading}
                 aria-label="Pobierz przystanki dla bieżącego widoku mapy"
-                className="mt-2.5 flex h-9.5 w-full items-center justify-center gap-2 rounded-xl bg-soft/80 px-3 text-[12px] font-semibold text-ink transition-colors hover:bg-soft disabled:opacity-45"
+                className="mt-2.5 flex h-9.5 w-full items-center justify-center gap-2 rounded-xl bg-soft/80 px-3 text-body font-semibold text-ink transition-colors hover:bg-soft disabled:opacity-45"
               >
                 {busLoading ? (
                   <Loader2 className="h-4 w-4 animate-spin text-brand-ink" />
@@ -1586,7 +1578,7 @@ function MapInfoSidebarInner({
             </div>
 
             <div className="flex flex-col gap-1 border-t border-line/45 pt-3.5">
-              <span className="px-1 pb-1 text-[11px] font-semibold text-mute">
+              <span className="px-1 pb-1 text-sm2 font-semibold text-mute">
                 Oznaczenia autobusów GPS
               </span>
               <SidebarSwitch
@@ -1610,9 +1602,7 @@ function MapInfoSidebarInner({
 
             {isPlanner && (
               <div className="flex flex-col gap-1 border-t border-line/45 pt-3.5">
-                <span className="px-1 pb-1 text-[11px] font-semibold text-mute">
-                  Warstwy planisty
-                </span>
+                <span className="px-1 pb-1 text-sm2 font-semibold text-mute">Warstwy planisty</span>
                 <SidebarSwitch
                   label={`Sygnalizacja świetlna${signalCount > 0 ? ` (${signalCount})` : ""}`}
                   checked={visibility.trafficSignals}
@@ -1630,7 +1620,7 @@ function MapInfoSidebarInner({
             <button
               type="button"
               onClick={() => onVisibilityChange({ ...DEFAULT_VISIBILITY })}
-              className="mt-auto rounded-xl bg-soft/75 py-2.5 text-[12px] font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+              className="mt-auto rounded-xl bg-soft/75 py-2.5 text-body font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink"
             >
               Przywróć domyślne ustawienia
             </button>
@@ -1651,7 +1641,7 @@ function MapInfoSidebarInner({
               onClick={onLocate}
               aria-label="Wycentruj na mojej lokalizacji w panelu"
               className={cn(
-                "flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[12px] font-bold transition-colors",
+                "flex h-10 w-full items-center justify-center gap-2 rounded-xl text-body font-bold transition-colors",
                 followingUser ? "bg-brand text-on-brand" : "bg-soft/85 text-ink hover:bg-soft",
               )}
             >
@@ -1662,12 +1652,12 @@ function MapInfoSidebarInner({
             </button>
 
             {locationStatus === "requesting" && !userLocation ? (
-              <div className="flex items-center gap-2.5 rounded-xl bg-soft/65 p-4 text-[12px] text-ink-soft">
+              <div className="flex items-center gap-2.5 rounded-xl bg-soft/65 p-4 text-body text-ink-soft">
                 <Loader2 className="h-4.5 w-4.5 animate-spin text-brand-ink" />
                 Szukam sygnału GPS Twojego urządzenia…
               </div>
             ) : locationStatus === "denied" || locationStatus === "unavailable" ? (
-              <div className="flex items-start gap-2.5 rounded-xl bg-warning-soft/80 p-4 text-[11.5px] leading-relaxed text-warning">
+              <div className="flex items-start gap-2.5 rounded-xl bg-warning-soft/80 p-4 text-body leading-relaxed text-warning">
                 <LocateOff className="mt-0.5 h-4.5 w-4.5 shrink-0" />
                 <div>
                   {locationStatus === "denied"
@@ -1687,29 +1677,25 @@ function MapInfoSidebarInner({
             ) : userLocation ? (
               <div className="flex flex-col gap-3">
                 <div className="rounded-2xl bg-soft/65 p-4">
-                  <span className="block text-[11px] font-semibold text-mute">
-                    Aktualna prędkość
-                  </span>
+                  <span className="block text-sm2 font-semibold text-mute">Aktualna prędkość</span>
                   <p className="mt-1 flex items-baseline gap-1.5 leading-none">
                     <span
-                      className="metric text-[34px] font-extrabold text-ink"
+                      className="metric text-4xl2 font-extrabold text-ink"
                       data-testid="user-speed"
                     >
                       {userLocation.speedKmh === null
                         ? "—"
                         : formatUserSpeed(userLocation.speedKmh)}
                     </span>
-                    <span className="text-[13px] font-semibold text-mute">km/h</span>
+                    <span className="text-md font-semibold text-mute">km/h</span>
                   </p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="rounded-xl bg-soft/55 p-3.5">
-                    <span className="block text-[10.5px] font-semibold text-mute">
-                      Kierunek ruchu
-                    </span>
+                    <span className="block text-2sm font-semibold text-mute">Kierunek ruchu</span>
                     <span
-                      className="metric mt-1 flex items-center gap-1.5 text-[14px] font-bold text-ink"
+                      className="metric mt-1 flex items-center gap-1.5 text-lg2 font-bold text-ink"
                       data-testid="user-heading"
                     >
                       {userLocation.heading !== null ? (
@@ -1723,7 +1709,7 @@ function MapInfoSidebarInner({
                           {compassLabel(userLocation.heading)} {Math.round(userLocation.heading)}°
                         </>
                       ) : (
-                        <span className="text-[12px] font-medium text-mute">
+                        <span className="text-body font-medium text-mute">
                           {moving ? "—" : "stoisz"}
                         </span>
                       )}
@@ -1731,12 +1717,10 @@ function MapInfoSidebarInner({
                   </div>
 
                   <div className="rounded-xl bg-soft/55 p-3.5">
-                    <span className="block text-[10.5px] font-semibold text-mute">
-                      Dokładność GPS
-                    </span>
+                    <span className="block text-2sm font-semibold text-mute">Dokładność GPS</span>
                     <span
                       className={cn(
-                        "metric mt-1 block text-[14px] font-bold",
+                        "metric mt-1 block text-lg2 font-bold",
                         weak ? "text-warning" : "text-ink",
                       )}
                       data-testid="user-accuracy"
@@ -1746,7 +1730,7 @@ function MapInfoSidebarInner({
                   </div>
                 </div>
 
-                <dl className="grid grid-cols-2 gap-y-2.5 border-t border-line/45 px-1 pt-3 text-[12px]">
+                <dl className="grid grid-cols-2 gap-y-2.5 border-t border-line/45 px-1 pt-3 text-body">
                   <dt className="text-mute">Prędkość maks.</dt>
                   <dd className="metric text-right font-bold text-ink">
                     {formatUserSpeed(userLocation.maxSpeedKmh)} km/h
@@ -1768,7 +1752,7 @@ function MapInfoSidebarInner({
                 <UserLocationFreshnessWarning userLocation={userLocation} weak={weak} />
               </div>
             ) : (
-              <p className="rounded-xl bg-soft/65 p-4 text-[12px] leading-relaxed text-mute">
+              <p className="rounded-xl bg-soft/65 p-4 text-body leading-relaxed text-mute">
                 Kliknij przycisk powyżej, aby sprawdzić prędkość, kierunek i dokładność GPS
                 urządzenia.
               </p>

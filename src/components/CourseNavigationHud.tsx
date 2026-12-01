@@ -125,7 +125,7 @@ function CourseNavigationHudInner({
       {/* Górny wiersz sterownika: linia, kierunek, punktualność i zamknięcie */}
       <div className="flex items-center gap-2 border-b border-line/50 bg-raised/70 px-3 py-2">
         <span
-          className="metric grid h-7 min-w-[34px] shrink-0 place-items-center rounded-lg px-2 text-[13px] font-extrabold shadow-xs"
+          className="metric grid h-7 min-w-[34px] shrink-0 place-items-center rounded-lg px-2 text-md font-extrabold shadow-xs"
           style={{ backgroundColor: route.color, color: route.textColor }}
         >
           {route.routeShort}
@@ -133,9 +133,9 @@ function CourseNavigationHudInner({
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="truncate text-[12.5px] font-extrabold text-ink">{route.headsign}</span>
+            <span className="truncate text-body font-extrabold text-ink">{route.headsign}</span>
             {route.dutyCode && (
-              <span className="metric shrink-0 rounded bg-soft px-1.5 py-0.5 text-[10px] font-bold text-mute">
+              <span className="metric shrink-0 rounded bg-soft px-1.5 py-0.5 text-2sm font-bold text-mute">
                 {route.dutyCode}
               </span>
             )}
@@ -152,14 +152,14 @@ function CourseNavigationHudInner({
                 ? "Odchyłka względem godzin rozkładowych (kliknij, aby liczyć od momentu startu jazdy)"
                 : "Odchyłka liczona od momentu startu jazdy (kliknij, aby przełączyć na zegar rozkładu)"
             }
-            className="metric flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-black shadow-xs transition-transform active:scale-95"
+            className="metric flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-body font-black shadow-xs transition-transform active:scale-95"
             style={{
               backgroundColor: punctualityStyle.bg,
               color: punctualityStyle.fg,
             }}
           >
             <span>{punctualityText}</span>
-            <span className="text-[8.5px] font-bold uppercase opacity-80">
+            <span className="text-tiny font-bold uppercase opacity-80">
               {punctualityMode === "relative" ? "start" : "plan"}
             </span>
           </button>
@@ -199,10 +199,10 @@ function CourseNavigationHudInner({
               >
                 <TriangleAlert className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[12px] font-extrabold leading-tight">
+                  <div className="text-body font-extrabold leading-tight">
                     Poza trasą linii ({formatNavDistance(state.offRouteMeters)})
                   </div>
-                  <div className="mt-0.5 text-[10.5px] opacity-90">
+                  <div className="mt-0.5 text-2sm opacity-90">
                     Wróć na oznaczoną trasę kursu na mapie
                   </div>
                 </div>
@@ -211,10 +211,10 @@ function CourseNavigationHudInner({
               <div className="flex items-center gap-2.5 rounded-xl bg-emerald-500/15 px-3 py-2.5 text-emerald-900 dark:text-emerald-200">
                 <Flag className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[12.5px] font-extrabold">
+                  <div className="text-body font-extrabold">
                     Koniec kursu — osiągnięto pętlę końcową
                   </div>
-                  {nextStop && <div className="text-[11px] opacity-85">{nextStop.name}</div>}
+                  {nextStop && <div className="text-sm2 opacity-85">{nextStop.name}</div>}
                 </div>
               </div>
             ) : (
@@ -227,16 +227,16 @@ function CourseNavigationHudInner({
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-[12.5px] font-extrabold text-ink">
+                    <span className="truncate text-body font-extrabold text-ink">
                       {state.nextManeuver.instruction}
                     </span>
-                    <span className="metric shrink-0 text-[12px] font-black text-brand-ink">
+                    <span className="metric shrink-0 text-body font-black text-brand-ink">
                       {state.distanceToManeuverMeters <= 25
                         ? "Teraz"
                         : `za ${formatNavDistance(state.distanceToManeuverMeters)}`}
                     </span>
                   </div>
-                  <div className="mt-0.5 flex items-center justify-between text-[10.5px] text-mute">
+                  <div className="mt-0.5 flex items-center justify-between text-2sm text-mute">
                     <span>Do końca kursu: {formatNavDistance(state.remainingMeters)}</span>
                     {mode === "gps" && gpsSpeedKmh !== null && (
                       <span className="metric font-bold text-ink-soft">
@@ -260,18 +260,18 @@ function CourseNavigationHudInner({
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.06em] text-mute">
+                  <span className="text-2sm font-bold uppercase tracking-[0.06em] text-mute">
                     {state.atStopZone
                       ? "Strefa przystanku"
                       : `Następny przystanek (${nextStop.number}/${route.stops.length})`}
                   </span>
                   <div className="flex items-center gap-2">
                     {nextStopClock && nextStopClock !== "—" && (
-                      <span className="metric text-[11px] font-bold text-ink-soft">
+                      <span className="metric text-sm2 font-bold text-ink-soft">
                         plan {nextStopClock}
                       </span>
                     )}
-                    <span className="metric rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-black text-brand-ink">
+                    <span className="metric rounded-md bg-surface px-1.5 py-0.5 text-sm2 font-black text-brand-ink">
                       {state.atStopZone
                         ? "Na miejscu"
                         : formatNavDistance(state.distanceToNextStopMeters)}
@@ -286,18 +286,18 @@ function CourseNavigationHudInner({
                   title="Wycentruj mapę na tym przystanku"
                 >
                   <span
-                    className="metric grid h-6 min-w-[24px] shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-black text-white shadow-xs"
+                    className="metric grid h-6 min-w-[24px] shrink-0 place-items-center rounded-full px-1.5 text-sm2 font-black text-white shadow-xs"
                     style={{ backgroundColor: route.color }}
                   >
                     {nextStop.number}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-[13.5px] font-extrabold text-ink">
+                  <span className="min-w-0 flex-1 truncate text-lg2 font-extrabold text-ink">
                     {nextStop.name}
                   </span>
                 </button>
 
                 {followingStop && (
-                  <div className="mt-1.5 flex items-center gap-1.5 border-t border-line/45 pt-1.5 text-[11px] text-mute">
+                  <div className="mt-1.5 flex items-center gap-1.5 border-t border-line/45 pt-1.5 text-sm2 text-mute">
                     <span className="shrink-0">Następnie:</span>
                     <span className="metric font-bold text-ink-soft">#{followingStop.number}</span>
                     <span className="min-w-0 flex-1 truncate font-medium text-ink-soft">
@@ -330,7 +330,7 @@ function CourseNavigationHudInner({
                 data-testid="course-nav-mode-gps"
                 onClick={() => onModeChange("gps")}
                 className={cn(
-                  "flex h-7 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-colors",
+                  "flex h-7 items-center gap-1 rounded-lg px-2.5 text-sm2 font-bold transition-colors",
                   mode === "gps"
                     ? "bg-surface text-brand-ink shadow-xs"
                     : "text-mute hover:text-ink",
@@ -349,7 +349,7 @@ function CourseNavigationHudInner({
                 data-testid="course-nav-mode-sim"
                 onClick={() => onModeChange("sim")}
                 className={cn(
-                  "flex h-7 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-colors",
+                  "flex h-7 items-center gap-1 rounded-lg px-2.5 text-sm2 font-bold transition-colors",
                   mode === "sim"
                     ? "bg-surface text-brand-ink shadow-xs"
                     : "text-mute hover:text-ink",
@@ -368,7 +368,7 @@ function CourseNavigationHudInner({
                     data-testid="course-nav-sim-play"
                     onClick={onToggleSimPlay}
                     aria-label={simPlaying ? "Wstrzymaj symulację" : "Wznów symulację"}
-                    className="flex h-7 items-center gap-1 rounded-lg bg-brand px-2.5 text-[11px] font-bold text-on-brand"
+                    className="flex h-7 items-center gap-1 rounded-lg bg-brand px-2.5 text-sm2 font-bold text-on-brand"
                   >
                     {simPlaying ? (
                       <Pause className="h-3 w-3" fill="currentColor" strokeWidth={0} />
@@ -382,7 +382,7 @@ function CourseNavigationHudInner({
                     data-testid="course-nav-sim-speed"
                     onClick={onCycleSimSpeed}
                     title="Prędkość symulacji przejazdu"
-                    className="metric h-7 rounded-lg bg-soft px-2 text-[11px] font-extrabold text-ink-soft hover:text-ink"
+                    className="metric h-7 rounded-lg bg-soft px-2 text-sm2 font-extrabold text-ink-soft hover:text-ink"
                   >
                     {simSpeedMultiplier}×
                   </button>
@@ -416,7 +416,7 @@ function CourseNavigationHudInner({
                 title="Podążaj kamerą za pojazdem"
                 aria-label="Podążaj kamerą za pojazdem"
                 className={cn(
-                  "flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition-colors",
+                  "flex h-7 items-center gap-1 rounded-lg px-2 text-sm2 font-bold transition-colors",
                   followingCamera
                     ? "bg-brand-soft text-brand-ink"
                     : "bg-soft text-ink-soft hover:text-ink",

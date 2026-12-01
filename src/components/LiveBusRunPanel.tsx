@@ -34,7 +34,7 @@ export default function LiveBusRunPanel({
   const rows = buildTripProgress(stops, { delaySeconds, isRealtime });
   if (!rows.length) {
     return (
-      <p className="py-2 text-[9px] text-mute">
+      <p className="py-2 text-mini text-mute">
         {loading ? (
           <span className="flex items-center gap-1.5">
             <Loader2 className="h-3 w-3 animate-spin" /> Wczytywanie przebiegu kursu…
@@ -48,13 +48,13 @@ export default function LiveBusRunPanel({
   return (
     <div data-testid="bus-run-panel">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[8px] font-extrabold uppercase tracking-[0.14em] text-mute">
+        <span className="text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
           Przebieg kursu ({rows.length} przystanków)
         </span>
         {loading && <Loader2 className="h-3 w-3 animate-spin text-mute" />}
       </div>
       {!complete && (
-        <p className="mt-1 rounded border border-warning/35 bg-warning-soft/60 px-1.5 py-1 text-[8px] leading-snug text-warning">
+        <p className="mt-1 rounded border border-warning/35 bg-warning-soft/60 px-1.5 py-1 text-tiny leading-snug text-warning">
           Kursu nie ma w paczce rozkładu — pokazano tylko przystanki z GPS. Wcześniejszych nie
           znamy.
         </p>
@@ -71,7 +71,7 @@ export default function LiveBusRunPanel({
         ))}
       </ul>
       <div
-        className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line/70 pt-1.5 text-[7.5px] text-mute"
+        className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line/70 pt-1.5 text-tiny text-mute"
         aria-label="Legenda punktualności"
       >
         {TRIP_LEGEND.map((entry) => (
@@ -89,7 +89,7 @@ export default function LiveBusRunPanel({
           Brak GPS
         </span>
       </div>
-      <p className="mt-1 text-[7px] leading-snug text-mute">
+      <p className="mt-1 text-2xs leading-snug text-mute">
         Godzina z lewej — rozkład, kolorowa obok — prognoza GPS. Przebyte przystanki są wyszarzone.
         Czas polski.
       </p>
@@ -107,7 +107,7 @@ function TripRow({ row, isLast }: { row: TripStopRow; isLast: boolean }) {
       data-testid="trip-stop"
       data-status={row.status}
       className={cn(
-        "relative flex items-start gap-1.5 py-[3px] pl-0.5 text-[9px]",
+        "relative flex items-start gap-1.5 py-[3px] pl-0.5 text-mini",
         passed && "opacity-55",
       )}
     >
@@ -143,19 +143,19 @@ function TripRow({ row, isLast }: { row: TripStopRow; isLast: boolean }) {
       >
         {row.name}
         {isCurrent && (
-          <span className="ml-1 rounded bg-brand px-1 py-[1px] text-[6.5px] font-extrabold uppercase tracking-wide text-on-brand">
+          <span className="ml-1 rounded bg-brand px-1 py-[1px] text-3xs font-extrabold uppercase tracking-wide text-on-brand">
             tu jest
           </span>
         )}
         {isFinal && (
-          <span className="ml-1 rounded bg-brand/15 px-1 py-[1px] text-[6.5px] font-extrabold uppercase tracking-wide text-brand-ink">
+          <span className="ml-1 rounded bg-brand/15 px-1 py-[1px] text-3xs font-extrabold uppercase tracking-wide text-brand-ink">
             końcowy
           </span>
         )}
       </span>
       <span
         className={cn(
-          "shrink-0 font-mono text-[8.5px] font-bold tabular-nums",
+          "shrink-0 font-mono text-tiny font-bold tabular-nums",
           passed ? "text-mute" : "text-ink-soft",
         )}
       >
@@ -163,7 +163,7 @@ function TripRow({ row, isLast }: { row: TripStopRow; isLast: boolean }) {
       </span>
       {row.predictedMs !== null && !passed && (
         <span
-          className="metric shrink-0 rounded px-1 font-mono text-[8.5px] font-extrabold tabular-nums"
+          className="metric shrink-0 rounded px-1 font-mono text-tiny font-extrabold tabular-nums"
           style={{ background: row.toneStyle.bg, color: row.toneStyle.fg }}
           title={`Prognoza GPS: ${formatWarsawClock(row.predictedMs)} (${describeStopDelta(
             row.deltaSeconds,

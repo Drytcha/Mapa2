@@ -117,7 +117,7 @@ function OperatorBadge({
     <span
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded font-extrabold tracking-[0.03em]",
-        compact ? "h-4 px-1 text-[7.5px]" : "h-5 px-1.5 text-[8.5px]",
+        compact ? "h-4 px-1 text-tiny" : "h-5 px-1.5 text-tiny",
       )}
       style={{ backgroundColor: style.bg, color: style.fg }}
     >
@@ -478,7 +478,7 @@ export default function BrigadesPanel({
       <span
         className={cn(
           "metric inline-flex shrink-0 items-center justify-center rounded font-extrabold",
-          small ? "h-5 min-w-[22px] px-1 text-[9px]" : "h-6 min-w-[26px] px-1 text-[10px]",
+          small ? "h-5 min-w-[22px] px-1 text-mini" : "h-6 min-w-[26px] px-1 text-2sm",
         )}
         style={{
           backgroundColor: route?.color ?? "#0d4f3b",
@@ -717,7 +717,7 @@ export default function BrigadesPanel({
               aria-pressed={date.id === dateId}
               title={date.shortDate}
               className={cn(
-                "h-6 rounded px-2 text-[10px] font-bold transition-colors",
+                "h-6 rounded px-2 text-2sm font-bold transition-colors",
                 date.id === dateId
                   ? "bg-brand text-on-brand shadow-sm"
                   : "text-mute hover:bg-surface hover:text-ink",
@@ -725,7 +725,7 @@ export default function BrigadesPanel({
             >
               {date.label}
               {!compact && (
-                <span className="ml-1 hidden text-[8.5px] font-semibold opacity-80 sm:inline">
+                <span className="ml-1 hidden text-tiny font-semibold opacity-80 sm:inline">
                   {date.shortDate}
                 </span>
               )}
@@ -765,7 +765,7 @@ export default function BrigadesPanel({
               });
               if (parsed.isValid) setDateId(parsed.toFormat("yyyyLLdd"));
             }}
-            className="w-[104px] bg-transparent text-[10px] font-bold text-ink outline-none"
+            className="w-[104px] bg-transparent text-2sm font-bold text-ink outline-none"
           />
         </label>
 
@@ -780,7 +780,7 @@ export default function BrigadesPanel({
             aria-pressed={operatorFilter === "all"}
             onClick={() => setOperatorFilter("all")}
             className={cn(
-              "flex h-6 items-center gap-1 rounded px-2 text-[9.5px] font-extrabold transition-colors",
+              "flex h-6 items-center gap-1 rounded px-2 text-2sm font-extrabold transition-colors",
               operatorFilter === "all"
                 ? "bg-surface text-ink shadow-xs"
                 : "text-mute hover:text-ink",
@@ -788,14 +788,14 @@ export default function BrigadesPanel({
           >
             <Building2 className="h-2.5 w-2.5" />
             Wszystkie
-            <span className="metric text-[8.5px] opacity-75">({operatorCounts.total})</span>
+            <span className="metric text-tiny opacity-75">({operatorCounts.total})</span>
           </button>
           <button
             type="button"
             aria-pressed={operatorFilter === "mzuk"}
             onClick={() => setOperatorFilter((cur) => (cur === "mzuk" ? "all" : "mzuk"))}
             className={cn(
-              "flex h-6 items-center gap-1 rounded px-2 text-[9.5px] font-extrabold transition-colors",
+              "flex h-6 items-center gap-1 rounded px-2 text-2sm font-extrabold transition-colors",
               operatorFilter === "mzuk"
                 ? "bg-raised text-ink shadow-xs"
                 : "text-mute hover:text-ink",
@@ -803,14 +803,14 @@ export default function BrigadesPanel({
           >
             <span className="h-2 w-2 rounded-full bg-[#94a3b8]" />
             MZUK
-            <span className="metric text-[8.5px] opacity-80">({operatorCounts.mzuk})</span>
+            <span className="metric text-tiny opacity-80">({operatorCounts.mzuk})</span>
           </button>
           <button
             type="button"
             aria-pressed={operatorFilter === "ska"}
             onClick={() => setOperatorFilter((cur) => (cur === "ska" ? "all" : "ska"))}
             className={cn(
-              "flex h-6 items-center gap-1 rounded px-2 text-[9.5px] font-extrabold transition-colors",
+              "flex h-6 items-center gap-1 rounded px-2 text-2sm font-extrabold transition-colors",
               operatorFilter === "ska"
                 ? "bg-raised text-ink shadow-xs"
                 : "text-mute hover:text-ink",
@@ -818,7 +818,7 @@ export default function BrigadesPanel({
           >
             <span className="h-2 w-2 rounded-full bg-[#94a3b8]" />
             ŚKA
-            <span className="metric text-[8.5px] opacity-80">({operatorCounts.ska})</span>
+            <span className="metric text-tiny opacity-80">({operatorCounts.ska})</span>
           </button>
         </div>
 
@@ -832,7 +832,7 @@ export default function BrigadesPanel({
             }}
             placeholder="Brygada, linia, kraniec lub firma (np. 5/02, 30, MZUK)"
             aria-label="Filtruj brygady"
-            className="min-w-0 flex-1 bg-transparent text-[10px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-mute"
+            className="min-w-0 flex-1 bg-transparent text-2sm font-semibold text-ink outline-none placeholder:font-medium placeholder:text-mute"
             autoComplete="off"
           />
           {query && (
@@ -849,7 +849,7 @@ export default function BrigadesPanel({
 
         {result?.serviceLabel && (
           <span
-            className="hidden h-7 items-center rounded-md border border-line bg-raised px-2 text-[8.5px] font-bold text-ink-soft lg:inline-flex"
+            className="hidden h-7 items-center rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft lg:inline-flex"
             title={`Aktywne rozkłady GTFS: ${(result.serviceIds ?? []).join(", ")}`}
           >
             {result.serviceLabel}
@@ -861,7 +861,7 @@ export default function BrigadesPanel({
             type="button"
             onClick={handleExportCsv}
             title="Pobierz rozliczenie CSV brygad (firmy, km, godziny, podział linii)"
-            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-[9px] font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
+            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-mini font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
           >
             <FileDown className="h-3 w-3" />
             <span className="hidden sm:inline">CSV</span>
@@ -890,7 +890,7 @@ export default function BrigadesPanel({
           aria-pressed={lineId === "all"}
           onClick={() => setLineId("all")}
           className={cn(
-            "h-6 shrink-0 rounded-md border px-2 text-[9.5px] font-bold",
+            "h-6 shrink-0 rounded-md border px-2 text-2sm font-bold",
             lineId === "all"
               ? "border-brand bg-brand-soft text-brand-ink"
               : "border-line bg-raised text-ink-soft hover:text-ink",
@@ -910,7 +910,7 @@ export default function BrigadesPanel({
               onClick={() => setLineId(key)}
               title={`${route.shortName}: ${route.longName}`}
               className={cn(
-                "metric grid h-6 min-w-7 shrink-0 place-items-center rounded-md px-1 text-[10px] font-extrabold transition",
+                "metric grid h-6 min-w-7 shrink-0 place-items-center rounded-md px-1 text-2sm font-extrabold transition",
                 active
                   ? "ring-2 ring-brand ring-offset-1 ring-offset-surface"
                   : "opacity-80 hover:opacity-100",
@@ -932,7 +932,7 @@ export default function BrigadesPanel({
           aria-label="Pobieranie rozkładów PDF"
         >
           <div className={cn("flex flex-wrap items-center gap-1.5", compact && "w-full")}>
-            <label htmlFor="duty-pdf-scope" className="text-[10px] font-extrabold text-ink">
+            <label htmlFor="duty-pdf-scope" className="text-2sm font-extrabold text-ink">
               Rozkład PDF
             </label>
             <select
@@ -943,7 +943,7 @@ export default function BrigadesPanel({
                 setPdfError("");
               }}
               className={cn(
-                "h-7 max-w-full rounded-md border border-line bg-surface px-2 text-[10px] font-semibold text-ink",
+                "h-7 max-w-full rounded-md border border-line bg-surface px-2 text-2sm font-semibold text-ink",
                 compact && "min-w-0 flex-1",
               )}
             >
@@ -962,7 +962,7 @@ export default function BrigadesPanel({
             </select>
           </div>
           <div className={cn("flex flex-wrap items-center gap-1.5", compact && "w-full")}>
-            <label htmlFor="duty-pdf-day" className="text-[10px] font-extrabold text-ink">
+            <label htmlFor="duty-pdf-day" className="text-2sm font-extrabold text-ink">
               Rodzaj dnia
             </label>
             <select
@@ -974,7 +974,7 @@ export default function BrigadesPanel({
                 setPdfError("");
               }}
               className={cn(
-                "h-7 max-w-full rounded-md border border-line bg-surface px-2 text-[10px] font-semibold text-ink",
+                "h-7 max-w-full rounded-md border border-line bg-surface px-2 text-2sm font-semibold text-ink",
                 compact && "min-w-0 flex-1",
               )}
             >
@@ -986,7 +986,7 @@ export default function BrigadesPanel({
             </select>
             {pdfDayKind !== "current" && (
               <>
-                <label htmlFor="duty-pdf-date" className="text-[10px] font-extrabold text-ink">
+                <label htmlFor="duty-pdf-date" className="text-2sm font-extrabold text-ink">
                   Data PDF
                 </label>
                 <select
@@ -998,7 +998,7 @@ export default function BrigadesPanel({
                   }}
                   disabled={!pdfDateChoices.length}
                   className={cn(
-                    "h-7 max-w-full rounded-md border border-line bg-surface px-2 text-[10px] font-semibold text-ink",
+                    "h-7 max-w-full rounded-md border border-line bg-surface px-2 text-2sm font-semibold text-ink",
                     compact && "min-w-0 flex-1",
                   )}
                 >
@@ -1025,7 +1025,7 @@ export default function BrigadesPanel({
                 (pdfScope === "duty" && !selected) ||
                 (pdfScope === "line" && lineId === "all")
               }
-              className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-brand px-2.5 text-[10px] font-extrabold text-on-brand hover:opacity-90 disabled:opacity-40"
+              className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-brand px-2.5 text-2sm font-extrabold text-on-brand hover:opacity-90 disabled:opacity-40"
             >
               {pdfBusy ? (
                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -1036,7 +1036,7 @@ export default function BrigadesPanel({
             </button>
           </div>
           {compact ? (
-            <details className="text-[9.5px] leading-snug text-mute">
+            <details className="text-2sm leading-snug text-mute">
               <summary className="cursor-pointer font-semibold text-ink-soft hover:text-brand-ink">
                 Zasady eksportu rozkładu PDF (1 kursówka na stronę, legenda wariantów)
               </summary>
@@ -1050,7 +1050,7 @@ export default function BrigadesPanel({
               </p>
             </details>
           ) : (
-            <span className="text-[9px] leading-snug text-mute">
+            <span className="text-mini leading-snug text-mute">
               PDF obejmuje wybraną datę i obowiązujące dla niej warianty GTFS. 1 kursówka na stronę;
               do 4 przystanków pośrednich. Litery przy numerze linii są zgodne z oficjalną legendą
               wariantów (np. 2b, 8s, 18q) i są opisane w stopce strony. Zjazd jest zawsze osobnym
@@ -1060,7 +1060,7 @@ export default function BrigadesPanel({
             </span>
           )}
           {pdfError && (
-            <span role="alert" className="w-full text-[10px] font-semibold text-warning">
+            <span role="alert" className="w-full text-2sm font-semibold text-warning">
               {pdfError}
             </span>
           )}
@@ -1107,12 +1107,12 @@ export default function BrigadesPanel({
             ).map(({ bucket, badgeBg, badgeFg, title }) => (
               <div
                 key={bucket.label}
-                className="flex items-start justify-between gap-2 rounded-md border border-line/70 bg-surface px-2.5 py-1.5 text-[9.5px]"
+                className="flex items-start justify-between gap-2 rounded-md border border-line/70 bg-surface px-2.5 py-1.5 text-2sm"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className="rounded px-1.5 py-0.5 text-[8px] font-extrabold"
+                      className="rounded px-1.5 py-0.5 text-tiny font-extrabold"
                       style={{ backgroundColor: badgeBg, color: badgeFg }}
                     >
                       {bucket.label}
@@ -1128,7 +1128,7 @@ export default function BrigadesPanel({
                       · {bucket.trips} kurs.
                     </span>
                   </div>
-                  <div className="mt-0.5 leading-snug text-[9px] text-mute" title={title}>
+                  <div className="mt-0.5 leading-snug text-mini text-mute" title={title}>
                     Praca:{" "}
                     <strong className="metric text-ink-soft">
                       {shortHours(bucket.workBlockMinutes)}
@@ -1141,10 +1141,10 @@ export default function BrigadesPanel({
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
-                  <div className="metric text-[11px] font-extrabold text-brand-ink">
+                  <div className="metric text-sm2 font-extrabold text-brand-ink">
                     {formatKilometresExact(bucket.revenueMeters)}
                   </div>
-                  <div className="metric text-[8.5px] font-semibold text-mute">
+                  <div className="metric text-tiny font-semibold text-mute">
                     {bucket.deadheadMeters > 0
                       ? `+${formatKilometresExact(bucket.deadheadMeters)} przej.`
                       : "liniowe GTFS"}
@@ -1161,7 +1161,7 @@ export default function BrigadesPanel({
           {missingBrigade && (
             <p
               role="status"
-              className="flex items-center gap-1.5 rounded-md bg-warning-soft px-2 py-1 text-[9px] leading-snug text-warning"
+              className="flex items-center gap-1.5 rounded-md bg-warning-soft px-2 py-1 text-mini leading-snug text-warning"
             >
               <Info className="h-3 w-3 shrink-0" />
               <span className="min-w-0 flex-1">
@@ -1181,7 +1181,7 @@ export default function BrigadesPanel({
           {result?.error && (
             <p
               role="status"
-              className="flex items-center gap-1.5 rounded-md bg-warning-soft px-2 py-1 text-[9px] leading-snug text-warning"
+              className="flex items-center gap-1.5 rounded-md bg-warning-soft px-2 py-1 text-mini leading-snug text-warning"
             >
               <Info className="h-3 w-3 shrink-0" />
               {result.error}
@@ -1190,7 +1190,7 @@ export default function BrigadesPanel({
           {result?.notice && !result.error && (
             <p
               role="status"
-              className="flex items-center gap-1.5 rounded-md bg-warning-soft px-2 py-1 text-[9px] leading-snug text-warning"
+              className="flex items-center gap-1.5 rounded-md bg-warning-soft px-2 py-1 text-mini leading-snug text-warning"
             >
               <Info className="h-3 w-3 shrink-0" />
               {result.notice}
@@ -1199,7 +1199,7 @@ export default function BrigadesPanel({
           {error && (
             <p
               role="alert"
-              className="flex items-center gap-1.5 rounded-md bg-warning-soft px-2 py-1 text-[9px] text-warning"
+              className="flex items-center gap-1.5 rounded-md bg-warning-soft px-2 py-1 text-mini text-warning"
             >
               <Info className="h-3 w-3 shrink-0" />
               <span className="min-w-0 flex-1">{error}</span>
@@ -1228,11 +1228,11 @@ export default function BrigadesPanel({
           aria-label="Lista brygad"
         >
           <div className="flex shrink-0 items-center gap-1.5 border-b border-line px-2 py-1">
-            <h3 className="text-[10px] font-extrabold text-ink">
+            <h3 className="text-2sm font-extrabold text-ink">
               {lineId === "all" ? "Wszystkie linie" : `Linia ${lineId}`}
             </h3>
             {result && !loading && (
-              <span className="min-w-0 truncate text-[8.5px] font-semibold text-mute">
+              <span className="min-w-0 truncate text-tiny font-semibold text-mute">
                 {filtered.length} bryg. · {totalTrips} kursów
                 {gpsCount > 0 && ` · ${gpsCount} GPS`}
               </span>
@@ -1246,7 +1246,7 @@ export default function BrigadesPanel({
                 >
                   <Info className="h-3 w-3" />
                 </summary>
-                <div className="absolute right-0 top-6 z-20 w-[min(300px,calc(100vw-48px))] rounded-lg border border-line bg-surface p-2.5 text-[9.5px] leading-snug text-ink-soft shadow-[0_12px_32px_rgba(9,35,23,0.22)]">
+                <div className="absolute right-0 top-6 z-20 w-[min(300px,calc(100vw-48px))] rounded-lg border border-line bg-surface p-2.5 text-2sm leading-snug text-ink-soft shadow-[0_12px_32px_rgba(9,35,23,0.22)]">
                   <p>
                     <b className="text-ink">Oficjalny rozkład gtfs.walbrzych.eu</b> na{" "}
                     {formatBrigadeDate(dateId)} ({feedRange(result.feedFrom)}–
@@ -1266,7 +1266,7 @@ export default function BrigadesPanel({
 
           <div
             className={cn(
-              "grid shrink-0 items-center gap-1 border-b border-line bg-raised/60 px-2 py-0.5 text-[7px] font-extrabold uppercase tracking-[0.08em] text-mute",
+              "grid shrink-0 items-center gap-1 border-b border-line bg-raised/60 px-2 py-0.5 text-2xs font-extrabold uppercase tracking-[0.08em] text-mute",
               listColumns,
             )}
             aria-hidden="true"
@@ -1294,7 +1294,7 @@ export default function BrigadesPanel({
             ) : filtered.length === 0 ? (
               <div className="px-3 py-8 text-center">
                 <BusFront className="mx-auto mb-1.5 h-5 w-5 text-mute" />
-                <p className="text-[10px] leading-relaxed text-mute">
+                <p className="text-2sm leading-relaxed text-mute">
                   {query || operatorFilter !== "all"
                     ? "Brak brygad spełniających wybrane filtry."
                     : lineId === "30" && Number(dateId) < 20261201
@@ -1310,7 +1310,7 @@ export default function BrigadesPanel({
                       setQuery("");
                       setOperatorFilter("all");
                     }}
-                    className="mt-2 text-[10px] font-bold text-brand-ink underline"
+                    className="mt-2 text-2sm font-bold text-brand-ink underline"
                   >
                     Wyczyść filtry
                   </button>
@@ -1349,14 +1349,14 @@ export default function BrigadesPanel({
                         setMobileView("detail");
                       }}
                       className={cn(
-                        "grid w-full min-w-0 items-center gap-1 border-b border-line/60 px-2 py-1 text-left text-[10px] transition-colors last:border-b-0",
+                        "grid w-full min-w-0 items-center gap-1 border-b border-line/60 px-2 py-1 text-left text-2sm transition-colors last:border-b-0",
                         listColumns,
                         active ? "bg-brand-soft/80" : "hover:bg-raised",
                       )}
                     >
                       <span className="relative inline-flex">
                         <span
-                          className="metric grid h-5 w-full place-items-center rounded px-0.5 text-[9.5px] font-extrabold"
+                          className="metric grid h-5 w-full place-items-center rounded px-0.5 text-2sm font-extrabold"
                           style={badgeStyle(item)}
                         >
                           {item.unassigned ? "?" : displayDuty(item.number)}
@@ -1371,18 +1371,18 @@ export default function BrigadesPanel({
 
                       <OperatorBadge operatorKey={item.operatorKey} compact />
 
-                      <span className="metric text-right text-[9.5px] font-bold text-ink">
+                      <span className="metric text-right text-2sm font-bold text-ink">
                         {item.tripCount}
                       </span>
 
                       <span className="min-w-0">
                         {showTechnicalNotes && (
-                          <span className="metric flex flex-wrap items-center gap-1 text-[9px] font-semibold leading-tight text-ink-soft">
+                          <span className="metric flex flex-wrap items-center gap-1 text-mini font-semibold leading-tight text-ink-soft">
                             <span className="break-words">{item.workSpans.join(", ")}</span>
                             {isSplit && (
                               <span
                                 title="Brygada przerywana (szczytowa)"
-                                className="shrink-0 rounded bg-warning/18 px-1 text-[7px] font-extrabold text-warning"
+                                className="shrink-0 rounded bg-warning/18 px-1 text-2xs font-extrabold text-warning"
                               >
                                 B
                               </span>
@@ -1390,20 +1390,20 @@ export default function BrigadesPanel({
                           </span>
                         )}
                         {(!showTechnicalNotes || showSecondaryLines) && (
-                          <span className="block break-words text-[8px] leading-tight text-mute">
+                          <span className="block break-words text-tiny leading-tight text-mute">
                             {uniqueItemLines.length > 1 ? `linie: ${lines}` : `linia ${lines}`}
                           </span>
                         )}
                       </span>
 
                       {showTechnicalNotes && (
-                        <span className="metric text-right text-[8.5px] font-semibold text-ink">
+                        <span className="metric text-right text-tiny font-semibold text-ink">
                           {shortHours(m.workBlockMinutes)}
                         </span>
                       )}
 
                       {showTechnicalNotes && (
-                        <span className="metric text-right text-[8.5px] font-bold text-brand-ink">
+                        <span className="metric text-right text-tiny font-bold text-brand-ink">
                           {m.revenueMeters > 0
                             ? (m.revenueMeters / 1000).toLocaleString("pl-PL", {
                                 minimumFractionDigits: 1,
@@ -1419,7 +1419,7 @@ export default function BrigadesPanel({
                   <button
                     type="button"
                     onClick={() => setListLimit((current) => current + 100)}
-                    className="h-7 w-full border-t border-line text-[9.5px] font-bold text-brand-ink hover:bg-brand-soft"
+                    className="h-7 w-full border-t border-line text-2sm font-bold text-brand-ink hover:bg-brand-soft"
                   >
                     Pokaż kolejne ({filtered.length - shown.length})
                   </button>
@@ -1441,28 +1441,28 @@ export default function BrigadesPanel({
           <button
             type="button"
             onClick={() => setMobileView("list")}
-            className="flex shrink-0 items-center gap-1.5 border-b border-line/60 px-3 py-2 text-[11px] font-bold text-brand-ink transition-colors hover:bg-soft/70 min-[900px]:hidden [.sidebar-single-col_&]:flex"
+            className="flex shrink-0 items-center gap-1.5 border-b border-line/60 px-3 py-2 text-sm2 font-bold text-brand-ink transition-colors hover:bg-soft/70 min-[900px]:hidden [.sidebar-single-col_&]:flex"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Lista brygad
           </button>
 
           {detailLoading ? (
-            <div role="status" className="flex items-center gap-2 px-3 py-10 text-[10px] text-mute">
+            <div role="status" className="flex items-center gap-2 px-3 py-10 text-2sm text-mute">
               <Loader2 className="h-3.5 w-3.5 animate-spin" /> Wczytywanie kursów…
             </div>
           ) : detailError ? (
             <div role="alert" className="px-3 py-8 text-center">
-              <p className="text-[10px] leading-relaxed text-warning">{detailError}</p>
+              <p className="text-2sm leading-relaxed text-warning">{detailError}</p>
               <button
                 type="button"
                 onClick={() => setDetailError("")}
-                className="mt-2 rounded-md border border-line px-2 py-1 text-[10px] font-bold"
+                className="mt-2 rounded-md border border-line px-2 py-1 text-2sm font-bold"
               >
                 Ukryj komunikat
               </button>
             </div>
           ) : !selected || !detail ? (
-            <div className="grid flex-1 place-items-center px-4 py-10 text-center text-[10px] leading-relaxed text-mute">
+            <div className="grid flex-1 place-items-center px-4 py-10 text-center text-2sm leading-relaxed text-mute">
               <span>
                 <BusFront className="mx-auto mb-1.5 h-5 w-5" />
                 Wybierz brygadę z listy, aby zobaczyć jej kursy i firmę.
@@ -1475,13 +1475,13 @@ export default function BrigadesPanel({
               <div className="shrink-0 border-b border-line px-2.5 py-1.5">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
-                    className="metric grid h-6 min-w-[46px] place-items-center rounded px-1.5 text-[12px] font-extrabold"
+                    className="metric grid h-6 min-w-[46px] place-items-center rounded px-1.5 text-body font-extrabold"
                     style={badgeStyle(selected)}
                   >
                     {selected.unassigned ? "?" : displayDuty(selected.number)}
                   </span>
                   <OperatorBadge operatorKey={selected.operatorKey} />
-                  <h3 className="min-w-0 truncate text-[12px] font-extrabold text-ink">
+                  <h3 className="min-w-0 truncate text-body font-extrabold text-ink">
                     {selected.unassigned
                       ? "Kursy bez potwierdzonej kursówki"
                       : `Brygada ${displayDuty(selected.number)}`}
@@ -1504,7 +1504,7 @@ export default function BrigadesPanel({
                           const bus = vehicleFor(selected);
                           if (bus) onSelectBus(bus);
                         }}
-                        className="flex h-6 items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/12 px-1.5 text-[9px] font-extrabold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                        className="flex h-6 items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/12 px-1.5 text-mini font-extrabold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
                       >
                         <Crosshair className="h-3 w-3" /> Wóz #{vehicleFor(selected)?.vehicleId}
                       </button>
@@ -1515,7 +1515,7 @@ export default function BrigadesPanel({
                         onClick={() => void handlePreviewShapeOnMap(selected)}
                         disabled={shapeLoading || !detail.length}
                         title="Narysuj wszystkie warianty trasy (shapes.txt) tej brygady na mapie"
-                        className="flex h-6 items-center gap-1 rounded-md border border-line bg-raised px-1.5 text-[9px] font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink disabled:opacity-45"
+                        className="flex h-6 items-center gap-1 rounded-md border border-line bg-raised px-1.5 text-mini font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink disabled:opacity-45"
                       >
                         {shapeLoading ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -1530,14 +1530,14 @@ export default function BrigadesPanel({
                         type="button"
                         onClick={() => loadBrigadeTerminalsToPlanner(selected)}
                         disabled={detail.length < 1}
-                        className="flex h-6 items-center gap-1 rounded-md bg-brand px-1.5 text-[9px] font-bold text-on-brand disabled:cursor-not-allowed disabled:opacity-40"
+                        className="flex h-6 items-center gap-1 rounded-md bg-brand px-1.5 text-mini font-bold text-on-brand disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Navigation className="h-3 w-3" /> Wczytaj do Planera
                       </button>
                     )}
                   </div>
                 </div>
-                <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[9px] leading-snug text-mute">
+                <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-mini leading-snug text-mute">
                   <span className="font-bold text-ink">{selected.operatorName}</span>
                   <span>·</span>
                   <span className="font-semibold text-ink-soft">{detail.length} kursów</span>
@@ -1576,27 +1576,27 @@ export default function BrigadesPanel({
                     )}
                   >
                     <div className="min-w-0">
-                      <dt className="text-[7.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
+                      <dt className="text-tiny font-extrabold uppercase tracking-[0.06em] text-mute">
                         Km liniowe (GTFS)
                       </dt>
-                      <dd className="metric text-[11px] font-extrabold text-brand-ink">
+                      <dd className="metric text-sm2 font-extrabold text-brand-ink">
                         {formatKilometresExact(selectedMetrics.revenueMeters)}
                       </dd>
-                      <span className="block text-[8.5px] text-mute">
+                      <span className="block text-tiny text-mute">
                         {selectedMetrics.revenueTrips} kursów pasaż.
                       </span>
                     </div>
 
                     <div className="min-w-0">
-                      <dt className="text-[7.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
+                      <dt className="text-tiny font-extrabold uppercase tracking-[0.06em] text-mute">
                         Przejazdy krańcowe
                       </dt>
-                      <dd className="metric text-[11px] font-extrabold text-ink">
+                      <dd className="metric text-sm2 font-extrabold text-ink">
                         {selectedMetrics.deadheadMeters > 0
                           ? `~${formatKilometresExact(selectedMetrics.deadheadMeters)}`
                           : "0,0 km"}
                       </dd>
-                      <span className="block text-[8.5px] text-mute">
+                      <span className="block text-tiny text-mute">
                         {selectedMetrics.deadheadCount > 0
                           ? `${selectedMetrics.deadheadCount} zmian krańca`
                           : "stałe krańce"}
@@ -1604,23 +1604,23 @@ export default function BrigadesPanel({
                     </div>
 
                     <div className="min-w-0">
-                      <dt className="text-[7.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
+                      <dt className="text-tiny font-extrabold uppercase tracking-[0.06em] text-mute">
                         Przebieg operacyjny
                       </dt>
-                      <dd className="metric text-[11px] font-extrabold text-ink">
+                      <dd className="metric text-sm2 font-extrabold text-ink">
                         {formatKilometresExact(selectedMetrics.totalWithDeadheadMeters)}
                       </dd>
-                      <span className="block text-[8.5px] text-mute">liniowe + przejazdy</span>
+                      <span className="block text-tiny text-mute">liniowe + przejazdy</span>
                     </div>
 
                     <div className="min-w-0">
-                      <dt className="text-[7.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
+                      <dt className="text-tiny font-extrabold uppercase tracking-[0.06em] text-mute">
                         Czas pracy / służby
                       </dt>
-                      <dd className="metric text-[11px] font-extrabold text-ink">
+                      <dd className="metric text-sm2 font-extrabold text-ink">
                         {formatServiceHours(selectedMetrics.workBlockMinutes)}
                       </dd>
-                      <span className="block text-[8.5px] text-mute">
+                      <span className="block text-tiny text-mute">
                         {selectedMetrics.shiftCount >= 2
                           ? `przerywana (${selectedMetrics.shiftCount} bl., rozp. ${shortHours(selectedMetrics.durationMinutes)})`
                           : `ciągła · ~${selectedMetrics.estimatedDriverShifts} zm.`}
@@ -1628,14 +1628,14 @@ export default function BrigadesPanel({
                     </div>
 
                     <div className="min-w-0">
-                      <dt className="text-[7.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
+                      <dt className="text-tiny font-extrabold uppercase tracking-[0.06em] text-mute">
                         Jazda / postoje
                       </dt>
-                      <dd className="metric text-[11px] font-extrabold text-ink">
+                      <dd className="metric text-sm2 font-extrabold text-ink">
                         {shortHours(selectedMetrics.drivingMinutes)} /{" "}
                         {shortHours(selectedMetrics.layoverMinutes)}
                       </dd>
-                      <span className="block text-[8.5px] text-mute">
+                      <span className="block text-tiny text-mute">
                         ruch {selectedMetrics.utilizationPercent}%
                         {selectedMetrics.splitBreakMinutes > 0
                           ? ` · przerwa B ${shortHours(selectedMetrics.splitBreakMinutes)}`
@@ -1644,22 +1644,22 @@ export default function BrigadesPanel({
                     </div>
 
                     <div className="min-w-0">
-                      <dt className="text-[7.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
+                      <dt className="text-tiny font-extrabold uppercase tracking-[0.06em] text-mute">
                         Prędkość kom. / jazdy
                       </dt>
-                      <dd className="metric text-[11px] font-extrabold text-ink">
+                      <dd className="metric text-sm2 font-extrabold text-ink">
                         {selectedMetrics.commercialSpeedKmh.toLocaleString("pl-PL")} /{" "}
                         {selectedMetrics.runningSpeedKmh.toLocaleString("pl-PL")}{" "}
-                        <span className="text-[8.5px] font-bold text-mute">km/h</span>
+                        <span className="text-tiny font-bold text-mute">km/h</span>
                       </dd>
-                      <span className="block text-[8.5px] text-mute">z postojami / sama jazda</span>
+                      <span className="block text-tiny text-mute">z postojami / sama jazda</span>
                     </div>
                   </dl>
 
                   {/* Rozliczenie km i godzin wg linii dla brygady wieloliniowej */}
                   {selectedMetrics.lineBreakdown.length > 1 && (
                     <div className="mt-1.5 flex flex-wrap items-center gap-1 border-t border-line/70 pt-1.5">
-                      <span className="text-[7.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
+                      <span className="text-tiny font-extrabold uppercase tracking-[0.06em] text-mute">
                         Podział na linie:
                       </span>
                       {selectedMetrics.lineBreakdown.map((share) => {
@@ -1670,7 +1670,7 @@ export default function BrigadesPanel({
                         return (
                           <span
                             key={share.lineId}
-                            className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-0.5 text-[8px]"
+                            className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-0.5 text-tiny"
                           >
                             {lineBadge(share.lineId, true)}
                             <span className="metric font-extrabold text-ink">
@@ -1714,7 +1714,7 @@ export default function BrigadesPanel({
               {!compact && (
                 <div
                   className={cn(
-                    "mt-1.5 grid shrink-0 items-center gap-1.5 border-y border-line bg-raised/60 px-2.5 py-0.5 text-[7px] font-extrabold uppercase tracking-[0.08em] text-mute",
+                    "mt-1.5 grid shrink-0 items-center gap-1.5 border-y border-line bg-raised/60 px-2.5 py-0.5 text-2xs font-extrabold uppercase tracking-[0.08em] text-mute",
                     tripColumns,
                   )}
                   aria-hidden="true"
@@ -1770,7 +1770,7 @@ export default function BrigadesPanel({
                       <article
                         key={`${trip.id}-${index}`}
                         className={cn(
-                          "duty-trip-card flex flex-col gap-1 border-b border-line/55 px-2.5 py-2 text-[10px] last:border-b-0",
+                          "duty-trip-card flex flex-col gap-1 border-b border-line/55 px-2.5 py-2 text-2sm last:border-b-0",
                           liveHere ? "bg-emerald-500/10" : technical ? "bg-warning-soft/40" : "",
                         )}
                         data-live-trip={liveHere ? "true" : undefined}
@@ -1780,22 +1780,22 @@ export default function BrigadesPanel({
                         <div className="flex flex-wrap items-center justify-between gap-1.5">
                           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                             {lineBadge(trip.lineId, true)}
-                            <span className="metric flex items-center gap-0.5 whitespace-nowrap text-[10.5px] font-bold">
+                            <span className="metric flex items-center gap-0.5 whitespace-nowrap text-2sm font-bold">
                               <span className="text-brand-ink">
                                 {formatBrigadeClock(trip.startMs)}
                               </span>
-                              <span className="text-[9px] text-mute">→</span>
+                              <span className="text-mini text-mute">→</span>
                               <span className="text-ink">{formatBrigadeClock(trip.endMs)}</span>
                             </span>
                             {technical && (
-                              <span className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-[7.5px] font-extrabold uppercase text-warning">
+                              <span className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-tiny font-extrabold uppercase text-warning">
                                 {["WY", "ZJ"].includes(trip.lineId.toUpperCase())
                                   ? "dojazd"
                                   : "techn."}
                               </span>
                             )}
                             {liveHere && liveBus && (
-                              <span className="flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[8px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                              <span className="flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 text-tiny font-extrabold text-emerald-700 dark:text-emerald-300">
                                 <Radio className="h-2.5 w-2.5" /> #{liveBus.vehicleId}
                               </span>
                             )}
@@ -1810,7 +1810,7 @@ export default function BrigadesPanel({
                                 onClick={() => void handlePreviewCourse(trip.id)}
                                 disabled={previewingTripId !== null}
                                 title="Pokaż przebieg tego kursu na mapie"
-                                className="inline-flex h-6 items-center gap-1 rounded-md border border-brand/30 bg-brand-soft px-2 text-[8.5px] font-extrabold text-brand-ink transition-colors hover:bg-brand hover:text-on-brand disabled:opacity-50"
+                                className="inline-flex h-6 items-center gap-1 rounded-md border border-brand/30 bg-brand-soft px-2 text-tiny font-extrabold text-brand-ink transition-colors hover:bg-brand hover:text-on-brand disabled:opacity-50"
                               >
                                 {previewingTripId === trip.id ? (
                                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -1826,7 +1826,7 @@ export default function BrigadesPanel({
                                 onClick={() => void loadSingleTripToPlanner(selected, trip)}
                                 disabled={loadingTripId === trip.id}
                                 title="Wczytaj wszystkie przystanki i godzinę tego kursu do Planera tras"
-                                className="inline-flex h-6 items-center rounded-md border border-line bg-raised px-2 text-[8.5px] font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:bg-brand-soft hover:text-brand-ink disabled:opacity-50"
+                                className="inline-flex h-6 items-center rounded-md border border-line bg-raised px-2 text-tiny font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:bg-brand-soft hover:text-brand-ink disabled:opacity-50"
                               >
                                 {loadingTripId === trip.id ? "…" : "Kurs →"}
                               </button>
@@ -1834,13 +1834,13 @@ export default function BrigadesPanel({
                           </div>
                         </div>
 
-                        <div className="whitespace-normal break-words text-[10.5px] leading-snug text-ink">
+                        <div className="whitespace-normal break-words text-2sm leading-snug text-ink">
                           {trip.firstStop.name}
                           <span className="text-mute"> → </span>
                           <span className="font-semibold text-brand-ink">{trip.lastStop.name}</span>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9px] text-mute">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-mini text-mute">
                           <span className="metric font-semibold text-ink-soft">
                             Czas: {minutesLabel(durationMinutes)}
                           </span>
@@ -1862,7 +1862,7 @@ export default function BrigadesPanel({
                           {isRelocation && showTechnicalNotes && (
                             <span
                               title={`Zmiana krańca przed kolejnym kursem (${nextTrip?.firstStop.name})`}
-                              className="rounded border border-warning/35 bg-warning-soft px-1.5 py-0.5 text-[7.5px] font-bold text-warning"
+                              className="rounded border border-warning/35 bg-warning-soft px-1.5 py-0.5 text-tiny font-bold text-warning"
                             >
                               zmiana pętli
                             </span>
@@ -1876,7 +1876,7 @@ export default function BrigadesPanel({
                     <article
                       key={`${trip.id}-${index}`}
                       className={cn(
-                        "duty-trip-card grid items-center gap-x-1.5 gap-y-1 border-b border-line/50 px-2.5 py-1 text-[9.5px] last:border-b-0",
+                        "duty-trip-card grid items-center gap-x-1.5 gap-y-1 border-b border-line/50 px-2.5 py-1 text-2sm last:border-b-0",
                         tripColumns,
                         liveHere ? "bg-emerald-500/10" : technical ? "bg-warning-soft/40" : "",
                       )}
@@ -1887,17 +1887,17 @@ export default function BrigadesPanel({
                       <span className="flex items-center">{lineBadge(trip.lineId, true)}</span>
                       <span className="metric flex items-center gap-0.5 whitespace-nowrap font-bold">
                         <span className="text-brand-ink">{formatBrigadeClock(trip.startMs)}</span>
-                        <span className="text-[8px] text-mute">→</span>
+                        <span className="text-tiny text-mute">→</span>
                         <span className="text-ink">{formatBrigadeClock(trip.endMs)}</span>
                       </span>
                       <span className="order-last col-span-full flex min-w-0 items-center gap-1 sm:order-none sm:col-span-1">
                         {technical && (
-                          <span className="shrink-0 rounded bg-warning/15 px-1 text-[6.5px] font-extrabold uppercase text-warning">
+                          <span className="shrink-0 rounded bg-warning/15 px-1 text-3xs font-extrabold uppercase text-warning">
                             {["WY", "ZJ"].includes(trip.lineId.toUpperCase()) ? "dojazd" : "techn."}
                           </span>
                         )}
                         {liveHere && liveBus && (
-                          <span className="flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1 text-[7px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                          <span className="flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1 text-2xs font-extrabold text-emerald-700 dark:text-emerald-300">
                             <Radio className="h-2 w-2" /> #{liveBus.vehicleId}
                           </span>
                         )}
@@ -1909,24 +1909,24 @@ export default function BrigadesPanel({
                         {isRelocation && showTechnicalNotes && (
                           <span
                             title={`Zmiana krańca przed kolejnym kursem (${nextTrip?.firstStop.name})`}
-                            className="shrink-0 rounded border border-warning/35 bg-warning-soft px-1 text-[6.5px] font-bold text-warning"
+                            className="shrink-0 rounded border border-warning/35 bg-warning-soft px-1 text-3xs font-bold text-warning"
                           >
                             zm. pętli
                           </span>
                         )}
                       </span>
-                      <span className="metric text-right text-[9px] text-ink-soft">
+                      <span className="metric text-right text-mini text-ink-soft">
                         {minutesLabel(durationMinutes)}
                       </span>
                       {showTechnicalNotes && (
-                        <span className="metric text-right text-[9px] font-semibold text-ink">
+                        <span className="metric text-right text-mini font-semibold text-ink">
                           {trip.length > 0 ? formatKilometres(trip.length).replace(" km", "") : "—"}
                         </span>
                       )}
                       {showTechnicalNotes && (
                         <span
                           className={cn(
-                            "metric text-right text-[9px]",
+                            "metric text-right text-mini",
                             breakMinutes !== null && breakMinutes > 90
                               ? "font-bold text-warning"
                               : "text-mute",
@@ -1945,7 +1945,7 @@ export default function BrigadesPanel({
                               onClick={() => void handlePreviewCourse(trip.id)}
                               disabled={previewingTripId !== null}
                               title="Pokaż przebieg tego kursu i włącz nawigację po trasie"
-                              className="inline-flex h-5 items-center gap-0.5 rounded border border-brand/30 bg-brand-soft px-1.5 text-[7.5px] font-extrabold text-brand-ink transition-colors hover:bg-brand hover:text-on-brand disabled:opacity-50"
+                              className="inline-flex h-5 items-center gap-0.5 rounded border border-brand/30 bg-brand-soft px-1.5 text-tiny font-extrabold text-brand-ink transition-colors hover:bg-brand hover:text-on-brand disabled:opacity-50"
                             >
                               {previewingTripId === trip.id ? (
                                 <Loader2 className="h-2.5 w-2.5 animate-spin" />
@@ -1961,7 +1961,7 @@ export default function BrigadesPanel({
                               onClick={() => void loadSingleTripToPlanner(selected, trip)}
                               disabled={loadingTripId === trip.id}
                               title="Wczytaj wszystkie przystanki i godzinę tego kursu do Planera tras"
-                              className="hidden rounded border border-line bg-raised px-1.5 py-0.5 text-[7.5px] font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:bg-brand-soft hover:text-brand-ink disabled:opacity-50 sm:inline-flex"
+                              className="hidden rounded border border-line bg-raised px-1.5 py-0.5 text-tiny font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:bg-brand-soft hover:text-brand-ink disabled:opacity-50 sm:inline-flex"
                             >
                               {loadingTripId === trip.id ? "…" : "Kurs →"}
                             </button>
@@ -1977,7 +1977,7 @@ export default function BrigadesPanel({
                             onClick={() => void handlePreviewCourse(trip.id)}
                             disabled={previewingTripId !== null}
                             title="Pokaż przebieg tego kursu i wszystkie przystanki na mapie"
-                            className="inline-flex h-6 items-center gap-1 rounded-md border border-brand/30 bg-brand-soft px-1.5 text-[8px] font-extrabold text-brand-ink transition-colors hover:bg-brand hover:text-on-brand disabled:opacity-50"
+                            className="inline-flex h-6 items-center gap-1 rounded-md border border-brand/30 bg-brand-soft px-1.5 text-tiny font-extrabold text-brand-ink transition-colors hover:bg-brand hover:text-on-brand disabled:opacity-50"
                           >
                             {previewingTripId === trip.id ? (
                               <Loader2 className="h-3 w-3 animate-spin" />
@@ -1992,7 +1992,7 @@ export default function BrigadesPanel({
                   );
                 })}
                 {detail.length > shownDetail.length && (
-                  <p className="px-3 py-2 text-center text-[9px] leading-relaxed text-mute">
+                  <p className="px-3 py-2 text-center text-mini leading-relaxed text-mute">
                     Pokazano {shownDetail.length} z {detail.length} kursów.
                   </p>
                 )}

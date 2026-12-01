@@ -73,15 +73,15 @@ export class ErrorBoundary extends Component<Props, State> {
               <AlertTriangle className="h-4.5 w-4.5" strokeWidth={2.2} />
             </span>
             <div className="min-w-0">
-              <h1 className="text-[15px] font-semibold leading-snug">Aplikacja napotkała błąd</h1>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-ink-soft">
+              <h1 className="text-lg font-semibold leading-snug">Aplikacja napotkała błąd</h1>
+              <p className="mt-1 text-body leading-relaxed text-ink-soft">
                 Coś poszło nie tak przy rysowaniu mapy. Twoje dane w chmurze są nietknięte — to błąd
                 po stronie przeglądarki.
               </p>
             </div>
           </div>
 
-          <pre className="mt-3 max-h-24 overflow-auto rounded-xl border border-line/70 bg-raised px-3 py-2 font-mono text-[11px] leading-relaxed text-mute">
+          <pre className="mt-3 max-h-24 overflow-auto rounded-xl border border-line/70 bg-raised px-3 py-2 font-mono text-sm2 leading-relaxed text-mute">
             {reference}
           </pre>
 
@@ -89,7 +89,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <button
               type="button"
               onClick={this.reset}
-              className="inline-flex items-center gap-1.5 rounded-[10px] bg-brand px-3 py-1.5 text-[12px] font-semibold text-white transition hover:bg-brand-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              className="inline-flex items-center gap-1.5 rounded-[10px] bg-brand px-3 py-1.5 text-body font-semibold text-white transition hover:bg-brand-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               <RotateCcw className="h-3.5 w-3.5" strokeWidth={2.4} />
               Spróbuj ponownie
@@ -97,20 +97,20 @@ export class ErrorBoundary extends Component<Props, State> {
             <button
               type="button"
               onClick={this.hardReload}
-              className="rounded-[10px] border border-line bg-surface px-3 py-1.5 text-[12px] font-semibold text-ink-soft transition hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
+              className="rounded-[10px] border border-line bg-surface px-3 py-1.5 text-body font-semibold text-ink-soft transition hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
             >
               Wczytaj od nowa
             </button>
             <button
               type="button"
               onClick={this.clearLocalData}
-              className="rounded-[10px] border border-line bg-surface px-3 py-1.5 text-[12px] font-semibold text-ink-soft transition hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
+              className="rounded-[10px] border border-line bg-surface px-3 py-1.5 text-body font-semibold text-ink-soft transition hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
             >
               Wyczyść dane lokalne
             </button>
           </div>
 
-          <p className="mt-3 text-[11px] leading-relaxed text-mute">
+          <p className="mt-3 text-sm2 leading-relaxed text-mute">
             Jeśli błąd wraca po wyczyszczeniu danych, zgłoś go wraz z powyższym opisem — trafia on
             też do diagnostyki aplikacji.
           </p>

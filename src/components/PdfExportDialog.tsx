@@ -170,17 +170,17 @@ export default function PdfExportDialog({
             >
               <div className="flex h-full flex-col border border-dashed border-[#cbd8c5]">
                 <span
-                  className="truncate px-2 pb-0.5 pt-2 text-[9px] font-extrabold text-[#0d4f3b]"
+                  className="truncate px-2 pb-0.5 pt-2 text-mini font-extrabold text-[#0d4f3b]"
                   title={brandedHeading("PLAN PODRÓŻY", activeBrand)}
                 >
                   {brandedHeading("PLAN PODRÓŻY", activeBrand)}
                 </span>
                 {brigadeTitle && (
-                  <span className="truncate px-2 text-[7px] font-bold text-[#13221b]">
+                  <span className="truncate px-2 text-2xs font-bold text-[#13221b]">
                     {brigadeTitle}
                   </span>
                 )}
-                <span className="truncate px-2 text-[6px] text-[#68776c]">
+                <span className="truncate px-2 text-3xs text-[#68776c]">
                   {formatDistance(metrics.distance)} · {formatDuration(metrics.duration)}
                 </span>
                 <svg
@@ -219,18 +219,18 @@ export default function PdfExportDialog({
                     );
                   })}
                 </svg>
-                <span className="px-2 pb-2 text-[5px] text-[#68776c]">
+                <span className="px-2 pb-2 text-3xs text-[#68776c]">
                   Pełna trasa · {activeWaypoints.length} punktów · OSM / Esri
                 </span>
               </div>
             </div>
-            <p className="text-center text-[9px] leading-relaxed text-mute">
+            <p className="text-center text-mini leading-relaxed text-mute">
               Automatyczne dopasowanie do kartki.
               <br />
               Aktualny zoom mapy nie wpływa na PDF.
             </p>
             {metrics.customSpeed !== undefined && (
-              <p className="text-center text-[10px] font-semibold text-ink-soft">
+              <p className="text-center text-2sm font-semibold text-ink-soft">
                 Własna prędkość: {metrics.customSpeed.toLocaleString("pl-PL")} km/h
               </p>
             )}
@@ -244,9 +244,9 @@ export default function PdfExportDialog({
                 value={options.customBrandName ?? ""}
                 onChange={(e) => patch({ customBrandName: e.target.value.slice(0, 48) })}
                 placeholder={`${APP_NAME} (zmień na własną nazwę)`}
-                className="mt-1.5 h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-[11px] font-bold text-ink outline-none placeholder:font-medium placeholder:text-mute focus:border-brand"
+                className="mt-1.5 h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-sm2 font-bold text-ink outline-none placeholder:font-medium placeholder:text-mute focus:border-brand"
               />
-              <span className="mt-1 block text-[8.5px] leading-snug text-mute">
+              <span className="mt-1 block text-tiny leading-snug text-mute">
                 Zastępuje placeholder „{APP_NAME}” w nagłówku każdej strony PDF, metadanych i nazwie
                 pliku.
               </span>
@@ -257,7 +257,7 @@ export default function PdfExportDialog({
                 aria-label="Format papieru PDF"
                 value={options.format}
                 onChange={(e) => patch({ format: e.target.value as PdfOptions["format"] })}
-                className="mt-1.5 h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-[11px] font-bold text-ink outline-none focus:border-brand"
+                className="mt-1.5 h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-sm2 font-bold text-ink outline-none focus:border-brand"
               >
                 <option value="a4">A4 (210 × 297 mm)</option>
                 <option value="a3">A3 (297 × 420 mm)</option>
@@ -271,7 +271,7 @@ export default function PdfExportDialog({
                 onChange={(e) =>
                   patch({ orientation: e.target.value as PdfOptions["orientation"] })
                 }
-                className="mt-1.5 h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-[11px] font-bold text-ink outline-none focus:border-brand"
+                className="mt-1.5 h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-sm2 font-bold text-ink outline-none focus:border-brand"
               >
                 <option value="auto">Auto (dopasuj do trasy)</option>
                 <option value="portrait">Pionowa</option>
@@ -304,13 +304,13 @@ export default function PdfExportDialog({
                     className="mt-0.5 h-3.5 w-3.5 accent-brand"
                   />
                   <span>
-                    <span className="block text-[11px] font-bold text-ink">{item.label}</span>
-                    <span className="block text-[9px] text-mute">{item.detail}</span>
+                    <span className="block text-sm2 font-bold text-ink">{item.label}</span>
+                    <span className="block text-mini text-mute">{item.detail}</span>
                   </span>
                 </label>
               ))}
             </div>
-            <p className="text-[9px] leading-relaxed text-mute">
+            <p className="text-mini leading-relaxed text-mute">
               Margines: <strong className="text-ink">20 mm z każdej strony</strong>. Przy drukowaniu
               wybierz skalę 100%, bez dodatkowego dopasowania.
             </p>
@@ -318,19 +318,19 @@ export default function PdfExportDialog({
         </div>
         <div className="border-t border-line bg-raised px-5 py-3">
           {!routeReady && (
-            <p role="alert" className="mb-2 text-[10px] text-warning">
+            <p role="alert" className="mb-2 text-2sm text-warning">
               Sprawdź aktualność trasy oraz poprawność daty i godziny przed eksportem.
             </p>
           )}
           {error && (
-            <p role="alert" className="mb-2 text-[10px] text-danger">
+            <p role="alert" className="mb-2 text-2sm text-danger">
               {error}
             </p>
           )}
           {success && (
             <p
               role="status"
-              className="mb-3 flex items-start gap-2 text-[10px] leading-relaxed text-brand-ink"
+              className="mb-3 flex items-start gap-2 text-2sm leading-relaxed text-brand-ink"
             >
               <Check className="mt-0.5 h-3 w-3 shrink-0" />
               {success}
@@ -340,7 +340,7 @@ export default function PdfExportDialog({
             <p
               role="status"
               aria-live="polite"
-              className="mb-2 flex items-center gap-1.5 text-[10px] text-brand-ink"
+              className="mb-2 flex items-center gap-1.5 text-2sm text-brand-ink"
             >
               <Loader2 className="h-3 w-3 animate-spin" />
               {progress}
@@ -360,7 +360,7 @@ export default function PdfExportDialog({
               {busy ? "Tworzę PDF..." : "Pobierz PDF"}
             </Button>
           </div>
-          <p className="mt-2 text-center text-[8px] text-mute">
+          <p className="mt-2 text-center text-tiny text-mute">
             Plik generowany w przeglądarce. Bez konta, kluczy API i płatnych usług.
           </p>
         </div>

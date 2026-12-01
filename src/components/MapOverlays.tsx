@@ -127,7 +127,7 @@ export function MapRouteCard({
           <span className="grid h-5 w-5 place-items-center rounded-[7px] bg-brand text-on-brand">
             <ArrowUpRight className="h-3 w-3" strokeWidth={2.4} />
           </span>
-          <span className="text-[8px] font-extrabold uppercase tracking-[0.16em] text-mute">
+          <span className="text-tiny font-extrabold uppercase tracking-[0.16em] text-mute">
             {routeReady
               ? "Aktywna trasa"
               : hasStart || hasEnd
@@ -135,7 +135,7 @@ export function MapRouteCard({
                 : "Nowy plan"}
           </span>
         </div>
-        <span className="flex items-center gap-1 rounded-full bg-raised px-1.5 py-[2px] text-[7.5px] font-bold text-ink-soft ring-1 ring-line">
+        <span className="flex items-center gap-1 rounded-full bg-raised px-1.5 py-[2px] text-tiny font-bold text-ink-soft ring-1 ring-line">
           <span
             className={cn(
               "h-1 w-1 rounded-full",
@@ -151,18 +151,18 @@ export function MapRouteCard({
       </div>
       {brigadeTitle && (
         <div className="mt-1.5">
-          <Pill tone="green" className="font-mono text-[8px]">
+          <Pill tone="green" className="font-mono text-tiny">
             {brigadeTitle}
           </Pill>
         </div>
       )}
-      <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1 text-[13px] font-extrabold leading-snug tracking-[-0.02em] text-ink">
+      <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1 text-md font-extrabold leading-snug tracking-[-0.02em] text-ink">
         <span className="break-words">{hasStart ? start.short : "Wybierz start"}</span>
-        <span className="shrink-0 text-[11px] font-medium text-mute">→</span>
+        <span className="shrink-0 text-sm2 font-medium text-mute">→</span>
         <span className="break-words">{hasEnd ? end.short : "Wybierz metę"}</span>
       </div>
       {vias.length > 0 && (
-        <div className="mt-1 break-words text-[9px] font-semibold leading-snug text-mute">
+        <div className="mt-1 break-words text-mini font-semibold leading-snug text-mute">
           przez {vias.map((point) => point.short).join(", ")} · {vias.length}{" "}
           {vias.length === 1 ? "punkt pośredni" : "punkty pośrednie"}
         </div>
@@ -170,19 +170,19 @@ export function MapRouteCard({
       <div className="mt-2 flex items-end justify-between gap-2 border-t border-line/70 pt-1.5">
         <div className="flex min-w-0 items-end gap-2.5">
           <div>
-            <span className="block text-[7px] font-extrabold uppercase tracking-[0.12em] text-mute">
+            <span className="block text-2xs font-extrabold uppercase tracking-[0.12em] text-mute">
               Dystans
             </span>
-            <span className="metric block text-[10px] font-bold leading-tight text-ink">
+            <span className="metric block text-2sm font-bold leading-tight text-ink">
               {formatDistance(metrics.distance)}
             </span>
           </div>
           <span className="mb-0.5 h-4 w-px bg-line" />
           <div>
-            <span className="block text-[7px] font-extrabold uppercase tracking-[0.12em] text-mute">
+            <span className="block text-2xs font-extrabold uppercase tracking-[0.12em] text-mute">
               Czas łączny
             </span>
-            <span className="metric block text-[10px] font-bold leading-tight text-ink">
+            <span className="metric block text-2sm font-bold leading-tight text-ink">
               {formatDuration(metrics.duration)}
             </span>
           </div>
@@ -193,7 +193,7 @@ export function MapRouteCard({
       </div>
       {routeReady && metrics.journey && (
         <div
-          className="mt-2 border-t border-line/70 pt-1.5 text-[9px]"
+          className="mt-2 border-t border-line/70 pt-1.5 text-mini"
           title={`Wyjazd ${journeyDateTime(metrics.journey.departure)}; przyjazd ${journeyDateTime(metrics.journey.arrival)}`}
         >
           <div className="flex items-center justify-between text-ink-soft">
@@ -207,7 +207,7 @@ export function MapRouteCard({
               Meta <strong className="metric">{journeyClock(metrics.journey.arrival)}</strong>
             </span>
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[8px] text-mute">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-tiny text-mute">
             {metrics.journey.trafficLightsEnabled && (
               <span className="text-amber-700 dark:text-amber-300">
                 Światła: {metrics.journey.signalCount} (+
@@ -406,7 +406,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           aria-pressed={showLiveBuses}
           onClick={onToggleLiveBuses}
           className={cn(
-            "flex h-7 items-center gap-1 rounded-[10px] px-2.5 text-[10px] font-extrabold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+            "flex h-7 items-center gap-1 rounded-[10px] px-2.5 text-2sm font-extrabold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
             showLiveBuses ? "bg-brand text-on-brand" : "bg-soft text-mute hover:text-ink",
           )}
         >
@@ -455,7 +455,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                 aria-pressed={activeOp === item.id}
                 onClick={() => onOperatorFilter(item.id)}
                 className={cn(
-                  "h-7 rounded-[10px] px-2 text-[9.5px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                  "h-7 rounded-[10px] px-2 text-2sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
                   activeOp === item.id
                     ? "bg-brand-soft text-brand-ink"
                     : "text-mute hover:bg-soft hover:text-ink",
@@ -477,7 +477,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                     : "Pokaż kod brygady (/kursówki, np. 15/01) na znacznikach autobusów"
                 }
                 className={cn(
-                  "h-7 rounded-[10px] px-2 text-[9.5px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                  "h-7 rounded-[10px] px-2 text-2sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
                   busKursowka
                     ? "bg-brand-soft text-brand-ink"
                     : "text-mute hover:bg-soft hover:text-ink",
@@ -517,7 +517,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
 
       {isPlanner && showLiveBuses && dutyStats.eligible > 0 && (
         <div
-          className="pointer-events-auto flex w-[225px] max-w-full items-start gap-1.5 rounded-lg border border-brand/25 bg-surface/93 px-2 py-1.5 text-[8px] leading-snug text-ink-soft shadow-[0_4px_14px_rgba(13,42,28,0.08)] sm:w-[248px]"
+          className="pointer-events-auto flex w-[225px] max-w-full items-start gap-1.5 rounded-lg border border-brand/25 bg-surface/93 px-2 py-1.5 text-tiny leading-snug text-ink-soft shadow-[0_4px_14px_rgba(13,42,28,0.08)] sm:w-[248px]"
           title="Każdy wóz jest dopasowany do rozkładu brygad po swoim kursie (GTFS-RT). Linia 19 może jechać w brygadzie 9/01 — nigdy w wymyślonej 19/01."
           data-testid="duty-stats"
         >
@@ -540,7 +540,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           aria-expanded={legendExpanded}
           className={cn(
             MAP_HUD_SURFACE,
-            "flex min-h-8.5 w-fit flex-wrap items-center gap-1.5 bg-surface/96 px-2.5 py-1 text-[9.5px] font-bold text-mute transition-colors hover:text-ink",
+            "flex min-h-8.5 w-fit flex-wrap items-center gap-1.5 bg-surface/96 px-2.5 py-1 text-2sm font-bold text-mute transition-colors hover:text-ink",
           )}
         >
           {(
@@ -568,7 +568,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           type="button"
           onClick={onToggleTrafficSignals}
           className={cn(
-            "pointer-events-auto flex h-8 w-fit shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-[8.5px] font-extrabold shadow-[0_8px_24px_rgba(13,42,28,0.12)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+            "pointer-events-auto flex h-8 w-fit shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-tiny font-extrabold shadow-[0_8px_24px_rgba(13,42,28,0.12)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
             showTrafficSignals
               ? "border-amber-500/40 bg-surface/94 text-amber-700 dark:text-amber-300"
               : "border-line/80 bg-surface/94 text-mute",
@@ -585,7 +585,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           onClick={onToggleTurnarounds}
           title="Miejsca na zawrócenie wozu ≥ 12 m: ronda i duże skrzyżowania"
           className={cn(
-            "pointer-events-auto flex h-8 w-fit shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-[8.5px] font-extrabold shadow-[0_8px_24px_rgba(13,42,28,0.12)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+            "pointer-events-auto flex h-8 w-fit shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-tiny font-extrabold shadow-[0_8px_24px_rgba(13,42,28,0.12)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
             showTurnarounds
               ? "border-sky-500/40 bg-surface/94 text-sky-700 dark:text-sky-300"
               : "border-line/80 bg-surface/94 text-mute",
@@ -615,11 +615,11 @@ export function ShapeOverlayControl({
   dark?: boolean;
 }) {
   return (
-    <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-brand/40 bg-brand-soft px-2.5 py-1.5 text-[8.5px] font-extrabold text-brand-ink shadow-md">
+    <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-brand/40 bg-brand-soft px-2.5 py-1.5 text-tiny font-extrabold text-brand-ink shadow-md">
       <BusFront className="h-3 w-3 shrink-0" />
       <span className="min-w-0 break-words">{title}</span>
       {progress && (
-        <span className="flex shrink-0 items-center gap-1 pl-0.5 text-[7.5px] font-bold text-mute">
+        <span className="flex shrink-0 items-center gap-1 pl-0.5 text-tiny font-bold text-mute">
           <span
             className="h-[3px] w-4 rounded-full"
             style={{ background: pastRouteColor(Boolean(dark)) }}
@@ -635,12 +635,12 @@ export function ShapeOverlayControl({
         </span>
       )}
       {progress && progressStatus === "stops" && (
-        <span className="text-[8px] font-bold text-mute" data-testid="route-progress-status">
+        <span className="text-tiny font-bold text-mute" data-testid="route-progress-status">
           Szacunkowo do ostatniego przystanku (GPS poza trasą)
         </span>
       )}
       {progress && progressStatus === "unknown" && (
-        <span className="text-[8px] font-bold text-mute" data-testid="route-progress-status">
+        <span className="text-tiny font-bold text-mute" data-testid="route-progress-status">
           Brak danych o postępie trasy
         </span>
       )}
@@ -787,7 +787,7 @@ export function LiveBusCard({
         className={cn(MAP_PANEL_HEADER, "items-start px-3.5 py-3", !embedded && "bg-brand-soft/80")}
       >
         <span
-          className="metric mt-px grid h-8 min-w-[34px] shrink-0 place-items-center rounded-lg px-1.5 text-[12px] font-extrabold shadow-xs"
+          className="metric mt-px grid h-8 min-w-[34px] shrink-0 place-items-center rounded-lg px-1.5 text-body font-extrabold shadow-xs"
           style={{
             backgroundColor: style.bg,
             color: style.fg,
@@ -796,7 +796,7 @@ export function LiveBusCard({
           {normalizeBusLine(bus.routeName) || vehNum || "?"}
         </span>
         <div className="min-w-0 flex-1">
-          <span className="block text-[7.5px] font-extrabold uppercase tracking-[0.15em] text-brand-ink/80">
+          <span className="block text-tiny font-extrabold uppercase tracking-[0.15em] text-brand-ink/80">
             GPS na żywo · {bus.operatorName}
           </span>
           <div
@@ -815,7 +815,7 @@ export function LiveBusCard({
               aria-expanded={identityHelp}
               aria-describedby={`bus-identity-help-${bus.vehicleId}`}
               aria-label="Oznaczenie autobusu — naciśnij, aby zobaczyć objaśnienie linii, brygady i numeru taborowego"
-              className="flex max-w-full flex-wrap items-center gap-1 rounded-[7px] text-left text-[13px] font-extrabold leading-tight tracking-[-0.02em] text-ink outline-none transition-colors hover:bg-surface/50 focus-visible:ring-2 focus-visible:ring-brand/35"
+              className="flex max-w-full flex-wrap items-center gap-1 rounded-[7px] text-left text-md font-extrabold leading-tight tracking-[-0.02em] text-ink outline-none transition-colors hover:bg-surface/50 focus-visible:ring-2 focus-visible:ring-brand/35"
             >
               {cleanDutyCode && sameLineDuty ? (
                 <span className="text-brand-ink">Brygada {cleanDutyCode}</span>
@@ -830,7 +830,7 @@ export function LiveBusCard({
                   ) : isPlanner ? (
                     <>
                       <span className="text-mute">|</span>
-                      <span className="text-[10px] font-bold text-warning">brak brygady</span>
+                      <span className="text-2sm font-bold text-warning">brak brygady</span>
                     </>
                   ) : null}
                 </>
@@ -839,7 +839,7 @@ export function LiveBusCard({
               <span className="font-mono text-brand-ink">{vehNum}</span>
               <span
                 aria-hidden="true"
-                className="grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full border border-line-strong bg-surface/80 text-[8px] font-extrabold leading-none text-mute transition-colors group-hover/identity:border-brand/45 group-hover/identity:text-brand-ink"
+                className="grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full border border-line-strong bg-surface/80 text-tiny font-extrabold leading-none text-mute transition-colors group-hover/identity:border-brand/45 group-hover/identity:text-brand-ink"
               >
                 i
               </span>
@@ -855,10 +855,10 @@ export function LiveBusCard({
               )}
             >
               <div className="flex items-center justify-between gap-2 border-b border-line/70 pb-1.5">
-                <span className="text-[7.5px] font-extrabold uppercase tracking-[0.14em] text-mute">
+                <span className="text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
                   Jak czytać oznaczenie
                 </span>
-                <span className="rounded bg-raised px-1.5 py-0.5 font-mono text-[8px] font-bold text-ink-soft ring-1 ring-line">
+                <span className="rounded bg-raised px-1.5 py-0.5 font-mono text-tiny font-bold text-ink-soft ring-1 ring-line">
                   {cleanDutyCode && sameLineDuty
                     ? `${cleanDutyCode} | ${vehNum || "—"}`
                     : `${bus.routeName || "?"} | ${cleanDutyCode || "—"} | ${vehNum || "—"}`}
@@ -867,7 +867,7 @@ export function LiveBusCard({
               <dl className="mt-2 grid grid-cols-[auto_1fr] items-start gap-x-2 gap-y-2">
                 <dt>
                   <span
-                    className="metric inline-grid min-w-[34px] place-items-center rounded px-1.5 py-1 text-[9px] font-extrabold text-on-brand"
+                    className="metric inline-grid min-w-[34px] place-items-center rounded px-1.5 py-1 text-mini font-extrabold text-on-brand"
                     style={{
                       backgroundColor: style.bg,
                       color: style.fg,
@@ -876,16 +876,16 @@ export function LiveBusCard({
                     {bus.routeName || "?"}
                   </span>
                 </dt>
-                <dd className="pt-0.5 text-[8.5px] leading-snug">
+                <dd className="pt-0.5 text-tiny leading-snug">
                   <span className="block font-extrabold text-ink">Linia</span>
                   <span className="text-mute">numer linii, którą jedzie autobus</span>
                 </dd>
                 <dt>
-                  <span className="metric inline-grid min-w-[34px] place-items-center rounded bg-brand-soft px-1.5 py-1 text-[9px] font-extrabold text-brand-ink ring-1 ring-brand/20">
+                  <span className="metric inline-grid min-w-[34px] place-items-center rounded bg-brand-soft px-1.5 py-1 text-mini font-extrabold text-brand-ink ring-1 ring-brand/20">
                     {duty.code || "—"}
                   </span>
                 </dt>
-                <dd className="pt-0.5 text-[8.5px] leading-snug">
+                <dd className="pt-0.5 text-tiny leading-snug">
                   <span className="block font-extrabold text-ink">Brygada / kursówka</span>
                   <span className="text-mute">
                     {duty.code
@@ -894,11 +894,11 @@ export function LiveBusCard({
                   </span>
                 </dd>
                 <dt>
-                  <span className="metric inline-grid min-w-[34px] place-items-center rounded bg-raised px-1.5 py-1 text-[9px] font-extrabold text-ink ring-1 ring-line-strong">
+                  <span className="metric inline-grid min-w-[34px] place-items-center rounded bg-raised px-1.5 py-1 text-mini font-extrabold text-ink ring-1 ring-line-strong">
                     {vehNum || "—"}
                   </span>
                 </dt>
-                <dd className="pt-0.5 text-[8.5px] leading-snug">
+                <dd className="pt-0.5 text-tiny leading-snug">
                   <span className="block font-extrabold text-ink">Numer taborowy wozu</span>
                   <span className="text-mute">
                     stały numer pojazdu w firmie
@@ -906,7 +906,7 @@ export function LiveBusCard({
                   </span>
                 </dd>
               </dl>
-              <p className="mt-2 border-t border-line/70 pt-1.5 text-[7.5px] font-semibold text-mute">
+              <p className="mt-2 border-t border-line/70 pt-1.5 text-tiny font-semibold text-mute">
                 Końcowy: {destination || "kurs techniczny"} · {duty.detail}
               </p>
             </div>
@@ -924,23 +924,20 @@ export function LiveBusCard({
 
       {/* myBus 3.0: kierunek, stan pojazdu, zadanie i zakładki Odjazdy/Szczegóły */}
       <div className="shrink-0 border-b border-line/70 px-3 pb-1.5 pt-1.5">
-        <p className="flex min-w-0 flex-wrap items-center gap-1 text-[11px] font-extrabold leading-snug text-ink">
+        <p className="flex min-w-0 flex-wrap items-center gap-1 text-sm2 font-extrabold leading-snug text-ink">
           <span className="min-w-0 break-words">{destination || "Kurs techniczny"}</span>
           {variant.code && (
-            <span className="metric shrink-0 rounded bg-brand-soft px-1 text-[8px] font-extrabold text-brand-ink ring-1 ring-brand/25">
+            <span className="metric shrink-0 rounded bg-brand-soft px-1 text-tiny font-extrabold text-brand-ink ring-1 ring-brand/25">
               {variant.code}
             </span>
           )}
         </p>
         {variant.text && (
-          <p
-            className="mt-0.5 break-words text-[8.5px] leading-snug text-mute"
-            title={variant.text}
-          >
+          <p className="mt-0.5 break-words text-tiny leading-snug text-mute" title={variant.text}>
             {variant.text}
           </p>
         )}
-        <div className="mt-1 flex flex-wrap items-center gap-1 text-[7.5px] font-bold">
+        <div className="mt-1 flex flex-wrap items-center gap-1 text-tiny font-bold">
           <span
             className="rounded-full px-1.5 py-0.5"
             style={{ background: style.bg, color: style.fg }}
@@ -963,7 +960,7 @@ export function LiveBusCard({
         </div>
         <div
           className={cn(
-            "mt-1.5 flex items-center gap-2.5 text-[8px] font-bold",
+            "mt-1.5 flex items-center gap-2.5 text-tiny font-bold",
             sheetCollapsed && "max-sm:hidden",
           )}
         >
@@ -996,7 +993,7 @@ export function LiveBusCard({
 
       <div
         className={cn(
-          "scroll-area min-h-0 flex-1 overflow-y-auto px-3 py-2.5 text-[10px]",
+          "scroll-area min-h-0 flex-1 overflow-y-auto px-3 py-2.5 text-2sm",
           sheetCollapsed && "max-sm:hidden",
         )}
       >
@@ -1028,12 +1025,12 @@ export function LiveBusCard({
                 data-testid="duty-match"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[8px] font-extrabold uppercase tracking-[0.12em] text-mute">
+                  <span className="text-tiny font-extrabold uppercase tracking-[0.12em] text-mute">
                     Dopasowanie brygady · planista
                   </span>
                   <span
                     className={cn(
-                      "rounded-full px-1.5 py-0.5 text-[8px] font-extrabold",
+                      "rounded-full px-1.5 py-0.5 text-tiny font-extrabold",
                       duty.code
                         ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                         : "bg-warning/15 text-warning",
@@ -1045,18 +1042,18 @@ export function LiveBusCard({
                 <div className="mt-0.5 flex items-baseline justify-between gap-2">
                   <span
                     className={cn(
-                      "metric text-[13px] font-extrabold",
+                      "metric text-md font-extrabold",
                       duty.code ? "text-brand-ink" : "text-warning",
                     )}
                   >
                     {duty.code ?? "—"}
                   </span>
-                  <span className="text-[8px] font-semibold text-mute">
+                  <span className="text-tiny font-semibold text-mute">
                     linia {bus.routeName || "—"} · numer z wozu{" "}
                     {bus.rawBrigade || bus.brigade || "—"}
                   </span>
                 </div>
-                <p className="mt-0.5 text-[8.5px] leading-snug text-mute">{duty.detail}</p>
+                <p className="mt-0.5 text-tiny leading-snug text-mute">{duty.detail}</p>
               </div>
             )}
             <div className="mt-1.5 flex items-center justify-between gap-2">
@@ -1071,14 +1068,14 @@ export function LiveBusCard({
                 <span>{formatDelay(bus.delaySeconds)}</span>
               </span>
             </div>
-            <div className="mt-0.5 text-right text-[8.5px] font-semibold text-mute">
+            <div className="mt-0.5 text-right text-tiny font-semibold text-mute">
               {describeDelay(bus.delaySeconds)}
             </div>
 
             {isPlanner && (
               <div className="mt-2 border-t border-line/70 pt-2" data-testid="operator-editor">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[8px] font-extrabold uppercase tracking-[0.14em] text-mute">
+                  <span className="text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
                     Przewoźnik{" "}
                     {bus.operatorSource === "manual" ? "(ustawiony ręcznie)" : "(automatycznie)"}
                   </span>
@@ -1086,7 +1083,7 @@ export function LiveBusCard({
                     <button
                       type="button"
                       onClick={() => onSetOperator(bus.vehicleId, null)}
-                      className="text-[8px] font-bold text-brand-ink underline underline-offset-2"
+                      className="text-tiny font-bold text-brand-ink underline underline-offset-2"
                     >
                       Przywróć auto
                     </button>
@@ -1108,7 +1105,7 @@ export function LiveBusCard({
                           : undefined
                       }
                       className={cn(
-                        "h-6 rounded-[7px] border text-[9px] font-extrabold transition-colors",
+                        "h-6 rounded-[7px] border text-mini font-extrabold transition-colors",
                         bus.operatorKey === operator.key
                           ? "border-transparent"
                           : "border-line bg-surface text-ink-soft hover:bg-raised",
@@ -1129,7 +1126,7 @@ export function LiveBusCard({
           <button
             type="button"
             onClick={() => onOpenKursowka(bus.dutyCode!)}
-            className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-brand text-[9.5px] font-extrabold text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+            className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-brand text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
           >
             <BusFront className="h-3.5 w-3.5" />
             Wszystkie kursy {bus.dutyCode}
@@ -1168,22 +1165,22 @@ export function LiveBusCard({
           className="mt-2 rounded-lg border border-rose-500/25 bg-rose-500/5 px-2 py-1.5"
           data-testid="live-bus-favorite-log"
         >
-          <p className="text-[8.5px] font-extrabold uppercase tracking-[0.12em] text-rose-600">
+          <p className="text-tiny font-extrabold uppercase tracking-[0.12em] text-rose-600">
             Dziennik ulubionego
           </p>
-          <p className="mt-0.5 text-[8.5px] font-semibold text-ink-soft">
+          <p className="mt-0.5 text-tiny font-semibold text-ink-soft">
             Ostatnio: {describeSighting(favoriteLog.at(-1))}
           </p>
           {favoriteLog.length > 1 && (
             <details className="mt-0.5">
-              <summary className="cursor-pointer text-[8px] font-bold text-brand-ink">
+              <summary className="cursor-pointer text-tiny font-bold text-brand-ink">
                 Historia ({favoriteLog.length})
               </summary>
               <ul className="mt-1 flex max-h-24 flex-col gap-0.5 overflow-y-auto">
                 {[...favoriteLog].reverse().map((sight, index) => (
                   <li
                     key={`${sight.at}-${index}`}
-                    className="flex items-baseline justify-between gap-1.5 text-[8px] text-ink-soft"
+                    className="flex items-baseline justify-between gap-1.5 text-tiny text-ink-soft"
                   >
                     <span className="truncate">
                       {formatWarsawShortDate(sight.at)}, {formatWarsawClock(sight.at)}
@@ -1197,7 +1194,7 @@ export function LiveBusCard({
             </details>
           )}
           {favoriteLog.length > 1 && (
-            <p className="mt-0.5 text-[8px] leading-snug text-mute">
+            <p className="mt-0.5 text-tiny leading-snug text-mute">
               {describeLinePeriods(favoriteLog)}
             </p>
           )}
@@ -1410,7 +1407,7 @@ export function MapControls({
             "pointer-events-auto absolute right-11 top-0 z-20 w-[202px] p-1.5",
           )}
         >
-          <div className="px-2.5 py-1 text-[10px] font-bold text-mute">Styl mapy</div>
+          <div className="px-2.5 py-1 text-2sm font-bold text-mute">Styl mapy</div>
           {MAP_CONTROL_STYLES.map((style) => {
             const Icon = style.icon;
             const active = mapStyle === style.id;
@@ -1441,8 +1438,8 @@ export function MapControls({
                   />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[11.5px] font-bold text-ink">{style.label}</span>
-                  <span className="block truncate text-[9.5px] text-mute">{style.hint}</span>
+                  <span className="block text-body font-bold text-ink">{style.label}</span>
+                  <span className="block truncate text-2sm text-mute">{style.hint}</span>
                 </span>
               </button>
             );
@@ -1532,23 +1529,21 @@ export const MapContextMenu = forwardRef<
       className="pointer-events-auto absolute w-[248px] max-w-[calc(100vw-16px)] select-none overflow-hidden rounded-[12px] border border-line bg-surface/98 p-1 shadow-[0_16px_40px_rgba(8,30,20,0.28)] animate-fade-in"
     >
       <div className="px-2.5 py-2">
-        <span className="flex items-center gap-1.5 text-[8.5px] font-extrabold uppercase tracking-[0.14em] text-mute">
+        <span className="flex items-center gap-1.5 text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
           {stopName && <Bus className="h-2.5 w-2.5 shrink-0 text-[#1a73e8]" strokeWidth={2.4} />}
           {stopName ? "Przystanek autobusowy" : "Punkt na mapie"}
         </span>
         {primaryTitle ? (
           <>
-            <span className="mt-0.5 block break-words text-[11.5px] font-extrabold leading-snug text-ink">
+            <span className="mt-0.5 block break-words text-body font-extrabold leading-snug text-ink">
               {primaryTitle}
             </span>
-            <span className="metric mt-0.5 block text-[10px] font-semibold text-mute">
+            <span className="metric mt-0.5 block text-2sm font-semibold text-mute">
               {coordinate}
             </span>
           </>
         ) : (
-          <span className="metric mt-0.5 block text-[12px] font-semibold text-ink">
-            {coordinate}
-          </span>
+          <span className="metric mt-0.5 block text-body font-semibold text-ink">{coordinate}</span>
         )}
       </div>
 
@@ -1559,7 +1554,7 @@ export const MapContextMenu = forwardRef<
         role="menuitem"
         data-testid="context-set-start"
         onClick={onSetStart}
-        className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[11px] font-bold text-ink transition-colors hover:bg-raised focus-visible:bg-raised focus-visible:outline-none"
+        className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm2 font-bold text-ink transition-colors hover:bg-raised focus-visible:bg-raised focus-visible:outline-none"
       >
         {isPlanner ? (
           <Crosshair className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
@@ -1570,7 +1565,7 @@ export const MapContextMenu = forwardRef<
         )}
         <span className="min-w-0 flex-1 truncate">Ustaw miejsce startowe</span>
         {!isPlanner && (
-          <span className="shrink-0 rounded bg-cyan-600/12 px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
+          <span className="shrink-0 rounded bg-cyan-600/12 px-1.5 py-0.5 text-tiny font-extrabold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
             Start
           </span>
         )}
@@ -1581,7 +1576,7 @@ export const MapContextMenu = forwardRef<
         role="menuitem"
         data-testid="context-set-destination"
         onClick={onSetEnd}
-        className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[11px] font-bold text-ink transition-colors hover:bg-raised focus-visible:bg-raised focus-visible:outline-none"
+        className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm2 font-bold text-ink transition-colors hover:bg-raised focus-visible:bg-raised focus-visible:outline-none"
       >
         {isPlanner ? (
           <Flag className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
@@ -1594,7 +1589,7 @@ export const MapContextMenu = forwardRef<
           {isPlanner ? "Ustaw miejsce końcowe" : "Ustaw miejsce docelowe"}
         </span>
         {!isPlanner && (
-          <span className="shrink-0 rounded bg-rose-600/12 px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+          <span className="shrink-0 rounded bg-rose-600/12 px-1.5 py-0.5 text-tiny font-extrabold uppercase tracking-wider text-rose-700 dark:text-rose-300">
             Cel
           </span>
         )}
@@ -1609,7 +1604,7 @@ export const MapContextMenu = forwardRef<
               role="menuitem"
               data-testid="context-save-place"
               onClick={onSavePlace}
-              className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[10.5px] font-semibold text-ink-soft transition-colors hover:bg-raised hover:text-ink focus-visible:bg-raised focus-visible:outline-none"
+              className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-2sm font-semibold text-ink-soft transition-colors hover:bg-raised hover:text-ink focus-visible:bg-raised focus-visible:outline-none"
             >
               <Bookmark className="h-3.5 w-3.5 shrink-0 text-brand-ink" strokeWidth={2.2} />
               <span className="min-w-0 flex-1 truncate">Zapisz w moich miejscach</span>
@@ -1621,7 +1616,7 @@ export const MapContextMenu = forwardRef<
               role="menuitem"
               data-testid="context-swap-points"
               onClick={onSwap}
-              className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[10.5px] font-semibold text-ink-soft transition-colors hover:bg-raised hover:text-ink focus-visible:bg-raised focus-visible:outline-none"
+              className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-2sm font-semibold text-ink-soft transition-colors hover:bg-raised hover:text-ink focus-visible:bg-raised focus-visible:outline-none"
             >
               <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-mute" strokeWidth={2.2} />
               <span className="min-w-0 flex-1 truncate">Zamień start z celem</span>
@@ -1633,7 +1628,7 @@ export const MapContextMenu = forwardRef<
               role="menuitem"
               data-testid="context-clear-points"
               onClick={onClear}
-              className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[10.5px] font-semibold text-danger transition-colors hover:bg-raised focus-visible:bg-raised focus-visible:outline-none"
+              className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-2sm font-semibold text-danger transition-colors hover:bg-raised focus-visible:bg-raised focus-visible:outline-none"
             >
               <Trash2 className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} />
               <span className="min-w-0 flex-1 truncate">Wyczyść start i cel</span>
@@ -1665,11 +1660,11 @@ export function PickBanner({
       <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-highlight text-[#13210f]">
         <MousePointer2 className="h-3 w-3" strokeWidth={2.6} />
       </span>
-      <span className="text-[9px] font-bold leading-snug">{text}</span>
+      <span className="text-mini font-bold leading-snug">{text}</span>
       <button
         type="button"
         onClick={onCancel}
-        className="ml-1 rounded-full bg-white/10 px-2 py-0.5 text-[8px] font-bold hover:bg-white/20"
+        className="ml-1 rounded-full bg-white/10 px-2 py-0.5 text-tiny font-bold hover:bg-white/20"
       >
         Anuluj
       </button>
@@ -1702,8 +1697,8 @@ export function MapDrawingBanner({
           <MapPinned className="h-4 w-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-extrabold text-ink">Klikaj mapę lub przystanki</p>
-          <p className="text-[9px] text-mute">{hint}</p>
+          <p className="text-sm2 font-extrabold text-ink">Klikaj mapę lub przystanki</p>
+          <p className="text-mini text-mute">{hint}</p>
         </div>
         <button
           type="button"
@@ -1718,7 +1713,7 @@ export function MapDrawingBanner({
       <button
         type="button"
         onClick={onDone}
-        className="mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-[10px] font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+        className="mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-2sm font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
       >
         <Check className="h-3 w-3" /> Gotowe, wyznacz trasę
       </button>
@@ -1775,10 +1770,10 @@ export function NavigationHud({
           <span
             className={cn("h-1.5 w-1.5 rounded-full", active ? "bg-emerald-500" : "bg-line-strong")}
           />
-          <span className="text-[8px] font-extrabold uppercase tracking-[0.16em] text-mute">
+          <span className="text-tiny font-extrabold uppercase tracking-[0.16em] text-mute">
             {active ? "Nawigacja aktywna" : "Nawigacja"}
           </span>
-          <span className="font-mono text-[8px] font-bold text-mute">
+          <span className="font-mono text-tiny font-bold text-mute">
             ·{" "}
             {active
               ? `${String(Math.min(stepIndex + 1, totalSteps)).padStart(2, "0")}/${String(
@@ -1796,7 +1791,7 @@ export function NavigationHud({
           <button
             type="button"
             onClick={active ? onToggle : onStart}
-            className="flex h-5 items-center gap-1 rounded bg-highlight px-2 text-[8px] font-extrabold text-[#16240f]"
+            className="flex h-5 items-center gap-1 rounded bg-highlight px-2 text-tiny font-extrabold text-[#16240f]"
           >
             {active && playing ? (
               <Pause className="h-2.5 w-2.5" fill="currentColor" strokeWidth={0} />
@@ -1814,18 +1809,18 @@ export function NavigationHud({
               <ArrowUp className="h-4 w-4" strokeWidth={2.4} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="line-clamp-2 text-[10.5px] font-extrabold leading-snug tracking-[-0.01em] text-ink">
+              <p className="line-clamp-2 text-2sm font-extrabold leading-snug tracking-[-0.01em] text-ink">
                 {step?.instruction ?? "Przelicz trasę, aby pobrać instrukcje."}
               </p>
               <div className="mt-1 flex items-center gap-2">
-                <span className="metric text-[8.5px] font-bold text-brand-ink">
+                <span className="metric text-tiny font-bold text-brand-ink">
                   za {formatDistance(step?.distance ?? 0)}
                 </span>
                 <span className="h-2 w-px bg-line" />
-                <span className="metric text-[8px] text-mute">
+                <span className="metric text-tiny text-mute">
                   {formatDuration(step?.duration ?? 0)}
                 </span>
-                <span className="ml-auto flex items-center gap-0.5 text-[7.5px] font-semibold text-mute">
+                <span className="ml-auto flex items-center gap-0.5 text-tiny font-semibold text-mute">
                   <VehicleGlyph id={vehicle} className="h-2.5 w-2.5" />
                   {vehicleShort ?? "Autobus"}
                 </span>
@@ -1842,7 +1837,7 @@ export function NavigationHud({
               />
             </div>
             {active && (
-              <div className="mt-1 flex items-center justify-between text-[7.5px] font-semibold text-mute">
+              <div className="mt-1 flex items-center justify-between text-tiny font-semibold text-mute">
                 <span>
                   {Math.round(progress * 100)}% trasy · pozostało{" "}
                   {formatDistance(remainingDistance)}
@@ -1857,7 +1852,7 @@ export function NavigationHud({
             <button
               type="button"
               onClick={active ? onToggle : onStart}
-              className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-[9px] font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-mini font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               {active && playing ? (
                 <Pause className="h-3 w-3" fill="currentColor" strokeWidth={0} />
@@ -1920,12 +1915,12 @@ export function QuickComparison({
       >
         <span className="flex items-center gap-1.5">
           <Scale className="h-3 w-3 text-brand-ink" />
-          <span className="text-[8px] font-extrabold uppercase tracking-[0.16em] text-mute">
+          <span className="text-tiny font-extrabold uppercase tracking-[0.16em] text-mute">
             Porównanie czasów
           </span>
         </span>
         <span className="flex items-center gap-1">
-          <Pill tone="outline" className="px-1.5 py-0 text-[7px]">
+          <Pill tone="outline" className="px-1.5 py-0 text-2xs">
             {metrics.length} poj.
           </Pill>
           {minimized ? (
@@ -1965,8 +1960,8 @@ export function QuickComparison({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[9px] font-bold text-ink">{profileShort}</span>
-                      <span className="metric text-[8px] font-bold text-ink-soft">
+                      <span className="truncate text-mini font-bold text-ink">{profileShort}</span>
+                      <span className="metric text-tiny font-bold text-ink-soft">
                         {formatDuration(metric.duration)}
                       </span>
                     </span>
@@ -1982,7 +1977,7 @@ export function QuickComparison({
                       </span>
                       <span
                         className={cn(
-                          "metric w-[47px] text-right text-[6.5px] font-semibold",
+                          "metric w-[47px] text-right text-3xs font-semibold",
                           metric.id === base.id ? "text-mute" : "text-warning",
                         )}
                       >
@@ -2005,11 +2000,11 @@ export function QuickComparison({
             onClick={onOpenReport}
             className="flex w-full items-center justify-between border-t border-line/80 bg-raised/60 px-2.5 py-1.5 text-left"
           >
-            <span className="flex items-center gap-1 text-[7.5px] font-semibold text-mute">
+            <span className="flex items-center gap-1 text-tiny font-semibold text-mute">
               <Timer className="h-2.5 w-2.5" />
               {metrics.length} autobusów · pełna tabela w raporcie
             </span>
-            <span className="text-[7.5px] font-extrabold text-brand-ink group-hover:underline">
+            <span className="text-tiny font-extrabold text-brand-ink group-hover:underline">
               Otwórz →
             </span>
           </button>
@@ -2081,7 +2076,7 @@ export function BusStopCard({
           <Bus className="h-3.5 w-3.5" strokeWidth={2.1} />
         </span>
         <div className="min-w-0 flex-1">
-          <span className="block text-[10px] font-semibold text-mute">
+          <span className="block text-2sm font-semibold text-mute">
             Przystanek ·{" "}
             {stop.source === "osm"
               ? "OSM"
@@ -2090,7 +2085,7 @@ export function BusStopCard({
                 : "Rozkład Wałbrzych"}
             {stop.ref ? ` · stan. ${stop.ref}` : ""}
           </span>
-          <h3 className="mt-0.5 text-[14px] font-extrabold leading-snug tracking-[-0.015em] text-ink">
+          <h3 className="mt-0.5 text-lg2 font-extrabold leading-snug tracking-[-0.015em] text-ink">
             {stop.name}
           </h3>
         </div>
@@ -2153,7 +2148,7 @@ export function BusStopCard({
                           : `Pokaż wszystkie odjazdy linii ${line}`
                       }
                       className={cn(
-                        "metric rounded-[7px] border px-1.5 py-[2px] text-[9px] font-bold transition-colors",
+                        "metric rounded-[7px] border px-1.5 py-[2px] text-mini font-bold transition-colors",
                         lineFilter === line
                           ? "border-brand bg-brand text-on-brand"
                           : "border-line bg-raised text-ink-soft hover:border-line-strong",
@@ -2163,24 +2158,24 @@ export function BusStopCard({
                     </button>
                   ))}
                 {stop.lines.length > 10 && (
-                  <span className="rounded-[7px] px-1 py-[2px] text-[8px] font-semibold text-mute">
+                  <span className="rounded-[7px] px-1 py-[2px] text-tiny font-semibold text-mute">
                     +{stop.lines.length - 10}
                   </span>
                 )}
                 {lineFilter && (
-                  <span className="text-[7.5px] font-bold text-brand-ink">
+                  <span className="text-tiny font-bold text-brand-ink">
                     filtr: linia {lineFilter} · odjazdy poniżej
                   </span>
                 )}
               </div>
             ) : (
-              <p className="text-[9px] text-mute">
+              <p className="text-mini text-mute">
                 Współrzędne przystanku dokładne. Kursówki i linie w tabeli GTFS poniżej.
               </p>
             )}
 
             <div
-              className="mt-1.5 flex items-center justify-between gap-2 text-[7.5px] text-mute"
+              className="mt-1.5 flex items-center justify-between gap-2 text-tiny text-mute"
               title={`Współrzędne: ${stop.lat.toFixed(5)}, ${stop.lon.toFixed(5)}`}
             >
               <span className="truncate">{stop.operator ?? "Rozkład Wałbrzych (GTFS)"}</span>
@@ -2190,7 +2185,7 @@ export function BusStopCard({
             </div>
 
             {!isPlanner ? null : alreadyInRoute ? (
-              <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-brand-soft px-2.5 py-2 text-[9.5px] font-bold text-brand-ink">
+              <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-brand-soft px-2.5 py-2 text-2sm font-bold text-brand-ink">
                 <Check className="h-3 w-3" strokeWidth={2.6} />
                 Ten przystanek jest już punktem trasy.
               </p>
@@ -2199,7 +2194,7 @@ export function BusStopCard({
                 <button
                   type="button"
                   onClick={onSetEnd}
-                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-[10px] font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 active:translate-y-px"
+                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-2sm font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 active:translate-y-px"
                 >
                   <Flag className="h-3.5 w-3.5" strokeWidth={2.4} />
                   Jedź tutaj
@@ -2208,7 +2203,7 @@ export function BusStopCard({
                   <button
                     type="button"
                     onClick={onSetStart}
-                    className="flex h-8 items-center justify-center gap-1 rounded-[10px] border border-line bg-surface text-[9px] font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                    className="flex h-8 items-center justify-center gap-1 rounded-[10px] border border-line bg-surface text-mini font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                   >
                     <Crosshair className="h-2.5 w-2.5" /> Start stąd
                   </button>
@@ -2216,7 +2211,7 @@ export function BusStopCard({
                     type="button"
                     onClick={onAddVia}
                     disabled={!canAdd}
-                    className="flex h-8 items-center justify-center gap-1 rounded-[10px] border border-line bg-surface text-[9px] font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-45"
+                    className="flex h-8 items-center justify-center gap-1 rounded-[10px] border border-line bg-surface text-mini font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <Plus className="h-2.5 w-2.5" /> Dodaj jako punkt trasy
                   </button>
@@ -2225,7 +2220,7 @@ export function BusStopCard({
                   <button
                     type="button"
                     onClick={onCenter}
-                    className="flex h-8 items-center justify-center gap-1 rounded-[10px] border border-line bg-surface text-[9px] font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                    className="flex h-8 items-center justify-center gap-1 rounded-[10px] border border-line bg-surface text-mini font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                   >
                     <Maximize2 className="h-2.5 w-2.5" /> Pokaż na mapie
                   </button>
@@ -2240,7 +2235,7 @@ export function BusStopCard({
               <button
                 type="button"
                 onClick={onSetTripStart}
-                className="flex h-7 min-w-0 items-center justify-center gap-1 rounded-lg border border-line bg-raised px-2 text-[9px] font-bold text-ink transition-colors hover:border-cyan-500/50 hover:bg-cyan-500/10"
+                className="flex h-7 min-w-0 items-center justify-center gap-1 rounded-lg border border-line bg-raised px-2 text-mini font-bold text-ink transition-colors hover:border-cyan-500/50 hover:bg-cyan-500/10"
               >
                 <span className="h-2 w-2 shrink-0 rounded-full bg-cyan-600" />
                 <span className="truncate">Start stąd</span>
@@ -2250,7 +2245,7 @@ export function BusStopCard({
               <button
                 type="button"
                 onClick={onSetTripEnd}
-                className="flex h-8 min-w-0 items-center justify-center gap-1 rounded-[10px] border border-line bg-raised px-2 text-[9px] font-bold text-ink transition-colors hover:border-rose-500/50 hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                className="flex h-8 min-w-0 items-center justify-center gap-1 rounded-[10px] border border-line bg-raised px-2 text-mini font-bold text-ink transition-colors hover:border-rose-500/50 hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
               >
                 <span className="h-2 w-2 shrink-0 rounded-full bg-rose-600" />
                 <span className="truncate">Cel tutaj</span>

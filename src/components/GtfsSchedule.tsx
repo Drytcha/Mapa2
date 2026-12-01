@@ -67,7 +67,7 @@ function LineDepartures({
     >
       <div className="flex items-start gap-1">
         <span
-          className="metric mt-[3px] grid h-5 min-w-5 shrink-0 place-items-center rounded px-1 text-[9px] font-extrabold leading-none"
+          className="metric mt-[3px] grid h-5 min-w-5 shrink-0 place-items-center rounded px-1 text-mini font-extrabold leading-none"
           style={{ background: group.color, color: group.textColor }}
           title={`Linia ${group.line} · ${entries.length} odjazdów`}
         >
@@ -95,7 +95,7 @@ function LineDepartures({
                     onClick={() => setSelected(key === selected ? null : key)}
                     data-testid="compact-departure"
                     className={cn(
-                      "relative min-h-[26px] rounded px-0.5 text-center font-mono text-[11px] font-semibold tabular-nums leading-[26px] transition-colors focus-visible:outline-2 focus-visible:outline-brand",
+                      "relative min-h-[26px] rounded px-0.5 text-center font-mono text-sm2 font-semibold tabular-nums leading-[26px] transition-colors focus-visible:outline-2 focus-visible:outline-brand",
                       key === selected
                         ? "bg-brand text-on-brand"
                         : "hover:bg-brand-soft hover:text-brand-ink",
@@ -103,7 +103,7 @@ function LineDepartures({
                     )}
                   >
                     {d.clock}
-                    {direction.suffix && <span className="text-[7.5px]">{direction.suffix}</span>}
+                    {direction.suffix && <span className="text-tiny">{direction.suffix}</span>}
                     {d.isRealtime && !past && (
                       <span
                         aria-hidden="true"
@@ -115,10 +115,10 @@ function LineDepartures({
               })}
             </div>
           ) : (
-            <p className="py-0.5 text-[9px] text-mute">Brak kolejnych odjazdów tego dnia.</p>
+            <p className="py-0.5 text-mini text-mute">Brak kolejnych odjazdów tego dnia.</p>
           )}
           <ul
-            className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0 text-[7.5px] leading-tight text-ink-soft"
+            className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0 text-tiny leading-tight text-ink-soft"
             aria-label={`Oznaczenia kierunków linii ${group.line}`}
           >
             {group.directions.map((direction) => (
@@ -202,7 +202,7 @@ export function NextDeparturesBoard({
   const rows = nextDepartures(groups, { nowMs: now });
   if (!rows.length) {
     return (
-      <p className="py-3 text-[10px] text-mute">
+      <p className="py-3 text-2sm text-mute">
         Brak najbliższych odjazdów — sprawdź pełny rozkład dnia.
       </p>
     );
@@ -227,24 +227,24 @@ export function NextDeparturesBoard({
               )}
             >
               <span
-                className="metric grid h-5 min-w-5 shrink-0 place-items-center rounded px-1 text-[9px] font-extrabold leading-none"
+                className="metric grid h-5 min-w-5 shrink-0 place-items-center rounded px-1 text-mini font-extrabold leading-none"
                 style={{ background: row.color, color: row.textColor }}
               >
                 {row.line}
               </span>
               <span
                 className={cn(
-                  "shrink-0 font-mono text-[12px] font-bold tabular-nums",
+                  "shrink-0 font-mono text-body font-bold tabular-nums",
                   predicted ? "text-ink" : "text-ink-soft",
                 )}
               >
                 {predicted ?? row.clock}
-                {row.suffix && <span className="align-super text-[7.5px]">{row.suffix}</span>}
+                {row.suffix && <span className="align-super text-tiny">{row.suffix}</span>}
               </span>
-              <span className="min-w-0 flex-1 break-words text-[9.5px] leading-snug text-ink-soft">
+              <span className="min-w-0 flex-1 break-words text-2sm leading-snug text-ink-soft">
                 {row.label}
               </span>
-              <span className="shrink-0 font-mono text-[8.5px] tabular-nums text-mute">
+              <span className="shrink-0 font-mono text-tiny tabular-nums text-mute">
                 {formatEta(row.minutes)}
               </span>
               <span
@@ -279,7 +279,7 @@ export function StopBoardLegend({ groups }: { groups: readonly DepartureLineGrou
   const letters = boardLegend(groups);
   return (
     <div
-      className="mt-1 space-y-1 rounded border border-line bg-raised/50 px-1.5 py-1 text-[8px] leading-snug text-ink-soft"
+      className="mt-1 space-y-1 rounded border border-line bg-raised/50 px-1.5 py-1 text-tiny leading-snug text-ink-soft"
       data-testid="board-legend"
     >
       {letters.length > 0 && (
@@ -525,7 +525,7 @@ export default function GtfsSchedule({
       aria-busy={shownLoading}
     >
       <div className="flex items-center justify-between gap-1">
-        <h4 className="flex items-center gap-1 text-[10px] font-extrabold text-ink">
+        <h4 className="flex items-center gap-1 text-2sm font-extrabold text-ink">
           <CalendarClock className="h-3 w-3 text-brand-ink" />
           Rozkład
         </h4>
@@ -539,12 +539,12 @@ export default function GtfsSchedule({
         </button>
       </div>
       {source === "fallback" && shownMatched && (
-        <p role="status" className="mt-1 text-[9px] leading-snug text-mute">
+        <p role="status" className="mt-1 text-mini leading-snug text-mute">
           Rozkład awaryjny: zbiorkom.live. Podgląd przebiegu kursu jest niedostępny.
         </p>
       )}
       {source === "gtfs-partial" && shownMatched && (
-        <p role="status" className="mt-1 text-[9px] leading-snug text-warning">
+        <p role="status" className="mt-1 text-mini leading-snug text-warning">
           Rozkład GTFS nie obejmuje całego dnia. Pokazano tylko znane kursy z poprzedniego dnia
           obsługi; rozkład awaryjny jest niedostępny.
         </p>
@@ -569,7 +569,7 @@ export default function GtfsSchedule({
                 setTab("day");
               }
             }}
-            className="h-6 min-w-0 rounded border border-line bg-surface px-0.5 text-[9px] text-ink"
+            className="h-6 min-w-0 rounded border border-line bg-surface px-0.5 text-mini text-ink"
           />
           <button
             type="button"
@@ -584,7 +584,7 @@ export default function GtfsSchedule({
           aria-label="Filtr linii"
           value={activeFilter ?? ""}
           onChange={(e) => setFilter(e.target.value || null)}
-          className="h-6 min-w-0 max-w-[92px] rounded border border-line bg-surface px-0.5 text-[8.5px] text-ink"
+          className="h-6 min-w-0 max-w-[92px] rounded border border-line bg-surface px-0.5 text-tiny text-ink"
         >
           <option value="">Wszystkie linie</option>
           {filterLines.map((line) => (
@@ -594,7 +594,7 @@ export default function GtfsSchedule({
           ))}
         </select>
       </div>
-      <div className="mt-1.5 flex items-center gap-2.5 border-b border-line text-[8px] font-bold">
+      <div className="mt-1.5 flex items-center gap-2.5 border-b border-line text-tiny font-bold">
         <button
           type="button"
           aria-pressed={tab === "next"}
@@ -647,13 +647,13 @@ export default function GtfsSchedule({
         )}
       </div>
       {shownLoading && !shownDepartures.length && (
-        <p role="status" className="flex items-center gap-2 py-4 text-[11px] text-mute">
+        <p role="status" className="flex items-center gap-2 py-4 text-sm2 text-mute">
           <Loader2 className="h-3 w-3 animate-spin" />
           Wczytywanie rozkładu...
         </p>
       )}
       {shownError && (
-        <div role="alert" className="py-3 text-[10px] text-warning">
+        <div role="alert" className="py-3 text-2sm text-warning">
           {shownError}
           <button
             type="button"
@@ -665,12 +665,12 @@ export default function GtfsSchedule({
         </div>
       )}
       {!shownLoading && !shownError && !shownMatched && (
-        <p className="py-3 text-[10px] text-mute">
+        <p className="py-3 text-2sm text-mute">
           Nie udało się jednoznacznie dopasować tego przystanku do rozkładu.
         </p>
       )}
       {!shownLoading && !shownError && shownMatched && !shown.length && (
-        <p className="py-3 text-[10px] text-mute">
+        <p className="py-3 text-2sm text-mute">
           Brak odjazdów{activeFilter ? ` linii ${activeFilter}` : ""} tego dnia.
         </p>
       )}
@@ -704,7 +704,7 @@ export default function GtfsSchedule({
             aria-expanded={legendOpen}
             data-testid="toggle-legend"
             onClick={() => setLegendOpen((open) => !open)}
-            className="flex items-center gap-1 text-[8px] font-bold text-brand-ink"
+            className="flex items-center gap-1 text-tiny font-bold text-brand-ink"
           >
             <Info className="h-2.5 w-2.5" />
             Legenda oznaczeń
@@ -713,7 +713,7 @@ export default function GtfsSchedule({
             />
           </button>
           {legendOpen && <StopBoardLegend groups={shown} />}
-          <p className="mt-0.5 text-[7px] leading-snug text-mute">
+          <p className="mt-0.5 text-2xs leading-snug text-mute">
             Kliknij godzinę po szczegóły
             {onPreviewCourse && source !== "fallback" ? " i przebieg kursu na mapie" : ""}. Czas
             polski.

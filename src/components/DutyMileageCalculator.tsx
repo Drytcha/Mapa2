@@ -334,12 +334,12 @@ export default function DutyMileageCalculator({
               <Gauge className="h-3.5 w-3.5" strokeWidth={2.2} />
             </span>
             <div className="min-w-0 flex-1">
-              <h2 className="break-words text-[12px] font-extrabold leading-snug text-ink">
+              <h2 className="break-words text-body font-extrabold leading-snug text-ink">
                 {title}
               </h2>
             </div>
             {collapsed && activeDuty && result && (
-              <span className="metric shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-extrabold text-brand-ink">
+              <span className="metric shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-2sm font-extrabold text-brand-ink">
                 {formatDutyCode(activeDuty.number, "/")} · {formatKmExact2(result.totalMeters)}
               </span>
             )}
@@ -355,10 +355,10 @@ export default function DutyMileageCalculator({
               <Gauge className="h-3.5 w-3.5" strokeWidth={2.2} />
             </span>
             <div className="min-w-0 flex-1">
-              <h2 className="break-words text-[12.5px] font-extrabold leading-snug text-ink">
+              <h2 className="break-words text-body font-extrabold leading-snug text-ink">
                 {title}
               </h2>
-              <p className="text-[10px] text-mute">
+              <p className="text-2sm text-mute">
                 Wybierz kursówkę oraz godziny od–do, aby policzyć przejechany dystans
               </p>
             </div>
@@ -372,11 +372,11 @@ export default function DutyMileageCalculator({
           {!controlledDateId && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-mute">
+                <span className="text-2sm font-extrabold uppercase tracking-[0.1em] text-mute">
                   Dzień rozkładu
                 </span>
                 {brigadesResult?.serviceIds && brigadesResult.serviceIds.length > 0 && (
-                  <span className="text-[10px] font-semibold text-brand-ink">
+                  <span className="text-2sm font-semibold text-brand-ink">
                     {describeServiceIds(brigadesResult.serviceIds)}
                   </span>
                 )}
@@ -398,7 +398,7 @@ export default function DutyMileageCalculator({
                       onClick={() => setDateId(d.id)}
                       aria-pressed={d.id === dateId}
                       className={cn(
-                        "h-7 rounded-md px-2 text-[10.5px] font-bold transition-colors",
+                        "h-7 rounded-md px-2 text-2sm font-bold transition-colors",
                         d.id === dateId
                           ? "bg-brand text-on-brand shadow-xs"
                           : "text-mute hover:bg-surface hover:text-ink",
@@ -431,7 +431,7 @@ export default function DutyMileageCalculator({
                       });
                       if (parsed.isValid) setDateId(parsed.toFormat("yyyyLLdd"));
                     }}
-                    className="min-w-0 flex-1 bg-transparent text-[11px] font-bold text-ink outline-none"
+                    className="min-w-0 flex-1 bg-transparent text-sm2 font-bold text-ink outline-none"
                   />
                 </label>
               </div>
@@ -443,11 +443,11 @@ export default function DutyMileageCalculator({
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="duty-mileage-select"
-                className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-mute"
+                className="text-2sm font-extrabold uppercase tracking-[0.1em] text-mute"
               >
                 1. Wybierz kursówkę
               </label>
-              <span className="text-[10px] font-semibold text-mute">
+              <span className="text-2sm font-semibold text-mute">
                 {loadingBrigades ? "Wczytywanie…" : `${filteredDuties.length} kursówek`}
               </span>
             </div>
@@ -460,7 +460,7 @@ export default function DutyMileageCalculator({
                   onChange={(e) => setDutyQuery(e.target.value)}
                   placeholder="Szukaj kursówki (np. 2/01, A/03, MZUK, ŚKA)…"
                   aria-label="Filtruj listę kursówek"
-                  className="min-w-0 flex-1 bg-transparent text-[11px] font-semibold text-ink outline-none placeholder:font-normal placeholder:text-mute"
+                  className="min-w-0 flex-1 bg-transparent text-sm2 font-semibold text-ink outline-none placeholder:font-normal placeholder:text-mute"
                 />
                 {dutyQuery && (
                   <button
@@ -485,7 +485,7 @@ export default function DutyMileageCalculator({
                 setInternalBlockId(e.target.value);
                 if (picked && onSelectBrigade) onSelectBrigade(picked);
               }}
-              className="h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 text-[11.5px] font-bold text-ink outline-none focus:border-brand/60 focus:bg-surface disabled:opacity-50"
+              className="h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 text-body font-bold text-ink outline-none focus:border-brand/60 focus:bg-surface disabled:opacity-50"
             >
               {filteredDuties.length === 0 ? (
                 <option value="">
@@ -508,10 +508,10 @@ export default function DutyMileageCalculator({
             </select>
 
             {activeDuty && (
-              <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-soft/65 px-2.5 py-1.5 text-[10px]">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-soft/65 px-2.5 py-1.5 text-2sm">
                 <span className="flex items-center gap-1.5 font-semibold text-ink-soft">
                   <span
-                    className="rounded px-1.5 py-0.5 text-[8.5px] font-extrabold"
+                    className="rounded px-1.5 py-0.5 text-tiny font-extrabold"
                     style={{
                       backgroundColor: OPERATOR_STYLES[activeDuty.operatorKey].bg,
                       color: OPERATOR_STYLES[activeDuty.operatorKey].fg,
@@ -534,7 +534,7 @@ export default function DutyMileageCalculator({
           {/* 3. Godzina OD i DO */}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-mute">
+              <span className="text-2sm font-extrabold uppercase tracking-[0.1em] text-mute">
                 2. Przedział czasu (od której – do której)
               </span>
               <div className="flex items-center gap-1">
@@ -543,7 +543,7 @@ export default function DutyMileageCalculator({
                   data-testid="duty-mileage-preset-full"
                   onClick={setFullDutySpan}
                   disabled={!trips.length}
-                  className="rounded-md border border-line bg-raised px-2 py-0.5 text-[9.5px] font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink disabled:opacity-40"
+                  className="rounded-md border border-line bg-raised px-2 py-0.5 text-2sm font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink disabled:opacity-40"
                 >
                   Cała służba
                 </button>
@@ -552,7 +552,7 @@ export default function DutyMileageCalculator({
                   data-testid="duty-mileage-preset-now"
                   onClick={setUntilNow}
                   disabled={!trips.length}
-                  className="rounded-md border border-line bg-raised px-2 py-0.5 text-[9.5px] font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink disabled:opacity-40"
+                  className="rounded-md border border-line bg-raised px-2 py-0.5 text-2sm font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink disabled:opacity-40"
                 >
                   Od startu do teraz
                 </button>
@@ -561,7 +561,7 @@ export default function DutyMileageCalculator({
 
             <div className="grid grid-cols-2 gap-2">
               <label className="block">
-                <span className="flex items-center gap-1 text-[10px] font-bold text-ink-soft">
+                <span className="flex items-center gap-1 text-2sm font-bold text-ink-soft">
                   <Clock className="h-3 w-3 text-brand-ink" /> Od godziny
                 </span>
                 <input
@@ -575,12 +575,12 @@ export default function DutyMileageCalculator({
                       : "04:00"
                   }
                   onChange={(e) => setFromClock(e.target.value)}
-                  className="metric mt-1 h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 text-[13px] font-extrabold text-ink outline-none focus:border-brand/60 focus:bg-surface"
+                  className="metric mt-1 h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 text-md font-extrabold text-ink outline-none focus:border-brand/60 focus:bg-surface"
                 />
               </label>
 
               <label className="block">
-                <span className="flex items-center gap-1 text-[10px] font-bold text-ink-soft">
+                <span className="flex items-center gap-1 text-2sm font-bold text-ink-soft">
                   <Clock className="h-3 w-3 text-brand-ink" /> Do godziny
                 </span>
                 <input
@@ -592,7 +592,7 @@ export default function DutyMileageCalculator({
                     toClock.length === 5 && Number(toClock.slice(0, 2)) < 24 ? toClock : "23:59"
                   }
                   onChange={(e) => setToClock(e.target.value)}
-                  className="metric mt-1 h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 text-[13px] font-extrabold text-ink outline-none focus:border-brand/60 focus:bg-surface"
+                  className="metric mt-1 h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 text-md font-extrabold text-ink outline-none focus:border-brand/60 focus:bg-surface"
                 />
               </label>
             </div>
@@ -601,7 +601,7 @@ export default function DutyMileageCalculator({
           {loadError && (
             <p
               role="alert"
-              className="rounded-xl bg-warning-soft px-3 py-2 text-[10.5px] font-semibold text-warning"
+              className="rounded-xl bg-warning-soft px-3 py-2 text-2sm font-semibold text-warning"
             >
               {loadError}
             </p>
@@ -609,7 +609,7 @@ export default function DutyMileageCalculator({
 
           {/* 4. Wynik wyliczenia kilometrów */}
           {loadingProfiles && !result ? (
-            <div className="flex items-center gap-2 rounded-xl bg-soft/60 px-3 py-4 text-[11px] text-mute">
+            <div className="flex items-center gap-2 rounded-xl bg-soft/60 px-3 py-4 text-sm2 text-mute">
               <Loader2 className="h-4 w-4 animate-spin text-brand-ink" />
               Przeliczanie geometrii i przystanków kursówki…
             </div>
@@ -620,18 +620,18 @@ export default function DutyMileageCalculator({
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <span className="flex items-center gap-1 text-[9.5px] font-extrabold uppercase tracking-[0.12em] text-brand-ink">
+                  <span className="flex items-center gap-1 text-2sm font-extrabold uppercase tracking-[0.12em] text-brand-ink">
                     <Sparkles className="h-3 w-3 shrink-0" />
                     Przejechany dystans ({fromClock} → {toClock}
                     {result.crossesMidnight ? " +1d" : ""})
                   </span>
                   <div
                     data-testid="duty-mileage-total-km"
-                    className="metric mt-0.5 text-[24px] font-extrabold leading-none tracking-[-0.03em] text-ink"
+                    className="metric mt-0.5 text-3xl2 font-extrabold leading-none tracking-[-0.03em] text-ink"
                   >
                     {formatKmExact2(result.totalMeters)}
                   </div>
-                  <p className="mt-1 text-[10px] font-semibold text-ink-soft">
+                  <p className="mt-1 text-2sm font-semibold text-ink-soft">
                     Brygada{" "}
                     <strong className="metric text-brand-ink">
                       {formatDutyCode(activeDuty.number, "/")}
@@ -646,7 +646,7 @@ export default function DutyMileageCalculator({
                     data-testid="duty-mileage-export-csv"
                     onClick={handleExportCsv}
                     title="Pobierz szczegółowe wyliczenie kursów w przedziale czasu do CSV"
-                    className="flex h-8 shrink-0 items-center gap-1 rounded-[10px] border border-line bg-surface px-2.5 text-[10px] font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
+                    className="flex h-8 shrink-0 items-center gap-1 rounded-[10px] border border-line bg-surface px-2.5 text-2sm font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
                   >
                     <Download className="h-3.5 w-3.5" />
                     CSV
@@ -661,40 +661,40 @@ export default function DutyMileageCalculator({
                 )}
               >
                 <div className="rounded-lg bg-surface/85 px-2.5 py-1.5">
-                  <span className="block text-[8.5px] font-extrabold uppercase tracking-[0.08em] text-mute">
+                  <span className="block text-tiny font-extrabold uppercase tracking-[0.08em] text-mute">
                     Km liniowe
                   </span>
                   <span
                     data-testid="duty-mileage-revenue-km"
-                    className="metric text-[12px] font-extrabold text-brand-ink"
+                    className="metric text-body font-extrabold text-brand-ink"
                   >
                     {formatKmExact2(result.revenueMeters)}
                   </span>
                 </div>
 
                 <div className="rounded-lg bg-surface/85 px-2.5 py-1.5">
-                  <span className="block text-[8.5px] font-extrabold uppercase tracking-[0.08em] text-mute">
+                  <span className="block text-tiny font-extrabold uppercase tracking-[0.08em] text-mute">
                     Techniczne / przej.
                   </span>
-                  <span className="metric text-[12px] font-extrabold text-ink">
+                  <span className="metric text-body font-extrabold text-ink">
                     {formatKmExact2(result.technicalMeters + result.deadheadMeters)}
                   </span>
                 </div>
 
                 <div className="rounded-lg bg-surface/85 px-2.5 py-1.5">
-                  <span className="block text-[8.5px] font-extrabold uppercase tracking-[0.08em] text-mute">
+                  <span className="block text-tiny font-extrabold uppercase tracking-[0.08em] text-mute">
                     Czas w ruchu
                   </span>
-                  <span className="metric text-[12px] font-extrabold text-ink">
+                  <span className="metric text-body font-extrabold text-ink">
                     {formatServiceHours(result.drivingMinutes)}
                   </span>
                 </div>
 
                 <div className="rounded-lg bg-surface/85 px-2.5 py-1.5">
-                  <span className="block text-[8.5px] font-extrabold uppercase tracking-[0.08em] text-mute">
+                  <span className="block text-tiny font-extrabold uppercase tracking-[0.08em] text-mute">
                     Kursy w oknie
                   </span>
-                  <span className="metric text-[12px] font-extrabold text-ink">
+                  <span className="metric text-body font-extrabold text-ink">
                     {result.fullTripCount} pełn.
                     {result.partialTripCount > 0 ? ` + ${result.partialTripCount} częśc.` : ""}
                   </span>
@@ -702,7 +702,7 @@ export default function DutyMileageCalculator({
               </div>
 
               {result.deadheadMeters > 0 && (
-                <p className="rounded-lg bg-surface/75 px-2.5 py-1.5 text-[9.5px] font-semibold text-ink-soft">
+                <p className="rounded-lg bg-surface/75 px-2.5 py-1.5 text-2sm font-semibold text-ink-soft">
                   Razem z szacowanymi przejazdami między krańcami:{" "}
                   <strong className="metric text-brand-ink">
                     {formatKmExact2(result.totalWithDeadheadMeters)}
@@ -712,13 +712,13 @@ export default function DutyMileageCalculator({
 
               {/* Lista kursów i wycinków wchodzących w skład wyliczenia */}
               {result.trips.length === 0 ? (
-                <p className="rounded-lg bg-surface/80 px-3 py-2.5 text-center text-[10.5px] font-medium text-mute">
+                <p className="rounded-lg bg-surface/80 px-3 py-2.5 text-center text-2sm font-medium text-mute">
                   W wybranym przedziale ({fromClock} – {toClock}) ta kursówka nie wykonuje żadnego
                   kursu (postój / przerwa lub poza godzinami służby).
                 </p>
               ) : (
                 <details className="group rounded-lg border border-line/70 bg-surface/90">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-2.5 py-2 text-[10.5px] font-bold text-ink [&::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-2.5 py-2 text-2sm font-bold text-ink [&::-webkit-details-marker]:hidden">
                     <span>Szczegóły kursów w przedziale ({result.trips.length})</span>
                     <ChevronDown className="h-3.5 w-3.5 text-mute transition-transform group-open:rotate-180" />
                   </summary>
@@ -727,11 +727,11 @@ export default function DutyMileageCalculator({
                       <div
                         key={`${slice.tripId}-${idx}`}
                         data-testid="duty-mileage-trip-slice"
-                        className="flex flex-col gap-1 px-2.5 py-2 text-[10px]"
+                        className="flex flex-col gap-1 px-2.5 py-2 text-2sm"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-1.5">
                           <div className="flex items-center gap-1.5">
-                            <span className="metric rounded bg-brand px-1.5 py-0.5 text-[9.5px] font-extrabold text-on-brand">
+                            <span className="metric rounded bg-brand px-1.5 py-0.5 text-2sm font-extrabold text-on-brand">
                               {slice.lineId}
                             </span>
                             <span className="metric font-bold text-ink">
@@ -739,7 +739,7 @@ export default function DutyMileageCalculator({
                               {formatBrigadeClock(slice.overlapEndMs)}
                             </span>
                             {slice.isPartial && (
-                              <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[8px] font-extrabold text-amber-800 dark:text-amber-300">
+                              <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-tiny font-extrabold text-amber-800 dark:text-amber-300">
                                 wycinek {Math.round(slice.fraction * 100)}%
                               </span>
                             )}
@@ -749,7 +749,7 @@ export default function DutyMileageCalculator({
                               {formatKmExact2(slice.drivenMeters)}
                             </span>
                             {slice.isPartial && (
-                              <span className="metric text-[9px] text-mute">
+                              <span className="metric text-mini text-mute">
                                 / {formatKmExact2(slice.fullMeters)}
                               </span>
                             )}
@@ -764,7 +764,7 @@ export default function DutyMileageCalculator({
                                   );
                                 }}
                                 title="Pokaż przebieg kursu na mapie"
-                                className="inline-flex h-5 items-center gap-0.5 rounded border border-line bg-raised px-1.5 text-[8.5px] font-bold text-brand-ink hover:border-brand/50"
+                                className="inline-flex h-5 items-center gap-0.5 rounded border border-line bg-raised px-1.5 text-tiny font-bold text-brand-ink hover:border-brand/50"
                               >
                                 {previewBusyId === slice.tripId ? (
                                   <Loader2 className="h-2.5 w-2.5 animate-spin" />
@@ -776,7 +776,7 @@ export default function DutyMileageCalculator({
                             )}
                           </div>
                         </div>
-                        <div className="break-words text-[9.5px] leading-snug text-ink-soft">
+                        <div className="break-words text-2sm leading-snug text-ink-soft">
                           {slice.fromStopName} <span className="text-mute">→</span>{" "}
                           <span className="font-semibold text-ink">{slice.toStopName}</span>
                         </div>

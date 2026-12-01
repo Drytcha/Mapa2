@@ -105,7 +105,7 @@ export default function PerfHud() {
     <div
       data-testid="perf-hud"
       style={{ zIndex: LAYERS.developerHud }}
-      className={`pointer-events-none fixed bottom-2 left-2 select-none rounded-lg px-2 py-1 font-mono text-[10px] font-bold leading-tight shadow-lg ${tone}`}
+      className={`pointer-events-none fixed bottom-2 left-2 select-none rounded-lg px-2 py-1 font-mono text-2sm font-bold leading-tight shadow-lg ${tone}`}
     >
       <div>{sample.fps} fps</div>
       <div>

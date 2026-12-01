@@ -342,24 +342,24 @@ export default function CustomGtfsMapDrawToolbar({
         className="pointer-events-auto flex max-w-[460px] flex-wrap items-center gap-2 rounded-xl border border-brand/50 bg-surface/95 px-3 py-2 shadow-lg"
       >
         <span
-          className="metric grid h-7 min-w-[30px] shrink-0 place-items-center rounded px-1.5 text-[11px] font-extrabold text-white"
+          className="metric grid h-7 min-w-[30px] shrink-0 place-items-center rounded px-1.5 text-sm2 font-extrabold text-white"
           style={{ backgroundColor: session.color }}
         >
           {session.lineShort}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1 text-[10px] font-extrabold text-ink">
+          <div className="flex items-center gap-1 text-2sm font-extrabold text-ink">
             <MapPin className="h-3.5 w-3.5 text-brand-ink" />
             Kliknij na mapie lokalizację nowego przystanku
           </div>
-          <div className="text-[8.5px] text-mute">
+          <div className="text-tiny text-mute">
             Współrzędne GPS zostaną automatycznie wstawione do formularza przystanku.
           </div>
         </div>
         <button
           type="button"
           onClick={onCancel}
-          className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-[9px] font-bold text-ink-soft hover:text-ink"
+          className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-mini font-bold text-ink-soft hover:text-ink"
         >
           <X className="h-3.5 w-3.5" />
           Anuluj
@@ -377,16 +377,16 @@ export default function CustomGtfsMapDrawToolbar({
       {/* Górny wiersz: nazwa linii, statystyki i przyciski Zastosuj / Anuluj */}
       <div className="flex flex-wrap items-center gap-2">
         <span
-          className="metric grid h-7 min-w-[32px] shrink-0 place-items-center rounded px-1.5 text-[11px] font-extrabold text-white"
+          className="metric grid h-7 min-w-[32px] shrink-0 place-items-center rounded px-1.5 text-sm2 font-extrabold text-white"
           style={{ backgroundColor: session.color }}
         >
           {session.lineShort}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[10.5px] font-extrabold text-ink">
+          <div className="truncate text-2sm font-extrabold text-ink">
             Rysowanie trasy GTFS · {session.variantName}
           </div>
-          <div className="metric flex flex-wrap items-center gap-2 text-[8.5px] text-mute">
+          <div className="metric flex flex-wrap items-center gap-2 text-tiny text-mute">
             <span>{path.length} pkt</span>
             <span>·</span>
             <span>{formatKm(lengthMeters)}</span>
@@ -403,7 +403,7 @@ export default function CustomGtfsMapDrawToolbar({
           <button
             type="button"
             onClick={onCancel}
-            className="flex h-8 items-center gap-1 rounded-lg border border-line bg-raised px-2.5 text-[9.5px] font-bold text-ink-soft hover:text-ink"
+            className="flex h-8 items-center gap-1 rounded-lg border border-line bg-raised px-2.5 text-2sm font-bold text-ink-soft hover:text-ink"
           >
             <X className="h-3.5 w-3.5" />
             Anuluj
@@ -413,7 +413,7 @@ export default function CustomGtfsMapDrawToolbar({
             data-testid="custom-gtfs-map-apply"
             disabled={path.length < 2}
             onClick={() => onApplyRoute(session.lineId, session.variantId, sanitizePath(path))}
-            className="flex h-8 items-center gap-1.5 rounded-lg bg-brand px-3 text-[9.5px] font-extrabold text-on-brand hover:opacity-90 disabled:opacity-45"
+            className="flex h-8 items-center gap-1.5 rounded-lg bg-brand px-3 text-2sm font-extrabold text-on-brand hover:opacity-90 disabled:opacity-45"
           >
             <Check className="h-3.5 w-3.5" />
             Zastosuj trasę i wróć
@@ -461,7 +461,7 @@ export default function CustomGtfsMapDrawToolbar({
               title={tool.title}
               onClick={() => setMode(tool.id)}
               className={cn(
-                "flex h-7 items-center gap-1 rounded-md px-2 text-[9px] font-extrabold transition-colors",
+                "flex h-7 items-center gap-1 rounded-md px-2 text-mini font-extrabold transition-colors",
                 active
                   ? "bg-brand text-on-brand"
                   : "border border-line bg-raised text-ink-soft hover:text-ink",
@@ -475,7 +475,7 @@ export default function CustomGtfsMapDrawToolbar({
 
         <label
           title="Gdy włączone, kliknięcie kolejnego punktu automatycznie prowadzi trasę po ulicach (OSRM)"
-          className="ml-1 flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-raised px-2 text-[8.5px] font-bold text-ink"
+          className="ml-1 flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink"
         >
           <input
             type="checkbox"
@@ -513,7 +513,7 @@ export default function CustomGtfsMapDrawToolbar({
               disabled={Boolean(busyMessage)}
               onClick={() => void handleRouteThroughStops()}
               title="Automatycznie poprowadź trasę przez wszystkie dodane przystanki wariantu"
-              className="flex h-7 items-center gap-1 rounded-md border border-brand/40 bg-brand-soft px-2 text-[8.5px] font-extrabold text-brand-ink hover:border-brand disabled:opacity-45"
+              className="flex h-7 items-center gap-1 rounded-md border border-brand/40 bg-brand-soft px-2 text-tiny font-extrabold text-brand-ink hover:border-brand disabled:opacity-45"
             >
               <Wand2 className="h-3 w-3" />
               Przez przystanki
@@ -524,7 +524,7 @@ export default function CustomGtfsMapDrawToolbar({
             disabled={!path.length}
             onClick={() => commitPath([])}
             title="Wyczyść wszystkie punkty trasy"
-            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-[8.5px] font-bold text-mute hover:border-warning/40 hover:text-warning disabled:opacity-35"
+            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-mute hover:border-warning/40 hover:text-warning disabled:opacity-35"
           >
             <Trash2 className="h-3 w-3" />
             Wyczyść
@@ -543,7 +543,7 @@ export default function CustomGtfsMapDrawToolbar({
       </div>
 
       {/* Podpowiedź / status OSRM */}
-      <div className="mt-1.5 flex items-center gap-1.5 text-[8.5px] text-mute">
+      <div className="mt-1.5 flex items-center gap-1.5 text-tiny text-mute">
         {busyMessage ? (
           <span className="flex items-center gap-1 font-bold text-brand-ink">
             <Loader2 className="h-3 w-3 animate-spin" />

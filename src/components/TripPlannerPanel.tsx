@@ -96,13 +96,13 @@ function WalkRow({ leg }: { leg: JourneyWalkLeg }) {
         : `przejdź na przystanek ${leg.to.name}`;
   return (
     <div className="grid grid-cols-[30px_14px_1fr] items-start gap-x-1.5">
-      <span className="metric pt-px text-right text-[8px] font-bold text-mute">
+      <span className="metric pt-px text-right text-tiny font-bold text-mute">
         {clock(leg.departMs)}
       </span>
       <span className="flex h-full justify-center">
         <span className="h-full w-0 border-l-2 border-dotted border-teal-600/70" />
       </span>
-      <span className="flex items-center gap-1 pb-1.5 text-[8px] font-semibold text-mute">
+      <span className="flex items-center gap-1 pb-1.5 text-tiny font-semibold text-mute">
         <Footprints
           className="h-2.5 w-2.5 shrink-0 text-teal-700 dark:text-teal-300"
           strokeWidth={2.4}
@@ -130,7 +130,7 @@ function WaitRow({
       </span>
       <span
         className={cn(
-          "mb-1.5 inline-flex w-fit items-center gap-1 rounded-md px-1.5 py-0.5 text-[7.5px] font-extrabold",
+          "mb-1.5 inline-flex w-fit items-center gap-1 rounded-md px-1.5 py-0.5 text-tiny font-extrabold",
           transfer
             ? "bg-warning-soft text-warning ring-1 ring-warning/30"
             : "bg-raised text-ink-soft ring-1 ring-line",
@@ -158,7 +158,7 @@ function BusRow({
   return (
     <div className="grid grid-cols-[30px_14px_1fr] gap-x-1.5">
       {/* wsiadanie */}
-      <span className="metric text-right text-[9px] font-extrabold text-ink">
+      <span className="metric text-right text-mini font-extrabold text-ink">
         {clock(leg.departMs)}
       </span>
       <span className="relative flex justify-center">
@@ -174,7 +174,7 @@ function BusRow({
       <div className="min-w-0">
         <div className="flex items-start gap-1.5">
           <span
-            className="metric grid h-5 min-w-[22px] shrink-0 place-items-center rounded-md px-1 text-[9.5px] font-extrabold"
+            className="metric grid h-5 min-w-[22px] shrink-0 place-items-center rounded-md px-1 text-2sm font-extrabold"
             style={{
               backgroundColor: leg.routeColor,
               color: leg.routeTextColor,
@@ -183,8 +183,8 @@ function BusRow({
             {leg.routeShort}
           </span>
           <div className="min-w-0 flex-1 leading-tight">
-            <div className="truncate text-[9px] font-extrabold text-ink">{leg.board.name}</div>
-            <div className="truncate text-[7.5px] font-bold text-mute">kierunek {leg.headsign}</div>
+            <div className="truncate text-mini font-extrabold text-ink">{leg.board.name}</div>
+            <div className="truncate text-tiny font-bold text-mute">kierunek {leg.headsign}</div>
           </div>
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-1">
@@ -195,7 +195,7 @@ function BusRow({
                 event.stopPropagation();
                 onSelectBus(leg.live!);
               }}
-              className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[7px] font-extrabold text-emerald-700 ring-1 ring-emerald-500/30 transition-colors hover:bg-emerald-500/25 dark:text-emerald-300"
+              className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-2xs font-extrabold text-emerald-700 ring-1 ring-emerald-500/30 transition-colors hover:bg-emerald-500/25 dark:text-emerald-300"
               title="Wóz jest widoczny na mapie — kliknij, aby go śledzić"
             >
               <Radio className="h-2.5 w-2.5" strokeWidth={2.6} />
@@ -205,13 +205,13 @@ function BusRow({
               )}
             </button>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-md bg-raised px-1.5 py-0.5 text-[7px] font-bold text-mute ring-1 ring-line">
+            <span className="inline-flex items-center gap-1 rounded-md bg-raised px-1.5 py-0.5 text-2xs font-bold text-mute ring-1 ring-line">
               wg rozkładu
             </span>
           )}
           {leg.delaySeconds !== null &&
             Math.abs(leg.departMs - leg.scheduledDepartMs) >= 60_000 && (
-              <span className="text-[7px] font-semibold text-mute">
+              <span className="text-2xs font-semibold text-mute">
                 plan {clock(leg.scheduledDepartMs)}
               </span>
             )}
@@ -222,7 +222,7 @@ function BusRow({
             event.stopPropagation();
             setOpen((value) => !value);
           }}
-          className="mt-1 inline-flex items-center gap-1 text-[7.5px] font-bold text-ink-soft transition-colors hover:text-ink"
+          className="mt-1 inline-flex items-center gap-1 text-tiny font-bold text-ink-soft transition-colors hover:text-ink"
         >
           {stopsRidden}{" "}
           {stopsRidden === 1 ? "przystanek" : stopsRidden < 5 ? "przystanki" : "przystanków"} ·{" "}
@@ -237,10 +237,7 @@ function BusRow({
         {open && inner.length > 0 && (
           <ul className="mt-1 space-y-0.5 border-l border-line pl-2">
             {inner.map((stop) => (
-              <li
-                key={`${stop.id}-${stop.atMs}`}
-                className="flex items-baseline gap-1.5 text-[7.5px]"
-              >
+              <li key={`${stop.id}-${stop.atMs}`} className="flex items-baseline gap-1.5 text-tiny">
                 <span className="metric shrink-0 font-bold text-mute">{clock(stop.atMs)}</span>
                 <span className="truncate font-semibold text-ink-soft">{stop.name}</span>
               </li>
@@ -251,7 +248,7 @@ function BusRow({
       </div>
 
       {/* wysiadanie */}
-      <span className="metric text-right text-[9px] font-extrabold text-ink">
+      <span className="metric text-right text-mini font-extrabold text-ink">
         {clock(leg.arriveMs)}
       </span>
       <span className="relative flex justify-center">
@@ -261,8 +258,8 @@ function BusRow({
         />
       </span>
       <div className="min-w-0 pb-1.5 leading-tight">
-        <div className="truncate text-[9px] font-extrabold text-ink">{leg.alight.name}</div>
-        <div className="text-[7.5px] font-bold text-mute">wysiądź</div>
+        <div className="truncate text-mini font-extrabold text-ink">{leg.alight.name}</div>
+        <div className="text-tiny font-bold text-mute">wysiądź</div>
       </div>
     </div>
   );
@@ -344,19 +341,19 @@ function JourneyCard({
     >
       <div className="flex flex-wrap items-center gap-1">
         {nearest && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-brand px-1.5 py-0.5 text-[6.5px] font-extrabold uppercase tracking-[0.14em] text-on-brand">
+          <span className="inline-flex items-center gap-1 rounded-full bg-brand px-1.5 py-0.5 text-3xs font-extrabold uppercase tracking-[0.14em] text-on-brand">
             <Footprints className="h-2.5 w-2.5" strokeWidth={2.6} />
             Najbliższy przystanek
           </span>
         )}
         {fastest && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-highlight px-1.5 py-0.5 text-[6.5px] font-extrabold uppercase tracking-[0.14em] text-[#102016]">
+          <span className="inline-flex items-center gap-1 rounded-full bg-highlight px-1.5 py-0.5 text-3xs font-extrabold uppercase tracking-[0.14em] text-[#102016]">
             <Zap className="h-2.5 w-2.5" strokeWidth={2.6} />
             Najszybciej
           </span>
         )}
         {active && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-ink px-1.5 py-0.5 text-[6.5px] font-extrabold uppercase tracking-[0.14em] text-canvas">
+          <span className="inline-flex items-center gap-1 rounded-full bg-ink px-1.5 py-0.5 text-3xs font-extrabold uppercase tracking-[0.14em] text-canvas">
             <Route className="h-2.5 w-2.5" strokeWidth={2.6} />
             Na mapie
           </span>
@@ -365,19 +362,15 @@ function JourneyCard({
 
       <div className="mt-1 flex items-end justify-between gap-2">
         <div className="flex items-baseline gap-1">
-          <span className="metric text-[14px] font-extrabold text-ink">
-            {clock(journey.departMs)}
-          </span>
+          <span className="metric text-lg2 font-extrabold text-ink">{clock(journey.departMs)}</span>
           <ArrowRight className="h-3 w-3 text-mute" strokeWidth={2.6} />
-          <span className="metric text-[14px] font-extrabold text-ink">
-            {clock(journey.arriveMs)}
-          </span>
+          <span className="metric text-lg2 font-extrabold text-ink">{clock(journey.arriveMs)}</span>
         </div>
-        <span className="metric rounded-md bg-surface px-1.5 py-0.5 text-[9px] font-extrabold text-ink ring-1 ring-line">
+        <span className="metric rounded-md bg-surface px-1.5 py-0.5 text-mini font-extrabold text-ink ring-1 ring-line">
           {journey.durationMinutes} min
         </span>
       </div>
-      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[7.5px] font-bold text-mute">
+      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-tiny font-bold text-mute">
         <span>{transfersLabel(journey.transfers)}</span>
         <span>·</span>
         <span className="font-extrabold text-ink-soft">
@@ -398,7 +391,7 @@ function JourneyCard({
       <div className="mt-2 border-t border-line/60 pt-2">{rows}</div>
 
       <div className="flex items-center gap-1.5 border-t border-line/60 pt-1.5">
-        <span className="text-[7px] font-semibold text-mute">
+        <span className="text-2xs font-semibold text-mute">
           {journey.legs
             .filter((leg): leg is JourneyBusLeg => leg.kind === "bus")
             .map((leg) => leg.routeShort)
@@ -413,7 +406,7 @@ function JourneyCard({
                 onActivate();
                 onCenter(firstBus.board.lat, firstBus.board.lon, 16);
               }}
-              className="rounded-md border border-line bg-surface px-1.5 py-0.5 text-[7.5px] font-bold text-ink-soft transition-colors hover:text-ink"
+              className="rounded-md border border-line bg-surface px-1.5 py-0.5 text-tiny font-bold text-ink-soft transition-colors hover:text-ink"
             >
               Przystanek
             </button>
@@ -425,7 +418,7 @@ function JourneyCard({
                 event.stopPropagation();
                 onSelectBus(firstBus.live!);
               }}
-              className="rounded-md bg-brand px-1.5 py-0.5 text-[7.5px] font-extrabold text-on-brand transition-opacity hover:opacity-90"
+              className="rounded-md bg-brand px-1.5 py-0.5 text-tiny font-extrabold text-on-brand transition-opacity hover:opacity-90"
             >
               Śledź wóz
             </button>
@@ -677,7 +670,7 @@ export default function TripPlannerPanel({
       type="button"
       onClick={() => togglePick(target)}
       className={cn(
-        "flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1.5 text-[8px] font-extrabold transition-colors",
+        "flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1.5 text-tiny font-extrabold transition-colors",
         pickTarget === target
           ? "border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300"
           : "border-line text-ink-soft hover:bg-raised hover:text-ink",
@@ -703,10 +696,10 @@ export default function TripPlannerPanel({
             <Route className="h-3.5 w-3.5" strokeWidth={2.4} />
           </span>
           <div className="min-w-0 flex-1">
-            <h3 className="text-[12px] font-extrabold leading-tight tracking-[-0.01em] text-ink">
+            <h3 className="text-body font-extrabold leading-tight tracking-[-0.01em] text-ink">
               Planer podróży
             </h3>
-            <p className="text-[7.5px] font-bold uppercase tracking-[0.12em] text-brand-ink/75">
+            <p className="text-tiny font-bold uppercase tracking-[0.12em] text-brand-ink/75">
               rozkład + GPS · skomunikowania
             </p>
           </div>
@@ -728,7 +721,7 @@ export default function TripPlannerPanel({
         )}
       >
         {pickTarget && (
-          <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2 py-1.5 text-[8.5px] font-bold text-sky-700 dark:text-sky-300">
+          <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2 py-1.5 text-tiny font-bold text-sky-700 dark:text-sky-300">
             <Crosshair className="h-3 w-3 shrink-0" strokeWidth={2.4} />
             <span className="min-w-0 flex-1">
               Kliknij na mapie (lub na przystanku), aby zaznaczyć{" "}
@@ -737,7 +730,7 @@ export default function TripPlannerPanel({
             <button
               type="button"
               onClick={() => onPickTargetChange(null)}
-              className="shrink-0 rounded border border-current px-1 py-0.5 text-[7px] font-extrabold uppercase"
+              className="shrink-0 rounded border border-current px-1 py-0.5 text-2xs font-extrabold uppercase"
             >
               Anuluj
             </button>
@@ -746,7 +739,7 @@ export default function TripPlannerPanel({
 
         {/* Skąd */}
         <div className="flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1 text-[8px] font-extrabold uppercase tracking-[0.14em] text-mute">
+          <span className="flex items-center gap-1 text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
             <span className="h-2 w-2 rounded-full bg-[#0891b2]" />
             Skąd
           </span>
@@ -757,7 +750,7 @@ export default function TripPlannerPanel({
                 setQuery("");
                 onClearAll();
               }}
-              className="flex items-center gap-0.5 rounded px-1 py-0.5 text-[7.5px] font-bold text-mute transition-colors hover:bg-raised hover:text-danger"
+              className="flex items-center gap-0.5 rounded px-1 py-0.5 text-tiny font-bold text-mute transition-colors hover:bg-raised hover:text-danger"
               title="Wyczyść miejsce startowe i docelowe"
             >
               <Trash2 className="h-2.5 w-2.5" strokeWidth={2.4} />
@@ -774,7 +767,7 @@ export default function TripPlannerPanel({
                 : undefined
             }
             className={cn(
-              "min-w-0 flex-1 truncate rounded-lg border px-2 py-1.5 text-[9.5px] font-bold",
+              "min-w-0 flex-1 truncate rounded-lg border px-2 py-1.5 text-2sm font-bold",
               origin
                 ? "border-line bg-raised text-ink"
                 : "border-dashed border-line-strong bg-transparent text-mute",
@@ -786,7 +779,7 @@ export default function TripPlannerPanel({
             type="button"
             onClick={locateMe}
             disabled={locating}
-            className="flex shrink-0 items-center gap-1 rounded-lg border border-line px-2 py-1.5 text-[8px] font-extrabold text-ink-soft transition-colors hover:bg-raised hover:text-ink disabled:opacity-60"
+            className="flex shrink-0 items-center gap-1 rounded-lg border border-line px-2 py-1.5 text-tiny font-extrabold text-ink-soft transition-colors hover:bg-raised hover:text-ink disabled:opacity-60"
           >
             {locating ? (
               <Loader2 className="h-3 w-3 animate-spin" strokeWidth={2.4} />
@@ -807,11 +800,11 @@ export default function TripPlannerPanel({
             </button>
           )}
         </div>
-        {locateError && <p className="mt-1 text-[8px] font-semibold text-warning">{locateError}</p>}
+        {locateError && <p className="mt-1 text-tiny font-semibold text-warning">{locateError}</p>}
 
         {/* Dokąd */}
         <div className="mt-3 flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1 text-[8px] font-extrabold uppercase tracking-[0.14em] text-mute">
+          <span className="flex items-center gap-1 text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
             <span className="h-2 w-2 rounded-full bg-[#e11d48]" />
             Dokąd
           </span>
@@ -819,7 +812,7 @@ export default function TripPlannerPanel({
             <button
               type="button"
               onClick={onSwap}
-              className="flex items-center gap-1 rounded-md border border-line px-1.5 py-0.5 text-[7.5px] font-extrabold text-ink-soft transition-colors hover:bg-raised hover:text-ink"
+              className="flex items-center gap-1 rounded-md border border-line px-1.5 py-0.5 text-tiny font-extrabold text-ink-soft transition-colors hover:bg-raised hover:text-ink"
               title="Zamień miejsce startowe z docelowym"
             >
               <ArrowUpDown className="h-2.5 w-2.5" strokeWidth={2.4} />
@@ -832,7 +825,7 @@ export default function TripPlannerPanel({
             <span
               data-testid="trip-destination-value"
               title={`${destination.label} (${destination.lat.toFixed(5)}, ${destination.lon.toFixed(5)})`}
-              className="min-w-0 flex-1 truncate rounded-lg border border-line bg-raised px-2 py-1.5 text-[9.5px] font-bold text-ink"
+              className="min-w-0 flex-1 truncate rounded-lg border border-line bg-raised px-2 py-1.5 text-2sm font-bold text-ink"
             >
               {destination.label}
             </span>
@@ -862,7 +855,7 @@ export default function TripPlannerPanel({
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder="Szukaj przystanku docelowego…"
-                  className="w-full min-w-0 bg-transparent text-[9.5px] font-bold text-ink outline-none placeholder:font-semibold placeholder:text-mute"
+                  className="w-full min-w-0 bg-transparent text-2sm font-bold text-ink outline-none placeholder:font-semibold placeholder:text-mute"
                 />
                 {query && (
                   <button
@@ -897,10 +890,10 @@ export default function TripPlannerPanel({
                     className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left transition-colors hover:bg-brand-soft/70"
                   >
                     <MapPin className="h-2.5 w-2.5 shrink-0 text-brand-ink" strokeWidth={2.4} />
-                    <span className="min-w-0 flex-1 truncate text-[9px] font-bold text-ink">
+                    <span className="min-w-0 flex-1 truncate text-mini font-bold text-ink">
                       {stop.name}
                     </span>
-                    <span className="shrink-0 text-[7px] font-bold uppercase text-mute">
+                    <span className="shrink-0 text-2xs font-bold uppercase text-mute">
                       {stop.agency}
                     </span>
                   </button>
@@ -926,7 +919,7 @@ export default function TripPlannerPanel({
                   type="button"
                   data-testid="restore-last-trip"
                   onClick={onRestoreLastTrip}
-                  className="flex w-full items-center gap-1.5 rounded-lg border border-line bg-raised/70 px-2 py-1.5 text-left text-[8px] font-bold text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
+                  className="flex w-full items-center gap-1.5 rounded-lg border border-line bg-raised/70 px-2 py-1.5 text-left text-tiny font-bold text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
                 >
                   <History className="h-3 w-3 shrink-0 text-brand-ink" strokeWidth={2.4} />
                   <span className="min-w-0 flex-1 truncate">
@@ -941,7 +934,7 @@ export default function TripPlannerPanel({
                   type="button"
                   onClick={() => setSavedOpen((v) => !v)}
                   aria-expanded={savedOpen}
-                  className="flex w-full items-center gap-1.5 px-2 py-1 text-left text-[8px] font-extrabold text-ink-soft transition-colors hover:text-ink"
+                  className="flex w-full items-center gap-1.5 px-2 py-1 text-left text-tiny font-extrabold text-ink-soft transition-colors hover:text-ink"
                 >
                   <Bookmark className="h-2.5 w-2.5 shrink-0 text-brand-ink" strokeWidth={2.5} />
                   <span className="flex-1">Moje miejsca ({savedPlaces.length})</span>
@@ -954,7 +947,7 @@ export default function TripPlannerPanel({
                 {savedOpen && (
                   <ul className="divide-y divide-line/60 border-t border-line/60">
                     {savedPlaces.map((place) => (
-                      <li key={place.id} className="flex items-center gap-1 px-2 py-1 text-[8.5px]">
+                      <li key={place.id} className="flex items-center gap-1 px-2 py-1 text-tiny">
                         <span
                           className="min-w-0 flex-1 truncate font-bold text-ink"
                           title={place.label}
@@ -972,7 +965,7 @@ export default function TripPlannerPanel({
                               stopIds: place.stopIds,
                             })
                           }
-                          className="shrink-0 rounded bg-cyan-600/14 px-1.5 py-0.5 text-[7.5px] font-extrabold text-cyan-700 transition-colors hover:bg-cyan-600/25 dark:text-cyan-300"
+                          className="shrink-0 rounded bg-cyan-600/14 px-1.5 py-0.5 text-tiny font-extrabold text-cyan-700 transition-colors hover:bg-cyan-600/25 dark:text-cyan-300"
                         >
                           Start
                         </button>
@@ -987,7 +980,7 @@ export default function TripPlannerPanel({
                               stopIds: place.stopIds,
                             })
                           }
-                          className="shrink-0 rounded bg-rose-600/14 px-1.5 py-0.5 text-[7.5px] font-extrabold text-rose-700 transition-colors hover:bg-rose-600/25 dark:text-rose-300"
+                          className="shrink-0 rounded bg-rose-600/14 px-1.5 py-0.5 text-tiny font-extrabold text-rose-700 transition-colors hover:bg-rose-600/25 dark:text-rose-300"
                         >
                           Cel
                         </button>
@@ -1012,14 +1005,14 @@ export default function TripPlannerPanel({
 
         {/* Odjazd */}
         <div className="mt-3 flex items-center gap-1.5">
-          <span className="text-[8px] font-extrabold uppercase tracking-[0.14em] text-mute">
+          <span className="text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
             Odjazd
           </span>
           <button
             type="button"
             onClick={() => setDepartInput("")}
             className={cn(
-              "rounded-md border px-1.5 py-1 text-[8px] font-extrabold transition-colors",
+              "rounded-md border px-1.5 py-1 text-tiny font-extrabold transition-colors",
               departInput === ""
                 ? "border-brand/50 bg-brand-soft text-brand-ink"
                 : "border-line text-ink-soft hover:bg-raised hover:text-ink",
@@ -1032,15 +1025,15 @@ export default function TripPlannerPanel({
             value={departInput}
             onChange={(event) => setDepartInput(event.target.value)}
             aria-label="Godzina odjazdu"
-            className="h-6 rounded-md border border-line bg-surface px-1.5 font-mono text-[8.5px] font-bold text-ink outline-none focus:border-brand/60"
+            className="h-6 rounded-md border border-line bg-surface px-1.5 font-mono text-tiny font-bold text-ink outline-none focus:border-brand/60"
           />
-          {departInput && <span className="text-[7px] font-semibold text-mute">dziś</span>}
+          {departInput && <span className="text-2xs font-semibold text-mute">dziś</span>}
         </div>
 
         {/* Wyniki */}
         <div className="mt-3 border-t border-line/70 pt-2">
           <div className="flex items-center justify-between">
-            <span className="text-[8px] font-extrabold uppercase tracking-[0.14em] text-mute">
+            <span className="text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
               {ready
                 ? plan.status === "done"
                   ? `Połączenia od ${clock(plan.plan.searchedFromMs)}`
@@ -1051,7 +1044,7 @@ export default function TripPlannerPanel({
               <button
                 type="button"
                 onClick={onRefresh}
-                className="flex items-center gap-1 rounded-md border border-line px-1.5 py-0.5 text-[7.5px] font-extrabold text-ink-soft transition-colors hover:bg-raised hover:text-ink"
+                className="flex items-center gap-1 rounded-md border border-line px-1.5 py-0.5 text-tiny font-extrabold text-ink-soft transition-colors hover:bg-raised hover:text-ink"
               >
                 <RefreshCw
                   className={cn("h-2.5 w-2.5", refreshing && "animate-spin")}
@@ -1064,7 +1057,7 @@ export default function TripPlannerPanel({
 
           {!ready && (
             <div className="mt-1.5 space-y-1.5">
-              <div className="flex items-start gap-1.5 rounded-lg border border-line bg-raised/70 px-2 py-1.5 text-[8px] font-bold leading-snug text-ink-soft">
+              <div className="flex items-start gap-1.5 rounded-lg border border-line bg-raised/70 px-2 py-1.5 text-tiny font-bold leading-snug text-ink-soft">
                 <MousePointerClick
                   className="mt-0.5 h-3 w-3 shrink-0 text-brand-ink"
                   strokeWidth={2.3}
@@ -1074,7 +1067,7 @@ export default function TripPlannerPanel({
                   startowe lub docelowe.
                 </span>
               </div>
-              <p className="text-[8.5px] leading-snug text-mute">
+              <p className="text-tiny leading-snug text-mute">
                 Możesz też użyć GPS, przycisku Mapa lub wyszukiwarki przystanków. Planer liczy
                 połączenia z przesiadkami, dojścia piesze i koryguje czasy o opóźnienia wozów z GPS.
               </p>
@@ -1082,14 +1075,14 @@ export default function TripPlannerPanel({
           )}
 
           {ready && plan.status === "loading" && (
-            <div className="mt-2 flex items-center gap-2 rounded-lg border border-line bg-raised/70 px-2.5 py-2 text-[8.5px] font-bold text-ink-soft">
+            <div className="mt-2 flex items-center gap-2 rounded-lg border border-line bg-raised/70 px-2.5 py-2 text-tiny font-bold text-ink-soft">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-ink" strokeWidth={2.4} />
               {progress}
             </div>
           )}
 
           {ready && plan.status === "error" && (
-            <p className="mt-2 rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-2 text-[8.5px] font-semibold leading-snug text-danger">
+            <p className="mt-2 rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-2 text-tiny font-semibold leading-snug text-danger">
               {plan.message}
             </p>
           )}
@@ -1097,19 +1090,19 @@ export default function TripPlannerPanel({
           {ready && plan.status === "done" && (
             <div className="mt-2 flex flex-col gap-1.5">
               {plan.plan.note && (
-                <p className="rounded-lg border border-line bg-raised/70 px-2.5 py-1.5 text-[8px] font-semibold leading-snug text-ink-soft">
+                <p className="rounded-lg border border-line bg-raised/70 px-2.5 py-1.5 text-tiny font-semibold leading-snug text-ink-soft">
                   {plan.plan.note}
                 </p>
               )}
               {plan.plan.nearestAccess && (
-                <p className="flex items-center gap-1 px-0.5 text-[8px] font-bold text-ink-soft">
+                <p className="flex items-center gap-1 px-0.5 text-tiny font-bold text-ink-soft">
                   <Footprints className="h-2.5 w-2.5 shrink-0 text-brand-ink" strokeWidth={2.6} />
                   Najbliższy przystanek: {plan.plan.nearestAccess.name} ·{" "}
                   {formatDistanceCompact(plan.plan.nearestAccess.meters)} pieszo
                 </p>
               )}
               {journeys.length > 1 && (
-                <div className="flex items-center gap-1 text-[7.5px] font-bold text-mute">
+                <div className="flex items-center gap-1 text-tiny font-bold text-mute">
                   <span>Priorytet:</span>
                   <button
                     type="button"
@@ -1157,7 +1150,7 @@ export default function TripPlannerPanel({
               ))}
               {journeys.length > 0 && (
                 <>
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-line/70 bg-raised/50 px-2 py-1.5 text-[7px] font-bold text-mute">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-line/70 bg-raised/50 px-2 py-1.5 text-2xs font-bold text-mute">
                     <span className="flex items-center gap-1">
                       <span className="h-[3px] w-4 rounded-full bg-brand" /> jazda autobusem
                     </span>
@@ -1171,7 +1164,7 @@ export default function TripPlannerPanel({
                       <span className="h-2 w-2 rounded-full bg-[#e11d48]" /> cel
                     </span>
                   </div>
-                  <p className="px-0.5 text-[7px] font-semibold leading-snug text-mute">
+                  <p className="px-0.5 text-2xs font-semibold leading-snug text-mute">
                     Domyślnie pierwszy jest potwierdzony najbliższy przystanek; dalsze dojścia mają
                     podaną własną odległość. Możesz przełączyć priorytet na najszybsze połączenie.
                     Czasy z rozkładu GTFS, dojścia po drogach i ścieżkach OpenStreetMap są

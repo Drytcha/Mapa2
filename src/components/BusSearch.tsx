@@ -230,7 +230,7 @@ export default function BusSearch({
                 : "Szukaj autobusu: kursówka 2/03 lub wóz #404"
           }
           className={cn(
-            "min-w-0 flex-1 select-text bg-transparent text-[11px] text-ink outline-none placeholder:text-mute sm:text-[11.5px]",
+            "min-w-0 flex-1 select-text bg-transparent text-sm2 text-ink outline-none placeholder:text-mute sm:text-body",
             embedded ? "h-7" : compact ? "h-8" : "h-11",
           )}
           onChange={(event) => {
@@ -321,7 +321,7 @@ export default function BusSearch({
                     setActive(0);
                   }}
                   className={cn(
-                    "flex h-6 flex-1 items-center justify-center rounded-md px-1.5 text-[8.5px] font-extrabold transition-colors",
+                    "flex h-6 flex-1 items-center justify-center rounded-md px-1.5 text-tiny font-extrabold transition-colors",
                     scope === tab.id
                       ? "bg-surface text-brand-ink shadow-[0_1px_3px_rgba(13,42,28,0.12)]"
                       : "text-mute hover:text-ink",
@@ -334,7 +334,7 @@ export default function BusSearch({
           )}
 
           {hasStopSearch && !trimmedQuery && scope === "all" ? (
-            <p className="px-2 py-2 text-[10px] leading-relaxed text-mute">
+            <p className="px-2 py-2 text-2sm leading-relaxed text-mute">
               Wpisz nazwę przystanku, linię, brygadę (np. 2/03) lub numer wozu (#404) — albo
               przełącz na listę przystanków lub autobusów powyżej.
             </p>
@@ -343,7 +343,7 @@ export default function BusSearch({
               {shownBuses.length > 0 && (
                 <div>
                   {hasStopSearch && (
-                    <div className="px-2 pb-1 pt-1 text-[8px] font-extrabold uppercase tracking-[0.14em] text-mute">
+                    <div className="px-2 pb-1 pt-1 text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
                       Autobusy GPS ({busMatches.length}
                       {busMatches.length > shownBuses.length
                         ? ` · pierwsze ${shownBuses.length}`
@@ -375,16 +375,16 @@ export default function BusSearch({
                           <BusFront className="h-3.5 w-3.5" />
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="flex flex-wrap items-center gap-1 text-[11px] font-bold text-ink">
+                          <span className="flex flex-wrap items-center gap-1 text-sm2 font-bold text-ink">
                             {duty.code && isSameDutyLine(bus.routeName, duty.code) ? (
-                              <span className="metric rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-extrabold text-brand-ink">
+                              <span className="metric rounded bg-brand-soft px-1.5 py-0.5 text-2sm font-extrabold text-brand-ink">
                                 Brygada {formatDutyCode(duty.code, "/")}
                               </span>
                             ) : normalizeBusLine(bus.routeName) ? (
                               <>
                                 <span>Linia {normalizeBusLine(bus.routeName)}</span>
                                 {duty.code ? (
-                                  <span className="metric rounded bg-brand-soft px-1.5 py-0.5 text-[9.5px] font-extrabold text-brand-ink">
+                                  <span className="metric rounded bg-brand-soft px-1.5 py-0.5 text-2sm font-extrabold text-brand-ink">
                                     bryg. {formatDutyCode(duty.code, "/")}
                                   </span>
                                 ) : null}
@@ -394,7 +394,7 @@ export default function BusSearch({
                             )}
                             {!duty.code && showDutyStatus ? (
                               <span
-                                className="rounded border border-warning/30 bg-warning-soft px-1.5 py-0.5 text-[8.5px] font-extrabold text-warning"
+                                className="rounded border border-warning/30 bg-warning-soft px-1.5 py-0.5 text-tiny font-extrabold text-warning"
                                 title={duty.detail}
                               >
                                 brak brygady
@@ -404,7 +404,7 @@ export default function BusSearch({
                               {formatVehicleNumber(bus.vehicleId)}
                             </span>
                           </span>
-                          <span className="block truncate text-[9.5px] text-mute">
+                          <span className="block truncate text-2sm text-mute">
                             {company.label} · GPS na żywo · {describeDelay(bus.delaySeconds)}{" "}
                             {formatDelay(bus.delaySeconds)}
                           </span>
@@ -417,7 +417,7 @@ export default function BusSearch({
 
               {shownStops.length > 0 && (
                 <div className={cn(shownBuses.length > 0 && "mt-1 border-t border-line/70 pt-1")}>
-                  <div className="px-2 pb-1 pt-1 text-[8px] font-extrabold uppercase tracking-[0.14em] text-mute">
+                  <div className="px-2 pb-1 pt-1 text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
                     Przystanki ({stopMatches.length}
                     {stopMatches.length > shownStops.length
                       ? ` · pierwsze ${shownStops.length}`
@@ -443,10 +443,10 @@ export default function BusSearch({
                           <Bus className="h-3.5 w-3.5" strokeWidth={2.2} />
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[11px] font-bold leading-snug text-ink">
+                          <span className="block truncate text-sm2 font-bold leading-snug text-ink">
                             {stopDisplayName(stop)}
                           </span>
-                          <span className="block truncate text-[9.5px] text-mute">
+                          <span className="block truncate text-2sm text-mute">
                             {stop.lines.length
                               ? `Linie: ${stop.lines.join(", ")}`
                               : `${stop.lat.toFixed(5)}, ${stop.lon.toFixed(5)}`}
@@ -459,7 +459,7 @@ export default function BusSearch({
               )}
 
               {shownBuses.length === 0 && shownStops.length === 0 && (
-                <p className="px-2.5 py-3 text-[11px] leading-relaxed text-mute" role="status">
+                <p className="px-2.5 py-3 text-sm2 leading-relaxed text-mute" role="status">
                   {hasStopSearch && scope === "stops"
                     ? "Brak przystanków pasujących do wyszukiwania."
                     : hasStopSearch && scope === "all"

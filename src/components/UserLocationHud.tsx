@@ -32,7 +32,7 @@ export default function UserLocationHud({ status, location, following, onCenter,
       <div
         role="status"
         data-testid="user-location-hud"
-        className="pointer-events-auto flex items-center gap-1.5 rounded-xl border border-line/80 bg-surface/94 px-2.5 py-1.5 text-[9px] font-bold text-ink-soft shadow-[0_8px_24px_rgba(13,42,28,0.14)] "
+        className="pointer-events-auto flex items-center gap-1.5 rounded-xl border border-line/80 bg-surface/94 px-2.5 py-1.5 text-mini font-bold text-ink-soft shadow-[0_8px_24px_rgba(13,42,28,0.14)] "
       >
         <Loader2 className="h-3 w-3 animate-spin text-brand-ink" />
         Szukam lokalizacji GPS… zezwól na dostęp w przeglądarce
@@ -46,7 +46,7 @@ export default function UserLocationHud({ status, location, following, onCenter,
       <div
         role="alert"
         data-testid="user-location-hud"
-        className="pointer-events-auto flex max-w-[270px] items-start gap-1.5 rounded-xl border border-warning/40 bg-warning-soft/95 px-2.5 py-1.5 text-[9px] leading-snug text-warning shadow-[0_8px_24px_rgba(13,42,28,0.14)] "
+        className="pointer-events-auto flex max-w-[270px] items-start gap-1.5 rounded-xl border border-warning/40 bg-warning-soft/95 px-2.5 py-1.5 text-mini leading-snug text-warning shadow-[0_8px_24px_rgba(13,42,28,0.14)] "
       >
         <LocateOff className="mt-px h-3 w-3 shrink-0" />
         <div className="min-w-0 flex-1">
@@ -86,14 +86,14 @@ export default function UserLocationHud({ status, location, following, onCenter,
     >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="text-[7px] font-extrabold uppercase tracking-[0.14em] text-mute">
+          <p className="text-2xs font-extrabold uppercase tracking-[0.14em] text-mute">
             Twoja prędkość
           </p>
           <p className="flex items-baseline gap-1 leading-none">
-            <span className="metric text-[22px] font-extrabold text-ink" data-testid="user-speed">
+            <span className="metric text-2xl2 font-extrabold text-ink" data-testid="user-speed">
               {location.speedKmh === null ? "—" : formatSpeed(location.speedKmh)}
             </span>
-            <span className="text-[9px] font-bold text-mute">km/h</span>
+            <span className="text-mini font-bold text-mute">km/h</span>
           </p>
         </div>
         <button
@@ -110,11 +110,9 @@ export default function UserLocationHud({ status, location, following, onCenter,
         </button>
       </div>
 
-      <dl className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[8px]">
+      <dl className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5 text-tiny">
         <div className="min-w-0">
-          <dt className="text-[6.5px] font-extrabold uppercase tracking-[0.1em] text-mute">
-            Kierunek
-          </dt>
+          <dt className="text-3xs font-extrabold uppercase tracking-[0.1em] text-mute">Kierunek</dt>
           <dd
             className="metric flex items-center gap-1 font-bold text-ink"
             data-testid="user-heading"
@@ -133,7 +131,7 @@ export default function UserLocationHud({ status, location, following, onCenter,
           </dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[6.5px] font-extrabold uppercase tracking-[0.1em] text-mute">
+          <dt className="text-3xs font-extrabold uppercase tracking-[0.1em] text-mute">
             Dokładność
           </dt>
           <dd
@@ -145,13 +143,13 @@ export default function UserLocationHud({ status, location, following, onCenter,
         </div>
       </dl>
 
-      <p className="metric mt-1 flex flex-wrap gap-x-1.5 border-t border-line/70 pt-1 text-[7.5px] font-semibold text-mute">
+      <p className="metric mt-1 flex flex-wrap gap-x-1.5 border-t border-line/70 pt-1 text-tiny font-semibold text-mute">
         <span>maks. {formatSpeed(location.maxSpeedKmh)} km/h</span>
         <span>· trasa {formatKm(location.distanceM)}</span>
         {location.altitude !== null && <span>· {Math.round(location.altitude)} m n.p.m.</span>}
       </p>
       {(stale || weak || location.speedKmh === null) && (
-        <p className="mt-0.5 text-[7.5px] font-semibold leading-snug text-warning">
+        <p className="mt-0.5 text-tiny font-semibold leading-snug text-warning">
           {stale
             ? `Ostatni odczyt GPS ${ageS} s temu.`
             : weak
