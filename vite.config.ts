@@ -195,16 +195,6 @@ export default defineConfig({
               if (id.includes("/jspdf/")) {
                 return "vendor-pdf";
               }
-              // `@babel/runtime` helpers used by jsPDF belong with it; on their
-              // own they would form a tiny chunk that the entry preloads eagerly.
-              if (id.includes("/@babel/runtime/")) {
-                return "vendor-pdf";
-              }
-              // Core-js is imported by `canvg`, which we stub out (see
-              // scripts/vite-plugin-jspdf-lite.ts). Keep it off the entry chunk.
-              if (id.includes("/core-js/")) {
-                return "vendor-polyfills";
-              }
               if (id.includes("/luxon/")) {
                 return "vendor-luxon";
               }
