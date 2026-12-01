@@ -61,6 +61,7 @@ import {
 } from "@/lib/types";
 import { cn } from "@/utils/cn";
 import LineRestrictions from "./LineRestrictions";
+import DutyMileageCalculator from "./DutyMileageCalculator";
 import type { KursowkaShapeOverlay } from "./MapView";
 
 interface Props {
@@ -1650,6 +1651,22 @@ export default function BrigadesPanel({
                       })}
                     </div>
                   )}
+                </div>
+              )}
+
+              {showTechnicalNotes && (
+                <div className="mx-2.5 mt-1.5 shrink-0">
+                  <DutyMileageCalculator
+                    routes={routes}
+                    controlledDateId={dateId}
+                    preloadedBrigades={visibleItems}
+                    selectedBrigade={selected}
+                    onPreviewCourse={onPreviewCourse}
+                    collapsible
+                    defaultCollapsed
+                    compact={compact}
+                    title={`Kalkulator km w przedziale godzin (${displayDuty(selected.number)})`}
+                  />
                 </div>
               )}
 

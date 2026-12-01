@@ -46,6 +46,7 @@ import {
 } from "@/lib/visibility";
 
 const PlanningPanel = lazy(() => import("./PlanningPanel"));
+const DutyMileageCalculator = lazy(() => import("./DutyMileageCalculator"));
 const LineRouteEditorPanel = lazy(() => import("./LineRouteEditorPanel"));
 const KursowkiDialog = lazy(() => import("./KursowkiDialog"));
 const LinesDialog = lazy(() => import("./LinesDialog"));
@@ -209,7 +210,10 @@ function formatCacheAge(ageMs: number): string {
 }
 
 function loadRole(): AppRole {
-  return readStorageText(ROLE_STORAGE_KEY) === "planner" ? "planner" : "traveler";
+  const stored = readStorageText(ROLE_STORAGE_KEY);
+  if (stored === "planner") return "planner";
+  if (stored === "dispatcher") return "dispatcher";
+  return "traveler";
 }
 
 interface MapContextMenuState {
@@ -287,6 +291,8 @@ function MapPlanerWorkspace() {
   isRailViewportRef.current = isRailViewport;
   const [role, setRole] = useState<AppRole>(() => loadRole());
   const isPlanner = role === "planner";
+  const isDispatcher = role === "dispatcher";
+  const isStaff = isPlanner || isDispatcher;
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [mapStyle, setMapStyle] = useState<MapStyle>(() =>
     loadTheme() === "dark" ? "dark" : "light"
@@ -345,21 +351,33 @@ function MapPlanerWorkspace() {
   const [contextMenu, setContextMenu] = useState<MapContextMenuState | null>(null);
   const [mapSidebarOpen, setMapSidebarOpen] = useState(() =>
     typeof window !== "undefined" &&
-    loadRole() === "planner" &&
+    (loadRole() === "planner" || loadRole() === "dispatcher") &&
     window.matchMedia?.("(min-width: 1024px)").matches,
   );
-  const [sidebarView, setSidebarView] = useState<SidebarView>(() =>
-    loadRole() === "planner" ? "planner" : "home",
-  );
+  const [sidebarView, setSidebarView] = useState<SidebarView>(() => {
+    const initialRole = loadRole();
+    if (initialRole === "planner") return "planner";
+    if (initialRole === "dispatcher") return "mileage";
+    return "home";
+  });
   const [plannerLoginOpen, setPlannerLoginOpen] = useState(false);
 
-  // Bezpośredni link ?planista=1 otwiera logowanie planisty bez eksponowania go w UI pasażera.
+  // Bezpośredni link ?planista=1 lub ?dyspozytor=1 / ?dyspo=1 otwiera logowanie służbowe bez eksponowania go w UI pasażera.
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (url.searchParams.get("planista") !== "1") return;
+    const wantPlanner = url.searchParams.get("planista") === "1";
+    const wantDispatcher =
+      url.searchParams.get("dyspozytor") === "1" || url.searchParams.get("dyspo") === "1";
+    if (!wantPlanner && !wantDispatcher) return;
     url.searchParams.delete("planista");
+    url.searchParams.delete("dyspozytor");
+    url.searchParams.delete("dyspo");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    if (role !== "planner") setPlannerLoginOpen(true);
+    if (wantPlanner && role !== "planner") {
+      setPlannerLoginOpen(true);
+    } else if (wantDispatcher && role !== "dispatcher") {
+      setPlannerLoginOpen(true);
+    }
   }, [role]);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -844,10 +862,12 @@ function MapPlanerWorkspace() {
   useEffect(() => {
     if (!isPlanner && sidebarView === "planner") {
       setSidebarView("home");
+    } else if (!isStaff && sidebarView === "mileage") {
+      setSidebarView("home");
     } else if (isPlanner && !isDesktop && sidebarView === "planner") {
       setSidebarView("home");
     }
-  }, [isPlanner, isDesktop, sidebarView]);
+  }, [isPlanner, isStaff, isDesktop, sidebarView]);
 
   useEffect(() => {
     const query = window.matchMedia("(min-width: 768px)");
@@ -887,10 +907,14 @@ function MapPlanerWorkspace() {
     }
   }, [role]);
 
-  // The browser tab names the planner only for a logged-in planner.
+  // The browser tab names the planner/dispatcher only for a logged-in staff user.
   useEffect(() => {
-    document.title = isPlanner ? APP_TITLE : TRAVELER_TITLE;
-  }, [isPlanner]);
+    document.title = isPlanner
+      ? APP_TITLE
+      : isDispatcher
+        ? `${APP_NAME} · Dyspozytor`
+        : TRAVELER_TITLE;
+  }, [isPlanner, isDispatcher]);
 
   useEffect(() => {
     saveVisibility(visibility);
@@ -963,14 +987,19 @@ function MapPlanerWorkspace() {
     if (next === "planner") {
       setSidebarView("planner");
       setMapSidebarOpen(isDesktop);
+    } else if (next === "dispatcher") {
+      setSidebarView("mileage");
+      setMapSidebarOpen(true);
     } else {
       setSidebarView("home");
       setMapSidebarOpen(false);
     }
     showToast(
       next === "planner"
-        ? "Zalogowano jako Planista: pełny planer tras, PDF, raporty i flota."
-        : "Wylogowano. Widok użytkownika: mapa, GPS, rozkład oraz wybór startu i celu prawym na mapie."
+        ? "Zalogowano jako Planista: pełny planer tras, kalkulator km kursówek, PDF, raporty i flota."
+        : next === "dispatcher"
+          ? "Zalogowano jako Dyspozytor: kursówki, kalkulator kilometrów w przedziale godzin i nadzór GPS."
+          : "Wylogowano. Widok użytkownika: mapa, GPS, rozkład oraz wybór startu i celu prawym na mapie."
     );
   };
 
@@ -1979,9 +2008,9 @@ function MapPlanerWorkspace() {
 
   const handleSetOperator = useCallback(
     async (vehicleId: string, key: WalbrzychOperatorKey | null) => {
-      // Przewoźnika może zmieniać wyłącznie planista.
-      if (!isPlanner) {
-        showToast("Zmiana przewoźnika jest dostępna tylko dla Planisty.");
+      // Przewoźnika może zmieniać planista lub dyspozytor.
+      if (!isStaff) {
+        showToast("Zmiana przewoźnika jest dostępna tylko dla Planisty lub Dyspozytora.");
         return;
       }
       try {
@@ -2204,6 +2233,7 @@ function MapPlanerWorkspace() {
     onOpenNsNhDiff: () => openScheduleDiff("ns-nh"),
     onOpenRouteAudit: () => setRouteAuditOpen(true),
     onOpenCustomGtfsBuilder: () => setCustomGtfsBuilderOpen(true),
+    onPreviewCourse: handlePreviewCourse,
   };
 
   const anyDialogOpen =
@@ -2561,13 +2591,13 @@ function MapPlanerWorkspace() {
                         busStops={busStops}
                         onSelectBus={handleSelectBus}
                         onSelectStop={selectStopFromFinder}
-                        isPlanner={isPlanner}
+                        isPlanner={isStaff}
                         hideToggle={isRailViewport}
                       />
                     )}
                     {(isRailViewport || !mapSidebarOpen) && !courseNavRoute && (
                       <LiveFleetControl
-                        isPlanner={isPlanner}
+                        isPlanner={isStaff}
                         hideSearch
                         showLiveBuses={showLiveBuses}
                         onToggleLiveBuses={() => toggleVisibility("liveBuses")}
@@ -2594,7 +2624,7 @@ function MapPlanerWorkspace() {
                   {/* Na telefonie (<768px) karta autobusu zostaje jako wygodna dolna szuflada nad mapą */}
                   {!isRailViewport && selectedLiveBus && (
                     <LiveBusCard
-                      isPlanner={isPlanner}
+                      isPlanner={isStaff}
                       bus={selectedLiveBus}
                       isFavorite={isFavoriteBus(selectedLiveBus.vehicleId)}
                       onToggleFavorite={() => toggleFavoriteBus(selectedLiveBus)}
@@ -2800,6 +2830,7 @@ function MapPlanerWorkspace() {
             role={role}
             onRoleChange={handleRoleChange}
             isPlanner={isPlanner}
+            isDispatcher={isDispatcher}
             theme={theme}
             onToggleTheme={toggleTheme}
             kursowkiOpen={kursowkiOpen}
@@ -2828,6 +2859,12 @@ function MapPlanerWorkspace() {
                 setSidebarView("planner");
                 setMapSidebarOpen(true);
               }
+            }}
+            onOpenMileage={() => {
+              setKursowkiOpen(false);
+              setLinesOpen(false);
+              setSidebarView("mileage");
+              setMapSidebarOpen(true);
             }}
             onOpenSteps={() => setStepsOpen(true)}
             onOpenFleet={() => setFleetOpen(true)}
@@ -2936,6 +2973,22 @@ function MapPlanerWorkspace() {
                 </Suspense>
               ) : null
             }
+            mileageContent={
+              isStaff && sidebarView === "mileage" ? (
+                <Suspense
+                  fallback={
+                    <div className="flex flex-1 items-center justify-center p-4 text-xs text-mute">
+                      Ładowanie kalkulatora kilometrów…
+                    </div>
+                  }
+                >
+                  <DutyMileageCalculator
+                    onPreviewCourse={handlePreviewCourse}
+                    compact
+                  />
+                </Suspense>
+              ) : null
+            }
             tripContent={
               !isPlanner ? (
                 <Suspense fallback={null}>
@@ -2973,7 +3026,7 @@ function MapPlanerWorkspace() {
                 <LinesDialog
                   open={sidebarView === "lines"}
                   embedded
-                  isPlanner={isPlanner}
+                  isPlanner={isStaff}
                   favoriteLines={favoriteLines}
                   onToggleFavoriteLine={toggleFavoriteLine}
                   onActiveFavoriteLineChange={setActiveFavoriteLine}
@@ -3020,7 +3073,7 @@ function MapPlanerWorkspace() {
                     setSidebarView("home");
                   }}
                   onOpenNsNhDiff={
-                    isPlanner
+                    isStaff
                       ? () => {
                           openScheduleDiff("ns-nh");
                         }
@@ -3050,7 +3103,7 @@ function MapPlanerWorkspace() {
                     }
                   }}
                   canLoadToPlanner={isPlanner}
-                  isPlanner={isPlanner}
+                  isPlanner={isStaff}
                 />
               </Suspense>
             }
@@ -3086,7 +3139,7 @@ function MapPlanerWorkspace() {
               isRailViewport && selectedLiveBus ? (
                 <LiveBusCard
                   embedded
-                  isPlanner={isPlanner}
+                  isPlanner={isStaff}
                   bus={selectedLiveBus}
                   isFavorite={isFavoriteBus(selectedLiveBus.vehicleId)}
                   onToggleFavorite={() => toggleFavoriteBus(selectedLiveBus)}
@@ -3249,12 +3302,12 @@ function MapPlanerWorkspace() {
       {anyDialogOpen && (
         <Suspense fallback={null}>
           <WorkspaceDialogs
-            isPlanner={isPlanner}
+            isPlanner={isStaff}
             plannerLoginOpen={plannerLoginOpen}
             onClosePlannerLogin={() => setPlannerLoginOpen(false)}
-            onSuccessPlannerLogin={() => {
+            onSuccessPlannerLogin={(matchedRole) => {
               setPlannerLoginOpen(false);
-              handleRoleChange("planner");
+              handleRoleChange(matchedRole);
             }}
             scheduleDiffOpen={scheduleDiffOpen}
             scheduleDiffPreset={scheduleDiffPreset}

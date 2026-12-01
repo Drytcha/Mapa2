@@ -75,7 +75,7 @@ const baseSidebarProps = {
 const user = renderToStaticMarkup(
   <MapInfoSidebar {...baseSidebarProps} role="traveler" isPlanner={false} />,
 );
-assert.doesNotMatch(user, /Planista|Planer|Podróżny|Logowanie/i);
+assert.doesNotMatch(user, /Planista|Planer|Dyspozytor|Podróżny|Logowanie/i);
 assert.match(user, /Kursówki/);
 assert.match(user, /Linie/);
 const planner = renderToStaticMarkup(
@@ -609,7 +609,7 @@ assert.equal(
   1,
   "dokładnie jeden wskaźnik prędkości GPS na pasku ikon gdy sidebar jest zwinięty",
 );
-assert.doesNotMatch(desktopClosedWithRailHtml, /Planista|Planer|Podróżny|Logowanie/i);
+assert.doesNotMatch(desktopClosedWithRailHtml, /Planista|Planer|Dyspozytor|Podróżny|Logowanie/i);
 
 // Otwarty widok przystanku, autobusu i kursu wewnątrz tego samego lewego sidebara
 const embeddedStopHtml = renderToStaticMarkup(

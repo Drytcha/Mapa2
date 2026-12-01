@@ -1,8 +1,8 @@
 export type VehicleId = string;
 export type MapStyle = "osm" | "light" | "dark" | "satellite";
 export type ThemeMode = "light" | "dark";
-/** Planista = pełny planer; Podróżny = mapa, przystanki, GPS i rozkład bez planowania tras. */
-export type AppRole = "planner" | "traveler";
+/** Planista = pełny planer; Dyspozytor = kursówki, brygady, rozliczenie km w czasie i flota na żywo; Podróżny = mapa, przystanki, GPS i rozkład bez planowania tras. */
+export type AppRole = "planner" | "dispatcher" | "traveler";
 export type SpeedOverrides = Partial<Record<VehicleId, number>>;
 
 export interface TrafficSignalIntersection {

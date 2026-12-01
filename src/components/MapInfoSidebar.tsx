@@ -10,6 +10,7 @@ import {
   EyeOff,
   FileDown,
   FileSpreadsheet,
+  Gauge,
   Heart,
   ListOrdered,
   Loader2,
@@ -78,6 +79,7 @@ import { Logo } from "./UI";
 export type SidebarView =
   | "home"
   | "planner"
+  | "mileage"
   | "favorites"
   | "trip"
   | "lines"
@@ -97,6 +99,7 @@ const formatUserSpeed = (kmh: number) =>
 
 const VIEW_TITLES: Record<Exclude<SidebarView, "home">, string> = {
   planner: "Planer tras",
+  mileage: "Kalkulator km kursówki",
   favorites: "Ulubione",
   trip: "Wyznacz dojazd",
   lines: "Linie autobusowe",
@@ -264,6 +267,7 @@ export interface MapInfoSidebarProps {
   role?: AppRole;
   onRoleChange?: (role: AppRole) => void;
   isPlanner: boolean;
+  isDispatcher?: boolean;
   theme?: ThemeMode;
   onToggleTheme?: () => void;
   // Navigation actions
@@ -272,6 +276,7 @@ export interface MapInfoSidebarProps {
   onOpenKursowki?: () => void;
   onOpenLines?: () => void;
   onOpenPlanner?: () => void;
+  onOpenMileage?: () => void;
   onOpenSteps?: () => void;
   onOpenFleet?: () => void;
   onOpenReport?: () => void;
@@ -342,6 +347,7 @@ export interface MapInfoSidebarProps {
   routeReady?: boolean;
   // Embedded views rendered inside the same left sidebar
   plannerContent?: ReactNode;
+  mileageContent?: ReactNode;
   tripContent?: ReactNode;
   linesContent?: ReactNode;
   kursowkiContent?: ReactNode;
@@ -378,8 +384,10 @@ function MapInfoSidebarInner({
   onViewChange,
   initialView = "home",
   showRail = false,
+  role = "traveler",
   onRoleChange,
   isPlanner,
+  isDispatcher = role === "dispatcher",
   theme = "light",
   onToggleTheme,
   kursowkiOpen = false,
@@ -387,6 +395,7 @@ function MapInfoSidebarInner({
   onOpenKursowki,
   onOpenLines,
   onOpenPlanner,
+  onOpenMileage,
   onOpenSteps,
   onOpenFleet,
   onOpenReport,
@@ -440,6 +449,7 @@ function MapInfoSidebarInner({
   brigade,
   routeReady = false,
   plannerContent,
+  mileageContent,
   tripContent,
   linesContent,
   kursowkiContent,
@@ -447,6 +457,7 @@ function MapInfoSidebarInner({
   busContent,
   courseContent,
 }: MapInfoSidebarProps) {
+  const isStaff = isPlanner || isDispatcher;
   const [internalView, setInternalView] = useState<SidebarView>(initialView);
   const view = controlledView ?? internalView;
 
@@ -470,6 +481,8 @@ function MapInfoSidebarInner({
     }
     if (targetView === "planner" && onOpenPlanner) {
       onOpenPlanner();
+    } else if (targetView === "mileage" && onOpenMileage) {
+      onOpenMileage();
     } else if (targetView === "trip" && onOpenTripPlanner) {
       onOpenTripPlanner();
     } else if (targetView === "lines" && onOpenLines) {
@@ -633,6 +646,16 @@ function MapInfoSidebarInner({
             />
           )}
 
+          {isStaff && (
+            <RailButton
+              testId="rail-mileage"
+              label="Panel: Kalkulator kilometrów kursówki (od–do)"
+              active={open && view === "mileage"}
+              onClick={() => handleRailSelect("mileage")}
+              icon={<Gauge className="h-4.5 w-4.5" strokeWidth={2} />}
+            />
+          )}
+
           <RailButton
             testId="rail-lines"
             label="Panel: Linie autobusowe"
@@ -737,7 +760,7 @@ function MapInfoSidebarInner({
         inert={!open}
         className={cn(
           "pointer-events-auto absolute inset-y-0 flex h-full w-[min(344px,92vw)] flex-col overflow-hidden border-r border-line/55 bg-surface shadow-[8px_0_30px_rgba(15,23,42,0.10)] transition-transform duration-200 ease-out",
-          isPlanner ? "sm:w-[392px] 2xl:w-[408px]" : "sm:w-[360px]",
+          isStaff ? "sm:w-[392px] 2xl:w-[408px]" : "sm:w-[360px]",
           showRail ? "left-12" : "left-0",
           open
             ? "translate-x-0"
@@ -747,7 +770,17 @@ function MapInfoSidebarInner({
         {/* Górny pasek sidebara */}
         {view === "home" ? (
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line/45 px-4 py-3">
-            <Logo showName={isPlanner} />
+            <div className="flex min-w-0 items-center gap-2">
+              <Logo showName={isStaff} />
+              {isDispatcher && (
+                <span
+                  data-testid="dispatcher-role-badge"
+                  className="rounded-full bg-brand-soft px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-[0.08em] text-brand-ink"
+                >
+                  Dyspozytor
+                </span>
+              )}
+            </div>
             <div className="flex items-center gap-1">
               {!showRail && onToggleTheme && (
                 <button
@@ -880,14 +913,86 @@ function MapInfoSidebarInner({
                   onSelectVehicle={onSelectBus}
                   onSelectStop={onSelectStop}
                   compact
-                  showDutyStatus={isPlanner}
-                  isPlanner={isPlanner}
+                  showDutyStatus={isStaff}
+                  isPlanner={isStaff}
                 />
               </div>
             )}
 
             <div className="scroll-area flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 py-3">
-              {!isPlanner ? (
+              {isDispatcher ? (
+                <section className="flex flex-col gap-2 px-1">
+                  <div className="flex items-center justify-between px-1.5">
+                    <span className="text-[11px] font-semibold text-mute">
+                      Narzędzia dyspozytora
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-brand-ink">
+                      MZK · Nadzór ruchu
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <SidebarSummaryRow
+                      testId="sidebar-open-mileage"
+                      icon={<Gauge className="h-4.5 w-4.5" strokeWidth={2} />}
+                      title="Kalkulator km kursówki"
+                      summary="Wybierz kursówkę oraz godziny od–do i oblicz przejechane km"
+                      badge={
+                        <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[9px] font-extrabold text-brand-ink">
+                          od–do
+                        </span>
+                      }
+                      onClick={() => {
+                        onOpenMileage?.();
+                        setView("mileage");
+                      }}
+                    />
+
+                    {onOpenKursowki && (
+                      <SidebarSummaryRow
+                        ariaLabel="Kursówki"
+                        icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
+                        title="Kursówki i brygady"
+                        summary="Pełne rozliczenie służb, przewoźników (MZUK / ŚKA) i GPS"
+                        onClick={() => {
+                          onOpenKursowki();
+                          setView("kursowki");
+                        }}
+                      />
+                    )}
+
+                    {onOpenLines && (
+                      <SidebarSummaryRow
+                        ariaLabel="Linie"
+                        icon={<Waypoints className="h-4.5 w-4.5" strokeWidth={2} />}
+                        title="Linie autobusowe"
+                        summary="Przebiegi tras, warianty i podgląd na mapie"
+                        onClick={() => {
+                          onOpenLines();
+                          setView("lines");
+                        }}
+                      />
+                    )}
+
+                    {onOpenTripPlanner && (
+                      <SidebarSummaryRow
+                        testId="sidebar-open-trip-planner"
+                        icon={<RouteIcon className="h-4.5 w-4.5" strokeWidth={2} />}
+                        title="Wyznacz dojazd (A → B)"
+                        summary={
+                          tripOpen
+                            ? "Aktywne wyszukiwanie trasy"
+                            : "Szybkie połączenie pasażerskie z przesiadkami"
+                        }
+                        onClick={() => {
+                          onOpenTripPlanner();
+                          setView("trip");
+                        }}
+                      />
+                    )}
+                  </div>
+                </section>
+              ) : !isPlanner ? (
                 <section className="flex flex-col gap-0.5">
                   <span className="px-2.5 pb-1 text-[11px] font-semibold text-mute">
                     Podróż i rozkłady
@@ -990,6 +1095,16 @@ function MapInfoSidebarInner({
                         onClick: () => {
                           onOpenKursowki?.();
                           setView("kursowki");
+                        },
+                      },
+                      {
+                        id: "mileage",
+                        label: "Kalkulator km",
+                        icon: Gauge,
+                        active: false,
+                        onClick: () => {
+                          onOpenMileage?.();
+                          setView("mileage");
                         },
                       },
                       {
@@ -1138,7 +1253,7 @@ function MapInfoSidebarInner({
               </section>
             </div>
 
-            {!showRail || isPlanner ? (
+            {!showRail || isStaff ? (
               <div className="flex shrink-0 items-center justify-between gap-2 border-t border-line/45 px-3.5 py-2.5">
                 <button
                   type="button"
@@ -1150,18 +1265,23 @@ function MapInfoSidebarInner({
                   Widok Wałbrzycha
                 </button>
 
-                {isPlanner && onRoleChange && (
+                {isStaff && onRoleChange && (
                   <button
                     type="button"
+                    data-testid="role-logout-button"
                     onClick={() => {
                       onClose();
                       onRoleChange("traveler");
                     }}
-                    title="Profil Planista — przełącz na widok użytkownika"
+                    title={
+                      isDispatcher
+                        ? "Profil Dyspozytor — wyloguj do widoku pasażera"
+                        : "Profil Planista — przełącz na widok użytkownika"
+                    }
                     className="flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-soft/75 px-3 text-[11.5px] font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                   >
                     <LogOut className="h-3.5 w-3.5 text-brand-ink" />
-                    Planista · Wyloguj
+                    {isDispatcher ? "Dyspozytor · Wyloguj" : "Planista · Wyloguj"}
                   </button>
                 )}
               </div>
@@ -1370,6 +1490,17 @@ function MapInfoSidebarInner({
             }
           >
             {plannerContent}
+          </div>
+        ) : null}
+        {mileageContent ? (
+          <div
+            className={
+              view === "mileage"
+                ? "scroll-area flex min-h-0 flex-1 flex-col overflow-y-auto bg-canvas p-3"
+                : "hidden"
+            }
+          >
+            {mileageContent}
           </div>
         ) : null}
         {view === "trip" && tripContent}

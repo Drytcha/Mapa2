@@ -31,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import type {
+  AppRole,
   BrigadeInfo,
   ProfileMetrics,
   RouteData,
@@ -1265,11 +1266,28 @@ export function ReportDialog({
 export { Toast };
 
 /* -------------------------------------------------------------------------- */
-/*  Planista login                                                            */
+/*  Planista / Dyspozytor login                                               */
 /* -------------------------------------------------------------------------- */
 
 const PLANIST_LOGIN = "admin";
 const PLANIST_PASSWORD = "mzk007#";
+
+const DISPATCHER_LOGIN = "dyspo";
+const DISPATCHER_PASSWORD = "mzkdysp20";
+
+export function authenticateStaffCredentials(
+  login: string,
+  password: string,
+): "planner" | "dispatcher" | null {
+  const normalizedLogin = login.trim();
+  if (normalizedLogin === PLANIST_LOGIN && password === PLANIST_PASSWORD) {
+    return "planner";
+  }
+  if (normalizedLogin === DISPATCHER_LOGIN && password === DISPATCHER_PASSWORD) {
+    return "dispatcher";
+  }
+  return null;
+}
 
 export function PlanistLoginDialog({
   open,
@@ -1278,7 +1296,7 @@ export function PlanistLoginDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (role: Extract<AppRole, "planner" | "dispatcher">) => void;
 }) {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
@@ -1300,8 +1318,9 @@ export function PlanistLoginDialog({
     setChecking(true);
     setError("");
     window.setTimeout(() => {
-      if (login.trim() === PLANIST_LOGIN && password === PLANIST_PASSWORD) {
-        onSuccess();
+      const matchedRole = authenticateStaffCredentials(login, password);
+      if (matchedRole) {
+        onSuccess(matchedRole);
       } else {
         setError("Nieprawidłowe dane logowania. Spróbuj ponownie.");
         setChecking(false);
@@ -1313,7 +1332,7 @@ export function PlanistLoginDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      label="Logowanie Planisty"
+      label="Logowanie służbowe (Planista / Dyspozytor)"
       className="max-w-[400px]"
     >
       <form onSubmit={submit} className="p-5">
@@ -1323,11 +1342,11 @@ export function PlanistLoginDialog({
           </span>
           <div className="min-w-0">
             <h2 className="text-[14px] font-extrabold tracking-[-0.02em] text-ink">
-              Logowanie Planisty
+              Logowanie służbowe
             </h2>
             <p className="mt-0.5 text-[10px] leading-snug text-mute">
-              Wpisz login i hasło, aby uruchomić pełną wersję planera (trasy,
-              PDF, raporty, flota).
+              Wpisz login i hasło, aby uruchomić panel Planisty lub widok
+              Dyspozytora (kursówki, kalkulator km, GPS).
             </p>
           </div>
         </div>
