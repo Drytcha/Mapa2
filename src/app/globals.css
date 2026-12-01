@@ -169,6 +169,22 @@ body,
   height: 100%;
 }
 
+html {
+  /*
+   * Blokada „font boostingu” Chrome'a na Androidzie.
+   *
+   * Bez tego Chrome uznaje, że strona jest za mała do czytania, i sam
+   * powiększa tekst — niezależnie od tego, co mówi CSS. Ten interfejs jest
+   * celowo gęsty (godziny odjazdów w 6 kolumnach po 11 px), więc po powiększeniu
+   * „04:38” przestaje mieścić się w kolumnie i godziny nachodzą na siebie.
+   * `text-size-adjust: 100%` mówi przeglądarce, że układ jest już taki, jak ma
+   * być. Ustawienie użytkownika w Chrome (Accessibility → ustawienia czcionek)
+   * nadal działa — blokujemy tylko automatyczne rozdymanie.
+   */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
   background: var(--color-canvas);

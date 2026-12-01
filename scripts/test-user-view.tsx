@@ -70,7 +70,12 @@ const baseSidebarProps = {
 const user = renderToStaticMarkup(
   <MapInfoSidebar {...baseSidebarProps} role="traveler" isPlanner={false} />,
 );
-assert.doesNotMatch(user, /Planista|Planer|Dyspozytor|Podróżny|Logowanie/i);
+// Pasażer nie widzi MODUŁÓW planisty (Planer, Dyspozytor, Kalkulator km).
+// Widzi natomiast samo wejście do logowania służbowego: bez niego, w PWA bez
+// paska adresu, planista nie miał żadnej drogi do panelu (`?planista=1` było
+// jedyną i niedostępną). Wejście jest ikoną z etykietą dla czytnika ekranu.
+assert.doesNotMatch(user, /Planista|Planer|Dyspozytor|Podróżny/i);
+assert.doesNotMatch(user, /Kalkulator km/);
 assert.match(user, /Kursówki/);
 assert.match(user, /Linie/);
 const planner = renderToStaticMarkup(
@@ -754,7 +759,20 @@ assert.equal(
   1,
   "dokładnie jeden wskaźnik prędkości GPS na pasku ikon gdy sidebar jest zwinięty",
 );
-assert.doesNotMatch(desktopClosedWithRailHtml, /Planista|Planer|Dyspozytor|Podróżny|Logowanie/i);
+assert.doesNotMatch(desktopClosedWithRailHtml, /Planista|Planer|Dyspozytor|Podróżny/i);
+assert.doesNotMatch(desktopClosedWithRailHtml, /Kalkulator km/);
+// Wejście do logowania jest w szynie również przy zwiniętym panelu — inaczej
+// na telefonie (gdzie szyna jest domyślnym widokiem) planista nie ma wejścia.
+assert.match(
+  desktopClosedWithRailHtml,
+  /data-testid="rail-trip"/,
+  "szyna jest w tym widoku renderowana (inaczej asercja niżej nic nie wnosi)",
+);
+assert.match(
+  await readFile(new URL("../src/components/MapInfoSidebar.tsx", import.meta.url), "utf8"),
+  /testId="rail-staff-login"/,
+  "wejście do logowania służbowego istnieje w szynie — także przy zwiniętym panelu",
+);
 
 // Otwarty widok przystanku, autobusu i kursu wewnątrz tego samego lewego sidebara
 const embeddedStopHtml = renderToStaticMarkup(

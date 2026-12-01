@@ -67,16 +67,25 @@ function LineDepartures({
     >
       <div className="flex items-start gap-1">
         <span
-          className="metric mt-[3px] grid h-5 min-w-5 shrink-0 place-items-center rounded px-1 text-mini font-extrabold leading-none"
+          className="metric mt-[3px] grid h-5 min-h-5 min-w-5 shrink-0 place-items-center rounded px-1 text-mini font-extrabold leading-none"
           style={{ background: group.color, color: group.textColor }}
           title={`Linia ${group.line} · ${entries.length} odjazdów`}
         >
           {group.line}
         </span>
         <div className="min-w-0 flex-1">
+          {/*
+            Szerokość kolumny liczona z rozmiaru tekstu (`em`), nie z pikseli.
+            `minmax(38px,1fr)` zakładał, że „04:38” zmieści się w 38 px — przy
+            11 px to prawda (33 px), ale gdy przeglądarka powiększy czcionkę
+            (font boosting albo ustawienia dostępności), godzina robi się
+            szersza niż kolumna i sąsiednie odjazdy nachodzą na siebie.
+            W `em` tekst zawsze dostaje tyle miejsca, ile potrzebuje, a siatka
+            zawija do mniejszej liczby kolumn.
+          */}
           {entries.length ? (
             <div
-              className="grid grid-cols-[repeat(auto-fill,minmax(38px,1fr))] gap-x-0 gap-y-0"
+              className="grid grid-cols-[repeat(auto-fill,minmax(3.9em,1fr))] gap-x-0 gap-y-0"
               aria-label={`Godziny odjazdów linii ${group.line}`}
             >
               {entries.map(({ departure: d, direction }) => {
@@ -95,7 +104,7 @@ function LineDepartures({
                     onClick={() => setSelected(key === selected ? null : key)}
                     data-testid="compact-departure"
                     className={cn(
-                      "relative min-h-[26px] rounded px-0.5 text-center font-mono text-sm2 font-semibold tabular-nums leading-[26px] transition-colors focus-visible:outline-2 focus-visible:outline-brand",
+                      "relative min-h-[26px] min-w-0 rounded px-0.5 text-center font-mono text-sm2 font-semibold tabular-nums leading-[26px] transition-colors focus-visible:outline-2 focus-visible:outline-brand",
                       key === selected
                         ? "bg-brand text-on-brand"
                         : "hover:bg-brand-soft hover:text-brand-ink",
@@ -227,7 +236,7 @@ export function NextDeparturesBoard({
               )}
             >
               <span
-                className="metric grid h-5 min-w-5 shrink-0 place-items-center rounded px-1 text-mini font-extrabold leading-none"
+                className="metric grid h-5 min-h-5 min-w-5 shrink-0 place-items-center rounded px-1 text-mini font-extrabold leading-none"
                 style={{ background: row.color, color: row.textColor }}
               >
                 {row.line}
