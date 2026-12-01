@@ -8,6 +8,7 @@ import { prefetchOfficialStops } from "./lib/engine/officialStops";
 import { warmUpStorage } from "./lib/engine/storage";
 import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { registerServiceWorker } from "./app/serviceWorker";
 
 installEmbeddedGtfs();
 // Baza IndexedDB (rozklad, obserwacje GPS) otwiera sie od razu, rownolegle
@@ -34,3 +35,7 @@ scheduleIdle(() => {
   prefetchOfficialStops();
   prefetchDutySnapshot();
 });
+
+// Powłoka offline: rejestracja po `load`, po migawkach w tle. Service Worker
+// nie jest krytyczny dla działania — jego brak tylko pozbawia offline'u.
+registerServiceWorker();

@@ -31,7 +31,7 @@ i `import.meta.glob` w wersjach dostępnych od Node 20.3+/22).
 | `npm run format:fix` | Prettier `--write`                                          |
 | `npm run check:env`  | Sprawdzenie, że kod czyta tylko zadeklarowane zmienne env   |
 | `npm test`           | `typecheck` + `check:env` + `test:unit`                     |
-| `npm run test:unit`  | 26 zestawów testów jednostkowych (bez przeglądarki i sieci) |
+| `npm run test:unit`  | 27 zestawów testów jednostkowych (bez przeglądarki i sieci) |
 | `npm run bench:load` | Benchmark wczytywania GTFS (wymaga Playwright)              |
 
 Pojedyncze zestawy uruchamia się przez `npm run test:<nazwa>`, np.
@@ -105,6 +105,14 @@ Manrope i JetBrains Mono są hostowane razem z aplikacją (paczki
 adresu IP użytkownika do Google przy samym renderowaniu byłoby niezgodne
 z RODO — pilnuje tego `test:assets-policy`.
 
+### PWA: powłoka offline, ale świeże dane
+
+`sw.js` (generowany z `src/app/sw.template.js`) trzyma w cache powłokę i assety
+z hashem; nawigacja idzie najpierw do sieci, więc po wdrożeniu nie trzeba
+„czyścić cache”. **API i kafle mapy celowo omijają** Service Workera — rozkłady
+i pozycje muszą być świeże, a własną obsługę błędów już mają.
+Rejestracja jest wyłączona w dev-serwerze (`src/app/serviceWorker.ts`).
+
 ### Awaria nie może dać białego ekranu
 
 `<App />` jest w `ErrorBoundary`: błąd renderowania pokazuje ekran z akcjami
@@ -122,7 +130,7 @@ Nowe żądania sieciowe przepuszczaj przez `fetchWithRetry` (`lib/core/fetchRetr
 
 ## Testy i CI
 
-`npm run test:unit` uruchamia **26 zestawów** bez sieci i bez przeglądarki —
+`npm run test:unit` uruchamia **27 zestawów** bez sieci i bez przeglądarki —
 GTFS budujemy syntetycznie w pamięci (`scripts/test-journey-planner.ts`),
 a `fetch` jest stubowany. Testy są dopasowane do zachowania, nie do implementacji:
 sprawdzają np., że kurs po północy (24:10) jest widoczny przed północą, że
@@ -158,7 +166,6 @@ Znane ograniczenia:
 
 - `MapPlanerApp.tsx` ma ~3,4 k linii i kilkadziesiąt `useState` — rozbicie
   (Zustand per rola) jest zaplanowane, ale jeszcze nie zrobione.
-- Brak PWA/Service Workera: po pierwszej wizycie aplikacja nie działa offline.
 - CSP działa przez `<meta>` (GitHub Pages nie pozwala na nagłówki HTTP):
   `script-src 'self'` bez `unsafe-inline`, bo skrypt motywu jest osobnym
   plikiem (`vite.config.ts` → `themeBootPlugin`).

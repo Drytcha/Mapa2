@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -67,6 +68,39 @@ function themeBootPlugin(): Plugin {
           `    <script src="${basePath}${emittedFile}"></script>\n  </head>`,
         );
       },
+    },
+  };
+}
+
+/**
+ * Emituje `sw.js` z szablonu `src/app/sw.template.js`.
+ *
+ * Wersja cache'u jest skrótem **nazw plików z tego builda** (`assets/*-<hash>`),
+ * a nie ręcznym numerem: każde wdrożenie automatycznie unieważnia stare
+ * cache, więc nikt nie zapomni podbić `VERSION`. Service Worker trafia do
+ * katalogu głównego (nie `assets/`), bo musi kontrolować nawigację na `/`.
+ *
+ * W buildzie jednoplikowym (`SINGLE_FILE=1`) nie ma assetów do cache'owania,
+ * więc SW i tak nie jest rejestrowany — wtedy pomijamy emisję.
+ */
+function serviceWorkerPlugin(): Plugin {
+  return {
+    name: "service-worker",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      const hashes = Object.keys(bundle)
+        .filter((file) => file.startsWith("assets/"))
+        .sort()
+        .map((file) => file.replace(/^assets\//, ""))
+        .join(",");
+      const version = createHash("sha256").update(hashes).digest("hex").slice(0, 12);
+      const template = fs.readFileSync(path.resolve(__dirname, "src/app/sw.template.js"), "utf8");
+      this.emitFile({
+        type: "asset",
+        fileName: "sw.js",
+        // Podmieniamy wszystkie wystąpienia: słowo jest też w komentarzu szablonu.
+        source: template.split("__SW_VERSION__").join(version),
+      });
     },
   };
 }
@@ -244,6 +278,7 @@ export default defineConfig({
     lineRouteOverridesDevApi(),
     fontPreloadPlugin(),
     themeBootPlugin(),
+    serviceWorkerPlugin(),
     jspdfLitePlugin(),
     react(),
     tailwindcss(),

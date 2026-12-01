@@ -96,6 +96,23 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
+    // Szablon Service Workera wykonuje się w kontekście workera, nie okna:
+    // `self`/`caches`/`Response` istnieją tam, ale nie ma ich w `globals.browser`.
+    // Plik jest tylko tekstem wsuwanym do builda (nie modułem), więc nie ma tu
+    // typów z `lib.webworker` — wystarczy deklaracja globali.
+    files: ["src/app/sw.template.js"],
+    languageOptions: {
+      globals: {
+        self: "readonly",
+        caches: "readonly",
+        Request: "readonly",
+        Response: "readonly",
+        fetch: "readonly",
+        URL: "readonly",
+      },
+    },
+  },
+  {
     files: ["src/**/*.{ts,tsx}"],
     rules: { "no-console": ["warn", { allow: ["warn", "error"] }] },
   },
