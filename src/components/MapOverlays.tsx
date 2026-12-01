@@ -370,6 +370,8 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   favoritesOnly = false,
   onToggleFavoritesOnly,
   favoriteBusCount = 0,
+  busKursowka = false,
+  onToggleBusKursowka,
 }: {
   /** Planista widzi szczegóły dopasowania brygad; podróżny tylko wynik. */
   isPlanner?: boolean;
@@ -397,6 +399,9 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   onToggleFavoritesOnly?: (next: boolean) => void;
   /** Liczba ulubionych autobusów, pokazywana na przycisku filtra. */
   favoriteBusCount?: number;
+  /** Szybki przełącznik pokazywania kodu kursówki (/brygady) na znacznikach autobusów. */
+  busKursowka?: boolean;
+  onToggleBusKursowka?: () => void;
 }) {
   const [legendExpanded, setLegendExpanded] = useState(false);
   const [runtimeLoading, setRuntimeLoading] = useState(false);
@@ -491,6 +496,28 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                 </span>
               </button>
             ))}
+
+            {isPlanner && onToggleBusKursowka && (
+              <button
+                type="button"
+                data-testid="live-kursowka-toggle"
+                aria-pressed={busKursowka}
+                onClick={onToggleBusKursowka}
+                title={
+                  busKursowka
+                    ? "Ukryj kod brygady (/kursówki) na znacznikach autobusów"
+                    : "Pokaż kod brygady (/kursówki, np. 15/01) na znacznikach autobusów"
+                }
+                className={cn(
+                  "h-7 rounded-[10px] px-2 text-[9.5px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                  busKursowka
+                    ? "bg-brand-soft text-brand-ink"
+                    : "text-mute hover:bg-soft hover:text-ink",
+                )}
+              >
+                Brygady
+              </button>
+            )}
           </div>
         )}
 

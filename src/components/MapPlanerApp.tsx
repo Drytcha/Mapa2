@@ -517,7 +517,7 @@ function MapPlanerWorkspace() {
     visibleLiveBuses,
     hasLiveBuses,
   } = useLiveFleetState({
-    isPlanner,
+    isPlanner: isStaff,
     showLiveBuses,
     tripOpen,
     kursowkiOpen,
@@ -2607,6 +2607,8 @@ function MapPlanerWorkspace() {
                         favoritesOnly={favoritesOnlyFleet}
                         onToggleFavoritesOnly={setFavoritesOnlyFleet}
                         favoriteBusCount={fleetBusCount}
+                        busKursowka={visibility.busKursowka}
+                        onToggleBusKursowka={() => toggleVisibility("busKursowka")}
                         busStops={busStops}
                         liveTraffic={liveTraffic}
                         onRefreshLive={() => void fetchLiveBuses(true)}
@@ -3073,7 +3075,7 @@ function MapPlanerWorkspace() {
                     setSidebarView("home");
                   }}
                   onOpenNsNhDiff={
-                    isStaff
+                    isPlanner
                       ? () => {
                           openScheduleDiff("ns-nh");
                         }

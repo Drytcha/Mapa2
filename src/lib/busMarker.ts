@@ -114,7 +114,7 @@ export function buildBusMarker(
   const hasBearing = typeof bus.bearing === "number" && Number.isFinite(bus.bearing);
   const bearing = hasBearing ? ((bus.bearing! % 360) + 360) % 360 : 0;
   const direction = hasBearing
-    ? `<span class="live-bus-arrow" style="transform:rotate(${bearing}deg)" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="M12 2L20.5 20.5L12 16.2L3.5 20.5L12 2Z" fill="currentColor" stroke="rgba(255,255,255,0.9)" stroke-width="2.2" stroke-linejoin="round"/></svg></span>`
+    ? `<span class="live-bus-arrow" style="transform:rotate(${bearing}deg)" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 1.8L20.8 20.6L12 16L3.2 20.6L12 1.8Z" fill="currentColor" stroke="rgba(255,255,255,0.95)" stroke-width="2.3" stroke-linejoin="round"/></svg></span>`
     : '<span class="live-bus-dot" title="Brak danych o kierunku jazdy" aria-hidden="true"></span>';
 
   const opLetter = bus.operatorKey === "mzuk" ? "M" : bus.operatorKey === "ska" ? "Ś" : "?";
@@ -123,7 +123,7 @@ export function buildBusMarker(
     : `<span class="live-bus-op live-bus-op--${bus.operatorKey}">${opLetter}</span>`;
   // Serduszko na pigułce: ulubione autobusy od razu widać na mapie.
   const favoriteBadge = options.favorite
-    ? `<span class="live-bus-favorite" data-testid="live-bus-favorite-badge" title="Ulubiony autobus" aria-label="Ulubiony autobus"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.3-9A5.6 5.6 0 0 1 12 6.4 5.6 5.6 0 0 1 21.3 12C19.5 16.4 12 21 12 21z"/></svg></span>`
+    ? `<span class="live-bus-favorite" data-testid="live-bus-favorite-badge" title="Ulubiony autobus" aria-label="Ulubiony autobus"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.3-9A5.6 5.6 0 0 1 12 6.4 5.6 5.6 0 0 1 21.3 12C19.5 16.4 12 21 12 21z"/></svg></span>`
     : "";
   const pill = `${operatorBadge}${direction}${favoriteBadge}<span class="live-bus-label">${labelHtml}</span>`;
 
@@ -159,7 +159,7 @@ export function buildBusMarker(
   ].join("");
 
   const directionTemplate = hasBearing
-    ? `<span class="live-bus-arrow" style="transform:rotate(0deg)" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="M12 2L20.5 20.5L12 16.2L3.5 20.5L12 2Z" fill="currentColor" stroke="rgba(255,255,255,0.9)" stroke-width="2.2" stroke-linejoin="round"/></svg></span>`
+    ? `<span class="live-bus-arrow" style="transform:rotate(0deg)" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 1.8L20.8 20.6L12 16L3.2 20.6L12 1.8Z" fill="currentColor" stroke="rgba(255,255,255,0.95)" stroke-width="2.3" stroke-linejoin="round"/></svg></span>`
     : direction;
   const templateKey = `${selected ? 1 : 0}|${options.favorite ? 1 : 0}|${style.bg}|${style.fg}|${bus.routeColor || "#0d4f3b"}|${operatorBadge}|${directionTemplate}|${labelHtml}|${speedText}|${delayText}|${delayDescription}`;
 

@@ -159,7 +159,7 @@ export default function KursowkiDialog({
             </button>
           </div>
         )}
-        <div className="scroll-area min-h-0 flex-1 overflow-y-auto p-2.5">
+        <div className="scroll-area min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5 pb-8">
           {loading && !routes.length ? (
             <div
               role="status"
