@@ -134,20 +134,31 @@ export const rolePreferenceActions = {
  *
  * Dzięki temu komponent, który potrzebuje tylko `isPlanner`, nie
  * przerenderowuje się przy zmianie motywu czy widoczności warstw.
+ *
+ * UWAGA (#185): każdy z tych hooków musi zwracać **prymityw**. Selektor
+ * building `{ role, isPlanner, … }` tworzył nowy obiekt przy każdym wywołaniu,
+ * a Zustand 5 podaje go do `useSyncExternalStore`, który porównuje migawki
+ * referencją. Nowa referencja przy każdym renderze = render → nowa migawka →
+ * `Maximum update depth exceeded` (React #185), plus ostrzeżenie
+ * „The result of getSnapshot should be cached”. Dlatego jedno `useRoleFlags()`
+ * zastępują cztery niezależne subskrypcje pól — każda zwraca wartość, która
+ * zmienia tożsamość tylko wtedy, gdy naprawdę zmienia się rola.
  */
+export const useRole = (): AppRole => useRolePreferences((state) => state.role);
+export const useIsPlanner = (): boolean => useRolePreferences((state) => state.role === "planner");
+export const useIsDispatcher = (): boolean =>
+  useRolePreferences((state) => state.role === "dispatcher");
+export const useIsStaff = (): boolean => useRolePreferences((state) => isStaffRole(state.role));
+
 export function useRoleFlags(): {
   role: AppRole;
   isPlanner: boolean;
   isDispatcher: boolean;
   isStaff: boolean;
 } {
-  return useRolePreferences((state) => {
-    const role = state.role;
-    return {
-      role,
-      isPlanner: role === "planner",
-      isDispatcher: role === "dispatcher",
-      isStaff: isStaffRole(role),
-    };
-  });
+  const role = useRole();
+  const isPlanner = useIsPlanner();
+  const isDispatcher = useIsDispatcher();
+  const isStaff = useIsStaff();
+  return { role, isPlanner, isDispatcher, isStaff };
 }
