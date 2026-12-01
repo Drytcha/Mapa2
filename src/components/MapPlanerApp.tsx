@@ -2849,6 +2849,12 @@ function MapPlanerWorkspace() {
               sidebarActions.setView("planner");
               sidebarActions.setOpen(true);
             }}
+            onOpenStaffLogin={() => {
+              // Menu zamyka się, żeby okno logowania nie walczyło z panelem
+              // o miejsce na wąskim ekranie telefonu.
+              sidebarActions.setOpen(false);
+              setPlannerLoginOpen(true);
+            }}
             onOpenMileage={() => {
               setKursowkiOpen(false);
               setLinesOpen(false);

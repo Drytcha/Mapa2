@@ -16,6 +16,7 @@ import {
   Loader2,
   LocateFixed,
   LocateOff,
+  LogIn,
   LogOut,
   Menu,
   Moon,
@@ -246,6 +247,8 @@ export interface MapInfoSidebarProps {
   onOpenLines?: () => void;
   onOpenPlanner?: () => void;
   onOpenMileage?: () => void;
+  /** Otwiera okno logowania służbowego (Planista / Dyspozytor). */
+  onOpenStaffLogin?: () => void;
   onOpenSteps?: () => void;
   onOpenFleet?: () => void;
   onOpenReport?: () => void;
@@ -356,6 +359,7 @@ function MapInfoSidebarInner({
   onOpenKursowki,
   onOpenLines,
   onOpenPlanner,
+  onOpenStaffLogin,
   onOpenMileage,
   onOpenSteps,
   onOpenFleet,
@@ -570,6 +574,20 @@ function MapInfoSidebarInner({
               active={open && view === "mileage"}
               onClick={() => handleRailSelect("mileage")}
               icon={<Gauge className="h-4.5 w-4.5" strokeWidth={2} />}
+            />
+          )}
+
+          {/*
+            Logowanie służbowe dla pasażera — w szynie, bo szyna jest widoczna
+            ZAWSZE (stopka panelu znika przy zwiniętym panelu). PWA nie ma
+            paska adresu, więc `?planista=1` nie było żadną drogą do planisty.
+          */}
+          {!isStaff && onOpenStaffLogin && (
+            <RailButton
+              testId="rail-staff-login"
+              label="Logowanie służbowe (Planista / Dyspozytor)"
+              onClick={onOpenStaffLogin}
+              icon={<LogIn className="h-4.5 w-4.5" strokeWidth={2} />}
             />
           )}
 
@@ -1114,6 +1132,31 @@ function MapInfoSidebarInner({
                   <Crosshair className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
                   Widok Wałbrzycha
                 </button>
+
+                {/*
+                  Wejście do logowania służbowego dla pasażera.
+
+                  Wcześniej jedyną drogą był adres `?planista=1`. W zainstalowanej
+                  aplikacji (PWA) nie ma paska adresu, więc planista nie miał jak
+                  się zalogować — a to była realna blokada, nie kosmetyka.
+
+                  Świadomie w stopce, jako sama ikona: widok pasażera nie może
+                  reklamować planisty (pilnuje tego `test-dispatcher-mileage`),
+                  a to narzędzie dla służb, nie funkcja dla podróżnego. Ikona ma
+                  `aria-label`, więc czytnik ekranu nazywa ją wprost.
+                */}
+                {!isStaff && onOpenStaffLogin && (
+                  <button
+                    type="button"
+                    data-testid="sidebar-open-staff-login"
+                    onClick={onOpenStaffLogin}
+                    aria-label="Logowanie służbowe (Planista / Dyspozytor)"
+                    title="Logowanie służbowe (Planista / Dyspozytor)"
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-soft/75 text-ink-mute transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                  >
+                    <LogIn className="h-4 w-4" strokeWidth={2} />
+                  </button>
+                )}
 
                 {isStaff && onRoleChange && (
                   <button

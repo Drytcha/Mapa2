@@ -253,6 +253,7 @@ const baseSidebarProps = {
   onOpenLines: noop,
   onOpenPlanner: noop,
   onOpenMileage: noop,
+  onOpenStaffLogin: noop,
   onRoleChange: noop,
   mapStopCount: 120,
   busLoading: false,
@@ -287,6 +288,33 @@ assert.match(dispatcherHomeHtml, /data-testid="sidebar-open-mileage"/);
 assert.match(dispatcherHomeHtml, /Kalkulator km kursówki/);
 assert.match(dispatcherHomeHtml, /Dyspozytor · Wyloguj/);
 assert.doesNotMatch(dispatcherHomeHtml, /data-testid="rail-planner"/);
+
+// Widok pasażera: wiersz logowania służbowego MUSI być — w zainstalowanej
+// aplikacji (PWA) nie ma paska adresu, więc `?planista=1` to ślepa uliczka.
+const passengerHomeHtml = renderToStaticMarkup(
+  <MapInfoSidebar
+    {...baseSidebarProps}
+    role="passenger"
+    isPlanner={false}
+    isDispatcher={false}
+    view="home"
+  />,
+);
+assert.match(
+  passengerHomeHtml,
+  /data-testid="rail-staff-login"/,
+  "pasażer widzi wejście do logowania służbowego",
+);
+assert.match(
+  passengerHomeHtml,
+  /aria-label="Logowanie służbowe \(Planista \/ Dyspozytor\)"/,
+  "wejście ma nazwę dostępną (sama ikona bez etykiety byłaby nieczytelna)",
+);
+assert.doesNotMatch(
+  passengerHomeHtml,
+  /hasło|admin|mzk007/i,
+  "wejście nie zdradza danych logowania",
+);
 
 // Otwarty widok kalkulatora w roli Dyspozytora
 const dispatcherMileageHtml = renderToStaticMarkup(
@@ -328,9 +356,19 @@ const travelerHomeHtml = renderToStaticMarkup(
     view="home"
   />,
 );
+// Pasażer nie widzi MODUŁÓW planisty. Samo wejście do logowania służbowego
+// jest wyjątkiem: w PWA nie ma paska adresu, więc bez niego planista nie może
+// się zalogować (decyzja z 2026-12-01, zgłoszenie użytkownika). Etykietę
+// wejścia usuwamy przed sprawdzeniem, żeby nie myliła się z treścią panelu.
+assert.match(travelerHomeHtml, /data-testid="rail-staff-login"/);
+const travelerWithoutLoginLabel = travelerHomeHtml.replace(
+  /(aria-label|title)="Logowanie służbowe[^"]*"/g,
+  "",
+);
 assert.doesNotMatch(
-  travelerHomeHtml,
-  /Planista|Planer|Dyspozytor|Kalkulator km|Podróżny|Logowanie/i,
+  travelerWithoutLoginLabel,
+  /Planista|Planer|Dyspozytor|Kalkulator km|Podróżny/i,
+  "poza etykietą logowania pasażer nie widzi nic o planiście",
 );
 assert.doesNotMatch(travelerHomeHtml, /data-testid="rail-mileage"/);
 
