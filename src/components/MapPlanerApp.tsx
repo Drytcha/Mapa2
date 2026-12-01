@@ -20,7 +20,7 @@ import type {
 import type { LineEditorMapHandlers } from "./LineRouteEditorPanel";
 import type { CustomGtfsResumeTarget } from "./CustomGtfsBuilderDialog";
 import type { CustomGtfsMapSession } from "./CustomGtfsMapDrawToolbar";
-import MapInfoSidebar, { type SidebarView } from "./MapInfoSidebar";
+import MapInfoSidebar from "./MapInfoSidebar";
 import { useUserLocation } from "@/lib/useUserLocation";
 import {
   BusStopCard,
@@ -38,11 +38,14 @@ import {
 } from "./MapOverlays";
 import { Toast } from "./Toast";
 import {
-  loadVisibility,
-  saveVisibility,
-  type VisibilitySettings,
-  type VisibilityToggleKey,
-} from "@/lib/visibility";
+  loadRole,
+  rolePreferenceActions,
+  ROLE_STORAGE_KEY,
+  THEME_STORAGE_KEY,
+  useRoleFlags,
+  useRolePreferences,
+} from "@/lib/stores/rolePreferences";
+import { sidebarActions, useSidebarNavigation } from "@/lib/stores/sidebarNavigation";
 
 const PlanningPanel = lazy(() => import("./PlanningPanel"));
 const DutyMileageCalculator = lazy(() => import("./DutyMileageCalculator"));
@@ -111,7 +114,6 @@ import PerfHud from "@/components/PerfHud";
 import {
   formatWarsawClock,
   readStorageJson,
-  readStorageText,
   writeStorageJson,
   writeStorageText,
 } from "@/lib/core/time";
@@ -159,12 +161,10 @@ import {
   type BrigadeInfo,
   type BusStop,
   type LiveBusVehicle,
-  type MapStyle,
   type Place,
   type RouteStep,
   type ScheduleSettings,
   type SpeedOverrides,
-  type ThemeMode,
   type VehicleId,
   type VehicleProfile,
   type WalbrzychOperatorKey,
@@ -175,8 +175,6 @@ import { cn } from "@/utils/cn";
 
 const MapView = lazy(() => import("./MapView"));
 
-const THEME_STORAGE_KEY = "mapplaner.theme";
-const ROLE_STORAGE_KEY = "mapplaner.role";
 const FAVORITE_STOPS_STORAGE_KEY = "mapplaner.favorite-stops.v1";
 const EMPTY_STRING_SET = new Set<string>();
 const EMPTY_NEAR_MAP = new Map<string, number>();
@@ -212,13 +210,6 @@ function formatCacheAge(ageMs: number): string {
   return `${Math.floor(hours / 24)} dni temu`;
 }
 
-function loadRole(): AppRole {
-  const stored = readStorageText(ROLE_STORAGE_KEY);
-  if (stored === "planner") return "planner";
-  if (stored === "dispatcher") return "dispatcher";
-  return "traveler";
-}
-
 interface MapContextMenuState {
   lat: number;
   lon: number;
@@ -230,10 +221,6 @@ interface MapContextMenuState {
 
 const waypointId = () =>
   `wp-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}`;
-
-function loadTheme(): ThemeMode {
-  return readStorageText(THEME_STORAGE_KEY) === "light" ? "light" : "dark";
-}
 
 const copyToClipboard = async (text: string) => {
   try {
@@ -295,14 +282,13 @@ function MapPlanerWorkspace() {
   /** Stała faza próbkowania dziennika ulubionych (patrz `recordFavoriteBusSightings`). */
   const sightingPhaseRef = useRef(Math.floor(Math.random() * SIGHTING_MIN_GAP_MS));
   isRailViewportRef.current = isRailViewport;
-  const [role, setRole] = useState<AppRole>(() => loadRole());
-  const isPlanner = role === "planner";
-  const isDispatcher = role === "dispatcher";
-  const isStaff = isPlanner || isDispatcher;
-  const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
-  const [mapStyle, setMapStyle] = useState<MapStyle>(() =>
-    loadTheme() === "dark" ? "dark" : "light",
-  );
+  // Rola, motyw, styl mapy i widoczność warstw żyją w `useRolePreferences`
+  // (Zustand). Subskrybujemy po selektorze, więc np. zmiana motywu nie
+  // przerenderowuje listy przystanków, a zmiana roli nie rusza mapy.
+  const { role, isPlanner, isDispatcher, isStaff } = useRoleFlags();
+  const theme = useRolePreferences((state) => state.theme);
+  const mapStyle = useRolePreferences((state) => state.mapStyle);
+  const setMapStyle = useRolePreferences((state) => state.setMapStyle);
   const [brigade, setBrigade] = useState<BrigadeInfo>(() => boot?.brigade ?? loadBrigade());
   const [savedBrigades, setSavedBrigades] = useState<SavedBrigadePlan[]>(() => loadSavedBrigades());
   const [waypoints, setWaypoints] = useState<Waypoint[]>(initialWaypoints);
@@ -337,33 +323,18 @@ function MapPlanerWorkspace() {
   const [busScope, setBusScope] = useState("Wałbrzych i okolice");
   const [busSeconds, setBusSeconds] = useState(0);
   // Visibility preferences never hide the mandatory line, direction, speed or delay.
-  const [visibility, setVisibility] = useState<VisibilitySettings>(() => loadVisibility());
-  const updateVisibility = useCallback(
-    (patch: Partial<VisibilitySettings>) => setVisibility((current) => ({ ...current, ...patch })),
-    [],
-  );
-  const toggleVisibility = useCallback(
-    (key: VisibilityToggleKey) =>
-      setVisibility((current) => ({ ...current, [key]: !current[key] })),
-    [],
-  );
+  // Widoczność warstw: store zapisuje wybór od razu, więc zniknął `useEffect`
+  // wołający `saveVisibility` po każdej zmianie.
+  const visibility = useRolePreferences((state) => state.visibility);
   const showLiveBuses = visibility.liveBuses;
   const showTrafficSignals = visibility.trafficSignals;
   const showTurnarounds = visibility.turnarounds;
   const [selectedStop, setSelectedStop] = useState<BusStop | null>(null);
   const [contextMenu, setContextMenu] = useState<MapContextMenuState | null>(null);
-  const [mapSidebarOpen, setMapSidebarOpen] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      (loadRole() === "planner" || loadRole() === "dispatcher") &&
-      window.matchMedia?.("(min-width: 1024px)").matches,
-  );
-  const [sidebarView, setSidebarView] = useState<SidebarView>(() => {
-    const initialRole = loadRole();
-    if (initialRole === "planner") return "planner";
-    if (initialRole === "dispatcher") return "mileage";
-    return "home";
-  });
+  // Stan panelu bocznego: `useSidebarNavigation` (Zustand). Panel jest jeden
+  // dla wszystkich widoków i szerokości ekranu (decyzja `both_mobile`).
+  const mapSidebarOpen = useSidebarNavigation((state) => state.open);
+  const sidebarView = useSidebarNavigation((state) => state.view);
   const [plannerLoginOpen, setPlannerLoginOpen] = useState(false);
 
   // Bezpośredni link ?planista=1 lub ?dyspozytor=1 / ?dyspo=1 otwiera logowanie służbowe bez eksponowania go w UI pasażera.
@@ -477,8 +448,8 @@ function MapPlanerWorkspace() {
     setFocusFavoriteLine(line.shortName);
     setKursowkiOpen(false);
     setLinesOpen(true);
-    setSidebarView("lines");
-    setMapSidebarOpen(true);
+    sidebarActions.setView("lines");
+    sidebarActions.setOpen(true);
   }, []);
   const clearContextMenu = useCallback(() => setContextMenu(null), []);
   const clearSelectedStop = useCallback(() => setSelectedStop(null), []);
@@ -687,8 +658,8 @@ function MapPlanerWorkspace() {
       setLineEditorOpen(true);
       // Edytor tras to widok planisty — otwiera się w tym samym panelu bocznym
       // niezależnie od szerokości ekranu.
-      setSidebarView("planner");
-      setMapSidebarOpen(true);
+      sidebarActions.setView("planner");
+      sidebarActions.setOpen(true);
     },
     [isPlanner],
   );
@@ -781,8 +752,8 @@ function MapPlanerWorkspace() {
   useEffect(() => {
     if (window.location.hash.includes("/walbrzych/brigades/")) {
       setKursowkiOpen(true);
-      setSidebarView("kursowki");
-      setMapSidebarOpen(true);
+      sidebarActions.setView("kursowki");
+      sidebarActions.setOpen(true);
     }
   }, []);
 
@@ -869,9 +840,9 @@ function MapPlanerWorkspace() {
 
   useEffect(() => {
     if (!isPlanner && sidebarView === "planner") {
-      setSidebarView("home");
+      sidebarActions.setView("home");
     } else if (!isStaff && sidebarView === "mileage") {
-      setSidebarView("home");
+      sidebarActions.setView("home");
     }
   }, [isPlanner, isStaff, sidebarView]);
 
@@ -891,13 +862,16 @@ function MapPlanerWorkspace() {
   useEffect(() => {
     if (isPlanner || !tripOpen) return;
     if (tripPick && !isRailViewport) {
-      setMapSidebarOpen(false);
+      sidebarActions.setOpen(false);
       return;
     }
-    setSidebarView("trip");
-    setMapSidebarOpen(true);
+    sidebarActions.setView("trip");
+    sidebarActions.setOpen(true);
   }, [isPlanner, tripOpen, tripPick, isRailViewport]);
 
+  // Motyw jest już zapisany przez store; <html> ustawia `themeBoot.ts` przed
+  // pierwszym renderem i `toggleTheme` przy przełączeniu. Zostaje synchronizacja
+  // na wypadek, gdyby motyw zmienił się z innej karty przeglądarki.
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
     document.documentElement.style.colorScheme = theme;
@@ -922,10 +896,6 @@ function MapPlanerWorkspace() {
         : TRAVELER_TITLE;
   }, [isPlanner, isDispatcher]);
 
-  useEffect(() => {
-    saveVisibility(visibility);
-  }, [visibility]);
-
   const clearBusAndCourseTargetForNav = useCallback(() => {
     setCourseTargetStop(null);
     setBusOverlay(false);
@@ -934,7 +904,7 @@ function MapPlanerWorkspace() {
 
   const collapseMobileDrawersForNav = useCallback(() => {
     if (!isRailViewportRef.current) {
-      setMapSidebarOpen(false);
+      sidebarActions.setOpen(false);
       setCourseDrawerOpen(false);
     }
   }, []);
@@ -988,19 +958,19 @@ function MapPlanerWorkspace() {
     setSettingsOpen(false);
     // Szuflada planera ma stan zwinięcia z poprzedniej sesji — startuj zwinięta,
     // inaczej na telefonie od razu przykrywa mapę.
-    setRole(next);
+    rolePreferenceActions.setRole(next);
     if (next === "planner") {
       // Planer żyje wyłącznie w panelu bocznym — także na telefonie. Wcześniej
       // na wąskim ekranie trafiał do dolnej szuflady, a sidebar był dla niego
       // zablokowany, więc to samo planowanie miało dwa różne UI.
-      setSidebarView("planner");
-      setMapSidebarOpen(true);
+      sidebarActions.setView("planner");
+      sidebarActions.setOpen(true);
     } else if (next === "dispatcher") {
-      setSidebarView("mileage");
-      setMapSidebarOpen(true);
+      sidebarActions.setView("mileage");
+      sidebarActions.setOpen(true);
     } else {
-      setSidebarView("home");
-      setMapSidebarOpen(false);
+      sidebarActions.setView("home");
+      sidebarActions.setOpen(false);
     }
     showToast(
       next === "planner"
@@ -1108,10 +1078,10 @@ function MapPlanerWorkspace() {
     const bounds = mapRef.current?.getBounds();
     if (!bounds) return;
     // The bus button should not silently refresh an invisible layer.
-    if (visibility.stops === "off") updateVisibility({ stops: "all" });
+    if (visibility.stops === "off") rolePreferenceActions.updateVisibility({ stops: "all" });
     setSelectedStop(null);
     void loadBusStops(bounds, "Wałbrzych i okolice + bieżący widok", true, true);
-  }, [loadBusStops, updateVisibility, visibility.stops]);
+  }, [loadBusStops, visibility.stops]);
 
   const selectBusStop = useCallback((stop: BusStop, center: boolean) => {
     // A late first GPS fix must not move the map away from the selected stop.
@@ -1121,32 +1091,29 @@ function MapPlanerWorkspace() {
     setSelectedStop((current) => {
       const next = current?.id === stop.id ? null : stop;
       if (next) {
-        setSidebarView("stop");
-        setMapSidebarOpen(true);
+        sidebarActions.setView("stop");
+        sidebarActions.setOpen(true);
       } else {
-        setSidebarView("home");
-        if (!isRailViewportRef.current) setMapSidebarOpen(false);
+        sidebarActions.setView("home");
+        if (!isRailViewportRef.current) sidebarActions.setOpen(false);
       }
       return next;
     });
     if (center) mapRef.current?.centerOn(stop.lat, stop.lon, 16);
   }, []);
 
-  const selectStopFromFinder = useCallback(
-    (stop: BusStop) => {
-      userPannedRef.current = true;
-      setFollowUser(false);
-      busOverlayRequestRef.current = null;
-      setSelectedLiveBus(null);
-      setSelectedStop(stop);
-      setSidebarView("stop");
-      setMapSidebarOpen(true);
-      setBusQuery("");
-      updateVisibility({ stops: "all" });
-      mapRef.current?.centerOn(stop.lat, stop.lon, 16);
-    },
-    [updateVisibility],
-  );
+  const selectStopFromFinder = useCallback((stop: BusStop) => {
+    userPannedRef.current = true;
+    setFollowUser(false);
+    busOverlayRequestRef.current = null;
+    setSelectedLiveBus(null);
+    setSelectedStop(stop);
+    sidebarActions.setView("stop");
+    sidebarActions.setOpen(true);
+    setBusQuery("");
+    rolePreferenceActions.updateVisibility({ stops: "all" });
+    mapRef.current?.centerOn(stop.lat, stop.lon, 16);
+  }, []);
 
   const addBusStop = useCallback(
     (stop: BusStop, role: "via" | "start" | "end" = "via") => {
@@ -1802,8 +1769,8 @@ function MapPlanerWorkspace() {
     setKursowkaReturnDateId(null);
     setLinesOpen(false);
     setKursowkiOpen(true);
-    setSidebarView("kursowki");
-    setMapSidebarOpen(true);
+    sidebarActions.setView("kursowki");
+    sidebarActions.setOpen(true);
   }, []);
 
   const handlePreviewCourse = useCallback(
@@ -1833,11 +1800,11 @@ function MapPlanerWorkspace() {
         setTripPick(null);
         setContextMenu(null);
         if (isRailViewportRef.current) {
-          setSidebarView("course");
-          setMapSidebarOpen(true);
+          sidebarActions.setView("course");
+          sidebarActions.setOpen(true);
           setCourseSidebarOpen(true);
         } else {
-          setMapSidebarOpen(false);
+          sidebarActions.setOpen(false);
         }
         if (!options?.silent) {
           showToast(
@@ -1952,7 +1919,8 @@ function MapPlanerWorkspace() {
   const closeLiveBus = useCallback(() => {
     busOverlayRequestRef.current = null;
     setSelectedLiveBus(null);
-    setSidebarView((current) => (current === "bus" ? "home" : current));
+    // Zustand nie przyjmuje aktualizatora funkcją — czytamy stan wprost.
+    if (useSidebarNavigation.getState().view === "bus") sidebarActions.setView("home");
   }, []);
 
   const handleSelectBus = useCallback(
@@ -1963,14 +1931,14 @@ function MapPlanerWorkspace() {
       if (favoritesOnlyFleet && !favoriteBusIds.has(bus.vehicleId)) {
         setFavoritesOnlyFleet(false);
       }
-      updateVisibility({ liveBuses: true });
+      rolePreferenceActions.updateVisibility({ liveBuses: true });
       setSelectedStop(null);
       setSelectedLiveBus(bus);
       if (isRailViewportRef.current) {
-        setSidebarView("bus");
-        setMapSidebarOpen(true);
+        sidebarActions.setView("bus");
+        sidebarActions.setOpen(true);
       } else {
-        setMapSidebarOpen(false);
+        sidebarActions.setOpen(false);
       }
       // Nigdy nie zostawiaj poprzedniej trasy pod nowo wybranym pojazdem.
       setKursowkaOverlay(null);
@@ -2140,13 +2108,9 @@ function MapPlanerWorkspace() {
     setStepsOpen(false);
   };
 
-  const toggleTheme = () => {
-    const next = theme === "light" ? "dark" : "light";
-    setTheme(next);
-    if (mapStyle !== "satellite") {
-      setMapStyle(next === "dark" ? "dark" : "light");
-    }
-  };
+  // Store zapisuje wybór, ustawia klasę na <html> i dopasowuje styl mapy
+  // (satelita nie ma wariantu jasny/ciemny, więc zostaje bez zmian).
+  const toggleTheme = rolePreferenceActions.toggleTheme;
 
   const currentStepInfo = useMemo(
     () => currentStepForProgress(navigationRoute, navProgress),
@@ -2621,7 +2585,7 @@ function MapPlanerWorkspace() {
                     {(!mapSidebarOpen || (isRailViewport && sidebarView !== "home")) && (
                       <MapQuickBar
                         sidebarOpen={mapSidebarOpen}
-                        onToggleSidebar={() => setMapSidebarOpen((open) => !open)}
+                        onToggleSidebar={sidebarActions.toggleOpen}
                         showLiveBuses={showLiveBuses}
                         hasLiveBuses={favoritesOnlyFleet ? fleetBusCount > 0 : hasLiveBuses}
                         busStops={busStops}
@@ -2636,7 +2600,9 @@ function MapPlanerWorkspace() {
                         isPlanner={isStaff}
                         hideSearch
                         showLiveBuses={showLiveBuses}
-                        onToggleLiveBuses={() => toggleVisibility("liveBuses")}
+                        onToggleLiveBuses={() =>
+                          rolePreferenceActions.toggleVisibility("liveBuses")
+                        }
                         operatorFilter={operatorFilter}
                         onOperatorFilter={setOperatorFilter}
                         liveVehicles={fleetVisibleBuses}
@@ -2644,16 +2610,22 @@ function MapPlanerWorkspace() {
                         onToggleFavoritesOnly={setFavoritesOnlyFleet}
                         favoriteBusCount={fleetBusCount}
                         busKursowka={visibility.busKursowka}
-                        onToggleBusKursowka={() => toggleVisibility("busKursowka")}
+                        onToggleBusKursowka={() =>
+                          rolePreferenceActions.toggleVisibility("busKursowka")
+                        }
                         busStops={busStops}
                         liveTraffic={liveTraffic}
                         onRefreshLive={() => void fetchLiveBuses(true)}
                         signalCount={isPlanner ? trafficSignals.length : 0}
                         showTrafficSignals={visibility.trafficSignals}
-                        onToggleTrafficSignals={() => toggleVisibility("trafficSignals")}
+                        onToggleTrafficSignals={() =>
+                          rolePreferenceActions.toggleVisibility("trafficSignals")
+                        }
                         turnaroundCount={isPlanner ? turnaroundSpots.length : 0}
                         showTurnarounds={visibility.turnarounds}
-                        onToggleTurnarounds={() => toggleVisibility("turnarounds")}
+                        onToggleTurnarounds={() =>
+                          rolePreferenceActions.toggleVisibility("turnarounds")
+                        }
                         onSelectBus={handleSelectBus}
                         onSelectStop={selectStopFromFinder}
                       />
@@ -2771,8 +2743,8 @@ function MapPlanerWorkspace() {
                   setLinesOpen(false);
                   setKursowkiOpen(false);
                   setCourseSidebarOpen(false);
-                  setMapSidebarOpen(true);
-                  setSidebarView("favorites");
+                  sidebarActions.setOpen(true);
+                  sidebarActions.setView("favorites");
                 }}
               />
             </div>
@@ -2844,7 +2816,7 @@ function MapPlanerWorkspace() {
           <MapInfoSidebar
             open={mapSidebarOpen}
             onOpenChange={(nextOpen) => {
-              setMapSidebarOpen(nextOpen);
+              sidebarActions.setOpen(nextOpen);
               if (!nextOpen) {
                 setKursowkiOpen(false);
                 setLinesOpen(false);
@@ -2854,7 +2826,7 @@ function MapPlanerWorkspace() {
               }
             }}
             onClose={() => {
-              setMapSidebarOpen(false);
+              sidebarActions.setOpen(false);
               setKursowkiOpen(false);
               setLinesOpen(false);
               if (sidebarView === "course") {
@@ -2863,7 +2835,7 @@ function MapPlanerWorkspace() {
             }}
             view={sidebarView}
             onViewChange={(nextView) => {
-              setSidebarView(nextView);
+              sidebarActions.setView(nextView);
               setLinesOpen(nextView === "lines");
               setKursowkiOpen(nextView === "kursowki");
               if (nextView === "trip") {
@@ -2887,26 +2859,26 @@ function MapPlanerWorkspace() {
               setKursowkaDeepLink({});
               setKursowkaReturnDateId(null);
               setKursowkiOpen(true);
-              setSidebarView("kursowki");
-              setMapSidebarOpen(true);
+              sidebarActions.setView("kursowki");
+              sidebarActions.setOpen(true);
             }}
             onOpenLines={() => {
               setKursowkiOpen(false);
               setLinesOpen(true);
-              setSidebarView("lines");
-              setMapSidebarOpen(true);
+              sidebarActions.setView("lines");
+              sidebarActions.setOpen(true);
             }}
             onOpenPlanner={() => {
               setKursowkiOpen(false);
               setLinesOpen(false);
-              setSidebarView("planner");
-              setMapSidebarOpen(true);
+              sidebarActions.setView("planner");
+              sidebarActions.setOpen(true);
             }}
             onOpenMileage={() => {
               setKursowkiOpen(false);
               setLinesOpen(false);
-              setSidebarView("mileage");
-              setMapSidebarOpen(true);
+              sidebarActions.setView("mileage");
+              sidebarActions.setOpen(true);
             }}
             onOpenSteps={() => setStepsOpen(true)}
             onOpenFleet={() => setFleetOpen(true)}
@@ -2933,7 +2905,7 @@ function MapPlanerWorkspace() {
             onSelectStop={selectStopFromFinder}
             liveVehicles={fleetVisibleBuses}
             showLiveBuses={showLiveBuses}
-            onToggleLiveBuses={() => toggleVisibility("liveBuses")}
+            onToggleLiveBuses={() => rolePreferenceActions.toggleVisibility("liveBuses")}
             favoritesOnly={favoritesOnlyFleet}
             onToggleFavoritesOnly={(next) => {
               setFavoritesOnlyFleet(next);
@@ -2954,7 +2926,7 @@ function MapPlanerWorkspace() {
                 showToast("Wyznacz trasę, aby pokazać przystanki przy niej.");
                 return;
               }
-              updateVisibility(patch);
+              rolePreferenceActions.updateVisibility(patch);
             }}
             signalCount={trafficSignals.length}
             turnaroundCount={turnaroundSpots.length}
@@ -2971,8 +2943,8 @@ function MapPlanerWorkspace() {
             onOpenTripPlanner={() => {
               setTripOpen(true);
               setTripPick(null);
-              setSidebarView("trip");
-              setMapSidebarOpen(true);
+              sidebarActions.setView("trip");
+              sidebarActions.setOpen(true);
             }}
             routeReady={routeReady}
             engineLabel={isPlanner ? readableEngine(activeRoute.engine) : undefined}
@@ -3041,7 +3013,7 @@ function MapPlanerWorkspace() {
                     onClose={() => {
                       setTripOpen(false);
                       setTripPick(null);
-                      setSidebarView("home");
+                      sidebarActions.setView("home");
                     }}
                     refreshNonce={tripNonce}
                   />
@@ -3061,7 +3033,7 @@ function MapPlanerWorkspace() {
                   onFavoriteLineFocusHandled={() => setFocusFavoriteLine(null)}
                   onClose={() => {
                     setLinesOpen(false);
-                    setSidebarView("home");
+                    sidebarActions.setView("home");
                   }}
                   onEditLineRoute={
                     isPlanner
@@ -3097,7 +3069,7 @@ function MapPlanerWorkspace() {
                   initialDateId={kursowkaReturnDateId}
                   onClose={() => {
                     setKursowkiOpen(false);
-                    setSidebarView("home");
+                    sidebarActions.setView("home");
                   }}
                   onOpenNsNhDiff={
                     isPlanner
@@ -3121,8 +3093,8 @@ function MapPlanerWorkspace() {
                   onLoadTripToPlanner={(payload) => {
                     handleLoadTripToPlanner(payload);
                     setKursowkiOpen(false);
-                    setSidebarView("planner");
-                    setMapSidebarOpen(true);
+                    sidebarActions.setView("planner");
+                    sidebarActions.setOpen(true);
                   }}
                   canLoadToPlanner={isPlanner}
                   isPlanner={isStaff}
@@ -3141,8 +3113,8 @@ function MapPlanerWorkspace() {
                   onToggleFavorite={() => toggleFavoriteStop(selectedStop)}
                   onClose={() => {
                     setSelectedStop(null);
-                    setSidebarView("home");
-                    if (!isRailViewport) setMapSidebarOpen(false);
+                    sidebarActions.setView("home");
+                    if (!isRailViewport) sidebarActions.setOpen(false);
                   }}
                   onAddVia={() => addBusStop(selectedStop, "via")}
                   onSetStart={() => addBusStop(selectedStop, "start")}
@@ -3188,14 +3160,14 @@ function MapPlanerWorkspace() {
                       setCourseSidebarOpen(false);
                       stopCourseNavigation();
                       setKursowkaOverlay(null);
-                      setSidebarView("home");
+                      sidebarActions.setView("home");
                     }}
                     onFit={() => mapRef.current?.fitOverlay()}
                     onBack={() => {
                       setKursowkaDeepLink({ code: kursowkaOverlay.course?.dutyCode || null });
                       setKursowkaReturnDateId(kursowkaOverlay.course?.dateId ?? null);
                       setKursowkiOpen(true);
-                      setSidebarView("kursowki");
+                      sidebarActions.setView("kursowki");
                     }}
                     onStartNavigation={() => {
                       if (kursowkaOverlay?.course) {
@@ -3230,8 +3202,8 @@ function MapPlanerWorkspace() {
                   setKursowkaDeepLink({ code: kursowkaOverlay.course?.dutyCode || null });
                   setKursowkaReturnDateId(kursowkaOverlay.course?.dateId ?? null);
                   setKursowkiOpen(true);
-                  setSidebarView("kursowki");
-                  setMapSidebarOpen(true);
+                  sidebarActions.setView("kursowki");
+                  sidebarActions.setOpen(true);
                 }}
                 onStartNavigation={() => {
                   if (kursowkaOverlay?.course) {
@@ -3246,7 +3218,7 @@ function MapPlanerWorkspace() {
                 onDrawerOpenChange={(open) => {
                   setCourseDrawerOpen(open);
                   setCourseSidebarOpen(open);
-                  if (open) setMapSidebarOpen(false);
+                  if (open) sidebarActions.setOpen(false);
                 }}
               />
             </Suspense>

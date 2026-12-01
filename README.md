@@ -31,7 +31,7 @@ i `import.meta.glob` w wersjach dostępnych od Node 20.3+/22).
 | `npm run format:fix` | Prettier `--write`                                          |
 | `npm run check:env`  | Sprawdzenie, że kod czyta tylko zadeklarowane zmienne env   |
 | `npm test`           | `typecheck` + `check:env` + `test:unit`                     |
-| `npm run test:unit`  | 27 zestawów testów jednostkowych (bez przeglądarki i sieci) |
+| `npm run test:unit`  | 28 zestawów testów jednostkowych (bez przeglądarki i sieci) |
 | `npm run bench:load` | Benchmark wczytywania GTFS (wymaga Playwright)              |
 
 Pojedyncze zestawy uruchamia się przez `npm run test:<nazwa>`, np.
@@ -52,6 +52,7 @@ src/
 │   └── PlanningPanel.tsx # planer tras w sidebarze
 ├── lib/
 │   ├── engine/           # GTFS: parser, worker, magazyn, brygady, PDF-y, overrides
+│   ├── stores/           # Zustand: preferencje per rola, nawigacja panelu bocznego
 │   ├── core/             # fundamenty: cache, retry, diagnostyka, czas, tekst
 │   ├── hooks/            # hooki Reacta (routing, geolokalizacja, …)
 │   └── *.ts              # logika domenowa (geo, trasy, opóźnienia, eksport)
@@ -90,6 +91,16 @@ desktopie. Nie dodawaj drugiej szuflady ani osobnego ekranu na te same dane.
 
 Wszystkie panele nad mapą biorą numer z `LAYERS`. Wartości są rozdzielone o 10,
 żeby kolejność była jednoznaczna. Test pilnuje, że między warstwami jest zapas.
+
+### Stan: lokalny vs. Zustand
+
+Stan, który jest **preferencją użytkownika** (rola, motyw, styl mapy,
+widoczność warstw) albo steruje **jednym panelem** (otwarcie, aktywny widok),
+żyje w Zustandzie (`src/lib/stores/`). Reszta — mapa, trasa, kursówki — zostaje
+w `MapPlanerApp`: jest zbyt sprzężona z efektami Leafleta, żeby przenosić ją
+hurtem. Akcje store są stałymi referencjami (`rolePreferenceActions`,
+`sidebarActions`), więc można ich używać w `useEffect` bez wpisywania do
+tablic zależności i bez re-subskrypcji.
 
 ### Skala typograficzna
 
@@ -130,7 +141,7 @@ Nowe żądania sieciowe przepuszczaj przez `fetchWithRetry` (`lib/core/fetchRetr
 
 ## Testy i CI
 
-`npm run test:unit` uruchamia **27 zestawów** bez sieci i bez przeglądarki —
+`npm run test:unit` uruchamia **28 zestawów** bez sieci i bez przeglądarki —
 GTFS budujemy syntetycznie w pamięci (`scripts/test-journey-planner.ts`),
 a `fetch` jest stubowany. Testy są dopasowane do zachowania, nie do implementacji:
 sprawdzają np., że kurs po północy (24:10) jest widoczny przed północą, że
@@ -164,8 +175,10 @@ i `NEXT_PUBLIC_BASE_PATH=/Mapa2` (prefiks assetów).
 
 Znane ograniczenia:
 
-- `MapPlanerApp.tsx` ma ~3,4 k linii i kilkadziesiąt `useState` — rozbicie
-  (Zustand per rola) jest zaplanowane, ale jeszcze nie zrobione.
+- `MapPlanerApp.tsx` ma ~3,3 k linii. Stan preferencji (rola, motyw, styl mapy,
+  widoczność warstw, panel boczny) jest już w Zustandzie
+  (`src/lib/stores/`); pozostałe ~60 `useState` to stan mapy, trasy i kursówek —
+  jego rozbicie wymaga testów wizualnych i jest osobnym krokiem.
 - CSP działa przez `<meta>` (GitHub Pages nie pozwala na nagłówki HTTP):
   `script-src 'self'` bez `unsafe-inline`, bo skrypt motywu jest osobnym
   plikiem (`vite.config.ts` → `themeBootPlugin`).
