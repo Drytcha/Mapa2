@@ -24,16 +24,39 @@ for (const host of ["fonts.googleapis.com", "fonts.gstatic.com"]) {
   );
 }
 
-// 2. Fonty są w paczce, nie z CDN.
+// 2. Fonty są w paczce, nie z CDN — i tylko podzbiory, których używamy.
 assert.match(
   globalsCss,
-  /@import "@fontsource-variable\/manrope\/index\.css"/,
-  "Manrope jest importowany z paczki @fontsource-variable",
+  /url\("@fontsource-variable\/manrope\/files\/manrope-latin-wght-normal\.woff2"\)/,
+  "Manrope (latin) jest wczytywany z paczki @fontsource-variable",
 );
 assert.match(
   globalsCss,
-  /@import "@fontsource-variable\/jetbrains-mono\/index\.css"/,
-  "JetBrains Mono jest importowany z paczki @fontsource-variable",
+  /url\("@fontsource-variable\/manrope\/files\/manrope-latin-ext-wght-normal\.woff2"\)/,
+  "Manrope (latin-ext, polskie znaki) jest wczytywany z paczki",
+);
+assert.match(
+  globalsCss,
+  /url\("@fontsource-variable\/jetbrains-mono\/files\/jetbrains-mono-latin-wght-normal\.woff2"\)/,
+  "JetBrains Mono (latin) jest wczytywany z paczki",
+);
+assert.match(
+  globalsCss,
+  /url\("@fontsource-variable\/jetbrains-mono\/files\/jetbrains-mono-latin-ext-wght-normal\.woff2"\)/,
+  "JetBrains Mono (latin-ext) jest wczytywany z paczki",
+);
+// Podzbiory cyrylicy/greki/wietnamskiego są zbędne w polskiej aplikacji i
+// dodawały ~6 kB gzip samych deklaracji `@font-face` do CSS.
+assert.doesNotMatch(
+  globalsCss,
+  /cyrillic|greek|vietnamese/,
+  "arkusz nie deklaruje zbędnych podzbiorów (cyrylica/greka/wietnamski)",
+);
+// Liczymy realne deklaracje (na początku linii), nie wzmianki w komentarzach.
+assert.equal(
+  (globalsCss.match(/^@font-face \{/gm) ?? []).length,
+  4,
+  "są dokładnie 4 deklaracje @font-face (2 rodziny × latin + latin-ext)",
 );
 assert.ok(
   pkg.dependencies?.["@fontsource-variable/manrope"],
@@ -73,11 +96,10 @@ for (const file of globSync("src/**/*.{ts,tsx,css,html}") as string[]) {
 assert.deepEqual(offenders, [], `te pliki nadal ładują fonty z Google: ${offenders.join(", ")}`);
 
 // 5. `font-display` jest ustawiony (brak = niewidoczny tekst do 3 s).
-assert.ok(
-  (await read("node_modules/@fontsource-variable/manrope/index.css")).includes(
-    "font-display: swap",
-  ),
-  "warianty @fontsource deklarują font-display: swap",
+assert.equal(
+  (globalsCss.match(/font-display: swap/g) ?? []).length,
+  4,
+  "każda deklaracja @font-face ma font-display: swap",
 );
 
 console.log("OK: fonty hostowane lokalnie, zero odwołań do Google CDN (RODO)");

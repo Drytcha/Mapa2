@@ -1,4 +1,13 @@
 @import "tailwindcss";
+
+/*
+ * Tailwind w v4 domyślnie skanuje **całe repozytorium**, w tym pliki `.md`.
+ * Raport z audytu (`AUDYT-2.md`) cytuje klasy `text-[7px]`, `text-[8px]` itd.
+ * jako przykład problemu — i Tailwind generował je do builda, mimo że żaden
+ * komponent ich nie używa. Dokumentacja nie jest źródłem prawdy o UI.
+ */
+@source not "../../*.md";
+@source not "../../**/*.md";
 @import "leaflet/dist/leaflet.css";
 
 /*
@@ -7,10 +16,70 @@
  * Wcześniej index.html pobierał dwa arkusze z Google CDN: blokowało to pierwszy
  * render i wysyłało adres IP każdego użytkownika do Google bez zgody (RODO).
  * Oba warianty są zmienne (jedna oś wagi), więc zamiast 9 plików mamy 2.
- * `unicode-range` ogranicza pobieranie do potrzebnego zakresu znaków.
+ *
+ * Importujemy wyłącznie podzbiory `latin` i `latin-ext`:
+ * - aplikacja jest po polsku, więc cyrylica, greka i wietnamski nigdy się nie
+ *   przydadzą, a ich `unicode-range` (kilkaset bajtów × 12 wpisów `@font-face`)
+ *   puchnie w CSS o ~6 kB gzip;
+ * - przeglądarka i tak pobiera tylko plik potrzebny do znaków w dokumencie,
+ *   ale sam arkusz z deklaracjami musiała pobrać w całości.
+ * Polskie znaki (ą, ć, ę, ł, ń, ó, ś, ź, ż) leżą w `latin-ext`.
  */
-@import "@fontsource-variable/manrope/index.css";
-@import "@fontsource-variable/jetbrains-mono/index.css";
+/*
+ * `@font-face` piszemy sami, zamiast importować `index.css` z paczki:
+ * paczka deklaruje 6 podzbiorów na rodzinę (cyrylica, greka, wietnamski,
+ * łacina + rozszerzenia), a aplikacja używa wyłącznie `latin` i `latin-ext`.
+ * Sztywne `@import` wszystkich podzbiorów dodawało ~6 kB gzip samych deklaracji.
+ *
+ * Pliki podajemy przez `url()` względem `node_modules` — Vite przepisze je na
+ * `assets/*.woff2` z hashem, więc działają też na GitHub Pages z prefiksem.
+ */
+@font-face {
+  font-family: "Manrope Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("@fontsource-variable/manrope/files/manrope-latin-ext-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: "Manrope Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-ext-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 @custom-variant dark (&:where(.dark, .dark *));
 

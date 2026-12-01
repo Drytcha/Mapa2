@@ -1,3 +1,10 @@
 /node_modules/
 /dist/
 /src/assets/walbrzych-gtfs.zip
+/build/
+/coverage/
+.env
+.env.local
+*.local
+*.log
+.DS_Store
