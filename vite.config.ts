@@ -163,6 +163,13 @@ export default defineConfig({
         rollupOptions: {
           output: {
             manualChunks(id) {
+              // The Vite preload helper is shared by the entry and every lazy
+              // chunk. Rollup parks it inside the first chunk that imports it
+              // (`vendor-pdf`), which made the entry pull 384 kB of jsPDF on
+              // load. Pin it to its own 1 kB chunk instead.
+              if (id.includes("preload-helper")) {
+                return "vite-helpers";
+              }
               // Tylko duże migawki trafiają do osobnego, leniwego chunku.
               // Małe pliki (`live-duty-lines.json` ~110 B, `live-duty-operators.json`
               // ~7 kB) muszą zostać w chunku głównym — wspólny `transit-data`
