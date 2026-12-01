@@ -1,0 +1,171 @@
+# Mapa2 — autobusy Wałbrzycha na żywo
+
+Interaktywna mapa komunikacji miejskiej Wałbrzycha: pozycje GPS wozów MZUK i ŚKA,
+przystanki, odjazdy, planer podróży, kursówki, rozkłady i narzędzia planisty.
+Aplikacja jest **w pełni statyczna** (GitHub Pages) — cała logika, parsowanie GTFS
+i baza działają w przeglądarce, bez własnego backendu.
+
+---
+
+## Szybki start
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+```
+
+Wymagania: **Node 22+** (projekt używa `AbortSignal.any`, `AbortSignal.timeout`
+i `import.meta.glob` w wersjach dostępnych od Node 20.3+/22).
+
+### Skrypty
+
+| Komenda              | Co robi                                                     |
+| -------------------- | ----------------------------------------------------------- |
+| `npm run dev`        | Serwer developerski Vite z HMR                              |
+| `npm run build`      | Build produkcyjny do `dist/`                                |
+| `npm run preview`    | Podgląd builda lokalnie                                     |
+| `npm run typecheck`  | `tsc --noEmit` (strict + `noUnusedLocals`)                  |
+| `npm run lint`       | ESLint (0 błędów; budżet 35 ostrzeżeń)                      |
+| `npm run lint:fix`   | ESLint z autopoprawkami                                     |
+| `npm run format`     | Prettier `--check`                                          |
+| `npm run format:fix` | Prettier `--write`                                          |
+| `npm run check:env`  | Sprawdzenie, że kod czyta tylko zadeklarowane zmienne env   |
+| `npm test`           | `typecheck` + `check:env` + `test:unit`                     |
+| `npm run test:unit`  | 25 zestawów testów jednostkowych (bez przeglądarki i sieci) |
+| `npm run bench:load` | Benchmark wczytywania GTFS (wymaga Playwright)              |
+
+Pojedyncze zestawy uruchamia się przez `npm run test:<nazwa>`, np.
+`npm run test:journey-planner`, `npm run test:bus`, `npm run test:route-editor`.
+
+---
+
+## Architektura
+
+```
+src/
+├── main.tsx              # wejście: montuje <App /> w ErrorBoundary, prefetch w tle
+├── App.tsx               # wybór ról i powłoka aplikacji
+├── components/           # 38 komponentów (mapa, panele, sidebar, dialogi)
+│   ├── MapPlanerApp.tsx  # orkiestrator stanu (~3,4 k l.) — patrz „Dług techniczny”
+│   ├── MapView.tsx       # Leaflet: kafle, przystanki, pojazdy, kursy, edytor tras
+│   ├── MapInfoSidebar.tsx# jedyny panel boczny (wszystkie widoki, każda szerokość)
+│   └── PlanningPanel.tsx # planer tras w sidebarze
+├── lib/
+│   ├── engine/           # GTFS: parser, worker, magazyn, brygady, PDF-y, overrides
+│   ├── core/             # fundamenty: cache, retry, diagnostyka, czas, tekst
+│   ├── hooks/            # hooki Reacta (routing, geolokalizacja, …)
+│   └── *.ts              # logika domenowa (geo, trasy, opóźnienia, eksport)
+├── config/               # env, warstwy z-index, stałe UI
+├── data/                 # migawki JSON (przystanki, sygnalizacja, brygady)
+└── app/globals.css       # Tailwind 4 + skala typograficzna + warstwy mapy
+scripts/                  # testy i narzędzia (uruchamiane przez tsx)
+```
+
+### Przepływ danych
+
+1. **`main.tsx`** montuje aplikację i po pierwszej klatce pobiera migawki
+   (`requestIdleCallback`) — nie konkurują z krytycznym chunkiem GTFS.
+2. **GTFS** (zip ~1 MB) trafia do **Web Workera** (`lib/engine/gtfsWorker.ts`):
+   parsowanie, budowa rozkładu i planowanie podróży dzieją się poza wątkiem UI.
+   Wynik jest trzymany w IndexedDB, więc drugie wejście startuje z cache.
+3. **Dane na żywo** (`lib/engine/gtfsRt.ts`, `liveBrigades.ts`) są odpytywane
+   cyklicznie. Każde żądanie ma limit czasu i ponawianie z backoffem
+   (`lib/core/fetchRetry.ts`); pollowanie floty zwalnia przy niepowodzeniach
+   i zatrzymuje się, gdy karta jest w tle.
+4. **Geokodowanie i marszruty piesze** (Nominatim, OSRM) mają dwupoziomowy
+   cache: pamięć + IndexedDB (`lib/core/persistentCache.ts`), żeby po
+   odświeżeniu strony nie płacić limitów publicznych API.
+
+---
+
+## Zasady, których warto się trzymać
+
+### Jeden sidebar
+
+Cała obsługa użytkownika (planer, trasa, kurs, przystanek, brygady, dyspozytor)
+dzieje się w **jednym panelu bocznym** (`MapInfoSidebar`) — na telefonie i na
+desktopie. Nie dodawaj drugiej szuflady ani osobnego ekranu na te same dane.
+
+### Warstwy `z-index` tylko z `config/ui.ts`
+
+Wszystkie panele nad mapą biorą numer z `LAYERS`. Wartości są rozdzielone o 10,
+żeby kolejność była jednoznaczna. Test pilnuje, że między warstwami jest zapas.
+
+### Skala typograficzna
+
+Rozmiary tekstu pochodzą wyłącznie ze skali `@theme` w `globals.css`
+(`text-mini`, `text-body`, `text-md`…). Nie używaj `text-[13px]` — test
+`test:type-scale` tego pilnuje. Stopnie `lg`/`xl`/`2xl`/`3xl`/`4xl` są
+domyślnymi Tailwinda i **nie są nadpisywane**; własne mają sufiks `2`.
+
+### Fonty bez third-party CDN
+
+Manrope i JetBrains Mono są hostowane razem z aplikacją (paczki
+`@fontsource-variable`), tylko podzbiory `latin` + `latin-ext`. Wysyłanie
+adresu IP użytkownika do Google przy samym renderowaniu byłoby niezgodne
+z RODO — pilnuje tego `test:assets-policy`.
+
+### Awaria nie może dać białego ekranu
+
+`<App />` jest w `ErrorBoundary`: błąd renderowania pokazuje ekran z akcjami
+(ponów, wczytaj od nowa, wyczyść dane lokalne) i trafia do diagnostyki.
+
+### Sieć: limit czasu i retry
+
+Nowe żądania sieciowe przepuszczaj przez `fetchWithRetry` (`lib/core/fetchRetry.ts`):
+
+- ponawiamy `408/429/5xx` i błędy sieci, **nie** ponawiamy `4xx`,
+- każda próba ma `AbortSignal.timeout`,
+- anulowanie użytkownika ma pierwszeństwo (żadnych ponowień po `abort`).
+
+---
+
+## Testy i CI
+
+`npm run test:unit` uruchamia **25 zestawów** bez sieci i bez przeglądarki —
+GTFS budujemy syntetycznie w pamięci (`scripts/test-journey-planner.ts`),
+a `fetch` jest stubowany. Testy są dopasowane do zachowania, nie do implementacji:
+sprawdzają np., że kurs po północy (24:10) jest widoczny przed północą, że
+przesiadka ma nieujemny czas, albo że po timeoucie publikacji użytkownik
+dostaje komunikat, że lokalne zmiany są zapisane.
+
+Zestawy wymagające Playwrighta (`test:*:e2e`, `test:stops:build`) nie wchodzą
+do CI — potrzebują prawdziwej przeglądarki. Test `test:ci-coverage` pilnuje,
+żeby żaden nowy test jednostkowy nie wypadł po cichu z `test:unit`.
+
+CI (`.github/workflows/deploy.yml`) w kolejności: `typecheck` → `lint` +
+`format` → `check:env` + `test:unit` → `build` → deploy na GitHub Pages.
+
+---
+
+## Zmienne środowiskowe
+
+Aplikacja czyta **tylko** zmienne zadeklarowane w `src/config/env.ts`
+(pilnuje tego `npm run check:env`). Wszystkie mają sensowne wartości domyślne —
+build działa bez pliku `.env`. Do GitHub Pages build używa `VITE_STATIC_PAGES=1`
+i `NEXT_PUBLIC_BASE_PATH=/Mapa2` (prefiks assetów).
+
+---
+
+## Dokumentacja i dług techniczny
+
+- **[AUDYT.md](AUDYT.md)** — pierwszy przegląd (wydajność, XSS, struktura).
+- **[AUDYT-2.md](AUDYT-2.md)** — drugi audyt z planem 15 punktów (§8); większość
+  pozycji z sekcji „teraz” jest już wdrożona.
+- **[ZMIANY.md](ZMIANY.md)** — historia zmian w ujęciu produktowym.
+
+Znane ograniczenia:
+
+- `MapPlanerApp.tsx` ma ~3,4 k linii i kilkadziesiąt `useState` — rozbicie
+  (Zustand per rola) jest zaplanowane, ale jeszcze nie zrobione.
+- Brak PWA/Service Workera: po pierwszej wizycie aplikacja nie działa offline.
+- Brak CSP przez `<meta>` — inline skrypt motywu w `index.html` musi zostać
+  przeniesiony, zanim CSP da się włączyć bez `unsafe-inline`.
+
+---
+
+## Licencja danych
+
+Dane rozkładowe pochodzą z GTFS ZDKiUM Wałbrzych; trasy piesze z OSRM/FOSSGIS;
+geokodowanie z OpenStreetMap/Nominatim. Szanuj limity publicznych API — dlatego
+w aplikacji działa trwały cache.
