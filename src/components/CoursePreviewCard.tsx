@@ -427,7 +427,7 @@ export default function CoursePreviewCard({
                   >
                     <span className="relative flex w-5 shrink-0 justify-center self-stretch pt-0.5">
                       <span
-                        className="metric relative z-10 grid shrink-0 place-items-center rounded-full border border-white text-3xs font-black text-white shadow-xs"
+                        className="metric relative z-10 grid shrink-0 place-items-center rounded-full border border-white text-2xs font-black leading-none text-white shadow-xs"
                         style={{
                           width: isTarget ? 17 : 15,
                           height: isTarget ? 17 : 15,
@@ -447,7 +447,7 @@ export default function CoursePreviewCard({
                         {index + 1}
                       </span>
                     </span>
-                    <span className="metric w-[2.9em] shrink-0 pt-px text-2xs font-extrabold text-ink-soft">
+                    <span className="metric w-[2.9em] shrink-0 pt-px text-2xs font-extrabold leading-tight text-ink-soft">
                       {time}
                       {stop.afterMidnight && (
                         <span
@@ -460,7 +460,7 @@ export default function CoursePreviewCard({
                     </span>
                     <span
                       className={cn(
-                        "min-w-0 flex-1 text-2xs font-semibold leading-snug",
+                        "min-w-0 flex-1 text-2xs font-semibold leading-tight",
                         isTarget
                           ? "font-extrabold text-ink"
                           : "text-ink group-hover:text-brand-ink",
