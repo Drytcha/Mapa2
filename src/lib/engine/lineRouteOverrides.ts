@@ -633,15 +633,61 @@ function encodeBase64Utf8(text: string): string {
   return btoa(binary);
 }
 
+/**
+ * Limit czasu dla pojedynczego wywołania GitHub API.
+ *
+ * Bez niego „Publikuj” na słabym łączu wisiałoby w nieskończoność: `fetch`
+ * czeka domyślnie bez końca, a użytkownik nie dostaje ani sukcesu, ani błędu.
+ */
+const GITHUB_TIMEOUT_MS = 15_000;
+
+/**
+ * `AbortSignal.timeout` zamiast ręcznego `AbortController` + `setTimeout`:
+ * platforma sama rozłącza żądanie, nie trzeba pamiętać o `clearTimeout`
+ * w `finally`. Sygnał jest też łączony z `init.signal`, gdy wywołujący
+ * ma własne anulowanie (np. zamknięcie okna dialogowego).
+ */
+function githubSignal(init?: RequestInit): AbortSignal {
+  const timeout = AbortSignal.timeout(GITHUB_TIMEOUT_MS);
+  return init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+}
+
+/**
+ * `fetch` do GitHub z limitem czasu i komunikatem po polsku.
+ *
+ * `onTimeout` jest funkcją, nie stringiem, żeby komunikat mówił, *który* krok
+ * się nie udał (odczyt vs zapis) i co zrobić z lokalnymi zmianami.
+ */
+async function fetchWithGithubTimeout(
+  url: string,
+  init: RequestInit,
+  onTimeout: () => string,
+): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, signal: githubSignal(init) });
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new Error(onTimeout());
+    }
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new Error("Publikacja została anulowana.");
+    }
+    // Błąd sieci (offline/CORS) — `fetch` rzuca TypeError bez statusu.
+    throw new Error(
+      "Nie udało się połączyć z GitHub. Sprawdź połączenie z internetem i spróbuj ponownie.",
+    );
+  }
+}
+
 async function fetchJsonWithTimeout(
   url: string,
   init?: RequestInit,
   timeoutMs = 7_000,
 ): Promise<{ ok: boolean; status: number; json: unknown | null }> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
   try {
-    const res = await fetch(url, { ...init, signal: controller.signal, cache: "no-store" });
+    const res = await fetch(url, { ...init, signal, cache: "no-store" });
     if (!res.ok) return { ok: false, status: res.status, json: null };
     const ct = res.headers.get("content-type") ?? "";
     const text = await res.text();
@@ -653,8 +699,6 @@ async function fetchJsonWithTimeout(
     // Timeout/CORS to normalny stan offline — zapisujemy tylko do diagnostyki.
     reportDiagnostic("warn", "route-overrides", error, url);
     return { ok: false, status: 0, json: null };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -942,7 +986,9 @@ export async function publishLineRouteOverridesToGitHub(
   let sha: string | undefined;
   let remoteOverrides: Record<string, LineRouteOverride> = {};
 
-  const getRes = await fetch(getUrl, { headers, cache: "no-store" });
+  const getRes = await fetchWithGithubTimeout(getUrl, { headers, cache: "no-store" }, () =>
+    "Odczyt pliku z GitHub przekroczył limit czasu. Sprawdź połączenie i spróbuj ponownie.",
+  );
   if (getRes.ok) {
     const data = (await getRes.json()) as { sha?: string; content?: string };
     sha = data.sha;
@@ -999,16 +1045,21 @@ export async function publishLineRouteOverridesToGitHub(
 
   // 3. Commit updated JSON file to GitHub.
   const putUrl = githubApiContentsUrl({ owner, repo, branch, path }, false);
-  const putRes = await fetch(putUrl, {
-    method: "PUT",
-    headers,
-    body: JSON.stringify({
-      message,
-      content: encodeBase64Utf8(jsonBody),
-      branch,
-      ...(sha ? { sha } : {}),
-    }),
-  });
+  const putRes = await fetchWithGithubTimeout(
+    putUrl,
+    {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({
+        message,
+        content: encodeBase64Utf8(jsonBody),
+        branch,
+        ...(sha ? { sha } : {}),
+      }),
+    },
+    () =>
+      "Publikacja na GitHub przekroczyła limit czasu. Zmiany lokalne są zapisane — spróbuj ponownie.",
+  );
 
   if (!putRes.ok) {
     const errData = (await putRes.json().catch(() => null)) as { message?: string } | null;
