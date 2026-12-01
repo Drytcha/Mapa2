@@ -45,6 +45,7 @@ import {
   useRolePreferences,
 } from "@/lib/stores/rolePreferences";
 import { sidebarActions, useSidebarNavigation } from "@/lib/stores/sidebarNavigation";
+import { copyToClipboard } from "@/lib/core/clipboard";
 
 const PlanningPanel = lazy(() => import("./PlanningPanel"));
 const DutyMileageCalculator = lazy(() => import("./DutyMileageCalculator"));
@@ -219,27 +220,6 @@ interface MapContextMenuState {
 
 const waypointId = () =>
   `wp-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}`;
-
-const copyToClipboard = async (text: string) => {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    try {
-      const textarea = document.createElement("textarea");
-      textarea.value = text;
-      textarea.style.position = "fixed";
-      textarea.style.opacity = "0";
-      document.body.appendChild(textarea);
-      textarea.select();
-      const copied = document.execCommand("copy");
-      textarea.remove();
-      return copied;
-    } catch {
-      return false;
-    }
-  }
-};
 
 const subscribeToHydration = () => () => {};
 

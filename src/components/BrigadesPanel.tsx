@@ -240,16 +240,22 @@ export default function BrigadesPanel({
   }, [routes, lineId]);
 
   // Travellers never see planner-only "S" lines: hide their brigades and strip them from mixed ones.
+  //
+  // UWAGA (React #185): ten `useMemo` **nie może** tworzyć nowych obiektów.
+  // Wcześniej zwracał `{ ...item, trips, lineIds, tripCount }`, więc każde
+  // wywołanie dawało świeże referencje. Efekt niżej robi `setDetail(item.trips)`,
+  // co wymusza render → memo liczy się od nowa → nowe referencje → efekt →
+  // `setDetail` … i React po ~50 iteracjach przerywa „Maximum update depth
+  // exceeded”, czyli #185. Lista pozycji jest tylko do wyświetlania, więc
+  // filtrujemy płytko (bez kopiowania) i zachowujemy tożsamość elementów.
   const visibleItems = useMemo(() => {
     const items = result?.items ?? [];
     if (showTechnicalNotes) return items;
-    return items.flatMap((item) => {
-      const trips = item.trips.filter((trip) => !isPlannerOnlyLine(trip.lineId));
-      const lineIds = item.lineIds.filter((line) => !isPlannerOnlyLine(line));
-      if (!trips.length && !lineIds.length) return [];
-      if (isPlannerOnlyLine(item.primaryLine) && !lineIds.length) return [];
-      return [{ ...item, trips, lineIds, tripCount: trips.length || item.tripCount }];
-    });
+    return items.filter(
+      (item) =>
+        item.trips.some((trip) => !isPlannerOnlyLine(trip.lineId)) ||
+        item.lineIds.some((line) => !isPlannerOnlyLine(line)),
+    );
   }, [result, showTechnicalNotes]);
 
   useEffect(() => {

@@ -90,7 +90,10 @@ export default function FleetOperatorPanel({
           <h2 className="truncate text-body font-extrabold tracking-[-0.01em] text-ink">
             Przewoźnik wozów
           </h2>
-          <Pill tone={manualCount ? "amber" : "neutral"} className="max-w-[150px] truncate text-tiny">
+          <Pill
+            tone={manualCount ? "amber" : "neutral"}
+            className="max-w-[150px] truncate text-tiny"
+          >
             {manualCount ? `${manualCount} ręcznie` : `${buses.length} z GPS`}
           </Pill>
         </button>
@@ -209,7 +212,14 @@ function OperatorRow({
               aria-pressed={active}
               aria-label={`Ustaw ${OPERATOR_NAMES[option.key]} dla wozu ${number} (${option.hint})`}
               title={option.hint}
-              style={active ? { background: OPERATOR_STYLES[option.key].bg, color: OPERATOR_STYLES[option.key].fg } : undefined}
+              style={
+                active
+                  ? {
+                      background: OPERATOR_STYLES[option.key].bg,
+                      color: OPERATOR_STYLES[option.key].fg,
+                    }
+                  : undefined
+              }
               className={cn(
                 "h-6 rounded-md border px-1.5 text-mini font-extrabold transition-colors disabled:opacity-50",
                 active

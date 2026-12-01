@@ -34,9 +34,41 @@ import { ErrorBoundary } from "../src/components/ErrorBoundary";
   assert.doesNotMatch(html, /<script/i, "ekran awarii nie wstrzykuje skryptów");
   assert.equal(
     (html.match(/type="button"/g) ?? []).length,
-    3,
-    "każdy przycisk ma type=button (nie wysyła formularza przez przypadek)",
+    4,
+    "każdy przycisk ma type=button, w tym „Kopiuj błąd”",
   );
+
+  // Kopiowanie samego błędu — bez przepisywania komunikatu ręcznie.
+  assert.match(html, /data-testid="error-copy"/, "przycisk kopiowania błędu jest na ekranie");
+  assert.match(html, /Kopiuj błąd/, "przycisk mówi wprost, co robi");
+  assert.match(
+    html,
+    /aria-label="Skopiuj sam opis błędu do schowka"/,
+    "przycisk ma dostępną etykietę (sama ikonka nie wystarcza czytnikom ekranu)",
+  );
+  assert.match(html, /select-text/, "sam komunikat da się zaznaczyć, gdy schowek jest zablokowany");
+  assert.doesNotMatch(
+    html,
+    /Zaznacz i skopiuj/,
+    "komunikat o zablokowanym schowku pokazuje się dopiero po nieudanej próbie",
+  );
+}
+
+// 2b. Zakodowany błąd Reacta (#185) dostaje ludzkie wyjaśnienie — sam numer
+//     po minifikacji nic nie mówi osobie zgłaszającej problem.
+{
+  class Forced extends ErrorBoundary {
+    state = ErrorBoundary.getDerivedStateFromError(
+      new Error("Minified React error #185; visit https://react.dev/errors/185"),
+    );
+  }
+  const html = renderToStaticMarkup(createElement(Forced, null));
+  assert.match(
+    html,
+    /Maximum update depth exceeded/,
+    "numer 185 jest tłumaczony na opis pętli aktualizacji",
+  );
+  assert.match(html, /#185/, "oryginalny kod zostaje w raporcie");
   assert.equal(
     ErrorBoundary.getDerivedStateFromError(new Error("x")).error?.message,
     "x",
