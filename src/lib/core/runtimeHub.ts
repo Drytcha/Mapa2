@@ -236,6 +236,8 @@ let fleetFetcher: FleetFetcher | null = null;
 let latestFleet: { at: number; snapshot: LiveFleetSnapshot; signature: string } | null = null;
 let fleetLoading = false;
 let fleetTimer: ReturnType<typeof setTimeout> | null = null;
+/** Liczba nieudanych pobrań floty z rzędu — steruje backoffem antywykładniczym. */
+let fleetFailureCount = 0;
 let fleetVisibilityAttached = false;
 const fleetDemands = new Map<string, FleetDemand>();
 
@@ -362,13 +364,25 @@ function clearFleetTimer(): void {
   }
 }
 
+/**
+ * Odstęp do kolejnego pobrania floty. Po serii nieudanych pobrań nie
+ * bombardujemy serwera co 2,5 s — opóźnienie rośnie wykładniczo (×2, ×4, …)
+ * i nigdy nie przekracza 60 s. Pierwsze udane pobranie natychmiast wraca do
+ * normalnego rytmu.
+ */
+export function computeFleetPollDelay(baseMs: number, failures: number): number {
+  if (failures <= 0) return baseMs;
+  const backoff = Math.min(2 ** (Math.min(failures, 6) - 1), 32);
+  return Math.min(baseMs * backoff, 60_000);
+}
+
 function scheduleNextFleetPoll(): void {
   clearFleetTimer();
   const delay = desiredPollIntervalMs();
   if (delay === null || !fleetFetcher) return;
   fleetTimer = setTimeout(() => {
     void triggerFleetRefresh(false);
-  }, delay);
+  }, computeFleetPollDelay(delay, fleetFailureCount));
 }
 
 export async function triggerFleetRefresh(force = false): Promise<LiveFleetSnapshot | null> {
@@ -379,8 +393,10 @@ export async function triggerFleetRefresh(force = false): Promise<LiveFleetSnaps
   }
   try {
     const data = await fleetFetcher(force);
+    fleetFailureCount = 0;
     return recordFleetSnapshot(data);
   } catch {
+    fleetFailureCount = Math.min(fleetFailureCount + 1, 6);
     return latestFleet?.snapshot ?? null;
   } finally {
     if (fleetLoading) {

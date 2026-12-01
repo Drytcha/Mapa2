@@ -303,3 +303,23 @@ main().catch((err) => {
   console.error(err);
   process.exit(1);
 });
+
+/* -------------------------------------------------------------------------- */
+/*  Backoff pollingu floty — serwer nie może dostać 2,5 s × ∞ po awarii       */
+/* -------------------------------------------------------------------------- */
+{
+  const { computeFleetPollDelay } = await import("../src/lib/core/runtimeHub");
+  assert.equal(computeFleetPollDelay(2500, 0), 2500, "bez awarii — normalny rytm");
+  assert.equal(computeFleetPollDelay(2500, 1), 2500, "pierwsza awaria nie spowalnia");
+  assert.equal(computeFleetPollDelay(2500, 2), 5000, "druga awaria — ×2");
+  assert.equal(computeFleetPollDelay(2500, 3), 10000, "trzecia awaria — ×4");
+  assert.equal(computeFleetPollDelay(2500, 6), 60000, "szósta awaria — sufit 60 s");
+  assert.equal(computeFleetPollDelay(2500, 50), 60000, "sufit obowiązuje zawsze");
+  assert.equal(
+    computeFleetPollDelay(20_000, 3),
+    60_000,
+    "wolny rytm też nie przekracza 60 s",
+  );
+  assert.equal(computeFleetPollDelay(2500, -1), 2500, "ujemna liczba awarii jest bezpieczna");
+  console.log("OK: backoff pollingu floty rośnie wykładniczo do 60 s");
+}
