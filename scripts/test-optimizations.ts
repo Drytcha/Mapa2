@@ -202,6 +202,14 @@ async function main() {
   // 9. Synchronizacja nakładek korekt tras oraz operatorów dla Web Workera
   await initLineRouteOverrides();
   const overlaySnap = exportOverridesOverlay();
+  // Worker nie pobiera już własnej kopii `line-route-overrides.json` (219 kB) —
+  // dostaje gotową mapę w `base`. Sprawdzamy, że nakładka faktycznie ją niesie
+  // i że po jej zastosowaniu mapa jest niepusta.
+  assert.ok(overlaySnap.base, "nakładka dla Workera zawiera scaloną mapę korekt");
+  assert.ok(
+    Object.keys(overlaySnap.base ?? {}).length > 0,
+    "scalona mapa korekt nie jest pusta (plik wbudowany się wczytał)",
+  );
   applyOverridesOverlay(overlaySnap);
   const ops = exportDynamicDutyOperators();
   assert.ok(Object.keys(ops).length > 10);

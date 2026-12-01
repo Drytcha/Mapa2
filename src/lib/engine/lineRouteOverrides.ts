@@ -31,6 +31,8 @@ export const DEFAULT_OVERRIDES_REPO_PATH = "src/data/line-route-overrides.json";
 const LOCAL_DIFF_KV_KEY = "line_route_overrides_local_diff_v1";
 const REMOTE_CACHE_KV_KEY = "line_route_overrides_remote_cache_v1";
 const GITHUB_CONFIG_STORAGE_KEY = "mapplaner.githubPublish.v1";
+/** Token publikacji żyje tylko w `sessionStorage` (patrz `saveGitHubPublishConfig`). */
+const GITHUB_TOKEN_STORAGE_KEY = "mapplaner.githubPublish.token.v1";
 const DEV_API_ENDPOINT = "/api/line-route-overrides";
 
 export type OverrideScope = "variant" | "direction";
@@ -1109,24 +1111,60 @@ export function loadGitHubPublishConfig(): GitHubPublishConfig {
     path: DEFAULT_OVERRIDES_REPO_PATH,
     token: "",
   };
-  if (typeof localStorage === "undefined") return defaults;
+  let token = "";
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      token = sessionStorage.getItem(GITHUB_TOKEN_STORAGE_KEY)?.trim() || "";
+    } catch {
+      /* Optional storage */
+    }
+  }
+  if (typeof localStorage === "undefined") return { ...defaults, token };
   try {
     const raw = localStorage.getItem(GITHUB_CONFIG_STORAGE_KEY);
-    if (!raw) return defaults;
+    if (!raw) return { ...defaults, token };
     const parsed = JSON.parse(raw) as Partial<GitHubPublishConfig>;
     return {
       owner: parsed.owner?.trim() || defaults.owner,
       repo: parsed.repo?.trim() || defaults.repo,
       branch: parsed.branch?.trim() || defaults.branch,
       path: parsed.path?.trim() || defaults.path,
-      token: parsed.token?.trim() || "",
+      // Starsze wersje zapisywały token obok konfiguracji — nadal go honorujemy,
+      // ale przy najbliższym zapisie zostanie przeniesiony do `sessionStorage`.
+      token: token || parsed.token?.trim() || "",
     };
   } catch {
-    return defaults;
+    return { ...defaults, token };
   }
 }
 
+function oldTokenInLocalStorage(): boolean {
+  if (typeof localStorage === "undefined") return false;
+  try {
+    const raw = localStorage.getItem(GITHUB_CONFIG_STORAGE_KEY);
+    if (!raw) return false;
+    return "token" in (JSON.parse(raw) as Record<string, unknown>);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Adres repozytorium jest publiczny i może zostać w `localStorage`.
+ * Token NIE — trzymamy go wyłącznie w `sessionStorage`, żeby skradziony XSS-em
+ * albo pozostawiona otwarta karta nie dawały trwałego zapisu do repozytorium.
+ * Po zamknięciu karty token znika i trzeba go wkleić ponownie.
+ */
 export function saveGitHubPublishConfig(config: GitHubPublishConfig): void {
+  const token = config.token.trim();
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      if (token) sessionStorage.setItem(GITHUB_TOKEN_STORAGE_KEY, token);
+      else sessionStorage.removeItem(GITHUB_TOKEN_STORAGE_KEY);
+    } catch {
+      /* Optional storage */
+    }
+  }
   if (typeof localStorage === "undefined") return;
   try {
     localStorage.setItem(
@@ -1136,15 +1174,28 @@ export function saveGitHubPublishConfig(config: GitHubPublishConfig): void {
         repo: config.repo.trim() || DEFAULT_GITHUB_REPO,
         branch: config.branch.trim() || DEFAULT_GITHUB_BRANCH,
         path: config.path.trim() || DEFAULT_OVERRIDES_REPO_PATH,
-        token: config.token.trim(),
       }),
     );
+    // Sprzątamy token zapisany przez starsze wersje aplikacji.
+    if (oldTokenInLocalStorage()) {
+      const raw = localStorage.getItem(GITHUB_CONFIG_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && "token" in parsed) delete parsed.token;
+      localStorage.setItem(GITHUB_CONFIG_STORAGE_KEY, JSON.stringify(parsed ?? {}));
+    }
   } catch {
     /* Optional storage */
   }
 }
 
 export function clearGitHubPublishToken(): void {
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      sessionStorage.removeItem(GITHUB_TOKEN_STORAGE_KEY);
+    } catch {
+      /* Optional storage */
+    }
+  }
   const cfg = loadGitHubPublishConfig();
   saveGitHubPublishConfig({ ...cfg, token: "" });
 }
@@ -1157,5 +1208,6 @@ export function resetLineRouteOverridesForTests(): void {
   devApiAvailable = false;
   localDiff = { saved: {}, deleted: [] };
   initialized = false;
+  injectedBase = null;
   rebuildMerged(false);
 }
