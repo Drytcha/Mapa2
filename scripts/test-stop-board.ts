@@ -77,27 +77,39 @@ function group(
 }
 
 const main9 = direction("Wałbrzych Główny");
-const variant9 = direction("Wałbrzych Główny", "a", "kurs przedłużony do przystanku Podwale - Forteczna");
+const variant9 = direction(
+  "Wałbrzych Główny",
+  "a",
+  "kurs przedłużony do przystanku Podwale - Forteczna",
+);
 const main2 = direction("Boguszów-Gorce");
 
 const groups: DepartureLineGroup[] = [
-  group("9", [main9, variant9], [
-    { dep: departure("10:05", NOW + 5 * 60_000), dir: main9 },
-    { dep: departure("10:35", NOW + 35 * 60_000), dir: variant9 },
-    { dep: departure("09:50", NOW - 10 * 60_000), dir: main9 },
-    {
-      dep: departure("10:10", NOW + 10 * 60_000, {
-        tripId: "late",
-        isRealtime: true,
-        delaySeconds: 300,
-      }),
-      dir: main9,
-    },
-  ]),
-  group("2", [main2], [
-    { dep: departure("10:12", NOW + 12 * 60_000, { routeShort: "2" }), dir: main2 },
-    { dep: departure("10:02", NOW + 2 * 60_000, { routeShort: "2" }), dir: main2 },
-  ]),
+  group(
+    "9",
+    [main9, variant9],
+    [
+      { dep: departure("10:05", NOW + 5 * 60_000), dir: main9 },
+      { dep: departure("10:35", NOW + 35 * 60_000), dir: variant9 },
+      { dep: departure("09:50", NOW - 10 * 60_000), dir: main9 },
+      {
+        dep: departure("10:10", NOW + 10 * 60_000, {
+          tripId: "late",
+          isRealtime: true,
+          delaySeconds: 300,
+        }),
+        dir: main9,
+      },
+    ],
+  ),
+  group(
+    "2",
+    [main2],
+    [
+      { dep: departure("10:12", NOW + 12 * 60_000, { routeShort: "2" }), dir: main2 },
+      { dep: departure("10:02", NOW + 2 * 60_000, { routeShort: "2" }), dir: main2 },
+    ],
+  ),
 ];
 
 // 1. Kursy już odjechane nie trafiają na tablicę.

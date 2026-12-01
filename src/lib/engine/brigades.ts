@@ -23,11 +23,7 @@ import {
   rosterDutiesForTrips,
 } from "./brigadeVerification";
 import { OPERATOR_NAMES } from "./fleetOperators";
-import {
-  ensureGtfsSeeded,
-  getTripLengthMap,
-  type GtfsLineItem,
-} from "./gtfsStore";
+import { ensureGtfsSeeded, getTripLengthMap, type GtfsLineItem } from "./gtfsStore";
 import { getLiveWalbrzychBuses } from "./gtfsRt";
 import { blockNumber, fetchLiveTrips } from "./liveBrigades";
 import { loadOfficialStopsByIdAsync } from "./officialStops";
@@ -139,9 +135,7 @@ export function formatBrigadeDate(dateId: string): string {
   const parsed = DateTime.fromFormat(dateId, "yyyyLLdd", {
     zone: BRIGADE_ZONE,
   });
-  return parsed.isValid
-    ? parsed.setLocale("pl").toFormat("cccc, d LLLL yyyy")
-    : dateId;
+  return parsed.isValid ? parsed.setLocale("pl").toFormat("cccc, d LLLL yyyy") : dateId;
 }
 
 export function describeServiceIds(serviceIds: Iterable<string>): string {
@@ -162,7 +156,7 @@ export function describeServiceIds(serviceIds: Iterable<string>): string {
 
 export function resolveBrigadeReference(
   initialKursowkaId?: string | null,
-  initialKursowkaCode?: string | null
+  initialKursowkaCode?: string | null,
 ): { lineId?: string; brigadeNumber?: string } {
   const raw = (initialKursowkaCode || initialKursowkaId || "").trim();
   if (!raw) return {};
@@ -197,9 +191,7 @@ export function computeWorkSpans(times: [number, number][]): string[] {
   }
   const spans: string[] = [];
   for (let i = 0; i < boundaries.length; i += 2) {
-    spans.push(
-      `${formatBrigadeClock(boundaries[i])} – ${formatBrigadeClock(boundaries[i + 1])}`
-    );
+    spans.push(`${formatBrigadeClock(boundaries[i])} – ${formatBrigadeClock(boundaries[i + 1])}`);
   }
   return spans;
 }
@@ -211,12 +203,10 @@ export function brigadeMatchesVehicle(number: string, kursowka: string): boolean
 
 export function mergeDutyTimes(
   existing: [number, number][],
-  incoming: [number, number][]
+  incoming: [number, number][],
 ): [number, number][] {
   return [
-    ...new Map(
-      [...existing, ...incoming].map((pair) => [`${pair[0]}:${pair[1]}`, pair])
-    ).values(),
+    ...new Map([...existing, ...incoming].map((pair) => [`${pair[0]}:${pair[1]}`, pair])).values(),
   ].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 }
 
@@ -239,7 +229,7 @@ export async function loadBrigades(
   _routes: GtfsLineItem[],
   lineId: string,
   dateId: string,
-  _signal?: AbortSignal
+  _signal?: AbortSignal,
 ): Promise<BrigadesResult> {
   const store = await ensureGtfsSeeded();
   const feedFrom = store.base.feedStartDate;
@@ -290,8 +280,7 @@ export async function loadBrigades(
   // Check live GPS fleet for vehicle attribution
   const liveVehicleByDuty = new Map<string, string>();
   const liveSnapshot =
-    getLatestFleetSnapshot() ??
-    (await getLiveWalbrzychBuses().catch(() => ({ vehicles: [] })));
+    getLatestFleetSnapshot() ?? (await getLiveWalbrzychBuses().catch(() => ({ vehicles: [] })));
   for (const bus of liveSnapshot.vehicles) {
     if (bus.dutyStatus === "confirmed" && bus.dutyCode) {
       liveVehicleByDuty.set(formatDutyCode(bus.dutyCode, "-"), bus.vehicleId);
@@ -323,7 +312,9 @@ export async function loadBrigades(
     const parsedPair = parseDutyPair(dashNumber);
     const primaryLine = parsedPair?.line ?? rawTrip.routeShort.toUpperCase();
     const lineShort = (
-      rawTrip.technicalCode || store.base.routesById.get(rawTrip.routeId)?.shortName || rawTrip.routeShort
+      rawTrip.technicalCode ||
+      store.base.routesById.get(rawTrip.routeId)?.shortName ||
+      rawTrip.routeShort
     ).toUpperCase();
 
     const opKey =
@@ -367,7 +358,7 @@ export async function loadBrigades(
 
   for (const bucket of groupedOfficial.values()) {
     bucket.trips.sort((a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id));
-    let operatorKey: WalbrzychOperatorKey =
+    const operatorKey: WalbrzychOperatorKey =
       bucket.operatorCounts.mzuk > 0 && bucket.operatorCounts.mzuk >= bucket.operatorCounts.ska
         ? "mzuk"
         : bucket.operatorCounts.ska > 0
@@ -406,15 +397,14 @@ export async function loadBrigades(
       dateId,
       dayStartMs,
       tripLengths,
-      toStop
+      toStop,
     );
     items.push(...fallbackItems);
   }
 
   items.sort(
     (a, b) =>
-      Number(a.unassigned) - Number(b.unassigned) ||
-      compareBrigadeNumbers(a.number, b.number)
+      Number(a.unassigned) - Number(b.unassigned) || compareBrigadeNumbers(a.number, b.number),
   );
 
   const wantedLine = lineId.trim().toUpperCase();
@@ -423,9 +413,7 @@ export async function loadBrigades(
       ? items
       : items.filter(
           (item) =>
-            item.unassigned ||
-            item.lineIds.includes(wantedLine) ||
-            item.primaryLine === wantedLine
+            item.unassigned || item.lineIds.includes(wantedLine) || item.primaryLine === wantedLine,
         );
 
   // Rozkład operatora zna brygady, których nie ma w załadowanej paczce GTFS
@@ -464,7 +452,7 @@ async function buildFallbackUnnumberedBrigades(
   dateId: string,
   dayStartMs: number,
   tripLengths: Map<string, number>,
-  toStop: (id: string, fallbackName: string) => BrigadeStop
+  toStop: (id: string, fallbackName: string) => BrigadeStop,
 ): Promise<BrigadeItem[]> {
   const confirmed = new Map<string, string>();
   for (const obs of await loadLiveObservations()) {
@@ -480,7 +468,9 @@ async function buildFallbackUnnumberedBrigades(
 
   const builderTrips: BuilderTrip[] = rawSubList.map((rawTrip) => {
     const line = (
-      rawTrip.technicalCode || store.base.routesById.get(rawTrip.routeId)?.shortName || rawTrip.routeShort
+      rawTrip.technicalCode ||
+      store.base.routesById.get(rawTrip.routeId)?.shortName ||
+      rawTrip.routeShort
     ).toUpperCase();
     return {
       id: rawTrip.rawTripId,
@@ -503,7 +493,7 @@ async function buildFallbackUnnumberedBrigades(
       id: trip.id,
       line: trip.line,
       startMs: dayStartMs + trip.startMinutes * 60_000,
-    }))
+    })),
   );
   for (const trip of builderTrips) {
     const rosterDuty = dutyByTrip.get(trip.id);
@@ -557,8 +547,9 @@ async function buildFallbackUnnumberedBrigades(
 
   const loose = built.filter((b) => b.unassigned).flatMap((b) => b.trips);
   if (loose.length > 0) {
-    const sortedLoose = [...loose]
-      .sort((a, b) => a.startMinutes - b.startMinutes || a.id.localeCompare(b.id));
+    const sortedLoose = [...loose].sort(
+      (a, b) => a.startMinutes - b.startMinutes || a.id.localeCompare(b.id),
+    );
     const trips: BrigadeTripView[] = sortedLoose.map((trip) => ({
       id: trip.id,
       lineId: trip.line,
@@ -597,7 +588,7 @@ async function buildFallbackUnnumberedBrigades(
 /** Full trip list of a duty — already populated in O(1) for gtfs.walbrzych.eu duties. */
 export async function loadBrigadeTrips(
   item: BrigadeItem,
-  _signal?: AbortSignal
+  _signal?: AbortSignal,
 ): Promise<BrigadeTripView[]> {
   if (item.unassigned || item.trips.length > 0) return item.trips;
 
@@ -671,7 +662,7 @@ export function buildBrigadesCsv(items: BrigadeItem[], dateId: string): string {
       const lineShare = m.lineBreakdown
         .map(
           (l) =>
-            `${l.lineId}: ${(l.meters / 1000).toFixed(1).replace(".", ",")} km (${l.trips} k.)`
+            `${l.lineId}: ${(l.meters / 1000).toFixed(1).replace(".", ",")} km (${l.trips} k.)`,
         )
         .join(", ");
       return [

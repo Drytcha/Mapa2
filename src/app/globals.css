@@ -1,11 +1,119 @@
 @import "tailwindcss";
+
+/*
+ * Tailwind w v4 domyślnie skanuje **całe repozytorium**, w tym pliki `.md`.
+ * Raport z audytu (`AUDYT-2.md`) cytuje klasy `text-[7px]`, `text-[8px]` itd.
+ * jako przykład problemu — i Tailwind generował je do builda, mimo że żaden
+ * komponent ich nie używa. Dokumentacja nie jest źródłem prawdy o UI.
+ */
+@source not "../../*.md";
+@source not "../../**/*.md";
 @import "leaflet/dist/leaflet.css";
+
+/*
+ * Fonty są hostowane razem z aplikacją, a nie z fonts.googleapis.com.
+ *
+ * Wcześniej index.html pobierał dwa arkusze z Google CDN: blokowało to pierwszy
+ * render i wysyłało adres IP każdego użytkownika do Google bez zgody (RODO).
+ * Oba warianty są zmienne (jedna oś wagi), więc zamiast 9 plików mamy 2.
+ *
+ * Importujemy wyłącznie podzbiory `latin` i `latin-ext`:
+ * - aplikacja jest po polsku, więc cyrylica, greka i wietnamski nigdy się nie
+ *   przydadzą, a ich `unicode-range` (kilkaset bajtów × 12 wpisów `@font-face`)
+ *   puchnie w CSS o ~6 kB gzip;
+ * - przeglądarka i tak pobiera tylko plik potrzebny do znaków w dokumencie,
+ *   ale sam arkusz z deklaracjami musiała pobrać w całości.
+ * Polskie znaki (ą, ć, ę, ł, ń, ó, ś, ź, ż) leżą w `latin-ext`.
+ */
+/*
+ * `@font-face` piszemy sami, zamiast importować `index.css` z paczki:
+ * paczka deklaruje 6 podzbiorów na rodzinę (cyrylica, greka, wietnamski,
+ * łacina + rozszerzenia), a aplikacja używa wyłącznie `latin` i `latin-ext`.
+ * Sztywne `@import` wszystkich podzbiorów dodawało ~6 kB gzip samych deklaracji.
+ *
+ * Pliki podajemy przez `url()` względem `node_modules` — Vite przepisze je na
+ * `assets/*.woff2` z hashem, więc działają też na GitHub Pages z prefiksem.
+ */
+@font-face {
+  font-family: "Manrope Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("@fontsource-variable/manrope/files/manrope-latin-ext-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: "Manrope Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-ext-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
+
+  /*
+   * Skala typograficzna.
+   *
+   * Wcześniej w projekcie było 1248 arbitralnych klas `text-[Npx]` w ~30
+   * rozmiarach z krokiem 0.5 px (7, 7.5, 8, 8.5, 9, 9.5…). Nie dało się tego
+   * sensownie przeglądać ani zmienić globalnie: każdy ekran miał własne
+   * „prawie takie samo” rozmiary. Teraz każdy stopień ma nazwę i jedno źródło
+   * prawdy, a arbitralne wartości nie są już w kodzie (pilnuje tego test).
+   *
+   * Rozmiary poniżej 12 px są celowe: to gęste etykiety mapy (numer przystanku,
+   * opóźnienie, chip linii), gdzie liczy się każdy piksel. Nazwy (`tiny`,
+   * `mini`, `2sm`) opisują rolę, nie wartość — gdyby skala kiedyś się zmieniła,
+   * wystarczy zmienić jedno miejsce.
+   */
+  --text-3xs: 6px;
+  --text-2xs: 7px;
+  --text-tiny: 8px;
+  --text-mini: 9px;
+  --text-2sm: 10px;
+  --text-sm2: 11px;
+  --text-body: 12px;
+  --text-md: 13px;
+  --text-lg2: 14px;
+  --text-xl2: 16px;
+  --text-2xl2: 20px;
+  --text-3xl2: 24px;
+  --text-4xl2: 34px;
 
   --color-canvas: #f1f3ee;
   --color-surface: #ffffff;
@@ -188,7 +296,10 @@ button {
 .leaflet-container.map-busy[data-zoom-tier="far"] .leaflet-vehicles-pane .live-bus-wrap > * {
   pointer-events: none !important;
 }
-.leaflet-container.map-busy[data-zoom-tier="far"] .leaflet-vehicles-pane .live-bus-wrap:not(.live-bus-wrap--selected) .live-bus {
+.leaflet-container.map-busy[data-zoom-tier="far"]
+  .leaflet-vehicles-pane
+  .live-bus-wrap:not(.live-bus-wrap--selected)
+  .live-bus {
   display: block;
   width: 9px;
   min-width: 9px;
@@ -202,7 +313,11 @@ button {
   font-size: 0;
   transition: none;
 }
-.leaflet-container.map-busy[data-zoom-tier="far"] .leaflet-vehicles-pane .live-bus-wrap:not(.live-bus-wrap--selected) .live-bus > * {
+.leaflet-container.map-busy[data-zoom-tier="far"]
+  .leaflet-vehicles-pane
+  .live-bus-wrap:not(.live-bus-wrap--selected)
+  .live-bus
+  > * {
   display: none !important;
 }
 
@@ -482,7 +597,9 @@ path.course-stop--tappable:hover {
   transform: scale(1.3);
   background: var(--color-highlight-soft);
   color: #13221b;
-  box-shadow: 0 0 0 1px rgb(5 23 51 / 68%), 0 4px 12px rgb(8 35 24 / 30%);
+  box-shadow:
+    0 0 0 1px rgb(5 23 51 / 68%),
+    0 4px 12px rgb(8 35 24 / 30%);
 }
 .leaflet-marker-icon.pin-wrap:focus-visible .bus-stop {
   outline: 3px solid #fbbf24;
@@ -561,7 +678,9 @@ path.course-stop--tappable:hover {
   box-shadow:
     0 0 0 2px rgba(9, 14, 22, 0.86),
     0 6px 16px rgb(0 0 0 / 50%);
-  transition: box-shadow 0.16s ease, transform 0.16s ease;
+  transition:
+    box-shadow 0.16s ease,
+    transform 0.16s ease;
 }
 .dark .live-bus {
   box-shadow:
@@ -609,10 +728,14 @@ path.course-stop--tappable:hover {
   border-width: 2.25px;
 }
 [data-zoom-tier="city"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-line,
-[data-zoom-tier="city"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-veh--solo {
+[data-zoom-tier="city"]
+  .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
+  .live-bus-veh--solo {
   font-size: 12.5px;
 }
-[data-zoom-tier="city"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-veh:not(.live-bus-veh--solo) {
+[data-zoom-tier="city"]
+  .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
+  .live-bus-veh:not(.live-bus-veh--solo) {
   font-size: 10.5px;
 }
 [data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus {
@@ -622,17 +745,24 @@ path.course-stop--tappable:hover {
   border-width: 2px;
 }
 [data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-line,
-[data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-veh--solo {
+[data-zoom-tier="far"]
+  .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
+  .live-bus-veh--solo {
   font-size: 11px;
 }
-[data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-veh:not(.live-bus-veh--solo) {
+[data-zoom-tier="far"]
+  .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
+  .live-bus-veh:not(.live-bus-veh--solo) {
   font-size: 9.5px;
 }
 [data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-arrow {
   width: 17px;
   height: 17px;
 }
-[data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-arrow svg {
+[data-zoom-tier="far"]
+  .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
+  .live-bus-arrow
+  svg {
   width: 15px;
   height: 15px;
 }
@@ -867,10 +997,14 @@ path.course-stop--tappable:hover {
   background: #e11d48;
 }
 .trip-origin-editing .trip-marker--origin {
-  box-shadow: 0 0 0 5px rgb(8 145 178 / 32%), 0 3px 10px rgb(0 0 0 / 38%);
+  box-shadow:
+    0 0 0 5px rgb(8 145 178 / 32%),
+    0 3px 10px rgb(0 0 0 / 38%);
 }
 .trip-destination-editing .trip-marker--destination {
-  box-shadow: 0 0 0 5px rgb(225 29 72 / 28%), 0 3px 10px rgb(0 0 0 / 38%);
+  box-shadow:
+    0 0 0 5px rgb(225 29 72 / 28%),
+    0 3px 10px rgb(0 0 0 / 38%);
 }
 .pin-wrap--grabbable {
   cursor: grab;
@@ -879,7 +1013,9 @@ path.course-stop--tappable:hover {
   cursor: grabbing;
 }
 @media (prefers-reduced-motion: reduce) {
-  .trip-marker-ring { animation: none; }
+  .trip-marker-ring {
+    animation: none;
+  }
 }
 .trip-marker--board {
   min-width: 24px;
@@ -1171,8 +1307,16 @@ path.course-stop--tappable:hover {
 
 .graticule-bg {
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--color-line) 60%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--color-line) 60%, transparent) 1px, transparent 1px);
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--color-line) 60%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--color-line) 60%, transparent) 1px,
+      transparent 1px
+    );
   background-size: 36px 36px;
 }
 
@@ -1187,7 +1331,6 @@ path.course-stop--tappable:hover {
 input[type="range"] {
   accent-color: var(--color-brand-ink);
 }
-
 
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -30,27 +30,84 @@ assert.ok(
   !/backdrop-blur/.test(read("src/components/MapOverlays.tsx") + app),
   "panele nad mapą nie używają klas backdrop-blur",
 );
-assert.doesNotMatch(css, /will-change: opacity/, "kafle nie wymuszają osobnej warstwy na czas fade");
+assert.doesNotMatch(
+  css,
+  /will-change: opacity/,
+  "kafle nie wymuszają osobnej warstwy na czas fade",
+);
 assert.match(mapView, /classList\.toggle\("map-busy"/, "ruch mapy wstrzymuje animacje markerów");
-assert.match(mapView, /classList\.contains\("map-busy"\)/, "ruch mapy pauzuje aktualizacje pozycji floty");
+assert.match(
+  mapView,
+  /classList\.contains\("map-busy"\)/,
+  "ruch mapy pauzuje aktualizacje pozycji floty",
+);
 assert.match(mapView, /TARGET_FRAME_INTERVAL_MS = 1000 \/ 30/, "animacja floty ma limit 30 kl./s");
 assert.match(mapView, /activeVehicleIds\(nowMs\)/, "w animacji pomijane są nieruchome autobusy");
-assert.match(mapView, /arrowElement: HTMLElement \| null/, "strzałka markera jest cache'owana zamiast wyszukiwana w DOM co klatkę");
-assert.match(css, /map-busy\[data-zoom-tier="far"\][\s\S]*?\.live-bus-wrap:not\(\.live-bus-wrap--selected\) \.live-bus \{[\s\S]*?width: 9px/, "podczas przesuwania przy dalekim zoomie autobusowe pigułki redukują się do lekkich kropek");
-assert.match(css, /map-busy\[data-zoom-tier="far"\][\s\S]*?\.live-bus-wrap > \* \{\s*pointer-events: none !important;/, "podczas przesuwania markery nie biorą udziału w hit-testach");
+assert.match(
+  mapView,
+  /arrowElement: HTMLElement \| null/,
+  "strzałka markera jest cache'owana zamiast wyszukiwana w DOM co klatkę",
+);
+// Markery autobusów leżą w `.leaflet-vehicles-pane`, więc selektor kropek
+// (i reszta reguł „map-busy”) celuje w tę warstwę, nie w cały kontener.
+// Selektory zapisujemy z `\s+` zamiast spacji — Prettier łamie długie
+// selektory na kilka linii i sztywne spacje psułyby strażnika.
+assert.match(
+  css,
+  /map-busy\[data-zoom-tier="far"\]\s+\.leaflet-vehicles-pane\s+\.live-bus-wrap:not\(\.live-bus-wrap--selected\)\s+\.live-bus\s*\{[\s\S]*?width: 9px/,
+  "podczas przesuwania przy dalekim zoomie autobusowe pigułki redukują się do lekkich kropek",
+);
+assert.match(
+  css,
+  /map-busy\[data-zoom-tier="far"\][\s\S]*?\.live-bus-wrap > \* \{\s*pointer-events: none !important;/,
+  "podczas przesuwania markery nie biorą udziału w hit-testach",
+);
 assert.match(css, /map-busy \.nav-vehicle/, "animacje są pauzowane przez klasę map-busy");
-assert.match(mapView, /L\.canvas\(\{ pane: "vehicleCanvas"/, "flota daleko od mapy ma wspólny renderer Canvas");
-assert.match(mapView, /zoomTier === "far" && mapBusy && !selected/, "Canvas używany jest tylko podczas ruchu mapy przy dalekim zoomie; w spoczynku zostają podpisy DOM");
-assert.match(mapView, /L\.circleMarker\(\[renderLat, renderLon\]/, "autobusy z daleka są rysowane jako ścieżki Canvas");
-assert.match(mapView, /liveBusClickRef\.current\?\.\(currentBus\)/, "Canvas zachowuje klikalność autobusów");
-assert.match(css, /live-bus-tooltip::before \{\s*border-top-color: var\(--color-line\)/, "ogon dymka autobusu ma obrys zgodny z borderem karty");
-assert.match(css, /live-bus-tooltip::after \{[\s\S]*?border-top-color: var\(--color-surface\)/, "ogon dymka autobusu ma osobne wypełnienie wnętrza");
+assert.match(
+  mapView,
+  /L\.canvas\(\{ pane: "vehicleCanvas"/,
+  "flota daleko od mapy ma wspólny renderer Canvas",
+);
+// Warunek może być rozpisany na kilka linii (Prettier) — dopuszczamy łamanie.
+assert.match(
+  mapView,
+  /zoomTier === "far"\s*&&\s*mapBusy\s*&&\s*!selected/,
+  "Canvas używany jest tylko podczas ruchu mapy przy dalekim zoomie; w spoczynku zostają podpisy DOM",
+);
+assert.match(
+  mapView,
+  /L\.circleMarker\(\[renderLat, renderLon\]/,
+  "autobusy z daleka są rysowane jako ścieżki Canvas",
+);
+assert.match(
+  mapView,
+  /liveBusClickRef\.current\?\.\(currentBus\)/,
+  "Canvas zachowuje klikalność autobusów",
+);
+assert.match(
+  css,
+  /live-bus-tooltip::before \{\s*border-top-color: var\(--color-line\)/,
+  "ogon dymka autobusu ma obrys zgodny z borderem karty",
+);
+assert.match(
+  css,
+  /live-bus-tooltip::after \{[\s\S]*?border-top-color: var\(--color-surface\)/,
+  "ogon dymka autobusu ma osobne wypełnienie wnętrza",
+);
 
 // 2b. Przystanki rysowane tylko wokół widoku (mniej DOM = płynniejsze przesuwanie).
 assert.match(mapView, /const STOP_SHOW_PAD = 0\.\d+/, "zasięg dodawania markerów");
 assert.match(mapView, /const STOP_KEEP_PAD = 0\.\d+/, "bufor, zanim marker znika");
-assert.match(mapView, /const syncStops = \(\) =>/, "warstwa przystanków synchronizuje się z widokiem");
-assert.match(mapView, /map\.on\("zoomend moveend", scheduleSync\)/, "przesunięcie mapy odświeża warstwę");
+assert.match(
+  mapView,
+  /const syncStops = \(\) =>/,
+  "warstwa przystanków synchronizuje się z widokiem",
+);
+assert.match(
+  mapView,
+  /map\.on\("zoomend moveend", scheduleSync\)/,
+  "przesunięcie mapy odświeża warstwę",
+);
 assert.match(
   mapView,
   /stopMarkersRef\.current\.delete\(id\)/,
@@ -88,10 +145,18 @@ assert.match(
   /isSameFleetVehicles/,
   "aktualizacje floty są deduplikowane porównaniem pole-po-polu (bez alokacji sygnatury)",
 );
-assert.doesNotMatch(fleetHook, /fleetSignature/, "hook nie składa już wielkiego stringa na każdy poll");
+assert.doesNotMatch(
+  fleetHook,
+  /fleetSignature/,
+  "hook nie składa już wielkiego stringa na każdy poll",
+);
 const hub = read("src/lib/core/runtimeHub.ts");
 assert.match(hub, /export function isSameFleetVehicles/, "porównanie floty eksportuje runtimeHub");
-assert.match(hub, /Math\.imul\(hash, 0x01000193\)/, "sygnatura snapshotu liczona jako FNV-1a, nie join");
+assert.match(
+  hub,
+  /Math\.imul\(hash, 0x01000193\)/,
+  "sygnatura snapshotu liczona jako FNV-1a, nie join",
+);
 
 // 9. Licznik FPS jest opt-in i nic nie robi bez ?perf=1.
 assert.match(hud, /get\("perf"\) === "1"/, "HUD włącza się parametrem ?perf=1");

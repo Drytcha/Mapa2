@@ -46,11 +46,8 @@ export function sanitizeGtfsId(raw: string, fallback = "SHAPE"): string {
 }
 
 /** Konwertuje zapisaną poprawkę Planisty na wpis eksportu geometrii. */
-export function overrideToExportEntry(
-  override: LineRouteOverride,
-): RouteExportEntry {
-  const isDir =
-    override.scope === "direction" || override.variantKey.startsWith("__DIR_");
+export function overrideToExportEntry(override: LineRouteOverride): RouteExportEntry {
+  const isDir = override.scope === "direction" || override.variantKey.startsWith("__DIR_");
   const shapeId = isDir
     ? sanitizeGtfsId(`LINE_${override.lineShort}_DIR_${override.directionId}`)
     : sanitizeGtfsId(override.variantKey, `LINE_${override.lineShort}`);
@@ -76,9 +73,7 @@ export function overrideToExportEntry(
  * Generuje plik GTFS `shapes.txt` ze wszystkimi przekazanymi trasami.
  * Zawiera kolumnę `shape_dist_traveled` w metrach (1 miejsce po przecinku).
  */
-export function exportRoutesToGtfsShapesTxt(
-  entries: readonly RouteExportEntry[],
-): string {
+export function exportRoutesToGtfsShapesTxt(entries: readonly RouteExportEntry[]): string {
   const lines: string[] = [
     "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence,shape_dist_traveled",
   ];
@@ -99,13 +94,7 @@ export function exportRoutesToGtfsShapesTxt(
       const [lat, lon] = entry.path[i];
       const dist = cumDist[i] ?? 0;
       lines.push(
-        [
-          escapeCsvField(shapeId),
-          lat.toFixed(6),
-          lon.toFixed(6),
-          i + 1,
-          dist.toFixed(1),
-        ].join(","),
+        [escapeCsvField(shapeId), lat.toFixed(6), lon.toFixed(6), i + 1, dist.toFixed(1)].join(","),
       );
     }
   }
@@ -116,9 +105,7 @@ export function exportRoutesToGtfsShapesTxt(
 /**
  * Generuje standardowy plik GeoJSON (RFC 7946, współrzędne `[lon, lat]`) gotowy do QGIS.
  */
-export function exportRoutesToGeoJson(
-  entries: readonly RouteExportEntry[],
-): string {
+export function exportRoutesToGeoJson(entries: readonly RouteExportEntry[]): string {
   const features = entries
     .filter((entry) => entry.path.length >= 2)
     .map((entry) => ({
@@ -127,9 +114,7 @@ export function exportRoutesToGeoJson(
         shape_id: entry.shapeId,
         line_short: entry.lineShort,
         name: entry.name,
-        ...(entry.directionId !== undefined
-          ? { direction_id: entry.directionId }
-          : {}),
+        ...(entry.directionId !== undefined ? { direction_id: entry.directionId } : {}),
         ...(entry.scope ? { scope: entry.scope } : {}),
         ...(entry.firstStopName ? { first_stop: entry.firstStopName } : {}),
         ...(entry.lastStopName ? { last_stop: entry.lastStopName } : {}),
@@ -201,11 +186,7 @@ export function exportRoutesToGpx(
   return `${out.join("\n")}\n`;
 }
 
-export function triggerTextDownload(
-  content: string,
-  filename: string,
-  mimeType: string,
-): void {
+export function triggerTextDownload(content: string, filename: string, mimeType: string): void {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -217,11 +198,7 @@ export function triggerTextDownload(
   URL.revokeObjectURL(url);
 }
 
-export function triggerBinaryDownload(
-  bytes: Uint8Array,
-  filename: string,
-  mimeType: string,
-): void {
+export function triggerBinaryDownload(bytes: Uint8Array, filename: string, mimeType: string): void {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   const blob = new Blob([copy], { type: mimeType });

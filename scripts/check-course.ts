@@ -20,25 +20,42 @@ const active = store.base.serviceIdsByDate.get(Number(dateId))!;
 
 const trips = [...store.base.rawTripsById.values()].filter((t) => active.has(t.serviceId));
 const byShape = new Map<string, string>();
-for (const t of trips) if (t.shapeId && !byShape.has(t.shapeId)) byShape.set(t.shapeId, t.rawTripId);
+for (const t of trips)
+  if (t.shapeId && !byShape.has(t.shapeId)) byShape.set(t.shapeId, t.rawTripId);
 const sample = online ? [...byShape.values()].slice(0, 6) : [...byShape.values()];
 
-let checked = 0, split = 0, approximate = 0, longestChord = 0, started = Date.now();
+let checked = 0,
+  split = 0,
+  approximate = 0,
+  longestChord = 0;
+const started = Date.now();
 for (const tripId of sample) {
   const c = await getCoursePreview(tripId, dateId);
   if (!c) continue;
-  if (c.approximate) { approximate += 1; continue; }
+  if (c.approximate) {
+    approximate += 1;
+    continue;
+  }
   checked += 1;
   if (c.polylines.length !== 1) split += 1;
   const line = c.polylines[0] ?? [];
   for (let i = 1; i < line.length; i++) {
-    longestChord = Math.max(longestChord, distanceCoords(line[i-1][0], line[i-1][1], line[i][0], line[i][1]));
+    longestChord = Math.max(
+      longestChord,
+      distanceCoords(line[i - 1][0], line[i - 1][1], line[i][0], line[i][1]),
+    );
   }
 }
-console.log(`mode=${online ? "ONLINE (OSRM)" : "OFFLINE (worst case)"}  courses with shape: ${checked}  stop-chain only: ${approximate}`);
+console.log(
+  `mode=${online ? "ONLINE (OSRM)" : "OFFLINE (worst case)"}  courses with shape: ${checked}  stop-chain only: ${approximate}`,
+);
 console.log(`courses NOT one continuous line: ${split}   (must be 0; before the fix: 172 of 210)`);
-console.log(`longest straight chord left in a line: ${Math.round(longestChord)} m   time: ${((Date.now() - started) / 1000).toFixed(1)} s`);
+console.log(
+  `longest straight chord left in a line: ${Math.round(longestChord)} m   time: ${((Date.now() - started) / 1000).toFixed(1)} s`,
+);
 
 const c30 = await getCoursePreview("388_3247", dateId);
-console.log(`388_3247 (30/01 06:10 ${c30?.headsign}): polylines=${c30?.polylines.length} points=${c30?.polylines[0]?.length} stops=${c30?.stops.length}`);
+console.log(
+  `388_3247 (30/01 06:10 ${c30?.headsign}): polylines=${c30?.polylines.length} points=${c30?.polylines[0]?.length} stops=${c30?.stops.length}`,
+);
 process.exit(0);

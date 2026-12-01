@@ -1,3 +1,4 @@
+import { fetchWithRetry } from "@/lib/core/fetchRetry";
 import {
   emitRuntimeEvent,
   onRuntimeEvent,
@@ -136,10 +137,13 @@ function decodeVehicleLabel(bytes: Uint8Array): string {
 async function fetchGtfsRtTrips(): Promise<Map<string, RtVehicleTrip>> {
   const map = new Map<string, RtVehicleTrip>();
   try {
-    const res = await fetch(ZBIORKOM_GTFS_RT_URL, {
-      signal: AbortSignal.timeout(6000),
-      cache: "no-store",
-    });
+    const res = await fetchWithRetry(
+      ZBIORKOM_GTFS_RT_URL,
+      { cache: "no-store" },
+      // Feed GTFS-RT bywa odrzucany przy burstach (429/503) — dwie dodatkowe
+      // próby ratują podpisy kursów, zanim UI pokaże „brak danych”.
+      { attempts: 3, baseDelayMs: 350, timeoutMs: 6_000 },
+    );
     if (!res.ok) return map;
     const buf = new Uint8Array(await res.arrayBuffer());
     for (const [field, entity] of wireFields(buf)) {
@@ -235,10 +239,13 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
 
   const job = (async (): Promise<LiveFleetPayload> => {
     const [posRes, tripMap] = await Promise.all([
-      fetch(ZBIORKOM_POSITIONS_URL, {
-        signal: AbortSignal.timeout(7000),
-        cache: "no-store",
-      }),
+      fetchWithRetry(
+        ZBIORKOM_POSITIONS_URL,
+        { cache: "no-store" },
+        // Pozycje GPS to najważniejszy strumień w aplikacji — jedna nieudana
+        // próba nie może oznaczać pustej mapy na cały cykl odświeżania.
+        { attempts: 3, baseDelayMs: 300, timeoutMs: 7_000 },
+      ),
       getGtfsRtTripsCached(),
     ]);
 
@@ -246,130 +253,130 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
       throw new Error(`Błąd pobierania pozycji GPS: HTTP ${posRes.status}`);
     }
 
-  const json = (await posRes.json()) as { positions?: RawZbiorkomPosition[] };
-  const rawPositions = Array.isArray(json.positions) ? json.positions : [];
+    const json = (await posRes.json()) as { positions?: RawZbiorkomPosition[] };
+    const rawPositions = Array.isArray(json.positions) ? json.positions : [];
 
-  const overrides = loadOperatorOverrides();
-  const vehicles: LiveBusVehicle[] = [];
-  const operatorBreakdown = { mzuk: 0, ska: 0, other: 0 };
-  const delays: number[] = [];
-  let onTimeCount = 0;
-  let delayedCount = 0;
-  let trackedOnTripCount = 0;
+    const overrides = loadOperatorOverrides();
+    const vehicles: LiveBusVehicle[] = [];
+    const operatorBreakdown = { mzuk: 0, ska: 0, other: 0 };
+    const delays: number[] = [];
+    let onTimeCount = 0;
+    let delayedCount = 0;
+    let trackedOnTripCount = 0;
 
-  for (const pos of rawPositions) {
-    const vehicleId = String(pos.vehicle?.id ?? "").trim();
-    const loc = pos.location;
-    if (!vehicleId || !Array.isArray(loc) || loc.length < 2) continue;
-    const [lon, lat] = loc;
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    for (const pos of rawPositions) {
+      const vehicleId = String(pos.vehicle?.id ?? "").trim();
+      const loc = pos.location;
+      if (!vehicleId || !Array.isArray(loc) || loc.length < 2) continue;
+      const [lon, lat] = loc;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
 
-    const op = resolveWalbrzychOperator(vehicleId, pos.vehicle?.model, overrides);
-    operatorBreakdown[op.key] += 1;
+      const op = resolveWalbrzychOperator(vehicleId, pos.vehicle?.model, overrides);
+      operatorBreakdown[op.key] += 1;
 
-    const routeName = String(pos.routeName ?? "").trim();
-    const brigade = rawBrigadeSignal(pos.brigade === undefined ? "" : String(pos.brigade));
-    const rtMatch = tripMap.get(vehicleId);
-    const tripId = rtMatch?.tripId ?? null;
-    const tripStartMs = rtTripStartMs(rtMatch);
-    if (tripId) trackedOnTripCount += 1;
+      const routeName = String(pos.routeName ?? "").trim();
+      const brigade = rawBrigadeSignal(pos.brigade === undefined ? "" : String(pos.brigade));
+      const rtMatch = tripMap.get(vehicleId);
+      const tripId = rtMatch?.tripId ?? null;
+      const tripStartMs = rtTripStartMs(rtMatch);
+      if (tripId) trackedOnTripCount += 1;
 
-    const delaySeconds = Math.round(Number(pos.delay ?? 0) / 1000);
-    delays.push(delaySeconds);
-    if (delaySeconds > 120) delayedCount += 1;
-    else onTimeCount += 1;
+      const delaySeconds = Math.round(Number(pos.delay ?? 0) / 1000);
+      delays.push(delaySeconds);
+      if (delaySeconds > 120) delayedCount += 1;
+      else onTimeCount += 1;
 
-    const rawColor = String(pos.routeColor ?? "").trim();
-    const routeColor = rawColor
-      ? rawColor.startsWith("#")
-        ? rawColor
-        : `#${rawColor}`
-      : "#0d4f3b";
+      const rawColor = String(pos.routeColor ?? "").trim();
+      const routeColor = rawColor
+        ? rawColor.startsWith("#")
+          ? rawColor
+          : `#${rawColor}`
+        : "#0d4f3b";
 
-    vehicles.push({
-      vehicleId,
-      model: pos.vehicle?.model ?? null,
-      operatorKey: op.key,
-      operatorName: op.name,
-      operatorSource: op.source,
-      routeName,
-      routeColor,
-      brigade,
-      rawBrigade: brigade,
-      // Pełny kod zostanie nadany wyłącznie po potwierdzeniu w rozkładzie.
-      kursowka: "",
-      dutyCode: null,
-      dutyStatus: "unresolved",
-      dutyLine: null,
-      dutySource: "none",
-      dutyNote: "Numer brygady czeka na weryfikację w rozkładzie operatora.",
-      tripId,
-      tripStartMs,
-      tripServiceDate: rtMatch?.startDate || null,
-      tripRouteShort: rtMatch?.routeId ? rtMatch.routeId.trim().toUpperCase() : null,
-      lat,
-      lon,
-      bearing: typeof pos.bearing === "number" ? pos.bearing : null,
-      delaySeconds,
-      speedKmh: trackSpeed(
+      vehicles.push({
         vehicleId,
+        model: pos.vehicle?.model ?? null,
+        operatorKey: op.key,
+        operatorName: op.name,
+        operatorSource: op.source,
+        routeName,
+        routeColor,
+        brigade,
+        rawBrigade: brigade,
+        // Pełny kod zostanie nadany wyłącznie po potwierdzeniu w rozkładzie.
+        kursowka: "",
+        dutyCode: null,
+        dutyStatus: "unresolved",
+        dutyLine: null,
+        dutySource: "none",
+        dutyNote: "Numer brygady czeka na weryfikację w rozkładzie operatora.",
+        tripId,
+        tripStartMs,
+        tripServiceDate: rtMatch?.startDate || null,
+        tripRouteShort: rtMatch?.routeId ? rtMatch.routeId.trim().toUpperCase() : null,
         lat,
         lon,
-        typeof pos.timestamp === "number" ? pos.timestamp : Date.now()
-      ),
-      headsign: pos.headsign ?? null,
-      timestamp: typeof pos.timestamp === "number" ? pos.timestamp : Date.now(),
-      upcomingStops: Array.isArray(pos.upcomingStops) ? pos.upcomingStops : [],
-    });
-  }
+        bearing: typeof pos.bearing === "number" ? pos.bearing : null,
+        delaySeconds,
+        speedKmh: trackSpeed(
+          vehicleId,
+          lat,
+          lon,
+          typeof pos.timestamp === "number" ? pos.timestamp : Date.now(),
+        ),
+        headsign: pos.headsign ?? null,
+        timestamp: typeof pos.timestamp === "number" ? pos.timestamp : Date.now(),
+        upcomingStops: Array.isArray(pos.upcomingStops) ? pos.upcomingStops : [],
+      });
+    }
 
-  pruneSpeedHistory();
+    pruneSpeedHistory();
 
-  // Brygady: każdy wóz jest dopasowywany do rozkładu brygad po swoim kursie
-  // (GTFS-RT: linia + godzina startu), a numer z wozu tylko to potwierdza.
-  // Kod nigdy nie powstaje ze sklejenia aktualnej linii z numerem (np. 19/01).
-  // Dopasowanie zależy od kursu (nie od pozycji), więc wynik jest memoizowany —
-  // przy odświeżaniu co 3 s liczy się tylko przy realnej zmianie kursów.
-  const fleet = await resolveFleetDutiesMemo(vehicles);
-  if (fleet.missingDates.length) ensureDutyRosters(fleet.missingDates);
-  const dutiesResolved = fleet.vehicles;
+    // Brygady: każdy wóz jest dopasowywany do rozkładu brygad po swoim kursie
+    // (GTFS-RT: linia + godzina startu), a numer z wozu tylko to potwierdza.
+    // Kod nigdy nie powstaje ze sklejenia aktualnej linii z numerem (np. 19/01).
+    // Dopasowanie zależy od kursu (nie od pozycji), więc wynik jest memoizowany —
+    // przy odświeżaniu co 3 s liczy się tylko przy realnej zmianie kursów.
+    const fleet = await resolveFleetDutiesMemo(vehicles);
+    if (fleet.missingDates.length) ensureDutyRosters(fleet.missingDates);
+    const dutiesResolved = fleet.vehicles;
 
-  void persistLiveBrigades(dutiesResolved);
+    void persistLiveBrigades(dutiesResolved);
 
-  const positiveDelays = delays.map((d) => Math.max(0, d));
-  const avgDelaySeconds = positiveDelays.length
-    ? Math.round(positiveDelays.reduce((a, b) => a + b, 0) / positiveDelays.length)
-    : 0;
-  const maxDelaySeconds = positiveDelays.length ? Math.max(...positiveDelays) : 0;
-  const delayedShare = vehicles.length ? delayedCount / vehicles.length : 0;
-  const congestionLevel: LiveTrafficSummary["congestionLevel"] =
-    avgDelaySeconds >= 150 || delayedShare >= 0.35
-      ? "wysoki"
-      : avgDelaySeconds >= 45 || delayedShare >= 0.15
-        ? "umiarkowany"
-        : "niski";
+    const positiveDelays = delays.map((d) => Math.max(0, d));
+    const avgDelaySeconds = positiveDelays.length
+      ? Math.round(positiveDelays.reduce((a, b) => a + b, 0) / positiveDelays.length)
+      : 0;
+    const maxDelaySeconds = positiveDelays.length ? Math.max(...positiveDelays) : 0;
+    const delayedShare = vehicles.length ? delayedCount / vehicles.length : 0;
+    const congestionLevel: LiveTrafficSummary["congestionLevel"] =
+      avgDelaySeconds >= 150 || delayedShare >= 0.35
+        ? "wysoki"
+        : avgDelaySeconds >= 45 || delayedShare >= 0.15
+          ? "umiarkowany"
+          : "niski";
 
-  const recommendedPeakPercent = Math.min(
-    80,
-    Math.max(10, Math.round((avgDelaySeconds / 300) * 45 + delayedShare * 35))
-  );
+    const recommendedPeakPercent = Math.min(
+      80,
+      Math.max(10, Math.round((avgDelaySeconds / 300) * 45 + delayedShare * 35)),
+    );
 
-  const payload: LiveFleetPayload = {
-    vehicles: dutiesResolved,
-    traffic: {
-      totalVehicles: dutiesResolved.length,
-      trackedOnTripCount,
-      avgDelaySeconds,
-      maxDelaySeconds,
-      delayedCount,
-      onTimeCount,
-      congestionLevel,
-      recommendedPeakPercent,
-      operatorBreakdown,
-      fetchedAt: Date.now(),
-    },
-    source: "api.zbiorkom.live (MZUK / ŚKA Wałbrzych)",
-  };
+    const payload: LiveFleetPayload = {
+      vehicles: dutiesResolved,
+      traffic: {
+        totalVehicles: dutiesResolved.length,
+        trackedOnTripCount,
+        avgDelaySeconds,
+        maxDelaySeconds,
+        delayedCount,
+        onTimeCount,
+        congestionLevel,
+        recommendedPeakPercent,
+        operatorBreakdown,
+        fetchedAt: Date.now(),
+      },
+      source: "api.zbiorkom.live (MZUK / ŚKA Wałbrzych)",
+    };
 
     liveCache = { at: Date.now(), data: payload };
     recordFleetSnapshot(payload);
@@ -389,8 +396,10 @@ registerFleetFetcher((force = false) => getLiveWalbrzychBuses(force));
  * przydział (linia, kurs, sygnał z wozu, rozkładowy czas najbliższego
  * przystanku) — pozycja GPS i prędkość są celowo pominięte.
  */
-let dutyMemo: { signature: string; fleet: { vehicles: LiveBusVehicle[]; missingDates: string[] } } | null =
-  null;
+let dutyMemo: {
+  signature: string;
+  fleet: { vehicles: LiveBusVehicle[]; missingDates: string[] };
+} | null = null;
 
 function dutySignature(vehicles: LiveBusVehicle[]): string {
   const parts: string[] = [];
@@ -398,7 +407,7 @@ function dutySignature(vehicles: LiveBusVehicle[]): string {
     parts.push(
       `${bus.vehicleId}~${bus.routeName}~${bus.tripId ?? "-"}~${bus.tripStartMs ?? "-"}~${
         bus.rawBrigade ?? bus.brigade ?? ""
-      }~${bus.upcomingStops[0]?.scheduledDeparture ?? 0}~${bus.tripServiceDate ?? "-"}`
+      }~${bus.upcomingStops[0]?.scheduledDeparture ?? 0}~${bus.tripServiceDate ?? "-"}`,
     );
   }
   return `${getDutyRosterRevision()}|${parts.sort().join("|")}`;
@@ -443,13 +452,7 @@ async function persistLiveBrigades(vehicles: LiveBusVehicle[]): Promise<void> {
   if (Date.now() - lastPersistAt < 25_000) return;
   lastPersistAt = Date.now();
   const candidates: LiveTripObservation[] = vehicles
-    .filter(
-      (v) =>
-        v.tripId &&
-        v.routeName &&
-        v.dutyStatus === "confirmed" &&
-        Boolean(v.dutyCode)
-    )
+    .filter((v) => v.tripId && v.routeName && v.dutyStatus === "confirmed" && Boolean(v.dutyCode))
     .map((v) => ({
       tripId: v.tripId!,
       routeShort: v.routeName.toUpperCase(),

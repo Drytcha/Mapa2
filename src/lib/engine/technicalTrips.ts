@@ -2,7 +2,12 @@
  * stop or a gap between two trips is not sufficient evidence to invent one. */
 export type TechnicalTripCode = "WY" | "PRZ" | "ZJ";
 
-export function technicalTripCode(routeShort: string, tripShort: string, headsign: string, routeLong = ""): TechnicalTripCode | undefined {
+export function technicalTripCode(
+  routeShort: string,
+  tripShort: string,
+  headsign: string,
+  routeLong = "",
+): TechnicalTripCode | undefined {
   // A route's long name can itself be an explicit technical designation. Give
   // existing labels priority, and never match partial descriptions or stops.
   const labels = [routeShort, tripShort, headsign, routeLong];

@@ -3,14 +3,16 @@ import { DateTime } from "luxon";
 import { summariseBrigade } from "../brigadeMetrics";
 import { distanceCoords } from "../core/spatial";
 import { isTechnicalRoute } from "../core/text";
-import {
-  legendCodesForTrip,
-  legendLines,
-  legendText,
-  lineLegend,
-} from "../lineLegend";
+import { legendCodesForTrip, legendLines, legendText, lineLegend } from "../lineLegend";
 import type { WalbrzychOperatorKey } from "../types";
-import { BRIGADE_ZONE, describeServiceIds, loadBrigades, loadBrigadeTrips, type BrigadeItem, type BrigadeTripView } from "./brigades";
+import {
+  BRIGADE_ZONE,
+  describeServiceIds,
+  loadBrigades,
+  loadBrigadeTrips,
+  type BrigadeItem,
+  type BrigadeTripView,
+} from "./brigades";
 import { ensureGtfsSeeded, type GtfsLineItem, type GtfsStopTimeRecord } from "./gtfsStore";
 import { OPERATOR_NAMES } from "./fleetOperators";
 
@@ -38,18 +40,29 @@ export interface TimetablePdfData {
 }
 
 /** Select full duties for a line; unassigned trips are restricted to that line. */
-export function selectTimetableDuties(items: BrigadeItem[], scope: TimetableExportScope): BrigadeItem[] {
+export function selectTimetableDuties(
+  items: BrigadeItem[],
+  scope: TimetableExportScope,
+): BrigadeItem[] {
   if (scope.kind === "duty") return items.filter((item) => item.blockId === scope.blockId);
   if (scope.kind === "company") return items.filter((item) => item.operatorKey === scope.company);
   const line = scope.line.trim().toUpperCase();
   return items.flatMap((item) => {
-    if (!item.unassigned) return item.lineIds.some((id) => id.toUpperCase() === line) || item.primaryLine.toUpperCase() === line ? [item] : [];
+    if (!item.unassigned)
+      return item.lineIds.some((id) => id.toUpperCase() === line) ||
+        item.primaryLine.toUpperCase() === line
+        ? [item]
+        : [];
     const trips = item.trips.filter((trip) => trip.lineId.toUpperCase() === line);
     return trips.length ? [{ ...item, trips, tripCount: trips.length, lineIds: [line] }] : [];
   });
 }
 
-export async function collectTimetablePdfData(routes: GtfsLineItem[], dateId: string, scope: TimetableExportScope): Promise<TimetablePdfData> {
+export async function collectTimetablePdfData(
+  routes: GtfsLineItem[],
+  dateId: string,
+  scope: TimetableExportScope,
+): Promise<TimetablePdfData> {
   // Always load the complete day's catalogue: company exports must not inherit
   // the current line/search filters, and line exports need full multi-line duties.
   const result = await loadBrigades(routes, "all", dateId);
@@ -60,22 +73,47 @@ export async function collectTimetablePdfData(routes: GtfsLineItem[], dateId: st
   const duties: TimetablePdfDuty[] = [];
   for (const item of chosen) {
     const trips = await loadBrigadeTrips(item);
-    if (!trips.length || trips.length < item.tripCount) throw new Error(`Niepełna lista kursów: ${item.number || "bez kursówki"}.`);
+    if (!trips.length || trips.length < item.tripCount)
+      throw new Error(`Niepełna lista kursów: ${item.number || "bez kursówki"}.`);
     const rows: TimetablePdfTrip[] = [];
-    for (const trip of [...trips].sort((a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id))) {
+    for (const trip of [...trips].sort(
+      (a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id),
+    )) {
       const times: GtfsStopTimeRecord[] | undefined = store.base.rawStopTimesByTrip.get(trip.id);
-      if (!times?.length) throw new Error(`Brak przystanków GTFS dla kursu ${trip.id}. Nie można przygotować kompletnego PDF.`);
+      if (!times?.length)
+        throw new Error(
+          `Brak przystanków GTFS dla kursu ${trip.id}. Nie można przygotować kompletnego PDF.`,
+        );
       const stops = times.map((time) => {
-        const name = store.base.stopsById.get(time.stopId)?.name ?? store.base.stopNamesById.get(time.stopId);
+        const name =
+          store.base.stopsById.get(time.stopId)?.name ?? store.base.stopNamesById.get(time.stopId);
         if (!name) throw new Error(`Brak przystanku ${time.stopId} w kursie ${trip.id}.`);
-        return { name, arrival: time.arrivalMinutes, departure: time.departureMinutes, stopHeadsign: time.stopHeadsign };
+        return {
+          name,
+          arrival: time.arrivalMinutes,
+          departure: time.departureMinutes,
+          stopHeadsign: time.stopHeadsign,
+        };
       });
       rows.push({ trip, stops });
     }
     duties.push({ item, trips: rows });
   }
-  const scopeLabel = scope.kind === "line" ? `Linia ${scope.line}` : scope.kind === "company" ? `Firma: ${OPERATOR_NAMES[scope.company]}` : `Kursówka: ${chosen[0].number.replace(/-([0-9]+)$/, "/$1") || "nieprzypisana"}`;
-  return { dateId, feedFrom: result.feedFrom, feedTo: result.feedTo, serviceLabel: result.serviceLabel || describeServiceIds(result.serviceIds ?? []), scopeLabel, duties, notice: result.notice };
+  const scopeLabel =
+    scope.kind === "line"
+      ? `Linia ${scope.line}`
+      : scope.kind === "company"
+        ? `Firma: ${OPERATOR_NAMES[scope.company]}`
+        : `Kursówka: ${chosen[0].number.replace(/-([0-9]+)$/, "/$1") || "nieprzypisana"}`;
+  return {
+    dateId,
+    feedFrom: result.feedFrom,
+    feedTo: result.feedTo,
+    serviceLabel: result.serviceLabel || describeServiceIds(result.serviceIds ?? []),
+    scopeLabel,
+    duties,
+    notice: result.notice,
+  };
 }
 
 function clock(minutes: number): string {
@@ -93,20 +131,28 @@ function formatDate(id: number | string): string {
 
 /** Four representative stops, evenly spread along the route. They are not
  * claimed to be the operator's official timing points. */
-export function selectTimetableCheckpoints(stops: TimetablePdfTrip["stops"]): TimetablePdfTrip["stops"] {
+export function selectTimetableCheckpoints(
+  stops: TimetablePdfTrip["stops"],
+): TimetablePdfTrip["stops"] {
   const middle = stops.slice(1, -1);
   if (middle.length <= 4) return middle;
-  return Array.from({ length: 4 }, (_, index) => middle[Math.round(index * (middle.length - 1) / 3)]);
+  return Array.from(
+    { length: 4 },
+    (_, index) => middle[Math.round((index * (middle.length - 1)) / 3)],
+  );
 }
 
 /** Unassigned runs are not a duty. Split that potentially huge collection into
  * labelled sheets instead of making an illegibly tiny pseudo-duty. */
-export function timetablePdfSheets(duties: TimetablePdfDuty[]): Array<{ duty: TimetablePdfDuty; part: number; parts: number }> {
+export function timetablePdfSheets(
+  duties: TimetablePdfDuty[],
+): Array<{ duty: TimetablePdfDuty; part: number; parts: number }> {
   return duties.flatMap((duty) => {
     const parts = duty.item.unassigned ? Math.max(1, Math.ceil(duty.trips.length / 32)) : 1;
     return Array.from({ length: parts }, (_, index) => ({
       duty: parts === 1 ? duty : { ...duty, trips: duty.trips.slice(index * 32, (index + 1) * 32) },
-      part: index + 1, parts,
+      part: index + 1,
+      parts,
     }));
   });
 }
@@ -149,8 +195,7 @@ export function timetableLegendFooterRows(
 }
 
 const TECHNICAL_CODES = ["WY", "PRZ", "ZJ"];
-const isTechnicalLine = (lineId: string) =>
-  TECHNICAL_CODES.includes(lineId.trim().toUpperCase());
+const isTechnicalLine = (lineId: string) => TECHNICAL_CODES.includes(lineId.trim().toUpperCase());
 
 /** „zjazd” w kierunku lub w opisie przystanku — nie osobny kurs techniczny. */
 const mentionsZjazd = (value: string | undefined) =>
@@ -272,9 +317,7 @@ const formatLegend = (entries: Array<{ line: string; code: string; text: string 
     items.push(`${entry.code} – ${entry.text}`);
     grouped.set(entry.line, items);
   }
-  return [...grouped.entries()]
-    .map(([line, items]) => `${line}: ${items.join(", ")}`)
-    .join(" · ");
+  return [...grouped.entries()].map(([line, items]) => `${line}: ${items.join(", ")}`).join(" · ");
 };
 
 /** Jednolinijkowy opis legendy wariantów użytych w kursówce. */
@@ -318,7 +361,10 @@ export type TimetableDisplayRow =
  * Zjazd jest ZAWSZE osobnym wierszem `ZJ` — nigdy dopiskiem do numeru linii.
  * Wiersz nie powstaje, gdy kurs i tak zaczyna się albo kończy na zajezdni.
  */
-export function timetableDisplayRows(duty: TimetablePdfDuty): { rows: TimetableDisplayRow[]; missingCoordinates: boolean } {
+export function timetableDisplayRows(duty: TimetablePdfDuty): {
+  rows: TimetableDisplayRow[];
+  missingCoordinates: boolean;
+} {
   const trips = duty.trips;
   if (duty.item.unassigned || !trips.length) {
     return { rows: trips.map((row) => ({ kind: "scheduled", row })), missingCoordinates: false };
@@ -351,9 +397,12 @@ export function timetableDisplayRows(duty: TimetablePdfDuty): { rows: TimetableD
         if (lineOf(prev) !== "ZJ") zj(prev);
         if (lineOf(current) !== "WY") wy(current);
       } else if (!isTechnicalRoute(prev.trip.lineId) && !isTechnicalRoute(current.trip.lineId)) {
-        const a = prev.trip.lastStop, b = current.trip.firstStop;
+        const a = prev.trip.lastStop,
+          b = current.trip.firstStop;
         if (!a.id || !b.id || a.id !== b.id) {
-          if ([a.lat, a.lon, b.lat, b.lon].every((v) => typeof v === "number" && Number.isFinite(v))) {
+          if (
+            [a.lat, a.lon, b.lat, b.lon].every((v) => typeof v === "number" && Number.isFinite(v))
+          ) {
             if (distanceCoords(a.lat!, a.lon!, b.lat!, b.lon!) > 400) {
               rows.push({ kind: "inferred", code: "PRZ", from: a.name, to: b.name });
             }
@@ -377,7 +426,13 @@ export function timetableDisplayRows(duty: TimetablePdfDuty): { rows: TimetableD
 export async function createTimetablePdf(data: TimetablePdfData): Promise<jsPDF> {
   if (!data.duties.length) throw new Error("Brak kursówek do wydrukowania.");
   const { loadLatoFontBase64 } = await import("../latoFont");
-  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true, putOnlyUsedFonts: true });
+  const doc = new jsPDF({
+    orientation: "landscape",
+    unit: "mm",
+    format: "a4",
+    compress: true,
+    putOnlyUsedFonts: true,
+  });
   doc.addFileToVFS("Lato-Regular.ttf", await loadLatoFontBase64());
   doc.addFont("Lato-Regular.ttf", "Lato", "normal");
   doc.setFont("Lato", "normal");
@@ -388,7 +443,8 @@ export async function createTimetablePdf(data: TimetablePdfData): Promise<jsPDF>
     ...(data.notice ? { keywords: data.notice } : {}),
   });
   const margin = 6;
-  const pageW = doc.internal.pageSize.getWidth(), pageH = doc.internal.pageSize.getHeight();
+  const pageW = doc.internal.pageSize.getWidth(),
+    pageH = doc.internal.pageSize.getHeight();
   const tableW = pageW - 2 * margin;
   // Linia | Uwagi (litery legendy) | Godz. | Początek | 4× (godzina + przystanek) | Koniec | Przyj.
   const widths = [9, 12, 13, 37, 11, 29, 11, 29, 11, 29, 11, 29, 43, 14];
@@ -409,9 +465,22 @@ export async function createTimetablePdf(data: TimetablePdfData): Promise<jsPDF>
     const measured = doc.getTextWidth(clean);
     doc.text(clean, x, y, { horizontalScale: measured > width ? width / measured : 1 });
   };
-  const cell = (value: string, x: number, y: number, width: number, height: number, size: number, shade = false) => {
-    if (shade) { doc.setFillColor(242, 242, 242); doc.rect(x, y, width, height, "F"); }
-    doc.setDrawColor(160); doc.setLineWidth(0.12); doc.rect(x, y, width, height);
+  const cell = (
+    value: string,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    size: number,
+    shade = false,
+  ) => {
+    if (shade) {
+      doc.setFillColor(242, 242, 242);
+      doc.rect(x, y, width, height, "F");
+    }
+    doc.setDrawColor(160);
+    doc.setLineWidth(0.12);
+    doc.rect(x, y, width, height);
     // Baseline centred within the available height, even for densely packed duties.
     fitText(value, x + 0.7, y + height / 2 + size * 0.11, Math.max(0.1, width - 1.4), size);
   };
@@ -446,7 +515,13 @@ export async function createTimetablePdf(data: TimetablePdfData): Promise<jsPDF>
     const metaRight = `${data.scopeLabel} · wydrukowano ${stamp} · ${index + 1}/${sheets.length}`;
     doc.setFontSize(6.2);
     const metaWidth = doc.getTextWidth(metaRight);
-    fitText(metaRight, pageW - margin - Math.min(metaWidth, tableW * 0.45), 6.2, tableW * 0.45, 6.2);
+    fitText(
+      metaRight,
+      pageW - margin - Math.min(metaWidth, tableW * 0.45),
+      6.2,
+      tableW * 0.45,
+      6.2,
+    );
 
     // 2. Wersja RJ (ważność GTFS) + dzień kursówki.
     fitText(
@@ -475,14 +550,21 @@ export async function createTimetablePdf(data: TimetablePdfData): Promise<jsPDF>
       : scheduledTimes.length
         ? `(${clock(Math.min(...scheduledTimes))}-${clock(Math.max(...scheduledTimes))})`
         : "(-)";
-    const bandY = 13, bandH = 9;
+    const bandY = 13,
+      bandH = 9;
     const bandCells: Array<{ label?: string; value: string; big?: boolean; center?: boolean }> = [
       { label: "KURSÓWKA", value: number, big: true },
       { label: "FIRMA", value: duty.item.operatorName || "—" },
-      { label: "RODZAJ DNIA", value: (data.serviceLabel || "WEDŁUG GTFS").toUpperCase(), center: true },
+      {
+        label: "RODZAJ DNIA",
+        value: (data.serviceLabel || "WEDŁUG GTFS").toUpperCase(),
+        center: true,
+      },
       {
         label: "CZAS PRACY",
-        value: duty.item.unassigned ? "Nie dotyczy" : `${duration(metrics.workBlockMinutes)} ${span}`,
+        value: duty.item.unassigned
+          ? "Nie dotyczy"
+          : `${duration(metrics.workBlockMinutes)} ${span}`,
         center: true,
       },
       {
@@ -494,7 +576,10 @@ export async function createTimetablePdf(data: TimetablePdfData): Promise<jsPDF>
             : "(-)",
       },
       { label: "DROGA", value: km },
-      { label: "ZM.", value: duty.item.unassigned ? "—" : String(metrics.estimatedDriverShifts || 1) },
+      {
+        label: "ZM.",
+        value: duty.item.unassigned ? "—" : String(metrics.estimatedDriverShifts || 1),
+      },
     ];
     const bandWeights = [12, 20, 20, 20, 13, 11, 6];
     const bandTotal = bandWeights.reduce((sum, weight) => sum + weight, 0);
@@ -509,7 +594,8 @@ export async function createTimetablePdf(data: TimetablePdfData): Promise<jsPDF>
         else fitText(cellDef.label, bx + 1, bandY + 3.6, width - 2, 6);
       }
       const valueSize = cellDef.big ? 10 : 7.4;
-      if (cellDef.center && !cellDef.big) centered(cellDef.value, bx, bandY + 7.7, width, valueSize);
+      if (cellDef.center && !cellDef.big)
+        centered(cellDef.value, bx, bandY + 7.7, width, valueSize);
       else fitText(cellDef.value, bx + 1, bandY + 7.7, width - 2, valueSize);
       bx += width;
     });
@@ -556,15 +642,38 @@ export async function createTimetablePdf(data: TimetablePdfData): Promise<jsPDF>
       }
       let values: string[];
       if (displayRow.kind === "inferred") {
-        values = [`${displayRow.code}~`, "", "—", displayRow.from, "", "", "", "", "", "", "", "", displayRow.to, "—"];
+        values = [
+          `${displayRow.code}~`,
+          "",
+          "—",
+          displayRow.from,
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          displayRow.to,
+          "—",
+        ];
       } else {
         const { row } = displayRow;
         const { trip, stops } = row;
         if (!stops.length) throw new Error(`Brak przystanków dla kursu ${trip.id}.`);
         const intermediate = selectTimetableCheckpoints(stops);
-        values = [timetableLineLabel(row), timetableVariantLetters(row), clock(stops[0].departure), stops[0].name];
+        values = [
+          timetableLineLabel(row),
+          timetableVariantLetters(row),
+          clock(stops[0].departure),
+          stops[0].name,
+        ];
         for (let i = 0; i < 4; i++) {
-          values.push(intermediate[i] ? clock(intermediate[i].departure) : "", intermediate[i]?.name ?? "");
+          values.push(
+            intermediate[i] ? clock(intermediate[i].departure) : "",
+            intermediate[i]?.name ?? "",
+          );
         }
         values.push(stops[stops.length - 1].name, clock(stops[stops.length - 1].arrival));
       }
@@ -615,6 +724,11 @@ export async function createTimetablePdf(data: TimetablePdfData): Promise<jsPDF>
 }
 
 export function timetablePdfFilename(dateId: string, scope: TimetableExportScope): string {
-  const suffix = scope.kind === "line" ? `linia-${scope.line}` : scope.kind === "company" ? `firma-${scope.company}` : `kursowka-${scope.blockId}`;
+  const suffix =
+    scope.kind === "line"
+      ? `linia-${scope.line}`
+      : scope.kind === "company"
+        ? `firma-${scope.company}`
+        : `kursowka-${scope.blockId}`;
   return `rozklad-${dateId}-${suffix.replace(/[^a-zA-Z0-9_-]+/g, "-")}.pdf`;
 }

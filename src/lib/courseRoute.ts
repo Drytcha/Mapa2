@@ -19,9 +19,6 @@ export function courseRoutePath(course: CoursePreview): [number, number][] {
 }
 
 /** Przebieg kursu od startu do wybranego przystanku (podróżny wysiada wcześniej). */
-export function courseStopTarget(
-  course: CoursePreview,
-  stopIndex: number,
-): CourseUpToStop | null {
+export function courseStopTarget(course: CoursePreview, stopIndex: number): CourseUpToStop | null {
   return courseUpToStop(courseRoutePath(course), course.stops, stopIndex);
 }

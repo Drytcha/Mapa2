@@ -34,7 +34,7 @@ export default function SpeedControl({
   return (
     <div className="mt-3 border-t border-line pt-2.5" data-testid="speed-control">
       <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-[10px] font-extrabold text-ink">
+        <span className="flex items-center gap-1.5 text-2sm font-extrabold text-ink">
           <Gauge className="h-3.5 w-3.5 text-brand-ink" /> Średnia prędkość
         </span>
         <div className="flex rounded-md bg-soft p-0.5">
@@ -48,8 +48,8 @@ export default function SpeedControl({
               aria-pressed={item.active}
               onClick={item.run}
               className={cn(
-                "rounded px-2 py-1 text-[9px] font-bold transition-colors",
-                item.active ? "bg-surface text-brand-ink shadow-sm" : "text-mute hover:text-ink"
+                "rounded px-2 py-1 text-mini font-bold transition-colors",
+                item.active ? "bg-surface text-brand-ink shadow-sm" : "text-mute hover:text-ink",
               )}
             >
               {item.label}
@@ -64,7 +64,7 @@ export default function SpeedControl({
             <div
               className={cn(
                 "flex h-9 w-[106px] shrink-0 items-center gap-1 rounded-lg border bg-raised px-2 focus-within:border-brand/50",
-                valid ? "border-line" : "border-danger"
+                valid ? "border-line" : "border-danger",
               )}
             >
               <input
@@ -78,9 +78,9 @@ export default function SpeedControl({
                   const parsed = Number(value.replace(",", "."));
                   if (value.trim() && isValidSpeed(parsed)) onChange(parsed);
                 }}
-                className="metric min-w-0 flex-1 bg-transparent text-[17px] font-bold text-ink outline-none"
+                className="metric min-w-0 flex-1 bg-transparent text-xl font-bold text-ink outline-none"
               />
-              <span className="shrink-0 text-[9px] font-bold text-mute">km/h</span>
+              <span className="shrink-0 text-mini font-bold text-mute">km/h</span>
             </div>
             <input
               type="range"
@@ -111,12 +111,12 @@ export default function SpeedControl({
             </button>
           </div>
           {!valid && (
-            <p role="alert" className="mt-1 text-[9px] text-danger">
+            <p role="alert" className="mt-1 text-mini text-danger">
               Wpisz liczbę od 1 do 200. Czas używa ostatniej poprawnej wartości.
             </p>
           )}
 
-          <div className="mt-2 flex items-center justify-between gap-2 text-[9px]">
+          <div className="mt-2 flex items-center justify-between gap-2 text-mini">
             <span className="text-mute">
               Baza: {formatDistance(distance)} / {speed.toLocaleString("pl-PL")} km/h
             </span>
@@ -127,13 +127,13 @@ export default function SpeedControl({
 
           {differsFromVehicle && onSaveToVehicle && (
             <div className="mt-1.5 flex items-center justify-between gap-2 rounded-md bg-brand-soft px-2 py-1">
-              <span className="text-[8.5px] font-semibold text-brand-ink">
+              <span className="text-tiny font-semibold text-brand-ink">
                 Stała wozu to {assignedSpeed.toLocaleString("pl-PL")} km/h
               </span>
               <button
                 type="button"
                 onClick={() => onSaveToVehicle(speed)}
-                className="flex items-center gap-1 text-[8.5px] font-extrabold text-brand-ink underline underline-offset-2"
+                className="flex items-center gap-1 text-tiny font-extrabold text-brand-ink underline underline-offset-2"
               >
                 <Check className="h-2.5 w-2.5" /> Przypisz do wozu
               </button>
@@ -142,8 +142,8 @@ export default function SpeedControl({
 
           <p
             className={cn(
-              "mt-1 text-[8px] leading-relaxed",
-              speed > maximumSpeed ? "text-warning" : "text-mute"
+              "mt-1 text-tiny leading-relaxed",
+              speed > maximumSpeed ? "text-warning" : "text-mute",
             )}
           >
             {speed > maximumSpeed ? "Prędkość przekracza limit autostradowy profilu. " : ""}
@@ -152,23 +152,20 @@ export default function SpeedControl({
         </div>
       ) : (
         <div className="mt-1.5 flex items-center justify-between gap-2">
-          <p className="text-[9px] leading-relaxed text-mute">
+          <p className="text-mini leading-relaxed text-mute">
             Czas szacowany przez OSRM. Stała prędkość tego wozu:{" "}
-            <strong className="text-ink-soft">
-              {assignedSpeed.toLocaleString("pl-PL")} km/h
-            </strong>
-            .
+            <strong className="text-ink-soft">{assignedSpeed.toLocaleString("pl-PL")} km/h</strong>.
           </p>
           <button
             type="button"
             onClick={() => onChange(defaultSpeed)}
-            className="shrink-0 rounded bg-brand-soft px-1.5 py-1 text-[8.5px] font-bold text-brand-ink hover:opacity-90"
+            className="shrink-0 rounded bg-brand-soft px-1.5 py-1 text-tiny font-bold text-brand-ink hover:opacity-90"
           >
             Użyj z wozu
           </button>
         </div>
       )}
-      <span className="mt-1 block text-[8px] font-semibold text-mute">
+      <span className="mt-1 block text-tiny font-semibold text-mute">
         Przypisana prędkość wozu we flocie: {assignedSpeed.toLocaleString("pl-PL")} km/h.
       </span>
     </div>

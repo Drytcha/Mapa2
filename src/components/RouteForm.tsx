@@ -160,7 +160,7 @@ function WaypointField({
             open
               ? "border-brand/50 bg-surface ring-2 ring-brand/10"
               : "border-transparent hover:border-line-strong",
-            isPicking && "border-brand/60 bg-surface"
+            isPicking && "border-brand/60 bg-surface",
           )}
         >
           <Search className="h-3 w-3 shrink-0 text-mute" strokeWidth={2.2} />
@@ -196,7 +196,7 @@ function WaypointField({
               }
               if (event.key === "Escape") setOpen(false);
             }}
-            className="min-w-0 flex-1 bg-transparent text-[11.5px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-mute"
+            className="min-w-0 flex-1 bg-transparent text-body font-semibold text-ink outline-none placeholder:font-medium placeholder:text-mute"
             aria-label={label}
             aria-expanded={open}
             autoComplete="off"
@@ -224,7 +224,7 @@ function WaypointField({
             aria-label="Wskaż punkt na mapie"
             className={cn(
               "grid h-5 w-5 shrink-0 place-items-center rounded text-mute transition-colors hover:bg-surface hover:text-brand-ink",
-              isPicking && "bg-brand text-on-brand hover:bg-brand hover:text-on-brand"
+              isPicking && "bg-brand text-on-brand hover:bg-brand hover:text-on-brand",
             )}
           >
             <MapPin className="h-3 w-3" strokeWidth={2.3} />
@@ -247,10 +247,10 @@ function WaypointField({
             onClick={onPick}
             aria-pressed={isPicking}
             className={cn(
-              "mt-1 flex h-7 w-full items-center justify-center gap-1.5 rounded-md border text-[10px] font-extrabold transition-colors",
+              "mt-1 flex h-7 w-full items-center justify-center gap-1.5 rounded-md border text-2sm font-extrabold transition-colors",
               isPicking
                 ? "border-brand bg-brand text-on-brand"
-                : "border-brand/30 bg-brand-soft text-brand-ink hover:border-brand/60"
+                : "border-brand/30 bg-brand-soft text-brand-ink hover:border-brand/60",
             )}
           >
             <MousePointer2 className="h-3 w-3" strokeWidth={2.4} />
@@ -283,15 +283,15 @@ function WaypointField({
         <div
           className={cn(
             "absolute left-[32px] z-30 w-[calc(100%-32px)] overflow-hidden rounded-xl border border-line bg-surface shadow-[0_18px_45px_rgba(12,42,29,0.16)] animate-fade-in",
-            isLast ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"
+            isLast ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]",
           )}
           onMouseDown={(event) => event.preventDefault()}
         >
           <div className="flex items-center justify-between border-b border-line px-2.5 py-1.5">
-            <span className="text-[8px] font-extrabold uppercase tracking-[0.15em] text-mute">
+            <span className="text-tiny font-extrabold uppercase tracking-[0.15em] text-mute">
               {query.trim() ? "Podpowiedzi" : "Popularne w Polsce"}
             </span>
-            <span className="text-[8px] font-semibold text-mute">
+            <span className="text-tiny font-semibold text-mute">
               {searching ? "OSM…" : "OSM + baza PL"}
             </span>
           </div>
@@ -299,7 +299,7 @@ function WaypointField({
             type="button"
             onClick={() => void searchAddress()}
             disabled={searching || query.trim().length < 3}
-            className="flex w-full items-center gap-2 border-b border-line bg-brand-soft px-3 py-2 text-left text-[10px] font-bold text-brand-ink disabled:opacity-50"
+            className="flex w-full items-center gap-2 border-b border-line bg-brand-soft px-3 py-2 text-left text-2sm font-bold text-brand-ink disabled:opacity-50"
           >
             {searching ? (
               <Loader2 className="h-3 w-3 animate-spin" />
@@ -309,7 +309,7 @@ function WaypointField({
             Szukaj adresu w OpenStreetMap
           </button>
           {searchError && (
-            <p role="status" className="px-3 py-2 text-[9px] text-warning">
+            <p role="status" className="px-3 py-2 text-mini text-warning">
               {searchError}
             </p>
           )}
@@ -322,27 +322,29 @@ function WaypointField({
                 onClick={() => choose(place)}
                 className={cn(
                   "flex w-full items-center gap-2.5 px-2.5 py-2 text-left transition-colors",
-                  resultIndex === activeIndex ? "bg-soft" : "hover:bg-raised"
+                  resultIndex === activeIndex ? "bg-soft" : "hover:bg-raised",
                 )}
               >
                 <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line bg-surface text-mute">
                   <MapPin className="h-3 w-3" strokeWidth={2} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words text-[11px] font-bold leading-snug text-ink">
+                  <span className="block break-words text-sm2 font-bold leading-snug text-ink">
                     {place.short}
                   </span>
-                  <span className="mt-0.5 block break-words text-[9.5px] leading-snug text-mute">{place.label}</span>
+                  <span className="mt-0.5 block break-words text-2sm leading-snug text-mute">
+                    {place.label}
+                  </span>
                 </span>
                 {place.kind && (
-                  <span className="shrink-0 rounded border border-line px-1 py-px text-[7.5px] font-bold uppercase tracking-wide text-mute">
+                  <span className="shrink-0 rounded border border-line px-1 py-px text-tiny font-bold uppercase tracking-wide text-mute">
                     {place.kind.slice(0, 12)}
                   </span>
                 )}
               </button>
             ))}
             {!results.length && !searching && (
-              <div className="px-3 py-4 text-center text-[10px] text-mute">
+              <div className="px-3 py-4 text-center text-2sm text-mute">
                 Brak wyników. Spróbuj wpisać miejscowość albo wskaż punkt na mapie.
               </div>
             )}
@@ -442,10 +444,10 @@ export default function RouteForm({
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
-          <h2 className="truncate text-[11.5px] font-extrabold tracking-[-0.01em] text-ink">
+          <h2 className="truncate text-body font-extrabold tracking-[-0.01em] text-ink">
             Punkty trasy
           </h2>
-          <Pill tone="neutral" className="shrink-0 font-mono text-[8.5px]">
+          <Pill tone="neutral" className="shrink-0 font-mono text-tiny">
             {assignedCount.toString().padStart(2, "0")} / {MAX_WAYPOINTS}
           </Pill>
         </button>
@@ -489,7 +491,7 @@ export default function RouteForm({
                     key="expand"
                     type="button"
                     onClick={() => setExpandedPoints(true)}
-                    className="ml-8 rounded-md bg-soft px-2 py-2 text-[9px] font-bold text-brand-ink"
+                    className="ml-8 rounded-md bg-soft px-2 py-2 text-mini font-bold text-brand-ink"
                   >
                     Pokaż pozostałe {waypoints.length - 4} punktów
                   </button>
@@ -519,7 +521,7 @@ export default function RouteForm({
             <button
               type="button"
               onClick={() => setExpandedPoints(false)}
-              className="ml-8 mt-1 text-[9px] font-bold text-brand-ink"
+              className="ml-8 mt-1 text-mini font-bold text-brand-ink"
             >
               Zwiń listę punktów
             </button>
@@ -531,16 +533,16 @@ export default function RouteForm({
             aria-pressed={addMode}
             disabled={waypoints.length >= MAX_WAYPOINTS && !addMode}
             className={cn(
-              "mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] border text-[10px] font-bold transition-colors disabled:opacity-50",
+              "mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] border text-2sm font-bold transition-colors disabled:opacity-50",
               addMode
                 ? "border-brand bg-brand text-on-brand"
-                : "border-brand/25 bg-brand-soft text-brand-ink hover:border-brand/50"
+                : "border-brand/25 bg-brand-soft text-brand-ink hover:border-brand/50",
             )}
           >
             <MapPinned className="h-3.5 w-3.5" />
             {addMode ? "Zakończ zaznaczanie punktów" : "Zaznacz wiele punktów na mapie"}
           </button>
-          <p className="mt-1 text-center text-[8px] text-mute">
+          <p className="mt-1 text-center text-tiny text-mute">
             Do 50 punktów. Kolejne kliknięcia ustawiają start, metę i przystanki po drodze.
           </p>
 
@@ -548,7 +550,7 @@ export default function RouteForm({
             type="button"
             onClick={onAddVia}
             disabled={waypoints.length >= MAX_WAYPOINTS}
-            className="mt-1.5 flex h-[25px] w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-line-strong text-[9.5px] font-bold text-mute transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand-ink"
+            className="mt-1.5 flex h-[25px] w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-line-strong text-2sm font-bold text-mute transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand-ink"
           >
             <Plus className="h-3 w-3" strokeWidth={2.4} />
             Dodaj punkt pośredni
@@ -571,10 +573,10 @@ export default function RouteForm({
                   aria-pressed={active}
                   onClick={() => onAvoidChange({ ...avoid, [toggle.key]: !active })}
                   className={cn(
-                    "flex h-[25px] items-center justify-center gap-1 rounded-md border text-[8.5px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                    "flex h-[25px] items-center justify-center gap-1 rounded-md border text-tiny font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40",
                     active
                       ? "border-brand/30 bg-brand-soft text-brand-ink"
-                      : "border-line bg-surface text-mute hover:border-line-strong hover:text-ink-soft"
+                      : "border-line bg-surface text-mute hover:border-line-strong hover:text-ink-soft",
                   )}
                 >
                   {active ? (
@@ -592,7 +594,7 @@ export default function RouteForm({
             onClick={onRecalculate}
             loading={isRouting}
             disabled={!readyForRoute && !isRouting}
-            className="mt-2 h-[36px] w-full rounded-[9px] text-[11.5px] disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-2 h-[36px] w-full rounded-[9px] text-body disabled:cursor-not-allowed disabled:opacity-50"
           >
             {!isRouting && <Navigation className="h-3.5 w-3.5" strokeWidth={2.3} />}
             {isRouting
@@ -601,7 +603,7 @@ export default function RouteForm({
                 ? "Wyznacz trasę"
                 : "Wybierz start A i metę B"}
           </Button>
-          <div className="mt-1 flex items-center justify-center gap-1.5 text-[8px] font-semibold text-mute">
+          <div className="mt-1 flex items-center justify-center gap-1.5 text-tiny font-semibold text-mute">
             <span className="h-1 w-1 rounded-full bg-emerald-500" />
             Bez konta i kluczy API · flotę i godziny ustawisz poniżej
           </div>

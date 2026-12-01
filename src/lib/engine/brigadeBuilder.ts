@@ -70,7 +70,7 @@ function readableDate(key: number): string {
 export function resolveActiveServices(
   dateKey: number,
   serviceIdsByDate: Map<number, Set<string>>,
-  validity: FeedValidity
+  validity: FeedValidity,
 ): { services?: Set<string>; error?: string } {
   if (validity.from > 0 && validity.to > 0) {
     if (dateKey < validity.from || dateKey > validity.to) {
@@ -135,7 +135,7 @@ export function buildBrigadesFromTrips({
   attachUnconfirmedToConfirmed = true,
 }: BuildInput): BuiltBrigade[] {
   const ordered = [...trips].sort(
-    (a, b) => a.startMinutes - b.startMinutes || a.id.localeCompare(b.id)
+    (a, b) => a.startMinutes - b.startMinutes || a.id.localeCompare(b.id),
   );
 
   const chains: Chain[] = [];
@@ -231,7 +231,7 @@ export function buildBrigadesFromTrips({
   chains.sort(
     (a, b) =>
       a.trips[0].startMinutes - b.trips[0].startMinutes ||
-      a.trips[0].id.localeCompare(b.trips[0].id)
+      a.trips[0].id.localeCompare(b.trips[0].id),
   );
 
   for (const chain of chains) {
@@ -244,7 +244,7 @@ export function buildBrigadesFromTrips({
     }
     const primaryLine =
       [...counts.entries()].sort(
-        (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pl", { numeric: true })
+        (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pl", { numeric: true }),
       )[0]?.[0] ?? chain.trips[0].line;
     chain.primaryLine = primaryLine;
 
@@ -275,13 +275,9 @@ export function buildBrigadesFromTrips({
   return chains
     .map<BuiltBrigade>((chain) => ({
       number: chain.number ?? "",
-      primaryLine:
-        chain.primaryLine ??
-        chain.number?.split("-")[0] ??
-        chain.trips[0]?.line ??
-        "",
+      primaryLine: chain.primaryLine ?? chain.number?.split("-")[0] ?? chain.trips[0]?.line ?? "",
       lineIds: [...new Set(chain.trips.map((trip) => trip.line))].sort((a, b) =>
-        a.localeCompare(b, "pl", { numeric: true })
+        a.localeCompare(b, "pl", { numeric: true }),
       ),
       trips: chain.trips,
       source: chain.source,
@@ -292,18 +288,15 @@ export function buildBrigadesFromTrips({
       (a, b) =>
         Number(a.unassigned) - Number(b.unassigned) ||
         a.number.localeCompare(b.number, "pl", { numeric: true }) ||
-        (a.trips[0]?.startMinutes ?? 0) - (b.trips[0]?.startMinutes ?? 0)
+        (a.trips[0]?.startMinutes ?? 0) - (b.trips[0]?.startMinutes ?? 0),
     );
 }
 
 /** Every brigade that contains at least one trip of the given line. */
-export function filterBrigadesByLine(
-  brigades: BuiltBrigade[],
-  line: string
-): BuiltBrigade[] {
+export function filterBrigadesByLine(brigades: BuiltBrigade[], line: string): BuiltBrigade[] {
   if (line === "all") return brigades;
   const wanted = line.toUpperCase();
   return brigades.filter((brigade) =>
-    brigade.lineIds.some((entry) => entry.toUpperCase() === wanted)
+    brigade.lineIds.some((entry) => entry.toUpperCase() === wanted),
   );
 }

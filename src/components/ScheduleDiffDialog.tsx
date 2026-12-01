@@ -98,20 +98,17 @@ function statusBadgeMeta(status: EntityDiffStatus): {
     case "added":
       return {
         label: "Nowa",
-        className:
-          "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+        className: "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
       };
     case "removed":
       return {
         label: "Wycofana",
-        className:
-          "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300",
+        className: "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300",
       };
     case "changed":
       return {
         label: "Zmiany",
-        className:
-          "border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300",
+        className: "border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300",
       };
     default:
       return {
@@ -129,20 +126,17 @@ function tripKindBadge(kind: TripDiffKind): {
     case "added":
       return {
         label: "+ Dodany",
-        className:
-          "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+        className: "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
       };
     case "removed":
       return {
         label: "− Usunięty",
-        className:
-          "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300",
+        className: "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300",
       };
     case "changed":
       return {
         label: "~ Zmieniony",
-        className:
-          "border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300",
+        className: "border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300",
       };
     default:
       return {
@@ -171,14 +165,11 @@ export default function ScheduleDiffDialog({
   const [activeTab, setActiveTab] = useState<DiffTab>("lines");
   const [lineFilter, setLineFilter] = useState<string>("ALL");
   const [onlyChanged, setOnlyChanged] = useState(true);
-  const [tripKindFilter, setTripKindFilter] =
-    useState<TripFilterKind>("all-changes");
+  const [tripKindFilter, setTripKindFilter] = useState<TripFilterKind>("all-changes");
   const [brigadeSort, setBrigadeSort] = useState<BrigadeSortKey>("km-abs");
   const [query, setQuery] = useState("");
   const [tripPageLimit, setTripPageLimit] = useState(INITIAL_TRIP_PAGE_SIZE);
-  const [expandedBrigadeKey, setExpandedBrigadeKey] = useState<string | null>(
-    null,
-  );
+  const [expandedBrigadeKey, setExpandedBrigadeKey] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingUploadTargetRef = useRef<"A" | "B">("A");
@@ -194,15 +185,11 @@ export default function ScheduleDiffDialog({
           return [current, ...external];
         });
         const now = new Date();
-        const todayKey =
-          now.getFullYear() * 10000 +
-          (now.getMonth() + 1) * 100 +
-          now.getDate();
+        const todayKey = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
         const presetMode = forcePreset ?? initialPreset;
         const defaults =
           presetMode === "ns-nh"
-            ? pickNsNhComparison(current, undefined, todayKey) ??
-              pickDefaultComparison(current)
+            ? (pickNsNhComparison(current, undefined, todayKey) ?? pickDefaultComparison(current))
             : pickDefaultComparison(current);
         if (defaults) {
           setArchiveIdA("current");
@@ -214,22 +201,16 @@ export default function ScheduleDiffDialog({
             setActiveTab("lines");
           } else {
             setServiceIdA((prev) =>
-              prev && current.tripsByService.has(prev)
-                ? prev
-                : defaults.serviceIdA,
+              prev && current.tripsByService.has(prev) ? prev : defaults.serviceIdA,
             );
             setServiceIdB((prev) =>
-              prev && current.tripsByService.has(prev)
-                ? prev
-                : defaults.serviceIdB,
+              prev && current.tripsByService.has(prev) ? prev : defaults.serviceIdB,
             );
           }
         }
       } catch (err) {
         setError(
-          err instanceof Error
-            ? err.message
-            : "Nie udało się wczytać danych rozkładu GTFS.",
+          err instanceof Error ? err.message : "Nie udało się wczytać danych rozkładu GTFS.",
         );
       } finally {
         setLoading(false);
@@ -264,42 +245,29 @@ export default function ScheduleDiffDialog({
 
   const serviceOptionA = useMemo(
     () =>
-      archiveA?.services.find((s) => s.serviceId === serviceIdA) ??
-      archiveA?.services[0] ??
-      null,
+      archiveA?.services.find((s) => s.serviceId === serviceIdA) ?? archiveA?.services[0] ?? null,
     [archiveA, serviceIdA],
   );
   const serviceOptionB = useMemo(
     () =>
-      archiveB?.services.find((s) => s.serviceId === serviceIdB) ??
-      archiveB?.services[0] ??
-      null,
+      archiveB?.services.find((s) => s.serviceId === serviceIdB) ?? archiveB?.services[0] ?? null,
     [archiveB, serviceIdB],
   );
 
   // Common day types between the selected periods (for 1-click RS / SO / NS / NH switching)
   const quickDayTypes = useMemo(() => {
     if (!archiveA || !archiveB || !serviceOptionA || !serviceOptionB) return [];
-    const periodA = archiveA.periods.find(
-      (p) => p.periodId === serviceOptionA.periodId,
-    );
-    const periodB = archiveB.periods.find(
-      (p) => p.periodId === serviceOptionB.periodId,
-    );
+    const periodA = archiveA.periods.find((p) => p.periodId === serviceOptionA.periodId);
+    const periodB = archiveB.periods.find((p) => p.periodId === serviceOptionB.periodId);
     if (!periodA || !periodB) return [];
-    if (
-      archiveA.id === archiveB.id &&
-      periodA.periodId === periodB.periodId
-    ) {
+    if (archiveA.id === archiveB.id && periodA.periodId === periodB.periodId) {
       return [];
     }
     return periodA.dayTypes.filter((dt) => periodB.dayTypes.includes(dt));
   }, [archiveA, archiveB, serviceOptionA, serviceOptionB]);
 
   const activeQuickDayType =
-    serviceOptionA &&
-    serviceOptionB &&
-    serviceOptionA.dayType === serviceOptionB.dayType
+    serviceOptionA && serviceOptionB && serviceOptionA.dayType === serviceOptionB.dayType
       ? serviceOptionA.dayType
       : null;
 
@@ -332,9 +300,7 @@ export default function ScheduleDiffDialog({
     fileInputRef.current?.click();
   };
 
-  const handleZipFileSelected = async (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
+  const handleZipFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
@@ -349,8 +315,7 @@ export default function ScheduleDiffDialog({
         throw new Error("Wgrany plik GTFS nie zawiera żadnych aktywnych kursów.");
       }
       setArchives((prev) => [...prev, parsed]);
-      const preferredSvc =
-        parsed.services.find((s) => s.dayType === "RS") ?? parsed.services[0];
+      const preferredSvc = parsed.services.find((s) => s.dayType === "RS") ?? parsed.services[0];
       if (side === "A") {
         setArchiveIdA(parsed.id);
         setServiceIdA(preferredSvc.serviceId);
@@ -363,9 +328,7 @@ export default function ScheduleDiffDialog({
       );
     } catch (err) {
       const msg =
-        err instanceof Error
-          ? err.message
-          : "Nie udało się odczytać wybranego pliku GTFS (.zip).";
+        err instanceof Error ? err.message : "Nie udało się odczytać wybranego pliku GTFS (.zip).";
       setError(msg);
       onToast?.(msg);
     } finally {
@@ -412,7 +375,7 @@ export default function ScheduleDiffDialog({
       serviceOptionB &&
       ((serviceOptionA.dayType === "NS" && serviceOptionB.dayType === "NH") ||
         (serviceOptionA.dayType === "NH" && serviceOptionB.dayType === "NS"))) ||
-      (initialPreset === "ns-nh" && !serviceOptionA && !serviceOptionB),
+    (initialPreset === "ns-nh" && !serviceOptionA && !serviceOptionB),
   );
 
   const diff = useMemo(() => {
@@ -469,10 +432,7 @@ export default function ScheduleDiffDialog({
       if (tripKindFilter === "added" && item.kind !== "added") return false;
       if (tripKindFilter === "removed" && item.kind !== "removed") return false;
       if (tripKindFilter === "changed" && item.kind !== "changed") return false;
-      if (
-        tripKindFilter === "time-shifted" &&
-        !(item.kind === "changed" && item.timeChanged)
-      ) {
+      if (tripKindFilter === "time-shifted" && !(item.kind === "changed" && item.timeChanged)) {
         return false;
       }
       if (foldedQuery) {
@@ -501,9 +461,7 @@ export default function ScheduleDiffDialog({
       if (onlyChanged && b.status === "unchanged") return false;
       if (lineFilter !== "ALL" && b.routeShort !== lineFilter) return false;
       if (foldedQuery) {
-        const hay = foldPolish(
-          `${b.routeShort} ${b.brigadeCode} ${b.operatorKey}`,
-        );
+        const hay = foldPolish(`${b.routeShort} ${b.brigadeCode} ${b.operatorKey}`);
         if (!hay.includes(foldedQuery)) return false;
       }
       return true;
@@ -558,11 +516,7 @@ export default function ScheduleDiffDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      label={
-        isNsVsNh
-          ? "Porównywarka rozkładów NS vs NH"
-          : "Porównanie wersji rozkładu GTFS"
-      }
+      label={isNsVsNh ? "Porównywarka rozkładów NS vs NH" : "Porównanie wersji rozkładu GTFS"}
       className="duty-dialog-shell h-[94dvh] max-w-[1280px]"
     >
       {/* ── Nagłówek ───────────────────────────────────────────────── */}
@@ -582,12 +536,12 @@ export default function ScheduleDiffDialog({
           )}
         </span>
         <div className="min-w-0">
-          <h2 className="text-[13.5px] font-extrabold tracking-[-0.02em] text-ink">
+          <h2 className="text-lg2 font-extrabold tracking-[-0.02em] text-ink">
             {isNsVsNh
               ? "Porównywarka rozkładów NS vs NH"
               : "Porównanie dwóch wersji rozkładu (GTFS)"}
           </h2>
-          <p className="hidden text-[8.5px] text-mute sm:block">
+          <p className="hidden text-tiny text-mute sm:block">
             {isNsVsNh
               ? "Porównanie niedzieli niehandlowej / święta (NS) z niedzielą handlową (NH): zmienione linie, dodatkowe kursy i relacje, przesunięcia oraz wozokilometry brygad."
               : "Różnice między okresami w paczce (np. 387 vs 388), niedzielą NS vs NH lub dwoma plikami ZIP: kursy, przesunięcia odjazdów i wozokilometry brygad."}
@@ -600,7 +554,7 @@ export default function ScheduleDiffDialog({
             data-testid="schedule-diff-export-csv"
             disabled={!diff}
             onClick={handleExportCsv}
-            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2.5 text-[9px] font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-ink disabled:opacity-45"
+            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2.5 text-mini font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-ink disabled:opacity-45"
           >
             <Download className="h-3 w-3" />
             Eksport CSV
@@ -627,7 +581,7 @@ export default function ScheduleDiffDialog({
       {loading && !archives.length ? (
         <div
           role="status"
-          className="flex flex-1 items-center justify-center gap-2 p-8 text-[11px] text-mute"
+          className="flex flex-1 items-center justify-center gap-2 p-8 text-sm2 text-mute"
         >
           <Loader2 className="h-4 w-4 animate-spin" />
           Analizowanie okresów i wozokilometrów w paczce GTFS…
@@ -645,7 +599,7 @@ export default function ScheduleDiffDialog({
                 className="flex flex-wrap items-center gap-1.5"
                 data-testid="schedule-diff-ns-nh-presets"
               >
-                <span className="inline-flex items-center gap-1 text-[8px] font-extrabold uppercase tracking-[0.1em] text-amber-700 dark:text-amber-300">
+                <span className="inline-flex items-center gap-1 text-tiny font-extrabold uppercase tracking-[0.1em] text-amber-700 dark:text-amber-300">
                   <ShoppingBag className="h-3 w-3" />
                   Porównywarka NS vs NH:
                 </span>
@@ -662,21 +616,15 @@ export default function ScheduleDiffDialog({
                       data-testid={`schedule-diff-preset-ns-nh-${pair.periodId}`}
                       onClick={() => handleSelectNsNhPair(pair)}
                       className={cn(
-                        "rounded-full border px-2.5 py-0.5 text-[8.5px] font-extrabold transition-colors",
+                        "rounded-full border px-2.5 py-0.5 text-tiny font-extrabold transition-colors",
                         active
                           ? "border-amber-600 bg-amber-600 text-white dark:border-amber-400 dark:bg-amber-400 dark:text-slate-950"
                           : "border-amber-500/40 bg-amber-500/10 text-amber-800 hover:border-amber-500 hover:bg-amber-500/20 dark:text-amber-200",
                       )}
                     >
                       NS vs NH · okres {pair.periodId} (
-                      {formatYyyymmdd(
-                        Math.min(pair.nsService.fromDate, pair.nhService.fromDate),
-                      )}
-                      –
-                      {formatYyyymmdd(
-                        Math.max(pair.nsService.toDate, pair.nhService.toDate),
-                      )}
-                      )
+                      {formatYyyymmdd(Math.min(pair.nsService.fromDate, pair.nhService.fromDate))}–
+                      {formatYyyymmdd(Math.max(pair.nsService.toDate, pair.nhService.toDate))})
                     </button>
                   );
                 })}
@@ -685,11 +633,10 @@ export default function ScheduleDiffDialog({
                     type="button"
                     data-testid="schedule-diff-preset-periods"
                     onClick={handleSelectPeriodDefault}
-                    className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[8.5px] font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-ink"
+                    className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-tiny font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-ink"
                   >
                     Porównaj okresy (np.{" "}
-                    {currentArchive.periods[currentArchive.periods.length - 2].periodId}{" "}
-                    vs{" "}
+                    {currentArchive.periods[currentArchive.periods.length - 2].periodId} vs{" "}
                     {currentArchive.periods[currentArchive.periods.length - 1].periodId})
                   </button>
                 )}
@@ -700,7 +647,7 @@ export default function ScheduleDiffDialog({
               {/* Wersja A (stara / NS) */}
               <div className="rounded-lg border border-line bg-surface p-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[8px] font-extrabold uppercase tracking-[0.12em] text-mute">
+                  <span className="text-tiny font-extrabold uppercase tracking-[0.12em] text-mute">
                     {isNsVsNh && serviceOptionA?.dayType === "NS"
                       ? "Niedziela niehandlowa / święto (NS · A)"
                       : isNsVsNh && serviceOptionA?.dayType === "NH"
@@ -712,7 +659,7 @@ export default function ScheduleDiffDialog({
                     data-testid="schedule-diff-upload-a"
                     disabled={uploadingSide !== null}
                     onClick={() => handleTriggerZipUpload("A")}
-                    className="flex items-center gap-1 text-[8px] font-bold text-brand-ink hover:underline disabled:opacity-50"
+                    className="flex items-center gap-1 text-tiny font-bold text-brand-ink hover:underline disabled:opacity-50"
                   >
                     {uploadingSide === "A" ? (
                       <Loader2 className="h-2.5 w-2.5 animate-spin" />
@@ -732,11 +679,10 @@ export default function ScheduleDiffDialog({
                       if (!next) return;
                       setArchiveIdA(next.id);
                       const firstSvc =
-                        next.services.find((s) => s.dayType === "RS") ??
-                        next.services[0];
+                        next.services.find((s) => s.dayType === "RS") ?? next.services[0];
                       if (firstSvc) setServiceIdA(firstSvc.serviceId);
                     }}
-                    className="mt-1 h-7 w-full rounded border border-line bg-raised px-2 text-[9px] font-semibold text-ink outline-none"
+                    className="mt-1 h-7 w-full rounded border border-line bg-raised px-2 text-mini font-semibold text-ink outline-none"
                   >
                     {archives.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -755,7 +701,7 @@ export default function ScheduleDiffDialog({
                     setTripPageLimit(INITIAL_TRIP_PAGE_SIZE);
                     setExpandedBrigadeKey(null);
                   }}
-                  className="mt-1 h-8 w-full rounded-md border border-line bg-raised px-2 text-[10px] font-bold text-ink outline-none focus:border-brand/60"
+                  className="mt-1 h-8 w-full rounded-md border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none focus:border-brand/60"
                 >
                   {(archiveA?.services ?? []).map((svc) => (
                     <option key={svc.serviceId} value={svc.serviceId}>
@@ -788,10 +734,8 @@ export default function ScheduleDiffDialog({
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className={cn(
-                      "text-[8px] font-extrabold uppercase tracking-[0.12em]",
-                      isNsVsNh
-                        ? "text-amber-700 dark:text-amber-300"
-                        : "text-brand-ink",
+                      "text-tiny font-extrabold uppercase tracking-[0.12em]",
+                      isNsVsNh ? "text-amber-700 dark:text-amber-300" : "text-brand-ink",
                     )}
                   >
                     {isNsVsNh && serviceOptionB?.dayType === "NH"
@@ -805,7 +749,7 @@ export default function ScheduleDiffDialog({
                     data-testid="schedule-diff-upload-b"
                     disabled={uploadingSide !== null}
                     onClick={() => handleTriggerZipUpload("B")}
-                    className="flex items-center gap-1 text-[8px] font-bold text-brand-ink hover:underline disabled:opacity-50"
+                    className="flex items-center gap-1 text-tiny font-bold text-brand-ink hover:underline disabled:opacity-50"
                   >
                     {uploadingSide === "B" ? (
                       <Loader2 className="h-2.5 w-2.5 animate-spin" />
@@ -825,11 +769,10 @@ export default function ScheduleDiffDialog({
                       if (!next) return;
                       setArchiveIdB(next.id);
                       const firstSvc =
-                        next.services.find((s) => s.dayType === "RS") ??
-                        next.services[0];
+                        next.services.find((s) => s.dayType === "RS") ?? next.services[0];
                       if (firstSvc) setServiceIdB(firstSvc.serviceId);
                     }}
-                    className="mt-1 h-7 w-full rounded border border-line bg-raised px-2 text-[9px] font-semibold text-ink outline-none"
+                    className="mt-1 h-7 w-full rounded border border-line bg-raised px-2 text-mini font-semibold text-ink outline-none"
                   >
                     {archives.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -848,7 +791,7 @@ export default function ScheduleDiffDialog({
                     setTripPageLimit(INITIAL_TRIP_PAGE_SIZE);
                     setExpandedBrigadeKey(null);
                   }}
-                  className="mt-1 h-8 w-full rounded-md border border-line bg-raised px-2 text-[10px] font-bold text-ink outline-none focus:border-brand/60"
+                  className="mt-1 h-8 w-full rounded-md border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none focus:border-brand/60"
                 >
                   {(archiveB?.services ?? []).map((svc) => (
                     <option key={svc.serviceId} value={svc.serviceId}>
@@ -863,7 +806,7 @@ export default function ScheduleDiffDialog({
             {/* Szybkie przełączniki typu dnia dla pary okresów (np. 387 vs 388) */}
             {quickDayTypes.length > 0 && serviceOptionA && serviceOptionB && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[8px] font-extrabold uppercase tracking-[0.1em] text-mute">
+                <span className="text-tiny font-extrabold uppercase tracking-[0.1em] text-mute">
                   Typ dnia ({serviceOptionA.periodId} vs {serviceOptionB.periodId}):
                 </span>
                 {quickDayTypes.map((dt) => {
@@ -875,7 +818,7 @@ export default function ScheduleDiffDialog({
                       data-testid={`schedule-diff-daytype-${dt}`}
                       onClick={() => handleSelectQuickDayType(dt)}
                       className={cn(
-                        "rounded-full border px-2.5 py-0.5 text-[8.5px] font-extrabold transition-colors",
+                        "rounded-full border px-2.5 py-0.5 text-tiny font-extrabold transition-colors",
                         active
                           ? "border-brand bg-brand text-on-brand"
                           : "border-line bg-surface text-ink-soft hover:border-brand/50 hover:text-ink",
@@ -891,16 +834,16 @@ export default function ScheduleDiffDialog({
             {error && (
               <div
                 role="alert"
-                className="rounded-md border border-warning/30 bg-warning-soft px-2.5 py-1.5 text-[9.5px] font-bold text-warning"
+                className="rounded-md border border-warning/30 bg-warning-soft px-2.5 py-1.5 text-2sm font-bold text-warning"
               >
                 {error}
               </div>
             )}
 
             {sameSelection && (
-              <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[9px] font-semibold text-amber-800 dark:text-amber-200">
-                Wybrano ten sam rozkład po obu stronach. Wybierz inny okres (np.
-                387 vs 388), inny typ dnia albo wgraj drugą paczkę GTFS (.zip).
+              <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-mini font-semibold text-amber-800 dark:text-amber-200">
+                Wybrano ten sam rozkład po obu stronach. Wybierz inny okres (np. 387 vs 388), inny
+                typ dnia albo wgraj drugą paczkę GTFS (.zip).
               </div>
             )}
           </div>
@@ -914,21 +857,18 @@ export default function ScheduleDiffDialog({
                   data-testid="schedule-diff-ns-nh-summary"
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-[0.08em] text-amber-800 dark:text-amber-200">
+                    <span className="inline-flex items-center gap-1 text-mini font-extrabold uppercase tracking-[0.08em] text-amber-800 dark:text-amber-200">
                       <ShoppingBag className="h-3 w-3" />
-                      Podsumowanie różnic{" "}
-                      {serviceOptionA?.dayType === "NS" ? "NS → NH" : "NH → NS"}
+                      Podsumowanie różnic {serviceOptionA?.dayType === "NS" ? "NS → NH" : "NH → NS"}
                     </span>
-                    <span className="text-[9px] font-bold text-ink">
-                      Zmienione linie:{" "}
-                      <strong>{nsNhSummary.changedLines.length}</strong>
+                    <span className="text-mini font-bold text-ink">
+                      Zmienione linie: <strong>{nsNhSummary.changedLines.length}</strong>
                     </span>
-                    <span className="text-[9px] text-mute">
-                      · Bez zmian (identyczne):{" "}
-                      <strong>{nsNhSummary.unchangedLines.length}</strong>
+                    <span className="text-mini text-mute">
+                      · Bez zmian (identyczne): <strong>{nsNhSummary.unchangedLines.length}</strong>
                     </span>
                     {nsNhSummary.changedLines.length === 0 && (
-                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[8.5px] font-bold text-emerald-700 dark:text-emerald-300">
+                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-tiny font-bold text-emerald-700 dark:text-emerald-300">
                         Rozkłady NS i NH są identyczne
                       </span>
                     )}
@@ -946,14 +886,14 @@ export default function ScheduleDiffDialog({
                             onClick={() => drillIntoLine(line.routeShort, "trips")}
                             title={`Pokaż szczegółowe różnice kursów linii ${line.routeShort}`}
                             className={cn(
-                              "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[9px] font-bold transition-colors",
+                              "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-mini font-bold transition-colors",
                               selected
                                 ? "border-brand bg-brand-soft text-brand-ink"
                                 : "border-line bg-surface text-ink hover:border-amber-500/60",
                             )}
                           >
                             <span
-                              className="inline-flex h-4 min-w-[20px] items-center justify-center rounded px-1 text-[8.5px] font-black"
+                              className="inline-flex h-4 min-w-[20px] items-center justify-center rounded px-1 text-tiny font-black"
                               style={{
                                 backgroundColor: line.color,
                                 color: line.textColor,
@@ -962,7 +902,7 @@ export default function ScheduleDiffDialog({
                               {line.routeShort}
                             </span>
                             {line.status === "added" && (
-                              <span className="rounded bg-emerald-500/15 px-1 text-[7.5px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                              <span className="rounded bg-emerald-500/15 px-1 text-tiny font-extrabold text-emerald-700 dark:text-emerald-300">
                                 tylko w {serviceOptionB?.dayType ?? "NH"}
                               </span>
                             )}
@@ -974,11 +914,11 @@ export default function ScheduleDiffDialog({
                             >
                               {formatDeltaInt(line.tripsDelta)} kurs.
                             </span>
-                            <span className="metric text-[8.5px] text-mute">
+                            <span className="metric text-tiny text-mute">
                               ({formatDeltaKm(line.metersDelta)} km)
                             </span>
                             {line.changedCount > 0 && (
-                              <span className="rounded bg-amber-500/15 px-1 text-[7.5px] font-extrabold text-amber-800 dark:text-amber-200">
+                              <span className="rounded bg-amber-500/15 px-1 text-tiny font-extrabold text-amber-800 dark:text-amber-200">
                                 ~{line.changedCount} zm.
                               </span>
                             )}
@@ -989,10 +929,9 @@ export default function ScheduleDiffDialog({
                   )}
 
                   {nsNhSummary.distinctNewRelations.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1 text-[8.5px]">
+                    <div className="flex flex-wrap items-center gap-1 text-tiny">
                       <span className="font-bold text-ink-soft">
-                        Dodatkowe / zmienione relacje w{" "}
-                        {serviceOptionB?.dayType ?? "B"}:
+                        Dodatkowe / zmienione relacje w {serviceOptionB?.dayType ?? "B"}:
                       </span>
                       {nsNhSummary.distinctNewRelations.slice(0, 6).map((rel) => (
                         <button
@@ -1002,7 +941,7 @@ export default function ScheduleDiffDialog({
                           className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-semibold text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-200"
                         >
                           <span
-                            className="inline-flex h-3.5 min-w-[16px] items-center justify-center rounded px-1 text-[7.5px] font-black"
+                            className="inline-flex h-3.5 min-w-[16px] items-center justify-center rounded px-1 text-tiny font-black"
                             style={{
                               backgroundColor: rel.color,
                               color: rel.textColor,
@@ -1011,21 +950,17 @@ export default function ScheduleDiffDialog({
                             {rel.routeShort}
                           </span>
                           <span>{rel.relation}</span>
-                          <span className="metric font-extrabold">
-                            ({rel.count}×)
-                          </span>
+                          <span className="metric font-extrabold">({rel.count}×)</span>
                         </button>
                       ))}
                     </div>
                   )}
 
                   {nsNhSummary.unchangedLines.length > 0 && (
-                    <div className="text-[8px] text-mute">
+                    <div className="text-tiny text-mute">
                       Linie identyczne w NS i NH:{" "}
                       <span className="font-semibold text-ink-soft">
-                        {nsNhSummary.unchangedLines
-                          .map((l) => l.routeShort)
-                          .join(", ")}
+                        {nsNhSummary.unchangedLines.map((l) => l.routeShort).join(", ")}
                       </span>
                     </div>
                   )}
@@ -1038,15 +973,15 @@ export default function ScheduleDiffDialog({
                 data-testid="schedule-diff-summary"
               >
                 <div className="rounded-lg border border-line bg-raised/50 px-2.5 py-1.5">
-                  <div className="text-[7.5px] font-bold uppercase tracking-[0.08em] text-mute">
+                  <div className="text-tiny font-bold uppercase tracking-[0.08em] text-mute">
                     Kursy ogółem
                   </div>
-                  <div className="metric mt-0.5 text-[11.5px] font-extrabold text-ink">
+                  <div className="metric mt-0.5 text-body font-extrabold text-ink">
                     {diff.totals.tripsOld} → {diff.totals.tripsNew}
                   </div>
                   <div
                     className={cn(
-                      "metric text-[9px] font-extrabold",
+                      "metric text-mini font-extrabold",
                       deltaToneClass(diff.totals.tripsDelta),
                     )}
                   >
@@ -1055,59 +990,57 @@ export default function ScheduleDiffDialog({
                 </div>
 
                 <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/8 px-2.5 py-1.5">
-                  <div className="text-[7.5px] font-bold uppercase tracking-[0.08em] text-emerald-700 dark:text-emerald-300">
+                  <div className="text-tiny font-bold uppercase tracking-[0.08em] text-emerald-700 dark:text-emerald-300">
                     Dodane kursy
                   </div>
                   <div
-                    className="metric mt-0.5 text-[14px] font-extrabold text-emerald-700 dark:text-emerald-300"
+                    className="metric mt-0.5 text-lg2 font-extrabold text-emerald-700 dark:text-emerald-300"
                     data-testid="schedule-diff-added-count"
                   >
                     +{diff.totals.addedCount}
                   </div>
-                  <div className="text-[7.5px] text-mute">nowe w wersji B</div>
+                  <div className="text-tiny text-mute">nowe w wersji B</div>
                 </div>
 
                 <div className="rounded-lg border border-rose-500/30 bg-rose-500/8 px-2.5 py-1.5">
-                  <div className="text-[7.5px] font-bold uppercase tracking-[0.08em] text-rose-700 dark:text-rose-300">
+                  <div className="text-tiny font-bold uppercase tracking-[0.08em] text-rose-700 dark:text-rose-300">
                     Usunięte kursy
                   </div>
                   <div
-                    className="metric mt-0.5 text-[14px] font-extrabold text-rose-700 dark:text-rose-300"
+                    className="metric mt-0.5 text-lg2 font-extrabold text-rose-700 dark:text-rose-300"
                     data-testid="schedule-diff-removed-count"
                   >
                     −{diff.totals.removedCount}
                   </div>
-                  <div className="text-[7.5px] text-mute">zniknęły z A</div>
+                  <div className="text-tiny text-mute">zniknęły z A</div>
                 </div>
 
                 <div className="rounded-lg border border-amber-500/30 bg-amber-500/8 px-2.5 py-1.5">
-                  <div className="text-[7.5px] font-bold uppercase tracking-[0.08em] text-amber-700 dark:text-amber-300">
+                  <div className="text-tiny font-bold uppercase tracking-[0.08em] text-amber-700 dark:text-amber-300">
                     Zmienione kursy
                   </div>
                   <div
-                    className="metric mt-0.5 text-[14px] font-extrabold text-amber-700 dark:text-amber-300"
+                    className="metric mt-0.5 text-lg2 font-extrabold text-amber-700 dark:text-amber-300"
                     data-testid="schedule-diff-changed-count"
                   >
                     ~{diff.totals.changedCount}
                   </div>
-                  <div className="truncate text-[7.5px] text-mute">
-                    {diff.totals.timeShiftedCount} godz. ·{" "}
-                    {diff.totals.routeChangedCount} tras ·{" "}
+                  <div className="truncate text-tiny text-mute">
+                    {diff.totals.timeShiftedCount} godz. · {diff.totals.routeChangedCount} tras ·{" "}
                     {diff.totals.brigadeChangedCount} bryg.
                   </div>
                 </div>
 
                 <div className="rounded-lg border border-line bg-raised/50 px-2.5 py-1.5">
-                  <div className="text-[7.5px] font-bold uppercase tracking-[0.08em] text-mute">
+                  <div className="text-tiny font-bold uppercase tracking-[0.08em] text-mute">
                     Wozokilometry
                   </div>
-                  <div className="metric mt-0.5 truncate text-[10.5px] font-extrabold text-ink">
-                    {formatKm(diff.totals.metersOld)} →{" "}
-                    {formatKm(diff.totals.metersNew)}
+                  <div className="metric mt-0.5 truncate text-2sm font-extrabold text-ink">
+                    {formatKm(diff.totals.metersOld)} → {formatKm(diff.totals.metersNew)}
                   </div>
                   <div
                     className={cn(
-                      "metric text-[9px] font-extrabold",
+                      "metric text-mini font-extrabold",
                       deltaToneClass(diff.totals.metersDelta),
                     )}
                     data-testid="schedule-diff-km-delta"
@@ -1117,25 +1050,21 @@ export default function ScheduleDiffDialog({
                 </div>
 
                 <div className="rounded-lg border border-line bg-raised/50 px-2.5 py-1.5">
-                  <div className="text-[7.5px] font-bold uppercase tracking-[0.08em] text-mute">
+                  <div className="text-tiny font-bold uppercase tracking-[0.08em] text-mute">
                     Brygady / Linie
                   </div>
-                  <div className="metric mt-0.5 text-[11.5px] font-extrabold text-ink">
+                  <div className="metric mt-0.5 text-body font-extrabold text-ink">
                     {diff.totals.brigadesOld} → {diff.totals.brigadesNew} bryg.
                   </div>
-                  <div className="text-[8px] font-semibold text-mute">
-                    {diff.totals.linesWithChanges} z {diff.lines.length} linii ze
-                    zmianami
+                  <div className="text-tiny font-semibold text-mute">
+                    {diff.totals.linesWithChanges} z {diff.lines.length} linii ze zmianami
                   </div>
                 </div>
               </div>
 
               {/* ── Zakładki i filtry ───────────────────────────────── */}
               <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-raised/35 px-3.5 py-2">
-                <div
-                  className="flex rounded-lg border border-line bg-surface p-0.5"
-                  role="tablist"
-                >
+                <div className="flex rounded-lg border border-line bg-surface p-0.5" role="tablist">
                   {(
                     [
                       {
@@ -1166,10 +1095,8 @@ export default function ScheduleDiffDialog({
                         data-testid={`schedule-diff-tab-${tab.id}`}
                         onClick={() => setActiveTab(tab.id)}
                         className={cn(
-                          "flex h-7 items-center gap-1 rounded-md px-2.5 text-[9.5px] font-extrabold transition-colors",
-                          active
-                            ? "bg-brand text-on-brand"
-                            : "text-ink-soft hover:text-ink",
+                          "flex h-7 items-center gap-1 rounded-md px-2.5 text-2sm font-extrabold transition-colors",
+                          active ? "bg-brand text-on-brand" : "text-ink-soft hover:text-ink",
                         )}
                       >
                         <Icon className="h-3 w-3 shrink-0" />
@@ -1188,7 +1115,7 @@ export default function ScheduleDiffDialog({
                     setLineFilter(e.target.value);
                     setTripPageLimit(INITIAL_TRIP_PAGE_SIZE);
                   }}
-                  className="h-7 rounded-md border border-line bg-surface px-2 text-[9.5px] font-bold text-ink outline-none focus:border-brand/60"
+                  className="h-7 rounded-md border border-line bg-surface px-2 text-2sm font-bold text-ink outline-none focus:border-brand/60"
                 >
                   <option value="ALL">Wszystkie linie ({diff.lines.length})</option>
                   {diff.lines.map((line) => (
@@ -1222,7 +1149,7 @@ export default function ScheduleDiffDialog({
                           setTripPageLimit(INITIAL_TRIP_PAGE_SIZE);
                         }}
                         className={cn(
-                          "h-7 rounded-md border px-2 text-[8.5px] font-bold transition-colors",
+                          "h-7 rounded-md border px-2 text-tiny font-bold transition-colors",
                           tripKindFilter === f.id
                             ? "border-brand bg-brand/12 text-brand-ink"
                             : "border-line bg-surface text-ink-soft hover:text-ink",
@@ -1239,10 +1166,8 @@ export default function ScheduleDiffDialog({
                   <select
                     aria-label="Sortuj brygady"
                     value={brigadeSort}
-                    onChange={(e) =>
-                      setBrigadeSort(e.target.value as BrigadeSortKey)
-                    }
-                    className="h-7 rounded-md border border-line bg-surface px-2 text-[9px] font-bold text-ink outline-none"
+                    onChange={(e) => setBrigadeSort(e.target.value as BrigadeSortKey)}
+                    className="h-7 rounded-md border border-line bg-surface px-2 text-mini font-bold text-ink outline-none"
                   >
                     <option value="km-abs">Sortuj: największa różnica wzkm</option>
                     <option value="km-desc">Sortuj: przyrost wzkm malejąco</option>
@@ -1253,7 +1178,7 @@ export default function ScheduleDiffDialog({
 
                 {/* Przełącznik „Tylko ze zmianami” (Linie i Brygady) */}
                 {activeTab !== "trips" && (
-                  <label className="flex cursor-pointer items-center gap-1.5 text-[9px] font-semibold text-ink-soft">
+                  <label className="flex cursor-pointer items-center gap-1.5 text-mini font-semibold text-ink-soft">
                     <input
                       type="checkbox"
                       checked={onlyChanged}
@@ -1272,7 +1197,7 @@ export default function ScheduleDiffDialog({
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Szukaj linii, brygady, przystanku…"
                     aria-label="Szukaj w różnicach rozkładu"
-                    className="min-w-0 flex-1 bg-transparent text-[9.5px] font-semibold text-ink outline-none placeholder:text-mute"
+                    className="min-w-0 flex-1 bg-transparent text-2sm font-semibold text-ink outline-none placeholder:text-mute"
                   />
                   {query && (
                     <button
@@ -1293,7 +1218,7 @@ export default function ScheduleDiffDialog({
                 {activeTab === "lines" && (
                   <div className="space-y-1.5">
                     {filteredLines.length === 0 ? (
-                      <div className="rounded-xl border border-line bg-raised/40 p-8 text-center text-[10.5px] text-mute">
+                      <div className="rounded-xl border border-line bg-raised/40 p-8 text-center text-2sm text-mute">
                         Brak różnic w liniach dla wybranych filtrów.
                         {onlyChanged && (
                           <button
@@ -1315,7 +1240,7 @@ export default function ScheduleDiffDialog({
                             className="flex flex-wrap items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2 transition-colors hover:border-line-strong"
                           >
                             <span
-                              className="metric grid h-8 min-w-[38px] shrink-0 place-items-center rounded-md px-2 text-[12px] font-extrabold"
+                              className="metric grid h-8 min-w-[38px] shrink-0 place-items-center rounded-md px-2 text-body font-extrabold"
                               style={{
                                 backgroundColor: line.color,
                                 color: line.textColor,
@@ -1326,7 +1251,7 @@ export default function ScheduleDiffDialog({
 
                             <span
                               className={cn(
-                                "shrink-0 rounded-full border px-2 py-0.5 text-[8px] font-extrabold uppercase",
+                                "shrink-0 rounded-full border px-2 py-0.5 text-tiny font-extrabold uppercase",
                                 badge.className,
                               )}
                             >
@@ -1334,7 +1259,7 @@ export default function ScheduleDiffDialog({
                             </span>
 
                             <div className="min-w-[140px] flex-1">
-                              <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold text-ink">
+                              <div className="flex flex-wrap items-center gap-2 text-2sm font-bold text-ink">
                                 <span className="metric">
                                   Kursy: {line.tripsOld} → {line.tripsNew} (
                                   <span className={deltaToneClass(line.tripsDelta)}>
@@ -1342,7 +1267,7 @@ export default function ScheduleDiffDialog({
                                   </span>
                                   )
                                 </span>
-                                <span className="flex items-center gap-1 text-[8.5px] font-extrabold">
+                                <span className="flex items-center gap-1 text-tiny font-extrabold">
                                   {line.addedCount > 0 && (
                                     <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-300">
                                       +{line.addedCount}
@@ -1360,22 +1285,17 @@ export default function ScheduleDiffDialog({
                                   )}
                                 </span>
                               </div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-3 text-[8.5px] font-semibold text-mute">
+                              <div className="mt-0.5 flex flex-wrap items-center gap-3 text-tiny font-semibold text-mute">
                                 <span className="metric">
                                   Brygady: {line.brigadesOld} → {line.brigadesNew} (
-                                  <span
-                                    className={deltaToneClass(line.brigadesDelta)}
-                                  >
+                                  <span className={deltaToneClass(line.brigadesDelta)}>
                                     {formatDeltaInt(line.brigadesDelta)}
                                   </span>
                                   )
                                 </span>
                                 <span className="metric">
-                                  Wzkm: {formatKm(line.metersOld)} →{" "}
-                                  {formatKm(line.metersNew)}{" "}
-                                  <strong
-                                    className={deltaToneClass(line.metersDelta)}
-                                  >
+                                  Wzkm: {formatKm(line.metersOld)} → {formatKm(line.metersNew)}{" "}
+                                  <strong className={deltaToneClass(line.metersDelta)}>
                                     ({formatDeltaKm(line.metersDelta)})
                                   </strong>
                                 </span>
@@ -1385,20 +1305,16 @@ export default function ScheduleDiffDialog({
                             <div className="flex shrink-0 items-center gap-1">
                               <button
                                 type="button"
-                                onClick={() =>
-                                  drillIntoLine(line.routeShort, "trips")
-                                }
-                                className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-[8.5px] font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
+                                onClick={() => drillIntoLine(line.routeShort, "trips")}
+                                className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
                               >
                                 <Clock className="h-3 w-3" />
                                 Kursy
                               </button>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  drillIntoLine(line.routeShort, "brigades")
-                                }
-                                className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-[8.5px] font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
+                                onClick={() => drillIntoLine(line.routeShort, "brigades")}
+                                className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
                               >
                                 <Bus className="h-3 w-3" />
                                 Brygady
@@ -1415,14 +1331,13 @@ export default function ScheduleDiffDialog({
                 {activeTab === "trips" && (
                   <div className="space-y-1.5">
                     {filteredTrips.length === 0 ? (
-                      <div className="rounded-xl border border-line bg-raised/40 p-8 text-center text-[10.5px] text-mute">
+                      <div className="rounded-xl border border-line bg-raised/40 p-8 text-center text-2sm text-mute">
                         Brak zmienionych kursów pasujących do wybranych filtrów.
                       </div>
                     ) : (
                       <>
-                        <div className="text-[8.5px] font-semibold text-mute">
-                          Wyświetlono {visibleTrips.length} z{" "}
-                          {filteredTrips.length} kursów
+                        <div className="text-tiny font-semibold text-mute">
+                          Wyświetlono {visibleTrips.length} z {filteredTrips.length} kursów
                         </div>
                         {visibleTrips.map((item) => (
                           <TripDiffRow key={item.id} item={item} />
@@ -1430,10 +1345,8 @@ export default function ScheduleDiffDialog({
                         {visibleTrips.length < filteredTrips.length && (
                           <button
                             type="button"
-                            onClick={() =>
-                              setTripPageLimit((prev) => prev + 200)
-                            }
-                            className="flex h-8 w-full items-center justify-center rounded-lg border border-line bg-raised text-[9.5px] font-bold text-brand-ink hover:border-brand/50"
+                            onClick={() => setTripPageLimit((prev) => prev + 200)}
+                            className="flex h-8 w-full items-center justify-center rounded-lg border border-line bg-raised text-2sm font-bold text-brand-ink hover:border-brand/50"
                           >
                             Pokaż kolejne kursy (pozostało{" "}
                             {filteredTrips.length - visibleTrips.length})
@@ -1448,7 +1361,7 @@ export default function ScheduleDiffDialog({
                 {activeTab === "brigades" && (
                   <div className="space-y-1.5">
                     {filteredBrigades.length === 0 ? (
-                      <div className="rounded-xl border border-line bg-raised/40 p-8 text-center text-[10.5px] text-mute">
+                      <div className="rounded-xl border border-line bg-raised/40 p-8 text-center text-2sm text-mute">
                         Brak brygad ze zmianami dla wybranych filtrów.
                         {onlyChanged && (
                           <button
@@ -1493,11 +1406,11 @@ function TripDiffRow({ item }: { item: TripDiffItem }) {
   return (
     <div
       data-testid={`schedule-diff-trip-${item.kind}`}
-      className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[9.5px]"
+      className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-2sm"
     >
       <span
         className={cn(
-          "shrink-0 rounded border px-1.5 py-0.5 text-[8px] font-extrabold",
+          "shrink-0 rounded border px-1.5 py-0.5 text-tiny font-extrabold",
           badge.className,
         )}
       >
@@ -1505,7 +1418,7 @@ function TripDiffRow({ item }: { item: TripDiffItem }) {
       </span>
 
       <span
-        className="metric grid h-6 min-w-[28px] shrink-0 place-items-center rounded px-1.5 text-[10px] font-extrabold"
+        className="metric grid h-6 min-w-[28px] shrink-0 place-items-center rounded px-1.5 text-2sm font-extrabold"
         style={{
           backgroundColor: item.routeColor,
           color: item.routeTextColor,
@@ -1515,13 +1428,11 @@ function TripDiffRow({ item }: { item: TripDiffItem }) {
       </span>
 
       {/* Brygada */}
-      <span className="metric shrink-0 rounded border border-line bg-raised px-1.5 py-0.5 text-[8.5px] font-bold text-ink-soft">
+      <span className="metric shrink-0 rounded border border-line bg-raised px-1.5 py-0.5 text-tiny font-bold text-ink-soft">
         {item.brigadeChanged && ot && nt ? (
           <span>
             {ot.kursowkaCode || "—"} →{" "}
-            <strong className="text-amber-700 dark:text-amber-300">
-              {nt.kursowkaCode || "—"}
-            </strong>
+            <strong className="text-amber-700 dark:text-amber-300">{nt.kursowkaCode || "—"}</strong>
           </span>
         ) : (
           nt?.kursowkaCode || ot?.kursowkaCode || "bez bryg."
@@ -1544,12 +1455,10 @@ function TripDiffRow({ item }: { item: TripDiffItem }) {
           <>
             {item.departureDeltaMin !== 0 ? (
               <>
-                <span className="text-mute line-through">
-                  {minutesToClock(ot.startMinutes)}
-                </span>
+                <span className="text-mute line-through">{minutesToClock(ot.startMinutes)}</span>
                 <ArrowRight className="h-2.5 w-2.5 text-mute" />
                 <span className="text-ink">{minutesToClock(nt.startMinutes)}</span>
-                <span className="rounded bg-amber-500/18 px-1 py-0.5 text-[8px] font-extrabold text-amber-800 dark:text-amber-200">
+                <span className="rounded bg-amber-500/18 px-1 py-0.5 text-tiny font-extrabold text-amber-800 dark:text-amber-200">
                   {formatMinutesDelta(item.departureDeltaMin)}
                 </span>
               </>
@@ -1557,7 +1466,7 @@ function TripDiffRow({ item }: { item: TripDiffItem }) {
               <span>
                 {minutesToClock(nt.startMinutes)}–{minutesToClock(nt.endMinutes)}
                 {item.arrivalDeltaMin !== 0 && (
-                  <span className="ml-1 rounded bg-amber-500/15 px-1 py-0.5 text-[8px] text-amber-700 dark:text-amber-300">
+                  <span className="ml-1 rounded bg-amber-500/15 px-1 py-0.5 text-tiny text-amber-700 dark:text-amber-300">
                     przyj. {formatMinutesDelta(item.arrivalDeltaMin)}
                   </span>
                 )}
@@ -1570,7 +1479,7 @@ function TripDiffRow({ item }: { item: TripDiffItem }) {
       {/* Trasa (przystanek początkowy -> końcowy) */}
       <div className="min-w-[160px] flex-1">
         {item.kind === "changed" && item.routeChanged && ot && nt ? (
-          <div className="space-y-0.5 text-[8.5px]">
+          <div className="space-y-0.5 text-tiny">
             <div className="truncate text-mute line-through">
               {ot.firstStopName} → {ot.lastStopName} ({ot.stopCount} przyst.)
             </div>
@@ -1579,26 +1488,22 @@ function TripDiffRow({ item }: { item: TripDiffItem }) {
             </div>
           </div>
         ) : (
-          <div className="truncate text-[9px] font-semibold text-ink-soft">
+          <div className="truncate text-mini font-semibold text-ink-soft">
             {(nt ?? ot)!.firstStopName} → {(nt ?? ot)!.lastStopName}{" "}
-            <span className="text-[8px] text-mute">
-              ({(nt ?? ot)!.stopCount} przyst.)
-            </span>
+            <span className="text-tiny text-mute">({(nt ?? ot)!.stopCount} przyst.)</span>
           </div>
         )}
       </div>
 
       {/* Długość / zmiana km */}
-      <div className="metric shrink-0 text-right text-[8.5px] font-bold">
+      <div className="metric shrink-0 text-right text-tiny font-bold">
         {item.kind === "added" && nt && (
           <span className="text-emerald-700 dark:text-emerald-300">
             +{formatKm(nt.lengthMeters)}
           </span>
         )}
         {item.kind === "removed" && ot && (
-          <span className="text-rose-700 dark:text-rose-300">
-            −{formatKm(ot.lengthMeters)}
-          </span>
+          <span className="text-rose-700 dark:text-rose-300">−{formatKm(ot.lengthMeters)}</span>
         )}
         {item.kind === "changed" && (
           <span className={deltaToneClass(item.lengthDeltaMeters)}>
@@ -1638,7 +1543,7 @@ function BrigadeDiffCard({
         )}
       >
         <span
-          className="metric grid h-7 min-w-[34px] shrink-0 place-items-center rounded px-1.5 text-[11px] font-extrabold"
+          className="metric grid h-7 min-w-[34px] shrink-0 place-items-center rounded px-1.5 text-sm2 font-extrabold"
           style={{
             backgroundColor: brigade.routeColor,
             color: brigade.routeTextColor,
@@ -1649,18 +1554,16 @@ function BrigadeDiffCard({
 
         <div className="min-w-[95px]">
           <div className="flex items-center gap-1.5">
-            <span className="metric text-[11px] font-extrabold text-ink">
-              {brigade.brigadeCode}
-            </span>
+            <span className="metric text-sm2 font-extrabold text-ink">{brigade.brigadeCode}</span>
             {brigade.operatorKey && (
-              <span className="rounded bg-raised px-1 py-0.5 text-[7.5px] font-extrabold text-mute">
+              <span className="rounded bg-raised px-1 py-0.5 text-tiny font-extrabold text-mute">
                 {brigade.operatorKey}
               </span>
             )}
           </div>
           <span
             className={cn(
-              "mt-0.5 inline-block rounded-full border px-1.5 py-px text-[7.5px] font-extrabold uppercase",
+              "mt-0.5 inline-block rounded-full border px-1.5 py-px text-tiny font-extrabold uppercase",
               badge.className,
             )}
           >
@@ -1669,7 +1572,7 @@ function BrigadeDiffCard({
         </div>
 
         {/* Godziny pracy i kursy */}
-        <div className="min-w-[150px] flex-1 space-y-0.5 text-[8.5px]">
+        <div className="min-w-[150px] flex-1 space-y-0.5 text-tiny">
           <div className="flex flex-wrap items-center gap-2 font-bold text-ink">
             <span className="metric">
               Kursy: {brigade.tripsOld} → {brigade.tripsNew} (
@@ -1679,67 +1582,56 @@ function BrigadeDiffCard({
               )
             </span>
             {brigade.addedTrips > 0 && (
-              <span className="inline-flex items-center rounded bg-emerald-500/15 px-1 py-px text-[8px] font-extrabold text-emerald-700 dark:text-emerald-300">
+              <span className="inline-flex items-center rounded bg-emerald-500/15 px-1 py-px text-tiny font-extrabold text-emerald-700 dark:text-emerald-300">
                 <Plus className="h-2.5 w-2.5" />
                 {brigade.addedTrips}
               </span>
             )}
             {brigade.removedTrips > 0 && (
-              <span className="inline-flex items-center rounded bg-rose-500/15 px-1 py-px text-[8px] font-extrabold text-rose-700 dark:text-rose-300">
+              <span className="inline-flex items-center rounded bg-rose-500/15 px-1 py-px text-tiny font-extrabold text-rose-700 dark:text-rose-300">
                 <Minus className="h-2.5 w-2.5" />
                 {brigade.removedTrips}
               </span>
             )}
             {brigade.changedTrips > 0 && (
-              <span className="rounded bg-amber-500/15 px-1 py-px text-[8px] font-extrabold text-amber-700 dark:text-amber-300">
+              <span className="rounded bg-amber-500/15 px-1 py-px text-tiny font-extrabold text-amber-700 dark:text-amber-300">
                 ~{brigade.changedTrips}
               </span>
             )}
           </div>
           <div className="metric text-mute">
-            Godz. pracy: {formatWorkSpan(brigade.firstDepOld, brigade.lastArrOld)}{" "}
-            → {formatWorkSpan(brigade.firstDepNew, brigade.lastArrNew)}
+            Godz. pracy: {formatWorkSpan(brigade.firstDepOld, brigade.lastArrOld)} →{" "}
+            {formatWorkSpan(brigade.firstDepNew, brigade.lastArrNew)}
           </div>
         </div>
 
         {/* Wozokilometry */}
         <div className="metric shrink-0 text-right">
-          <div className="text-[9.5px] font-bold text-ink">
+          <div className="text-2sm font-bold text-ink">
             {formatKm(brigade.metersOld)} → {formatKm(brigade.metersNew)}
           </div>
-          <div
-            className={cn(
-              "text-[10px] font-extrabold",
-              deltaToneClass(brigade.metersDelta),
-            )}
-          >
+          <div className={cn("text-2sm font-extrabold", deltaToneClass(brigade.metersDelta))}>
             {formatDeltaKm(brigade.metersDelta)}
-            {brigade.metersDeltaPct !== null &&
-              Math.abs(brigade.metersDeltaPct) >= 0.1 && (
-                <span className="ml-1 text-[8.5px]">
-                  ({brigade.metersDeltaPct > 0 ? "+" : ""}
-                  {brigade.metersDeltaPct.toFixed(1).replace(".", ",")}%)
-                </span>
-              )}
+            {brigade.metersDeltaPct !== null && Math.abs(brigade.metersDeltaPct) >= 0.1 && (
+              <span className="ml-1 text-tiny">
+                ({brigade.metersDeltaPct > 0 ? "+" : ""}
+                {brigade.metersDeltaPct.toFixed(1).replace(".", ",")}%)
+              </span>
+            )}
           </div>
         </div>
 
         {canExpand && (
           <span className="shrink-0 text-mute">
-            {expanded ? (
-              <ChevronUp className="h-4 w-4" />
-            ) : (
-              <ChevronDown className="h-4 w-4" />
-            )}
+            {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </span>
         )}
       </button>
 
       {expanded && brigade.tripDiffs.length > 0 && (
         <div className="space-y-1 border-t border-line bg-raised/35 px-3 py-2">
-          <div className="text-[8px] font-extrabold uppercase tracking-[0.08em] text-mute">
-            Zmienione kursy w brygadzie {brigade.brigadeCode} (
-            {brigade.tripDiffs.length})
+          <div className="text-tiny font-extrabold uppercase tracking-[0.08em] text-mute">
+            Zmienione kursy w brygadzie {brigade.brigadeCode} ({brigade.tripDiffs.length})
           </div>
           {brigade.tripDiffs.map((item) => (
             <TripDiffRow key={item.id} item={item} />

@@ -18,6 +18,7 @@ import type {
   BusStop,
   LiveTrafficSummary,
   Place,
+  MapStyle,
   ProfileMetrics,
   RouteData,
   ScheduleSettings,
@@ -35,18 +36,14 @@ import BusStopPanel from "./BusStopPanel";
 import SchedulePanel from "./SchedulePanel";
 import type { ScheduleEvaluation } from "@/lib/schedule";
 import { TripSummary, VehicleComparison } from "./TripSummary";
-import { IconButton, Pill } from "./UI";
+import { Maximize2 } from "lucide-react";
+import { IconButton } from "./UI";
+import { MapRouteCard } from "./MapOverlays";
 
 const SIDEBAR_COLLAPSED_KEY = "mapplaner.sidebar.v2";
 
 type SidebarSection =
-  | "brigade"
-  | "route"
-  | "fleet"
-  | "schedule"
-  | "stops"
-  | "summary"
-  | "comparison";
+  "brigade" | "route" | "fleet" | "schedule" | "stops" | "summary" | "comparison";
 
 type CollapsedState = Record<SidebarSection, boolean>;
 
@@ -160,6 +157,9 @@ interface PlanningPanelProps {
   onOpenRouteAudit?: () => void;
   onOpenCustomGtfsBuilder?: () => void;
   onPreviewCourse?: (tripId: string, dateId: string) => Promise<boolean>;
+  mapStyle?: MapStyle;
+  /** Dopasowanie aktualnej trasy do widoku mapy (dawniej widok „Parametry trasy"). */
+  onFit?: () => void;
 }
 
 export default function PlanningPanel(props: PlanningPanelProps) {
@@ -182,19 +182,12 @@ export default function PlanningPanel(props: PlanningPanelProps) {
       <div className="scroll-area flex-1 overflow-y-auto px-3.5 pb-4 pt-3">
         <div className="flex items-start justify-between gap-3 pb-3">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-mute">
-                Planer tras · GIS
-              </span>
-              <Pill tone="outline" className="px-1.5 py-0 text-[9px] tracking-[0.06em]">
-                PL
-              </Pill>
-            </div>
-            <h1 className="mt-1 text-[21px] font-extrabold leading-tight tracking-[-0.03em] text-ink">
-              Zaplanuj trasę
-            </h1>
-            <p className="mt-1 text-[11px] leading-relaxed text-mute">
+            {/*
+              Panel boczny pokazuje już nagłówek „Planer tras" (VIEW_TITLES),
+              więc tutaj zostaje tylko jednozdaniowy kontekst — bez drugiego
+              tytułu tej samej rzeczy na dwóch poziomach.
+            */}
+            <p className="text-sm2 leading-relaxed text-mute">
               Do 50 punktów, kursówki GTFS Wałbrzych, światła, korki i autobusy GPS na żywo.
             </p>
           </div>
@@ -212,14 +205,12 @@ export default function PlanningPanel(props: PlanningPanelProps) {
           type="button"
           onClick={props.onOpenPdf}
           disabled={!props.exportReady}
-          className="mb-2.5 flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-brand/30 bg-brand-soft px-3.5 py-2 text-left text-[12px] font-bold text-brand-ink transition-colors hover:border-brand/55 disabled:cursor-not-allowed disabled:opacity-50"
+          className="mb-2.5 flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-brand/30 bg-brand-soft px-3.5 py-2 text-left text-body font-bold text-brand-ink transition-colors hover:border-brand/55 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <span className="flex items-center gap-2">
             <FileDown className="h-4 w-4 shrink-0" /> Pobierz trasę PDF
           </span>
-          <span className="shrink-0 text-[10px] font-semibold opacity-85">
-            Cała mapa · 2 cm
-          </span>
+          <span className="shrink-0 text-2sm font-semibold opacity-85">Cała mapa · 2 cm</span>
         </button>
 
         {(props.onOpenLineEditor ||
@@ -231,7 +222,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
             aria-label="Narzędzia planisty GTFS"
             className="mb-3 rounded-xl border border-line/70 bg-surface p-2"
           >
-            <div className="px-1.5 pb-1.5 text-[10px] font-extrabold uppercase tracking-[0.12em] text-mute">
+            <div className="px-1.5 pb-1.5 text-2sm font-extrabold uppercase tracking-[0.12em] text-mute">
               Narzędzia sieci i rozkładów GTFS
             </div>
             <div className="flex flex-col gap-1.5">
@@ -240,13 +231,13 @@ export default function PlanningPanel(props: PlanningPanelProps) {
                   type="button"
                   data-testid="open-line-route-editor"
                   onClick={props.onOpenLineEditor}
-                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-[12px] font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
+                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <Pencil className="h-4 w-4 shrink-0 text-brand-ink" />
                     <span className="leading-snug">Edytor przebiegu tras linii</span>
                   </span>
-                  <span className="shrink-0 rounded-md bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand-ink">
+                  <span className="shrink-0 rounded-md bg-brand-soft px-2 py-0.5 text-2sm font-bold text-brand-ink">
                     {props.editedRoutesCount && props.editedRoutesCount > 0
                       ? `${props.editedRoutesCount} popraw.`
                       : "Dla wszystkich"}
@@ -259,13 +250,13 @@ export default function PlanningPanel(props: PlanningPanelProps) {
                   type="button"
                   data-testid="open-schedule-diff"
                   onClick={props.onOpenScheduleDiff}
-                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-[12px] font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
+                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <GitCompareArrows className="h-4 w-4 shrink-0 text-brand-ink" />
                     <span className="leading-snug">Porównanie rozkładów GTFS</span>
                   </span>
-                  <span className="shrink-0 text-[10px] font-semibold text-brand-ink">
+                  <span className="shrink-0 text-2sm font-semibold text-brand-ink">
                     Okresy · wzkm
                   </span>
                 </button>
@@ -276,13 +267,13 @@ export default function PlanningPanel(props: PlanningPanelProps) {
                   type="button"
                   data-testid="open-ns-nh-diff"
                   onClick={props.onOpenNsNhDiff}
-                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-amber-500/35 bg-amber-500/8 px-3 py-2 text-left text-[12px] font-bold text-ink transition-colors hover:border-amber-500/60 hover:bg-amber-500/15"
+                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-amber-500/35 bg-amber-500/8 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-amber-500/60 hover:bg-amber-500/15"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <ShoppingBag className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
                     <span className="leading-snug">Porównywarka NS vs NH</span>
                   </span>
-                  <span className="shrink-0 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                  <span className="shrink-0 text-2sm font-semibold text-amber-700 dark:text-amber-300">
                     Niedziele handlowe
                   </span>
                 </button>
@@ -293,13 +284,13 @@ export default function PlanningPanel(props: PlanningPanelProps) {
                   type="button"
                   data-testid="open-route-audit"
                   onClick={props.onOpenRouteAudit}
-                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-[12px] font-bold text-ink transition-colors hover:border-rose-500/50 hover:bg-rose-500/8"
+                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-rose-500/50 hover:bg-rose-500/8"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <ShieldAlert className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
                     <span className="leading-snug">Audyt jakości tras GTFS</span>
                   </span>
-                  <span className="shrink-0 text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                  <span className="shrink-0 text-2sm font-semibold text-rose-600 dark:text-rose-400">
                     Mapa błędów
                   </span>
                 </button>
@@ -310,13 +301,13 @@ export default function PlanningPanel(props: PlanningPanelProps) {
                   type="button"
                   data-testid="open-custom-gtfs-builder"
                   onClick={props.onOpenCustomGtfsBuilder}
-                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-[12px] font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
+                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <FileArchive className="h-4 w-4 shrink-0 text-brand-ink" />
                     <span className="leading-snug">Kreator linii i eksport GTFS</span>
                   </span>
-                  <span className="shrink-0 text-[10px] font-semibold text-brand-ink">
+                  <span className="shrink-0 text-2sm font-semibold text-brand-ink">
                     Nowe linie · .zip
                   </span>
                 </button>
@@ -333,6 +324,35 @@ export default function PlanningPanel(props: PlanningPanelProps) {
             compact
             title="Kalkulator km kursówki (w przedziale godzin)"
           />
+        </div>
+
+        {/*
+          Karta trasy i „dopasuj do widoku" były wcześniej osobnym widokiem
+          „Parametry trasy" w panelu bocznym, czyli drugim ekranem opisującym
+          tę samą trasę. Teraz są częścią planera.
+        */}
+        <div className="mb-2.5 flex flex-col gap-2">
+          <MapRouteCard
+            route={props.route}
+            waypoints={props.waypoints}
+            metrics={props.metrics}
+            vehicle={props.vehicle}
+            brigade={props.brigade}
+            mapStyle={props.mapStyle ?? "dark"}
+            routeReady={props.routeReady}
+            turnaroundCount={props.turnaroundCount}
+          />
+          {props.onFit && (
+            <button
+              type="button"
+              onClick={props.onFit}
+              aria-label="Dopasuj trasę do widoku"
+              className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-soft/80 px-3 text-body font-bold text-ink transition-colors hover:bg-soft"
+            >
+              <Maximize2 className="h-4 w-4 text-brand-ink" />
+              Dopasuj trasę do widoku mapy
+            </button>
+          )}
         </div>
 
         <div className="mb-2.5">
@@ -378,7 +398,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
         {props.routingError && (
           <div
             role="alert"
-            className="mt-2.5 rounded-xl border border-warning/25 bg-warning-soft px-3.5 py-2.5 text-[11.5px] font-medium leading-relaxed text-warning"
+            className="mt-2.5 rounded-xl border border-warning/25 bg-warning-soft px-3.5 py-2.5 text-body font-medium leading-relaxed text-warning"
           >
             {props.routingError} Poprzednia trasa została wyczyszczona. Eksport jest zablokowany do
             udanego przeliczenia.
@@ -388,7 +408,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
           <div
             key={warning}
             role="status"
-            className="mt-2 rounded-xl border border-warning/20 bg-warning-soft/75 px-3 py-2 text-[11px] font-medium leading-relaxed text-warning"
+            className="mt-2 rounded-xl border border-warning/20 bg-warning-soft/75 px-3 py-2 text-sm2 font-medium leading-relaxed text-warning"
           >
             {warning}
           </div>
@@ -481,7 +501,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
           />
         </div>
 
-        <div className="mt-3 flex items-center justify-between gap-2.5 rounded-xl border border-line/75 bg-surface px-3.5 py-2.5 text-[11px] text-mute">
+        <div className="mt-3 flex items-center justify-between gap-2.5 rounded-xl border border-line/75 bg-surface px-3.5 py-2.5 text-sm2 text-mute">
           <span className="flex min-w-0 items-center gap-2 leading-snug">
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
             <span className="break-words">{readableEngine(props.route.engine)}</span>
@@ -489,13 +509,13 @@ export default function PlanningPanel(props: PlanningPanelProps) {
           <button
             type="button"
             onClick={props.onOpenSettings}
-            className="flex shrink-0 items-center gap-1 rounded-lg bg-brand-soft/65 px-2 py-1 text-[11px] font-bold text-brand-ink transition-colors hover:bg-brand-soft"
+            className="flex shrink-0 items-center gap-1 rounded-lg bg-brand-soft/65 px-2 py-1 text-sm2 font-bold text-brand-ink transition-colors hover:bg-brand-soft"
           >
             <SlidersHorizontal className="h-3 w-3" /> Źródła
           </button>
         </div>
 
-        <p className="mt-2.5 flex items-center gap-1.5 px-1 text-[10.5px] leading-snug text-mute">
+        <p className="mt-2.5 flex items-center gap-1.5 px-1 text-2sm leading-snug text-mute">
           <MousePointer2 className="h-3.5 w-3.5 shrink-0" />
           Prawy przycisk na mapie ustawia start A lub metę B.
         </p>

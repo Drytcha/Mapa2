@@ -2,21 +2,10 @@ import { DateTime } from "luxon";
 import { distanceCoords } from "./core/spatial";
 import { isPlannerOnlyLine } from "./core/text";
 import { WARSAW_ZONE } from "./core/time";
-import type {
-  GtfsStopRecord,
-  ParsedArchiveBase,
-} from "./engine/gtfsArchiveParser";
-import {
-  findLineRouteOverride,
-  listDirectionOverridesForLine,
-} from "./engine/lineRouteOverrides";
+import type { GtfsStopRecord, ParsedArchiveBase } from "./engine/gtfsArchiveParser";
+import { findLineRouteOverride, listDirectionOverridesForLine } from "./engine/lineRouteOverrides";
 import type { LiveBusVehicle } from "./types";
-import {
-  getWalkingRoute,
-  walkingKey,
-  type WalkingPoint,
-  type WalkingRoute,
-} from "./walkingRouter";
+import { getWalkingRoute, walkingKey, type WalkingPoint, type WalkingRoute } from "./walkingRouter";
 
 export const JOURNEY_ZONE = WARSAW_ZONE;
 
@@ -120,8 +109,7 @@ class JourneyWalking {
     const route = this.routes.get(walkingKey(from, to));
     if (route === null) return null;
     if (route) {
-      const maximum =
-        role === "transfer" ? TRANSFER_RADIUS_M : ACCESS_RADIUS_FALLBACK_M;
+      const maximum = role === "transfer" ? TRANSFER_RADIUS_M : ACCESS_RADIUS_FALLBACK_M;
       return route.meters <= maximum ? route : null;
     }
     return { meters, seconds: Math.ceil(meters / WALK_SPEED_MPS), path: [] };
@@ -158,8 +146,7 @@ class JourneyWalking {
 }
 
 const CELL = 0.005;
-const cellKey = (lat: number, lon: number) =>
-  `${Math.floor(lat / CELL)}:${Math.floor(lon / CELL)}`;
+const cellKey = (lat: number, lon: number) => `${Math.floor(lat / CELL)}:${Math.floor(lon / CELL)}`;
 
 interface StopGraph {
   stops: GtfsStopRecord[];
@@ -170,25 +157,12 @@ interface StopGraph {
 
 const graphCache = new WeakMap<ParsedArchiveBase, StopGraph>();
 
-function nearbyIndices(
-  cells: Map<string, number[]>,
-  lat: number,
-  lon: number,
-  radius: number,
-) {
+function nearbyIndices(cells: Map<string, number[]>, lat: number, lon: number, radius: number) {
   const dLat = radius / 111_320;
   const dLon = radius / (111_320 * Math.cos((lat * Math.PI) / 180));
   const out: number[] = [];
-  for (
-    let la = Math.floor((lat - dLat) / CELL);
-    la <= Math.floor((lat + dLat) / CELL);
-    la += 1
-  ) {
-    for (
-      let lo = Math.floor((lon - dLon) / CELL);
-      lo <= Math.floor((lon + dLon) / CELL);
-      lo += 1
-    ) {
+  for (let la = Math.floor((lat - dLat) / CELL); la <= Math.floor((lat + dLat) / CELL); la += 1) {
+    for (let lo = Math.floor((lon - dLon) / CELL); lo <= Math.floor((lon + dLon) / CELL); lo += 1) {
       const bucket = cells.get(`${la}:${lo}`);
       if (bucket) out.push(...bucket);
     }
@@ -222,12 +196,7 @@ function getStopGraph(base: ParsedArchiveBase): StopGraph {
   return graph;
 }
 
-function stopsWithin(
-  graph: StopGraph,
-  lat: number,
-  lon: number,
-  radius: number,
-) {
+function stopsWithin(graph: StopGraph, lat: number, lon: number, radius: number) {
   const out: Array<[number, number]> = [];
   for (const i of nearbyIndices(graph.cells, lat, lon, radius)) {
     const s = graph.stops[i];
@@ -273,11 +242,7 @@ let timetableCache: {
   tt: Timetable;
 } | null = null;
 
-function buildTimetable(
-  base: ParsedArchiveBase,
-  graph: StopGraph,
-  dayStart: DateTime,
-): Timetable {
+function buildTimetable(base: ParsedArchiveBase, graph: StopGraph, dayStart: DateTime): Timetable {
   const dateKey = Number(dayStart.toFormat("yyyyMMdd"));
   const prevKey = Number(dayStart.minus({ days: 1 }).toFormat("yyyyMMdd"));
   const todaySvc = base.serviceIdsByDate.get(dateKey) ?? new Set<string>();
@@ -347,9 +312,7 @@ function buildTimetable(
     }
   }
 
-  const patternsByStop: Array<Array<[number, number]>> = graph.stops.map(
-    () => [],
-  );
+  const patternsByStop: Array<Array<[number, number]>> = graph.stops.map(() => []);
   const runsByTripId = new Map<string, Array<[number, number]>>();
   const runsByRouteStart = new Map<string, Array<[number, number]>>();
   patterns.forEach((pattern, p) => {
@@ -378,17 +341,9 @@ function buildTimetable(
   };
 }
 
-function getTimetable(
-  base: ParsedArchiveBase,
-  graph: StopGraph,
-  dayStart: DateTime,
-): Timetable {
+function getTimetable(base: ParsedArchiveBase, graph: StopGraph, dayStart: DateTime): Timetable {
   const dateKey = Number(dayStart.toFormat("yyyyMMdd"));
-  if (
-    timetableCache &&
-    timetableCache.base === base &&
-    timetableCache.dateKey === dateKey
-  ) {
+  if (timetableCache && timetableCache.base === base && timetableCache.dateKey === dateKey) {
     return timetableCache.tt;
   }
   const tt = buildTimetable(base, graph, dayStart);
@@ -418,9 +373,7 @@ function buildLiveAdjust(
     if (bus.tripId) runs = tt.runsByTripId.get(bus.tripId);
     if ((!runs || !runs.length) && bus.tripRouteShort && bus.tripStartMs) {
       const startMin = Math.round((bus.tripStartMs - tt.dayStartMs) / 60_000);
-      runs = tt.runsByRouteStart.get(
-        `${bus.tripRouteShort.toUpperCase()}|${startMin}`,
-      );
+      runs = tt.runsByRouteStart.get(`${bus.tripRouteShort.toUpperCase()}|${startMin}`);
     }
     if (!runs || !runs.length) continue;
 
@@ -466,9 +419,7 @@ function buildLiveAdjust(
     }
 
     byRun.set(trip.runKey, {
-      delay: Math.round(
-        Number.isFinite(bus.delaySeconds) ? bus.delaySeconds : 0,
-      ),
+      delay: Math.round(Number.isFinite(bus.delaySeconds) ? bus.delaySeconds : 0),
       minBoardIdx,
       vehicle: bus,
     });
@@ -538,9 +489,7 @@ function runRaptor(
   const n = graph.stops.length;
   const best = new Int32Array(n).fill(INF);
   const tau: Int32Array[] = [new Int32Array(n).fill(INF)];
-  const parents: Array<Array<Parent | null>> = [
-    new Array<Parent | null>(n).fill(null),
-  ];
+  const parents: Array<Array<Parent | null>> = [new Array<Parent | null>(n).fill(null)];
   let marked = new Set<number>();
 
   for (const [s, meters] of access) {
@@ -607,17 +556,13 @@ function runRaptor(
         if (prevT === INF) continue;
         const prevParent = parents[k - 1][s];
         const ready =
-          prevT +
-          (prevParent?.type === "origin"
-            ? BOARDING_BUFFER_S
-            : SAME_STOP_TRANSFER_S);
+          prevT + (prevParent?.type === "origin" ? BOARDING_BUFFER_S : SAME_STOP_TRANSFER_S);
         if (trip && ready >= trip.dep[i] + tripDelay) continue;
         const found = earliestTrip(pattern, i, ready, live);
         if (
           found &&
           pattern.trips[found[0]].dep[i] + found[1] <= horizonSec &&
-          (!trip ||
-            pattern.trips[found[0]].dep[i] + found[1] < trip.dep[i] + tripDelay)
+          (!trip || pattern.trips[found[0]].dep[i] + found[1] < trip.dep[i] + tripDelay)
         ) {
           tripIdx = found[0];
           trip = pattern.trips[tripIdx];
@@ -630,12 +575,7 @@ function runRaptor(
     const reachedByBus = Array.from(marked, (s) => [s, tau[k][s]] as const);
     for (const [s, baseT] of reachedByBus) {
       for (const [t, meters] of graph.transfers[s]) {
-        const walk = walking.cost(
-          graph.stops[s],
-          graph.stops[t],
-          "transfer",
-          meters,
-        );
+        const walk = walking.cost(graph.stops[s], graph.stops[t], "transfer", meters);
         if (!walk) continue;
         const nt = baseT + walk.seconds;
         if (nt < best[t] && nt < bestDest) {
@@ -700,10 +640,7 @@ function reconstruct(
   return chain[0]?.parent.type === "origin" ? chain : null;
 }
 
-function shapeSlice(
-  shape: [number, number][],
-  pts: [number, number][],
-): [number, number][] | null {
+function shapeSlice(shape: [number, number][], pts: [number, number][]): [number, number][] | null {
   if (shape.length < 2 || pts.length < 2) return null;
   let from = 0;
   const idx: number[] = [];
@@ -778,14 +715,7 @@ function materialize(
         return null;
       }
     } else if (parent.type === "walk") {
-      if (
-        !addWalk(
-          "transfer",
-          stopOf(parent.from),
-          stopOf(item.stop),
-          parent.meters,
-        )
-      ) {
+      if (!addWalk("transfer", stopOf(parent.from), stopOf(item.stop), parent.meters)) {
         return null;
       }
     } else {
@@ -798,9 +728,7 @@ function materialize(
       for (let i = parent.boardIdx; i <= parent.alightIdx; i += 1) {
         stops.push({
           ...stopOf(pattern.stops[i]),
-          atMs: toMs(
-            (i === parent.boardIdx ? trip.dep[i] : trip.arr[i]) + delay,
-          ),
+          atMs: toMs((i === parent.boardIdx ? trip.dep[i] : trip.arr[i]) + delay),
         });
       }
       const coords = stops.map((s) => [s.lat, s.lon] as [number, number]);
@@ -878,16 +806,10 @@ function materialize(
     }
   }
 
-  const busLegs = legs.filter(
-    (leg): leg is JourneyBusLeg => leg.kind === "bus",
-  );
-  const walkMeters = legs.reduce(
-    (sum, leg) => sum + (leg.kind === "walk" ? leg.meters : 0),
-    0,
-  );
+  const busLegs = legs.filter((leg): leg is JourneyBusLeg => leg.kind === "bus");
+  const walkMeters = legs.reduce((sum, leg) => sum + (leg.kind === "walk" ? leg.meters : 0), 0);
   const accessLeg = legs.find(
-    (leg): leg is JourneyWalkLeg =>
-      leg.kind === "walk" && leg.role === "access",
+    (leg): leg is JourneyWalkLeg => leg.kind === "walk" && leg.role === "access",
   );
   if (!accessLeg) return null;
   const departMs = legs[0].departMs;
@@ -901,17 +823,12 @@ function materialize(
             ? BOARDING_BUFFER_S
             : SAME_STOP_TRANSFER_S) * 1000
         : 0;
-    if (
-      current.departMs < previous.arriveMs + buffer ||
-      current.arriveMs < current.departMs
-    ) {
+    if (current.departMs < previous.arriveMs + buffer || current.arriveMs < current.departMs) {
       return null;
     }
   }
   return {
-    id: busLegs
-      .map((leg) => `${leg.tripId}:${leg.board.id}:${leg.alight.id}`)
-      .join(">"),
+    id: busLegs.map((leg) => `${leg.tripId}:${leg.board.id}:${leg.alight.id}`).join(">"),
     legs,
     departMs,
     arriveMs,
@@ -957,15 +874,11 @@ export async function planJourneysFromBase(
     };
   }
 
-  const access = stopsWithin(
-    graph,
-    origin.lat,
-    origin.lon,
-    ACCESS_RADIUS_FALLBACK_M,
-  ).filter(([s]) =>
-    origin.stopIds?.length
-      ? origin.stopIds.includes(graph.stops[s].id)
-      : !origin.stopId || graph.stops[s].id === origin.stopId,
+  const access = stopsWithin(graph, origin.lat, origin.lon, ACCESS_RADIUS_FALLBACK_M).filter(
+    ([s]) =>
+      origin.stopIds?.length
+        ? origin.stopIds.includes(graph.stops[s].id)
+        : !origin.stopId || graph.stops[s].id === origin.stopId,
   );
   const egress = stopsWithin(
     graph,
@@ -1012,9 +925,7 @@ export async function planJourneysFromBase(
     if (crowMeters > bestVerifiedMeters + SAME_ACCESS_GROUP_M) break;
     const stop = graph.stops[stopIndex];
     options.signal?.throwIfAborted();
-    options.onProgress?.(
-      `Sprawdzam pieszo najbliższy przystanek: ${stop.name}...`,
-    );
+    options.onProgress?.(`Sprawdzam pieszo najbliższy przystanek: ${stop.name}...`);
     const route = await walking.resolve(origin, stop, options.signal);
     if (route) {
       verifiedAccess.push({ index: stopIndex, meters: route.meters });
@@ -1043,10 +954,7 @@ export async function planJourneysFromBase(
     };
   }
 
-  const collect = (
-    accessStops: Array<[number, number]> = access,
-    limit = MAX_JOURNEYS,
-  ) => {
+  const collect = (accessStops: Array<[number, number]> = access, limit = MAX_JOURNEYS) => {
     const journeys: Journey[] = [];
     const seen = new Set<string>();
     const earliest =
@@ -1054,11 +962,7 @@ export async function planJourneysFromBase(
         ? Math.max(departSec, Math.ceil((nowMs - tt.dayStartMs) / 1000))
         : departSec;
     let cursor = earliest;
-    for (
-      let iteration = 0;
-      iteration < MAX_ITERATIONS && journeys.length < limit;
-      iteration += 1
-    ) {
+    for (let iteration = 0; iteration < MAX_ITERATIONS && journeys.length < limit; iteration += 1) {
       const { hits, parents } = runRaptor(
         tt,
         graph,
@@ -1075,10 +979,7 @@ export async function planJourneysFromBase(
       const batch: Journey[] = [];
       let lastKeptArrival = INF;
       for (const hit of hits) {
-        if (
-          batch.length &&
-          hit.arrival > lastKeptArrival - EXTRA_TRANSFER_GAIN_S
-        ) {
+        if (batch.length && hit.arrival > lastKeptArrival - EXTRA_TRANSFER_GAIN_S) {
           continue;
         }
         const chain = reconstruct(tt, parents, hit);
@@ -1121,8 +1022,7 @@ export async function planJourneysFromBase(
   };
 
   const belongsToNearestGroup = (journey: Journey) =>
-    nearestAccess !== null &&
-    journey.accessMeters <= nearestAccess.meters + SAME_ACCESS_GROUP_M;
+    nearestAccess !== null && journey.accessMeters <= nearestAccess.meters + SAME_ACCESS_GROUP_M;
   const boardsAtNearest = (journey: Journey) =>
     nearestAccess !== null && journey.accessStop.id === nearestAccess.id;
 
@@ -1132,15 +1032,10 @@ export async function planJourneysFromBase(
       strictNearestIndex === undefined
         ? []
         : collect([[strictNearestIndex, verifiedAccess[0].meters]], 2);
-    const groupJourneys =
-      nearestAccessGroup.length > 1 ? collect(nearestAccessGroup, 2) : [];
+    const groupJourneys = nearestAccessGroup.length > 1 ? collect(nearestAccessGroup, 2) : [];
     const allJourneys = collect(access, MAX_JOURNEYS + 2);
     const unique = new Map<string, Journey>();
-    for (const journey of [
-      ...strictNearestJourneys,
-      ...groupJourneys,
-      ...allJourneys,
-    ]) {
+    for (const journey of [...strictNearestJourneys, ...groupJourneys, ...allJourneys]) {
       if (!unique.has(journey.id)) unique.set(journey.id, journey);
     }
     const rank = (journey: Journey) =>
@@ -1177,9 +1072,7 @@ export async function planJourneysFromBase(
       break;
     }
     if (walkBudget <= 0) break;
-    options.onProgress?.(
-      "Sprawdzam dojścia i przesiadki po drogach i ścieżkach...",
-    );
+    options.onProgress?.("Sprawdzam dojścia i przesiadki po drogach i ścieżkach...");
     const used = await walking.verify(journeys, options.signal, walkBudget);
     walkBudget -= used;
     const verified = collectPreferred().filter((journey) =>

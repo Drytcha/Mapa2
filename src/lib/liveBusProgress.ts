@@ -155,7 +155,5 @@ export function liveBusTap(
   selectedVehicleId: string | null,
   clickedVehicleId: string,
 ): "close" | "select" {
-  return selectedVehicleId && selectedVehicleId === clickedVehicleId
-    ? "close"
-    : "select";
+  return selectedVehicleId && selectedVehicleId === clickedVehicleId ? "close" : "select";
 }

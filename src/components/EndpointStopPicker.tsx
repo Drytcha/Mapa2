@@ -57,17 +57,17 @@ export default function EndpointStopPicker({
           setLimit(30);
         }}
         className={cn(
-          "flex min-h-8 w-full items-center justify-between gap-1.5 rounded-md border px-2 text-left text-[10px] font-bold transition-colors",
+          "flex min-h-8 w-full items-center justify-between gap-1.5 rounded-md border px-2 text-left text-2sm font-bold transition-colors",
           open
             ? "border-brand/40 bg-brand-soft text-brand-ink"
-            : "border-line text-ink-soft hover:bg-raised hover:text-brand-ink"
+            : "border-line text-ink-soft hover:bg-raised hover:text-brand-ink",
         )}
       >
         <Bus className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
         <span className="flex-1">
           Przystanki autobusowe: {isEnd ? "wybierz metę" : "wybierz start"}
         </span>
-        <span className="metric text-[8px] text-mute">{stops.length}</span>
+        <span className="metric text-tiny text-mute">{stops.length}</span>
         {open ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
       </button>
       {open && (
@@ -97,7 +97,7 @@ export default function EndpointStopPicker({
               aria-label={isEnd ? "Szukaj przystanku jako mety" : "Szukaj przystanku jako startu"}
               placeholder="Nazwa przystanku lub linia"
               autoComplete="off"
-              className="min-w-0 flex-1 bg-transparent text-[11px] text-ink outline-none placeholder:text-mute"
+              className="min-w-0 flex-1 bg-transparent text-sm2 text-ink outline-none placeholder:text-mute"
             />
             <button
               type="button"
@@ -113,19 +113,19 @@ export default function EndpointStopPicker({
               )}
             </button>
           </div>
-          <p className="mb-1 mt-1.5 text-[9px] leading-relaxed text-mute">
+          <p className="mb-1 mt-1.5 text-mini leading-relaxed text-mute">
             {isEnd
               ? "Kliknięcie zastępuje metę B, nie dodaje przystanku pośredniego."
               : "Kliknięcie zastępuje start A."}{" "}
             Filtr dotyczy tylko tej listy.
           </p>
           {loading && (
-            <p role="status" className="py-2 text-[10px] text-brand-ink">
+            <p role="status" className="py-2 text-2sm text-brand-ink">
               Pobieranie przystanków OSM. Dostępne pozycje możesz już wybrać.
             </p>
           )}
           {error && (
-            <div role="status" className="py-2 text-[9px] leading-relaxed text-warning">
+            <div role="status" className="py-2 text-mini leading-relaxed text-warning">
               {error}{" "}
               <button
                 type="button"
@@ -138,7 +138,7 @@ export default function EndpointStopPicker({
             </div>
           )}
           {!loading && !error && !stops.length && (
-            <p role="status" className="py-2 text-[10px] text-mute">
+            <p role="status" className="py-2 text-2sm text-mute">
               Brak pobranych przystanków. Odśwież listę lub ustaw punkt myszką.
             </p>
           )}
@@ -157,15 +157,15 @@ export default function EndpointStopPicker({
                     aria-label={`Ustaw ${stop.name} jako ${isEnd ? "metę" : "start"}${stop.ref ? `, stanowisko ${stop.ref}` : ""}`}
                     className={cn(
                       "flex w-full items-center gap-2 border-b border-line/70 px-1 py-2 text-left transition-colors last:border-0",
-                      selected ? "bg-brand-soft" : "hover:bg-raised"
+                      selected ? "bg-brand-soft" : "hover:bg-raised",
                     )}
                   >
                     <Bus className="h-3 w-3 shrink-0 text-brand-ink" />
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[11px] font-bold leading-snug text-ink">
+                      <span className="block text-sm2 font-bold leading-snug text-ink">
                         {stopDisplayName(stop)}
                       </span>
-                      <span className="mt-0.5 block text-[8px] text-mute">
+                      <span className="mt-0.5 block text-tiny text-mute">
                         {stop.ref ? `Stanowisko ${stop.ref} · ` : ""}
                         {stop.lines.length
                           ? `Linie: ${stop.lines.join(", ")}`
@@ -175,7 +175,7 @@ export default function EndpointStopPicker({
                     {selected ? (
                       <Check className="h-3.5 w-3.5 text-brand-ink" />
                     ) : (
-                      <span className="rounded bg-brand-soft px-1.5 py-1 text-[8px] font-extrabold text-brand-ink">
+                      <span className="rounded bg-brand-soft px-1.5 py-1 text-tiny font-extrabold text-brand-ink">
                         {isEnd ? "META B" : "START A"}
                       </span>
                     )}
@@ -183,7 +183,7 @@ export default function EndpointStopPicker({
                 );
               })}
               {!filtered.length && (
-                <p role="status" className="py-4 text-center text-[10px] text-mute">
+                <p role="status" className="py-4 text-center text-2sm text-mute">
                   Brak pasujących przystanków. Spróbuj fragmentu nazwy.
                 </p>
               )}
@@ -191,14 +191,14 @@ export default function EndpointStopPicker({
                 <button
                   type="button"
                   onClick={() => setLimit((current) => current + 30)}
-                  className="my-2 h-8 w-full rounded-md bg-soft text-[10px] font-bold text-brand-ink"
+                  className="my-2 h-8 w-full rounded-md bg-soft text-2sm font-bold text-brand-ink"
                 >
                   Pokaż kolejne przystanki ({filtered.length - limit})
                 </button>
               )}
             </div>
           )}
-          <div className="mt-1 flex justify-between text-[8px] text-mute">
+          <div className="mt-1 flex justify-between text-tiny text-mute">
             <span>{filtered.length} pasujących przystanków</span>
             <span>© OpenStreetMap</span>
           </div>

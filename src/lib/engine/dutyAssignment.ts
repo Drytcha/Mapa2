@@ -50,7 +50,7 @@ function explicitCode(route: string, value?: string): string | null {
   const raw = value?.trim().toUpperCase();
   // This feed's brigade column contains only 0/1 flags, not usable duty numbers.
   if (!raw || raw === "0" || raw === "1") return null;
-  if (/^[A-Z0-9]+[/:\-]\d{1,3}$/.test(raw)) return verifiedCode(raw);
+  if (/^[A-Z0-9]+[/:-]\d{1,3}$/.test(raw)) return verifiedCode(raw);
   return /^\d{1,3}$/.test(raw) ? verifiedCode(`${route}/${raw}`) : null;
 }
 
@@ -62,17 +62,17 @@ function explicitCode(route: string, value?: string): string | null {
 export function assignDuties(
   input: ScheduleTrip[],
   stops: Map<string, DutyStop>,
-  observations: DutyObservation[]
+  observations: DutyObservation[],
 ): AssignedDuty[] {
   if (!input.length) return [];
   const { routeId, routeShort } = input[0];
   const trips = [...input].sort(
-    (a, b) => a.startMinutes - b.startMinutes || a.rawTripId.localeCompare(b.rawTripId)
+    (a, b) => a.startMinutes - b.startMinutes || a.rawTripId.localeCompare(b.rawTripId),
   );
   const observed = new Map(
     observations
       .filter((o) => o.routeShort.toUpperCase() === routeShort.toUpperCase())
-      .map((o) => [o.tripId, o])
+      .map((o) => [o.tripId, o]),
   );
   const blocks = new Map<string, AssignedDuty>();
   const unassigned: AssignedDuty["trips"] = [];
@@ -93,9 +93,7 @@ export function assignDuties(
     const code = codeFor(trip);
     if (!code) continue;
     const block = blocks.get(code) ?? create(code);
-    const source: TripAssignmentSource = verifiedCode(
-      observed.get(trip.rawTripId)?.kursowkaCode,
-    )
+    const source: TripAssignmentSource = verifiedCode(observed.get(trip.rawTripId)?.kursowkaCode)
       ? "live_gps"
       : "gtfs";
     block.trips.push({ trip, source });
@@ -111,8 +109,7 @@ export function assignDuties(
       if (
         ordered.some(
           ({ trip: assigned }) =>
-            assigned.startMinutes < trip.endMinutes &&
-            trip.startMinutes < assigned.endMinutes,
+            assigned.startMinutes < trip.endMinutes && trip.startMinutes < assigned.endMinutes,
         )
       ) {
         continue;
@@ -122,8 +119,12 @@ export function assignDuties(
       if (!prev && !next) continue;
       const beforeGap = prev ? trip.startMinutes - prev.endMinutes : Infinity;
       const afterGap = next ? next.startMinutes - trip.endMinutes : Infinity;
-      const beforeDistance = prev ? distance(stops.get(prev.lastStopId), stops.get(trip.firstStopId)) : Infinity;
-      const afterDistance = next ? distance(stops.get(trip.lastStopId), stops.get(next.firstStopId)) : Infinity;
+      const beforeDistance = prev
+        ? distance(stops.get(prev.lastStopId), stops.get(trip.firstStopId))
+        : Infinity;
+      const afterDistance = next
+        ? distance(stops.get(trip.lastStopId), stops.get(next.firstStopId))
+        : Infinity;
       const connects = (gap: number, metres: number) =>
         gap >= 2 && gap <= 90 && metres <= 8000 && (metres <= 2500 || gap >= 15);
       if (
@@ -133,8 +134,7 @@ export function assignDuties(
         continue;
       }
       const score =
-        (prev ? beforeGap + beforeDistance / 100 : 0) +
-        (next ? afterGap + afterDistance / 100 : 0);
+        (prev ? beforeGap + beforeDistance / 100 : 0) + (next ? afterGap + afterDistance / 100 : 0);
       if (score < bestScore) {
         best = block;
         bestScore = score;
@@ -150,7 +150,7 @@ export function assignDuties(
     const confirmed = block.trips.filter((t) => t.source === "live_gps").length;
     const estimated = block.trips.some((t) => t.source === "estimated");
     const conflict = block.trips.some(
-      ({ trip }, index) => index > 0 && trip.startMinutes < block.trips[index - 1].trip.endMinutes
+      ({ trip }, index) => index > 0 && trip.startMinutes < block.trips[index - 1].trip.endMinutes,
     );
     block.source = conflict
       ? "conflict"

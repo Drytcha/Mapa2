@@ -33,7 +33,7 @@ export default function StopDepartureDetail({
   const { departure, direction } = entry;
   return (
     <div
-      className="mt-2 border-l-2 border-brand bg-brand-soft/50 py-1.5 pl-2 pr-1 text-[10px] leading-relaxed"
+      className="mt-2 border-l-2 border-brand bg-brand-soft/50 py-1.5 pl-2 pr-1 text-2sm leading-relaxed"
       role="region"
       aria-label="Szczegóły odjazdu"
     >
@@ -44,7 +44,7 @@ export default function StopDepartureDetail({
           {" → "}
           {direction.legendText ?? direction.label}
           {direction.main && directionCount > 1 && (
-            <span className="ml-1 rounded bg-surface px-1 py-0.5 text-[8px] font-bold text-mute ring-1 ring-line">
+            <span className="ml-1 rounded bg-surface px-1 py-0.5 text-tiny font-bold text-mute ring-1 ring-line">
               kierunek główny
             </span>
           )}
@@ -58,9 +58,7 @@ export default function StopDepartureDetail({
           <X className="h-3 w-3" />
         </button>
       </div>
-      {direction.legendText && (
-        <p className="text-ink-soft">Kierunek: {direction.label}</p>
-      )}
+      {direction.legendText && <p className="text-ink-soft">Kierunek: {direction.label}</p>}
       {departure.isRealtime ? (
         <p className="text-brand-ink">
           GPS: {formatDelay(departure.delaySeconds)} · przewidywany{" "}
@@ -71,8 +69,7 @@ export default function StopDepartureDetail({
       )}
       {departure.vehicleId ? (
         <p className="text-ink-soft">
-          Wóz {formatVehicleNumber(departure.vehicleId)}{" "}
-          {departure.operatorName}
+          Wóz {formatVehicleNumber(departure.vehicleId)} {departure.operatorName}
         </p>
       ) : departure.operatorName ? (
         <p className="text-ink-soft">Przewoźnik: {departure.operatorName}</p>
@@ -92,7 +89,7 @@ export default function StopDepartureDetail({
             }
           }}
           disabled={previewing}
-          className="mt-1.5 flex h-7 w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-2 text-[9px] font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-50"
+          className="mt-1.5 flex h-7 w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-2 text-mini font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           {previewing ? (
             <Loader2 className="h-3 w-3 animate-spin" />

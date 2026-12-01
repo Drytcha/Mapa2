@@ -104,24 +104,14 @@ function metersPerDegLon(lat: number): number {
   return M_PER_DEG_LAT * Math.cos((lat * Math.PI) / 180);
 }
 
-export function navDistanceMeters(
-  aLat: number,
-  aLon: number,
-  bLat: number,
-  bLon: number,
-): number {
+export function navDistanceMeters(aLat: number, aLon: number, bLat: number, bLon: number): number {
   const kx = metersPerDegLon((aLat + bLat) / 2);
   const dx = (bLon - aLon) * kx;
   const dy = (bLat - aLat) * M_PER_DEG_LAT;
   return Math.hypot(dx, dy);
 }
 
-export function navBearingDeg(
-  aLat: number,
-  aLon: number,
-  bLat: number,
-  bLon: number,
-): number {
+export function navBearingDeg(aLat: number, aLon: number, bLat: number, bLon: number): number {
   const kx = metersPerDegLon((aLat + bLat) / 2);
   const dx = (bLon - aLon) * kx;
   const dy = (bLat - aLat) * M_PER_DEG_LAT;
@@ -131,7 +121,7 @@ export function navBearingDeg(
 }
 
 function normalizeDeltaDeg(delta: number): number {
-  let d = ((delta + 180) % 360 + 360) % 360 - 180;
+  let d = ((((delta + 180) % 360) + 360) % 360) - 180;
   if (d === -180) d = 180;
   return d;
 }
@@ -181,12 +171,7 @@ function buildContinuousPath(
 function buildCumulativeMeters(path: NavPoint[]): number[] {
   const cum = [0];
   for (let i = 1; i < path.length; i += 1) {
-    const step = navDistanceMeters(
-      path[i - 1][0],
-      path[i - 1][1],
-      path[i][0],
-      path[i][1],
-    );
+    const step = navDistanceMeters(path[i - 1][0], path[i - 1][1], path[i][0], path[i][1]);
     cum.push(cum[i - 1] + step);
   }
   return cum;
@@ -434,12 +419,8 @@ export function extractCourseManeuvers(
     const upcomingStop = stops.find(
       (s) => s.alongMeters >= centerAlong - 20 && s.alongMeters <= centerAlong + 160,
     );
-    const streetHint = upcomingStop
-      ? upcomingStop.name.split(" - ")[0]?.trim()
-      : undefined;
-    const instruction = streetHint
-      ? `${classified.verb} (kier. ${streetHint})`
-      : classified.verb;
+    const streetHint = upcomingStop ? upcomingStop.name.split(" - ")[0]?.trim() : undefined;
+    const instruction = streetHint ? `${classified.verb} (kier. ${streetHint})` : classified.verb;
 
     const absTurn = Math.abs(delta);
     if (centerAlong - lastAddedAlong < MIN_GAP_M && maneuvers.length > 1) {
@@ -473,9 +454,7 @@ export function extractCourseManeuvers(
   const endPt = path[path.length - 1];
   maneuvers.push({
     kind: "arrive",
-    instruction: lastStopName
-      ? `Koniec kursu: ${lastStopName}`
-      : "Koniec trasy kursu",
+    instruction: lastStopName ? `Koniec kursu: ${lastStopName}` : "Koniec trasy kursu",
     alongMeters: total,
     lat: endPt[0],
     lon: endPt[1],
@@ -605,10 +584,7 @@ export function projectGpsOntoCourse(
   };
 }
 
-function interpolatePlannedTimeMs(
-  route: CourseNavRoute,
-  alongMeters: number,
-): number | null {
+function interpolatePlannedTimeMs(route: CourseNavRoute, alongMeters: number): number | null {
   if (!route.hasScheduleTimes || route.stops.length === 0) return null;
   const stops = route.stops;
   if (alongMeters <= stops[0].alongMeters) {
@@ -713,33 +689,24 @@ export function evaluateCourseNavigation(params: {
   const upcomingManeuver =
     route.maneuvers.find((m) => m.alongMeters >= alongMeters + 12) ??
     route.maneuvers[route.maneuvers.length - 1];
-  const distanceToManeuverMeters = Math.max(
-    0,
-    upcomingManeuver.alongMeters - alongMeters,
-  );
+  const distanceToManeuverMeters = Math.max(0, upcomingManeuver.alongMeters - alongMeters);
 
   // Odchyłka od rozkładu (jak na sterowniku w autobusie)
   let scheduleDeltaSeconds: number | null = null;
   const plannedMs = interpolatePlannedTimeMs(route, alongMeters);
   if (plannedMs !== null && route.startMs !== null) {
     const referenceNowMs =
-      punctualityMode === "relative"
-        ? route.startMs + Math.max(0, nowMs - startedAtMs)
-        : nowMs;
+      punctualityMode === "relative" ? route.startMs + Math.max(0, nowMs - startedAtMs) : nowMs;
     scheduleDeltaSeconds = Math.round((referenceNowMs - plannedMs) / 1000);
   }
 
   const plannedClockAtNextStopMs = nextStop
-    ? (nextStop.index === route.stops.length - 1
-        ? nextStop.arrivalMs ?? nextStop.departureMs
-        : nextStop.departureMs ?? nextStop.arrivalMs)
+    ? nextStop.index === route.stops.length - 1
+      ? (nextStop.arrivalMs ?? nextStop.departureMs)
+      : (nextStop.departureMs ?? nextStop.arrivalMs)
     : null;
 
-  const splitPath = splitPolylineAtMeters(
-    route.path,
-    route.cumMeters,
-    alongMeters,
-  );
+  const splitPath = splitPolylineAtMeters(route.path, route.cumMeters, alongMeters);
 
   return {
     mode,
@@ -777,9 +744,7 @@ export function computeCoursePunctuality(
   const plannedMs = interpolatePlannedTimeMs(route, alongMeters);
   if (plannedMs === null || route.startMs === null) return null;
   const referenceNowMs =
-    punctualityMode === "relative"
-      ? route.startMs + Math.max(0, nowMs - startedAtMs)
-      : nowMs;
+    punctualityMode === "relative" ? route.startMs + Math.max(0, nowMs - startedAtMs) : nowMs;
   return Math.round((referenceNowMs - plannedMs) / 1000);
 }
 

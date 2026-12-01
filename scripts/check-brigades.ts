@@ -19,7 +19,7 @@ console.log(" error:", res.error ?? "-", "| services:", res.serviceIds?.join(","
 console.log(" notice:", res.notice ?? "-");
 for (const b of res.items) {
   console.log(
-    `  ${b.number.padEnd(6)} ${b.operatorLabel.padEnd(5)} trips=${b.tripCount} lines=${b.lineIds.join("/")} ${b.workSpans.join(" ; ")}`
+    `  ${b.number.padEnd(6)} ${b.operatorLabel.padEnd(5)} trips=${b.tripCount} lines=${b.lineIds.join("/")} ${b.workSpans.join(" ; ")}`,
   );
 }
 console.log(" total items:", res.items.length);

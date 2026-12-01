@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { BusFront, DownloadCloud, Loader2, ShoppingBag, X } from "lucide-react";
 import { onRuntimeEvent } from "@/lib/core/runtimeHub";
-import {
-  getGtfsLines,
-  syncWalbrzychGtfs,
-  type GtfsLineItem,
-} from "@/lib/engine/gtfsStore";
+import { getGtfsLines, syncWalbrzychGtfs, type GtfsLineItem } from "@/lib/engine/gtfsStore";
 import type { LiveBusVehicle, Waypoint } from "@/lib/types";
 import { cn } from "@/utils/cn";
 import BrigadesPanel from "./BrigadesPanel";
@@ -54,9 +50,7 @@ export default function KursowkiDialog({
   isPlanner = false,
 }: Props) {
   const [routes, setRoutes] = useState<GtfsLineItem[]>([]);
-  const [feedInfo, setFeedInfo] = useState<{ version: string; source: string } | null>(
-    null
-  );
+  const [feedInfo, setFeedInfo] = useState<{ version: string; source: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
@@ -75,11 +69,7 @@ export default function KursowkiDialog({
         });
       }
     } catch (cause) {
-      setLoadError(
-        cause instanceof Error
-          ? cause.message
-          : "Nie udało się wczytać listy linii."
-      );
+      setLoadError(cause instanceof Error ? cause.message : "Nie udało się wczytać listy linii.");
     } finally {
       setLoading(false);
     }
@@ -101,13 +91,13 @@ export default function KursowkiDialog({
       const res = await syncWalbrzychGtfs({ forceLive: true });
       await loadLines();
       setSyncNotice(
-        `Zaktualizowano z gtfs.walbrzych.eu: wydanie ${res.version.split("+")[0]} (${res.routes} linii, ${res.trips} kursów).`
+        `Zaktualizowano z gtfs.walbrzych.eu: wydanie ${res.version.split("+")[0]} (${res.routes} linii, ${res.trips} kursów).`,
       );
     } catch (cause) {
       setLoadError(
         cause instanceof Error
           ? cause.message
-          : "Nie udało się pobrać aktualizacji z gtfs.walbrzych.eu."
+          : "Nie udało się pobrać aktualizacji z gtfs.walbrzych.eu.",
       );
     } finally {
       setSyncing(false);
@@ -126,7 +116,7 @@ export default function KursowkiDialog({
                 data-testid="kursowki-open-ns-nh-diff"
                 onClick={onOpenNsNhDiff}
                 title="Porównaj rozkład niedzieli niehandlowej (NS) z niedzielą handlową (NH)"
-                className="flex h-7 items-center gap-1 rounded-lg bg-amber-500/12 px-2.5 text-[10.5px] font-bold text-amber-800 transition-colors hover:bg-amber-500/20 dark:text-amber-200"
+                className="flex h-7 items-center gap-1 rounded-lg bg-amber-500/12 px-2.5 text-2sm font-bold text-amber-800 transition-colors hover:bg-amber-500/20 dark:text-amber-200"
               >
                 <ShoppingBag className="h-3.5 w-3.5" />
                 <span>NS vs NH</span>
@@ -136,7 +126,7 @@ export default function KursowkiDialog({
               type="button"
               onClick={handleSyncGtfs}
               disabled={syncing}
-              className="flex h-7 items-center gap-1 rounded-lg bg-soft px-2.5 text-[10.5px] font-bold text-ink-soft transition-colors hover:text-brand-ink disabled:opacity-50"
+              className="flex h-7 items-center gap-1 rounded-lg bg-soft px-2.5 text-2sm font-bold text-ink-soft transition-colors hover:text-brand-ink disabled:opacity-50"
             >
               {syncing ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -148,31 +138,21 @@ export default function KursowkiDialog({
           </div>
         )}
         {syncNotice && (
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-2sm font-bold text-emerald-700 dark:text-emerald-300">
             <span>{syncNotice}</span>
-            <button
-              type="button"
-              onClick={() => setSyncNotice(null)}
-              className="underline"
-            >
+            <button type="button" onClick={() => setSyncNotice(null)} className="underline">
               Ukryj
             </button>
           </div>
         )}
         <div className="scroll-area min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5 pb-8">
           {loading && !routes.length ? (
-            <div
-              role="status"
-              className="flex items-center gap-2 py-12 text-[11.5px] text-mute"
-            >
+            <div role="status" className="flex items-center gap-2 py-12 text-body text-mute">
               <Loader2 className="h-4 w-4 animate-spin" />
               Wczytywanie linii i brygad…
             </div>
           ) : loadError && !routes.length ? (
-            <div
-              role="alert"
-              className="rounded-xl bg-warning-soft p-4 text-xs text-warning"
-            >
+            <div role="alert" className="rounded-xl bg-warning-soft p-4 text-xs text-warning">
               {loadError}
             </div>
           ) : (
@@ -207,10 +187,8 @@ export default function KursowkiDialog({
         <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-brand-soft text-brand-ink">
           <BusFront className="h-3.5 w-3.5" />
         </span>
-        <h2 className="text-[13px] font-extrabold tracking-[-0.02em] text-ink">
-          Kursówki Wałbrzych
-        </h2>
-        <span className="hidden min-w-0 truncate text-[9px] text-mute md:inline">
+        <h2 className="text-md font-extrabold tracking-[-0.02em] text-ink">Kursówki Wałbrzych</h2>
+        <span className="hidden min-w-0 truncate text-mini text-mute md:inline">
           {isPlanner
             ? `Oficjalny rozkład gtfs.walbrzych.eu · podział na firmy MZUK i ŚKA${feedInfo ? ` · wydanie ${feedInfo.version}` : ""}`
             : "Kursy i brygady według aktualnego rozkładu"}
@@ -222,7 +200,7 @@ export default function KursowkiDialog({
               data-testid="kursowki-open-ns-nh-diff"
               onClick={onOpenNsNhDiff}
               title="Porównaj rozkład niedzieli niehandlowej (NS) z niedzielą handlową (NH)"
-              className="flex h-6 items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 text-[9px] font-bold text-amber-800 transition-colors hover:border-amber-500 hover:bg-amber-500/20 dark:text-amber-200"
+              className="flex h-6 items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 text-mini font-bold text-amber-800 transition-colors hover:border-amber-500 hover:bg-amber-500/20 dark:text-amber-200"
             >
               <ShoppingBag className="h-3 w-3" />
               <span>NS vs NH</span>
@@ -235,7 +213,7 @@ export default function KursowkiDialog({
               disabled={syncing}
               title="Pobierz najnowsze archiwa GTFS (full, 1 - SKA, 2 - MZUK) prosto z gtfs.walbrzych.eu"
               className={cn(
-                "flex h-6 items-center gap-1 rounded-md border border-line bg-raised px-2 text-[9px] font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink disabled:opacity-50"
+                "flex h-6 items-center gap-1 rounded-md border border-line bg-raised px-2 text-mini font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink disabled:opacity-50",
               )}
             >
               {syncing ? (
@@ -259,23 +237,16 @@ export default function KursowkiDialog({
         </div>
       </header>
       {syncNotice && (
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[9px] font-bold text-emerald-700 dark:text-emerald-300">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-mini font-bold text-emerald-700 dark:text-emerald-300">
           <span>{syncNotice}</span>
-          <button
-            type="button"
-            onClick={() => setSyncNotice(null)}
-            className="underline"
-          >
+          <button type="button" onClick={() => setSyncNotice(null)} className="underline">
             Ukryj
           </button>
         </div>
       )}
       <div className="scroll-area min-h-0 flex-1 overflow-y-auto p-2 min-[900px]:overflow-hidden sm:p-2.5">
         {loading && !routes.length ? (
-          <div
-            role="status"
-            className="flex items-center gap-2 py-12 text-[10px] text-mute"
-          >
+          <div role="status" className="flex items-center gap-2 py-12 text-2sm text-mute">
             <Loader2 className="h-4 w-4 animate-spin" />
             Wczytywanie linii i brygad Wałbrzych…
           </div>

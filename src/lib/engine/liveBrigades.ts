@@ -1,3 +1,4 @@
+import { fetchWithRetry } from "@/lib/core/fetchRetry";
 import { runDeduped } from "../core/runtimeHub";
 import { waitFor } from "../requests";
 import { idbGetKv, idbSetKv } from "./storage";
@@ -45,19 +46,16 @@ const PROXIES: Array<(url: string) => string> = [
 ];
 
 async function fetchText(url: string, timeoutMs: number): Promise<string> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      cache: "no-store",
-      headers: { Accept: "application/json, text/plain" },
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.text();
-  } finally {
-    clearTimeout(timer);
-  }
+  // Proxye publiczne (jina, allorigins, codetabs) często odpowiadają 429/502
+  // przy chwilowym przeciążeniu. Jedna ponowna próba po ~0,5 s ratuje dane
+  // brygad, zanim aplikacja przejdzie do kolejnego proxy w `attempts`.
+  const res = await fetchWithRetry(
+    url,
+    { cache: "no-store", headers: { Accept: "application/json, text/plain" } },
+    { attempts: 2, baseDelayMs: 500, timeoutMs },
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return await res.text();
 }
 
 /** Text proxies wrap JSON in a Markdown document — extract the array payload. */
@@ -92,9 +90,7 @@ async function requestArray<T>(path: string): Promise<T[]> {
   const target = `${API_BASE}/${path}`;
   const localProxyUrl = `/api/transit/livetransport?path=${encodeURIComponent(path)}`;
   const attempts = [
-    ...(STATIC_PAGES
-      ? [() => fetchText(target, 5_500)]
-      : [() => fetchText(localProxyUrl, 5_500)]),
+    ...(STATIC_PAGES ? [() => fetchText(target, 5_500)] : [() => fetchText(localProxyUrl, 5_500)]),
     () => fetchText(PROXIES[0](target), 12_000),
     () => fetchText(PROXIES[1](target), 12_000),
     () => fetchText(PROXIES[2](target), 12_000),
@@ -120,10 +116,7 @@ export function blockNumber(blockId: string): string {
 }
 
 /** Block list for one line and date (contains cross-line duties too). */
-export async function fetchLiveBlocks(
-  line: string,
-  dateId: string
-): Promise<LiveBlock[]> {
+export async function fetchLiveBlocks(line: string, dateId: string): Promise<LiveBlock[]> {
   const key = `${dateId}|${line.toUpperCase()}`;
   const cachedMemory = memoryBlocks.get(key);
   if (cachedMemory && Date.now() - cachedMemory.at < BLOCK_TTL_MS) return cachedMemory.value;
@@ -136,7 +129,7 @@ export async function fetchLiveBlocks(
     }
 
     const raw = await requestArray<LiveBlock>(
-      `brigades/${encodeURIComponent(line.toUpperCase())}?date=${dateId}`
+      `brigades/${encodeURIComponent(line.toUpperCase())}?date=${dateId}`,
     );
     const value = raw
       .filter(
@@ -144,8 +137,8 @@ export async function fetchLiveBlocks(
           typeof block?.blockId === "string" &&
           Array.isArray(block.times) &&
           block.times.every(
-            (pair) => Array.isArray(pair) && pair.length >= 2 && pair.every(Number.isFinite)
-          )
+            (pair) => Array.isArray(pair) && pair.length >= 2 && pair.every(Number.isFinite),
+          ),
       )
       .map((block) => ({
         blockId: block.blockId,
@@ -166,9 +159,7 @@ export async function fetchLiveTrips(blockId: string): Promise<LiveTrip[]> {
   if (cachedMemory && Date.now() - cachedMemory.at < TRIP_TTL_MS) return cachedMemory.value;
 
   return runDeduped(`liveTrips:${blockId}`, async () => {
-    const stored = await idbGetKv<{ at: number; value: LiveTrip[] }>(
-      `brigades.trips.${blockId}`
-    );
+    const stored = await idbGetKv<{ at: number; value: LiveTrip[] }>(`brigades.trips.${blockId}`);
     if (stored && stored.value && Array.isArray(stored.value)) {
       memoryTrips.set(blockId, stored);
       return stored.value;

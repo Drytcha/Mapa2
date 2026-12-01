@@ -28,10 +28,7 @@ export function createRequestGate(intervalMs: number): RequestGate {
   let tail: Promise<void> = Promise.resolve();
   let nextAllowedAt = 0;
 
-  const schedule = function schedule<T>(
-    task: () => Promise<T>,
-    signal?: AbortSignal
-  ): Promise<T> {
+  const schedule = function schedule<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     const result = tail.then(async () => {
       await waitFor(Math.max(0, nextAllowedAt - Date.now()), signal);
       nextAllowedAt = Date.now() + intervalMs;
@@ -39,7 +36,7 @@ export function createRequestGate(intervalMs: number): RequestGate {
     });
     tail = result.then(
       () => undefined,
-      () => undefined
+      () => undefined,
     );
     return result;
   } as RequestGate;

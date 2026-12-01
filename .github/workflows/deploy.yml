@@ -164,6 +164,12 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # ESLint: 0 błędów wymagane. Ostrzeżenia (głównie celowe pominięcia
+      # zależności w efektach Leafleta) mają budżet `--max-warnings`, więc
+      # nowe nie przechodzą po cichu. Prettier pilnuje formatowania.
+      - name: Lint (ESLint + Prettier)
+        run: npm run lint && npm run format
+
       - name: Guards (env + testy jednostkowe)
         run: npm run check:env && npm run test:unit
         continue-on-error: false

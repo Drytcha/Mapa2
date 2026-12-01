@@ -149,7 +149,7 @@ function buildSpotsFromElements(elements: OverpassElement[]): RawSpot[] {
 
 async function fetchOverpassTurnarounds(
   bounds: GeoBounds,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<RawSpot[] | null> {
   const bbox = formatBbox(bounds, 4);
   const query = `[out:json][timeout:40];(way[highway~"^(trunk|primary|secondary|tertiary|residential|unclassified|living_street|circular|roundabout)$"](${bbox});node[junction~"^(roundabout|circular)$"](${bbox});relation[junction="roundabout"](${bbox}););(._;>;);out center;`;
@@ -162,7 +162,7 @@ async function fetchOverpassTurnarounds(
 
 export async function detectTurnaroundSpotsAlongRoute(
   coords: [number, number][],
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<{ spots: TurnaroundSpot[]; count: number; source: string }> {
   if (!coords || coords.length < 2) {
     return { spots: [], count: 0, source: "none" };
@@ -243,7 +243,7 @@ export async function detectTurnaroundSpotsAlongRoute(
       (existing) =>
         existing.id === hit.id ||
         (Math.abs(hit.routeOffsetMeters - existing.routeOffsetMeters) <= 120 &&
-          distanceCoords(hit.lat, hit.lon, existing.lat, existing.lon) <= 100)
+          distanceCoords(hit.lat, hit.lon, existing.lat, existing.lon) <= 100),
     );
     if (duplicate) continue;
     clustered.push({

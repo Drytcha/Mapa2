@@ -11,20 +11,9 @@
  */
 
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import {
-  cumulativeRouteMeters,
-  distanceCoords,
-  pointToSegmentMeters,
-} from "../core/spatial";
-import {
-  sanitizePath,
-  sliceCorridorForTrip,
-  type LatLng,
-} from "../routeEditorGeometry";
-import {
-  sanitizeGtfsId,
-  type RouteExportEntry,
-} from "../routeExportFormats";
+import { cumulativeRouteMeters, distanceCoords, pointToSegmentMeters } from "../core/spatial";
+import { sanitizePath, sliceCorridorForTrip, type LatLng } from "../routeEditorGeometry";
+import { sanitizeGtfsId, type RouteExportEntry } from "../routeExportFormats";
 import {
   isDirectionOverride,
   normalizeLineShort,
@@ -221,10 +210,7 @@ export function generateHeadwayTrips(params: {
 }
 
 /** Tworzy pusty szablon nowej linii własnej gotowy do edycji. */
-export function createEmptyCustomLine(
-  shortName = "S5",
-  defaultServiceId = "",
-): CustomGtfsLine {
+export function createEmptyCustomLine(shortName = "S5", defaultServiceId = ""): CustomGtfsLine {
   const cleanShort = shortName.trim().toUpperCase() || "NOWA";
   const safeId = sanitizeGtfsId(cleanShort, "LINE");
   const var0Id = makeUid("var");
@@ -274,16 +260,12 @@ export function createOppositeVariant(
 ): CustomGtfsVariant {
   const nextDir = source.directionId === 0 ? 1 : 0;
   const totalOffset =
-    source.stops.length > 0
-      ? source.stops[source.stops.length - 1].offsetMinutes
-      : 0;
-  const reversedStops: CustomGtfsStop[] = [...source.stops]
-    .reverse()
-    .map((stop, idx) => ({
-      ...stop,
-      id: makeUid("stp"),
-      offsetMinutes: idx === 0 ? 0 : Math.max(0, totalOffset - stop.offsetMinutes),
-    }));
+    source.stops.length > 0 ? source.stops[source.stops.length - 1].offsetMinutes : 0;
+  const reversedStops: CustomGtfsStop[] = [...source.stops].reverse().map((stop, idx) => ({
+    ...stop,
+    id: makeUid("stp"),
+    offsetMinutes: idx === 0 ? 0 : Math.max(0, totalOffset - stop.offsetMinutes),
+  }));
 
   const firstName = reversedStops[0]?.name || "";
   const lastName = reversedStops[reversedStops.length - 1]?.name || "";
@@ -306,22 +288,15 @@ export function createOppositeVariant(
 }
 
 /** Konwertuje warianty wybranych linii własnych do formatu eksportu GPX/GeoJSON/shapes.txt. */
-export function customLinesToExportEntries(
-  lines: readonly CustomGtfsLine[],
-): RouteExportEntry[] {
+export function customLinesToExportEntries(lines: readonly CustomGtfsLine[]): RouteExportEntry[] {
   const out: RouteExportEntry[] = [];
   for (const line of lines) {
     for (const variant of line.variants) {
       const path =
-        variant.path.length >= 2
-          ? variant.path
-          : variant.stops.map((s): LatLng => [s.lat, s.lon]);
+        variant.path.length >= 2 ? variant.path : variant.stops.map((s): LatLng => [s.lat, s.lon]);
       if (path.length < 2) continue;
       out.push({
-        shapeId: sanitizeGtfsId(
-          variant.shapeId,
-          `CUSTOM_${line.shortName}_${variant.directionId}`,
-        ),
+        shapeId: sanitizeGtfsId(variant.shapeId, `CUSTOM_${line.shortName}_${variant.directionId}`),
         lineShort: line.shortName,
         name: `Linia ${line.shortName} · ${variant.name || variant.headsign}`,
         directionId: variant.directionId,
@@ -431,20 +406,24 @@ function sanitizeCustomLine(raw: unknown): CustomGtfsLine | null {
     if (!cs || typeof cs !== "object") continue;
     const c = cs as Record<string, unknown>;
     if (typeof c.serviceId !== "string" || !c.serviceId.trim()) continue;
-    const daysArr = Array.isArray(c.days) && c.days.length === 7
-      ? (c.days.map(Boolean) as [boolean, boolean, boolean, boolean, boolean, boolean, boolean])
-      : ([true, true, true, true, true, false, false] as [boolean, boolean, boolean, boolean, boolean, boolean, boolean]);
+    const daysArr =
+      Array.isArray(c.days) && c.days.length === 7
+        ? (c.days.map(Boolean) as [boolean, boolean, boolean, boolean, boolean, boolean, boolean])
+        : ([true, true, true, true, true, false, false] as [
+            boolean,
+            boolean,
+            boolean,
+            boolean,
+            boolean,
+            boolean,
+            boolean,
+          ]);
     customServices.push({
       serviceId: c.serviceId.trim(),
       label: typeof c.label === "string" && c.label.trim() ? c.label.trim() : c.serviceId.trim(),
       startDate:
-        typeof c.startDate === "string" && /^\d{8}$/.test(c.startDate)
-          ? c.startDate
-          : "20260101",
-      endDate:
-        typeof c.endDate === "string" && /^\d{8}$/.test(c.endDate)
-          ? c.endDate
-          : "20271231",
+        typeof c.startDate === "string" && /^\d{8}$/.test(c.startDate) ? c.startDate : "20260101",
+      endDate: typeof c.endDate === "string" && /^\d{8}$/.test(c.endDate) ? c.endDate : "20271231",
       days: daysArr,
     });
   }
@@ -473,9 +452,7 @@ function sanitizeCustomLine(raw: unknown): CustomGtfsLine | null {
         ? obj.textColor.trim()
         : "#ffffff",
     agencyId:
-      typeof obj.agencyId === "string" && obj.agencyId.trim()
-        ? obj.agencyId.trim()
-        : undefined,
+      typeof obj.agencyId === "string" && obj.agencyId.trim() ? obj.agencyId.trim() : undefined,
     note: typeof obj.note === "string" && obj.note.trim() ? obj.note.trim() : undefined,
     variants,
     trips,
@@ -490,9 +467,7 @@ function sanitizeCustomLine(raw: unknown): CustomGtfsLine | null {
 export async function loadCustomGtfsLines(): Promise<CustomGtfsLine[]> {
   const stored = await idbGetKv<unknown[]>(CUSTOM_LINES_KV_KEY);
   if (!Array.isArray(stored)) return [];
-  return stored
-    .map(sanitizeCustomLine)
-    .filter((line): line is CustomGtfsLine => line !== null);
+  return stored.map(sanitizeCustomLine).filter((line): line is CustomGtfsLine => line !== null);
 }
 
 export async function saveAllCustomGtfsLines(
@@ -505,29 +480,21 @@ export async function saveAllCustomGtfsLines(
   return clean;
 }
 
-export async function upsertCustomGtfsLine(
-  line: CustomGtfsLine,
-): Promise<CustomGtfsLine[]> {
+export async function upsertCustomGtfsLine(line: CustomGtfsLine): Promise<CustomGtfsLine[]> {
   const current = await loadCustomGtfsLines();
   const nextLine = { ...line, updatedAt: new Date().toISOString() };
   const idx = current.findIndex((item) => item.id === nextLine.id);
   const next =
-    idx >= 0
-      ? current.map((item, i) => (i === idx ? nextLine : item))
-      : [...current, nextLine];
+    idx >= 0 ? current.map((item, i) => (i === idx ? nextLine : item)) : [...current, nextLine];
   return saveAllCustomGtfsLines(next);
 }
 
-export async function deleteCustomGtfsLine(
-  lineId: string,
-): Promise<CustomGtfsLine[]> {
+export async function deleteCustomGtfsLine(lineId: string): Promise<CustomGtfsLine[]> {
   const current = await loadCustomGtfsLines();
   return saveAllCustomGtfsLines(current.filter((item) => item.id !== lineId));
 }
 
-export function exportCustomGtfsLinesJson(
-  lines: readonly CustomGtfsLine[],
-): string {
+export function exportCustomGtfsLinesJson(lines: readonly CustomGtfsLine[]): string {
   return JSON.stringify(
     {
       version: 1,
@@ -549,9 +516,7 @@ export function parseCustomGtfsLinesJson(jsonText: string): CustomGtfsLine[] {
   if (!rawList) {
     throw new Error("Nieprawidłowy format pliku JSON z projektami linii GTFS.");
   }
-  return rawList
-    .map(sanitizeCustomLine)
-    .filter((line): line is CustomGtfsLine => line !== null);
+  return rawList.map(sanitizeCustomLine).filter((line): line is CustomGtfsLine => line !== null);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -662,12 +627,11 @@ function resolveZipKey(files: Record<string, Uint8Array>, target: string): strin
 }
 
 /** Odczytuje metadane dowolnego źródłowego pliku GTFS `.zip` (okresy, `service_id`, agencje). */
-export function inspectGtfsSourceZip(
-  zipBytes: Uint8Array,
-  label: string,
-): GtfsSourceMetadata {
+export function inspectGtfsSourceZip(zipBytes: Uint8Array, label: string): GtfsSourceMetadata {
   const files = unzipSync(zipBytes, {
-    filter: (f) => !f.name.toLowerCase().endsWith("shapes.txt") && !f.name.toLowerCase().endsWith("stop_times.txt"),
+    filter: (f) =>
+      !f.name.toLowerCase().endsWith("shapes.txt") &&
+      !f.name.toLowerCase().endsWith("stop_times.txt"),
   });
   const readTable = (name: string) => {
     const key = resolveZipKey(files, name);
@@ -685,9 +649,7 @@ export function inspectGtfsSourceZip(
   const agencyIdx = colIndex(agencyTbl.headers, "agency_id");
   const agencyIds = [
     ...new Set(
-      agencyTbl.rows
-        .map((r) => (agencyIdx >= 0 ? r[agencyIdx]?.trim() : ""))
-        .filter(Boolean),
+      agencyTbl.rows.map((r) => (agencyIdx >= 0 ? r[agencyIdx]?.trim() : "")).filter(Boolean),
     ),
   ];
 
@@ -707,13 +669,9 @@ export function inspectGtfsSourceZip(
   const fStartIdx = colIndex(feedTbl.headers, "feed_start_date");
   const fEndIdx = colIndex(feedTbl.headers, "feed_end_date");
   const feedStartDate =
-    fStartIdx >= 0 && feedTbl.rows[0]?.[fStartIdx]
-      ? feedTbl.rows[0][fStartIdx].trim()
-      : "";
+    fStartIdx >= 0 && feedTbl.rows[0]?.[fStartIdx] ? feedTbl.rows[0][fStartIdx].trim() : "";
   const feedEndDate =
-    fEndIdx >= 0 && feedTbl.rows[0]?.[fEndIdx]
-      ? feedTbl.rows[0][fEndIdx].trim()
-      : "";
+    fEndIdx >= 0 && feedTbl.rows[0]?.[fEndIdx] ? feedTbl.rows[0][fEndIdx].trim() : "";
 
   return {
     label,
@@ -745,9 +703,7 @@ export function buildMergedGtfsZip(options: GtfsMergeOptions): GtfsMergeResult {
 
   // Preserve directory prefix if source zip had one (usually root "").
   const routesKey = resolveZipKey(sourceFiles, "routes.txt");
-  const prefix = routesKey.includes("/")
-    ? routesKey.slice(0, routesKey.lastIndexOf("/") + 1)
-    : "";
+  const prefix = routesKey.includes("/") ? routesKey.slice(0, routesKey.lastIndexOf("/") + 1) : "";
 
   const keyFor = (baseName: string): string => {
     const found = resolveZipKey(sourceFiles, baseName);
@@ -756,9 +712,7 @@ export function buildMergedGtfsZip(options: GtfsMergeOptions): GtfsMergeResult {
 
   const readTable = (baseName: string): CsvTable => {
     const k = keyFor(baseName);
-    return sourceFiles[k]
-      ? parseCsvTable(strFromU8(sourceFiles[k]))
-      : { headers: [], rows: [] };
+    return sourceFiles[k] ? parseCsvTable(strFromU8(sourceFiles[k])) : { headers: [], rows: [] };
   };
 
   const agencyTbl = readTable("agency.txt");
@@ -806,13 +760,7 @@ export function buildMergedGtfsZip(options: GtfsMergeOptions): GtfsMergeResult {
     "route_color",
     "route_text_color",
   ]);
-  ensureColumns(stopsTbl, [
-    "stop_id",
-    "stop_name",
-    "stop_lat",
-    "stop_lon",
-    "stop_code",
-  ]);
+  ensureColumns(stopsTbl, ["stop_id", "stop_name", "stop_lat", "stop_lon", "stop_code"]);
   ensureColumns(tripsTbl, [
     "route_id",
     "service_id",
@@ -1041,9 +989,7 @@ export function buildMergedGtfsZip(options: GtfsMergeOptions): GtfsMergeResult {
         `${routeId}_${serviceId}_${variant.directionId}_${tIdx + 1}_${trip.departureMinutes}`,
       );
       const headsign =
-        variant.headsign ||
-        variant.stops[variant.stops.length - 1]?.name ||
-        line.shortName;
+        variant.headsign || variant.stops[variant.stops.length - 1]?.name || line.shortName;
 
       tripsTbl.rows.push(
         makeRowFromMap(tripsTbl.headers, {
@@ -1338,12 +1284,7 @@ export function estimateVariantStopTimes(
   let projectedCount = 0;
   if (hasPath) {
     for (const stop of stops) {
-      const proj = projectStopAlongPathMonotonic(
-        cleanPath,
-        cumPath,
-        stop,
-        searchFromSeg,
-      );
+      const proj = projectStopAlongPathMonotonic(cleanPath, cumPath, stop, searchFromSeg);
       if (proj && proj.offsetMeters <= 450) {
         projections.push(proj.alongMeters);
         searchFromSeg = proj.segIndex;
@@ -1407,7 +1348,7 @@ export function estimateVariantStopTimes(
   const totalMinutes = updated[updated.length - 1]?.offsetMinutes ?? 0;
   const effectiveCommercialSpeedKmh =
     totalMinutes > 0 && totalMeters > 0
-      ? Number(((totalMeters / 1000) / (totalMinutes / 60)).toFixed(1))
+      ? Number((totalMeters / 1000 / (totalMinutes / 60)).toFixed(1))
       : 0;
 
   return {
@@ -1438,16 +1379,16 @@ export function validateCustomGtfsLines(
   for (const line of lines) {
     const label = line.shortName.trim() || "(bez numeru)";
     if (!line.shortName.trim()) {
-      errors.push(`Linia „${line.longName || line.id}” nie ma wpisanego numeru (route_short_name).`);
+      errors.push(
+        `Linia „${line.longName || line.id}” nie ma wpisanego numeru (route_short_name).`,
+      );
     }
     if (!line.variants.length) {
       errors.push(`Linia ${label}: dodaj co najmniej jeden wariant kierunku.`);
       continue;
     }
 
-    const lineCustomServices = new Set(
-      (line.customServices ?? []).map((s) => s.serviceId),
-    );
+    const lineCustomServices = new Set((line.customServices ?? []).map((s) => s.serviceId));
 
     for (const variant of line.variants) {
       if (variant.stops.length < 2) {
@@ -1493,10 +1434,7 @@ export function validateCustomGtfsLines(
     } else if (knownServices.size > 0) {
       const missingServices = new Set<string>();
       for (const trip of line.trips) {
-        if (
-          !knownServices.has(trip.serviceId) &&
-          !lineCustomServices.has(trip.serviceId)
-        ) {
+        if (!knownServices.has(trip.serviceId) && !lineCustomServices.has(trip.serviceId)) {
           missingServices.add(trip.serviceId);
         }
       }
@@ -1510,4 +1448,3 @@ export function validateCustomGtfsLines(
 
   return { errors, warnings };
 }
-

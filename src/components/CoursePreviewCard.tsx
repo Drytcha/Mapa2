@@ -176,15 +176,15 @@ export default function CoursePreviewCard({
           >
             <ChevronLeft className="h-4 w-4 text-brand-ink" strokeWidth={2.5} />
             <span
-              className="metric grid h-6 min-w-[26px] place-items-center rounded-md px-1 text-[10px] font-extrabold"
+              className="metric grid h-6 min-w-[26px] place-items-center rounded-md px-1 text-2sm font-extrabold"
               style={{ backgroundColor: course.color, color: course.textColor }}
             >
               {course.routeShort}
             </span>
-            <span className="text-[8px] font-extrabold uppercase tracking-[0.06em] text-ink">
+            <span className="text-tiny font-extrabold uppercase tracking-[0.06em] text-ink">
               Kurs
             </span>
-            <span className="metric text-[8.5px] font-bold text-mute">
+            <span className="metric text-tiny font-bold text-mute">
               {formatWarsawClock(course.startMs)}
             </span>
           </button>
@@ -210,9 +210,7 @@ export default function CoursePreviewCard({
           embedded
             ? "flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-surface"
             : `pointer-events-auto absolute inset-y-0 right-0 flex w-[min(300px,84vw)] flex-col overflow-hidden border-l border-line bg-surface/98 shadow-[-12px_0_36px_rgba(13,42,28,0.24)] transition-transform duration-200 ease-out md:bottom-3 md:right-[54px] md:top-[52px] md:w-[300px] md:rounded-[14px] md:border md:shadow-[0_16px_44px_rgba(13,42,28,0.22)] dark:bg-surface/96 ${
-                drawerOpen
-                  ? "translate-x-0"
-                  : "pointer-events-none translate-x-[calc(100%+72px)]"
+                drawerOpen ? "translate-x-0" : "pointer-events-none translate-x-[calc(100%+72px)]"
               }`,
         )}
       >
@@ -221,10 +219,8 @@ export default function CoursePreviewCard({
             <BusFront className="h-3.5 w-3.5" strokeWidth={2.3} />
           </span>
           <div className="min-w-0 flex-1">
-            <h3 className="text-[12px] font-bold text-ink">Przebieg kursu</h3>
-            <p className="text-[10px] text-mute">
-              Rozkład GTFS · {dateLabel}
-            </p>
+            <h3 className="text-body font-bold text-ink">Przebieg kursu</h3>
+            <p className="text-2sm text-mute">Rozkład GTFS · {dateLabel}</p>
           </div>
           {!embedded && (
             <button
@@ -233,7 +229,7 @@ export default function CoursePreviewCard({
               onClick={() => setDrawerOpen(false)}
               aria-label="Zwiń panel kursu do prawej krawędzi"
               title="Zwiń panel i pokaż mapę"
-              className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg border border-line bg-surface px-2 text-[8.5px] font-extrabold text-brand-ink transition-colors hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg border border-line bg-surface px-2 text-tiny font-extrabold text-brand-ink transition-colors hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               Mapa
               <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
@@ -252,17 +248,20 @@ export default function CoursePreviewCard({
         <div className="shrink-0 border-b border-line/60 px-2.5 py-2">
           <div className="flex items-start gap-2">
             <span
-              className="metric grid h-7 min-w-[30px] shrink-0 place-items-center rounded-md px-1.5 text-[11px] font-extrabold"
+              className="metric grid h-7 min-w-[30px] shrink-0 place-items-center rounded-md px-1.5 text-sm2 font-extrabold"
               style={{ backgroundColor: course.color, color: course.textColor }}
             >
               {course.routeShort}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="break-words text-[10.5px] font-extrabold leading-snug text-ink" title={course.headsign}>
+              <p
+                className="break-words text-2sm font-extrabold leading-snug text-ink"
+                title={course.headsign}
+              >
                 {course.headsign}
                 {variantCode && (
                   <span
-                    className="ml-1 rounded bg-brand-soft px-1 py-0.5 font-mono text-[8px] font-extrabold text-brand-ink"
+                    className="ml-1 rounded bg-brand-soft px-1 py-0.5 font-mono text-tiny font-extrabold text-brand-ink"
                     title={variantText}
                   >
                     {legendLineLabel(course.routeShort, variantCode)}
@@ -270,30 +269,33 @@ export default function CoursePreviewCard({
                 )}
               </p>
               {variantText && (
-                <p className="mt-0.5 break-words text-[8.5px] font-semibold leading-snug text-brand-ink/80" title={variantText}>
+                <p
+                  className="mt-0.5 break-words text-tiny font-semibold leading-snug text-brand-ink/80"
+                  title={variantText}
+                >
                   {variantText}
                 </p>
               )}
-              <p className="mt-0.5 break-words text-[8.5px] font-semibold leading-snug text-mute">
+              <p className="mt-0.5 break-words text-tiny font-semibold leading-snug text-mute">
                 {course.stops[0].name} → {course.stops[course.stops.length - 1].name}
               </p>
             </div>
             <span
-              className="shrink-0 rounded px-1.5 py-0.5 text-[8px] font-extrabold"
+              className="shrink-0 rounded px-1.5 py-0.5 text-tiny font-extrabold"
               title={course.operatorName}
               style={{ backgroundColor: operator.bg, color: operator.fg }}
             >
               {operator.label}
             </span>
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[8.5px] font-bold text-ink-soft">
-            <span className="metric rounded-md border border-line bg-raised px-1.5 py-1 text-[10px] font-extrabold text-ink">
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-tiny font-bold text-ink-soft">
+            <span className="metric rounded-md border border-line bg-raised px-1.5 py-1 text-2sm font-extrabold text-ink">
               {formatWarsawClock(course.startMs)} → {formatWarsawClock(course.endMs)}
             </span>
             <span>·</span>
             <span>{course.stops.length} przystanków</span>
             {course.dutyCode && (
-              <span className="rounded bg-brand-soft px-1.5 py-0.5 text-[8px] font-bold text-brand-ink">
+              <span className="rounded bg-brand-soft px-1.5 py-0.5 text-tiny font-bold text-brand-ink">
                 Brygada {course.dutyCode}
               </span>
             )}
@@ -303,15 +305,18 @@ export default function CoursePreviewCard({
               data-testid="course-target-summary"
               className="mt-2 rounded-lg border border-[#7c3aed]/40 bg-[#7c3aed]/8 px-2 py-1.5"
             >
-              <div className="flex items-center gap-1 text-[8px] font-extrabold uppercase tracking-[0.1em] text-[#6d28d9] dark:text-[#c4b5fd]">
+              <div className="flex items-center gap-1 text-tiny font-extrabold uppercase tracking-[0.1em] text-[#6d28d9] dark:text-[#c4b5fd]">
                 <MapPin className="h-2.5 w-2.5" strokeWidth={2.6} />
                 Trasa do przystanku
               </div>
-              <p className="mt-0.5 break-words text-[10px] font-extrabold leading-snug text-ink" title={targetStop.name}>
+              <p
+                className="mt-0.5 break-words text-2sm font-extrabold leading-snug text-ink"
+                title={targetStop.name}
+              >
                 {targetStop.name}
               </p>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[8.5px] font-bold text-ink-soft">
-                <span className="metric rounded border border-[#7c3aed]/30 bg-surface px-1 py-0.5 text-[9px] font-extrabold text-ink">
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-tiny font-bold text-ink-soft">
+                <span className="metric rounded border border-[#7c3aed]/30 bg-surface px-1 py-0.5 text-mini font-extrabold text-ink">
                   {formatWarsawClock(target.departMs)} → {formatWarsawClock(target.arriveMs)}
                 </span>
                 <span className="inline-flex items-center gap-0.5">
@@ -320,7 +325,7 @@ export default function CoursePreviewCard({
                 </span>
                 <span>{formatDistanceCompact(target.meters)}</span>
               </div>
-              <p className="mt-1 text-[7.5px] font-semibold leading-snug text-mute">
+              <p className="mt-1 text-tiny font-semibold leading-snug text-mute">
                 Na mapie widać dojazd do tego przystanku — reszta kursu jest wygaszona.
               </p>
             </div>
@@ -328,33 +333,34 @@ export default function CoursePreviewCard({
           {targetIndex != null && !target && onSelectRouteTarget && (
             <p
               data-testid="course-target-missing"
-              className="mt-2 rounded-lg border border-warning/40 bg-warning-soft/70 px-2 py-1.5 text-[8px] font-semibold leading-snug text-warning"
+              className="mt-2 rounded-lg border border-warning/40 bg-warning-soft/70 px-2 py-1.5 text-tiny font-semibold leading-snug text-warning"
             >
               Nie udało się przyciąć trasy do tego przystanku — pokazuję cały przebieg kursu.
             </p>
           )}
           {!target && onSelectRouteTarget && (
-            <p className="mt-2 rounded-lg border border-dashed border-line bg-raised/60 px-2 py-1.5 text-[8px] font-semibold leading-snug text-mute">
+            <p className="mt-2 rounded-lg border border-dashed border-line bg-raised/60 px-2 py-1.5 text-tiny font-semibold leading-snug text-mute">
               Chcesz wysiąść wcześniej? Kliknij przystanek na liście, aby zobaczyć trasę do niego.
             </p>
           )}
           {course.approximate && (
-            <p className="mt-1 text-[8px] leading-snug text-warning">
+            <p className="mt-1 text-tiny leading-snug text-warning">
               Przebieg orientacyjny wyznaczony według kolejnych przystanków — brak geometrii GTFS.
             </p>
           )}
           {course.unresolvedGaps > 0 && (
-            <p className="mt-1 text-[8px] leading-snug text-warning">
-              {course.unresolvedGaps} odcinków poprowadzono w linii prostej — nie udało się wyznaczyć ich po drogach. Trasa jest kompletna.
+            <p className="mt-1 text-tiny leading-snug text-warning">
+              {course.unresolvedGaps} odcinków poprowadzono w linii prostej — nie udało się
+              wyznaczyć ich po drogach. Trasa jest kompletna.
             </p>
           )}
         </div>
 
         <div className="flex shrink-0 items-center justify-between gap-2 px-2.5 py-1.5">
-          <span className="inline-flex items-center gap-1 text-[8px] font-extrabold uppercase tracking-[0.12em] text-mute">
+          <span className="inline-flex items-center gap-1 text-tiny font-extrabold uppercase tracking-[0.12em] text-mute">
             <ListOrdered className="h-3 w-3" /> Przystanki po kolei
           </span>
-          <span className="text-[7.5px] font-semibold text-mute">
+          <span className="text-tiny font-semibold text-mute">
             Kliknij przystanek, aby zobaczyć trasę do niego
           </span>
         </div>
@@ -421,7 +427,7 @@ export default function CoursePreviewCard({
                   >
                     <span className="relative flex w-5 shrink-0 justify-center self-stretch pt-0.5">
                       <span
-                        className="metric relative z-10 grid shrink-0 place-items-center rounded-full border border-white text-[8px] font-black text-white shadow-xs"
+                        className="metric relative z-10 grid shrink-0 place-items-center rounded-full border border-white text-tiny font-black text-white shadow-xs"
                         style={{
                           width: isTarget ? 19 : 17,
                           height: isTarget ? 19 : 17,
@@ -441,29 +447,34 @@ export default function CoursePreviewCard({
                         {index + 1}
                       </span>
                     </span>
-                    <span className="metric w-[37px] shrink-0 pt-px text-[9px] font-extrabold text-ink-soft">
+                    <span className="metric w-[37px] shrink-0 pt-px text-mini font-extrabold text-ink-soft">
                       {time}
                       {stop.afterMidnight && (
-                        <span className="ml-0.5 text-[7px] font-semibold text-mute" title="Następny dzień">
+                        <span
+                          className="ml-0.5 text-2xs font-semibold text-mute"
+                          title="Następny dzień"
+                        >
                           +1
                         </span>
                       )}
                     </span>
                     <span
                       className={cn(
-                        "min-w-0 flex-1 text-[9px] font-semibold leading-snug",
-                        isTarget ? "font-extrabold text-ink" : "text-ink group-hover:text-brand-ink",
+                        "min-w-0 flex-1 text-mini font-semibold leading-snug",
+                        isTarget
+                          ? "font-extrabold text-ink"
+                          : "text-ink group-hover:text-brand-ink",
                       )}
                     >
                       {stop.name}
                     </span>
                     {isTarget ? (
-                      <span className="shrink-0 rounded bg-[#7c3aed] px-1 py-0.5 text-[7px] font-extrabold uppercase text-white">
+                      <span className="shrink-0 rounded bg-[#7c3aed] px-1 py-0.5 text-2xs font-extrabold uppercase text-white">
                         Tu wysiadasz
                       </span>
-                    ) : (isStart || isEnd) ? (
+                    ) : isStart || isEnd ? (
                       <span
-                        className="shrink-0 rounded px-1 py-0.5 text-[7px] font-extrabold uppercase"
+                        className="shrink-0 rounded px-1 py-0.5 text-2xs font-extrabold uppercase"
                         style={{
                           backgroundColor: isStart ? "#0891b220" : "#e11d4820",
                           color: isStart ? "#0891b2" : "#e11d48",
@@ -500,7 +511,7 @@ export default function CoursePreviewCard({
                 onStartNavigation();
                 collapseOnMobile();
               }}
-              className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-[11.5px] font-extrabold text-on-brand shadow-xs transition-opacity hover:opacity-92"
+              className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-body font-extrabold text-on-brand shadow-xs transition-opacity hover:opacity-92"
             >
               <Navigation className="h-3.5 w-3.5" strokeWidth={2.3} />
               Nawiguj po trasie kursu
@@ -513,7 +524,7 @@ export default function CoursePreviewCard({
                 data-testid="course-target-clear"
                 onClick={() => selectTarget(null)}
                 title="Wróć do przebiegu całego kursu"
-                className="flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2 text-[9px] font-extrabold text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+                className="flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2 text-mini font-extrabold text-ink-soft transition-colors hover:bg-soft hover:text-ink"
               >
                 <Undo2 className="h-3 w-3" strokeWidth={2.4} />
                 Cała trasa
@@ -527,7 +538,7 @@ export default function CoursePreviewCard({
                 collapseOnMobile();
               }}
               className={cn(
-                "flex h-8 flex-1 items-center justify-center gap-1 rounded-lg px-2 text-[9px] font-extrabold transition-colors",
+                "flex h-8 flex-1 items-center justify-center gap-1 rounded-lg px-2 text-mini font-extrabold transition-colors",
                 onStartNavigation
                   ? "border border-line bg-surface text-ink-soft hover:bg-soft hover:text-ink"
                   : "bg-brand text-on-brand hover:opacity-90",
@@ -540,7 +551,7 @@ export default function CoursePreviewCard({
               type="button"
               onClick={onBack}
               title="Wróć do listy kursów tej brygady"
-              className="flex h-8 items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-[9px] font-bold text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+              className="flex h-8 items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-mini font-bold text-ink-soft transition-colors hover:bg-soft hover:text-ink"
             >
               <ArrowLeft className="h-3 w-3" /> Kursówki
             </button>

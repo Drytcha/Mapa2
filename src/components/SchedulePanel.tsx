@@ -1,13 +1,5 @@
 import { useId } from "react";
-import {
-  ArrowRight,
-  CalendarClock,
-  Clock3,
-  Info,
-  Radio,
-  Timer,
-  TrafficCone,
-} from "lucide-react";
+import { ArrowRight, CalendarClock, Clock3, Info, Radio, Timer, TrafficCone } from "lucide-react";
 import { formatDuration } from "@/lib/geo";
 import {
   journeyClock,
@@ -39,13 +31,13 @@ export function ScheduleReadout({
           <div
             className={cn(
               "metric mt-1 font-bold tracking-tight text-brand-ink",
-              compact ? "text-[17px]" : "text-[23px]"
+              compact ? "text-xl" : "text-3xl",
             )}
             data-testid="scheduled-departure"
           >
             {journeyClock(timing.departure)}
           </div>
-          <p className="mt-0.5 text-[9px] text-mute" data-testid="departure-date">
+          <p className="mt-0.5 text-mini text-mute" data-testid="departure-date">
             {journeyDate(timing.departure)}
           </p>
         </div>
@@ -55,19 +47,19 @@ export function ScheduleReadout({
           <div
             className={cn(
               "metric mt-1 font-bold tracking-tight text-ink",
-              compact ? "text-[17px]" : "text-[21px]"
+              compact ? "text-xl" : "text-2xl2",
             )}
             data-testid="scheduled-arrival"
           >
             {journeyClock(timing.arrival)}
           </div>
-          <p className="mt-0.5 text-[9px] text-mute" data-testid="arrival-date">
+          <p className="mt-0.5 text-mini text-mute" data-testid="arrival-date">
             {journeyDate(timing.arrival)}
           </p>
         </div>
       </div>
 
-      <div className="mt-3 space-y-1 text-[10px]">
+      <div className="mt-3 space-y-1 text-2sm">
         <div className="flex items-center justify-between gap-2 text-mute">
           <span>Czas bazowy jazdy</span>
           <span className="metric">{formatDuration(timing.baseSeconds)}</span>
@@ -83,7 +75,7 @@ export function ScheduleReadout({
               "metric",
               timing.trafficLightsEnabled &&
                 timing.signalSeconds > 0 &&
-                "text-amber-600 dark:text-amber-400"
+                "text-amber-600 dark:text-amber-400",
             )}
           >
             +{formatDuration(timing.signalSeconds)}
@@ -113,7 +105,7 @@ export function ScheduleReadout({
       </div>
 
       {timing.targetArrival !== undefined && (
-        <p className="mt-2 rounded-[10px] bg-brand-soft/60 px-2.5 py-1.5 text-[9px] font-semibold text-brand-ink">
+        <p className="mt-2 rounded-[10px] bg-brand-soft/60 px-2.5 py-1.5 text-mini font-semibold text-brand-ink">
           Zapas przed terminem: {Math.round(timing.bufferSeconds / 60)} min · cel na mecie:{" "}
           {journeyClock(timing.targetArrival, false)}
         </p>
@@ -154,7 +146,7 @@ export default function SchedulePanel({
   const id = useId();
   const update = (partial: Partial<ScheduleSettings>) => onChange({ ...settings, ...partial });
   const profile = trafficDayProfile(
-    settings.mode === "now" ? new Date(now).toISOString().slice(0, 10) : settings.date
+    settings.mode === "now" ? new Date(now).toISOString().slice(0, 10) : settings.date,
   );
   const modes: { id: ScheduleSettings["mode"]; label: string }[] = [
     { id: "now", label: "Teraz" },
@@ -176,10 +168,10 @@ export default function SchedulePanel({
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
           <CalendarClock className="h-4 w-4 shrink-0 text-brand-ink" />
-          <h2 id={`${id}-heading`} className="truncate text-[12px] font-extrabold text-ink">
+          <h2 id={`${id}-heading`} className="truncate text-body font-extrabold text-ink">
             Światła, korki i godziny
           </h2>
-          <span className="truncate text-[8px] font-semibold text-mute">
+          <span className="truncate text-tiny font-semibold text-mute">
             {collapsed && routeReady && evaluation.timing
               ? `${journeyClock(evaluation.timing.departure, false)} → ${journeyClock(evaluation.timing.arrival, false)} · ${signalCount} św.`
               : "Sygnalizacja + korki"}
@@ -202,10 +194,10 @@ export default function SchedulePanel({
                 onClick={() => update({ mode: mode.id })}
                 aria-pressed={settings.mode === mode.id}
                 className={cn(
-                  "h-8 flex-1 rounded-md text-[11px] font-bold transition-colors",
+                  "h-8 flex-1 rounded-md text-sm2 font-bold transition-colors",
                   settings.mode === mode.id
                     ? "bg-brand text-on-brand shadow-sm"
-                    : "text-mute hover:text-ink"
+                    : "text-mute hover:text-ink",
                 )}
               >
                 {mode.label}
@@ -213,7 +205,7 @@ export default function SchedulePanel({
             ))}
           </div>
 
-          <p className="mt-2 text-[10px] leading-relaxed text-mute">
+          <p className="mt-2 text-2sm leading-relaxed text-mute">
             {settings.mode === "arrival"
               ? "Podaj termin na mecie B. Wyliczymy godzinę wyjazdu z A z uwzględnieniem świateł i korków."
               : settings.mode === "departure"
@@ -234,7 +226,7 @@ export default function SchedulePanel({
                   value={settings.date}
                   onChange={(e) => update({ date: e.target.value })}
                   aria-label="Data przejazdu"
-                  className="mt-1 h-9 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2 text-[11px] font-bold text-ink outline-none focus:border-brand"
+                  className="mt-1 h-9 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2 text-sm2 font-bold text-ink outline-none focus:border-brand"
                 />
               </label>
               <label className="min-w-0">
@@ -249,14 +241,14 @@ export default function SchedulePanel({
                   aria-label={
                     settings.mode === "arrival" ? "Godzina przyjazdu na metę" : "Godzina wyjazdu"
                   }
-                  className="mt-1 h-9 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2 text-[13px] font-bold text-ink outline-none focus:border-brand"
+                  className="mt-1 h-9 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2 text-md font-bold text-ink outline-none focus:border-brand"
                 />
               </label>
             </div>
           )}
 
           {evaluation.ambiguous && settings.mode !== "now" && (
-            <label className="mt-2 block text-[10px] text-warning">
+            <label className="mt-2 block text-2sm text-warning">
               Ta godzina występuje dwa razy po zmianie czasu:
               <select
                 aria-label="Wystąpienie godziny przy zmianie czasu"
@@ -264,7 +256,7 @@ export default function SchedulePanel({
                 onChange={(e) =>
                   update({ occurrence: e.target.value as ScheduleSettings["occurrence"] })
                 }
-                className="mt-1 h-9 w-full rounded-[10px] border border-line bg-raised px-2 text-[10px] text-ink"
+                className="mt-1 h-9 w-full rounded-[10px] border border-line bg-raised px-2 text-2sm text-ink"
               >
                 <option value="earlier">Pierwsze wystąpienie (czas letni)</option>
                 <option value="later">Drugie wystąpienie (czas zimowy)</option>
@@ -274,7 +266,7 @@ export default function SchedulePanel({
 
           {settings.mode === "arrival" && (
             <label className="mt-3 flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-[10px] font-semibold text-ink-soft">
+              <span className="flex items-center gap-1.5 text-2sm font-semibold text-ink-soft">
                 <Timer className="h-3 w-3 text-mute" /> Zapas przed terminem
               </span>
               <span className="flex h-8 w-24 items-center gap-1 rounded-md border border-line bg-raised px-2">
@@ -290,9 +282,9 @@ export default function SchedulePanel({
                       bufferMinutes: e.target.value === "" ? NaN : Number(e.target.value),
                     })
                   }
-                  className="metric min-w-0 w-full bg-transparent text-[12px] font-bold text-ink outline-none"
+                  className="metric min-w-0 w-full bg-transparent text-body font-bold text-ink outline-none"
                 />
-                <span className="text-[9px] text-mute">min</span>
+                <span className="text-mini text-mute">min</span>
               </span>
             </label>
           )}
@@ -306,26 +298,26 @@ export default function SchedulePanel({
               className="flex w-full items-center justify-between gap-2 text-left"
               aria-label="Uwzględnij sygnalizację świetlną"
             >
-              <span className="flex items-center gap-1.5 text-[11px] font-bold text-ink">
+              <span className="flex items-center gap-1.5 text-sm2 font-bold text-ink">
                 <TrafficCone className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                 Uwzględnij sygnalizację świetlną
               </span>
               <span
                 className={cn(
                   "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-                  settings.trafficLightsEnabled ? "bg-brand" : "bg-line-strong"
+                  settings.trafficLightsEnabled ? "bg-brand" : "bg-line-strong",
                 )}
               >
                 <span
                   className={cn(
                     "absolute left-0 top-0.5 h-4 w-4 rounded-full bg-surface shadow-sm transition-transform",
-                    settings.trafficLightsEnabled ? "translate-x-[18px]" : "translate-x-0.5"
+                    settings.trafficLightsEnabled ? "translate-x-[18px]" : "translate-x-0.5",
                   )}
                 />
               </span>
             </button>
 
-            <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[10px] bg-raised px-2.5 py-1.5 text-[9.5px]">
+            <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[10px] bg-raised px-2.5 py-1.5 text-2sm">
               <span className="font-semibold text-ink-soft">
                 {signalsLoading
                   ? "Analizuję sygnalizację na trasie…"
@@ -333,8 +325,11 @@ export default function SchedulePanel({
               </span>
               <strong className="metric text-brand-ink">{signalCount}</strong>
             </div>
-            <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[10px] bg-raised px-2.5 py-1.5 text-[9.5px]">
-              <span className="font-semibold text-ink-soft" title="Ronda i duże skrzyżowania, gdzie wóz ≥ 12 m może zawrócić; małe skrzyżowania tylko dla osobowych są pomijane">
+            <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[10px] bg-raised px-2.5 py-1.5 text-2sm">
+              <span
+                className="font-semibold text-ink-soft"
+                title="Ronda i duże skrzyżowania, gdzie wóz ≥ 12 m może zawrócić; małe skrzyżowania tylko dla osobowych są pomijane"
+              >
                 {turnaroundLengthM >= 12
                   ? "Miejsca na zawrotkę wozu ≥ 12 m (ronda, duże skrzyżowania):"
                   : `Wóz ${turnaroundLengthM.toLocaleString("pl-PL")} m — analiza zawrotek dla wozów od 12 m`}
@@ -344,7 +339,7 @@ export default function SchedulePanel({
 
             {settings.trafficLightsEnabled && (
               <div className="mt-2 animate-rise-in">
-                <div className="flex items-center justify-between gap-2 text-[10px]">
+                <div className="flex items-center justify-between gap-2 text-2sm">
                   <label htmlFor={`${id}-sig`} className="text-ink-soft">
                     Średni czas postoju na światłach
                   </label>
@@ -362,7 +357,7 @@ export default function SchedulePanel({
                   onChange={(e) => update({ secondsPerSignal: Number(e.target.value) })}
                   className="my-1.5 h-1 w-full cursor-pointer"
                 />
-                <p className="text-[8.5px] text-mute">
+                <p className="text-tiny text-mute">
                   Lokalizacja świateł z OpenStreetMap (zgrupowane skrzyżowania w promieniu 55 m).
                   Łączny czas świateł:{" "}
                   <strong className="metric text-ink">
@@ -382,20 +377,20 @@ export default function SchedulePanel({
               className="flex w-full items-center justify-between gap-2 text-left"
               aria-label="Uwzględnij korki i godziny szczytu"
             >
-              <span className="flex items-center gap-1.5 text-[11px] font-bold text-ink">
+              <span className="flex items-center gap-1.5 text-sm2 font-bold text-ink">
                 <Clock3 className="h-3.5 w-3.5 text-brand-ink" />
                 Uwzględnij korki (szczyt + ruch miejski)
               </span>
               <span
                 className={cn(
                   "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-                  settings.trafficEnabled ? "bg-brand" : "bg-line-strong"
+                  settings.trafficEnabled ? "bg-brand" : "bg-line-strong",
                 )}
               >
                 <span
                   className={cn(
                     "absolute left-0 top-0.5 h-4 w-4 rounded-full bg-surface shadow-sm transition-transform",
-                    settings.trafficEnabled ? "translate-x-[18px]" : "translate-x-0.5"
+                    settings.trafficEnabled ? "translate-x-[18px]" : "translate-x-0.5",
                   )}
                 />
               </span>
@@ -409,16 +404,16 @@ export default function SchedulePanel({
               className="mt-2 flex w-full items-center justify-between gap-2 rounded-[10px] border border-line bg-raised px-2.5 py-1.5 text-left"
               aria-label="Uwzględnij opóźnienia GPS Wałbrzych"
             >
-              <span className="flex min-w-0 items-center gap-1.5 text-[9.5px] font-bold text-ink-soft">
+              <span className="flex min-w-0 items-center gap-1.5 text-2sm font-bold text-ink-soft">
                 <Radio className="h-3 w-3 shrink-0 text-emerald-600" />
                 <span className="truncate">Ruch na żywo z GPS autobusów Wałbrzych</span>
               </span>
               <span
                 className={cn(
-                  "metric shrink-0 rounded px-1.5 py-0.5 text-[8px] font-extrabold",
+                  "metric shrink-0 rounded px-1.5 py-0.5 text-tiny font-extrabold",
                   settings.liveTrafficEnabled
                     ? "bg-brand-soft text-brand-ink"
-                    : "bg-soft text-mute"
+                    : "bg-soft text-mute",
                 )}
               >
                 {settings.liveTrafficEnabled ? "WŁ." : "WYŁ."}
@@ -426,7 +421,7 @@ export default function SchedulePanel({
             </button>
 
             {liveTraffic && (
-              <div className="mt-1.5 flex items-center justify-between gap-2 px-0.5 text-[8.5px] text-mute">
+              <div className="mt-1.5 flex items-center justify-between gap-2 px-0.5 text-tiny text-mute">
                 <span>
                   Poziom ruchu GPS:{" "}
                   <strong className="text-ink">{liveTraffic.congestionLevel}</strong> (śr. +
@@ -438,7 +433,7 @@ export default function SchedulePanel({
 
             {settings.trafficEnabled && (
               <div className="mt-2.5 animate-rise-in">
-                <div className="flex items-center justify-between gap-2 text-[10px]">
+                <div className="flex items-center justify-between gap-2 text-2sm">
                   <label htmlFor={`${id}-peak`} className="text-ink-soft">
                     Maks. wydłużenie w szczycie
                   </label>
@@ -466,20 +461,20 @@ export default function SchedulePanel({
                       title={`${hour}:00: +${Math.round(pressure * settings.peakDelayPercent)}%`}
                       className={cn(
                         "min-w-0 flex-1 rounded-t-sm transition-[height] duration-300",
-                        pressure >= 0.6 ? "bg-warning/70" : "bg-brand/30"
+                        pressure >= 0.6 ? "bg-warning/70" : "bg-brand/30",
                       )}
                       style={{ height: `${Math.max(6, pressure * 100)}%` }}
                     />
                   ))}
                 </div>
-                <div className="mt-1 flex justify-between font-mono text-[8px] text-mute">
+                <div className="mt-1 flex justify-between font-mono text-tiny text-mute">
                   <span>00</span>
                   <span>06</span>
                   <span>12</span>
                   <span>18</span>
                   <span>24</span>
                 </div>
-                <p className="mt-1.5 flex items-start gap-1 text-[8.5px] leading-relaxed text-mute">
+                <p className="mt-1.5 flex items-start gap-1 text-tiny leading-relaxed text-mute">
                   <Info className="mt-0.5 h-2.5 w-2.5 shrink-0" />
                   <span>
                     {profile.weekend ? "Profil weekendowy" : "Profil dnia roboczego"} połączony z
@@ -493,12 +488,12 @@ export default function SchedulePanel({
           {evaluation.error ? (
             <p
               role="alert"
-              className="mt-3 rounded-[10px] bg-warning-soft p-2 text-[10px] font-semibold leading-relaxed text-warning"
+              className="mt-3 rounded-[10px] bg-warning-soft p-2 text-2sm font-semibold leading-relaxed text-warning"
             >
               {evaluation.error}
             </p>
           ) : !routeReady ? (
-            <p role="status" className="mt-3 border-t border-line pt-3 text-[10px] text-mute">
+            <p role="status" className="mt-3 border-t border-line pt-3 text-2sm text-mute">
               Wybierz i wyznacz trasę, aby wyliczyć godziny przejazdu ze światłami i korkami.
             </p>
           ) : (

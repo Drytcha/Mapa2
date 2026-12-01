@@ -19,7 +19,7 @@ function profile(
   lengthM: number,
   weightT: number,
   maxSpeed = 90,
-  averageSpeed = DEFAULT_BUS_SPEED
+  averageSpeed = DEFAULT_BUS_SPEED,
 ): VehicleProfile {
   return {
     id,
@@ -80,8 +80,8 @@ export function createFleetProfile(draft: FleetDraft): VehicleProfile | null {
   const averageSpeed = bounded(draft.averageSpeed, 1, 200);
   if (!name || lengthM === null || weightT === null || maxSpeed === null || averageSpeed === null)
     return null;
-  const heightM = draft.heightM ? bounded(draft.heightM, 1, 6) ?? undefined : undefined;
-  const widthM = draft.widthM ? bounded(draft.widthM, 1, 4) ?? undefined : undefined;
+  const heightM = draft.heightM ? (bounded(draft.heightM, 1, 6) ?? undefined) : undefined;
+  const widthM = draft.widthM ? (bounded(draft.widthM, 1, 4) ?? undefined) : undefined;
   const id =
     draft.id ??
     `fleet-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
@@ -117,7 +117,7 @@ export function restoreFleet(value: unknown): VehicleProfile[] | null {
     const maxSpeed = bounded(
       (item.limits as Record<string, unknown> | undefined)?.motorway,
       20,
-      140
+      140,
     );
     if (lengthM === null || weightT === null || maxSpeed === null) continue;
     const averageSpeed = bounded(item.averageSpeed, 1, 200) ?? DEFAULT_BUS_SPEED;

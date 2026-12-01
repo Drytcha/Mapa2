@@ -100,11 +100,7 @@ export function peekBuiltInData<T>(key: BuiltInDataKey): T | null {
   return (loaded.get(key) as T | undefined) ?? null;
 }
 
-export type BuiltInDataKey =
-  | "officialStops"
-  | "signals"
-  | "turnarounds"
-  | "dutySnapshot";
+export type BuiltInDataKey = "officialStops" | "signals" | "turnarounds" | "dutySnapshot";
 
 const LOADERS: Loader<BuiltInDataKey> = {
   officialStops: () => import("@/data/walbrzych-official-stops.json"),
@@ -116,14 +112,15 @@ const LOADERS: Loader<BuiltInDataKey> = {
 /** Wczytuje (raz) wybrany plik; `null` gdy sieć/parse zawiodą. */
 export function loadBuiltInData<K extends BuiltInDataKey>(
   key: K,
-): Promise<K extends "officialStops"
-  ? OfficialStopRow[]
-  : K extends "signals"
-    ? SignalNodeRow[]
-    : K extends "turnarounds"
-      ? TurnaroundRow[]
-      : DutySnapshotFile
-  | null> {
+): Promise<
+  K extends "officialStops"
+    ? OfficialStopRow[]
+    : K extends "signals"
+      ? SignalNodeRow[]
+      : K extends "turnarounds"
+        ? TurnaroundRow[]
+        : DutySnapshotFile | null
+> {
   return loadOnce(key, LOADERS[key]) as never;
 }
 

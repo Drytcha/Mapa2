@@ -65,9 +65,7 @@ export async function loadOfficialStopsAsync(): Promise<OfficialStop[]> {
   }
 }
 
-export async function loadOfficialStopsByIdAsync(): Promise<
-  ReadonlyMap<string, OfficialStop>
-> {
+export async function loadOfficialStopsByIdAsync(): Promise<ReadonlyMap<string, OfficialStop>> {
   await loadOfficialStopsAsync();
   return stopsByIdCache ?? new Map<string, OfficialStop>();
 }

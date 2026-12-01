@@ -24,8 +24,6 @@ export const LAYERS = {
   mapEdgeTab: 600,
   /** Dolna karta na telefonie (<sm) — np. karta autobusu GPS. */
   mobileCard: 620,
-  /** Dolna szuflada planera na telefonie. */
-  mobileSheet: 640,
   /** Panel boczny mapy. */
   sidebar: 650,
   /** Stały pasek ikon przy lewej krawędzi (md+). */
@@ -72,16 +70,6 @@ export const MAP_HUD_SURFACE =
 export const MAP_POPOVER_SURFACE =
   "rounded-2xl border border-line/60 bg-surface shadow-[0_14px_38px_rgba(15,23,42,0.20)]";
 
-/** Dolna krawędź telefonu: panele nie wchodzą pod pasek gestów / „home”. */
-export const SAFE_AREA_BOTTOM = "pb-[env(safe-area-inset-bottom)]";
-
-/**
- * Dolne karty telefonu mają ten sam promień i ten sam cień unoszący się nad
- * mapą — niezależnie od tego, czy to karta autobusu, czy szuflada planera.
- */
-export const MOBILE_SHEET_SURFACE =
-  "rounded-t-[20px] border-t border-line bg-canvas shadow-[0_-18px_60px_rgba(0,0,0,0.24)]";
-
 /**
  * Kluczowe uporządkowanie kolejności — używane też w testach regresyjnych.
  * Panele, które mogą być widoczne jednocześnie, muszą mieć różne warstwy.
@@ -91,7 +79,6 @@ export const LAYER_ORDER: LayerName[] = [
   "mapPanel",
   "mapEdgeTab",
   "mobileCard",
-  "mobileSheet",
   "sidebar",
   "sidebarRail",
   "mapSelection",

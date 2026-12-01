@@ -22,12 +22,7 @@ const LAT_METERS_PER_DEG = 110_540;
 const LON_METERS_AT_EQUATOR = 111_320;
 
 /** Exact spherical Haversine distance in meters between two WGS84 coordinates. */
-export function distanceCoords(
-  lat1: number,
-  lon1: number,
-  lat2: number,
-  lon2: number
-): number {
+export function distanceCoords(lat1: number, lon1: number, lat2: number, lon2: number): number {
   if (lat1 === lat2 && lon1 === lon2) return 0;
   const dLat = (lat2 - lat1) * DEG_TO_RAD;
   const dLon = (lon2 - lon1) * DEG_TO_RAD;
@@ -35,24 +30,17 @@ export function distanceCoords(
   const rLat2 = lat2 * DEG_TO_RAD;
   const sinLat = Math.sin(dLat * 0.5);
   const sinLon = Math.sin(dLon * 0.5);
-  const h =
-    sinLat * sinLat + Math.cos(rLat1) * Math.cos(rLat2) * sinLon * sinLon;
+  const h = sinLat * sinLat + Math.cos(rLat1) * Math.cos(rLat2) * sinLon * sinLon;
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
 /** Tuple overload `[lat, lon]` used by routing and Leaflet helpers. */
-export function haversine(
-  a: readonly [number, number],
-  b: readonly [number, number]
-): number {
+export function haversine(a: readonly [number, number], b: readonly [number, number]): number {
   return distanceCoords(a[0], a[1], b[0], b[1]);
 }
 
 /** Object overload `{ lat, lon }` with safe `Infinity` fallback when missing. */
-export function distancePoints(
-  a?: GeoPoint | null,
-  b?: GeoPoint | null
-): number {
+export function distancePoints(a?: GeoPoint | null, b?: GeoPoint | null): number {
   if (!a || !b) return Number.POSITIVE_INFINITY;
   return distanceCoords(a.lat, a.lon, b.lat, b.lon);
 }
@@ -64,7 +52,7 @@ export function pointToSegmentMeters(
   aLat: number,
   aLon: number,
   bLat: number,
-  bLon: number
+  bLon: number,
 ): { distance: number; t: number } {
   const lonM = LON_METERS_AT_EQUATOR * Math.cos(pLat * DEG_TO_RAD);
   const px = (pLon - aLon) * lonM;
@@ -79,37 +67,22 @@ export function pointToSegmentMeters(
 }
 
 /** Cumulative distance array `[0, d1, d1+d2, ...]` along a `[lat, lon]` polyline. */
-export function cumulativeRouteMeters(
-  coords: readonly [number, number][]
-): number[] {
+export function cumulativeRouteMeters(coords: readonly [number, number][]): number[] {
   const out = new Array<number>(coords.length);
   if (!coords.length) return out;
   out[0] = 0;
   for (let i = 1; i < coords.length; i += 1) {
     out[i] =
-      out[i - 1] +
-      distanceCoords(
-        coords[i - 1][0],
-        coords[i - 1][1],
-        coords[i][0],
-        coords[i][1]
-      );
+      out[i - 1] + distanceCoords(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]);
   }
   return out;
 }
 
 /** Total polyline length in meters. */
-export function polylineLengthMeters(
-  coords: readonly [number, number][]
-): number {
+export function polylineLengthMeters(coords: readonly [number, number][]): number {
   let total = 0;
   for (let i = 1; i < coords.length; i += 1) {
-    total += distanceCoords(
-      coords[i - 1][0],
-      coords[i - 1][1],
-      coords[i][0],
-      coords[i][1]
-    );
+    total += distanceCoords(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]);
   }
   return total;
 }
@@ -117,7 +90,7 @@ export function polylineLengthMeters(
 /** Bounding box of `[lat, lon]` coordinates with optional degree padding. */
 export function computePaddedBounds(
   coords: readonly [number, number][],
-  padDeg = 0
+  padDeg = 0,
 ): GeoBounds | null {
   let south = Infinity;
   let north = -Infinity;
@@ -145,7 +118,7 @@ export function isInsideBounds(
   lat: number,
   lon: number,
   bounds: GeoBounds,
-  marginDeg = 0
+  marginDeg = 0,
 ): boolean {
   return (
     lat >= bounds.south - marginDeg &&
@@ -155,11 +128,7 @@ export function isInsideBounds(
   );
 }
 
-export function isBoundsWithin(
-  inner: GeoBounds,
-  outer: GeoBounds,
-  marginDeg = 0
-): boolean {
+export function isBoundsWithin(inner: GeoBounds, outer: GeoBounds, marginDeg = 0): boolean {
   return (
     inner.south >= outer.south - marginDeg &&
     inner.west >= outer.west - marginDeg &&
@@ -187,7 +156,7 @@ export interface CorridorHit {
  */
 export function createRouteCorridorIndex(
   coords: readonly [number, number][],
-  maxSearchMeters = 200
+  maxSearchMeters = 200,
 ) {
   if (coords.length < 2) {
     return {
@@ -243,9 +212,7 @@ export function createRouteCorridorIndex(
         const proj = pointToSegmentMeters(lat, lon, a[0], a[1], b[0], b[1]);
         if (proj.distance < bestDistance) {
           bestDistance = proj.distance;
-          bestOffset =
-            cumMeters[segIdx - 1] +
-            (cumMeters[segIdx] - cumMeters[segIdx - 1]) * proj.t;
+          bestOffset = cumMeters[segIdx - 1] + (cumMeters[segIdx] - cumMeters[segIdx - 1]) * proj.t;
         }
       }
       if (bestDistance > maxSearchMeters) return null;

@@ -33,7 +33,8 @@ import {
 // 2. Testy jednostkowe silnika dopasowywania i liczenia wozokilometrów brygad
 {
   const mk = (
-    overrides: Partial<ScheduleTripSnapshot> & Pick<ScheduleTripSnapshot, "tripId" | "startMinutes" | "endMinutes">,
+    overrides: Partial<ScheduleTripSnapshot> &
+      Pick<ScheduleTripSnapshot, "tripId" | "startMinutes" | "endMinutes">,
   ): ScheduleTripSnapshot => ({
     routeShort: "8",
     routeColor: "#1565c0",
@@ -52,13 +53,37 @@ import {
 
   const trips387: ScheduleTripSnapshot[] = [
     // Identyczny kurs
-    mk({ tripId: "a1", startMinutes: 360, endMinutes: 395, kursowkaCode: "8/01", lengthMeters: 10_000 }),
+    mk({
+      tripId: "a1",
+      startMinutes: 360,
+      endMinutes: 395,
+      kursowkaCode: "8/01",
+      lengthMeters: 10_000,
+    }),
     // Przesunięcie odjazdu o +5 min (06:15 -> 06:20)
-    mk({ tripId: "a2", startMinutes: 375, endMinutes: 410, kursowkaCode: "8/01", lengthMeters: 10_000 }),
+    mk({
+      tripId: "a2",
+      startMinutes: 375,
+      endMinutes: 410,
+      kursowkaCode: "8/01",
+      lengthMeters: 10_000,
+    }),
     // Zmiana trasy (skrócony w 388 do Pl. Grunwaldzki, krótszy o 3 km)
-    mk({ tripId: "a3", startMinutes: 420, endMinutes: 455, kursowkaCode: "8/02", lengthMeters: 10_000 }),
+    mk({
+      tripId: "a3",
+      startMinutes: 420,
+      endMinutes: 455,
+      kursowkaCode: "8/02",
+      lengthMeters: 10_000,
+    }),
     // Kurs, który zniknie w 388 (22:45)
-    mk({ tripId: "a4", startMinutes: 1365, endMinutes: 1400, kursowkaCode: "8/02", lengthMeters: 10_000 }),
+    mk({
+      tripId: "a4",
+      startMinutes: 1365,
+      endMinutes: 1400,
+      kursowkaCode: "8/02",
+      lengthMeters: 10_000,
+    }),
     // Kurs linii 11, której brygada 11/02 zostanie zlikwidowana
     mk({
       tripId: "a5",
@@ -74,9 +99,23 @@ import {
 
   const trips388: ScheduleTripSnapshot[] = [
     // Identyczny
-    mk({ tripId: "b1", serviceId: "388_RS", startMinutes: 360, endMinutes: 395, kursowkaCode: "8/01", lengthMeters: 10_000 }),
+    mk({
+      tripId: "b1",
+      serviceId: "388_RS",
+      startMinutes: 360,
+      endMinutes: 395,
+      kursowkaCode: "8/01",
+      lengthMeters: 10_000,
+    }),
     // Przesunięty o +5 min (06:20)
-    mk({ tripId: "b2", serviceId: "388_RS", startMinutes: 380, endMinutes: 415, kursowkaCode: "8/01", lengthMeters: 10_000 }),
+    mk({
+      tripId: "b2",
+      serviceId: "388_RS",
+      startMinutes: 380,
+      endMinutes: 415,
+      kursowkaCode: "8/01",
+      lengthMeters: 10_000,
+    }),
     // Skrócony (Pl. Grunwaldzki, 12 przyst., 7 km)
     mk({
       tripId: "b3",
@@ -89,7 +128,14 @@ import {
       lengthMeters: 7_000,
     }),
     // Nowy kurs linii 8 o 07:30 na brygadzie 8/01 (+10 km)
-    mk({ tripId: "b4", serviceId: "388_RS", startMinutes: 450, endMinutes: 485, kursowkaCode: "8/01", lengthMeters: 10_000 }),
+    mk({
+      tripId: "b4",
+      serviceId: "388_RS",
+      startMinutes: 450,
+      endMinutes: 485,
+      kursowkaCode: "8/01",
+      lengthMeters: 10_000,
+    }),
     // Zupełnie nowa linia 30 z nową brygadą 30/01
     mk({
       tripId: "b5",
@@ -352,7 +398,8 @@ import {
   );
   assert.ok(
     summary.distinctNewRelations.some(
-      (r) => r.routeShort === "5" && r.relation === "Szczawienko → Galeria Victoria" && r.count === 2,
+      (r) =>
+        r.routeShort === "5" && r.relation === "Szczawienko → Galeria Victoria" && r.count === 2,
     ),
     "wykrywa 2 kursy linii 5 w relacji do Galerii Victoria (1 zmieniony + 1 dodany)",
   );

@@ -80,8 +80,7 @@ export interface BrigadeMetrics {
   missingLengthTrips: number;
 }
 
-const validLength = (value: number) =>
-  Number.isFinite(value) && value > 0 ? value : 0;
+const validLength = (value: number) => (Number.isFinite(value) && value > 0 ? value : 0);
 
 /** Wylicza pełne metryki pracy przewozowej jednej brygady dla planisty. */
 export function summariseBrigade(trips: BrigadeMetricTrip[]): BrigadeMetrics {
@@ -114,14 +113,9 @@ export function summariseBrigade(trips: BrigadeMetricTrip[]): BrigadeMetrics {
     };
   }
 
-  const ordered = [...trips].sort(
-    (a, b) => a.startMs - b.startMs || a.endMs - b.endMs
-  );
+  const ordered = [...trips].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
   const first = ordered[0].startMs;
-  const last = ordered.reduce(
-    (max, trip) => Math.max(max, trip.endMs),
-    ordered[0].endMs
-  );
+  const last = ordered.reduce((max, trip) => Math.max(max, trip.endMs), ordered[0].endMs);
 
   let drivingMs = 0;
   let splitBreakMs = 0;
@@ -189,8 +183,7 @@ export function summariseBrigade(trips: BrigadeMetricTrip[]): BrigadeMetrics {
         const sameTerminalName =
           a.name &&
           b.name &&
-          a.name.split("-")[0].trim().toLowerCase() ===
-            b.name.split("-")[0].trim().toLowerCase() &&
+          a.name.split("-")[0].trim().toLowerCase() === b.name.split("-")[0].trim().toLowerCase() &&
           straight < 1_400;
         if (straight >= MIN_DEADHEAD_STRAIGHT_M && !sameTerminalName) {
           deadheadCount += 1;
@@ -208,22 +201,15 @@ export function summariseBrigade(trips: BrigadeMetricTrip[]): BrigadeMetrics {
   const splitBreakMinutes = Math.round(splitBreakMs / 60_000);
   const layoverMinutes = Math.max(0, workBlockMinutes - drivingMinutes);
 
-  const estimatedDriverShifts =
-    shiftCount >= 2 || workBlockMinutes > 10 * 60 ? 2 : 1;
+  const estimatedDriverShifts = shiftCount >= 2 || workBlockMinutes > 10 * 60 ? 2 : 1;
 
   const revenueKm = revenue / 1000;
   const commercialSpeedKmh =
-    workBlockMinutes > 0
-      ? Math.round((revenueKm / (workBlockMinutes / 60)) * 10) / 10
-      : 0;
+    workBlockMinutes > 0 ? Math.round((revenueKm / (workBlockMinutes / 60)) * 10) / 10 : 0;
   const runningSpeedKmh =
-    drivingMinutes > 0
-      ? Math.round((revenueKm / (drivingMinutes / 60)) * 10) / 10
-      : 0;
+    drivingMinutes > 0 ? Math.round((revenueKm / (drivingMinutes / 60)) * 10) / 10 : 0;
   const utilizationPercent =
-    workBlockMinutes > 0
-      ? Math.min(100, Math.round((drivingMinutes / workBlockMinutes) * 100))
-      : 0;
+    workBlockMinutes > 0 ? Math.min(100, Math.round((drivingMinutes / workBlockMinutes) * 100)) : 0;
 
   const lineBreakdown: LineWorkShare[] = [...byLine.entries()]
     .map(([lineId, stats]) => ({
@@ -233,9 +219,7 @@ export function summariseBrigade(trips: BrigadeMetricTrip[]): BrigadeMetrics {
       drivingMinutes: Math.round(stats.drivingMs / 60_000),
     }))
     .sort(
-      (a, b) =>
-        b.meters - a.meters ||
-        a.lineId.localeCompare(b.lineId, "pl", { numeric: true })
+      (a, b) => b.meters - a.meters || a.lineId.localeCompare(b.lineId, "pl", { numeric: true }),
     );
 
   return {
@@ -288,7 +272,7 @@ export function summariseFleetByOperator(
     unassigned?: boolean;
     metrics?: BrigadeMetrics;
     trips: BrigadeMetricTrip[];
-  }>
+  }>,
 ): {
   mzuk: OperatorSummaryBucket;
   ska: OperatorSummaryBucket;
@@ -297,7 +281,7 @@ export function summariseFleetByOperator(
 } {
   const empty = (
     operatorKey: WalbrzychOperatorKey | "all",
-    label: string
+    label: string,
   ): OperatorSummaryBucket => ({
     operatorKey,
     label,
@@ -343,9 +327,7 @@ export function summariseFleetByOperator(
   for (const bucket of [mzuk, ska, other, total]) {
     bucket.commercialSpeedKmh =
       bucket.workBlockMinutes > 0
-        ? Math.round(
-            ((bucket.revenueMeters / 1000) / (bucket.workBlockMinutes / 60)) * 10
-          ) / 10
+        ? Math.round((bucket.revenueMeters / 1000 / (bucket.workBlockMinutes / 60)) * 10) / 10
         : 0;
   }
 
@@ -392,11 +374,9 @@ export function summariseTimeSpans(times: Array<[number, number]>): {
   layoverMinutes: number;
 } {
   const valid = times.filter(
-    (pair) =>
-      Array.isArray(pair) && pair.every(Number.isFinite) && pair[1] >= pair[0]
+    (pair) => Array.isArray(pair) && pair.every(Number.isFinite) && pair[1] >= pair[0],
   );
-  if (!valid.length)
-    return { durationMinutes: 0, drivingMinutes: 0, layoverMinutes: 0 };
+  if (!valid.length) return { durationMinutes: 0, drivingMinutes: 0, layoverMinutes: 0 };
   const start = Math.min(...valid.map((pair) => pair[0]));
   const end = Math.max(...valid.map((pair) => pair[1]));
   const driving = valid.reduce((sum, pair) => sum + (pair[1] - pair[0]), 0);

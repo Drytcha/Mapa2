@@ -1,3 +1,4 @@
+import { PersistentCache } from "./core/persistentCache";
 import { LruTtlCache, runDeduped } from "./core/runtimeHub";
 import { withWalkingSlot } from "./requests";
 import { WALKING_ROUTING_URL } from "./services";
@@ -17,6 +18,19 @@ const MAX_SNAP_METERS = 25;
 const CACHE_TTL_MS = 24 * 60 * 60_000;
 const cache = new LruTtlCache<string, { route: WalkingRoute | null }>(600, CACHE_TTL_MS);
 
+/**
+ * Ten sam cache, ale przeżywający odświeżenie strony.
+ *
+ * Geometria dojścia zależy tylko od dwóch punktów, więc po ponownym otwarciu
+ * karty planer nie musi pytać OSRM o te same chodniki. Limit 400 wpisów ×
+ * ~2 kB geometrii to ~1 MB w IndexedDB — bezpieczny rozmiar dla przeglądarki.
+ */
+const persisted = new PersistentCache<WalkingRoute | null>({
+  namespace: "walk",
+  ttlMs: 7 * 24 * 60 * 60_000,
+  maxEntries: 400,
+});
+
 export const walkingKey = (from: WalkingPoint, to: WalkingPoint) =>
   `${from.lat.toFixed(6)},${from.lon.toFixed(6)}>${to.lat.toFixed(6)},${to.lon.toFixed(6)}`;
 
@@ -32,6 +46,9 @@ interface RouteResponse {
 
 function remember(key: string, route: WalkingRoute | null): WalkingRoute | null {
   cache.set(key, { route });
+  // `null` to też wiedza (OSRM nie znalazł chodnika) — zapisujemy, żeby nie
+  // pytać ponownie o ten sam teren po odświeżeniu strony.
+  persisted.set(key, route);
   return route;
 }
 
@@ -39,15 +56,13 @@ async function fetchWalkingRouteNetwork(
   key: string,
   from: WalkingPoint,
   to: WalkingPoint,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<WalkingRoute | null> {
   return withWalkingSlot(async () => {
     const saved = cache.get(key);
     if (saved !== undefined) return saved.route;
 
-    const coordinates = [from, to]
-      .map((p) => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`)
-      .join(";");
+    const coordinates = [from, to].map((p) => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`).join(";");
     const url = `${WALKING_ROUTING_URL}/route/v1/foot/${coordinates}?overview=full&geometries=geojson&steps=false&alternatives=false&radiuses=${MAX_SNAP_METERS};${MAX_SNAP_METERS}`;
 
     const controller = new AbortController();
@@ -59,9 +74,7 @@ async function fetchWalkingRouteNetwork(
       const response = await fetch(url, { signal: controller.signal });
       if (response.status === 429) {
         withWalkingSlot.cooldown(30_000);
-        throw new Error(
-          "Serwer tras pieszych jest zajęty. Spróbuj ponownie za chwilę."
-        );
+        throw new Error("Serwer tras pieszych jest zajęty. Spróbuj ponownie za chwilę.");
       }
       if (!response.ok && response.status !== 400) {
         throw new Error("Routing unavailable");
@@ -85,9 +98,7 @@ async function fetchWalkingRouteNetwork(
         throw new Error("Invalid walking route");
       }
       if (
-        data.waypoints.some(
-          (p) => !Number.isFinite(p.distance) || p.distance > MAX_SNAP_METERS
-        )
+        data.waypoints.some((p) => !Number.isFinite(p.distance) || p.distance > MAX_SNAP_METERS)
       ) {
         return remember(key, null);
       }
@@ -102,13 +113,10 @@ async function fetchWalkingRouteNetwork(
         }
         return [p[1], p[0]];
       });
-      const accessMeters = data.waypoints.reduce(
-        (sum, p) => sum + Math.max(0, p.distance),
-        0
-      );
+      const accessMeters = data.waypoints.reduce((sum, p) => sum + Math.max(0, p.distance), 0);
       const meters = Math.ceil(route.distance + accessMeters);
       const seconds = Math.ceil(
-        Math.max(route.duration, route.distance / 1.3) + accessMeters / 1.3
+        Math.max(route.duration, route.distance / 1.3) + accessMeters / 1.3,
       );
       return remember(key, { meters, seconds, path });
     } catch (error) {
@@ -117,7 +125,7 @@ async function fetchWalkingRouteNetwork(
         throw error;
       }
       throw new Error(
-        "Nie udało się sprawdzić dojść po drogach i ścieżkach. Spróbuj ponownie. Nie zastępujemy ich odcinkiem w linii prostej."
+        "Nie udało się sprawdzić dojść po drogach i ścieżkach. Spróbuj ponownie. Nie zastępujemy ich odcinkiem w linii prostej.",
       );
     } finally {
       clearTimeout(timer);
@@ -130,7 +138,7 @@ async function fetchWalkingRouteNetwork(
 export async function getWalkingRoute(
   from: WalkingPoint,
   to: WalkingPoint,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<WalkingRoute | null> {
   signal?.throwIfAborted();
   if (![from.lat, from.lon, to.lat, to.lon].every(Number.isFinite)) {
@@ -143,6 +151,12 @@ export async function getWalkingRoute(
   // Return cached pedestrian leg immediately without waiting behind in-flight network requests!
   const saved = cache.get(key);
   if (saved !== undefined) return saved.route;
+  // Cache trwały: po odświeżeniu strony te same dojścia nie płacą limitu OSRM.
+  const restored = await persisted.get(key);
+  if (restored !== undefined) {
+    cache.set(key, { route: restored });
+    return restored;
+  }
 
   if (signal) {
     return fetchWalkingRouteNetwork(key, from, to, signal);

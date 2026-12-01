@@ -54,11 +54,7 @@ import { cn } from "../utils/cn";
 import { Button, FieldLabel, IconButton, Pill, VehicleGlyph } from "./UI";
 import { LAYERS } from "@/config/ui";
 import { Toast } from "./Toast";
-import {
-  journeyClock,
-  journeyIso,
-  scheduleSummaryLines,
-} from "../lib/schedule";
+import { journeyClock, journeyIso, scheduleSummaryLines } from "../lib/schedule";
 import { ScheduleReadout } from "./SchedulePanel";
 
 /* -------------------------------------------------------------------------- */
@@ -174,21 +170,15 @@ export function ModalHeader({
         )}
         <div>
           <FieldLabel>{eyebrow}</FieldLabel>
-          <h2 className="mt-0.5 text-[19px] font-extrabold leading-tight tracking-[-0.035em] text-ink">
+          <h2 className="mt-0.5 text-2xl font-extrabold leading-tight tracking-[-0.035em] text-ink">
             {title}
           </h2>
           {subtitle && (
-            <p className="mt-1 max-w-[430px] text-[11px] leading-relaxed text-mute">
-              {subtitle}
-            </p>
+            <p className="mt-1 max-w-[430px] text-sm2 leading-relaxed text-mute">{subtitle}</p>
           )}
         </div>
       </div>
-      <IconButton
-        label="Zamknij"
-        onClick={onClose}
-        className="h-7 w-7 shrink-0"
-      >
+      <IconButton label="Zamknij" onClick={onClose} className="h-7 w-7 shrink-0">
         <X className="h-3.5 w-3.5" />
       </IconButton>
     </div>
@@ -219,8 +209,7 @@ function stepHint(step: RouteStep): string {
   if (step.maneuver === "merge") return "Włączenie do ruchu";
   if (step.maneuver === "on ramp") return "Wjazd na drogę szybkiego ruchu";
   if (step.maneuver === "off ramp") return "Zjazd z drogi szybkiego ruchu";
-  if (step.modifier && MODIFIER_PL[step.modifier])
-    return `Manewr ${MODIFIER_PL[step.modifier]}`;
+  if (step.modifier && MODIFIER_PL[step.modifier]) return `Manewr ${MODIFIER_PL[step.modifier]}`;
   return "Kontynuuj wyznaczoną trasą";
 }
 
@@ -228,10 +217,8 @@ function StepGlyph({ step }: { step: RouteStep }) {
   const Icon = (() => {
     if (step.maneuver === "arrive") return Flag;
     if (step.maneuver === "depart") return MapPin;
-    if (step.maneuver === "roundabout" || step.maneuver === "rotary")
-      return RotateCw;
-    if (step.maneuver === "merge" || step.maneuver === "fork")
-      return ArrowUpRight;
+    if (step.maneuver === "roundabout" || step.maneuver === "rotary") return RotateCw;
+    if (step.maneuver === "merge" || step.maneuver === "fork") return ArrowUpRight;
     if (step.maneuver === "turn") {
       if (step.modifier?.includes("left")) return ArrowUpLeft;
       if (step.modifier?.includes("right")) return ArrowUpRight;
@@ -267,14 +254,11 @@ export function StepsDrawer({
   onFocusStep,
   onStartNavigation,
 }: StepsDrawerProps) {
-  const groups = route.steps.reduce<Record<number, RouteStep[]>>(
-    (acc, step) => {
-      acc[step.leg] = acc[step.leg] ?? [];
-      acc[step.leg].push(step);
-      return acc;
-    },
-    {},
-  );
+  const groups = route.steps.reduce<Record<number, RouteStep[]>>((acc, step) => {
+    acc[step.leg] = acc[step.leg] ?? [];
+    acc[step.leg].push(step);
+    return acc;
+  }, {});
 
   return (
     <Drawer open={open} onClose={onClose} label="Nawigacja krok po kroku">
@@ -291,14 +275,14 @@ export function StepsDrawer({
           <VehicleGlyph id={vehicle} className="h-2.5 w-2.5" />
           {metrics.short ?? vehicle}
         </Pill>
-        <span className="metric text-[10px] font-bold text-ink">
+        <span className="metric text-2sm font-bold text-ink">
           {formatDistance(metrics.distance)}
         </span>
         <span className="h-2.5 w-px bg-line-strong" />
-        <span className="metric text-[10px] font-bold text-ink">
+        <span className="metric text-2sm font-bold text-ink">
           {formatDuration(metrics.duration)}
         </span>
-        <span className="ml-auto flex items-center gap-1 text-[8.5px] font-semibold text-mute">
+        <span className="ml-auto flex items-center gap-1 text-tiny font-semibold text-mute">
           <Gauge className="h-2.5 w-2.5" />
           {estimateAverageSpeed(metrics.distance, metrics.duration)
             .toFixed(1)
@@ -313,18 +297,16 @@ export function StepsDrawer({
           return (
             <div key={legIndex} className="mb-4 last:mb-0">
               <div className="mb-2 flex items-center gap-2 rounded-lg bg-brand-soft px-2.5 py-1.5">
-                <span className="grid h-4 w-4 place-items-center rounded-full bg-brand font-mono text-[8px] font-bold text-on-brand">
+                <span className="grid h-4 w-4 place-items-center rounded-full bg-brand font-mono text-tiny font-bold text-on-brand">
                   {leg + 1}
                 </span>
-                <span className="truncate text-[9.5px] font-extrabold text-brand-ink">
+                <span className="truncate text-2sm font-extrabold text-brand-ink">
                   {waypoints[leg]?.short ?? route.labels[leg] ?? "Start"}
                   <span className="mx-1 font-normal text-brand-ink/50">→</span>
                   {waypoints[leg + 1]?.short ?? route.labels[leg + 1] ?? "Meta"}
                 </span>
-                <span className="metric ml-auto shrink-0 text-[8px] text-brand-ink/70">
-                  {formatDistance(
-                    steps.reduce((sum, step) => sum + step.distance, 0),
-                  )}
+                <span className="metric ml-auto shrink-0 text-tiny text-brand-ink/70">
+                  {formatDistance(steps.reduce((sum, step) => sum + step.distance, 0))}
                 </span>
               </div>
               <ol className="relative">
@@ -344,18 +326,18 @@ export function StepsDrawer({
                         <StepGlyph step={step} />
                       </span>
                       <span className="min-w-0 flex-1 pt-px">
-                        <span className="block text-[11px] font-semibold leading-snug text-ink group-hover:text-brand-ink">
+                        <span className="block text-sm2 font-semibold leading-snug text-ink group-hover:text-brand-ink">
                           {step.instruction}
                         </span>
-                        <span className="mt-0.5 block text-[8px] font-semibold text-mute">
+                        <span className="mt-0.5 block text-tiny font-semibold text-mute">
                           {stepHint(step)}
                         </span>
                       </span>
                       <span className="shrink-0 text-right">
-                        <span className="metric block text-[9px] font-bold text-ink-soft">
+                        <span className="metric block text-mini font-bold text-ink-soft">
                           {formatDistance(step.distance)}
                         </span>
-                        <span className="metric mt-0.5 block text-[8px] text-mute">
+                        <span className="metric mt-0.5 block text-tiny text-mute">
                           {formatDuration(step.duration)}
                         </span>
                       </span>
@@ -370,7 +352,7 @@ export function StepsDrawer({
         {!route.steps.length && (
           <div className="grid place-items-center gap-2 py-16 text-center">
             <Loader2 className="h-5 w-5 animate-spin text-mute" />
-            <p className="text-[11px] font-semibold text-mute">
+            <p className="text-sm2 font-semibold text-mute">
               Instrukcje zostaną wygenerowane po przeliczeniu trasy.
             </p>
           </div>
@@ -379,11 +361,11 @@ export function StepsDrawer({
 
       <div className="border-t border-line bg-surface px-5 py-3">
         <div className="mb-2 flex items-center justify-between rounded-lg bg-raised px-2.5 py-2">
-          <span className="flex items-center gap-1.5 text-[9px] font-semibold text-mute">
+          <span className="flex items-center gap-1.5 text-mini font-semibold text-mute">
             <Sparkles className="h-3 w-3 text-brand-ink" />
             Wskazówka: kliknij manewr, aby przybliżyć go na mapie.
           </span>
-          <span className="metric shrink-0 text-[9px] font-bold text-ink">
+          <span className="metric shrink-0 text-mini font-bold text-ink">
             {formatDuration(metrics.duration)}
           </span>
         </div>
@@ -417,7 +399,7 @@ const emptyFleetDraft: FleetDraft = {
 };
 
 const fleetInput =
-  "mt-1 h-9 w-full min-w-0 rounded-lg border border-line bg-raised px-2 text-[11px] font-bold text-ink outline-none focus:border-brand";
+  "mt-1 h-9 w-full min-w-0 rounded-lg border border-line bg-raised px-2 text-sm2 font-bold text-ink outline-none focus:border-brand";
 
 export function FleetDialog({
   open,
@@ -497,16 +479,8 @@ export function FleetDialog({
   };
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      className="max-w-[760px]"
-      label="Flota autobusów"
-    >
-      <div
-        className="scroll-area max-h-[90vh] overflow-y-auto"
-        data-testid="fleet-dialog"
-      >
+    <Dialog open={open} onClose={onClose} className="max-w-[760px]" label="Flota autobusów">
+      <div className="scroll-area max-h-[90vh] overflow-y-auto" data-testid="fleet-dialog">
         <ModalHeader
           eyebrow="Własna flota"
           title="Flota autobusów"
@@ -517,7 +491,7 @@ export function FleetDialog({
         <div className="px-5 py-4">
           <div className="rounded-xl border border-line bg-raised p-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[11px] font-extrabold text-ink">
+              <h3 className="text-sm2 font-extrabold text-ink">
                 {draft.id ? "Edytuj pojazd" : "Dodaj nowy pojazd"}
               </h3>
               {draft.id && (
@@ -527,7 +501,7 @@ export function FleetDialog({
                     setDraft(emptyFleetDraft);
                     setNotice("");
                   }}
-                  className="text-[9px] font-bold text-mute hover:text-ink"
+                  className="text-mini font-bold text-mute hover:text-ink"
                 >
                   Anuluj edycję
                 </button>
@@ -606,9 +580,7 @@ export function FleetDialog({
                   max="200"
                   step="0.5"
                   value={draft.averageSpeed}
-                  onChange={(event) =>
-                    patch({ averageSpeed: event.target.value })
-                  }
+                  onChange={(event) => patch({ averageSpeed: event.target.value })}
                   className={fleetInput}
                 />
               </label>
@@ -627,27 +599,17 @@ export function FleetDialog({
               </label>
             </div>
             {error && (
-              <p
-                role="alert"
-                className="mt-2 text-[10px] font-semibold text-danger"
-              >
+              <p role="alert" className="mt-2 text-2sm font-semibold text-danger">
                 {error}
               </p>
             )}
             {notice && (
-              <p
-                role="status"
-                className="mt-2 text-[10px] font-semibold text-brand-ink"
-              >
+              <p role="status" className="mt-2 text-2sm font-semibold text-brand-ink">
                 {notice}
               </p>
             )}
             <Button onClick={submit} className="mt-3 h-9 w-full">
-              {draft.id ? (
-                <Save className="h-3.5 w-3.5" />
-              ) : (
-                <Plus className="h-3.5 w-3.5" />
-              )}
+              {draft.id ? <Save className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
               {draft.id ? "Zapisz zmiany" : "Dodaj pojazd"}
             </Button>
           </div>
@@ -655,9 +617,7 @@ export function FleetDialog({
           <div className="mt-4">
             <div className="mb-2 flex items-center justify-between">
               <FieldLabel>Twoje autobusy ({fleet.length})</FieldLabel>
-              <span className="text-[8px] text-mute">
-                Kliknij „Użyj”, aby wybrać do trasy
-              </span>
+              <span className="text-tiny text-mute">Kliknij „Użyj”, aby wybrać do trasy</span>
             </div>
             <div className="flex flex-col gap-2">
               {fleet.map((profile) => {
@@ -668,23 +628,20 @@ export function FleetDialog({
                     data-testid={`fleet-row-${profile.id}`}
                     className={cn(
                       "flex flex-wrap items-center gap-2 rounded-xl border p-2.5",
-                      active
-                        ? "border-brand/40 bg-brand-soft"
-                        : "border-line bg-raised",
+                      active ? "border-brand/40 bg-brand-soft" : "border-line bg-raised",
                     )}
                   >
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-surface text-brand-ink">
                       <Bus className="h-4 w-4" />
                     </span>
                     <div className="min-w-[130px] flex-1">
-                      <span className="block truncate text-[11px] font-extrabold text-ink">
+                      <span className="block truncate text-sm2 font-extrabold text-ink">
                         {profile.name}
                       </span>
-                      <span className="mt-0.5 block truncate text-[9px] text-mute">
+                      <span className="mt-0.5 block truncate text-mini text-mute">
                         {fleetSpec(profile)} ·{" "}
                         <strong className="text-brand-ink">
-                          śr. {profile.averageSpeed.toLocaleString("pl-PL")}{" "}
-                          km/h
+                          śr. {profile.averageSpeed.toLocaleString("pl-PL")} km/h
                         </strong>{" "}
                         · max {profile.limits.motorway} km/h
                       </span>
@@ -701,7 +658,7 @@ export function FleetDialog({
                         onClose();
                       }}
                       aria-label={`Użyj ${profile.name}`}
-                      className="h-7 rounded-md border border-line bg-surface px-2 text-[9px] font-bold text-brand-ink hover:border-brand/50"
+                      className="h-7 rounded-md border border-line bg-surface px-2 text-mini font-bold text-brand-ink hover:border-brand/50"
                     >
                       Użyj
                     </button>
@@ -727,15 +684,14 @@ export function FleetDialog({
               })}
             </div>
           </div>
-          <div className="mt-3 flex items-start gap-2 rounded-lg bg-warning-soft px-2.5 py-2 text-[9px] leading-relaxed text-warning">
+          <div className="mt-3 flex items-start gap-2 rounded-lg bg-warning-soft px-2.5 py-2 text-mini leading-relaxed text-warning">
             <ShieldAlert className="mt-0.5 h-3 w-3 shrink-0" />
-            Publiczny OSRM nie sprawdza długości, masy ani zakazów wjazdu dla
-            konkretnego autobusu. Parametry służą do identyfikacji pojazdu i
-            planowania czasu.
+            Publiczny OSRM nie sprawdza długości, masy ani zakazów wjazdu dla konkretnego autobusu.
+            Parametry służą do identyfikacji pojazdu i planowania czasu.
           </div>
         </div>
         <div className="flex items-center justify-between border-t border-line bg-raised px-5 py-3">
-          <span className="text-[8.5px] text-mute">
+          <span className="text-tiny text-mute">
             Flota i ustawienia zapisują się automatycznie.
           </span>
           <Button onClick={onClose} variant="secondary" className="h-9">
@@ -846,39 +802,30 @@ export function SettingsDialog({
               "Skrzyżowania ze światłami (OSM highway=traffic_signals) wykrywane wzdłuż trasy i grupowane w promieniu 55 m. Czas przejazdu łączy postoje na światłach, profil godzinowy oraz rzeczywiste opóźnienia GPS w Wałbrzychu.",
             ],
           ].map(([name, detail]) => (
-            <div
-              key={name}
-              className="border-b border-line py-3 first:pt-0 last:border-0"
-            >
-              <h3 className="text-[11px] font-extrabold text-ink">{name}</h3>
-              <p className="mt-1 text-[10px] leading-relaxed text-mute">
-                {detail}
-              </p>
+            <div key={name} className="border-b border-line py-3 first:pt-0 last:border-0">
+              <h3 className="text-sm2 font-extrabold text-ink">{name}</h3>
+              <p className="mt-1 text-2sm leading-relaxed text-mute">{detail}</p>
             </div>
           ))}
-          <div className="mt-2 rounded-lg bg-warning-soft p-3 text-[10px] leading-relaxed text-warning">
-            Publiczne serwery są bezpłatne, ale mają limity i nie gwarantują
-            dostępności. Publiczny OSRM nie weryfikuje gabarytów floty ani
-            zakazów wjazdu. Aplikacja działa statycznie na GitHub Pages w
-            całości po stronie przeglądarki.
+          <div className="mt-2 rounded-lg bg-warning-soft p-3 text-2sm leading-relaxed text-warning">
+            Publiczne serwery są bezpłatne, ale mają limity i nie gwarantują dostępności. Publiczny
+            OSRM nie weryfikuje gabarytów floty ani zakazów wjazdu. Aplikacja działa statycznie na
+            GitHub Pages w całości po stronie przeglądarki.
           </div>
-          <p className="mt-3 text-[9px] leading-relaxed text-mute">
-            Współrzędne trasy trafiają do OSRM, a wyszukiwane adresy do
-            Nominatim. Nie wysyłaj poufnych danych. Przy większej liczbie
-            użytkowników możesz wskazać własne instancje open source w zmiennych
-            środowiskowych Vite (VITE_*).
+          <p className="mt-3 text-mini leading-relaxed text-mute">
+            Współrzędne trasy trafiają do OSRM, a wyszukiwane adresy do Nominatim. Nie wysyłaj
+            poufnych danych. Przy większej liczbie użytkowników możesz wskazać własne instancje open
+            source w zmiennych środowiskowych Vite (VITE_*).
           </p>
           <a
             href="https://operations.osmfoundation.org/policies/nominatim/"
             target="_blank"
             rel="noreferrer"
-            className="mt-2 inline-block text-[10px] font-bold text-brand-ink underline underline-offset-2"
+            className="mt-2 inline-block text-2sm font-bold text-brand-ink underline underline-offset-2"
           >
             Zasady korzystania z Nominatim
           </a>
-          <p className="mt-3 text-[10px] font-semibold text-ink-soft">
-            Aktywny silnik: {engine}
-          </p>
+          <p className="mt-3 text-2sm font-semibold text-ink-soft">Aktywny silnik: {engine}</p>
         </div>
         <div className="flex justify-end border-t border-line bg-raised px-5 py-3">
           <Button onClick={onClose} className="h-9">
@@ -916,8 +863,7 @@ export function ReportDialog({
   pdfDisabled: boolean;
 }) {
   const [copied, setCopied] = useState(false);
-  const active =
-    metrics.find((metric) => metric.id === activeVehicle) ?? metrics[0];
+  const active = metrics.find((metric) => metric.id === activeVehicle) ?? metrics[0];
   const profileName = active.name ?? "Pojazd";
   const brigadeTitle = formatBrigadeTitle(brigade);
 
@@ -957,18 +903,14 @@ export function ReportDialog({
         metric.duration,
         formatDuration(metric.duration),
         metric.customSpeed ?? "",
-        metric.customSpeed === undefined
-          ? "Model OSRM + wspolczynnik"
-          : "Wlasna srednia",
+        metric.customSpeed === undefined ? "Model OSRM + wspolczynnik" : "Wlasna srednia",
         metric.journey?.baseSeconds ?? metric.duration,
         metric.journey?.signalCount ?? 0,
         metric.journey?.signalSeconds ?? 0,
         metric.journey?.delaySeconds ?? 0,
         metric.journey ? journeyIso(metric.journey.departure) : "",
         metric.journey ? journeyIso(metric.journey.arrival) : "",
-        metric.journey?.targetArrival !== undefined
-          ? journeyIso(metric.journey.targetArrival)
-          : "",
+        metric.journey?.targetArrival !== undefined ? journeyIso(metric.journey.targetArrival) : "",
         (metric.journey?.bufferSeconds ?? 0) / 60,
         metric.journey?.trafficEnabled
           ? metric.journey.liveTrafficEnabled
@@ -979,9 +921,7 @@ export function ReportDialog({
       ];
     });
     const csv = [header, ...rows]
-      .map((row) =>
-        row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(";"),
-      )
+      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(";"))
       .join("\r\n");
     const blob = new Blob([`\ufeff${csv}`], {
       type: "text/csv;charset=utf-8;",
@@ -1041,10 +981,8 @@ export function ReportDialog({
           <div className="rounded-xl border border-line bg-raised p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <FieldLabel>
-                  {brigadeTitle ? `Trasa · ${brigadeTitle}` : "Trasa"}
-                </FieldLabel>
-                <div className="mt-0.5 text-[13px] font-extrabold text-ink">
+                <FieldLabel>{brigadeTitle ? `Trasa · ${brigadeTitle}` : "Trasa"}</FieldLabel>
+                <div className="mt-0.5 text-md font-extrabold text-ink">
                   {waypoints.some((point) => point.short)
                     ? waypoints
                         .filter((point) => point.short)
@@ -1058,19 +996,19 @@ export function ReportDialog({
             <div className="mt-2 grid grid-cols-2 gap-2 border-t border-line pt-2 sm:grid-cols-4">
               <div>
                 <FieldLabel>Dystans</FieldLabel>
-                <div className="metric mt-0.5 text-[12px] font-bold text-ink">
+                <div className="metric mt-0.5 text-body font-bold text-ink">
                   {formatDistance(active.distance)}
                 </div>
               </div>
               <div>
                 <FieldLabel>Czas</FieldLabel>
-                <div className="metric mt-0.5 text-[12px] font-bold text-ink">
+                <div className="metric mt-0.5 text-body font-bold text-ink">
                   {formatDuration(active.duration)}
                 </div>
               </div>
               <div>
                 <FieldLabel>Śr. prędkość</FieldLabel>
-                <div className="metric mt-0.5 text-[12px] font-bold text-ink">
+                <div className="metric mt-0.5 text-body font-bold text-ink">
                   {estimateAverageSpeed(active.distance, active.duration)
                     .toFixed(1)
                     .replace(".", ",")}{" "}
@@ -1079,18 +1017,16 @@ export function ReportDialog({
               </div>
               <div>
                 <FieldLabel>Punkty trasy</FieldLabel>
-                <div className="metric mt-0.5 text-[12px] font-bold text-ink">
+                <div className="metric mt-0.5 text-body font-bold text-ink">
                   {waypoints.filter(isWaypointSet).length} / 50
                 </div>
               </div>
             </div>
           </div>
 
-          {active.journey && (
-            <ScheduleReadout timing={active.journey} compact />
-          )}
+          {active.journey && <ScheduleReadout timing={active.journey} compact />}
           {pdfDisabled && (
-            <p role="status" className="mt-3 text-[10px] text-warning">
+            <p role="status" className="mt-3 text-2sm text-warning">
               Eksport wymaga aktualnej trasy i poprawnej daty oraz godziny.
             </p>
           )}
@@ -1099,21 +1035,16 @@ export function ReportDialog({
             <table className="w-full min-w-[600px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-line bg-soft">
-                  {[
-                    "Profil",
-                    "Dystans",
-                    "Czas",
-                    "Δ czas",
-                    "Δ dystans",
-                    "Model czasu",
-                  ].map((head) => (
-                    <th
-                      key={head}
-                      className="px-2.5 py-2 text-[7.5px] font-extrabold uppercase tracking-[0.12em] text-mute"
-                    >
-                      {head}
-                    </th>
-                  ))}
+                  {["Profil", "Dystans", "Czas", "Δ czas", "Δ dystans", "Model czasu"].map(
+                    (head) => (
+                      <th
+                        key={head}
+                        className="px-2.5 py-2 text-tiny font-extrabold uppercase tracking-[0.12em] text-mute"
+                      >
+                        {head}
+                      </th>
+                    ),
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -1129,43 +1060,38 @@ export function ReportDialog({
                       )}
                     >
                       <td className="px-2.5 py-2">
-                        <span className="flex items-center gap-1.5 text-[9.5px] font-bold text-ink">
-                          <VehicleGlyph
-                            id={metric.id}
-                            className="h-3 w-3 text-brand-ink"
-                          />
+                        <span className="flex items-center gap-1.5 text-2sm font-bold text-ink">
+                          <VehicleGlyph id={metric.id} className="h-3 w-3 text-brand-ink" />
                           {profile}
                         </span>
                       </td>
-                      <td className="metric px-2.5 py-2 text-[9px] text-ink-soft">
+                      <td className="metric px-2.5 py-2 text-mini text-ink-soft">
                         {formatDistance(metric.distance)}
                       </td>
-                      <td className="metric px-2.5 py-2 text-[9px] font-bold text-ink">
+                      <td className="metric px-2.5 py-2 text-mini font-bold text-ink">
                         {formatDuration(metric.duration)}
                         {metric.journey && (
-                          <span className="mt-1 block text-[8px] font-normal text-mute">
+                          <span className="mt-1 block text-tiny font-normal text-mute">
                             Wyjazd {journeyClock(metric.journey.departure)}
                           </span>
                         )}
                       </td>
                       <td
                         className={cn(
-                          "metric px-2.5 py-2 text-[9px] font-semibold",
+                          "metric px-2.5 py-2 text-mini font-semibold",
                           metric.duration > base.duration
                             ? "text-warning"
                             : "text-emerald-700 dark:text-emerald-400",
                         )}
                       >
-                        {metric.id === base.id
-                          ? "—"
-                          : formatDelta(metric.duration - base.duration)}
+                        {metric.id === base.id ? "—" : formatDelta(metric.duration - base.duration)}
                       </td>
-                      <td className="metric px-2.5 py-2 text-[9px] text-ink-soft">
+                      <td className="metric px-2.5 py-2 text-mini text-ink-soft">
                         {metric.distance === base.distance
                           ? "0 m"
                           : `${metric.distance >= base.distance ? "+" : "−"}${formatDistance(Math.abs(metric.distance - base.distance))}`}
                       </td>
-                      <td className="px-2.5 py-2 text-[9px] font-semibold text-mute">
+                      <td className="px-2.5 py-2 text-mini font-semibold text-mute">
                         {metric.customSpeed === undefined
                           ? "Automatyczny"
                           : `Własna: ${metric.customSpeed.toLocaleString("pl-PL")} km/h`}
@@ -1179,39 +1105,35 @@ export function ReportDialog({
 
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             <div className="rounded-xl border border-line p-3">
-              <div className="flex items-center gap-1.5 text-[10px] font-extrabold text-ink">
+              <div className="flex items-center gap-1.5 text-2sm font-extrabold text-ink">
                 <Timer className="h-3 w-3 text-brand-ink" /> Model czasu
               </div>
-              <p className="mt-1 text-[8.5px] leading-relaxed text-mute">
-                W trybie Auto używamy bazowego czasu OSRM. W trybie Własna: czas
-                [s] = dystans [km] / średnia [km/h] × 3600. To czas bazowy bez
-                postojów. Opcjonalna symulacja godzin szczytu koryguje czas w
-                kolejnych 15-minutowych przedziałach przejazdu. W trybie
-                „Przyjazd na” plan liczymy wstecz od terminu, uwzględniając
-                wybrany zapas. Ustawienia prędkości są osobne dla każdego
-                pojazdu.
+              <p className="mt-1 text-tiny leading-relaxed text-mute">
+                W trybie Auto używamy bazowego czasu OSRM. W trybie Własna: czas [s] = dystans [km]
+                / średnia [km/h] × 3600. To czas bazowy bez postojów. Opcjonalna symulacja godzin
+                szczytu koryguje czas w kolejnych 15-minutowych przedziałach przejazdu. W trybie
+                „Przyjazd na” plan liczymy wstecz od terminu, uwzględniając wybrany zapas.
+                Ustawienia prędkości są osobne dla każdego pojazdu.
               </p>
             </div>
             <div className="rounded-xl border border-line p-3">
-              <div className="flex items-center gap-1.5 text-[10px] font-extrabold text-ink">
+              <div className="flex items-center gap-1.5 text-2sm font-extrabold text-ink">
                 <Scale className="h-3 w-3 text-brand-ink" /> Ograniczenia floty
               </div>
-              <p className="mt-1 text-[8.5px] leading-relaxed text-mute">
-                Wszystkie autobusy z floty porównują ten sam rzeczywisty dystans
-                i geometrię trasy OSRM. Nie dodajemy fikcyjnych kilometrów
-                objazdu. Publiczny OSRM nie sprawdza długości, masy ani zakazów
-                wjazdu dla danego pojazdu. Dokładność zapisu do metra i sekundy
-                nie oznacza gwarancji przejazdu.
+              <p className="mt-1 text-tiny leading-relaxed text-mute">
+                Wszystkie autobusy z floty porównują ten sam rzeczywisty dystans i geometrię trasy
+                OSRM. Nie dodajemy fikcyjnych kilometrów objazdu. Publiczny OSRM nie sprawdza
+                długości, masy ani zakazów wjazdu dla danego pojazdu. Dokładność zapisu do metra i
+                sekundy nie oznacza gwarancji przejazdu.
               </p>
             </div>
           </div>
 
           <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-soft px-2.5 py-2">
-            <span className="truncate text-[8.5px] text-ink-soft">
-              Aktywny autobus:{" "}
-              {active.profile ? fleetSpec(active.profile) : profileName}
+            <span className="truncate text-tiny text-ink-soft">
+              Aktywny autobus: {active.profile ? fleetSpec(active.profile) : profileName}
             </span>
-            <span className="flex shrink-0 items-center gap-1 text-[8px] font-extrabold text-brand-ink">
+            <span className="flex shrink-0 items-center gap-1 text-tiny font-extrabold text-brand-ink">
               <Bus className="h-3 w-3" /> Flota
             </span>
           </div>
@@ -1228,12 +1150,7 @@ export function ReportDialog({
             >
               <FileDown className="h-3 w-3" /> Trasa PDF
             </Button>
-            <Button
-              variant="secondary"
-              onClick={makeCsv}
-              disabled={pdfDisabled}
-              className="h-9"
-            >
+            <Button variant="secondary" onClick={makeCsv} disabled={pdfDisabled} className="h-9">
               <Download className="h-3 w-3" /> Eksport CSV
             </Button>
             <Button
@@ -1341,19 +1258,19 @@ export function PlanistLoginDialog({
             <KeyRound className="h-4.5 w-4.5" strokeWidth={2} />
           </span>
           <div className="min-w-0">
-            <h2 className="text-[14px] font-extrabold tracking-[-0.02em] text-ink">
+            <h2 className="text-lg2 font-extrabold tracking-[-0.02em] text-ink">
               Logowanie służbowe
             </h2>
-            <p className="mt-0.5 text-[10px] leading-snug text-mute">
-              Wpisz login i hasło, aby uruchomić panel Planisty lub widok
-              Dyspozytora (kursówki, kalkulator km, GPS).
+            <p className="mt-0.5 text-2sm leading-snug text-mute">
+              Wpisz login i hasło, aby uruchomić panel Planisty lub widok Dyspozytora (kursówki,
+              kalkulator km, GPS).
             </p>
           </div>
         </div>
 
         <div className="mt-4 space-y-2.5">
           <label className="block">
-            <span className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-mute">
+            <span className="text-mini font-extrabold uppercase tracking-[0.12em] text-mute">
               Login
             </span>
             <input
@@ -1363,11 +1280,11 @@ export function PlanistLoginDialog({
               autoFocus
               autoComplete="username"
               spellCheck={false}
-              className="mt-1 h-9 w-full rounded-lg border border-line bg-raised px-3 text-[12px] font-semibold text-ink outline-none focus:border-brand/50 focus:bg-surface"
+              className="mt-1 h-9 w-full rounded-lg border border-line bg-raised px-3 text-body font-semibold text-ink outline-none focus:border-brand/50 focus:bg-surface"
             />
           </label>
           <label className="block">
-            <span className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-mute">
+            <span className="text-mini font-extrabold uppercase tracking-[0.12em] text-mute">
               Hasło
             </span>
             <input
@@ -1375,7 +1292,7 @@ export function PlanistLoginDialog({
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               autoComplete="current-password"
-              className="mt-1 h-9 w-full rounded-lg border border-line bg-raised px-3 text-[12px] font-semibold text-ink outline-none focus:border-brand/50 focus:bg-surface"
+              className="mt-1 h-9 w-full rounded-lg border border-line bg-raised px-3 text-body font-semibold text-ink outline-none focus:border-brand/50 focus:bg-surface"
             />
           </label>
         </div>
@@ -1383,7 +1300,7 @@ export function PlanistLoginDialog({
         {error && (
           <p
             role="alert"
-            className="mt-3 rounded-lg bg-warning-soft px-3 py-2 text-[10px] font-bold text-warning"
+            className="mt-3 rounded-lg bg-warning-soft px-3 py-2 text-2sm font-bold text-warning"
           >
             {error}
           </p>
@@ -1393,14 +1310,14 @@ export function PlanistLoginDialog({
           <button
             type="button"
             onClick={onClose}
-            className="h-9 flex-1 rounded-lg border border-line bg-surface text-[11px] font-bold text-ink-soft transition-colors hover:bg-raised"
+            className="h-9 flex-1 rounded-lg border border-line bg-surface text-sm2 font-bold text-ink-soft transition-colors hover:bg-raised"
           >
             Anuluj
           </button>
           <button
             type="submit"
             disabled={checking || !login.trim() || !password}
-            className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand text-[11px] font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand text-sm2 font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {checking ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1410,9 +1327,8 @@ export function PlanistLoginDialog({
             Zaloguj się
           </button>
         </div>
-        <p className="mt-3 text-center text-[8.5px] leading-relaxed text-mute">
-          Bez logowania dostępny jest widok użytkownika: mapa, przystanki, GPS i
-          rozkład.
+        <p className="mt-3 text-center text-tiny leading-relaxed text-mute">
+          Bez logowania dostępny jest widok użytkownika: mapa, przystanki, GPS i rozkład.
         </p>
       </form>
     </Dialog>

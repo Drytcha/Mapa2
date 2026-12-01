@@ -116,6 +116,29 @@ export async function idbSetKv<T>(key: string, value: T): Promise<void> {
   });
 }
 
+/**
+ * Usuwa wpis z warstwy trwałej.
+ *
+ * Bez tego `delete` w `PersistentCache` chowałby wpis tylko z pamięci procesu —
+ * po odświeżeniu strony wracałby z IndexedDB, co jest błędem logicznym
+ * („skasowałem, a nadal jest”).
+ */
+export async function idbDeleteKv(key: string): Promise<void> {
+  memoryKv.delete(key);
+  const db = await openDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_KV, "readwrite");
+      tx.objectStore(STORE_KV).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
 export async function loadLiveObservations(): Promise<LiveTripObservation[]> {
   const db = await openDb();
   if (!db) {

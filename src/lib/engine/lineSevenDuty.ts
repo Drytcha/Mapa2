@@ -1,8 +1,4 @@
-import {
-  buildBrigadesFromTrips,
-  type BuilderStop,
-  type BuilderTrip,
-} from "./brigadeBuilder";
+import { buildBrigadesFromTrips, type BuilderStop, type BuilderTrip } from "./brigadeBuilder";
 
 export const LINE_SEVEN_DUTY = "7-01";
 
@@ -29,7 +25,7 @@ export function reconstructLineSevenDuty(
 
   const known = new Set(
     lineTrips
-      .filter((trip) => /^(?:7[/:\-])0*1$/i.test(trip.observedBrigade ?? ""))
+      .filter((trip) => /^(?:7[/:-])0*1$/i.test(trip.observedBrigade ?? ""))
       .map((trip) => trip.id),
   );
   const chosen = known.size
@@ -51,11 +47,7 @@ export function reconstructLineSevenDuty(
   const originalById = new Map(lineTrips.map((trip) => [trip.id, trip]));
   const result = chosen.map((trip) => originalById.get(trip.id)!);
   if (
-    result.some(
-      (trip) =>
-        trip.observedBrigade &&
-        !/^(?:7[/:\-])0*1$/i.test(trip.observedBrigade),
-    )
+    result.some((trip) => trip.observedBrigade && !/^(?:7[/:-])0*1$/i.test(trip.observedBrigade))
   ) {
     return [];
   }

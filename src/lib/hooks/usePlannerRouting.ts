@@ -2,22 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MapHandle } from "@/components/MapView";
 import { subscribeSharedClock } from "@/lib/core/runtimeHub";
 import { detectTrafficSignalsAlongRoute } from "@/lib/engine/trafficSignals";
-import {
-  detectTurnaroundSpotsAlongRoute,
-  type TurnaroundSpot,
-} from "@/lib/engine/turnarounds";
+import { detectTurnaroundSpotsAlongRoute, type TurnaroundSpot } from "@/lib/engine/turnarounds";
 import { EMPTY_ROUTE, isWaypointSet } from "@/lib/data";
-import {
-  buildComparisons,
-  fetchRoute,
-  scaleRouteTimes,
-} from "@/lib/geo";
-import {
-  buildPlanKey,
-  buildSnapshot,
-  snapshotSignature,
-  writeSnapshot,
-} from "@/lib/lastRoute";
+import { buildComparisons, fetchRoute, scaleRouteTimes } from "@/lib/geo";
+import { buildPlanKey, buildSnapshot, snapshotSignature, writeSnapshot } from "@/lib/lastRoute";
 import { calculateJourney, withJourney } from "@/lib/schedule";
 import type {
   AvoidOptions,
@@ -69,9 +57,7 @@ export function usePlannerRouting({
   const [refreshTick, setRefreshTick] = useState(0);
   const [clockNow, setClockNow] = useState(() => Date.now());
 
-  const [trafficSignals, setTrafficSignals] = useState<
-    TrafficSignalIntersection[]
-  >([]);
+  const [trafficSignals, setTrafficSignals] = useState<TrafficSignalIntersection[]>([]);
   const [signalsLoading, setSignalsLoading] = useState(false);
   const [turnaroundSpots, setTurnaroundSpots] = useState<TurnaroundSpot[]>([]);
 
@@ -91,12 +77,8 @@ export function usePlannerRouting({
   const avoidRef = useRef(avoid);
   avoidRef.current = avoid;
 
-  const readyForRouting =
-    waypoints.length >= 2 && waypoints.every(isWaypointSet);
-  const assignedCount = useMemo(
-    () => waypoints.filter(isWaypointSet).length,
-    [waypoints],
-  );
+  const readyForRouting = waypoints.length >= 2 && waypoints.every(isWaypointSet);
+  const assignedCount = useMemo(() => waypoints.filter(isWaypointSet).length, [waypoints]);
 
   const planKey = buildPlanKey(waypoints, avoid);
   const routeReady =
@@ -109,9 +91,7 @@ export function usePlannerRouting({
     !routingError;
 
   const activeRoute =
-    isPlanner && route.engine === "osrm" && route.coords.length >= 2
-      ? route
-      : EMPTY_ROUTE;
+    isPlanner && route.engine === "osrm" && route.coords.length >= 2 ? route : EMPTY_ROUTE;
 
   useEffect(() => {
     if (!isPlanner) return;
@@ -144,9 +124,7 @@ export function usePlannerRouting({
 
   const activeVehicle = fleet.find((item) => item.id === vehicle) ?? fleet[0];
   const turnaroundsActive =
-    isPlanner &&
-    (activeVehicle?.lengthM ?? 0) >= 12 &&
-    activeRoute.coords.length >= 2;
+    isPlanner && (activeVehicle?.lengthM ?? 0) >= 12 && activeRoute.coords.length >= 2;
 
   useEffect(() => {
     if (!turnaroundsActive) {
@@ -180,12 +158,7 @@ export function usePlannerRouting({
   const scheduledProfiles = useMemo(
     () =>
       baseComparisons.map((metric) => {
-        const evaluation = calculateJourney(
-          metric.duration,
-          schedule,
-          clockNow,
-          scheduleContext,
-        );
+        const evaluation = calculateJourney(metric.duration, schedule, clockNow, scheduleContext);
         return { metric: withJourney(metric, evaluation), evaluation };
       }),
     [baseComparisons, schedule, clockNow, scheduleContext],
@@ -196,8 +169,7 @@ export function usePlannerRouting({
     [scheduledProfiles],
   );
   const activePlan =
-    scheduledProfiles.find((item) => item.metric.id === vehicle) ??
-    scheduledProfiles[0];
+    scheduledProfiles.find((item) => item.metric.id === vehicle) ?? scheduledProfiles[0];
   const metrics = activePlan.metric;
   const scheduleEvaluation = activePlan.evaluation;
 
@@ -293,10 +265,7 @@ export function usePlannerRouting({
           );
         })
         .finally(() => {
-          if (
-            !controller.signal.aborted &&
-            requestId === requestIdRef.current
-          ) {
+          if (!controller.signal.aborted && requestId === requestIdRef.current) {
             setIsRouting(false);
           }
         });
@@ -403,18 +372,7 @@ export function usePlannerRouting({
     } else {
       showToast("Nie udało się zapisać trasy.");
     }
-  }, [
-    routeReady,
-    waypoints,
-    vehicle,
-    fleet,
-    speeds,
-    schedule,
-    avoid,
-    brigade,
-    route,
-    showToast,
-  ]);
+  }, [routeReady, waypoints, vehicle, fleet, speeds, schedule, avoid, brigade, route, showToast]);
 
   const applySavedBrigadeRoute = useCallback(
     (nextWaypoints: Waypoint[], nextAvoid: AvoidOptions, savedRoute?: RouteData) => {
@@ -422,11 +380,7 @@ export function usePlannerRouting({
       bootPlanKeyRef.current = null;
       const currentPlanKey = buildPlanKey(waypointsRef.current, avoidRef.current);
       const nextPlanKey = buildPlanKey(nextWaypoints, nextAvoid);
-      if (
-        savedRoute &&
-        savedRoute.engine === "osrm" &&
-        savedRoute.coords.length >= 2
-      ) {
+      if (savedRoute && savedRoute.engine === "osrm" && savedRoute.coords.length >= 2) {
         if (nextPlanKey !== currentPlanKey) {
           skipNextRouteKeyRef.current = nextPlanKey;
         }

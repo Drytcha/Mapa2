@@ -4,7 +4,11 @@ import { dedupeLines, foldStopKey } from "@/lib/core/text";
 import type { BusStop } from "@/lib/types";
 import { ensureGtfsSeeded } from "./gtfsStore";
 import { boardableStopInfo } from "./boardableStops";
-import { loadOfficialStops, loadOfficialStopsAsync, loadOfficialStopsByIdAsync } from "./officialStops";
+import {
+  loadOfficialStops,
+  loadOfficialStopsAsync,
+  loadOfficialStopsByIdAsync,
+} from "./officialStops";
 import { mergeTimetableStops, type StopVector } from "./mergeTimetableStops";
 
 export interface TimetableStopsResult {
@@ -55,14 +59,16 @@ export async function getTimetableStops(force = false): Promise<TimetableStopsRe
       if (store.base.feedEndDate > 0 && date > store.base.feedEndDate) continue;
       for (const id of serviceIds) activeServices.add(id);
     }
-    const routeNames = new Map([...store.base.routesById].map(([id, route]) => [id, route.shortName]));
+    const routeNames = new Map(
+      [...store.base.routesById].map(([id, route]) => [id, route.shortName]),
+    );
 
     for (const g of store.base.stops) {
       if (!store.base.activeStopIds.has(g.id)) continue;
       const { lines, destination } = boardableStopInfo(
         store.stopTimesByStopId.get(g.id) ?? [],
         activeServices.size ? activeServices : null,
-        routeNames
+        routeNames,
       );
       if (!lines.size) continue;
       if (destination) destinationsByStopId.set(g.id, destination);
@@ -90,9 +96,16 @@ export async function getTimetableStops(force = false): Promise<TimetableStopsRe
         const lines = store.base.linesByStopId.get(g.id);
         if (!lines?.size) continue;
         stops.push({
-          id: `tt-${g.id}`, gtfsId: g.id, name: tidyStopName(g.name),
-          lat: g.lat, lon: g.lon, lines: dedupeLines(lines), shelter: false,
-          operator: "Rozkład jazdy Wałbrzych", kind: "bus_stop", source: "timetable",
+          id: `tt-${g.id}`,
+          gtfsId: g.id,
+          name: tidyStopName(g.name),
+          lat: g.lat,
+          lon: g.lon,
+          lines: dedupeLines(lines),
+          shelter: false,
+          operator: "Rozkład jazdy Wałbrzych",
+          kind: "bus_stop",
+          source: "timetable",
           ref: g.platformCode || undefined,
         });
         const dest = store.base.topDestByStopId.get(g.id);
@@ -114,17 +127,30 @@ export async function getTimetableStops(force = false): Promise<TimetableStopsRe
         let incoming = true;
         for (let j = i - 1; j >= 0; j--) {
           const candidate = store.base.stopsById.get(times[j].stopId);
-          if (candidate && distanceCoords(current.lat, current.lon, candidate.lat, candidate.lon) >= 40) { other = candidate; break; }
+          if (
+            candidate &&
+            distanceCoords(current.lat, current.lon, candidate.lat, candidate.lon) >= 40
+          ) {
+            other = candidate;
+            break;
+          }
         }
         if (!other) {
           incoming = false;
           for (let j = i + 1; j < times.length; j++) {
             const candidate = store.base.stopsById.get(times[j].stopId);
-            if (candidate && distanceCoords(current.lat, current.lon, candidate.lat, candidate.lon) >= 40) { other = candidate; break; }
+            if (
+              candidate &&
+              distanceCoords(current.lat, current.lon, candidate.lat, candidate.lon) >= 40
+            ) {
+              other = candidate;
+              break;
+            }
           }
         }
         if (!other) continue;
-        const dx = (current.lon - other.lon) * Math.cos(current.lat * Math.PI / 180) * (incoming ? 1 : -1);
+        const dx =
+          (current.lon - other.lon) * Math.cos((current.lat * Math.PI) / 180) * (incoming ? 1 : -1);
         const dy = (current.lat - other.lat) * (incoming ? 1 : -1);
         const length = Math.hypot(dx, dy);
         const list = vectors.get(current.id) ?? [];
@@ -145,22 +171,34 @@ export async function getTimetableStops(force = false): Promise<TimetableStopsRe
       list.push(official);
       officialByName.set(key, list);
     }
-    const evidence = new Map(stops.map((s) => {
-      const official = s.gtfsId ? officialStopsById.get(s.gtfsId) : undefined;
-      const gtfs = s.gtfsId ? store.base.stopsById.get(s.gtfsId) : undefined;
-      const name = foldStopKey(s.name);
-      let symbol = official && foldStopKey(official.name) === name &&
-        distanceCoords(official.lat, official.lon, s.lat, s.lon) <= 25 ? official.symbol : undefined;
-      if (!symbol) {
-        // IDs may differ across feeds. Use the local snapshot only when all
-        // very close same-name records agree on the physical symbol.
-        const symbols = new Set((officialByName.get(name) ?? [])
-          .filter((item) => distanceCoords(item.lat, item.lon, s.lat, s.lon) <= 8)
-          .map((item) => item.symbol).filter(Boolean));
-        if (symbols.size === 1) symbol = [...symbols][0];
-      }
-      return [s.id, { symbol, code: gtfs?.code || s.ref, vectors: vectors.get(s.gtfsId ?? "") }] as const;
-    }));
+    const evidence = new Map(
+      stops.map((s) => {
+        const official = s.gtfsId ? officialStopsById.get(s.gtfsId) : undefined;
+        const gtfs = s.gtfsId ? store.base.stopsById.get(s.gtfsId) : undefined;
+        const name = foldStopKey(s.name);
+        let symbol =
+          official &&
+          foldStopKey(official.name) === name &&
+          distanceCoords(official.lat, official.lon, s.lat, s.lon) <= 25
+            ? official.symbol
+            : undefined;
+        if (!symbol) {
+          // IDs may differ across feeds. Use the local snapshot only when all
+          // very close same-name records agree on the physical symbol.
+          const symbols = new Set(
+            (officialByName.get(name) ?? [])
+              .filter((item) => distanceCoords(item.lat, item.lon, s.lat, s.lon) <= 8)
+              .map((item) => item.symbol)
+              .filter(Boolean),
+          );
+          if (symbols.size === 1) symbol = [...symbols][0];
+        }
+        return [
+          s.id,
+          { symbol, code: gtfs?.code || s.ref, vectors: vectors.get(s.gtfsId ?? "") },
+        ] as const;
+      }),
+    );
     const mergedStops = mergeTimetableStops(stops, evidence);
 
     const groups = new Map<string, BusStop[]>();
@@ -173,11 +211,16 @@ export async function getTimetableStops(force = false): Promise<TimetableStopsRe
     for (const list of groups.values()) {
       if (list.length < 2) continue;
       const close = list.filter((s) =>
-        list.some((o) => o !== s && distanceCoords(s.lat, s.lon, o.lat, o.lon) <= 300)
+        list.some((o) => o !== s && distanceCoords(s.lat, s.lon, o.lat, o.lon) <= 300),
       );
       for (const s of close) {
-        const destinations = [...new Set((s.gtfsIds ?? (s.gtfsId ? [s.gtfsId] : []))
-          .map((id) => destinationsByStopId.get(id)).filter((value): value is string => !!value))];
+        const destinations = [
+          ...new Set(
+            (s.gtfsIds ?? (s.gtfsId ? [s.gtfsId] : []))
+              .map((id) => destinationsByStopId.get(id))
+              .filter((value): value is string => !!value),
+          ),
+        ];
         const dest = destinations.length === 1 ? destinations[0] : undefined;
         if (dest && foldStopKey(dest) !== foldStopKey(s.name)) {
           s.towards = tidyStopName(dest);

@@ -1,0 +1,81 @@
+/**
+ * ErrorBoundary — sprawdzamy, że błąd w drzewie nie zabija całej aplikacji
+ * białym ekranem, a użytkownik dostaje wyjście z sytuacji.
+ */
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ErrorBoundary } from "../src/components/ErrorBoundary";
+
+// 1. Bez błędu boundary jest przezroczysty.
+{
+  const html = renderToStaticMarkup(
+    createElement(ErrorBoundary, null, createElement("p", null, "mapa działa")),
+  );
+  assert.equal(html, "<p>mapa działa</p>", "bez błędu renderuje dzieci bez własnego UI");
+}
+
+// 2. Po błędzie pokazuje komunikat zamiast białego ekranu.
+//    Ścieżkę „renderuj ekran awarii” sprawdzamy bezpośrednio: stan błędu
+//    ustawiamy tak, jak robi to React w `getDerivedStateFromError`.
+{
+  class Forced extends ErrorBoundary {
+    state = ErrorBoundary.getDerivedStateFromError(new Error("Boom w MapView"));
+  }
+  const html = renderToStaticMarkup(createElement(Forced, null));
+
+  assert.match(html, /Aplikacja napotkała błąd/, "użytkownik widzi zrozumiały nagłówek");
+  assert.match(html, /Boom w MapView/, "komunikat techniczny jest widoczny (do zgłoszenia)");
+  assert.match(html, /Spróbuj ponownie/, "jest akcja ponowienia bez przeładowania");
+  assert.match(html, /Wczytaj od nowa/, "jest też twarde przeładowanie strony");
+  assert.match(html, /Wyczyść dane lokalne/, "jest ratunek na zepsute dane w przeglądarce");
+  assert.match(html, /nietknięte/, "komunikat uspokaja, że dane użytkownika nie przepadły");
+  assert.doesNotMatch(html, /<script/i, "ekran awarii nie wstrzykuje skryptów");
+  assert.equal(
+    (html.match(/type="button"/g) ?? []).length,
+    3,
+    "każdy przycisk ma type=button (nie wysyła formularza przez przypadek)",
+  );
+  assert.equal(
+    ErrorBoundary.getDerivedStateFromError(new Error("x")).error?.message,
+    "x",
+    "getDerivedStateFromError zapamiętuje błąd do wyświetlenia",
+  );
+}
+
+// 3. Produkcja: boundary obejmuje całe <App />.
+{
+  const main = await readFile(new URL("../src/main.tsx", import.meta.url), "utf8");
+  assert.match(
+    main,
+    /<ErrorBoundary[^>]*>\s*<App \/>\s*<\/ErrorBoundary>/s,
+    "cały <App /> jest wewnątrz ErrorBoundary — żaden wyjątek nie odmontuje strony",
+  );
+}
+
+// 4. Błąd trafia do diagnostyki aplikacji, więc jest szansa go zgłosić.
+{
+  const source = await readFile(
+    new URL("../src/components/ErrorBoundary.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /componentDidCatch/, "boundary raportuje błąd w componentDidCatch");
+  assert.match(
+    source,
+    /reportDiagnostic\(\s*"error"/,
+    "błąd trafia do diagnostyki z poziomem error",
+  );
+  assert.match(
+    source,
+    /info\.componentStack/,
+    "zapisujemy stos komponentów — bez niego zgłoszenie jest bezużyteczne",
+  );
+  assert.match(
+    source,
+    /key\.startsWith\("mapplaner\."\)/,
+    "czyszczenie danych dotyka tylko kluczy aplikacji, nie całego originu",
+  );
+}
+
+console.log("OK: ErrorBoundary chroni całą aplikację i daje wyjście z awarii");

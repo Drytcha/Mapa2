@@ -40,7 +40,7 @@ export function normalizeBusLine(routeName: string | null | undefined): string {
  */
 function buildMarkerLabelHtml(
   bus: Pick<LiveBusVehicle, "kursowka" | "routeName" | "vehicleId">,
-  options: BusLabelOptions
+  options: BusLabelOptions,
 ): { labelHtml: string; hasExtra: boolean } {
   const line = normalizeBusLine(bus.routeName);
   const vehicle = formatVehicleNumber(bus.vehicleId);
@@ -51,13 +51,11 @@ function buildMarkerLabelHtml(
   // Gdy autobus nie ma wybranej linii — pokazujemy wyłącznie sam numer autobusu.
   if (!line) {
     const soloLabel = vehicle || "?";
-    const parts = [
-      `<span class="live-bus-veh live-bus-veh--solo">${escapeHtml(soloLabel)}</span>`,
-    ];
+    const parts = [`<span class="live-bus-veh live-bus-veh--solo">${escapeHtml(soloLabel)}</span>`];
     let hasExtra = false;
     if (canonicalDuty) {
       parts.push(
-        `<span class="live-bus-extra"><span class="live-bus-sep">|</span>${escapeHtml(canonicalDuty)}</span>`
+        `<span class="live-bus-extra"><span class="live-bus-sep">|</span>${escapeHtml(canonicalDuty)}</span>`,
       );
       hasExtra = true;
     }
@@ -70,7 +68,7 @@ function buildMarkerLabelHtml(
   if (canonicalDuty && isSameDutyLine(line, canonicalDuty)) {
     if (parsedDuty) {
       parts.push(
-        `<span class="live-bus-primary"><span class="live-bus-line">${escapeHtml(parsedDuty.line)}</span><span class="live-bus-extra">/${escapeHtml(parsedDuty.suffix)}</span></span>`
+        `<span class="live-bus-primary"><span class="live-bus-line">${escapeHtml(parsedDuty.line)}</span><span class="live-bus-extra">/${escapeHtml(parsedDuty.suffix)}</span></span>`,
       );
       hasExtra = true;
     } else {
@@ -80,7 +78,7 @@ function buildMarkerLabelHtml(
     parts.push(`<span class="live-bus-line">${escapeHtml(line)}</span>`);
     if (canonicalDuty) {
       parts.push(
-        `<span class="live-bus-extra"><span class="live-bus-sep">|</span>${escapeHtml(canonicalDuty)}</span>`
+        `<span class="live-bus-extra"><span class="live-bus-sep">|</span>${escapeHtml(canonicalDuty)}</span>`,
       );
       hasExtra = true;
     }
@@ -88,7 +86,7 @@ function buildMarkerLabelHtml(
 
   if (options.vehicleNumber && vehicle) {
     parts.push(
-      `<span class="live-bus-veh-group"><span class="live-bus-sep">|</span><span class="live-bus-veh">${escapeHtml(vehicle)}</span></span>`
+      `<span class="live-bus-veh-group"><span class="live-bus-sep">|</span><span class="live-bus-veh">${escapeHtml(vehicle)}</span></span>`,
     );
     hasExtra = true;
   }
@@ -100,7 +98,7 @@ function buildMarkerLabelHtml(
 export function buildBusMarker(
   bus: LiveBusVehicle,
   options: BusLabelOptions,
-  selected: boolean
+  selected: boolean,
 ): { html: string; tooltip: string; templateKey: string } {
   const style = DELAY_STYLES[delayTone(bus.delaySeconds)];
   // Kierunek z rozkładu jest pewniejszy niż tablica kierunkowa GPS.
@@ -154,7 +152,7 @@ export function buildBusMarker(
     `<div class="bus-tooltip-title">Oznaczenie autobusu</div>`,
     ...tooltipRows.map(
       (row) =>
-        `<div class="bus-tooltip-row"><span class="bus-tooltip-key">${escapeHtml(row.key)}</span><span class="bus-tooltip-value">${escapeHtml(row.value)}</span></div>`
+        `<div class="bus-tooltip-row"><span class="bus-tooltip-key">${escapeHtml(row.key)}</span><span class="bus-tooltip-value">${escapeHtml(row.value)}</span></div>`,
     ),
   ].join("");
 

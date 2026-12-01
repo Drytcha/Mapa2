@@ -12,6 +12,7 @@ import type {
   Waypoint,
 } from "./types";
 import { MAX_WAYPOINTS } from "./types";
+import { PersistentCache } from "./core/persistentCache";
 import { LruTtlCache, runDeduped } from "./core/runtimeHub";
 import {
   coordKey,
@@ -51,7 +52,7 @@ export function formatDistanceCompact(meters: number): string {
 export function formatDuration(seconds: number): string {
   const total = Math.max(0, Math.round(seconds));
   return `${p2(Math.floor(total / 3600))}h ${p2(Math.floor((total % 3600) / 60))}m ${p2(
-    total % 60
+    total % 60,
   )}s`;
 }
 
@@ -100,7 +101,7 @@ export function getProfileMetrics(
   vehicle: VehicleId,
   _truck: TruckParams | undefined,
   avoid: AvoidOptions,
-  customSpeed?: number
+  customSpeed?: number,
 ): ProfileMetrics {
   const profile = getFleet().find((item) => item.id === vehicle) ?? getFleet()[0];
   const distance = route.distance;
@@ -124,10 +125,10 @@ export function buildComparisons(
   route: RouteData,
   truck: TruckParams | undefined,
   avoid: AvoidOptions,
-  speeds: SpeedOverrides = {}
+  speeds: SpeedOverrides = {},
 ): ProfileMetrics[] {
   return getFleet().map((profile) =>
-    getProfileMetrics(route, profile.id, truck, avoid, speeds[profile.id])
+    getProfileMetrics(route, profile.id, truck, avoid, speeds[profile.id]),
   );
 }
 
@@ -155,7 +156,7 @@ export function estimateToll(
   vehicle: VehicleId,
   distance: number,
   avoid: AvoidOptions,
-  weightT = 12
+  weightT = 12,
 ): number {
   void vehicle;
   if (avoid.tolls) return 0;
@@ -193,12 +194,12 @@ export function nearestCoordIndex(coords: [number, number][], point: [number, nu
 export function insertionSlot(
   route: RouteData,
   waypoints: Waypoint[],
-  point: [number, number]
+  point: [number, number],
 ): number {
   const clickedIndex = nearestCoordIndex(route.coords, point);
   const internal = waypoints.slice(1, -1);
   return internal.filter(
-    (waypoint) => nearestCoordIndex(route.coords, [waypoint.lat, waypoint.lon]) < clickedIndex
+    (waypoint) => nearestCoordIndex(route.coords, [waypoint.lat, waypoint.lon]) < clickedIndex,
   ).length;
 }
 
@@ -287,11 +288,35 @@ const shortFromNominatim = (result: NominatimResult): string => {
 const geocodeCache = new LruTtlCache<string, Place[]>(160, 15 * 60_000);
 const reverseGeocodeCache = new LruTtlCache<string, Place | null>(240, 30 * 60_000);
 
+/**
+ * Trwałe cache geokodowania (IndexedDB).
+ *
+ * Nominatim ma limit 1 zapytania/s i jest darmowy — powtarzanie tych samych
+ * adresów po każdej wizycie to marnowanie limitu i wolniejszy start planera.
+ * Nazwy ulic zmieniają się rzadko, więc TTL może być długi (miesiąc dla
+ * wyszukiwania, dwa tygodnie dla „co tu jest”).
+ */
+const persistentGeocode = new PersistentCache<Place[]>({
+  namespace: "geo-search",
+  ttlMs: 30 * 24 * 60 * 60_000,
+  maxEntries: 300,
+});
+const persistentReverse = new PersistentCache<Place | null>({
+  namespace: "geo-rev",
+  ttlMs: 14 * 24 * 60 * 60_000,
+  maxEntries: 500,
+});
+
 export async function geocode(query: string, signal?: AbortSignal): Promise<Place[]> {
   if (query.trim().length < 3) return [];
   const cacheKey = foldPolish(query.trim());
   const cached = geocodeCache.get(cacheKey);
   if (cached !== undefined) return cached;
+  const persisted = await persistentGeocode.get(cacheKey);
+  if (persisted !== undefined) {
+    geocodeCache.set(cacheKey, persisted);
+    return persisted;
+  }
 
   const task = async () => {
     const url = new URL(`${GEOCODING_URL}/search`);
@@ -308,7 +333,7 @@ export async function geocode(query: string, signal?: AbortSignal): Promise<Plac
           signal,
           headers: { Accept: "application/json" },
         }),
-      signal
+      signal,
     );
     if (!response.ok) throw new Error("Geocoder unavailable");
     const data = (await response.json()) as NominatimResult[];
@@ -322,6 +347,7 @@ export async function geocode(query: string, signal?: AbortSignal): Promise<Plac
       kind: item.type,
     }));
     geocodeCache.set(cacheKey, results);
+    persistentGeocode.set(cacheKey, results);
     return results;
   };
 
@@ -331,13 +357,19 @@ export async function geocode(query: string, signal?: AbortSignal): Promise<Plac
 export async function reverseGeocode(
   lat: number,
   lon: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<Place | null> {
   // ~11 m grid cell shares street-level reverse-geocode results across right-click & pin placement
   const key = coordKey(lat, lon, 4);
   if (reverseGeocodeCache.hasFresh(key)) {
     const hit = reverseGeocodeCache.get(key);
     return hit ? { ...hit, lat, lon } : null;
+  }
+  const restored = await persistentReverse.get(key);
+  if (restored !== undefined) {
+    // Wpisy trwałego cache trzymają własne lat/lon sprzed zaokrąglenia do
+    // komórki siatki — podmieniamy je na współrzędne z bieżącego pytania.
+    return restored ? { ...restored, lat, lon } : null;
   }
 
   const task = async (): Promise<Place | null> => {
@@ -355,12 +387,13 @@ export async function reverseGeocode(
             signal,
             headers: { Accept: "application/json" },
           }),
-        signal
+        signal,
       );
       if (!response.ok) return null;
       const data = (await response.json()) as NominatimResult;
       if (!data || !data.display_name) {
         reverseGeocodeCache.set(key, null);
+        persistentReverse.set(key, null);
         return null;
       }
       const place: Place = {
@@ -373,6 +406,7 @@ export async function reverseGeocode(
         kind: data.type,
       };
       reverseGeocodeCache.set(key, place);
+      persistentReverse.set(key, place);
       return place;
     } catch {
       return null;
@@ -403,7 +437,7 @@ export function polishInstruction(
   type: string,
   modifier = "straight",
   name = "",
-  exit?: number
+  exit?: number,
 ): string {
   const road = name?.trim();
   const toward = road ? ` w ${road}` : "";
@@ -510,10 +544,12 @@ function parseOsrm(data: OsrmResponse, labels: string[]): RouteData {
 async function requestOsrm(
   waypoints: Waypoint[],
   avoid: AvoidOptions,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<RouteData> {
   const labels = waypoints.map((point) => point.short);
-  const coords = waypoints.map((point) => `${point.lon.toFixed(6)},${point.lat.toFixed(6)}`).join(";");
+  const coords = waypoints
+    .map((point) => `${point.lon.toFixed(6)},${point.lat.toFixed(6)}`)
+    .join(";");
   const excludes = [avoid.tolls ? "toll" : "", avoid.ferries ? "ferry" : ""]
     .filter(Boolean)
     .join(",");
@@ -549,7 +585,7 @@ async function requestOsrm(
   if (excludes && ["InvalidValue", "InvalidOptions", "InvalidQuery"].includes(result.data.code)) {
     url.searchParams.delete("exclude");
     warnings.push(
-      "Publiczny OSRM nie obsługuje wybranych wykluczeń. Drogi płatne i promy nie zostały wykluczone."
+      "Publiczny OSRM nie obsługuje wybranych wykluczeń. Drogi płatne i promy nie zostały wykluczone.",
     );
     result = await attempt();
   }
@@ -639,7 +675,7 @@ export function createRouteProximity(coords: [number, number][]) {
 export function stopsAlongRoute<T extends { lat: number; lon: number }>(
   stops: T[],
   coords: [number, number][],
-  thresholdMetres = 70
+  thresholdMetres = 70,
 ): Array<{ stop: T; distance: number; position: number }> {
   if (coords.length < 2) return [];
   const corridor = createRouteCorridorIndex(coords, thresholdMetres);

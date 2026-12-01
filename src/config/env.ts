@@ -40,7 +40,8 @@ const nodeEnv = readNodeEnv();
 const isBrowserBuild = Object.keys(viteEnv).length > 0;
 
 function pick(primary: string, legacy?: string): string | undefined {
-  const value = viteEnv[primary] ?? (isBrowserBuild ? undefined : legacy ? nodeEnv[legacy] : undefined);
+  const value =
+    viteEnv[primary] ?? (isBrowserBuild ? undefined : legacy ? nodeEnv[legacy] : undefined);
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   return trimmed === "" ? undefined : trimmed;
@@ -66,8 +67,7 @@ export const OSRM_PROFILE =
     /[^a-z0-9_-]/gi,
     "",
   ) || "driving";
-export const OSRM_BUS_URL =
-  pick("VITE_OSRM_BUS_URL", "NEXT_PUBLIC_OSRM_BUS_URL") || OSRM_URL;
+export const OSRM_BUS_URL = pick("VITE_OSRM_BUS_URL", "NEXT_PUBLIC_OSRM_BUS_URL") || OSRM_URL;
 
 /** OSRM z profilem pieszym (FOSSGIS hostuje osobny serwer `routed-foot`). */
 export const WALKING_OSRM_URL =
@@ -76,8 +76,7 @@ export const WALKING_OSRM_URL =
 
 /** Nominatim (geokodowanie). Publiczna instancja ma limit 1 zapytania/s. */
 export const NOMINATIM_URL =
-  pick("VITE_NOMINATIM_URL", "NEXT_PUBLIC_NOMINATIM_URL") ||
-  "https://nominatim.openstreetmap.org";
+  pick("VITE_NOMINATIM_URL", "NEXT_PUBLIC_NOMINATIM_URL") || "https://nominatim.openstreetmap.org";
 
 /** Overpass API (przystanki, sygnalizacja). */
 export const OVERPASS_URL =

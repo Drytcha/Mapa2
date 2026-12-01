@@ -10,10 +10,7 @@ import {
 } from "../src/lib/busInterpolation";
 import { buildBusMarker } from "../src/lib/busMarker";
 import { distanceCoords } from "../src/lib/core/spatial";
-import {
-  buildCourseNavRoute,
-  computeCoursePunctuality,
-} from "../src/lib/courseNavigation";
+import { buildCourseNavRoute, computeCoursePunctuality } from "../src/lib/courseNavigation";
 import {
   exportDynamicDutyOperators,
   updateDynamicDutyOperators,
@@ -154,12 +151,7 @@ async function main() {
     `Expected bus to stay on street polyline (<0.5 m), got ${projMid.distanceMeters} m`,
   );
   // Cięciwa byłaby >25 m od narożnika [50.7668, 16.28]
-  const distToCorner = distanceCoords(
-    midCorner.lat,
-    midCorner.lon,
-    50.7668,
-    16.28,
-  );
+  const distToCorner = distanceCoords(midCorner.lat, midCorner.lon, 50.7668, 16.28);
   assert.ok(
     distToCorner < 18,
     `Expected midpoint near street corner, got ${distToCorner.toFixed(1)} m`,
@@ -315,11 +307,7 @@ main().catch((err) => {
   assert.equal(computeFleetPollDelay(2500, 3), 10000, "trzecia awaria — ×4");
   assert.equal(computeFleetPollDelay(2500, 6), 60000, "szósta awaria — sufit 60 s");
   assert.equal(computeFleetPollDelay(2500, 50), 60000, "sufit obowiązuje zawsze");
-  assert.equal(
-    computeFleetPollDelay(20_000, 3),
-    60_000,
-    "wolny rytm też nie przekracza 60 s",
-  );
+  assert.equal(computeFleetPollDelay(20_000, 3), 60_000, "wolny rytm też nie przekracza 60 s");
   assert.equal(computeFleetPollDelay(2500, -1), 2500, "ujemna liczba awarii jest bezpieczna");
   console.log("OK: backoff pollingu floty rośnie wykładniczo do 60 s");
 }

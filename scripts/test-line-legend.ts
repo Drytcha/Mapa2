@@ -8,7 +8,17 @@ import {
   legendText,
   lineLegend,
 } from "../src/lib/lineLegend";
-import { timetableFullLegendRows, timetableLegendFooterRows, timetableLegendRows, timetableLegendText, timetableLineLabel, timetablePrintLegendText, timetableVariantCode, timetableVariantCodes, timetableVariantLetters, type TimetablePdfTrip } from "../src/lib/engine/dutyTimetablePdf";
+import {
+  timetableFullLegendRows,
+  timetableLegendFooterRows,
+  timetableLegendRows,
+  timetableLegendText,
+  timetableLineLabel,
+  timetablePrintLegendText,
+  timetableVariantCode,
+  timetableVariantLetters,
+  type TimetablePdfTrip,
+} from "../src/lib/engine/dutyTimetablePdf";
 import type { BrigadeTripView } from "../src/lib/engine/brigades";
 import type { TimetablePdfDuty } from "../src/lib/engine/dutyTimetablePdf";
 import type { StopDepartureItem } from "../src/lib/types";
@@ -181,7 +191,10 @@ assert.equal(
   "koniec kursu (Dworzec Szczawienko) wygrywa z błędnym kierunkiem GTFS",
 );
 assert.deepEqual(
-  legendCodesForTrip("9", { terminus: "Jachimowicza - Faurecia", stops: ["Szpital", "Jachimowicza - Faurecia"] }),
+  legendCodesForTrip("9", {
+    terminus: "Jachimowicza - Faurecia",
+    stops: ["Szpital", "Jachimowicza - Faurecia"],
+  }),
   ["s", "j"],
   "kolejność liter w kolumnie Uwagi: s przed wariantem końcowym",
 );
@@ -255,7 +268,11 @@ assert.deepEqual(
   ["", "", "b", "d", "v"],
 );
 const line5 = groups.find((group) => group.line === "5")!;
-assert.deepEqual(line5.directions.map(({ suffix }) => suffix), ["*"], "linia 5 używa znaku * z legendy");
+assert.deepEqual(
+  line5.directions.map(({ suffix }) => suffix),
+  ["*"],
+  "linia 5 używa znaku * z legendy",
+);
 const line11 = groups.find((group) => group.line === "11")!;
 assert.deepEqual(
   line11.directions.map(({ suffix }) => suffix),
@@ -308,7 +325,11 @@ const duty = {
 assert.deepEqual(timetableLegendRows(duty), [
   { line: "2", code: "b", text: "kurs przedłużony do Starego Leśieńca (przez Kuźnice lub bez)" },
   { line: "8", code: "s", text: "kurs przedłużony do Strugi" },
-  { line: "8", code: "y", text: "kurs przedłużony do Gostkowa przez Chwaliszów i Stare Bogaczowice" },
+  {
+    line: "8",
+    code: "y",
+    text: "kurs przedłużony do Gostkowa przez Chwaliszów i Stare Bogaczowice",
+  },
 ]);
 
 assert.equal(

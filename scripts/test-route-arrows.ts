@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   ROUTE_ARROW_PATH,
-  bearingBetween,
   isTurnManeuver,
   maneuverArrowLabel,
   routeArrowIconHtml,
@@ -105,9 +104,14 @@ const denseArrows = routeArrowPoints(dense, denseSteps, { maxArrows: 12 });
 assert.ok(denseArrows.length <= 12, "limit strzałek jest respektowany");
 const sorted = [...denseArrows].sort((a, b) => a.distance - b.distance);
 for (let i = 1; i < sorted.length; i++) {
-  assert.ok(sorted[i].distance - sorted[i - 1].distance >= 40, "strzałki nie nakładają się na siebie");
+  assert.ok(
+    sorted[i].distance - sorted[i - 1].distance >= 40,
+    "strzałki nie nakładają się na siebie",
+  );
 }
-assert.ok(denseArrows.every((arrow) => Number.isFinite(arrow.bearing) && Number.isFinite(arrow.lat)));
+assert.ok(
+  denseArrows.every((arrow) => Number.isFinite(arrow.bearing) && Number.isFinite(arrow.lat)),
+);
 
 // ── 5. Odporne dane ───────────────────────────────────────────────────────
 assert.deepEqual(routeArrowPoints([], []), []);
@@ -136,7 +140,10 @@ const northArrow = routeArrowPoints(
 assert.ok(northArrow);
 assert.ok(Math.abs(northArrow.bearing) < 5, "trasa na północ ma bearing ~0");
 const html = routeArrowIconHtml(northArrow);
-assert.ok(html.includes("rotate(0.0deg)") || /rotate\(0(\.\d+)?deg\)/.test(html), "obrót = bearing");
+assert.ok(
+  html.includes("rotate(0.0deg)") || /rotate\(0(\.\d+)?deg\)/.test(html),
+  "obrót = bearing",
+);
 assert.ok(!/animation\s*:/.test(html), "ikona nie ma animacji");
 // Kolejne liczby w ścieżce: x1, y1, x2 (grot), y2, x3, y3.
 const pathNumbers = ROUTE_ARROW_PATH.match(/-?\d+(\.\d+)?/g)!.map(Number);
@@ -146,7 +153,12 @@ assert.ok(tipY < y1 && tipY < y3, "grot jest wyżej niż ramiona (północ)");
 assert.ok(tipX > x1 && tipX < x3, "grot jest między ramionami");
 assert.equal(routeArrowIconSize({ ...northArrow, kind: "turn" }), 22);
 assert.equal(routeArrowIconSize({ ...northArrow, kind: "straight" }), 18);
-assert.ok(routeArrowIconHtml({ ...northArrow, label: '<b>"x"</b>' }).includes("&lt;b&gt;&quot;x&quot;&lt;/b&gt;"), "etykieta jest escapowana");
+assert.ok(
+  routeArrowIconHtml({ ...northArrow, label: '<b>"x"</b>' }).includes(
+    "&lt;b&gt;&quot;x&quot;&lt;/b&gt;",
+  ),
+  "etykieta jest escapowana",
+);
 
 // ── 6. Wydajność: długa trasa liczona raz, bez timerów ────────────────────
 const long: [number, number][] = Array.from({ length: 4000 }, (_, index) => [
@@ -163,7 +175,10 @@ assert.ok(elapsed < 400, `liczenie strzałek jest szybkie (${elapsed.toFixed(0)}
 const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
 assert.ok(!css.includes("route-flow"), "brak klasy animowanej linii trasy");
 assert.ok(!css.includes("routeDash"), "brak animacji przesuwanej linii");
-const arrowBlock = css.slice(css.indexOf(".route-arrow {"), css.indexOf(".route-arrow--straight {"));
+const arrowBlock = css.slice(
+  css.indexOf(".route-arrow {"),
+  css.indexOf(".route-arrow--straight {"),
+);
 assert.ok(arrowBlock.length > 0);
 assert.ok(!/animation\s*:/.test(arrowBlock), "strzałki nie mają animacji");
 const mapView = readFileSync(new URL("../src/components/MapView.tsx", import.meta.url), "utf8");

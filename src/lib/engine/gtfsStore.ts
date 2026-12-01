@@ -7,27 +7,15 @@ import {
 } from "../core/runtimeHub";
 import { distanceCoords, polylineLengthMeters } from "../core/spatial";
 import { foldStopKey } from "../core/text";
-import {
-  formatWarsawShortDate,
-  minutesToClock,
-  WARSAW_ZONE,
-} from "../core/time";
+import { formatWarsawShortDate, minutesToClock, WARSAW_ZONE } from "../core/time";
 import { formatVehicleNumber } from "../delay";
 import { legendCodeForTrip, legendText, lineLegendNeedsStops } from "../lineLegend";
 import { OFFICIAL_GTFS_PROXY_ENDPOINT, STATIC_PAGES } from "../../config/env";
 import { assetUrl } from "../services";
 import { getBundledGtfsUrl } from "./bundledArchive";
 import { normalizeDutyCode, serviceForDate } from "../transit";
-import type {
-  LiveBusVehicle,
-  StopDepartureItem,
-  WalbrzychOperatorKey,
-} from "../types";
-import {
-  assignDuties,
-  type DutyObservation,
-  type ScheduleTrip,
-} from "./dutyAssignment";
+import type { LiveBusVehicle, StopDepartureItem, WalbrzychOperatorKey } from "../types";
+import { assignDuties, type DutyObservation, type ScheduleTrip } from "./dutyAssignment";
 import { OPERATOR_NAMES } from "./fleetOperators";
 import { getLiveWalbrzychBuses, subscribeObservationUpdates } from "./gtfsRt";
 import {
@@ -48,12 +36,7 @@ import {
 } from "./lineRouteOverrides";
 import type { BuilderStop, BuilderTrip } from "./brigadeBuilder";
 import { createLap, recordTiming } from "../core/perfMarks";
-import {
-  idbGetKv,
-  idbSetKv,
-  loadLiveObservations,
-  type LiveTripObservation,
-} from "./storage";
+import { idbGetKv, idbSetKv, loadLiveObservations, type LiveTripObservation } from "./storage";
 import type {
   GtfsRouteRecord,
   GtfsServiceRecord,
@@ -84,14 +67,10 @@ export type {
  */
 export const DUTY_SCHEMA_VERSION = "walbrzych-eu-st-387-388-v4-full";
 /** Cache dopasowania kursu z GPS do rozkładu (czyszczone przy nowym feedzie). */
-const tripMatchCache = new Map<
-  string,
-  { tripId: string; dayStartMs: number }
->();
+const tripMatchCache = new Map<string, { tripId: string; dayStartMs: number }>();
 const TRIP_MATCH_CACHE_MAX = 600;
 const OFFICIAL_GTFS_PROXY_URL = OFFICIAL_GTFS_PROXY_ENDPOINT;
-const ZBIORKOM_FALLBACK_GTFS_URL =
-  "https://api.zbiorkom.live/api6-open/walbrzych/gtfs/default";
+const ZBIORKOM_FALLBACK_GTFS_URL = "https://api.zbiorkom.live/api6-open/walbrzych/gtfs/default";
 const ARCHIVE_KV_KEY = "gtfs_archive_walbrzych_eu_v2";
 /**
  * Gotowa baza po parsowaniu (Mapy/Set-y są klonowalne przez structured clone,
@@ -300,9 +279,7 @@ function registerMissingLineSevenDuty(
   base: ParsedArchiveBase,
   observations: LiveTripObservation[],
 ): void {
-  const sevenTrips = base.rawTrips.filter(
-    (trip) => trip.routeShort.toUpperCase() === "7",
-  );
+  const sevenTrips = base.rawTrips.filter((trip) => trip.routeShort.toUpperCase() === "7");
   const verifiedByTrip = new Map(
     observations
       .filter((entry) => entry.verified && entry.routeShort.toUpperCase() === "7")
@@ -315,10 +292,7 @@ function registerMissingLineSevenDuty(
   const stops = new Map<string, BuilderStop>(
     [...base.stopsById].map(([id, stop]) => [id, { lat: stop.lat, lon: stop.lon }]),
   );
-  const rosters = new Map<
-    string,
-    Array<{ id: string; startMs: number; endMs: number }>
-  >();
+  const rosters = new Map<string, Array<{ id: string; startMs: number; endMs: number }>>();
 
   // Kursy linii 7 pogrupowane po `service_id` — bez tego każda data filtrowała
   // całą listę kursów od nowa (90 dat × kilkaset kursów).
@@ -383,10 +357,7 @@ function registerMissingLineSevenDuty(
   registerLineSevenRosters(rosters);
 }
 
-function buildDutyIndex(
-  base: ParsedArchiveBase,
-  observations: DutyObservation[],
-): GtfsMemoryStore {
+function buildDutyIndex(base: ParsedArchiveBase, observations: DutyObservation[]): GtfsMemoryStore {
   const kursowki: GtfsKursowkaRecord[] = [];
   const kursowkiById = new Map<string, GtfsKursowkaRecord>();
   const tripsByKursowkaId = new Map<string, GtfsTripRecord[]>();
@@ -429,7 +400,7 @@ function buildDutyIndex(
   }
 
   const canonicalRouteByShort = new Map(
-    base.routes.map((r) => [r.shortName.toUpperCase(), r] as const)
+    base.routes.map((r) => [r.shortName.toUpperCase(), r] as const),
   );
 
   for (const svc of base.services) {
@@ -454,9 +425,7 @@ function buildDutyIndex(
       for (const duty of assignments) {
         const kursowkaId = `${routeId}|${svc.serviceId}|${duty.kursowkaCode}`;
         const firstTrip = base.rawTripsById.get(duty.trips[0].trip.rawTripId)!;
-        const lastTrip = base.rawTripsById.get(
-          duty.trips[duty.trips.length - 1].trip.rawTripId,
-        )!;
+        const lastTrip = base.rawTripsById.get(duty.trips[duty.trips.length - 1].trip.rawTripId)!;
         const kRec: GtfsKursowkaRecord = {
           id: kursowkaId,
           routeId,
@@ -496,9 +465,7 @@ function buildDutyIndex(
             stopCount: detail.stopCount,
           });
         }
-        tripList.sort(
-          (a, b) => a.startMinutes - b.startMinutes || a.id.localeCompare(b.id),
-        );
+        tripList.sort((a, b) => a.startMinutes - b.startMinutes || a.id.localeCompare(b.id));
         tripsByKursowkaId.set(kursowkaId, tripList);
       }
     }
@@ -558,13 +525,10 @@ export interface SyncResult {
 async function refreshOperatorRosterFromServer(force: boolean): Promise<void> {
   if (STATIC_PAGES) return; // The bundled operator roster works without a server.
   try {
-    const res = await fetch(
-      `${OFFICIAL_GTFS_PROXY_URL}?kind=operators${force ? "&force=1" : ""}`,
-      {
-        signal: AbortSignal.timeout(force ? 20_000 : 8_000),
-        cache: force ? "no-store" : "default",
-      }
-    );
+    const res = await fetch(`${OFFICIAL_GTFS_PROXY_URL}?kind=operators${force ? "&force=1" : ""}`, {
+      signal: AbortSignal.timeout(force ? 20_000 : 8_000),
+      cache: force ? "no-store" : "default",
+    });
     if (!res.ok) return;
     const data = (await res.json()) as {
       dutyOperators?: Record<string, "ska" | "mzuk">;
@@ -579,8 +543,13 @@ async function refreshOperatorRosterFromServer(force: boolean): Promise<void> {
 
 // A missing static asset can be served as the SPA's HTML with HTTP 200.
 function isZipArchive(bytes: Uint8Array): boolean {
-  return bytes.byteLength > 1000 && bytes[0] === 0x50 && bytes[1] === 0x4b &&
-    bytes[2] === 0x03 && bytes[3] === 0x04;
+  return (
+    bytes.byteLength > 1000 &&
+    bytes[0] === 0x50 &&
+    bytes[1] === 0x4b &&
+    bytes[2] === 0x03 &&
+    bytes[3] === 0x04
+  );
 }
 
 let archiveFromIndexedDb = false;
@@ -592,21 +561,27 @@ async function fetchArchiveBytes(
 
   if (forceLive) {
     await refreshOperatorRosterFromServer(true);
-    const res = await fetch(STATIC_PAGES ? ZBIORKOM_FALLBACK_GTFS_URL : `${OFFICIAL_GTFS_PROXY_URL}?force=1`, {
-      signal: AbortSignal.timeout(25_000),
-      cache: "no-store",
-    });
+    const res = await fetch(
+      STATIC_PAGES ? ZBIORKOM_FALLBACK_GTFS_URL : `${OFFICIAL_GTFS_PROXY_URL}?force=1`,
+      {
+        signal: AbortSignal.timeout(25_000),
+        cache: "no-store",
+      },
+    );
     if (!res.ok) {
-      throw new Error(
-        `Nie udało się pobrać rozkładu z gtfs.walbrzych.eu: HTTP ${res.status}`,
-      );
+      throw new Error(`Nie udało się pobrać rozkładu z gtfs.walbrzych.eu: HTTP ${res.status}`);
     }
     const headerSource = res.headers.get("X-Gtfs-Source");
     const bytes = new Uint8Array(await res.arrayBuffer());
-    if (!isZipArchive(bytes)) throw new Error("Pobrany rozkład GTFS nie jest poprawnym archiwum ZIP.");
+    if (!isZipArchive(bytes))
+      throw new Error("Pobrany rozkład GTFS nie jest poprawnym archiwum ZIP.");
     return {
       bytes,
-      source: headerSource ? decodeURIComponent(headerSource) : (STATIC_PAGES ? "api.zbiorkom.live (Wałbrzych GTFS)" : sourceOfficial),
+      source: headerSource
+        ? decodeURIComponent(headerSource)
+        : STATIC_PAGES
+          ? "api.zbiorkom.live (Wałbrzych GTFS)"
+          : sourceOfficial,
     };
   }
 
@@ -692,9 +667,7 @@ async function fetchArchiveBytes(
   if (cached?.bytes instanceof Uint8Array && isZipArchive(cached.bytes)) {
     return { bytes: cached.bytes, source: cached.source };
   }
-  throw new Error(
-    "Nie udało się pobrać Wałbrzych GTFS. Spróbuj odświeżyć stronę.",
-  );
+  throw new Error("Nie udało się pobrać Wałbrzych GTFS. Spróbuj odświeżyć stronę.");
 }
 
 /**
@@ -730,8 +703,9 @@ function scheduleArchiveCacheWrite(source: string, bytes: Uint8Array): void {
       .catch(() => undefined)
       .finally(() => recordTiming("gtfs:cache", Date.now() - started));
   };
-  const idle = (globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
-    .requestIdleCallback;
+  const idle = (
+    globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }
+  ).requestIdleCallback;
   setTimeout(() => {
     if (typeof idle === "function") idle(write, { timeout: 6_000 });
     else write();
@@ -759,8 +733,9 @@ function scheduleParsedCacheWrite(identity: string, base: ParsedArchiveBase): vo
       .catch(() => undefined)
       .finally(() => recordTiming("gtfs:cache:parsed", Date.now() - started));
   };
-  const idle = (globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
-    .requestIdleCallback;
+  const idle = (
+    globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }
+  ).requestIdleCallback;
   const later = () => {
     if (typeof idle === "function") idle(write, { timeout: 6_000 });
     else setTimeout(write, 1_500);
@@ -891,8 +866,7 @@ export function ensureShapesReady(store: GtfsMemoryStore): Promise<void> {
   const task = (async () => {
     const bytes = await archiveBytesForShapes();
     if (!bytes) return;
-    const identity =
-      currentArchive?.identity ?? archiveIdentity(bytes, base.source);
+    const identity = currentArchive?.identity ?? archiveIdentity(bytes, base.source);
     const started = Date.now();
     await parseShapesInto(base, bytes, identity);
     recordTiming("gtfs:shapes", Date.now() - started);
@@ -909,11 +883,7 @@ export function getActiveGtfsWorkerContext(): {
   getZipBytes: () => Promise<Uint8Array | null>;
 } {
   return {
-    identity:
-      currentArchive?.identity ??
-      bakedIdentity ??
-      memoryStore?.feed.version ??
-      "default",
+    identity: currentArchive?.identity ?? bakedIdentity ?? memoryStore?.feed.version ?? "default",
     source: currentArchive?.source ?? memoryStore?.feed.source ?? "default",
     getZipBytes: archiveBytesForShapes,
   };
@@ -924,8 +894,9 @@ function scheduleIdleShapes(store: GtfsMemoryStore): void {
   const prewarm = () => {
     void ensureShapesReady(store).catch(() => undefined);
   };
-  const idle = (globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
-    .requestIdleCallback;
+  const idle = (
+    globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }
+  ).requestIdleCallback;
   if (typeof idle === "function") setTimeout(() => idle(prewarm, { timeout: 5_000 }), 2_500);
   else setTimeout(prewarm, 3_000);
 }
@@ -1211,7 +1182,8 @@ export function trimShapeToStops(
       const kept = pathLengthMeters(points, 0, near.index);
       // Zostawiamy sensowną większość kształtu — inaczej przy pętli startującej
       // blisko końca obcięlibyśmy całą trasę.
-      if (tail > maxOvershootMeters && kept >= total * 0.25) points = points.slice(0, near.index + 1);
+      if (tail > maxOvershootMeters && kept >= total * 0.25)
+        points = points.slice(0, near.index + 1);
     }
   }
 
@@ -1397,11 +1369,7 @@ export async function getGtfsLines(): Promise<GtfsLinesPayload> {
   const store = await ensureGtfsSeeded();
   const now = DateTime.now().setZone(ZONE);
   const todayKey = Number(now.toFormat("yyyyMMdd"));
-  const defaultServiceId = serviceForDate(
-    store.base.services,
-    todayKey,
-    now.weekday,
-  );
+  const defaultServiceId = serviceForDate(store.base.services, todayKey, now.weekday);
   const order: Record<string, number> = { weekday: 1, saturday: 2, sunday: 3 };
   const sortedServices = [...store.base.services].sort(
     (a, b) => (order[a.serviceId] ?? 9) - (order[b.serviceId] ?? 9),
@@ -1418,9 +1386,7 @@ export async function getGtfsLines(): Promise<GtfsLinesPayload> {
     defaultServiceId,
     feedCoversToday: store.base.serviceIdsByDate.has(todayKey),
     uniqueDutiesCount: new Set(
-      store.kursowki
-        .filter((d) => d.brigadeNum !== "?")
-        .map((d) => d.kursowkaCode),
+      store.kursowki.filter((d) => d.brigadeNum !== "?").map((d) => d.kursowkaCode),
     ).size,
     services: sortedServices.map((s) => ({
       serviceId: s.serviceId,
@@ -1430,26 +1396,21 @@ export async function getGtfsLines(): Promise<GtfsLinesPayload> {
     })),
     routes: Array.from(
       new Map(
-        store.base.routes.map((route) => [route.shortName.trim().toUpperCase(), route])
-      ).values()
+        store.base.routes.map((route) => [route.shortName.trim().toUpperCase(), route]),
+      ).values(),
     ).map((route) => {
       const targetShort = route.shortName.trim().toUpperCase();
-      const perService: Record<
-        string,
-        { kursowkiCount: number; tripsCount: number }
-      > = {};
+      const perService: Record<string, { kursowkiCount: number; tripsCount: number }> = {};
       for (const service of store.base.services) {
         const matches = store.kursowki.filter(
           (duty) =>
             duty.routeShort.trim().toUpperCase() === targetShort &&
-            duty.serviceId === service.serviceId
+            duty.serviceId === service.serviceId,
         );
         if (matches.length) {
           perService[service.serviceId] = {
             kursowkiCount: new Set(
-              matches
-                .filter((duty) => duty.brigadeNum !== "?")
-                .map((duty) => duty.kursowkaCode)
+              matches.filter((duty) => duty.brigadeNum !== "?").map((duty) => duty.kursowkaCode),
             ).size,
             tripsCount: matches.reduce((sum, duty) => sum + duty.tripCount, 0),
           };
@@ -1484,8 +1445,7 @@ export async function getDutyCatalog(
 
   const rows = store.kursowki.filter(
     (row) =>
-      (!routeId || row.routeId === routeId) &&
-      (serviceId === "all" || row.serviceId === serviceId),
+      (!routeId || row.routeId === routeId) && (serviceId === "all" || row.serviceId === serviceId),
   );
 
   const labelOf = (sid: string) =>
@@ -1503,8 +1463,7 @@ export async function getDutyCatalog(
   if (routeId) {
     const targetRoute = store.base.routesById.get(routeId);
     vehicles = vehicles.filter(
-      (bus) =>
-        bus.routeName.toUpperCase() === targetRoute?.shortName.toUpperCase(),
+      (bus) => bus.routeName.toUpperCase() === targetRoute?.shortName.toUpperCase(),
     );
   }
 
@@ -1598,10 +1557,7 @@ export async function getDutyCatalog(
       unassigned: items.filter((item) => item.unassigned).length,
     },
     vehicleNumbers: Object.fromEntries(
-      vehicles.map((bus) => [
-        bus.vehicleId,
-        formatVehicleNumber(bus.vehicleId),
-      ]),
+      vehicles.map((bus) => [bus.vehicleId, formatVehicleNumber(bus.vehicleId)]),
     ),
   };
 }
@@ -1632,8 +1588,7 @@ export async function getDutyDetail(options: {
     const parts = (id.startsWith("live|") ? id.slice(5) : id).split("|");
     const wantedCode = code || normalizeDutyCode(parts.at(-1) || "");
     const routeId = id.includes("|") ? parts[0] : undefined;
-    const service =
-      requestedService || (id.includes("|") ? parts[1] : todayService);
+    const service = requestedService || (id.includes("|") ? parts[1] : todayService);
     const candidates = catalog.items.filter(
       (item) =>
         item.kursowkaCode === wantedCode &&
@@ -1647,10 +1602,7 @@ export async function getDutyDetail(options: {
       candidates[0];
     if (!selected && id.startsWith("live|")) {
       const liveRoute = catalog.routes.find((route) => route.id === routeId);
-      if (
-        liveRoute &&
-        wantedCode.startsWith(`${liveRoute.shortName.toUpperCase()}/`)
-      ) {
+      if (liveRoute && wantedCode.startsWith(`${liveRoute.shortName.toUpperCase()}/`)) {
         selected = {
           id,
           routeId: liveRoute.id,
@@ -1670,17 +1622,11 @@ export async function getDutyDetail(options: {
           unassigned: false,
           availableServices: [],
           liveBus: null,
-          serviceLabel:
-            catalog.services.find((s) => s.serviceId === service)?.label ??
-            "Tylko GPS",
+          serviceLabel: catalog.services.find((s) => s.serviceId === service)?.label ?? "Tylko GPS",
         };
       }
     }
-    if (
-      selected &&
-      requestedService &&
-      selected.serviceId !== requestedService
-    ) {
+    if (selected && requestedService && selected.serviceId !== requestedService) {
       selected = {
         ...selected,
         id: `live|${selected.routeId}|${selected.kursowkaCode}`,
@@ -1692,22 +1638,17 @@ export async function getDutyDetail(options: {
         firstStopName: "",
         lastStopName: "",
         serviceLabel:
-          catalog.services.find((s) => s.serviceId === requestedService)
-            ?.label ?? "Tylko GPS",
+          catalog.services.find((s) => s.serviceId === requestedService)?.label ?? "Tylko GPS",
       };
     }
   }
 
   if (!selected) {
-    throw new Error(
-      "Nie znaleziono kursówki. Wyszukaj ją po numerze linii i kursówki, np. 2/03.",
-    );
+    throw new Error("Nie znaleziono kursówki. Wyszukaj ją po numerze linii i kursówki, np. 2/03.");
   }
 
   const route = store.base.routesById.get(selected.routeId) ?? null;
-  const trips = selected.hasSchedule
-    ? (store.tripsByKursowkaId.get(selected.id) ?? [])
-    : [];
+  const trips = selected.hasSchedule ? (store.tripsByKursowkaId.get(selected.id) ?? []) : [];
 
   const shapes: Record<string, [number, number][]> = {};
   for (const trip of trips) {
@@ -1740,8 +1681,7 @@ export async function getDutyDetail(options: {
         : null,
     liveError: catalog.liveError,
     trips: trips.map((trip, index) => {
-      const rawStopTimes =
-        store.base.rawStopTimesByTrip.get(trip.rawTripId) ?? [];
+      const rawStopTimes = store.base.rawStopTimesByTrip.get(trip.rawTripId) ?? [];
       return {
         ...trip,
         startClock: clock(trip.startMinutes),
@@ -1846,18 +1786,32 @@ export async function getStopDepartures(options: {
   const ids = [...new Set(options.stopIds ?? [])];
   if (ids.length > 1) {
     const store = await ensureGtfsSeeded();
-    if (ids.some((id) => !store.base.stopsById.has(id))) throw new Error("Brak identyfikatora połączonego przystanku w GTFS.");
-    const parts = await Promise.all(ids.map((stopId) => getStopDepartures({
-      ...options, stopId, stopIds: undefined, limit: undefined,
-      // Unbounded requests otherwise default to ten results per source.
-      toMs: options.toMs ?? Number.MAX_SAFE_INTEGER,
-    })));
+    if (ids.some((id) => !store.base.stopsById.has(id)))
+      throw new Error("Brak identyfikatora połączonego przystanku w GTFS.");
+    const parts = await Promise.all(
+      ids.map((stopId) =>
+        getStopDepartures({
+          ...options,
+          stopId,
+          stopIds: undefined,
+          limit: undefined,
+          // Unbounded requests otherwise default to ten results per source.
+          toMs: options.toMs ?? Number.MAX_SAFE_INTEGER,
+        }),
+      ),
+    );
     const departures = new Map<string, StopDepartureItem>();
-    for (const part of parts) for (const departure of part.departures) {
-      departures.set(`${departure.tripId}|${departure.serviceDateId}|${departure.atMs}`, departure);
-    }
-    const limit = options.limit === undefined && Number.isFinite(options.toMs)
-      ? Infinity : Math.min(500, Math.max(1, options.limit ?? 10));
+    for (const part of parts)
+      for (const departure of part.departures) {
+        departures.set(
+          `${departure.tripId}|${departure.serviceDateId}|${departure.atMs}`,
+          departure,
+        );
+      }
+    const limit =
+      options.limit === undefined && Number.isFinite(options.toMs)
+        ? Infinity
+        : Math.min(500, Math.max(1, options.limit ?? 10));
     return {
       matched: parts[0].matched,
       departures: [...departures.values()].sort((a, b) => a.atMs - b.atMs).slice(0, limit),
@@ -1874,9 +1828,7 @@ export async function getStopDepartures(options: {
     boundedWindow && options.limit === undefined
       ? Infinity
       : Math.min(500, Math.max(1, options.limit ?? 10));
-  const fromTime = Number.isFinite(options.fromMs)
-    ? options.fromMs!
-    : Date.now();
+  const fromTime = Number.isFinite(options.fromMs) ? options.fromMs! : Date.now();
   const toTime = boundedWindow ? options.toMs! : Infinity;
   const fromDate = new Date(fromTime);
   const requestedDate = Number(DateTime.fromJSDate(fromDate, { zone: ZONE }).toFormat("yyyyLLdd"));
@@ -1885,9 +1837,7 @@ export async function getStopDepartures(options: {
     (store.base.feedEndDate > 0 && requestedDate > store.base.feedEndDate);
 
   const targetNorm = options.name ? normalizeStopName(options.name) : "";
-  let matched = options.stopId
-    ? (store.base.stopsById.get(options.stopId) ?? null)
-    : null;
+  let matched = options.stopId ? (store.base.stopsById.get(options.stopId) ?? null) : null;
   let bestDist = matched ? distanceMeters(lat, lon, matched.lat, matched.lon) : Infinity;
 
   const candidateStops = getActiveStopsForBase(store.base);
@@ -1935,8 +1885,7 @@ export async function getStopDepartures(options: {
   const liveBySchedule = new Map<string, LiveMatchItem>();
 
   const nowMs = Date.now();
-  const windowIncludesLiveNow =
-    nowMs >= fromTime - 2 * 3600_000 && nowMs <= toTime + 30 * 60_000;
+  const windowIncludesLiveNow = nowMs >= fromTime - 2 * 3600_000 && nowMs <= toTime + 30 * 60_000;
 
   let liveStopMatches: LiveStopDepartureMatch[] = [];
   if (options.includeLive !== false && windowIncludesLiveNow) {
@@ -1950,7 +1899,7 @@ export async function getStopDepartures(options: {
       })(),
       fetchLiveStopDeparturesCached(
         matched.id,
-        Math.floor(Math.max(fromTime, Math.min(nowMs, toTime - 1)) / 10_000) * 10_000
+        Math.floor(Math.max(fromTime, Math.min(nowMs, toTime - 1)) / 10_000) * 10_000,
       ),
     ]);
 
@@ -1985,7 +1934,8 @@ export async function getStopDepartures(options: {
     if (
       (store.base.feedStartDate > 0 && dateKey < store.base.feedStartDate) ||
       (store.base.feedEndDate > 0 && dateKey > store.base.feedEndDate)
-    ) continue;
+    )
+      continue;
     const activeServices = store.base.serviceIdsByDate.get(dateKey);
     if (!activeServices?.size) continue;
 
@@ -1995,7 +1945,7 @@ export async function getStopDepartures(options: {
     // Official GTFS provides a real block_id for every course. Only reconstruct
     // a roster when a source feed actually lacks a block_id.
     const needsRoster = stopTimesRows.some(
-      (row) => activeServices.has(row.rawServiceId) && !row.kursowkaCode
+      (row) => activeServices.has(row.rawServiceId) && !row.kursowkaCode,
     );
     const dutyByTrip = needsRoster
       ? await getCachedRosterDutiesForDay(store, dateStr, dateKey, dayStartMs)
@@ -2005,8 +1955,7 @@ export async function getStopDepartures(options: {
       if (!row.canBoard) continue;
       if (!activeServices.has(row.rawServiceId)) continue;
       const atMs = dayStartMs + row.departureMinutes * 60_000;
-      if (atMs < fromTime - (boundedWindow ? 0 : 60_000) || atMs >= toTime)
-        continue;
+      if (atMs < fromTime - (boundedWindow ? 0 : 60_000) || atMs >= toTime) continue;
 
       const route = store.base.routesById.get(row.routeId);
       const routeShort = route?.shortName ?? row.routeId;
@@ -2015,9 +1964,7 @@ export async function getStopDepartures(options: {
       const verifiedDuty = row.kursowkaCode || rosterCode;
       const byTrip = liveByTrip.get(row.rawTripId);
       const liveMatch =
-        (byTrip && Math.abs(atMs - byTrip.timestamp) < 90 * 60_000
-          ? byTrip
-          : undefined) ??
+        (byTrip && Math.abs(atMs - byTrip.timestamp) < 90 * 60_000 ? byTrip : undefined) ??
         (verifiedDuty ? liveBySchedule.get(`${verifiedDuty}|${atMs}`) : undefined);
       const dutyCode = verifiedDuty || liveMatch?.kursowka || "";
       const scheduledOperator =
@@ -2027,8 +1974,7 @@ export async function getStopDepartures(options: {
             ? resolveDutyOperator(row.rawServiceId, dutyCode)
             : "other";
       const operatorKey =
-        liveMatch?.operatorKey ??
-        (scheduledOperator !== "other" ? scheduledOperator : null);
+        liveMatch?.operatorKey ?? (scheduledOperator !== "other" ? scheduledOperator : null);
 
       let liveStop: LiveStopDepartureMatch | undefined;
       if (liveStopMatches.length > 0) {
@@ -2037,15 +1983,14 @@ export async function getStopDepartures(options: {
           (m) =>
             m.routeShort === routeShortUpper &&
             (!m.headsignNorm || m.headsignNorm === expectedHeadsign) &&
-            Math.abs(m.scheduledDeparture - atMs) <= 90_000
+            Math.abs(m.scheduledDeparture - atMs) <= 90_000,
         );
       }
 
       // Kierunek odjazdu = **ostatni przystanek kursu z rozkładu**. `trip_headsign`
       // z paczki bywa nieaktualny (linia 11: „Nowy Julianów”, choć kurs kończy na
       // pętli Strzegomska – Kozice), a to on trafiał na tablicę odjazdów.
-      const finalStop =
-        row.lastStopName || row.headsign || route?.longName || "Końcowy";
+      const finalStop = row.lastStopName || row.headsign || route?.longName || "Końcowy";
       const legend = tripLegend(store.base, row.rawTripId, routeShort, finalStop, row.headsign);
 
       results.push({
@@ -2112,14 +2057,8 @@ interface LiveStopDepartureMatch {
 }
 
 const activeStopsByBase = new WeakMap<ParsedArchiveBase, GtfsStopRecord[]>();
-const dayRosterDutyCache = new WeakMap<
-  GtfsMemoryStore,
-  Map<string, Map<string, string>>
->();
-const liveStopDeparturesCache = new LruTtlCache<
-  string,
-  LiveStopDepartureMatch[]
->(80, 15_000);
+const dayRosterDutyCache = new WeakMap<GtfsMemoryStore, Map<string, Map<string, string>>>();
+const liveStopDeparturesCache = new LruTtlCache<string, LiveStopDepartureMatch[]>(80, 15_000);
 
 function getActiveStopsForBase(base: ParsedArchiveBase): GtfsStopRecord[] {
   let cached = activeStopsByBase.get(base);
@@ -2134,7 +2073,7 @@ async function getCachedRosterDutiesForDay(
   store: GtfsMemoryStore,
   dateStr: string,
   dateKey: number,
-  dayStartMs: number
+  dayStartMs: number,
 ): Promise<Map<string, string>> {
   let perStore = dayRosterDutyCache.get(store);
   if (!perStore) {
@@ -2158,10 +2097,9 @@ async function getCachedRosterDutiesForDay(
       .filter((trip) => rawServices.has(trip.serviceId))
       .map((trip) => ({
         id: trip.rawTripId,
-        line:
-          store.base.routesById.get(trip.routeId)?.shortName ?? trip.routeShort,
+        line: store.base.routesById.get(trip.routeId)?.shortName ?? trip.routeShort,
         startMs: dayStartMs + trip.startMinutes * 60_000,
-      }))
+      })),
   );
   perStore.set(cacheKey, mapped);
   return mapped;
@@ -2169,7 +2107,7 @@ async function getCachedRosterDutiesForDay(
 
 function fetchLiveStopDeparturesCached(
   stopId: string,
-  bucketTimeMs: number
+  bucketTimeMs: number,
 ): Promise<LiveStopDepartureMatch[]> {
   const key = `${stopId}|${bucketTimeMs}`;
   const cached = liveStopDeparturesCache.get(key);
@@ -2180,7 +2118,7 @@ function fetchLiveStopDeparturesCached(
     try {
       const res = await fetch(
         `https://api.zbiorkom.live/api6-open/walbrzych/stops/${encodeURIComponent(stopId)}?limit=40&time=${bucketTimeMs}`,
-        { signal: AbortSignal.timeout(3500), cache: "no-store" }
+        { signal: AbortSignal.timeout(3500), cache: "no-store" },
       );
       if (res.ok) {
         const json = (await res.json()) as {
@@ -2238,7 +2176,9 @@ export async function getTripLengthMap(): Promise<Map<string, number>> {
       }
     }
     const firstPoint = stops[0] ? stopPointFor(store.base, stops[0].stopId) : null;
-    const lastPoint = stops.length ? stopPointFor(store.base, stops[stops.length - 1].stopId) : null;
+    const lastPoint = stops.length
+      ? stopPointFor(store.base, stops[stops.length - 1].stopId)
+      : null;
     const override = findLineRouteOverride({
       lineShort: trip.routeShort,
       shapeId: trip.shapeId,
@@ -2247,23 +2187,22 @@ export async function getTripLengthMap(): Promise<Map<string, number>> {
       firstStopName: firstPoint?.name || trip.firstStopName,
       lastStopName: lastPoint?.name || trip.lastStopName,
       directionId: trip.directionId,
-      tripStops:
-        listDirectionOverridesForLine(trip.routeShort).length > 0
-          ? stopCoords
-          : undefined,
+      tripStops: listDirectionOverridesForLine(trip.routeShort).length > 0 ? stopCoords : undefined,
     });
     if (override && override.override.path.length >= 2) {
       const resolvedPath = override.slicedPath
         ? override.slicedPath
         : override.exactVariantMatch
           ? override.override.path
-          : connectEndsToStops(trimShapeToStops(override.override.path, firstPoint, lastPoint), firstPoint, lastPoint);
+          : connectEndsToStops(
+              trimShapeToStops(override.override.path, firstPoint, lastPoint),
+              firstPoint,
+              lastPoint,
+            );
       lengths.set(trip.rawTripId, Math.max(0, Math.round(polylineMeters(resolvedPath))));
       continue;
     }
-    const shape = trip.shapeId
-      ? store.base.shapesById.get(trip.shapeId)
-      : undefined;
+    const shape = trip.shapeId ? store.base.shapesById.get(trip.shapeId) : undefined;
     let meters = 0;
     if (shape && shape.length >= 2) {
       const byShape = polylineMeters(shape);
@@ -2306,9 +2245,7 @@ function geometrySignature(routeId: string, shapeIds: string[], overridesRevisio
 }
 
 /** Geometria i przystanki linii — wszystkie warianty kierunkowe z shapes.txt (oraz zapisane korekty Planisty). */
-export async function getLineRouteGeometry(
-  routeShort: string,
-): Promise<LineRouteGeometry | null> {
+export async function getLineRouteGeometry(routeShort: string): Promise<LineRouteGeometry | null> {
   const store = await seededWithShapes();
   const rev = getOverridesRevision();
   const wanted = routeShort.trim().toUpperCase();
@@ -2322,8 +2259,7 @@ export async function getLineRouteGeometry(
 
   const base = store.base;
   const route = base.routes.find(
-    (item) =>
-      item.shortName.trim().toUpperCase() === wanted || item.id === routeShort,
+    (item) => item.shortName.trim().toUpperCase() === wanted || item.id === routeShort,
   );
   if (!route) {
     cache.set(wanted, null);
@@ -2368,10 +2304,7 @@ export async function getLineRouteGeometry(
     }
   }
 
-  const stopById = new Map<
-    string,
-    { id: string; name: string; lat: number; lon: number }
-  >();
+  const stopById = new Map<string, { id: string; name: string; lat: number; lon: number }>();
   for (const trip of trips) {
     for (const st of base.rawStopTimesByTrip.get(trip.rawTripId) ?? []) {
       if (stopById.has(st.stopId)) continue;
@@ -2409,10 +2342,7 @@ export async function getLineRouteGeometry(
 }
 
 /** Proste wyszukiwanie przystanków GTFS po nazwie (do planera podróży). */
-export async function searchGtfsStops(
-  query: string,
-  limit = 8,
-): Promise<GtfsStopRecord[]> {
+export async function searchGtfsStops(query: string, limit = 8): Promise<GtfsStopRecord[]> {
   const store = await ensureGtfsSeeded();
   const q = normalizeStopName(query);
   if (q.length < 2) return [];
@@ -2423,9 +2353,7 @@ export async function searchGtfsStops(
     if (s.normalizedName === q) exact.push(s);
     else if (s.normalizedName.includes(q)) partial.push(s);
   }
-  const merged = [...exact, ...partial].sort((a, b) =>
-    a.name.localeCompare(b.name, "pl"),
-  );
+  const merged = [...exact, ...partial].sort((a, b) => a.name.localeCompare(b.name, "pl"));
   return merged.slice(0, limit);
 }
 
@@ -2455,15 +2383,10 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
   const refMs = firstLive?.scheduledDeparture || bus.timestamp || Date.now();
   const refDt = DateTime.fromMillis(refMs, { zone: ZONE });
   // Handle late-night GTFS trips (>24:00) by checking both current day and previous service day
-  const candidateDays = [
-    refDt.startOf("day"),
-    refDt.minus({ days: 1 }).startOf("day"),
-  ];
+  const candidateDays = [refDt.startOf("day"), refDt.minus({ days: 1 }).startOf("day")];
 
   let matchedTripId: string | null =
-    bus.tripId && store.base.rawStopTimesByTrip.has(bus.tripId)
-      ? bus.tripId
-      : null;
+    bus.tripId && store.base.rawStopTimesByTrip.has(bus.tripId) ? bus.tripId : null;
   let matchedDayStartMs = refDt.startOf("day").toMillis();
 
   if (matchedTripId && firstLive) {
@@ -2488,9 +2411,7 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
   if (!matchedTripId && firstLive && bus.routeName) {
     const wantedRoute = bus.routeName.trim().toUpperCase();
     const wantedStopNorm = normalizeStopName(firstLive.name);
-    const wantedHeadsignNorm = bus.headsign
-      ? normalizeStopName(bus.headsign)
-      : "";
+    const wantedHeadsignNorm = bus.headsign ? normalizeStopName(bus.headsign) : "";
     cacheKey = `${wantedRoute}|${wantedStopNorm}|${firstLive.sequence}|${Math.round(
       (firstLive.scheduledDeparture - candidateDays[0].toMillis()) / 60_000,
     )}`;
@@ -2507,18 +2428,12 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
       const dateKey = Number(day.toFormat("yyyyMMdd"));
       const activeServices = store.base.serviceIdsByDate.get(dateKey);
       const dayStartMs = day.toMillis();
-      const targetMin = Math.round(
-        (firstLive.scheduledDeparture - dayStartMs) / 60_000,
-      );
+      const targetMin = Math.round((firstLive.scheduledDeparture - dayStartMs) / 60_000);
       if (targetMin < 0 || targetMin > 30 * 60) continue;
 
       for (const trip of store.base.rawTrips) {
         if (trip.routeShort.toUpperCase() !== wantedRoute) continue;
-        if (
-          activeServices &&
-          activeServices.size > 0 &&
-          !activeServices.has(trip.serviceId)
-        ) {
+        if (activeServices && activeServices.size > 0 && !activeServices.has(trip.serviceId)) {
           continue;
         }
         const sts = store.base.rawStopTimesByTrip.get(trip.rawTripId);
@@ -2538,10 +2453,7 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
         if (!st) continue;
 
         let score = 10 - Math.abs(st.departureMinutes - targetMin);
-        if (
-          wantedHeadsignNorm &&
-          normalizeStopName(trip.headsign) === wantedHeadsignNorm
-        ) {
+        if (wantedHeadsignNorm && normalizeStopName(trip.headsign) === wantedHeadsignNorm) {
           score += 5;
         }
         if (score > bestScore) {
@@ -2571,8 +2483,7 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
     stops.some(
       (item) =>
         item.stopSequence === firstLive.sequence + 1 &&
-        store.base.stopsById.get(item.stopId)?.normalizedName ===
-          normalizeStopName(firstLive.name)
+        store.base.stopsById.get(item.stopId)?.normalizedName === normalizeStopName(firstLive.name),
     )
       ? 1
       : 0;
@@ -2583,9 +2494,7 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
     seqOffset,
     minSeq: firstLive ? firstLive.sequence + seqOffset : stops[0].stopSequence,
     stops,
-    liveBySeq: new Map(
-      fallback.map((item) => [item.sequence + seqOffset, item] as const),
-    ),
+    liveBySeq: new Map(fallback.map((item) => [item.sequence + seqOffset, item] as const)),
   };
 }
 
@@ -2601,12 +2510,9 @@ function matchToRemaining(
     full.push({
       sequence: st.stopSequence,
       name: liveItem?.name ?? stopRec?.name ?? st.stopId,
-      scheduledArrival:
-        liveItem?.scheduledArrival ??
-        match.dayStartMs + st.arrivalMinutes * 60_000,
+      scheduledArrival: liveItem?.scheduledArrival ?? match.dayStartMs + st.arrivalMinutes * 60_000,
       scheduledDeparture:
-        liveItem?.scheduledDeparture ??
-        match.dayStartMs + st.departureMinutes * 60_000,
+        liveItem?.scheduledDeparture ?? match.dayStartMs + st.departureMinutes * 60_000,
     });
   }
   return full;
@@ -2619,9 +2525,7 @@ function matchToRemaining(
  * po `tripId`, a gdy GPS go nie podaje — po linii, przystanku i godzinie
  * (to samo `resolveVehicleTrip` co lista przystanków w karcie).
  */
-export async function getVehicleRouteOverlay(
-  bus: LiveBusVehicle,
-): Promise<{
+export async function getVehicleRouteOverlay(bus: LiveBusVehicle): Promise<{
   title: string;
   color: string;
   polylines: [number, number][][];
@@ -2641,7 +2545,8 @@ export async function getVehicleRouteOverlay(
   const stops: Array<{ name: string; lat: number; lon: number; sequence: number }> = [];
   for (const st of store.base.rawStopTimesByTrip.get(tripId) ?? []) {
     const stop = stopPointFor(store.base, st.stopId);
-    if (stop) stops.push({ name: stop.name, lat: stop.lat, lon: stop.lon, sequence: st.stopSequence });
+    if (stop)
+      stops.push({ name: stop.name, lat: stop.lat, lon: stop.lon, sequence: st.stopSequence });
   }
   const resolved = resolveTripShape(
     store.base,
@@ -2743,12 +2648,9 @@ export async function getVehicleTripStops(bus: LiveBusVehicle): Promise<{
     stops.push({
       sequence: st.stopSequence,
       name: liveItem?.name ?? stopRec?.name ?? st.stopId,
-      scheduledArrival:
-        liveItem?.scheduledArrival ??
-        match.dayStartMs + st.arrivalMinutes * 60_000,
+      scheduledArrival: liveItem?.scheduledArrival ?? match.dayStartMs + st.arrivalMinutes * 60_000,
       scheduledDeparture:
-        liveItem?.scheduledDeparture ??
-        match.dayStartMs + st.departureMinutes * 60_000,
+        liveItem?.scheduledDeparture ?? match.dayStartMs + st.departureMinutes * 60_000,
       passed: st.stopSequence < match.minSeq,
     });
   }
@@ -2761,7 +2663,7 @@ export async function getVehicleTripStops(bus: LiveBusVehicle): Promise<{
 
 /** Zwraca uporządkowaną listę przystanków pojedynczego kursu do wczytania w Planerze tras. */
 export async function getTripStopWaypoints(
-  rawTripId: string
+  rawTripId: string,
 ): Promise<Array<{ id: string; name: string; lat: number; lon: number }>> {
   const store = await seededWithShapes();
   const sts = store.base.rawStopTimesByTrip.get(rawTripId) ?? [];
@@ -2783,7 +2685,7 @@ export async function getTripStopWaypoints(
 export async function getBrigadeShapeOverlay(
   title: string,
   color: string,
-  tripIds: string[]
+  tripIds: string[],
 ): Promise<{
   title: string;
   color: string;
@@ -2835,7 +2737,7 @@ export async function getBrigadeShapeOverlay(
   if (!polylines.length) return null;
 
   const repaired = await Promise.all(
-    polylines.map(({ path, stopChain }) => repairShapeGaps(path, undefined, stopChain))
+    polylines.map(({ path, stopChain }) => repairShapeGaps(path, undefined, stopChain)),
   );
 
   return {
@@ -2889,7 +2791,7 @@ export interface CoursePreview {
  */
 export async function getCoursePreview(
   tripId: string,
-  dateId: string
+  dateId: string,
 ): Promise<CoursePreview | null> {
   if (!/^\d{8}$/.test(dateId)) return null;
   const serviceDay = DateTime.fromFormat(dateId, "yyyyLLdd", { zone: ZONE });
@@ -2939,11 +2841,7 @@ export async function getCoursePreview(
   // NIC — a wtedy klik w autobus nie pokazuje trasy. W takim razie rysujemy
   // surową linię po przystankach/kształcie, żeby trasa była widoczna zawsze.
   const polylines =
-    repaired.polylines.length > 0
-      ? repaired.polylines
-      : path.length >= 2
-        ? [path]
-        : [];
+    repaired.polylines.length > 0 ? repaired.polylines : path.length >= 2 ? [path] : [];
 
   return {
     tripId,
@@ -3049,8 +2947,7 @@ export async function getTripsProgressProfiles(
       const vertexCum: number[] = [0];
       for (let i = 1; i < path.length; i += 1) {
         vertexCum.push(
-          vertexCum[i - 1] +
-            distanceCoords(path[i - 1][0], path[i - 1][1], path[i][0], path[i][1]),
+          vertexCum[i - 1] + distanceCoords(path[i - 1][0], path[i - 1][1], path[i][0], path[i][1]),
         );
       }
       let minSegIdx = 0;

@@ -18,7 +18,7 @@ export class LruTtlCache<K, V> {
 
   constructor(
     private readonly maxEntries: number,
-    private readonly ttlMs: number
+    private readonly ttlMs: number,
   ) {}
 
   get(key: K): V | undefined {
@@ -98,18 +98,13 @@ export interface RuntimeEventMap {
   "routes:overrides-updated": { revision: number };
 }
 
-type EventListener<K extends keyof RuntimeEventMap> = (
-  payload: RuntimeEventMap[K]
-) => void;
+type EventListener<K extends keyof RuntimeEventMap> = (payload: RuntimeEventMap[K]) => void;
 
-const listeners = new Map<
-  keyof RuntimeEventMap,
-  Set<EventListener<keyof RuntimeEventMap>>
->();
+const listeners = new Map<keyof RuntimeEventMap, Set<EventListener<keyof RuntimeEventMap>>>();
 
 export function onRuntimeEvent<K extends keyof RuntimeEventMap>(
   event: K,
-  listener: EventListener<K>
+  listener: EventListener<K>,
 ): () => void {
   let set = listeners.get(event);
   if (!set) {
@@ -124,7 +119,7 @@ export function onRuntimeEvent<K extends keyof RuntimeEventMap>(
 
 export function emitRuntimeEvent<K extends keyof RuntimeEventMap>(
   event: K,
-  payload: RuntimeEventMap[K]
+  payload: RuntimeEventMap[K],
 ): void {
   const set = listeners.get(event);
   if (!set?.size) return;
@@ -180,7 +175,7 @@ function ensureClockVisibilityListener(): void {
 
 export function subscribeSharedClock(
   intervalMs: number,
-  callback: (now: number) => void
+  callback: (now: number) => void,
 ): () => void {
   if (typeof window === "undefined") return () => {};
   ensureClockVisibilityListener();
@@ -300,10 +295,7 @@ export function computeFleetSignature(snapshot: LiveFleetSnapshot): string {
  * pełnej sygnatury przez `join("|")` alokowało nowy, kilkudziesięciokilobajtowy
  * string co 2,5 s. Tutaj liczby wystarczają: to tylko detekcja zmiany.
  */
-export function isSameFleetVehicles(
-  prev: LiveBusVehicle[],
-  next: LiveBusVehicle[],
-): boolean {
+export function isSameFleetVehicles(prev: LiveBusVehicle[], next: LiveBusVehicle[]): boolean {
   if (prev === next) return true;
   if (prev.length !== next.length) return false;
   for (let i = 0; i < next.length; i += 1) {
@@ -380,9 +372,12 @@ function scheduleNextFleetPoll(): void {
   clearFleetTimer();
   const delay = desiredPollIntervalMs();
   if (delay === null || !fleetFetcher) return;
-  fleetTimer = setTimeout(() => {
-    void triggerFleetRefresh(false);
-  }, computeFleetPollDelay(delay, fleetFailureCount));
+  fleetTimer = setTimeout(
+    () => {
+      void triggerFleetRefresh(false);
+    },
+    computeFleetPollDelay(delay, fleetFailureCount),
+  );
 }
 
 export async function triggerFleetRefresh(force = false): Promise<LiveFleetSnapshot | null> {
@@ -436,9 +431,12 @@ export function setFleetDemand(consumerId: string, demand: FleetDemand): () => v
       void triggerFleetRefresh(demand.fast === true);
     } else {
       clearFleetTimer();
-      fleetTimer = setTimeout(() => {
-        void triggerFleetRefresh(false);
-      }, Math.max(150, nextInterval - elapsed));
+      fleetTimer = setTimeout(
+        () => {
+          void triggerFleetRefresh(false);
+        },
+        Math.max(150, nextInterval - elapsed),
+      );
     }
   }
 

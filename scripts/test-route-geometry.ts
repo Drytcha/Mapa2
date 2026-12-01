@@ -227,7 +227,11 @@ const closeTo = (a: [number, number], b: { lat: number; lon: number }, meters: n
     "przystanek końcowy linii 11 to pętla Kozice",
   );
   assert.ok(
-    closeTo([overlay.stops[overlay.stops.length - 1].lat, overlay.stops[overlay.stops.length - 1].lon], loop, 5),
+    closeTo(
+      [overlay.stops[overlay.stops.length - 1].lat, overlay.stops[overlay.stops.length - 1].lon],
+      loop,
+      5,
+    ),
     "przystanek końcowy ma współrzędne pętli",
   );
 }
@@ -240,7 +244,11 @@ const closeTo = (a: [number, number], b: { lat: number; lon: number }, meters: n
   const end = course.polylines[0][course.polylines[0].length - 1];
   assert.ok(closeTo(end, loop, 5), "kurs kończy się na pętli");
   assert.ok(
-    closeTo([course.stops[course.stops.length - 1].lat, course.stops[course.stops.length - 1].lon], loop, 5),
+    closeTo(
+      [course.stops[course.stops.length - 1].lat, course.stops[course.stops.length - 1].lon],
+      loop,
+      5,
+    ),
     "lista przystanków kursu kończy się na pętli",
   );
 }
@@ -256,9 +264,15 @@ const closeTo = (a: [number, number], b: { lat: number; lon: number }, meters: n
     "cały kształt jest rysowany (żadnego punktu nie gubimy)",
   );
   assert.equal(osrmCalls, before, "kształt z paczki nie wymaga zapytań do OSRM");
-  assert.ok(closeTo(course.polylines[0][0], sparseA, 5), "linia startuje w pierwszym punkcie kształtu");
-  assert.ok(closeTo(course.polylines[0][course.polylines[0].length - 1], sparseB, 5) ||
-    closeTo(course.polylines[0][course.polylines[0].length - 1], sparseC, 5), "linia dochodzi do końca kształtu");
+  assert.ok(
+    closeTo(course.polylines[0][0], sparseA, 5),
+    "linia startuje w pierwszym punkcie kształtu",
+  );
+  assert.ok(
+    closeTo(course.polylines[0][course.polylines[0].length - 1], sparseB, 5) ||
+      closeTo(course.polylines[0][course.polylines[0].length - 1], sparseC, 5),
+    "linia dochodzi do końca kształtu",
+  );
 }
 
 // ── 4. Linia 9: brak shapes.txt, OSRM niedostępny — linia i tak jest cała ─────
@@ -267,7 +281,10 @@ const closeTo = (a: [number, number], b: { lat: number; lon: number }, meters: n
   assert.ok(course);
   assert.equal(course.polylines.length, 1, "brak dziur: trasa jest jedną linią");
   assert.equal(course.polylines[0].length, 3, "wszystkie przystanki są na trasie");
-  assert.ok(closeTo(course.polylines[0][0], { lat: 50.76, lon: 16.25 }, 5), "start = pierwszy przystanek");
+  assert.ok(
+    closeTo(course.polylines[0][0], { lat: 50.76, lon: 16.25 }, 5),
+    "start = pierwszy przystanek",
+  );
   assert.ok(
     closeTo(course.polylines[0][2], { lat: 50.78, lon: 16.27 }, 5),
     "koniec = ostatni przystanek",
@@ -313,7 +330,11 @@ const closeTo = (a: [number, number], b: { lat: number; lon: number }, meters: n
 {
   const course = await getCoursePreview("t11b", "20261120");
   assert.ok(course, "kurs linii 11 z bieżącego okresu musi istnieć");
-  assert.equal(course.stops[course.stops.length - 1].name, loop.name, "kurs kończy na pętli Kozice");
+  assert.equal(
+    course.stops[course.stops.length - 1].name,
+    loop.name,
+    "kurs kończy na pętli Kozice",
+  );
   assert.equal(
     course.headsign,
     loop.name,
@@ -384,7 +405,11 @@ const closeTo = (a: [number, number], b: { lat: number; lon: number }, meters: n
   assert.ok(line, "linia 11 musi być w katalogu");
   assert.ok(line.variants.length >= 1, "linia 11 ma co najmniej jeden wariant");
   for (const variant of line.variants) {
-    assert.equal(variant.activeOnRef, true, `wariant ${variant.key} musi kursować w dniu odniesienia`);
+    assert.equal(
+      variant.activeOnRef,
+      true,
+      `wariant ${variant.key} musi kursować w dniu odniesienia`,
+    );
     assert.ok(
       !variant.headsign.toLowerCase().includes("julian"),
       `kierunek wariantu to przystanek z mapy, jest: ${variant.headsign}`,
@@ -394,7 +419,10 @@ const closeTo = (a: [number, number], b: { lat: number; lon: number }, meters: n
       variant.path.every((point) => !closeTo(point, julianow, 400)),
       "żaden wariant linii 11 nie sięga do Nowego Julianowa",
     );
-    assert.ok(closeTo(variant.path[variant.path.length - 1], loop, 10), "wariant kończy się na pętli");
+    assert.ok(
+      closeTo(variant.path[variant.path.length - 1], loop, 10),
+      "wariant kończy się na pętli",
+    );
   }
 }
 

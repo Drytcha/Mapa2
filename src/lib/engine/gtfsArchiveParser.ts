@@ -5,10 +5,7 @@ import { createLap, measureSync } from "../core/perfMarks";
 import { foldStopKey, formatDutyCode } from "../core/text";
 import { WARSAW_ZONE } from "../core/time";
 import type { WalbrzychOperatorKey } from "../types";
-import {
-  dutyCodeFromBlock,
-  resolveDutyOperator,
-} from "./brigadeVerification";
+import { dutyCodeFromBlock, resolveDutyOperator } from "./brigadeVerification";
 import { technicalTripCode, type TechnicalTripCode } from "./technicalTrips";
 
 /** Oficjalna paleta barw linii komunikacji miejskiej Wałbrzycha. */
@@ -172,8 +169,7 @@ function createCsvReader(text: string): {
     while (pos < len) {
       let end = clean.indexOf("\n", pos);
       if (end === -1) end = len;
-      const sliceEnd =
-        end > pos && clean.charCodeAt(end - 1) === 13 ? end - 1 : end;
+      const sliceEnd = end > pos && clean.charCodeAt(end - 1) === 13 ? end - 1 : end;
       const line = clean.slice(pos, sliceEnd);
       pos = end + 1;
       if (line.length > 0) return line;
@@ -285,12 +281,9 @@ export async function parseArchiveBytesDirect(
   const feedRows = parseCsvRows(readTxt("feed_info.txt"));
   const agencyRows = parseCsvRows(readTxt("agency.txt"));
   const defaultAgency = agencyRows[0]?.agency_name || "ZDKiUM / MPK Wałbrzych";
-  const feedVersion =
-    feedRows[0]?.feed_version || new Date(nowMs).toISOString().slice(0, 10);
-  const feedStartDate =
-    Number.parseInt(feedRows[0]?.feed_start_date ?? "", 10) || 0;
-  const feedEndDate =
-    Number.parseInt(feedRows[0]?.feed_end_date ?? "", 10) || 0;
+  const feedVersion = feedRows[0]?.feed_version || new Date(nowMs).toISOString().slice(0, 10);
+  const feedStartDate = Number.parseInt(feedRows[0]?.feed_start_date ?? "", 10) || 0;
+  const feedEndDate = Number.parseInt(feedRows[0]?.feed_end_date ?? "", 10) || 0;
 
   lap("gtfs:csv:feed");
   await maybeYield();
@@ -322,7 +315,8 @@ export async function parseArchiveBytesDirect(
     }
   }
   const routes = Array.from(canonicalByShort.values()).sort(
-    (a, b) => a.sortOrder - b.sortOrder || a.shortName.localeCompare(b.shortName, "pl", { numeric: true }),
+    (a, b) =>
+      a.sortOrder - b.sortOrder || a.shortName.localeCompare(b.shortName, "pl", { numeric: true }),
   );
 
   lap("gtfs:csv:routes");
@@ -428,8 +422,7 @@ export async function parseArchiveBytesDirect(
     const day = Number(ds.slice(6, 8));
     const dow = new Date(Date.UTC(y, m, day)).getUTCDay();
     const sidList = [...sids].map((s) => s.toUpperCase());
-    const isSun =
-      sidList.some((s) => s.endsWith("_NS") || s.endsWith("_NH")) || dow === 0;
+    const isSun = sidList.some((s) => s.endsWith("_NS") || s.endsWith("_NH")) || dow === 0;
     const isSat = !isSun && (sidList.some((s) => s.endsWith("_SO")) || dow === 6);
     if (isSun) dayTypeDates.sunday.push(d);
     else if (isSat) dayTypeDates.saturday.push(d);
@@ -535,12 +528,9 @@ export async function parseArchiveBytesDirect(
     const rawBrigade = (t.block_id || t.brigade || "").trim();
     const verifiedKursowka =
       (rawBrigade && rawBrigade !== "0" && rawBrigade !== "1"
-        ? dutyCodeFromBlock(rawBrigade) ?? formatDutyCode(rawBrigade, "/")
+        ? (dutyCodeFromBlock(rawBrigade) ?? formatDutyCode(rawBrigade, "/"))
         : "") || "";
-    const operatorKey = resolveDutyOperator(
-      t.service_id,
-      verifiedKursowka || rawBrigade,
-    );
+    const operatorKey = resolveDutyOperator(t.service_id, verifiedKursowka || rawBrigade);
 
     const detail: RawTripDetail = {
       rawTripId: t.trip_id,

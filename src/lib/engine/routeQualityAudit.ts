@@ -9,24 +9,12 @@
  *  5. `length-mismatch` — duża rozbieżność długości trasy względem łańcucha przystanków
  */
 
-import {
-  distanceCoords,
-  pointToSegmentMeters,
-  polylineLengthMeters,
-} from "../core/spatial";
+import { distanceCoords, pointToSegmentMeters, polylineLengthMeters } from "../core/spatial";
 import { compareLineCodes } from "../core/text";
-import {
-  getLineCatalogue,
-  type LineEntry,
-  type LineVariant,
-} from "./lineRoutes";
+import { getLineCatalogue, type LineEntry, type LineVariant } from "./lineRoutes";
 
 export type RouteAuditIssueKind =
-  | "missing-shape"
-  | "stop-off-route"
-  | "straight-jump"
-  | "sharp-zigzag"
-  | "length-mismatch";
+  "missing-shape" | "stop-off-route" | "straight-jump" | "sharp-zigzag" | "length-mismatch";
 
 export type RouteAuditSeverity = "error" | "warning" | "ok";
 
@@ -151,14 +139,7 @@ function minDistanceStopToPath(
   for (let i = 0; i < path.length - 1; i += 1) {
     const a = path[i];
     const b = path[i + 1];
-    const { distance } = pointToSegmentMeters(
-      stop.lat,
-      stop.lon,
-      a[0],
-      a[1],
-      b[0],
-      b[1],
-    );
+    const { distance } = pointToSegmentMeters(stop.lat, stop.lon, a[0], a[1], b[0], b[1]);
     if (distance < best) best = distance;
   }
   return Number.isFinite(best) ? best : 0;
@@ -245,8 +226,7 @@ export function auditLineVariant(
       .slice(0, 3)
       .map((s) => `„${s.name}” (${s.meters} m)`)
       .join(", ");
-    const extra =
-      offRouteStops.length > 3 ? ` i ${offRouteStops.length - 3} kolejne` : "";
+    const extra = offRouteStops.length > 3 ? ` i ${offRouteStops.length - 3} kolejne` : "";
     issues.push({
       kind: "stop-off-route",
       severity,
@@ -287,9 +267,7 @@ export function auditLineVariant(
     jumps.sort((a, b) => b.meters - a.meters);
     const worstJump = jumps[0];
     const severity =
-      worstJump.meters >= thresholds.jumpErrorMeters || jumps.length >= 3
-        ? "error"
-        : "warning";
+      worstJump.meters >= thresholds.jumpErrorMeters || jumps.length >= 3 ? "error" : "warning";
     issues.push({
       kind: "straight-jump",
       severity,
@@ -334,16 +312,10 @@ export function auditLineVariant(
       if (turnDeg < thresholds.zigzagMinAngleDeg) continue;
 
       // Wykluczamy naturalne zawrotki przy pętlach początkowej/końcowej oraz przy przystankach kieszeniowych.
-      if (
-        firstStop &&
-        distanceCoords(p1[0], p1[1], firstStop.lat, firstStop.lon) <= 120
-      ) {
+      if (firstStop && distanceCoords(p1[0], p1[1], firstStop.lat, firstStop.lon) <= 120) {
         continue;
       }
-      if (
-        lastStop &&
-        distanceCoords(p1[0], p1[1], lastStop.lat, lastStop.lon) <= 120
-      ) {
+      if (lastStop && distanceCoords(p1[0], p1[1], lastStop.lat, lastStop.lon) <= 120) {
         continue;
       }
       if (nearAnyStop(p1, stops, 45)) continue;
@@ -360,8 +332,7 @@ export function auditLineVariant(
   if (zigzags.length > 0) {
     zigzags.sort((a, b) => b.armM - a.armM || b.angleDeg - a.angleDeg);
     const worst = zigzags[0];
-    const severity =
-      worst.armM >= 100 || zigzags.length >= 2 ? "error" : "warning";
+    const severity = worst.armM >= 100 || zigzags.length >= 2 ? "error" : "warning";
     issues.push({
       kind: "sharp-zigzag",
       severity,
@@ -389,8 +360,7 @@ export function auditLineVariant(
   ) {
     const diffM = shapeLengthMeters - stopChainLengthMeters;
     if (lengthRatio >= thresholds.lengthRatioHighWarn && diffM >= 1_200) {
-      const severity =
-        lengthRatio >= thresholds.lengthRatioHighError ? "error" : "warning";
+      const severity = lengthRatio >= thresholds.lengthRatioHighError ? "error" : "warning";
       const mid = path[Math.floor(path.length / 2)] ?? path[0];
       issues.push({
         kind: "length-mismatch",
@@ -431,11 +401,7 @@ export function auditLineVariant(
 
   const hasError = issues.some((i) => i.severity === "error");
   const hasWarning = issues.some((i) => i.severity === "warning");
-  const severity: RouteAuditSeverity = hasError
-    ? "error"
-    : hasWarning
-      ? "warning"
-      : "ok";
+  const severity: RouteAuditSeverity = hasError ? "error" : hasWarning ? "warning" : "ok";
 
   // Priorytet: błędy krytyczne na głównych, częstych wariantach idą na samą górę listy.
   let priorityScore = 0;
@@ -529,14 +495,12 @@ export function auditLineCatalogue(
       warningVariants,
       okVariants,
       customizedVariants,
-      worstSeverity:
-        errorVariants > 0 ? "error" : warningVariants > 0 ? "warning" : "ok",
+      worstSeverity: errorVariants > 0 ? "error" : warningVariants > 0 ? "warning" : "ok",
       topPriorityScore,
     });
   }
 
-  const severityRank = (s: RouteAuditSeverity) =>
-    s === "error" ? 0 : s === "warning" ? 1 : 2;
+  const severityRank = (s: RouteAuditSeverity) => (s === "error" ? 0 : s === "warning" ? 1 : 2);
 
   allVariants.sort(
     (a, b) =>

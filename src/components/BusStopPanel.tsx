@@ -110,10 +110,10 @@ export default function BusStopPanel({
           <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-brand text-on-brand">
             <Bus className="h-3 w-3" strokeWidth={2.1} />
           </span>
-          <h2 className="truncate text-[11.5px] font-extrabold tracking-[-0.01em] text-ink">
+          <h2 className="truncate text-body font-extrabold tracking-[-0.01em] text-ink">
             Przystanki autobusowe
           </h2>
-          <span className="metric shrink-0 rounded-full bg-soft px-1.5 py-[2px] text-[8px] font-bold text-mute">
+          <span className="metric shrink-0 rounded-full bg-soft px-1.5 py-[2px] text-tiny font-bold text-mute">
             {stops.length}
           </span>
         </button>
@@ -159,15 +159,15 @@ export default function BusStopPanel({
                 onClick={() => onScope(item.id)}
                 aria-pressed={scope === item.id}
                 className={cn(
-                  "flex h-6 flex-1 items-center justify-center gap-1 rounded-md text-[9px] font-bold transition-all",
+                  "flex h-6 flex-1 items-center justify-center gap-1 rounded-md text-mini font-bold transition-all",
                   scope === item.id
                     ? "bg-surface text-brand-ink shadow-[0_1px_3px_rgba(13,42,28,0.12)]"
-                    : "text-mute hover:text-ink"
+                    : "text-mute hover:text-ink",
                 )}
               >
                 {item.id === "near" && <RouteIcon className="h-2.5 w-2.5" />}
                 {item.label}
-                <span className="metric text-[7.5px] opacity-70">{item.count}</span>
+                <span className="metric text-tiny opacity-70">{item.count}</span>
               </button>
             ))}
           </div>
@@ -175,7 +175,7 @@ export default function BusStopPanel({
           <div
             className={cn(
               "mt-1.5 flex h-[30px] items-center gap-1.5 rounded-lg border bg-raised px-2 transition-colors focus-within:border-brand/50 focus-within:bg-surface",
-              query ? "border-line-strong" : "border-transparent"
+              query ? "border-line-strong" : "border-transparent",
             )}
           >
             <Search className="h-3 w-3 shrink-0 text-mute" strokeWidth={2.2} />
@@ -184,7 +184,7 @@ export default function BusStopPanel({
               onChange={(event) => onQuery(event.target.value)}
               placeholder="Filtruj: nazwa, numer linii…"
               aria-label="Filtruj przystanki autobusowe"
-              className="min-w-0 flex-1 bg-transparent text-[11px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-mute"
+              className="min-w-0 flex-1 bg-transparent text-sm2 font-semibold text-ink outline-none placeholder:font-medium placeholder:text-mute"
               autoComplete="off"
               spellCheck={false}
             />
@@ -201,7 +201,7 @@ export default function BusStopPanel({
           </div>
 
           <div className="mt-2 flex items-start justify-between gap-2">
-            <p className="flex min-w-0 flex-1 items-start gap-1 text-[9px] font-semibold leading-snug text-mute">
+            <p className="flex min-w-0 flex-1 items-start gap-1 text-mini font-semibold leading-snug text-mute">
               <Layers3 className="mt-0.5 h-3 w-3 shrink-0" />
               <span className="break-words">Obszar: {scopeLabel}</span>
             </p>
@@ -209,7 +209,7 @@ export default function BusStopPanel({
               type="button"
               onClick={onAddNearRoute}
               disabled={!canAdd || nearRoute.size === 0}
-              className="flex shrink-0 items-center gap-1 rounded-md border border-brand/25 bg-brand-soft px-2 py-1 text-[9px] font-extrabold text-brand-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex shrink-0 items-center gap-1 rounded-md border border-brand/25 bg-brand-soft px-2 py-1 text-mini font-extrabold text-brand-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-40"
               title="Wstaw wszystkie przystanki leżące przy trasie, w kolejności przejazdu"
             >
               <Plus className="h-3 w-3" strokeWidth={2.8} />
@@ -221,7 +221,7 @@ export default function BusStopPanel({
             <p
               role="status"
               aria-live="polite"
-              className="mt-2 flex items-center gap-1.5 rounded-lg bg-brand-soft px-2.5 py-1.5 text-[9px] font-bold text-brand-ink"
+              className="mt-2 flex items-center gap-1.5 rounded-lg bg-brand-soft px-2.5 py-1.5 text-mini font-bold text-brand-ink"
             >
               <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
               <span className="truncate">
@@ -235,11 +235,11 @@ export default function BusStopPanel({
               role="alert"
               className="mt-2 rounded-lg border border-warning/25 bg-warning-soft px-2.5 py-2"
             >
-              <p className="text-[9px] font-bold leading-snug text-warning">{error}</p>
+              <p className="text-mini font-bold leading-snug text-warning">{error}</p>
               <button
                 type="button"
                 onClick={onRefresh}
-                className="mt-1 text-[9px] font-extrabold text-warning underline underline-offset-2"
+                className="mt-1 text-mini font-extrabold text-warning underline underline-offset-2"
               >
                 Spróbuj ponownie
               </button>
@@ -253,14 +253,16 @@ export default function BusStopPanel({
                 const inRoute = group.members.some((stop) => usedKeys.has(stopKey(stop)));
                 const isSelected = group.members.some((stop) => stop.id === selectedId);
                 const nearDistance = Math.min(
-                  ...group.members.map((stop) => nearRoute.get(stop.id) ?? Number.POSITIVE_INFINITY)
+                  ...group.members.map(
+                    (stop) => nearRoute.get(stop.id) ?? Number.POSITIVE_INFINITY,
+                  ),
                 );
                 return (
                   <div
                     key={group.key}
                     className={cn(
                       "group flex items-center gap-2 rounded-lg px-1.5 py-1.5 transition-colors",
-                      isSelected ? "bg-brand-soft" : "hover:bg-raised"
+                      isSelected ? "bg-brand-soft" : "hover:bg-raised",
                     )}
                   >
                     <button
@@ -270,21 +272,21 @@ export default function BusStopPanel({
                     >
                       <span
                         className={cn(
-                          "mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border text-[8.5px] font-extrabold",
+                          "mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border text-tiny font-extrabold",
                           inRoute
                             ? "border-brand bg-brand text-on-brand"
                             : isSelected
                               ? "border-[#17240f] bg-highlight text-[#17240f]"
                               : Number.isFinite(nearDistance)
                                 ? "border-brand/40 bg-highlight-soft text-brand-ink"
-                                : "border-line bg-surface text-brand-ink"
+                                : "border-line bg-surface text-brand-ink",
                         )}
                       >
                         <MapPin className="h-2.5 w-2.5" strokeWidth={2.3} />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-start gap-1">
-                          <span className="break-words text-[10.5px] font-bold leading-snug text-ink">
+                          <span className="break-words text-2sm font-bold leading-snug text-ink">
                             {group.name}
                           </span>
                           {group.members.some((stop) => stop.shelter) && (
@@ -295,20 +297,20 @@ export default function BusStopPanel({
                         </span>
                         <span className="mt-0.5 flex flex-wrap items-center gap-1">
                           {Number.isFinite(nearDistance) && (
-                            <span className="metric rounded bg-highlight-soft px-1 py-[1px] text-[7.5px] font-bold text-brand-ink">
+                            <span className="metric rounded bg-highlight-soft px-1 py-[1px] text-tiny font-bold text-brand-ink">
                               {Math.round(nearDistance)} m od trasy
                             </span>
                           )}
                           {group.lines.slice(0, 6).map((line) => (
                             <span
                               key={line}
-                              className="metric rounded border border-line bg-surface px-1 py-[1px] text-[7.5px] font-bold text-ink-soft"
+                              className="metric rounded border border-line bg-surface px-1 py-[1px] text-tiny font-bold text-ink-soft"
                             >
                               {line}
                             </span>
                           ))}
                           {group.lines.length === 0 && !Number.isFinite(nearDistance) && (
-                            <span className="text-[7.5px] text-mute">
+                            <span className="text-tiny text-mute">
                               {member.operator ?? "Przystanek OSM"}
                             </span>
                           )}
@@ -329,7 +331,7 @@ export default function BusStopPanel({
                         "grid h-6 w-6 shrink-0 place-items-center rounded-md border transition-colors",
                         inRoute
                           ? "border-brand/20 bg-brand-soft text-brand-ink"
-                          : "border-line bg-surface text-ink-soft hover:border-brand/50 hover:text-brand-ink disabled:opacity-40"
+                          : "border-line bg-surface text-ink-soft hover:border-brand/50 hover:text-brand-ink disabled:opacity-40",
                       )}
                     >
                       <Plus className="h-3 w-3" strokeWidth={2.5} />
@@ -339,14 +341,14 @@ export default function BusStopPanel({
               })}
 
               {shown.length === 0 && (
-                <p className="py-4 text-center text-[9.5px] text-mute">
+                <p className="py-4 text-center text-2sm text-mute">
                   {scope === "near"
                     ? "Wyznacz trasę, aby zobaczyć przystanki leżące przy niej."
                     : "Brak przystanków pasujących do filtra."}
                 </p>
               )}
               {groups.length > shown.length && (
-                <p className="pt-1.5 text-center text-[8px] font-semibold text-mute">
+                <p className="pt-1.5 text-center text-tiny font-semibold text-mute">
                   Pokazano pierwsze {shown.length} z {groups.length} przystanków — użyj filtra
                   powyżej.
                 </p>

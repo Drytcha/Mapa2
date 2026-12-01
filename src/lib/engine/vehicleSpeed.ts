@@ -16,12 +16,7 @@ import { distanceCoords } from "@/lib/core/spatial";
 const history = new Map<string, Fix>();
 const distanceMeters = distanceCoords;
 
-export function trackSpeed(
-  vehicleId: string,
-  lat: number,
-  lon: number,
-  ts: number
-): number | null {
+export function trackSpeed(vehicleId: string, lat: number, lon: number, ts: number): number | null {
   const now = Date.now();
   const prev = history.get(vehicleId);
   if (!prev) {

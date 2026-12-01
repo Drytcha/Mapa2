@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Eye, Heart, Loader2, MapPinned, Navigation, Pencil, Search, Waypoints, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Eye,
+  Heart,
+  Loader2,
+  MapPinned,
+  Navigation,
+  Pencil,
+  Search,
+  Waypoints,
+  X,
+} from "lucide-react";
 import { DateTime } from "luxon";
 import { onRuntimeEvent } from "@/lib/core/runtimeHub";
 import { foldPolish, isPlannerOnlyLine } from "@/lib/core/text";
 import { WARSAW_ZONE } from "@/lib/core/time";
 import { getBrigadeShapeOverlay } from "@/lib/engine/gtfsStore";
-import {
-  getLineCatalogue,
-  type LineEntry,
-  type LineVariant,
-} from "@/lib/engine/lineRoutes";
+import { getLineCatalogue, type LineEntry, type LineVariant } from "@/lib/engine/lineRoutes";
 import { lineLegend } from "@/lib/lineLegend";
 import type { FavoriteLineItem } from "@/lib/favorites";
 import { cn } from "@/utils/cn";
@@ -105,7 +113,9 @@ function RoutePreview({
   }, [variants]);
 
   const active = shapes.find((shape) => shape.key === activeKey);
-  const ordered = [...shapes].sort((a, b) => Number(a.key === activeKey) - Number(b.key === activeKey));
+  const ordered = [...shapes].sort(
+    (a, b) => Number(a.key === activeKey) - Number(b.key === activeKey),
+  );
 
   return (
     <svg
@@ -141,8 +151,22 @@ function RoutePreview({
       })}
       {(active ? [active] : shapes.length === 1 ? shapes : []).map((shape) => (
         <g key={`ends-${shape.key}`}>
-          <circle cx={shape.start[0]} cy={shape.start[1]} r={6} fill="#0891b2" stroke="#fff" strokeWidth={2.5} />
-          <circle cx={shape.end[0]} cy={shape.end[1]} r={6} fill="#e11d48" stroke="#fff" strokeWidth={2.5} />
+          <circle
+            cx={shape.start[0]}
+            cy={shape.start[1]}
+            r={6}
+            fill="#0891b2"
+            stroke="#fff"
+            strokeWidth={2.5}
+          />
+          <circle
+            cx={shape.end[0]}
+            cy={shape.end[1]}
+            r={6}
+            fill="#e11d48"
+            stroke="#fff"
+            strokeWidth={2.5}
+          />
         </g>
       ))}
     </svg>
@@ -173,10 +197,7 @@ export default function LinesDialog({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [embeddedDetailOpen, setEmbeddedDetailOpen] = useState(false);
 
-  const today = useMemo(
-    () => Number(DateTime.now().setZone(WARSAW_ZONE).toFormat("yyyyLLdd")),
-    []
-  );
+  const today = useMemo(() => Number(DateTime.now().setZone(WARSAW_ZONE).toFormat("yyyyLLdd")), []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -207,13 +228,13 @@ export default function LinesDialog({
 
   const visible = useMemo(
     () => (isPlanner ? entries : entries.filter((entry) => !isPlannerOnlyLine(entry.shortName))),
-    [entries, isPlanner]
+    [entries, isPlanner],
   );
   const filtered = useMemo(() => {
     const needle = foldPolish(query.trim());
     if (!needle) return visible;
     return visible.filter((entry) =>
-      foldPolish(`${entry.shortName} ${entry.longName}`).includes(needle)
+      foldPolish(`${entry.shortName} ${entry.longName}`).includes(needle),
     );
   }, [visible, query]);
 
@@ -228,7 +249,14 @@ export default function LinesDialog({
       color: selected.color,
       textColor: selected.textColor,
     });
-  }, [open, selected?.shortName, selected?.longName, selected?.color, selected?.textColor, onActiveFavoriteLineChange]);
+  }, [
+    open,
+    selected?.shortName,
+    selected?.longName,
+    selected?.color,
+    selected?.textColor,
+    onActiveFavoriteLineChange,
+  ]);
 
   useEffect(() => {
     if (!open || !focusLineShortName) return;
@@ -251,7 +279,9 @@ export default function LinesDialog({
   }, [open, focusLineShortName, visible, onFavoriteLineFocusHandled, onActiveFavoriteLineChange]);
 
   const activeKey =
-    selected && selected.variants.some((variant) => variant.key === selectedKey) ? selectedKey : null;
+    selected && selected.variants.some((variant) => variant.key === selectedKey)
+      ? selectedKey
+      : null;
   const shownVariants = selected
     ? expanded
       ? selected.variants
@@ -272,7 +302,7 @@ export default function LinesDialog({
       const overlay = await getBrigadeShapeOverlay(
         title,
         entry.color,
-        variants.map((variant) => variant.representativeTripId)
+        variants.map((variant) => variant.representativeTripId),
       );
       if (!overlay) {
         setError("Brak geometrii trasy dla tej linii w rozkładzie.");
@@ -300,8 +330,8 @@ export default function LinesDialog({
           <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-brand-soft text-brand-ink">
             <Waypoints className="h-3.5 w-3.5" />
           </span>
-          <h2 className="text-[13px] font-extrabold tracking-[-0.02em] text-ink">Linie Wałbrzych</h2>
-          <span className="hidden min-w-0 truncate text-[9px] text-mute md:inline">
+          <h2 className="text-md font-extrabold tracking-[-0.02em] text-ink">Linie Wałbrzych</h2>
+          <span className="hidden min-w-0 truncate text-mini text-mute md:inline">
             Wszystkie linie i przebieg ich tras według aktualnego rozkładu
           </span>
           <button
@@ -316,7 +346,7 @@ export default function LinesDialog({
       )}
 
       {loading && !entries.length ? (
-        <div role="status" className="flex items-center gap-2 p-6 text-[11.5px] text-mute">
+        <div role="status" className="flex items-center gap-2 p-6 text-body text-mute">
           <Loader2 className="h-4 w-4 animate-spin" />
           Wczytywanie linii i tras…
         </div>
@@ -346,7 +376,7 @@ export default function LinesDialog({
                   placeholder="Szukaj linii lub kierunku…"
                   aria-label="Szukaj linii"
                   autoComplete="off"
-                  className="min-w-0 flex-1 bg-transparent text-[12px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-mute"
+                  className="min-w-0 flex-1 bg-transparent text-body font-semibold text-ink outline-none placeholder:font-medium placeholder:text-mute"
                 />
                 {query && (
                   <button
@@ -359,82 +389,110 @@ export default function LinesDialog({
                   </button>
                 )}
               </div>
-              <p className="mt-2 px-1 text-[11px] font-semibold text-mute">
+              <p className="mt-2 px-1 text-sm2 font-semibold text-mute">
                 {filtered.length} {filtered.length === 1 ? "linia" : "linii"}
               </p>
             </div>
-            <ul aria-label="Lista linii" className="scroll-area min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 pb-3">
+            <ul
+              aria-label="Lista linii"
+              className="scroll-area min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 pb-3"
+            >
               {filtered.map((entry) => {
                 const isActive = selected?.shortName === entry.shortName;
                 return (
                   <li key={entry.shortName}>
                     <div className="flex items-stretch gap-1">
-                    <button
-                      type="button"
-                      data-testid="line-card"
-                      aria-pressed={isActive}
-                      onClick={() => {
-                        setSelectedLine(entry.shortName);
-                        setSelectedKey(null);
-                        setExpanded(false);
-                        if (embedded) {
-                          setEmbeddedDetailOpen(true);
-                          const mainVariant = entry.variants[0];
-                          if (mainVariant) {
-                            setSelectedKey(mainVariant.key);
-                            void showOnMap(
-                              entry,
-                              [mainVariant],
-                              `Linia ${entry.shortName} · ${mainVariant.headsign}`,
-                              mainVariant.key,
-                            );
+                      <button
+                        type="button"
+                        data-testid="line-card"
+                        aria-pressed={isActive}
+                        onClick={() => {
+                          setSelectedLine(entry.shortName);
+                          setSelectedKey(null);
+                          setExpanded(false);
+                          if (embedded) {
+                            setEmbeddedDetailOpen(true);
+                            const mainVariant = entry.variants[0];
+                            if (mainVariant) {
+                              setSelectedKey(mainVariant.key);
+                              void showOnMap(
+                                entry,
+                                [mainVariant],
+                                `Linia ${entry.shortName} · ${mainVariant.headsign}`,
+                                mainVariant.key,
+                              );
+                            }
                           }
-                        }
-                      }}
-                      className={cn(
-                        "flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors",
-                        !embedded && isActive
-                          ? "bg-brand-soft"
-                          : "hover:bg-soft/75",
-                      )}
-                    >
-                      <span
-                        className="metric grid h-9 min-w-[42px] shrink-0 place-items-center rounded-lg px-2 text-[14px] font-extrabold shadow-xs"
-                        style={{ backgroundColor: entry.color, color: entry.textColor }}
+                        }}
+                        className={cn(
+                          "flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors",
+                          !embedded && isActive ? "bg-brand-soft" : "hover:bg-soft/75",
+                        )}
                       >
-                        {entry.shortName}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block break-words text-[12.5px] font-bold leading-snug text-ink">{entry.longName}</span>
-                        <span className="mt-0.5 block text-[11px] leading-snug text-mute">
-                          {entry.variants.length} {entry.variants.length === 1 ? "wariant trasy" : "warianty/ów trasy"}
-                          {entry.from > today && (
-                            <span className="ml-1 font-bold text-warning">· od {dateLabel(entry.from)}</span>
-                          )}
+                        <span
+                          className="metric grid h-9 min-w-[42px] shrink-0 place-items-center rounded-lg px-2 text-lg2 font-extrabold shadow-xs"
+                          style={{ backgroundColor: entry.color, color: entry.textColor }}
+                        >
+                          {entry.shortName}
                         </span>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={favoriteLines.some((line) => line.shortName === entry.shortName) ? `Usuń linię ${entry.shortName} z ulubionych` : `Dodaj linię ${entry.shortName} do ulubionych`}
-                      aria-pressed={favoriteLines.some((line) => line.shortName === entry.shortName)}
-                      data-testid="favorite-line-toggle"
-                      onClick={() => onToggleFavoriteLine?.({ shortName: entry.shortName, longName: entry.longName, color: entry.color, textColor: entry.textColor })}
-                      className={cn(
-                        "grid w-9 shrink-0 place-items-center rounded-xl transition-colors",
-                        favoriteLines.some((line) => line.shortName === entry.shortName)
-                          ? "bg-rose-500/10 text-rose-600"
-                          : "text-mute hover:bg-soft hover:text-rose-600",
-                      )}
-                    >
-                      <Heart className="h-4 w-4" fill={favoriteLines.some((line) => line.shortName === entry.shortName) ? "currentColor" : "none"} />
-                    </button>
+                        <span className="min-w-0 flex-1">
+                          <span className="block break-words text-body font-bold leading-snug text-ink">
+                            {entry.longName}
+                          </span>
+                          <span className="mt-0.5 block text-sm2 leading-snug text-mute">
+                            {entry.variants.length}{" "}
+                            {entry.variants.length === 1 ? "wariant trasy" : "warianty/ów trasy"}
+                            {entry.from > today && (
+                              <span className="ml-1 font-bold text-warning">
+                                · od {dateLabel(entry.from)}
+                              </span>
+                            )}
+                          </span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={
+                          favoriteLines.some((line) => line.shortName === entry.shortName)
+                            ? `Usuń linię ${entry.shortName} z ulubionych`
+                            : `Dodaj linię ${entry.shortName} do ulubionych`
+                        }
+                        aria-pressed={favoriteLines.some(
+                          (line) => line.shortName === entry.shortName,
+                        )}
+                        data-testid="favorite-line-toggle"
+                        onClick={() =>
+                          onToggleFavoriteLine?.({
+                            shortName: entry.shortName,
+                            longName: entry.longName,
+                            color: entry.color,
+                            textColor: entry.textColor,
+                          })
+                        }
+                        className={cn(
+                          "grid w-9 shrink-0 place-items-center rounded-xl transition-colors",
+                          favoriteLines.some((line) => line.shortName === entry.shortName)
+                            ? "bg-rose-500/10 text-rose-600"
+                            : "text-mute hover:bg-soft hover:text-rose-600",
+                        )}
+                      >
+                        <Heart
+                          className="h-4 w-4"
+                          fill={
+                            favoriteLines.some((line) => line.shortName === entry.shortName)
+                              ? "currentColor"
+                              : "none"
+                          }
+                        />
+                      </button>
                     </div>
                   </li>
                 );
               })}
               {!filtered.length && (
-                <li className="px-3 py-8 text-center text-[12px] text-mute">Brak linii pasujących do wyszukiwania.</li>
+                <li className="px-3 py-8 text-center text-body text-mute">
+                  Brak linii pasujących do wyszukiwania.
+                </li>
               )}
             </ul>
           </aside>
@@ -452,7 +510,7 @@ export default function LinesDialog({
                 type="button"
                 data-testid="lines-back-to-list"
                 onClick={() => setEmbeddedDetailOpen(false)}
-                className="mb-3 flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[12px] font-bold text-brand-ink transition-colors hover:bg-soft/80"
+                className="mb-3 flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-body font-bold text-brand-ink transition-colors hover:bg-soft/80"
               >
                 <ArrowLeft className="h-4 w-4" strokeWidth={2.2} />
                 Wszystkie linie
@@ -462,26 +520,33 @@ export default function LinesDialog({
               <div className="mx-auto max-w-[760px] space-y-3">
                 <div className="flex items-start gap-3">
                   <span
-                    className="metric grid h-11 min-w-[52px] shrink-0 place-items-center rounded-lg px-2 text-[20px] font-extrabold"
+                    className="metric grid h-11 min-w-[52px] shrink-0 place-items-center rounded-lg px-2 text-2xl2 font-extrabold"
                     style={{ backgroundColor: selected.color, color: selected.textColor }}
                   >
                     {selected.shortName}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <h3 className="text-[14px] font-extrabold leading-tight text-ink">{selected.longName}</h3>
-                    <p className="mt-0.5 text-[9px] font-semibold text-mute">
-                      Rozkład: {dateLabel(selected.from)} – {dateLabel(selected.to)} · w dzień roboczy{" "}
-                      {dateLabel(selected.refDate)}: {selected.refTrips} {tripsNoun(selected.refTrips)}
+                    <h3 className="text-lg2 font-extrabold leading-tight text-ink">
+                      {selected.longName}
+                    </h3>
+                    <p className="mt-0.5 text-mini font-semibold text-mute">
+                      Rozkład: {dateLabel(selected.from)} – {dateLabel(selected.to)} · w dzień
+                      roboczy {dateLabel(selected.refDate)}: {selected.refTrips}{" "}
+                      {tripsNoun(selected.refTrips)}
                     </p>
                     {selected.from > today && (
-                      <p className="mt-1 inline-block rounded bg-warning-soft px-1.5 py-0.5 text-[9px] font-bold text-warning">
+                      <p className="mt-1 inline-block rounded bg-warning-soft px-1.5 py-0.5 text-mini font-bold text-warning">
                         Linia kursuje od {dateLabel(selected.from)}.
                       </p>
                     )}
                   </div>
                 </div>
 
-                <RoutePreview variants={selected.variants} activeKey={activeKey} color={selected.color} />
+                <RoutePreview
+                  variants={selected.variants}
+                  activeKey={activeKey}
+                  color={selected.color}
+                />
 
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -493,12 +558,16 @@ export default function LinesDialog({
                         selected,
                         selected.variants,
                         `Linia ${selected.shortName} · wszystkie warianty`,
-                        "all"
+                        "all",
                       )
                     }
-                    className="flex h-8 items-center gap-1.5 rounded-lg bg-brand px-3 text-[10px] font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-60"
+                    className="flex h-8 items-center gap-1.5 rounded-lg bg-brand px-3 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-60"
                   >
-                    {busyKey === "all" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MapPinned className="h-3.5 w-3.5" />}
+                    {busyKey === "all" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <MapPinned className="h-3.5 w-3.5" />
+                    )}
                     Pokaż całą linię na mapie
                   </button>
                   {isPlanner && onEditLineRoute && (
@@ -512,7 +581,7 @@ export default function LinesDialog({
                         );
                         onClose();
                       }}
-                      className="flex h-8 items-center gap-1.5 rounded-lg border border-brand/40 bg-brand-soft px-3 text-[10px] font-extrabold text-brand-ink transition-colors hover:border-brand"
+                      className="flex h-8 items-center gap-1.5 rounded-lg border border-brand/40 bg-brand-soft px-3 text-2sm font-extrabold text-brand-ink transition-colors hover:border-brand"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       Edytuj przebieg linii
@@ -522,7 +591,7 @@ export default function LinesDialog({
                     <button
                       type="button"
                       onClick={() => setSelectedKey(null)}
-                      className="h-8 rounded-lg border border-line bg-surface px-2.5 text-[9.5px] font-bold text-ink-soft hover:bg-soft hover:text-ink"
+                      className="h-8 rounded-lg border border-line bg-surface px-2.5 text-2sm font-bold text-ink-soft hover:bg-soft hover:text-ink"
                     >
                       Pokaż wszystkie warianty na szkicu
                     </button>
@@ -530,13 +599,16 @@ export default function LinesDialog({
                 </div>
 
                 {error && (
-                  <p role="alert" className="rounded-md border border-warning/30 bg-warning-soft px-2 py-1.5 text-[9.5px] font-bold text-warning">
+                  <p
+                    role="alert"
+                    className="rounded-md border border-warning/30 bg-warning-soft px-2 py-1.5 text-2sm font-bold text-warning"
+                  >
                     {error}
                   </p>
                 )}
 
                 <div>
-                  <h4 className="mb-1.5 text-[8.5px] font-extrabold uppercase tracking-[0.12em] text-mute">
+                  <h4 className="mb-1.5 text-tiny font-extrabold uppercase tracking-[0.12em] text-mute">
                     Warianty tras ({selected.variants.length})
                   </h4>
                   <ul className="space-y-1.5">
@@ -549,7 +621,7 @@ export default function LinesDialog({
                           className={cn(
                             "rounded-lg border p-1.5",
                             embedded ? "flex flex-col gap-1.5" : "flex items-stretch gap-1.5",
-                            isActive ? "border-brand bg-brand-soft" : "border-line bg-raised/60"
+                            isActive ? "border-brand bg-brand-soft" : "border-line bg-raised/60",
                           )}
                         >
                           <button
@@ -568,15 +640,17 @@ export default function LinesDialog({
                             </span>
                             <span className="min-w-0 flex-1">
                               <span className="flex flex-wrap items-center gap-1.5">
-                                <span className="break-words text-[11px] font-extrabold leading-snug text-ink">{variant.headsign}</span>
+                                <span className="break-words text-sm2 font-extrabold leading-snug text-ink">
+                                  {variant.headsign}
+                                </span>
                                 {variant.main && (
-                                  <span className="shrink-0 rounded bg-brand px-1 py-px text-[7.5px] font-extrabold uppercase text-on-brand">
+                                  <span className="shrink-0 rounded bg-brand px-1 py-px text-tiny font-extrabold uppercase text-on-brand">
                                     Główny
                                   </span>
                                 )}
                                 {variant.customized && (
                                   <span
-                                    className="shrink-0 rounded border border-emerald-500/40 bg-emerald-500/12 px-1 py-px text-[7.5px] font-extrabold uppercase text-emerald-700 dark:text-emerald-300"
+                                    className="shrink-0 rounded border border-emerald-500/40 bg-emerald-500/12 px-1 py-px text-tiny font-extrabold uppercase text-emerald-700 dark:text-emerald-300"
                                     title={
                                       variant.customNote ||
                                       (variant.customScope === "direction"
@@ -590,11 +664,12 @@ export default function LinesDialog({
                                   </span>
                                 )}
                               </span>
-                              <span className="mt-0.5 block break-words text-[9.5px] font-semibold leading-snug text-ink-soft">
+                              <span className="mt-0.5 block break-words text-2sm font-semibold leading-snug text-ink-soft">
                                 {variant.firstStop} → {variant.lastStop}
                               </span>
-                              <span className="mt-0.5 block text-[8.5px] font-semibold leading-snug text-mute">
-                                {variant.stopCount} przystanków · {isPlanner && `${kilometres(variant.lengthMeters)} · `}
+                              <span className="mt-0.5 block text-tiny font-semibold leading-snug text-mute">
+                                {variant.stopCount} przystanków ·{" "}
+                                {isPlanner && `${kilometres(variant.lengthMeters)} · `}
                                 {variant.refCount > 0
                                   ? `${variant.refCount} ${tripsNoun(variant.refCount)} w dzień roboczy`
                                   : `${variant.tripCount} ${tripsNoun(variant.tripCount)} (poza dniami roboczymi)`}
@@ -605,7 +680,7 @@ export default function LinesDialog({
                           <div
                             className={cn(
                               "flex shrink-0 items-center gap-1.5",
-                              embedded && "border-t border-line/50 pt-1.5 pl-1"
+                              embedded && "border-t border-line/50 pt-1.5 pl-1",
                             )}
                           >
                             {isPlanner && onEditLineRoute && (
@@ -617,7 +692,7 @@ export default function LinesDialog({
                                   if (!embedded) onClose();
                                 }}
                                 title="Edytuj przebieg tego wariantu na mapie"
-                                className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-brand/35 bg-brand-soft px-2.5 text-[9.5px] font-extrabold text-brand-ink transition-colors hover:border-brand"
+                                className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-brand/35 bg-brand-soft px-2.5 text-2sm font-extrabold text-brand-ink transition-colors hover:border-brand"
                               >
                                 <Pencil className="h-3 w-3" />
                                 <span className={cn(!embedded && "hidden sm:inline")}>Edytuj</span>
@@ -632,13 +707,17 @@ export default function LinesDialog({
                                   selected,
                                   [variant],
                                   `Linia ${selected.shortName} · ${variant.headsign}`,
-                                  variant.key
+                                  variant.key,
                                 )
                               }
                               title="Pokaż przebieg tego wariantu i numery przystanków na mapie"
-                              className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-2.5 text-[9.5px] font-extrabold text-brand-ink transition-colors hover:border-brand/50 disabled:opacity-60"
+                              className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-2.5 text-2sm font-extrabold text-brand-ink transition-colors hover:border-brand/50 disabled:opacity-60"
                             >
-                              {busyKey === variant.key ? <Loader2 className="h-3 w-3 animate-spin" /> : <Eye className="h-3 w-3" />}
+                              {busyKey === variant.key ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Eye className="h-3 w-3" />
+                              )}
                               <span className={cn(!embedded && "hidden sm:inline")}>Mapa</span>
                             </button>
                             {onStartLineNavigation && (
@@ -656,7 +735,7 @@ export default function LinesDialog({
                                   )
                                 }
                                 title="Włącz nawigację GPS po całym przebiegu tego wariantu linii"
-                                className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-brand px-2.5 text-[9.5px] font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-60"
+                                className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-brand px-2.5 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-60"
                               >
                                 {busyKey === `nav:${variant.key}` ? (
                                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -676,14 +755,16 @@ export default function LinesDialog({
                       data-testid="line-legend"
                       className="mt-2 rounded-lg border border-line bg-raised/60 px-2 py-1.5"
                     >
-                      <h4 className="mb-1 text-[8.5px] font-extrabold uppercase tracking-[0.12em] text-mute">
+                      <h4 className="mb-1 text-tiny font-extrabold uppercase tracking-[0.12em] text-mute">
                         Oficjalna legenda wariantów
                       </h4>
-                      <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-[9px] leading-snug text-ink-soft">
+                      <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-mini leading-snug text-ink-soft">
                         {lineLegend(selected.shortName)!.map((entry) => (
                           <li key={entry.code} className="flex min-w-0 items-baseline gap-1">
                             <b className="font-mono font-extrabold text-brand-ink">{entry.code}</b>
-                            <span aria-hidden="true" className="text-mute">–</span>
+                            <span aria-hidden="true" className="text-mute">
+                              –
+                            </span>
                             <span>{entry.text}</span>
                           </li>
                         ))}
@@ -695,7 +776,7 @@ export default function LinesDialog({
                     <button
                       type="button"
                       onClick={() => setExpanded((value) => !value)}
-                      className="mt-1.5 text-[9.5px] font-bold text-brand-ink hover:underline"
+                      className="mt-1.5 text-2sm font-bold text-brand-ink hover:underline"
                     >
                       {expanded
                         ? "Pokaż mniej wariantów"
@@ -705,7 +786,9 @@ export default function LinesDialog({
                 </div>
               </div>
             ) : (
-              <p className="py-10 text-center text-[12px] text-mute">Brak linii w aktualnym rozkładzie.</p>
+              <p className="py-10 text-center text-body text-mute">
+                Brak linii w aktualnym rozkładzie.
+              </p>
             )}
           </section>
         </div>

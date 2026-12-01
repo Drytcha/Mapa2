@@ -34,12 +34,15 @@ export function matchesBusQuery(bus: LiveBusVehicle, query: string): boolean {
   }
   const term = normalizeSearch(raw.replace(/^#/, ""));
   const number = normalizeSearch(bus.vehicleId).replace(/^0+/, "");
-  const normalizedNumber = normalizeSearch(formatVehicleNumber(bus.vehicleId).slice(1)).replace(/^0+/, "");
+  const normalizedNumber = normalizeSearch(formatVehicleNumber(bus.vehicleId).slice(1)).replace(
+    /^0+/,
+    "",
+  );
   return (
     number === term.replace(/^0+/, "") ||
     normalizedNumber === term.replace(/^0+/, "") ||
     normalizeSearch(
-      `${bus.dutyCode ?? ""} ${bus.dutyStatus === "confirmed" ? "" : bus.rawBrigade ?? ""} ${formatVehicleNumber(bus.vehicleId)} ${bus.routeName} ${bus.operatorName}`
+      `${bus.dutyCode ?? ""} ${bus.dutyStatus === "confirmed" ? "" : (bus.rawBrigade ?? "")} ${formatVehicleNumber(bus.vehicleId)} ${bus.routeName} ${bus.operatorName}`,
     ).includes(term)
   );
 }
@@ -68,7 +71,7 @@ export function findBuses(vehicles: LiveBusVehicle[], query: string): LiveBusVeh
 export function serviceForDate(
   services: Array<{ serviceId: string; datesJson: number[] }>,
   dateKey: number,
-  weekday: number
+  weekday: number,
 ): string {
   return (
     services.find((service) => service.datesJson.includes(dateKey))?.serviceId ??

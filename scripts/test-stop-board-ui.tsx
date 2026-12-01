@@ -1,10 +1,7 @@
 import React from "react";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
-import GtfsSchedule, {
-  NextDeparturesBoard,
-  StopBoardLegend,
-} from "../src/components/GtfsSchedule";
+import GtfsSchedule, { NextDeparturesBoard, StopBoardLegend } from "../src/components/GtfsSchedule";
 import type { DepartureDirection, DepartureLineGroup } from "../src/lib/departureGroups";
 import type { StopDepartureItem } from "../src/lib/types";
 
@@ -82,9 +79,7 @@ const groups: DepartureLineGroup[] = [
 ];
 
 // 1. Tablica: tylko przyszłe kursy, godzina + litera, odliczanie, kropka GPS.
-const board = renderToStaticMarkup(
-  <NextDeparturesBoard groups={groups} now={NOW} />,
-);
+const board = renderToStaticMarkup(<NextDeparturesBoard groups={groups} now={NOW} />);
 assert.match(board, /10:05/);
 assert.match(board, /za 5 min/);
 assert.match(board, /przewidywany 10:30/);
@@ -126,8 +121,15 @@ const card = renderToStaticMarkup(
 const order = ["Najbliższe", "Cały dzień", "Od teraz"].map((label) =>
   card.indexOf(`>${label}</button>`),
 );
-assert.ok(order.every((index) => index > 0), `brak zakładki: ${order.join(",")}`);
-assert.deepEqual([...order].sort((a, b) => a - b), order, "zła kolejność zakładek");
+assert.ok(
+  order.every((index) => index > 0),
+  `brak zakładki: ${order.join(",")}`,
+);
+assert.deepEqual(
+  [...order].sort((a, b) => a - b),
+  order,
+  "zła kolejność zakładek",
+);
 assert.match(card, /data-testid="tab-next"/);
 
 console.log("OK: zakładki, tablica najbliższych odjazdów i legenda oznaczeń");

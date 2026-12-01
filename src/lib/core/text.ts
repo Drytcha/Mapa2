@@ -61,9 +61,7 @@ export function escapeHtml(value: string): string {
 }
 
 /** Parses a duty identifier such as "2/03", "2-3", "A:1" into `{ line, suffix }`. */
-export function parseDutyPair(
-  value: string
-): { line: string; suffix: string } | null {
+export function parseDutyPair(value: string): { line: string; suffix: string } | null {
   const clean = value.trim().toUpperCase().replace(/\s+/g, "");
   const match = clean.match(/^([A-Z0-9]+)[/:\\-](\d{1,3})$/);
   if (!match) return null;
@@ -74,10 +72,7 @@ export function parseDutyPair(
 }
 
 /** Formats a duty code consistently as `LINE/01` or `LINE-01`. */
-export function formatDutyCode(
-  value: string,
-  separator: "/" | "-" = "/"
-): string {
+export function formatDutyCode(value: string, separator: "/" | "-" = "/"): string {
   const clean = value.trim().toUpperCase().replace(/\s+/g, "");
   const parsed = parseDutyPair(clean);
   if (parsed) return `${parsed.line}${separator}${parsed.suffix}`;
@@ -91,7 +86,7 @@ export function formatDutyCode(
  */
 export function isSameDutyLine(
   routeShort: string | null | undefined,
-  dutyCode: string | null | undefined
+  dutyCode: string | null | undefined,
 ): boolean {
   const cleanRoute = (routeShort ?? "").trim().toUpperCase();
   const cleanDuty = (dutyCode ?? "").trim().toUpperCase();

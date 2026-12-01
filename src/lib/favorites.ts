@@ -80,16 +80,21 @@ function normalizeSightings(value: unknown): FavoriteBusSighting[] {
 export function loadFavoriteBuses(): FavoriteBusItem[] {
   const value = readStorageJson<unknown>(FAVORITE_BUSES_KEY);
   if (!Array.isArray(value)) return [];
-  return value.filter((entry): entry is FavoriteBusItem => {
-    if (!entry || typeof entry !== "object") return false;
-    const item = entry as Partial<FavoriteBusItem>;
-    return typeof item.vehicleId === "string" &&
-      typeof item.routeName === "string" &&
-      typeof item.operatorName === "string" &&
-      Number.isFinite(item.lat) &&
-      Number.isFinite(item.lon) &&
-      Number.isFinite(item.lastSeen);
-  }).map((item) => ({ ...item, sightings: normalizeSightings(item.sightings) })).slice(0, 100);
+  return value
+    .filter((entry): entry is FavoriteBusItem => {
+      if (!entry || typeof entry !== "object") return false;
+      const item = entry as Partial<FavoriteBusItem>;
+      return (
+        typeof item.vehicleId === "string" &&
+        typeof item.routeName === "string" &&
+        typeof item.operatorName === "string" &&
+        Number.isFinite(item.lat) &&
+        Number.isFinite(item.lon) &&
+        Number.isFinite(item.lastSeen)
+      );
+    })
+    .map((item) => ({ ...item, sightings: normalizeSightings(item.sightings) }))
+    .slice(0, 100);
 }
 
 export function saveFavoriteBuses(items: FavoriteBusItem[]): boolean {
@@ -280,9 +285,10 @@ function minuteOfDay(ms: number): number {
 }
 
 const clockLabel = (minutes: number) =>
-  `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(
-    minutes % 60,
-  ).padStart(2, "0")}`;
+  `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(
+    2,
+    "0",
+  )}`;
 
 /**
  * Jedno zdanie do panelu ulubionych:
@@ -291,9 +297,7 @@ const clockLabel = (minutes: number) =>
  *   (ostatni okres nie ma godziny końca — wóz nadal na niej jedzie),
  * - kilka dni → „2 dni · linia 5, 18”.
  */
-export function describeLinePeriods(
-  sightings: FavoriteBusSighting[] | undefined,
-): string {
+export function describeLinePeriods(sightings: FavoriteBusSighting[] | undefined): string {
   const periods = sightingLinePeriods(sightings);
   if (!periods.length) return "brak zapisanych linii";
   const lines = [...new Set(periods.map((period) => period.line))];
@@ -313,9 +317,7 @@ export function describeLinePeriods(
       const isLast = index === periods.length - 1;
       const to = isLast ? null : clockLabel(minuteOfDay(period.endMs));
       if (index === 0) {
-        return to
-          ? `Linia ${period.line} od ${from} do ${to}`
-          : `Linia ${period.line} od ${from}`;
+        return to ? `Linia ${period.line} od ${from} do ${to}` : `Linia ${period.line} od ${from}`;
       }
       const prefix = index === 1 ? "potem" : "następnie";
       return to
@@ -328,13 +330,17 @@ export function describeLinePeriods(
 export function loadFavoriteLines(): FavoriteLineItem[] {
   const value = readStorageJson<unknown>(FAVORITE_LINES_KEY);
   if (!Array.isArray(value)) return [];
-  return value.filter((entry): entry is FavoriteLineItem => {
-    if (!entry || typeof entry !== "object") return false;
-    const item = entry as Partial<FavoriteLineItem>;
-    return typeof item.shortName === "string" &&
-      typeof item.longName === "string" &&
-      typeof item.color === "string";
-  }).slice(0, 100);
+  return value
+    .filter((entry): entry is FavoriteLineItem => {
+      if (!entry || typeof entry !== "object") return false;
+      const item = entry as Partial<FavoriteLineItem>;
+      return (
+        typeof item.shortName === "string" &&
+        typeof item.longName === "string" &&
+        typeof item.color === "string"
+      );
+    })
+    .slice(0, 100);
 }
 
 export function saveFavoriteLines(items: FavoriteLineItem[]): boolean {

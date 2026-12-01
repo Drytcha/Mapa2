@@ -61,7 +61,13 @@ import {
   const removed = removeVertexFromPath(moved, 2);
   assert.equal(removed.length, 3);
   assert.equal(
-    removeVertexFromPath([[50.77, 16.28], [50.78, 16.29]], 0).length,
+    removeVertexFromPath(
+      [
+        [50.77, 16.28],
+        [50.78, 16.29],
+      ],
+      0,
+    ).length,
     2,
     "nie pozwala zmniejszyć poniżej 2 punktów",
   );
@@ -151,8 +157,7 @@ const files: Record<string, string> = {
     "s1,Podzamcze - Jana Pawła II,50.81000,16.26000,0\n" +
     "s2,Żeromskiego - Oczki,50.79000,16.27500,0\n" +
     "s3,Pl. Grunwaldzki,50.77000,16.28500,0\n",
-  "calendar_dates.txt":
-    "service_id,date,exception_type\n2026_RS,20261120,1\n",
+  "calendar_dates.txt": "service_id,date,exception_type\n2026_RS,20261120,1\n",
   "trips.txt":
     "route_id,service_id,trip_id,trip_headsign,block_id,shape_id,direction_id\n" +
     "r7,2026_RS,t7_1,Pl. Grunwaldzki,7/01,sh7_old,0\n",
@@ -307,7 +312,9 @@ assert.deepEqual(
 const lineGeom = await getLineRouteGeometry("7");
 assert.ok(lineGeom);
 assert.ok(
-  lineGeom.points.some(([lat, lon]) => Math.abs(lat - 50.79) < 1e-4 && Math.abs(lon - 16.275) < 1e-4),
+  lineGeom.points.some(
+    ([lat, lon]) => Math.abs(lat - 50.79) < 1e-4 && Math.abs(lon - 16.275) < 1e-4,
+  ),
   "getLineRouteGeometry zawiera punkty z poprawionej trasy",
 );
 
@@ -332,16 +339,24 @@ assert.ok(
 // 6. Eksport + Import JSON
 const exportedJson = exportLineRouteOverridesJson();
 await deleteLineRouteOverride("7", "sh7_old");
-assert.equal((await getLineCatalogue()).find((e) => e.shortName === "7")!.variants[0].customized, false);
+assert.equal(
+  (await getLineCatalogue()).find((e) => e.shortName === "7")!.variants[0].customized,
+  false,
+);
 
 const imported = await importLineRouteOverridesJson(exportedJson);
 assert.equal(imported.importedCount, initialBundledCount + 1);
-assert.equal((await getLineCatalogue()).find((e) => e.shortName === "7")!.variants[0].customized, true);
+assert.equal(
+  (await getLineCatalogue()).find((e) => e.shortName === "7")!.variants[0].customized,
+  true,
+);
 
 // 7. Publikacja na GitHub (mock API) i wczytanie u innego użytkownika (pasażera)
 let committedJsonOnGitHub = "";
 mockFetchHandler = (url, init) => {
-  if (url.includes("api.github.com/repos/Drytcha/Mapa2/contents/src/data/line-route-overrides.json")) {
+  if (
+    url.includes("api.github.com/repos/Drytcha/Mapa2/contents/src/data/line-route-overrides.json")
+  ) {
     if (!init?.method || init.method === "GET") {
       if (!committedJsonOnGitHub) {
         return Promise.resolve(
@@ -349,7 +364,11 @@ mockFetchHandler = (url, init) => {
             JSON.stringify({
               sha: "abc123sha",
               content: Buffer.from(
-                JSON.stringify({ version: 1, updatedAt: "2026-11-20T00:00:00.000Z", overrides: {} }),
+                JSON.stringify({
+                  version: 1,
+                  updatedAt: "2026-11-20T00:00:00.000Z",
+                  overrides: {},
+                }),
                 "utf8",
               ).toString("base64"),
             }),
@@ -381,7 +400,9 @@ mockFetchHandler = (url, init) => {
       );
     }
   }
-  if (url.includes("raw.githubusercontent.com/Drytcha/Mapa2/main/src/data/line-route-overrides.json")) {
+  if (
+    url.includes("raw.githubusercontent.com/Drytcha/Mapa2/main/src/data/line-route-overrides.json")
+  ) {
     return Promise.resolve(
       new Response(committedJsonOnGitHub, {
         status: 200,
@@ -410,7 +431,11 @@ resetLineRouteOverridesForTests();
 (globalThis as unknown as { window?: unknown }).window = {};
 const refreshed = await refreshRemoteLineRouteOverrides(false);
 assert.equal(refreshed.ok, true);
-assert.equal(refreshed.count, initialBundledCount + 1, "każdy użytkownik automatycznie pobiera opublikowaną trasę");
+assert.equal(
+  refreshed.count,
+  initialBundledCount + 1,
+  "każdy użytkownik automatycznie pobiera opublikowaną trasę",
+);
 const travelerCatalogue = await getLineCatalogue();
 assert.deepEqual(
   travelerCatalogue.find((e) => e.shortName === "7")!.variants[0].path,
@@ -423,41 +448,55 @@ assert.deepEqual(
   resetLineRouteOverridesForTests();
 
   // Symulacja linii 8: 5 przystanków od A (północ) do E (południe)
-  const stopA = { lat: 50.820, lon: 16.280 };
-  const stopB = { lat: 50.810, lon: 16.280 };
-  const stopC = { lat: 50.800, lon: 16.280 };
-  const stopD = { lat: 50.790, lon: 16.280 };
-  const stopE = { lat: 50.780, lon: 16.280 };
+  const stopA = { lat: 50.82, lon: 16.28 };
+  const stopB = { lat: 50.81, lon: 16.28 };
+  const stopC = { lat: 50.8, lon: 16.28 };
+  const stopD = { lat: 50.79, lon: 16.28 };
+  const stopE = { lat: 50.78, lon: 16.28 };
   // Przystanek na innej odnodze ~2 km na wschód
-  const stopBranchX = { lat: 50.800, lon: 16.310 };
-  const stopBranchY = { lat: 50.790, lon: 16.315 };
+  const stopBranchX = { lat: 50.8, lon: 16.31 };
+  const stopBranchY = { lat: 50.79, lon: 16.315 };
 
   // Kierunek 0 (TAM: A → E, lekko po ulicy zachodniej lon=16.279)
   const corridorOutbound: LatLng[] = [
-    [50.820, 16.280],
-    [50.810, 16.2795],
-    [50.800, 16.279],
-    [50.790, 16.2795],
-    [50.780, 16.280],
+    [50.82, 16.28],
+    [50.81, 16.2795],
+    [50.8, 16.279],
+    [50.79, 16.2795],
+    [50.78, 16.28],
   ];
   // Kierunek 1 (Z POWROTEM: E → A, lekko po jednokierunkowej ulicy wschodniej lon=16.281)
   const corridorReturn: LatLng[] = [
-    [50.780, 16.280],
-    [50.790, 16.2808],
-    [50.800, 16.2812],
-    [50.810, 16.2808],
-    [50.820, 16.280],
+    [50.78, 16.28],
+    [50.79, 16.2808],
+    [50.8, 16.2812],
+    [50.81, 16.2808],
+    [50.82, 16.28],
   ];
 
   // Test czystej geometrii matchStopsToCorridor i sliceCorridorForTrip
   const fullForward = matchStopsToCorridor(corridorOutbound, [stopA, stopB, stopC, stopD, stopE]);
   assert.equal(fullForward.matched, true, "pełny kurs A→E dopasowany do kierunku 0");
 
-  const reverseOnOutbound = matchStopsToCorridor(corridorOutbound, [stopE, stopD, stopC, stopB, stopA]);
-  assert.equal(reverseOnOutbound.matched, false, "kurs powrotny E→A odrzucony przez korytarz kierunku 0");
+  const reverseOnOutbound = matchStopsToCorridor(corridorOutbound, [
+    stopE,
+    stopD,
+    stopC,
+    stopB,
+    stopA,
+  ]);
+  assert.equal(
+    reverseOnOutbound.matched,
+    false,
+    "kurs powrotny E→A odrzucony przez korytarz kierunku 0",
+  );
 
   const shortForward = sliceCorridorForTrip(corridorOutbound, [stopB, stopC, stopD]);
-  assert.equal(shortForward.match.matched, true, "kurs skrócony B→D dopasowany do wspólnego korytarza");
+  assert.equal(
+    shortForward.match.matched,
+    true,
+    "kurs skrócony B→D dopasowany do wspólnego korytarza",
+  );
   assert.ok(shortForward.path && shortForward.path.length >= 3);
   assert.ok(
     Math.abs(shortForward.path[0][0] - stopB.lat) < 0.001,
@@ -473,23 +512,28 @@ assert.deepEqual(
   assert.ok(slicedMid.length >= 2, "slicePolylineByDistance zwraca poprawny wycinek");
 
   // Test odgałęzienia (innej odnogi > 2 km od głównej trasy)
-  const divergent = matchStopsToCorridor(corridorOutbound, [stopA, stopB, stopBranchX, stopBranchY]);
+  const divergent = matchStopsToCorridor(corridorOutbound, [
+    stopA,
+    stopB,
+    stopBranchX,
+    stopBranchY,
+  ]);
   assert.equal(divergent.matched, false, "wariant jadący inną odnogą nie jest psująco nadpisywany");
 
   // Test pętli (ten sam korytarz przejeżdżany w dwie strony na części trasy)
   const loopCorridor: LatLng[] = [
-    [50.800, 16.280],
-    [50.805, 16.280],
-    [50.810, 16.280],
-    [50.810, 16.285],
-    [50.805, 16.280],
-    [50.800, 16.280],
+    [50.8, 16.28],
+    [50.805, 16.28],
+    [50.81, 16.28],
+    [50.81, 16.285],
+    [50.805, 16.28],
+    [50.8, 16.28],
   ];
   const loopMatch = matchStopsToCorridor(loopCorridor, [
-    { lat: 50.800, lon: 16.280 },
-    { lat: 50.805, lon: 16.280 },
-    { lat: 50.810, lon: 16.285 },
-    { lat: 50.805, lon: 16.280 },
+    { lat: 50.8, lon: 16.28 },
+    { lat: 50.805, lon: 16.28 },
+    { lat: 50.81, lon: 16.285 },
+    { lat: 50.805, lon: 16.28 },
   ]);
   assert.equal(loopMatch.matched, true, "DP monotoniczny radzi sobie z pętlą / wspólną ulicą");
   assert.ok(loopMatch.endAlongM > loopMatch.startAlongM + 800);
@@ -557,7 +601,11 @@ assert.deepEqual(
   });
   assert.ok(autoReturn, "krótki kurs D→B automatycznie dopasowany");
   assert.equal(autoReturn.matchScope, "direction");
-  assert.equal(autoReturn.override.directionId, 1, "geometria sama rozpoznała kierunek 1 (Z POWROTEM)");
+  assert.equal(
+    autoReturn.override.directionId,
+    1,
+    "geometria sama rozpoznała kierunek 1 (Z POWROTEM)",
+  );
   assert.ok(autoReturn.slicedPath && autoReturn.slicedPath.length >= 2);
   assert.ok(
     autoReturn.slicedPath.some(([, lon]) => lon > 16.2801),
@@ -598,7 +646,11 @@ assert.deepEqual(
     tripStops: [stopA, stopB, stopBranchX, stopBranchY],
   });
   assert.ok(branchWithOwnOverride);
-  assert.equal(branchWithOwnOverride.matchScope, "variant", "wyjątek wariantu ma priorytet nad wspólnym kierunkiem");
+  assert.equal(
+    branchWithOwnOverride.matchScope,
+    "variant",
+    "wyjątek wariantu ma priorytet nad wspólnym kierunkiem",
+  );
   assert.deepEqual(branchWithOwnOverride.override.path, customBranchPath);
 }
 

@@ -51,12 +51,18 @@ async function fetchJson(url: string, signal: AbortSignal): Promise<unknown> {
 
 async function getRemoteStops(signal: AbortSignal): Promise<RemoteStop[]> {
   if (cachedStops && Date.now() - cachedStops.at < STOP_LIST_TTL_MS) return cachedStops.stops;
-  const json = await fetchJson(`${API}/stops`, signal) as { stops?: unknown };
+  const json = (await fetchJson(`${API}/stops`, signal)) as { stops?: unknown };
   if (!Array.isArray(json?.stops)) throw new Error("Nieprawidłowa lista przystanków awaryjnych.");
   const stops: RemoteStop[] = [];
   for (const row of json.stops) {
     // api6-open exposes compact tuples: [id, city, name, ..., [lon, lat], ...].
-    if (!Array.isArray(row) || typeof row[0] !== "string" || typeof row[2] !== "string" || !Array.isArray(row[4])) continue;
+    if (
+      !Array.isArray(row) ||
+      typeof row[0] !== "string" ||
+      typeof row[2] !== "string" ||
+      !Array.isArray(row[4])
+    )
+      continue;
     const [lon, lat] = row[4];
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
     stops.push({ id: row[0], name: row[2], lat, lon });
@@ -94,35 +100,62 @@ export async function getFallbackStopDepartures(
   stop: BusStop,
   fromMs: number,
   toMs: number,
-  signal: AbortSignal
+  signal: AbortSignal,
 ): Promise<StopScheduleResult> {
   const allStops = await getRemoteStops(signal);
   const ids = [...new Set(stop.gtfsIds ?? stop.snapshotIds ?? [])];
   if (ids.length > 1) {
     // A partial fallback would silently omit some departures. Require an exact
     // source ID for every member instead of guessing across platforms.
-    const remotes = ids.map((id) => allStops.find((candidate) => candidate.id === id &&
-      foldStopKey(candidate.name) === foldStopKey(stop.name) &&
-      distanceCoords(stop.lat, stop.lon, candidate.lat, candidate.lon) <= 25));
-    if (remotes.some((remote) => !remote)) throw new Error("Nie udało się dopasować wszystkich części przystanku do rozkładu awaryjnego.");
-    const parts = await Promise.all(remotes.map((remote) => getFallbackStopDepartures(
-      { ...stop, lat: remote!.lat, lon: remote!.lon, gtfsId: remote!.id, gtfsIds: undefined, snapshotIds: undefined }, fromMs, toMs, signal
-    )));
+    const remotes = ids.map((id) =>
+      allStops.find(
+        (candidate) =>
+          candidate.id === id &&
+          foldStopKey(candidate.name) === foldStopKey(stop.name) &&
+          distanceCoords(stop.lat, stop.lon, candidate.lat, candidate.lon) <= 25,
+      ),
+    );
+    if (remotes.some((remote) => !remote))
+      throw new Error(
+        "Nie udało się dopasować wszystkich części przystanku do rozkładu awaryjnego.",
+      );
+    const parts = await Promise.all(
+      remotes.map((remote) =>
+        getFallbackStopDepartures(
+          {
+            ...stop,
+            lat: remote!.lat,
+            lon: remote!.lon,
+            gtfsId: remote!.id,
+            gtfsIds: undefined,
+            snapshotIds: undefined,
+          },
+          fromMs,
+          toMs,
+          signal,
+        ),
+      ),
+    );
     const departures = new Map<string, StopDepartureItem>();
-    for (const part of parts) for (const departure of part.departures) departures.set(departure.tripId, departure);
-    return { matched: parts[0].matched, departures: [...departures.values()].sort((a, b) => a.atMs - b.atMs) };
+    for (const part of parts)
+      for (const departure of part.departures) departures.set(departure.tripId, departure);
+    return {
+      matched: parts[0].matched,
+      departures: [...departures.values()].sort((a, b) => a.atMs - b.atMs),
+    };
   }
   const remote = matchFallbackStop(stop, allStops);
-  if (!remote) throw new Error("Nie udało się jednoznacznie dopasować przystanku do rozkładu awaryjnego.");
+  if (!remote)
+    throw new Error("Nie udało się jednoznacznie dopasować przystanku do rozkładu awaryjnego.");
 
   const departures = new Map<string, StopDepartureItem>();
   let cursor = fromMs;
   let finished = false;
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const json = await fetchJson(
+    const json = (await fetchJson(
       `${API}/stops/${encodeURIComponent(remote.id)}?limit=500&time=${cursor}`,
-      signal
-    ) as { departures?: unknown };
+      signal,
+    )) as { departures?: unknown };
     if (!Array.isArray(json?.departures)) throw new Error("Nieprawidłowy rozkład awaryjny.");
     const rows = json.departures as RemoteDeparture[];
     if (!rows.length) {
@@ -135,7 +168,8 @@ export async function getFallbackStopDepartures(
       if (typeof atMs !== "number" || !Number.isFinite(atMs)) continue;
       last = Math.max(last, atMs);
       if (atMs < fromMs || atMs >= toMs || row.isCancelled === true) continue;
-      const line = typeof row.trip?.route?.name === "string" ? row.trip.route.name.trim().toUpperCase() : "";
+      const line =
+        typeof row.trip?.route?.name === "string" ? row.trip.route.name.trim().toUpperCase() : "";
       if (!line) continue;
       const headsign = typeof row.trip?.headsign === "string" ? row.trip.headsign.trim() : "";
       const rawColor = typeof row.trip?.route?.color === "string" ? row.trip.route.color : "";
@@ -162,7 +196,10 @@ export async function getFallbackStopDepartures(
         clock: formatWarsawClock(atMs),
         dateLabel: formatWarsawShortDate(atMs),
         isRealtime: row.isRealtime === true,
-        delaySeconds: typeof row.delay === "number" && Number.isFinite(row.delay) ? Math.round(row.delay / 1000) : 0,
+        delaySeconds:
+          typeof row.delay === "number" && Number.isFinite(row.delay)
+            ? Math.round(row.delay / 1000)
+            : 0,
         vehicleId: null,
         operatorName: null,
         operatorKey: null,

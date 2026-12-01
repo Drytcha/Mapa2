@@ -22,16 +22,10 @@ import { getLineRouteGeometry, type LineRouteGeometry } from "./gtfsStore";
 import { detectTransitExemption, type TransitExemptSource } from "./transitExemption";
 import { TRANSIT_EXEMPT_LABEL } from "@/config/transitExemptions";
 
-export type StructureRelation =
-  "on-route" | "over-route" | "under-route" | "near";
+export type StructureRelation = "on-route" | "over-route" | "under-route" | "near";
 export type StructureSeverity = "critical" | "warning" | "info" | "none";
 export type StructureKind =
-  | "bridge-road"
-  | "bridge-rail"
-  | "footbridge"
-  | "tunnel"
-  | "height-restriction"
-  | "unknown";
+  "bridge-road" | "bridge-rail" | "footbridge" | "tunnel" | "height-restriction" | "unknown";
 
 export interface BridgeRestriction {
   id: string;
@@ -110,19 +104,14 @@ const memoryCache = new Map<string, { at: number; data: LineRestrictions }>();
 /*  Parsowanie limitów                                                        */
 /* -------------------------------------------------------------------------- */
 
-export function parseClearanceMeters(
-  raw: string | undefined | null,
-): number | null {
+export function parseClearanceMeters(raw: string | undefined | null): number | null {
   if (!raw) return null;
   const value = raw.trim().toLowerCase().replace(",", ".");
-  if (!value || /^(default|none|unsigned|sign|no|unknown|-)$/.test(value))
-    return null;
+  if (!value || /^(default|none|unsigned|sign|no|unknown|-)$/.test(value)) return null;
   if (value.includes("'") || value.includes('"')) {
     const feet = value.match(/(\d+(?:\.\d+)?)\s*'/);
     const inches = value.match(/(\d+(?:\.\d+)?)\s*"/);
-    const total =
-      (feet ? Number(feet[1]) : 0) * 0.3048 +
-      (inches ? Number(inches[1]) : 0) * 0.0254;
+    const total = (feet ? Number(feet[1]) : 0) * 0.3048 + (inches ? Number(inches[1]) : 0) * 0.0254;
     return total > 0 ? Math.round(total * 100) / 100 : null;
   }
   const number = Number.parseFloat(value.replace(/[^0-9.]/g, ""));
@@ -132,13 +121,10 @@ export function parseClearanceMeters(
   return Math.round(number * 100) / 100;
 }
 
-export function parseWeightTonnes(
-  raw: string | undefined | null,
-): number | null {
+export function parseWeightTonnes(raw: string | undefined | null): number | null {
   if (!raw) return null;
   const value = raw.trim().toLowerCase().replace(",", ".");
-  if (!value || /^(default|none|unsigned|no|unknown|-)$/.test(value))
-    return null;
+  if (!value || /^(default|none|unsigned|no|unknown|-)$/.test(value)) return null;
   const number = Number.parseFloat(value.replace(/[^0-9.]/g, ""));
   if (!Number.isFinite(number) || number <= 0) return null;
   if (/\bkg\b/.test(value)) return Math.round((number / 1000) * 10) / 10;
@@ -146,16 +132,10 @@ export function parseWeightTonnes(
   return Math.round(number * 10) / 10;
 }
 
-export function parseWidthMeters(
-  raw: string | undefined | null,
-): number | null {
+export function parseWidthMeters(raw: string | undefined | null): number | null {
   if (!raw) return null;
-  const number = Number.parseFloat(
-    raw.replace(",", ".").replace(/[^0-9.]/g, ""),
-  );
-  return Number.isFinite(number) && number > 0
-    ? Math.round(number * 100) / 100
-    : null;
+  const number = Number.parseFloat(raw.replace(",", ".").replace(/[^0-9.]/g, ""));
+  return Number.isFinite(number) && number > 0 ? Math.round(number * 100) / 100 : null;
 }
 
 function classify(
@@ -167,17 +147,11 @@ function classify(
   relation: StructureRelation;
   relationLabel: string;
 } {
-  const isBridge =
-    (Boolean(tags.bridge) && tags.bridge !== "no") ||
-    tags.man_made === "bridge";
-  const isTunnel =
-    (Boolean(tags.tunnel) && tags.tunnel !== "no") || tags.covered === "yes";
+  const isBridge = (Boolean(tags.bridge) && tags.bridge !== "no") || tags.man_made === "bridge";
+  const isTunnel = (Boolean(tags.tunnel) && tags.tunnel !== "no") || tags.covered === "yes";
   const isRail =
-    Boolean(tags.railway) ||
-    /^(rail|light_rail|tram|subway)$/.test(tags.railway ?? "");
-  const isFoot = /^(footway|path|pedestrian|cycleway|steps)$/.test(
-    tags.highway ?? "",
-  );
+    Boolean(tags.railway) || /^(rail|light_rail|tram|subway)$/.test(tags.railway ?? "");
+  const isFoot = /^(footway|path|pedestrian|cycleway|steps)$/.test(tags.highway ?? "");
   const hasLimit = Boolean(
     tags.maxheight ||
     tags["maxheight:physical"] ||
@@ -191,11 +165,7 @@ function classify(
   let kindLabel = "Obiekt inżynieryjny";
   if (isTunnel) {
     kind = "tunnel";
-    kindLabel = isRail
-      ? "Tunel kolejowy"
-      : tags.highway
-        ? "Tunel drogowy"
-        : "Tunel";
+    kindLabel = isRail ? "Tunel kolejowy" : tags.highway ? "Tunel drogowy" : "Tunel";
   } else if (isBridge && isRail) {
     kind = "bridge-rail";
     kindLabel = "Wiadukt kolejowy";
@@ -207,7 +177,10 @@ function classify(
     kindLabel = tags.highway ? "Wiadukt drogowy" : "Wiadukt";
   } else if (hasLimit) {
     kind = "height-restriction";
-    kindLabel = tags.maxheight || tags["maxheight:conditional"] ? "Ograniczenie wysokości" : "Ograniczenie masy";
+    kindLabel =
+      tags.maxheight || tags["maxheight:conditional"]
+        ? "Ograniczenie wysokości"
+        : "Ograniczenie masy";
   }
 
   const relation: StructureRelation = onRoute
@@ -243,10 +216,16 @@ function severityFor(
   // Dopisek zwalnia z limitów z oznakowania, nie z fizycznego prześwitu.
   const heightExempt = exempt && !physicalClearance;
   if (exempt && weightT !== null && clearanceM === null) {
-    return { severity: "info", severityLabel: `${TRANSIT_EXEMPT_LABEL} — limit masy nie dotyczy autobusów` };
+    return {
+      severity: "info",
+      severityLabel: `${TRANSIT_EXEMPT_LABEL} — limit masy nie dotyczy autobusów`,
+    };
   }
   if (heightExempt && clearanceM !== null) {
-    return { severity: "info", severityLabel: `${TRANSIT_EXEMPT_LABEL} — limit wysokości nie dotyczy autobusów` };
+    return {
+      severity: "info",
+      severityLabel: `${TRANSIT_EXEMPT_LABEL} — limit wysokości nie dotyczy autobusów`,
+    };
   }
   if (clearanceM !== null) {
     if (clearanceM < BUS_HEIGHT_M) {
@@ -265,16 +244,21 @@ function severityFor(
   }
   if (weightT !== null) {
     if (exempt) {
-      return { severity: "info", severityLabel: `${TRANSIT_EXEMPT_LABEL} — limit masy nie dotyczy autobusów` };
+      return {
+        severity: "info",
+        severityLabel: `${TRANSIT_EXEMPT_LABEL} — limit masy nie dotyczy autobusów`,
+      };
     }
-    if (weightT < 10)
-      return { severity: "critical", severityLabel: "Bardzo niski limit masy" };
+    if (weightT < 10) return { severity: "critical", severityLabel: "Bardzo niski limit masy" };
     if (weightT < BUS_WEIGHT_T)
       return { severity: "warning", severityLabel: "Limit masy poniżej 18 t" };
     return { severity: "info", severityLabel: "Limit masy spełniony" };
   }
   if (exempt) {
-    return { severity: "info", severityLabel: `${TRANSIT_EXEMPT_LABEL} — ograniczenie nie dotyczy autobusów` };
+    return {
+      severity: "info",
+      severityLabel: `${TRANSIT_EXEMPT_LABEL} — ograniczenie nie dotyczy autobusów`,
+    };
   }
   return { severity: "none", severityLabel: "Brak danych o limicie" };
 }
@@ -284,8 +268,7 @@ function severityFor(
 /* -------------------------------------------------------------------------- */
 
 const CELL = 0.002;
-const cellKey = (lat: number, lon: number) =>
-  `${Math.floor(lat / CELL)}:${Math.floor(lon / CELL)}`;
+const cellKey = (lat: number, lon: number) => `${Math.floor(lat / CELL)}:${Math.floor(lon / CELL)}`;
 
 const metres = distanceCoords;
 const pointSegmentMeters = (
@@ -294,7 +277,7 @@ const pointSegmentMeters = (
   aLat: number,
   aLon: number,
   bLat: number,
-  bLon: number
+  bLon: number,
 ) => pointToSegmentMeters(pLat, pLon, aLat, aLon, bLat, bLon).distance;
 
 interface RouteIndex {
@@ -320,11 +303,7 @@ function buildRouteIndex(geometry: LineRouteGeometry): RouteIndex {
   return { points, cells, stops: geometry.stops };
 }
 
-function nearestRouteDistance(
-  index: RouteIndex,
-  lat: number,
-  lon: number,
-): number {
+function nearestRouteDistance(index: RouteIndex, lat: number, lon: number): number {
   const latCell = Math.floor(lat / CELL);
   const lonCell = Math.floor(lon / CELL);
   let best = Infinity;
@@ -338,14 +317,7 @@ function nearestRouteDistance(
         if (distance < best) best = distance;
         const next = index.points[pointIndex + 1];
         if (next) {
-          const segment = pointSegmentMeters(
-            lat,
-            lon,
-            point[0],
-            point[1],
-            next[0],
-            next[1],
-          );
+          const segment = pointSegmentMeters(lat, lon, point[0], point[1], next[0], next[1]);
           if (segment < best) best = segment;
         }
       }
@@ -374,14 +346,10 @@ function nearestStop(index: RouteIndex, lat: number, lon: number) {
 /*  Konwersja elementów Overpass                                              */
 /* -------------------------------------------------------------------------- */
 
-function elementPoints(
-  element: OverpassRestrictionElement,
-): Array<[number, number]> {
+function elementPoints(element: OverpassRestrictionElement): Array<[number, number]> {
   if (element.geometry?.length) {
     return element.geometry
-      .filter(
-        (point) => Number.isFinite(point.lat) && Number.isFinite(point.lon),
-      )
+      .filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lon))
       .map((point) => [point.lat, point.lon]);
   }
   if (Number.isFinite(element.lat) && Number.isFinite(element.lon)) {
@@ -409,26 +377,22 @@ export function buildBridgeRestrictions(
       tags.barrier === "height_restriction" ||
       Boolean(
         tags.maxheight ||
-          tags["maxheight:physical"] ||
-          tags.maxweight ||
-          tags["maxweight:conditional"] ||
-          tags["maxheight:conditional"],
+        tags["maxheight:physical"] ||
+        tags.maxweight ||
+        tags["maxweight:conditional"] ||
+        tags["maxheight:conditional"],
       );
     if (!isStructure) continue;
 
     const points = elementPoints(element);
     if (!points.length) continue;
     const centerPoint = points[Math.floor(points.length / 2)];
-    const distances = points.map(([lat, lon]) =>
-      nearestRouteDistance(index, lat, lon),
-    );
+    const distances = points.map(([lat, lon]) => nearestRouteDistance(index, lat, lon));
     const routeDistance = Math.min(...distances);
     if (routeDistance > OVER_ROUTE_DISTANCE_METERS) continue;
 
     const onRoute =
-      distances.filter((value) => value <= ROUTE_DETECTION_METERS).length /
-        points.length >=
-      0.5;
+      distances.filter((value) => value <= ROUTE_DETECTION_METERS).length / points.length >= 0.5;
     const key = `${element.type}-${element.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -438,15 +402,10 @@ export function buildBridgeRestrictions(
     const weightRaw = tags.maxweight || null;
     const weight = parseWeightTonnes(weightRaw);
     const width = parseWidthMeters(tags.maxwidth);
-    const { kind, kindLabel, relation, relationLabel } = classify(
-      tags,
-      onRoute,
-    );
+    const { kind, kindLabel, relation, relationLabel } = classify(tags, onRoute);
     const nearest = nearestStop(index, centerPoint[0], centerPoint[1]);
     const exemption = detectTransitExemption(tags, key);
-    const physicalClearance = Boolean(
-      tags["maxheight:physical"] && !tags.maxheight,
-    );
+    const physicalClearance = Boolean(tags["maxheight:physical"] && !tags.maxheight);
     const { severity, severityLabel } = severityFor(
       clearance,
       weight,
@@ -470,11 +429,7 @@ export function buildBridgeRestrictions(
       tags["bridge:name"] ||
       tags.description ||
       tags.operator ||
-      (tags.highway
-        ? `droga ${tags.highway}`
-        : tags.railway
-          ? "linia kolejowa"
-          : null);
+      (tags.highway ? `droga ${tags.highway}` : tags.railway ? "linia kolejowa" : null);
 
     items.push({
       id: key,
@@ -512,17 +467,10 @@ export function buildBridgeRestrictions(
   return items.sort((a, b) => {
     const rank = severityRank[a.severity] - severityRank[b.severity];
     if (rank !== 0) return rank;
-    if (
-      a.clearanceM !== null &&
-      b.clearanceM !== null &&
-      a.clearanceM !== b.clearanceM
-    ) {
+    if (a.clearanceM !== null && b.clearanceM !== null && a.clearanceM !== b.clearanceM) {
       return a.clearanceM - b.clearanceM;
     }
-    return (
-      a.routeDistanceMeters - b.routeDistanceMeters ||
-      a.name.localeCompare(b.name, "pl")
-    );
+    return a.routeDistanceMeters - b.routeDistanceMeters || a.name.localeCompare(b.name, "pl");
   });
 }
 
@@ -563,9 +511,7 @@ node["maxweight"](${bbox});
     signal?.throwIfAborted();
     if (error instanceof DOMException && error.name === "AbortError") throw error;
   }
-  throw new Error(
-    "Nie udało się pobrać danych o wiaduktach z OpenStreetMap. Spróbuj ponownie.",
-  );
+  throw new Error("Nie udało się pobrać danych o wiaduktach z OpenStreetMap. Spróbuj ponownie.");
 }
 
 interface CachedRestrictions {
@@ -599,10 +545,7 @@ export async function getLineBridgeRestrictions(
   }
 
   try {
-    const elements = await fetchOverpassElements(
-      bboxOf(geometry),
-      options.signal,
-    );
+    const elements = await fetchOverpassElements(bboxOf(geometry), options.signal);
     const items = buildBridgeRestrictions(elements, geometry);
     const fetchedAt = Date.now();
     await idbSetKv<CachedRestrictions>(cacheKey, {
@@ -617,12 +560,7 @@ export async function getLineBridgeRestrictions(
     return data;
   } catch (error) {
     if (cached) {
-      const data = decorate(
-        geometry,
-        cached.items,
-        cached.fetchedAt,
-        "stale-cache",
-      );
+      const data = decorate(geometry, cached.items, cached.fetchedAt, "stale-cache");
       data.note =
         "OpenStreetMap jest chwilowo niedostępny. Pokazujemy ostatnio zapisany wykaz wiaduktów.";
       return data;
@@ -646,8 +584,7 @@ function decorate(
     signature: geometry.signature,
     items,
     restrictionsCount: restrictions.length,
-    criticalCount: restrictions.filter((item) => item.severity === "critical")
-      .length,
+    criticalCount: restrictions.filter((item) => item.severity === "critical").length,
     exemptCount: items.filter((item) => item.transitExempt).length,
     fetchedAt,
     source,

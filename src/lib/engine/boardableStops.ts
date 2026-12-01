@@ -10,7 +10,7 @@ export interface BoardableStopRow {
 export function boardableStopInfo(
   rows: readonly BoardableStopRow[],
   activeServices: ReadonlySet<string> | null,
-  routeNames: ReadonlyMap<string, string>
+  routeNames: ReadonlyMap<string, string>,
 ): { lines: Set<string>; destination: string | undefined } {
   const lines = new Set<string>();
   const destinations = new Map<string, number>();

@@ -188,7 +188,9 @@ export async function getLineCatalogue(): Promise<LineEntry[]> {
       const representative =
         matching.find((trip) => activeOnRef.has(trip.serviceId)) ?? matching[0] ?? group[0];
 
-      const shape = representative.shapeId ? base.shapesById.get(representative.shapeId) : undefined;
+      const shape = representative.shapeId
+        ? base.shapesById.get(representative.shapeId)
+        : undefined;
       const tripStopTimes = base.rawStopTimesByTrip.get(representative.rawTripId) ?? [];
       const firstPoint = tripStopTimes[0] ? stopPointFor(base, tripStopTimes[0].stopId) : null;
       const lastPoint = tripStopTimes.length
@@ -208,13 +210,7 @@ export async function getLineCatalogue(): Promise<LineEntry[]> {
         originalPath = orderedStopCoords.map((s): LatLng => [s.lat, s.lon]);
       }
 
-      const resolved = resolveTripShape(
-        base,
-        representative,
-        firstPoint,
-        lastPoint,
-        originalPath,
-      );
+      const resolved = resolveTripShape(base, representative, firstPoint, lastPoint, originalPath);
       const path = resolved.path;
       const approximate = resolved.approximate;
       if (path.length < 2) continue;
@@ -230,9 +226,7 @@ export async function getLineCatalogue(): Promise<LineEntry[]> {
         lastStopName: terminus,
         directionId: representative.directionId,
         tripStops:
-          listDirectionOverridesForLine(route.shortName).length > 0
-            ? orderedStopCoords
-            : undefined,
+          listDirectionOverridesForLine(route.shortName).length > 0 ? orderedStopCoords : undefined,
       });
 
       const resolvedStatus = matchedOverride
@@ -250,7 +244,8 @@ export async function getLineCatalogue(): Promise<LineEntry[]> {
         stopCount: Math.max(...group.map((trip) => trip.stopCount)),
         tripCount: group.length,
         refCount: group.filter((trip) => activeOnRef.has(trip.serviceId)).length,
-        activeOnRef: activeTrips.length > 0 && group.some((trip) => activeOnRef.has(trip.serviceId)),
+        activeOnRef:
+          activeTrips.length > 0 && group.some((trip) => activeOnRef.has(trip.serviceId)),
         lengthMeters: polylineLengthMeters(path),
         representativeTripId: representative.rawTripId,
         main: false,
@@ -279,7 +274,7 @@ export async function getLineCatalogue(): Promise<LineEntry[]> {
         a.directionId - b.directionId ||
         b.refCount - a.refCount ||
         b.tripCount - a.tripCount ||
-        a.headsign.localeCompare(b.headsign, "pl")
+        a.headsign.localeCompare(b.headsign, "pl"),
     );
     const seenDirections = new Set<number>();
     for (const variant of shown) {

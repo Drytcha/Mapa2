@@ -91,15 +91,14 @@ export function saveBrigade(brigade: BrigadeInfo): void {
 export function loadSavedBrigades(): SavedBrigadePlan[] {
   const parsed = readStorageJson<unknown[]>(SAVED_BRIGADES_KEY);
   if (!Array.isArray(parsed)) return [];
-  return parsed.filter(
-    (item): item is SavedBrigadePlan =>
-      Boolean(
-        item &&
-          typeof item === "object" &&
-          typeof (item as SavedBrigadePlan).id === "string" &&
-          typeof (item as SavedBrigadePlan).title === "string" &&
-          Array.isArray((item as SavedBrigadePlan).waypoints)
-      )
+  return parsed.filter((item): item is SavedBrigadePlan =>
+    Boolean(
+      item &&
+      typeof item === "object" &&
+      typeof (item as SavedBrigadePlan).id === "string" &&
+      typeof (item as SavedBrigadePlan).title === "string" &&
+      Array.isArray((item as SavedBrigadePlan).waypoints),
+    ),
   );
 }
 

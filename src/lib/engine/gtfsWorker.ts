@@ -1,9 +1,5 @@
 import type { LiveBusVehicle } from "../types";
-import {
-  planJourneysFromBase,
-  type JourneyPlan,
-  type JourneyPoint,
-} from "../journeyPlannerCore";
+import { planJourneysFromBase, type JourneyPlan, type JourneyPoint } from "../journeyPlannerCore";
 import { updateDynamicDutyOperators } from "./brigadeVerification";
 import {
   parseArchiveBytesDirect,
@@ -84,9 +80,7 @@ const workerScope = self as unknown as {
   ) => void;
 };
 
-async function ensureWorkerOverrides(
-  overlay?: OverridesWorkerOverlay,
-): Promise<void> {
+async function ensureWorkerOverrides(overlay?: OverridesWorkerOverlay): Promise<void> {
   // Gdy wątek główny przysyła gotowy widok korekt, Worker nie inicjalizuje
   // własnego magazynu — pominęlibyśmy wtedy pobranie i sparsowanie 219 kB
   // `line-route-overrides.json` w drugim kontekście.
@@ -116,9 +110,7 @@ async function ensureWorkerBase(
 ): Promise<ParsedArchiveBase> {
   if (!cachedArchive || cachedArchive.identity !== identity) {
     if (!zipBytes) {
-      throw new Error(
-        "Brak archiwum GTFS w Web Workerze dla bieżącej sesji danych.",
-      );
+      throw new Error("Brak archiwum GTFS w Web Workerze dla bieżącej sesji danych.");
     }
     cachedArchive = {
       identity,
@@ -160,136 +152,123 @@ function isAbortError(error: unknown): boolean {
   );
 }
 
-workerScope.addEventListener(
-  "message",
-  (event: MessageEvent<GtfsWorkerRequest>) => {
-    const req = event.data;
-    if (!req || typeof req !== "object") return;
+workerScope.addEventListener("message", (event: MessageEvent<GtfsWorkerRequest>) => {
+  const req = event.data;
+  if (!req || typeof req !== "object") return;
 
-    if (req.type === "abort") {
-      const controller = activeControllers.get(req.id);
-      if (controller) {
-        controller.abort();
-        activeControllers.delete(req.id);
-      }
-      return;
+  if (req.type === "abort") {
+    const controller = activeControllers.get(req.id);
+    if (controller) {
+      controller.abort();
+      activeControllers.delete(req.id);
     }
+    return;
+  }
 
-    const controller = new AbortController();
-    activeControllers.set(req.id, controller);
+  const controller = new AbortController();
+  activeControllers.set(req.id, controller);
 
-    void (async () => {
-      try {
-        if ("dutyOperators" in req && req.dutyOperators) {
-          updateDynamicDutyOperators(req.dutyOperators);
-        }
+  void (async () => {
+    try {
+      if ("dutyOperators" in req && req.dutyOperators) {
+        updateDynamicDutyOperators(req.dutyOperators);
+      }
 
-        if (req.type === "syncArchive") {
-          if (!cachedArchive || cachedArchive.identity !== req.identity) {
-            cachedArchive = {
-              identity: req.identity,
-              source: req.source,
-              zipBytes: req.zipBytes,
-              base: null,
-              shapesLoaded: false,
-            };
-          }
-          workerScope.postMessage({ id: req.id, type: "result", payload: true });
-          return;
-        }
-
-        if (req.type === "parseArchive") {
-          const base = await parseArchiveBytesDirect(req.zipBytes, req.source, {
-            cooperative: false,
-          });
+      if (req.type === "syncArchive") {
+        if (!cachedArchive || cachedArchive.identity !== req.identity) {
           cachedArchive = {
             identity: req.identity,
             source: req.source,
             zipBytes: req.zipBytes,
-            base,
+            base: null,
             shapesLoaded: false,
           };
-          workerScope.postMessage({ id: req.id, type: "result", payload: base });
-          return;
         }
+        workerScope.postMessage({ id: req.id, type: "result", payload: true });
+        return;
+      }
 
-        if (req.type === "parseShapes") {
-          const bytes =
-            req.zipBytes ??
-            (cachedArchive?.identity === req.identity
-              ? cachedArchive.zipBytes
-              : null);
-          if (!bytes) {
-            throw new Error("Brak archiwum GTFS do odczytu shapes.txt.");
-          }
-          const shapes = await parseShapesBytesDirect(bytes, {
-            cooperative: false,
-          });
-          if (cachedArchive && cachedArchive.identity === req.identity && cachedArchive.base) {
-            cachedArchive.base.shapesById.clear();
-            for (const [shapeId, pts] of shapes.entries()) {
-              cachedArchive.base.shapesById.set(shapeId, pts);
-            }
-            cachedArchive.shapesLoaded = true;
-          }
-          workerScope.postMessage({
-            id: req.id,
-            type: "result",
-            payload: shapes,
-          });
-          return;
-        }
+      if (req.type === "parseArchive") {
+        const base = await parseArchiveBytesDirect(req.zipBytes, req.source, {
+          cooperative: false,
+        });
+        cachedArchive = {
+          identity: req.identity,
+          source: req.source,
+          zipBytes: req.zipBytes,
+          base,
+          shapesLoaded: false,
+        };
+        workerScope.postMessage({ id: req.id, type: "result", payload: base });
+        return;
+      }
 
-        if (req.type === "planJourneys") {
-          await ensureWorkerOverrides(req.overridesOverlay);
-          const base = await ensureWorkerBase(
-            req.identity,
-            req.source,
-            req.zipBytes,
-            true,
-          );
-          const plan: JourneyPlan = await planJourneysFromBase(base, {
-            origin: req.origin,
-            destination: req.destination,
-            departMs: req.departMs,
-            nowMs: req.nowMs,
-            liveBuses: req.liveBuses,
-            signal: controller.signal,
-            onProgress: (message) => {
-              workerScope.postMessage({
-                id: req.id,
-                type: "progress",
-                message,
-              });
-            },
-          });
-          workerScope.postMessage({
-            id: req.id,
-            type: "result",
-            payload: plan,
-          });
+      if (req.type === "parseShapes") {
+        const bytes =
+          req.zipBytes ??
+          (cachedArchive?.identity === req.identity ? cachedArchive.zipBytes : null);
+        if (!bytes) {
+          throw new Error("Brak archiwum GTFS do odczytu shapes.txt.");
         }
-      } catch (error) {
-        if (isAbortError(error) || controller.signal.aborted) {
-          workerScope.postMessage({
-            id: req.id,
-            type: "error",
-            message: "Aborted",
-            aborted: true,
-          });
-          return;
+        const shapes = await parseShapesBytesDirect(bytes, {
+          cooperative: false,
+        });
+        if (cachedArchive && cachedArchive.identity === req.identity && cachedArchive.base) {
+          cachedArchive.base.shapesById.clear();
+          for (const [shapeId, pts] of shapes.entries()) {
+            cachedArchive.base.shapesById.set(shapeId, pts);
+          }
+          cachedArchive.shapesLoaded = true;
         }
         workerScope.postMessage({
           id: req.id,
-          type: "error",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Błąd wewnętrzny Web Workera GTFS.",
+          type: "result",
+          payload: shapes,
         });
-      } finally {
-        activeControllers.delete(req.id);
+        return;
       }
-    })();
-  },
-);
+
+      if (req.type === "planJourneys") {
+        await ensureWorkerOverrides(req.overridesOverlay);
+        const base = await ensureWorkerBase(req.identity, req.source, req.zipBytes, true);
+        const plan: JourneyPlan = await planJourneysFromBase(base, {
+          origin: req.origin,
+          destination: req.destination,
+          departMs: req.departMs,
+          nowMs: req.nowMs,
+          liveBuses: req.liveBuses,
+          signal: controller.signal,
+          onProgress: (message) => {
+            workerScope.postMessage({
+              id: req.id,
+              type: "progress",
+              message,
+            });
+          },
+        });
+        workerScope.postMessage({
+          id: req.id,
+          type: "result",
+          payload: plan,
+        });
+      }
+    } catch (error) {
+      if (isAbortError(error) || controller.signal.aborted) {
+        workerScope.postMessage({
+          id: req.id,
+          type: "error",
+          message: "Aborted",
+          aborted: true,
+        });
+        return;
+      }
+      workerScope.postMessage({
+        id: req.id,
+        type: "error",
+        message: error instanceof Error ? error.message : "Błąd wewnętrzny Web Workera GTFS.",
+      });
+    } finally {
+      activeControllers.delete(req.id);
+    }
+  })();
+});

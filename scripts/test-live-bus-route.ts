@@ -92,40 +92,85 @@ const bus: LiveBusVehicle = {
   timestamp: stopB,
   upcomingStops: [
     { sequence: 2, name: "Piaskowa Góra", scheduledArrival: stopB, scheduledDeparture: stopB },
-    { sequence: 3, name: "Kozice", scheduledArrival: stopB + 600_000, scheduledDeparture: stopB + 600_000 },
+    {
+      sequence: 3,
+      name: "Kozice",
+      scheduledArrival: stopB + 600_000,
+      scheduledDeparture: stopB + 600_000,
+    },
   ],
 };
 
 // Cztery kolory, włącznie z granicami, niezależnie od przewoźnika.
-for (const [seconds, tone] of [[-61, "early-big"], [-60, "early-small"], [0, "early-small"], [1, "late"], [180, "late"], [181, "late-high"]] as const) {
+for (const [seconds, tone] of [
+  [-61, "early-big"],
+  [-60, "early-small"],
+  [0, "early-small"],
+  [1, "late"],
+  [180, "late"],
+  [181, "late-high"],
+] as const) {
   assert.equal(delayTone(seconds), tone);
   for (const operatorKey of ["mzuk", "ska", "other"] as const) {
-    const { html } = buildBusMarker({ ...bus, delaySeconds: seconds, operatorKey }, { kursowka: false, vehicleNumber: false }, false);
+    const { html } = buildBusMarker(
+      { ...bus, delaySeconds: seconds, operatorKey },
+      { kursowka: false, vehicleNumber: false },
+      false,
+    );
     assert.ok(html.includes(`--delay-bg:${DELAY_STYLES[tone].bg}`));
     assert.ok(!html.includes("--operator-bg"));
   }
 }
-const snapshot = { vehicles: [bus], traffic: { recommendedPeakPercent: 0 }, source: "test" } as LiveFleetSnapshot;
-const nextSnapshot = { ...snapshot, vehicles: [{ ...bus, upcomingStops: bus.upcomingStops.slice(1) }] };
-assert.notEqual(computeFleetSignature(snapshot), computeFleetSignature(nextSnapshot), "sam postęp przystanku wywołuje aktualizację floty");
+const snapshot = {
+  vehicles: [bus],
+  traffic: { recommendedPeakPercent: 0 },
+  source: "test",
+} as LiveFleetSnapshot;
+const nextSnapshot = {
+  ...snapshot,
+  vehicles: [{ ...bus, upcomingStops: bus.upcomingStops.slice(1) }],
+};
+assert.notEqual(
+  computeFleetSignature(snapshot),
+  computeFleetSignature(nextSnapshot),
+  "sam postęp przystanku wywołuje aktualizację floty",
+);
 
 // 1. Trasa do narysowania powstaje bez pytania kalendarza o dzień obsługi.
 const overlay = await getVehicleRouteOverlay(bus);
 assert.ok(overlay, "bez trasy klik w autobus nie pokazuje nic na mapie");
 assert.match(overlay.title, /Trasa linii 9/);
 assert.equal(overlay.stops.length, 3);
-assert.deepEqual(overlay.stops.map((stop) => stop.sequence), [1, 2, 3]);
+assert.deepEqual(
+  overlay.stops.map((stop) => stop.sequence),
+  [1, 2, 3],
+);
 assert.equal(overlay.liveSequenceOffset, 0);
-const zeroBased = { ...bus, upcomingStops: bus.upcomingStops.map((stop) => ({ ...stop, sequence: stop.sequence - 1 })) };
+const zeroBased = {
+  ...bus,
+  upcomingStops: bus.upcomingStops.map((stop) => ({ ...stop, sequence: stop.sequence - 1 })),
+};
 const shiftedOverlay = await getVehicleRouteOverlay(zeroBased);
 assert.ok(shiftedOverlay);
-assert.equal(shiftedOverlay.liveSequenceOffset, 1, "numeracja GPS od zera jest przesunięta względem GTFS");
+assert.equal(
+  shiftedOverlay.liveSequenceOffset,
+  1,
+  "numeracja GPS od zera jest przesunięta względem GTFS",
+);
 const shiftedRun = await getVehicleTripStops(zeroBased);
-assert.deepEqual(shiftedRun.stops.map((stop) => stop.passed), [true, false, false]);
+assert.deepEqual(
+  shiftedRun.stops.map((stop) => stop.passed),
+  [true, false, false],
+);
 assert.ok(overlay.polylines.length > 0, "trasa musi mieć co najmniej jedną polilinię");
-assert.ok(overlay.polylines.some((line) => line.length >= 2), "polilinia musi mieć ≥ 2 punkty");
 assert.ok(
-  overlay.polylines[0].every(([lat, lon]) => Math.abs(lat - 50.79) < 1 && Math.abs(lon - 16.29) < 1),
+  overlay.polylines.some((line) => line.length >= 2),
+  "polilinia musi mieć ≥ 2 punkty",
+);
+assert.ok(
+  overlay.polylines[0].every(
+    ([lat, lon]) => Math.abs(lat - 50.79) < 1 && Math.abs(lon - 16.29) < 1,
+  ),
   "punkty trasy są w rejonie Wałbrzycha",
 );
 

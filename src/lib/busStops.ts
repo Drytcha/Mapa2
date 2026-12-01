@@ -50,7 +50,7 @@ function buildSnapshotBusStops(
         stop.lines.length > 0 &&
         Number.isFinite(stop.lat) &&
         Number.isFinite(stop.lon) &&
-        isInsideBounds(stop.lat, stop.lon, bounds)
+        isInsideBounds(stop.lat, stop.lon, bounds),
     )
     .map((stop): BusStop => ({
       id: `snapshot-${stop.id}`,
@@ -64,7 +64,9 @@ function buildSnapshotBusStops(
       kind: "bus_stop" as const,
       source: "snapshot" as const,
     }));
-  const evidence = new Map(officialStops.map((stop) => [`snapshot-${stop.id}`, { symbol: stop.symbol }]));
+  const evidence = new Map(
+    officialStops.map((stop) => [`snapshot-${stop.id}`, { symbol: stop.symbol }]),
+  );
   return mergeTimetableStops(official, evidence);
 }
 
@@ -72,12 +74,12 @@ function buildSnapshotBusStops(
 export function mergeRefreshedBusStops(
   current: BusStop[],
   refreshed: BusStop[],
-  bounds: Bounds
+  bounds: Bounds,
 ): BusStop[] {
   const stops = new Map(
     current
       .filter((stop) => !isInsideBounds(stop.lat, stop.lon, bounds))
-      .map((stop) => [stop.id, stop])
+      .map((stop) => [stop.id, stop]),
   );
   for (const stop of refreshed) stops.set(stop.id, stop);
   return [...stops.values()].sort((a, b) => a.name.localeCompare(b.name, "pl"));
@@ -92,7 +94,10 @@ export function findRefreshedBusStop(selected: BusStop, refreshed: BusStop[]): B
   const name = foldStopKey(selected.name);
   const candidates = refreshed
     .filter((stop) => name && foldStopKey(stop.name) === name)
-    .map((stop) => ({ stop, distance: distanceCoords(selected.lat, selected.lon, stop.lat, stop.lon) }))
+    .map((stop) => ({
+      stop,
+      distance: distanceCoords(selected.lat, selected.lon, stop.lat, stop.lon),
+    }))
     .filter(({ distance }) => distance < 50)
     .sort((a, b) => a.distance - b.distance);
   // Do not silently replace a selected platform with an indistinguishable one.
@@ -100,7 +105,12 @@ export function findRefreshedBusStop(selected: BusStop, refreshed: BusStop[]): B
   return candidates[0]?.stop ?? null;
 }
 
-const LEGACY_CACHE_PREFIXES = ["mapplaner.stops.v5.", "mapplaner.stops.v6.", "mapplaner.stops.v7.", "mapplaner.stops.v8."];
+const LEGACY_CACHE_PREFIXES = [
+  "mapplaner.stops.v5.",
+  "mapplaner.stops.v6.",
+  "mapplaner.stops.v7.",
+  "mapplaner.stops.v8.",
+];
 const CACHE_PREFIX = "mapplaner.stops.v9.";
 const CACHE_TTL = 12 * 60 * 60_000;
 const OFFLINE_FALLBACK_TTL = 30 * 24 * 60 * 60_000;
@@ -241,7 +251,7 @@ function canMerge(candidate: Candidate, existing: BusStop): boolean {
     candidate.position[0],
     candidate.position[1],
     existing.lat,
-    existing.lon
+    existing.lon,
   );
   const candidateKey = candidate.platformKey;
   const existingKey = existing.platformKey;
@@ -337,7 +347,8 @@ function readStoredCache(
     Date.now() - parsed.at > maxAgeMs ||
     !Array.isArray(parsed.stops) ||
     !parsed.stops.length
-  ) return null;
+  )
+    return null;
   return parsed;
 }
 
@@ -384,10 +395,7 @@ function elementsToStops(elements: OverpassElement[], bounds?: Bounds): BusStop[
 }
 
 /** Stops from the current Wałbrzych GTFS timetable. */
-export async function fetchTimetableStops(
-  signal?: AbortSignal,
-  force = false
-): Promise<BusStop[]> {
+export async function fetchTimetableStops(signal?: AbortSignal, force = false): Promise<BusStop[]> {
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
   const { stops } = await getTimetableStops(force);
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
@@ -429,7 +437,7 @@ export function mergeTimetableWithOsm(timetable: BusStop[], osm: BusStop[]): Bus
 
 export async function fetchBusStops(
   bounds: Bounds,
-  options: { signal?: AbortSignal; force?: boolean; onProgress?: (seconds: number) => void } = {}
+  options: { signal?: AbortSignal; force?: boolean; onProgress?: (seconds: number) => void } = {},
 ): Promise<BusStop[]> {
   const { signal, force = false, onProgress } = options;
   const key = keyFor(bounds);
@@ -445,7 +453,7 @@ export async function fetchBusStops(
   const staleFallback = readOfflineFallback(key);
   const runFresh = async () => {
     const timetable = (await fetchTimetableStops(signal, force)).filter(
-      (stop) => stop.lines.length > 0 && isInsideBounds(stop.lat, stop.lon, bounds)
+      (stop) => stop.lines.length > 0 && isInsideBounds(stop.lat, stop.lon, bounds),
     );
     if (!timetable.length && staleFallback?.length) return staleFallback;
 
@@ -544,7 +552,7 @@ function getStopSearchBlob(stop: BusStop): string {
       stop.side ?? "",
       stop.operator ?? "",
       ...stop.lines,
-    ].join(" \0 ")
+    ].join(" \0 "),
   );
   stopSearchBlobCache.set(stop, blob);
   return blob;

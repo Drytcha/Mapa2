@@ -160,8 +160,7 @@ function interpolateAtTimestamp(
           const ratio = span > 0 ? (timestampMs - segStart) / span : 1;
           const meters =
             curr.cumulativeMeters +
-            (next.cumulativeMeters - curr.cumulativeMeters) *
-              Math.min(1, Math.max(0, ratio));
+            (next.cumulativeMeters - curr.cumulativeMeters) * Math.min(1, Math.max(0, ratio));
           const stopName =
             ratio <= 0.15
               ? curr.name
@@ -293,8 +292,7 @@ export function calculateDutyWindowMileage(params: {
       const sameTerminalName =
         a.name &&
         b.name &&
-        a.name.split("-")[0].trim().toLowerCase() ===
-          b.name.split("-")[0].trim().toLowerCase() &&
+        a.name.split("-")[0].trim().toLowerCase() === b.name.split("-")[0].trim().toLowerCase() &&
         straight < 1_400;
       if (straight >= MIN_DEADHEAD_STRAIGHT_M && !sameTerminalName) {
         const gapStart = prev.endMs;

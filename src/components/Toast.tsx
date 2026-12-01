@@ -2,13 +2,7 @@ import { useEffect } from "react";
 import { Check, X } from "lucide-react";
 import { LAYERS } from "@/config/ui";
 
-export function Toast({
-  message,
-  onClose,
-}: {
-  message: string;
-  onClose: () => void;
-}) {
+export function Toast({ message, onClose }: { message: string; onClose: () => void }) {
   useEffect(() => {
     const timer = window.setTimeout(onClose, 3400);
     return () => window.clearTimeout(timer);
@@ -28,7 +22,7 @@ export function Toast({
         <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-ink">
           <Check className="h-3 w-3" strokeWidth={2.8} />
         </span>
-        <span className="min-w-0 flex-1 whitespace-normal break-words text-[12px] font-semibold leading-snug text-ink">
+        <span className="min-w-0 flex-1 whitespace-normal break-words text-body font-semibold leading-snug text-ink">
           {message}
         </span>
         <button

@@ -8,11 +8,7 @@ import {
   type LiveFleetSnapshot,
 } from "@/lib/core/runtimeHub";
 import { isPlannerOnlyLine } from "@/lib/core/text";
-import type {
-  LiveBusVehicle,
-  LiveTrafficSummary,
-  WalbrzychOperatorKey,
-} from "@/lib/types";
+import type { LiveBusVehicle, LiveTrafficSummary, WalbrzychOperatorKey } from "@/lib/types";
 
 function computeTrafficSignature(traffic: LiveTrafficSummary | null): string {
   if (!traffic) return "null";
@@ -44,14 +40,9 @@ export function useLiveFleetState({
   hasSelectedStop: boolean;
 }) {
   const [liveVehicles, setLiveVehicles] = useState<LiveBusVehicle[]>([]);
-  const [liveTraffic, setLiveTraffic] = useState<LiveTrafficSummary | null>(
-    null,
-  );
-  const [operatorFilter, setOperatorFilter] = useState<
-    "all" | WalbrzychOperatorKey
-  >("all");
-  const [selectedLiveBus, setSelectedLiveBus] =
-    useState<LiveBusVehicle | null>(null);
+  const [liveTraffic, setLiveTraffic] = useState<LiveTrafficSummary | null>(null);
+  const [operatorFilter, setOperatorFilter] = useState<"all" | WalbrzychOperatorKey>("all");
+  const [selectedLiveBus, setSelectedLiveBus] = useState<LiveBusVehicle | null>(null);
 
   const fetchLiveBuses = useCallback(async (force = false) => {
     await triggerFleetRefresh(force);
@@ -74,10 +65,7 @@ export function useLiveFleetState({
 
       setLiveVehicles(snapshot.vehicles);
       setSelectedLiveBus((prev) =>
-        prev
-          ? snapshot.vehicles.find((v) => v.vehicleId === prev.vehicleId) ??
-            prev
-          : null,
+        prev ? (snapshot.vehicles.find((v) => v.vehicleId === prev.vehicleId) ?? prev) : null,
       );
     };
 
@@ -91,8 +79,7 @@ export function useLiveFleetState({
   }, []);
 
   const hasSelectedLiveBus = Boolean(selectedLiveBus);
-  const liveDemandActive =
-    showLiveBuses || tripOpen || kursowkiOpen || hasSelectedStop;
+  const liveDemandActive = showLiveBuses || tripOpen || kursowkiOpen || hasSelectedStop;
 
   useEffect(() => {
     return setFleetDemand("workspace", {
