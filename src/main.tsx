@@ -7,6 +7,7 @@ import { prefetchDutySnapshot } from "./lib/engine/brigadeVerification";
 import { prefetchOfficialStops } from "./lib/engine/officialStops";
 import { warmUpStorage } from "./lib/engine/storage";
 import App from "./App";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 
 installEmbeddedGtfs();
 // Baza IndexedDB (rozklad, obserwacje GPS) otwiera sie od razu, rownolegle
@@ -15,7 +16,9 @@ warmUpStorage();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary scope="app">
+      <App />
+    </ErrorBoundary>
   </StrictMode>
 );
 

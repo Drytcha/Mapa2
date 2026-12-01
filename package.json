@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "check:env": "tsx scripts/check-env-usage.ts",
-    "test:unit": "npm run -s test:optimizations && npm run -s test:geometry && npm run -s test:load && npm run -s test:legend && npm run -s test:arrows && npm run -s test:perf && npm run -s test:board && npm run -s test:stops && npm run -s test:publish-config && npm run -s test:assets-policy && npm run -s test:journey-planner && npm run -s test:github-timeout",
+    "test:unit": "npm run -s test:optimizations && npm run -s test:geometry && npm run -s test:load && npm run -s test:legend && npm run -s test:arrows && npm run -s test:perf && npm run -s test:board && npm run -s test:stops && npm run -s test:publish-config && npm run -s test:assets-policy && npm run -s test:journey-planner && npm run -s test:github-timeout && npm run -s test:error-boundary",
     "test": "npm run -s typecheck && npm run -s check:env && npm run -s test:unit",
     "test:bus": "tsx scripts/test-live-bus-progress.ts && tsx scripts/test-live-bus-card.tsx && tsx scripts/test-live-bus-route.ts && tsx scripts/test-route-progress.ts",
     "test:progress": "tsx scripts/test-route-progress.ts",
@@ -38,7 +38,8 @@
     "test:publish-config": "tsx scripts/test-publish-config.ts",
     "test:assets-policy": "tsx scripts/test-assets-policy.ts",
     "test:journey-planner": "tsx scripts/test-journey-planner.ts",
-    "test:github-timeout": "tsx scripts/test-github-publish-timeout.ts"
+    "test:github-timeout": "tsx scripts/test-github-publish-timeout.ts",
+    "test:error-boundary": "tsx scripts/test-error-boundary.tsx"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
