@@ -19,20 +19,23 @@ i `import.meta.glob` w wersjach dostępnych od Node 20.3+/22).
 
 ### Skrypty
 
-| Komenda              | Co robi                                                     |
-| -------------------- | ----------------------------------------------------------- |
-| `npm run dev`        | Serwer developerski Vite z HMR                              |
-| `npm run build`      | Build produkcyjny do `dist/`                                |
-| `npm run preview`    | Podgląd builda lokalnie                                     |
-| `npm run typecheck`  | `tsc --noEmit` (strict + `noUnusedLocals`)                  |
-| `npm run lint`       | ESLint (0 błędów; budżet 35 ostrzeżeń)                      |
-| `npm run lint:fix`   | ESLint z autopoprawkami                                     |
-| `npm run format`     | Prettier `--check`                                          |
-| `npm run format:fix` | Prettier `--write`                                          |
-| `npm run check:env`  | Sprawdzenie, że kod czyta tylko zadeklarowane zmienne env   |
-| `npm test`           | `typecheck` + `check:env` + `test:unit`                     |
-| `npm run test:unit`  | 28 zestawów testów jednostkowych (bez przeglądarki i sieci) |
-| `npm run bench:load` | Benchmark wczytywania GTFS (wymaga Playwright)              |
+| Komenda                 | Co robi                                                                 |
+| ----------------------- | ----------------------------------------------------------------------- |
+| `npm run dev`           | Serwer developerski Vite z HMR                                          |
+| `npm run build`         | Build produkcyjny do `dist/`                                            |
+| `npm run preview`       | Podgląd builda lokalnie                                                 |
+| `npm run typecheck`     | `tsc --noEmit` (strict + `noUnusedLocals`)                              |
+| `npm run lint`          | ESLint (0 błędów; budżet 35 ostrzeżeń)                                  |
+| `npm run lint:fix`      | ESLint z autopoprawkami                                                 |
+| `npm run format`        | Prettier `--check`                                                      |
+| `npm run format:fix`    | Prettier `--write`                                                      |
+| `npm run check:env`     | Sprawdzenie, że kod czyta tylko zadeklarowane zmienne env               |
+| `npm test`              | `typecheck` + `check:env` + `test:unit`                                 |
+| `npm run test:unit`     | 28 zestawów testów jednostkowych (bez przeglądarki i sieci) — bramka CI |
+| `npm run test:vitest`   | Vitest: te same testy, ~4× szybciej, z filtrowaniem                     |
+| `npm run test:watch`    | Vitest w trybie watch (zmiana w `src/` odpala powiązane testy)          |
+| `npm run test:coverage` | Pokrycie V8 (progi: 50% linii, 40% gałęzi)                              |
+| `npm run bench:load`    | Benchmark wczytywania GTFS (wymaga Playwright)                          |
 
 Pojedyncze zestawy uruchamia się przez `npm run test:<nazwa>`, np.
 `npm run test:journey-planner`, `npm run test:bus`, `npm run test:route-editor`.
@@ -147,6 +150,25 @@ a `fetch` jest stubowany. Testy są dopasowane do zachowania, nie do implementac
 sprawdzają np., że kurs po północy (24:10) jest widoczny przed północą, że
 przesiadka ma nieujemny czas, albo że po timeoucie publikacji użytkownik
 dostaje komunikat, że lokalne zmiany są zapisane.
+
+### Dwa tryby uruchamiania testów
+
+Ten sam zestaw plików można uruchomić dwojako:
+
+| Tryb              | Komenda                                      | Kiedy                                 |
+| ----------------- | -------------------------------------------- | ------------------------------------- |
+| `tsx` (bramka CI) | `npm run test:unit`                          | CI i pełna weryfikacja przed commitem |
+| Vitest            | `npm run test:vitest` / `npm run test:watch` | praca lokalna, filtrowanie, pokrycie  |
+
+Testy są **skryptami** (`scripts/test-*.ts`) używającymi `assert`, nie `describe/it`.
+`scripts/vitest/setup.ts` rejestruje dla każdego pusty test, więc Vitest ich nie
+odrzuca — a błąd asercji nadal wywala plik. Dzięki temu nie trzeba było
+przepisywać 39 plików, żeby zyskać watch mode i pokrycie.
+
+Vitest celowo **pomija** testy niemieszczące się w definicji „szybki i
+hermetyczny” (wymagają sieci, `dist/` albo pliku z `REAL_GTFS_ZIP`) — każdy
+wykluczony plik ma uzasadnienie w `vitest.config.ts`, a `test:vitest-config`
+pilnuje, żeby tak zostało.
 
 Zestawy wymagające Playwrighta (`test:*:e2e`, `test:stops:build`) nie wchodzą
 do CI — potrzebują prawdziwej przeglądarki. Test `test:ci-coverage` pilnuje,

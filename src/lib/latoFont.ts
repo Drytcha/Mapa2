@@ -81,12 +81,18 @@ function isNodeRuntime(): boolean {
 
 async function readFontBase64(): Promise<string> {
   if (isNodeRuntime()) {
-    // Tests/scripts run the same modules; read the TTF straight from the repo.
-    const dynamicImport = new Function("specifier", "return import(specifier)") as (
-      specifier: string,
-    ) => Promise<unknown>;
-    const fs = (await dynamicImport("node:fs/promises")) as typeof import("node:fs/promises");
-    const url = (await dynamicImport("node:url")) as typeof import("node:url");
+    // Testy i skrypty uruchamiają te same moduły; czytamy TTF prosto z repo.
+    //
+    // `new Function("return import(...)")` było obejściem, żeby Rollup nie
+    // próbował rozwiązać `node:fs` w buildzie przeglądarki. Ma dwie wady:
+    // jest blokowane przez CSP (a tę właśnie włączyliśmy) i nie działa
+    // w runnerach modułów (Vitest zgłasza „A dynamic import callback was not
+    // specified”). Zamiast tego ścieżka jest w zmiennej, więc bundler nie
+    // potrafi jej statycznie rozwiązać, a `import()` zostaje dynamiczny.
+    const specifier = "node:fs/promises";
+    const urlSpecifier = "node:url";
+    const fs = (await import(/* @vite-ignore */ specifier)) as typeof import("node:fs/promises");
+    const url = (await import(/* @vite-ignore */ urlSpecifier)) as typeof import("node:url");
     const filePath = url.fileURLToPath(LATO_FONT_URL);
     const bytes = await fs.readFile(filePath);
     return bytesToBase64(new Uint8Array(bytes));

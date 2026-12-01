@@ -22,10 +22,20 @@ const E2E = new Set([
  * a `test:course` to alias `test-user-view` + `test:progress`. Wymaganie
  * „każdy alias osobno” wydłużałoby CI bez nowego pokrycia — sprawdzamy,
  * że pliki testowe aliasu są pokryte przez co najmniej jedną komendę.
+ *
+ * `test:*` z prefiksem „vitest” to **drugi runner** tych samych plików:
+ * `npm run test:unit` (tsx) jest bramką CI i pokrywa wszystkie zestawy,
+ * a Vitest służy do pracy lokalnej (watch, pokrycie, filtrowanie). Wymaganie
+ * ich w `test:unit` byłoby błędne: gdyby Vitest zniknął, CI musiałoby
+ * przestać działać — a ma działać bez niego.
  */
 const ALIASES: Record<string, string> = {
   "test:progress": "test:bus",
   "test:course": "test:bus",
+  "test:vitest": "test:role-store",
+  "test:watch": "test:role-store",
+  "test:coverage": "test:role-store",
+  "test:vitest-config": "test:role-store",
 };
 
 const unit = pkg.scripts["test:unit"];
