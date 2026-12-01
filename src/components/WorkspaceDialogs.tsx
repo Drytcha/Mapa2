@@ -10,6 +10,7 @@ import {
   StepsDrawer,
 } from "./Modals";
 import type {
+  AppRole,
   BrigadeInfo,
   ProfileMetrics,
   RouteData,
@@ -28,7 +29,7 @@ export interface WorkspaceDialogsProps {
   isPlanner: boolean;
   plannerLoginOpen: boolean;
   onClosePlannerLogin: () => void;
-  onSuccessPlannerLogin: () => void;
+  onSuccessPlannerLogin: (role: Extract<AppRole, "planner" | "dispatcher">) => void;
   scheduleDiffOpen: boolean;
   scheduleDiffPreset: "default" | "ns-nh";
   onCloseScheduleDiff: () => void;

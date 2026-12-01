@@ -29,6 +29,7 @@
     "test:schedule-diff": "tsx scripts/test-schedule-diff.ts && tsx scripts/test-schedule-diff-ui.tsx",
     "test:route-audit": "tsx scripts/test-route-audit.ts && tsx scripts/test-route-audit-ui.tsx",
     "test:gtfs-builder": "tsx scripts/test-gtfs-export-builder.ts && tsx scripts/test-gtfs-export-builder-ui.tsx",
+    "test:dispatcher": "tsx scripts/test-dispatcher-mileage.tsx",
     "test:optimizations": "tsx scripts/test-optimizations.ts"
   },
   "dependencies": {

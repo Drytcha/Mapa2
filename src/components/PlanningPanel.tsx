@@ -28,6 +28,7 @@ import type {
 import type { SavedBrigadePlan } from "@/lib/brigade";
 import { readableEngine } from "@/lib/geo";
 import BrigadePanel from "./BrigadePanel";
+import DutyMileageCalculator from "./DutyMileageCalculator";
 import RouteForm from "./RouteForm";
 import FleetSpeedPanel from "./FleetSpeedPanel";
 import BusStopPanel from "./BusStopPanel";
@@ -158,6 +159,7 @@ interface PlanningPanelProps {
   onOpenNsNhDiff?: () => void;
   onOpenRouteAudit?: () => void;
   onOpenCustomGtfsBuilder?: () => void;
+  onPreviewCourse?: (tripId: string, dateId: string) => Promise<boolean>;
 }
 
 export default function PlanningPanel(props: PlanningPanelProps) {
@@ -322,6 +324,16 @@ export default function PlanningPanel(props: PlanningPanelProps) {
             </div>
           </section>
         )}
+
+        <div className="mb-3">
+          <DutyMileageCalculator
+            onPreviewCourse={props.onPreviewCourse}
+            collapsible
+            defaultCollapsed
+            compact
+            title="Kalkulator km kursówki (w przedziale godzin)"
+          />
+        </div>
 
         <div className="mb-2.5">
           <BrigadePanel

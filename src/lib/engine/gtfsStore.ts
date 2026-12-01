@@ -2965,3 +2965,170 @@ export async function getCoursePreview(
     stops,
   };
 }
+
+export interface TimedTripStopProgress {
+  id: string;
+  name: string;
+  sequence: number;
+  arrivalMs: number;
+  departureMs: number;
+  cumulativeMeters: number;
+}
+
+export interface TripProgressProfile {
+  tripId: string;
+  totalMeters: number;
+  stops: TimedTripStopProgress[];
+}
+
+/**
+ * Zwraca dokładny profil czasowo-dystansowy przystanków dla wskazanych kursów
+ * w danym dniu rozkładowym (`YYYYMMDD`). Służy do precyzyjnego wyliczania
+ * przejechanych kilometrów kursówki w dowolnym przedziale godzin (od–do).
+ */
+export async function getTripsProgressProfiles(
+  tripIds: readonly string[],
+  dateId: string,
+): Promise<Map<string, TripProgressProfile>> {
+  const out = new Map<string, TripProgressProfile>();
+  if (!tripIds.length || !/^\d{8}$/.test(dateId)) return out;
+  const serviceDay = DateTime.fromFormat(dateId, "yyyyLLdd", { zone: ZONE });
+  if (!serviceDay.isValid) return out;
+  const dayStartMs = serviceDay.startOf("day").toMillis();
+
+  const store = await seededWithShapes();
+  const lengths = await getTripLengthMap();
+
+  for (const tripId of tripIds) {
+    if (out.has(tripId)) continue;
+    const trip = store.base.rawTripsById.get(tripId);
+    const sts = store.base.rawStopTimesByTrip.get(tripId);
+    if (!trip || !sts || sts.length < 2) continue;
+
+    const rawStops: Array<{
+      id: string;
+      name: string;
+      lat: number;
+      lon: number;
+      sequence: number;
+      arrivalMs: number;
+      departureMs: number;
+    }> = [];
+    for (const st of sts) {
+      const stop = stopPointFor(store.base, st.stopId);
+      if (!stop) continue;
+      rawStops.push({
+        id: stop.id,
+        name: stop.name,
+        lat: stop.lat,
+        lon: stop.lon,
+        sequence: st.stopSequence,
+        arrivalMs: dayStartMs + st.arrivalMinutes * 60_000,
+        departureMs: dayStartMs + st.departureMinutes * 60_000,
+      });
+    }
+    if (rawStops.length < 2) continue;
+
+    const resolved = resolveTripShape(
+      store.base,
+      trip,
+      rawStops[0],
+      rawStops[rawStops.length - 1],
+      rawStops.map((s) => [s.lat, s.lon]),
+    );
+    const path = resolved.path;
+    const targetTotal = Math.max(0, lengths.get(tripId) ?? polylineLengthMeters(path));
+
+    // Wyznaczamy narastające odległości po geometrii kształtu (z zachowaniem monotoniczności
+    // przy pętlach i nawrotkach) albo proporcjonalnie po odcinkach przystankowych.
+    const rawCum: number[] = [0];
+    if (path.length >= 2) {
+      const vertexCum: number[] = [0];
+      for (let i = 1; i < path.length; i += 1) {
+        vertexCum.push(
+          vertexCum[i - 1] +
+            distanceCoords(path[i - 1][0], path[i - 1][1], path[i][0], path[i][1]),
+        );
+      }
+      let minSegIdx = 0;
+      for (let sIdx = 1; sIdx < rawStops.length; sIdx += 1) {
+        const target = rawStops[sIdx];
+        const isLast = sIdx === rawStops.length - 1;
+        let bestDist = Number.POSITIVE_INFINITY;
+        let bestAlong = rawCum[sIdx - 1];
+        let bestSeg = minSegIdx;
+        for (let i = minSegIdx; i < path.length - 1; i += 1) {
+          const ax = path[i][1];
+          const ay = path[i][0];
+          const bx = path[i + 1][1];
+          const by = path[i + 1][0];
+          const cosLat = Math.cos(((ay + by) * 0.5 * Math.PI) / 180);
+          const dx = (bx - ax) * 111_320 * cosLat;
+          const dy = (by - ay) * 111_320;
+          const px = (target.lon - ax) * 111_320 * cosLat;
+          const py = (target.lat - ay) * 111_320;
+          const lenSq = dx * dx + dy * dy;
+          const t = lenSq > 0 ? Math.min(1, Math.max(0, (px * dx + py * dy) / lenSq)) : 0;
+          const dist = Math.hypot(px - t * dx, py - t * dy);
+          const along = vertexCum[i] + t * Math.hypot(dx, dy);
+          if (along + 1 < rawCum[sIdx - 1]) continue;
+          if (dist < bestDist - 0.5 || (isLast && dist <= bestDist + 8)) {
+            bestDist = dist;
+            bestAlong = Math.max(rawCum[sIdx - 1], along);
+            bestSeg = i;
+          }
+        }
+        if (bestDist <= 320) {
+          rawCum.push(bestAlong);
+          minSegIdx = bestSeg;
+        } else {
+          const fallbackHop = distanceCoords(
+            rawStops[sIdx - 1].lat,
+            rawStops[sIdx - 1].lon,
+            target.lat,
+            target.lon,
+          );
+          rawCum.push(rawCum[sIdx - 1] + fallbackHop);
+        }
+      }
+    } else {
+      for (let sIdx = 1; sIdx < rawStops.length; sIdx += 1) {
+        rawCum.push(
+          rawCum[sIdx - 1] +
+            distanceCoords(
+              rawStops[sIdx - 1].lat,
+              rawStops[sIdx - 1].lon,
+              rawStops[sIdx].lat,
+              rawStops[sIdx].lon,
+            ),
+        );
+      }
+    }
+
+    const rawEnd = rawCum[rawCum.length - 1] || 0;
+    const scale = targetTotal > 0 && rawEnd > 0 ? targetTotal / rawEnd : 1;
+    const finalTotal = targetTotal > 0 ? targetTotal : Math.round(rawEnd);
+
+    const stops: TimedTripStopProgress[] = rawStops.map((stop, idx) => ({
+      id: stop.id,
+      name: stop.name,
+      sequence: stop.sequence,
+      arrivalMs: stop.arrivalMs,
+      departureMs: stop.departureMs,
+      cumulativeMeters:
+        idx === 0
+          ? 0
+          : idx === rawStops.length - 1
+            ? finalTotal
+            : Math.min(finalTotal, Math.round(rawCum[idx] * scale)),
+    }));
+
+    out.set(tripId, {
+      tripId,
+      totalMeters: finalTotal,
+      stops,
+    });
+  }
+
+  return out;
+}
