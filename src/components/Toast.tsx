@@ -24,18 +24,20 @@ export function Toast({
       role="status"
       aria-live="polite"
     >
-      <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-line bg-surface px-3 py-2 shadow-[0_12px_34px_rgba(0,0,0,0.18)]">
-        <span className="grid h-4 w-4 place-items-center rounded-full bg-brand-soft text-brand-ink">
-          <Check className="h-2.5 w-2.5" strokeWidth={3} />
+      <div className="pointer-events-auto flex w-auto max-w-[min(560px,calc(100vw-24px))] items-start gap-2.5 rounded-2xl border border-line bg-surface/98 px-3.5 py-2.5 shadow-[0_14px_38px_rgba(15,23,42,0.18)]">
+        <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-ink">
+          <Check className="h-3 w-3" strokeWidth={2.8} />
         </span>
-        <span className="min-w-0 text-[10.5px] font-bold leading-snug text-ink">{message}</span>
+        <span className="min-w-0 flex-1 whitespace-normal break-words text-[12px] font-semibold leading-snug text-ink">
+          {message}
+        </span>
         <button
           type="button"
           onClick={onClose}
           aria-label="Zamknij"
-          className="ml-1 text-mute hover:text-ink"
+          className="-mr-1 mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-lg text-mute transition-colors hover:bg-soft hover:text-ink"
         >
-          <X className="h-3 w-3" />
+          <X className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>

@@ -188,6 +188,7 @@ export default function KursowkiDialog({
               initialDateId={initialDateId}
               canLoadToPlanner={canLoadToPlanner}
               showTechnicalNotes={isPlanner}
+              compact
             />
           )}
         </div>

@@ -343,8 +343,14 @@ function MapPlanerWorkspace() {
   const showTurnarounds = visibility.turnarounds;
   const [selectedStop, setSelectedStop] = useState<BusStop | null>(null);
   const [contextMenu, setContextMenu] = useState<MapContextMenuState | null>(null);
-  const [mapSidebarOpen, setMapSidebarOpen] = useState(false);
-  const [sidebarView, setSidebarView] = useState<SidebarView>("home");
+  const [mapSidebarOpen, setMapSidebarOpen] = useState(() =>
+    typeof window !== "undefined" &&
+    loadRole() === "planner" &&
+    window.matchMedia?.("(min-width: 1024px)").matches,
+  );
+  const [sidebarView, setSidebarView] = useState<SidebarView>(() =>
+    loadRole() === "planner" ? "planner" : "home",
+  );
   const [plannerLoginOpen, setPlannerLoginOpen] = useState(false);
 
   // Bezpośredni link ?planista=1 otwiera logowanie planisty bez eksponowania go w UI pasażera.
@@ -638,7 +644,11 @@ function MapPlanerWorkspace() {
       setLineEditorTarget({ lineShort, variantKey });
       setLineEditorOpen(true);
       if (typeof window !== "undefined" && window.innerWidth < 1024) {
+        setMapSidebarOpen(false);
         setMobileExpanded(true);
+      } else {
+        setSidebarView("planner");
+        setMapSidebarOpen(true);
       }
     },
     [isPlanner],
@@ -832,6 +842,14 @@ function MapPlanerWorkspace() {
   }, []);
 
   useEffect(() => {
+    if (!isPlanner && sidebarView === "planner") {
+      setSidebarView("home");
+    } else if (isPlanner && !isDesktop && sidebarView === "planner") {
+      setSidebarView("home");
+    }
+  }, [isPlanner, isDesktop, sidebarView]);
+
+  useEffect(() => {
     const query = window.matchMedia("(min-width: 768px)");
     const handleChange = (event: MediaQueryListEvent) => {
       setIsRailViewport(event.matches);
@@ -942,6 +960,13 @@ function MapPlanerWorkspace() {
     // inaczej na telefonie od razu przykrywa mapę.
     setMobileExpanded(false);
     setRole(next);
+    if (next === "planner") {
+      setSidebarView("planner");
+      setMapSidebarOpen(isDesktop);
+    } else {
+      setSidebarView("home");
+      setMapSidebarOpen(false);
+    }
     showToast(
       next === "planner"
         ? "Zalogowano jako Planista: pełny planer tras, PDF, raporty i flota."
@@ -2197,34 +2222,6 @@ function MapPlanerWorkspace() {
       <PerfHud />
 
       <div className="flex min-h-0 flex-1">
-        {isDesktop && isPlanner && (
-          <aside className="flex min-h-0 w-[404px] shrink-0 flex-col border-r border-line bg-canvas 2xl:w-[416px]">
-            <Suspense
-              fallback={
-                <div className="flex flex-1 items-center justify-center p-4 text-xs text-mute">
-                  Ładowanie planera…
-                </div>
-              }
-            >
-              {lineEditorOpen ? (
-                <LineRouteEditorPanel
-                  initialLineShort={lineEditorTarget.lineShort}
-                  initialVariantKey={lineEditorTarget.variantKey}
-                  onClose={() => {
-                    setLineEditorOpen(false);
-                    setLineEditorMapState(null);
-                  }}
-                  onMapStateChange={setLineEditorMapState}
-                  handlersRef={lineEditorHandlersRef}
-                  onToast={showToast}
-                />
-              ) : (
-                <PlanningPanel {...panelProps} />
-              )}
-            </Suspense>
-          </aside>
-        )}
-
         <main
           ref={mapAreaRef}
           className="relative min-h-0 min-w-0 flex-1 select-none overflow-hidden bg-[#dfe6d9] dark:bg-[#232932]"
@@ -2422,7 +2419,9 @@ function MapPlanerWorkspace() {
               className={`pointer-events-none absolute top-3 flex max-h-[calc(100%-24px)] max-w-[calc(100%-64px)] flex-col items-start gap-2 ${
                 isRailViewport
                   ? mapSidebarOpen
-                    ? "left-[420px]"
+                    ? isPlanner
+                      ? "left-[452px] 2xl:left-[468px]"
+                      : "left-[420px]"
                     : "left-[60px]"
                   : "left-2.5 top-2.5"
               }`}
@@ -2553,7 +2552,7 @@ function MapPlanerWorkspace() {
               ) : (
                 <div className="pointer-events-none flex min-h-0 flex-col items-start gap-1.5">
                   <div className={selectedLiveBus || courseDrawerOpen ? "hidden sm:contents" : "contents"}>
-                    {!mapSidebarOpen && (
+                    {(!mapSidebarOpen || (isRailViewport && sidebarView !== "home")) && (
                       <MapQuickBar
                         sidebarOpen={mapSidebarOpen}
                         onToggleSidebar={() => setMapSidebarOpen((open) => !open)}
@@ -2822,7 +2821,13 @@ function MapPlanerWorkspace() {
             onOpenPlanner={() => {
               setKursowkiOpen(false);
               setLinesOpen(false);
-              if (window.innerWidth < 1024) setMobileExpanded(true);
+              if (window.innerWidth < 1024) {
+                setMapSidebarOpen(false);
+                setMobileExpanded(true);
+              } else {
+                setSidebarView("planner");
+                setMapSidebarOpen(true);
+              }
             }}
             onOpenSteps={() => setStepsOpen(true)}
             onOpenFleet={() => setFleetOpen(true)}
@@ -2904,6 +2909,33 @@ function MapPlanerWorkspace() {
             vehicle={isPlanner ? vehicle : undefined}
             brigade={isPlanner ? brigade : undefined}
             routeReady={routeReady}
+            plannerContent={
+              isDesktop && isPlanner ? (
+                <Suspense
+                  fallback={
+                    <div className="flex flex-1 items-center justify-center p-4 text-xs text-mute">
+                      Ładowanie planera…
+                    </div>
+                  }
+                >
+                  {lineEditorOpen ? (
+                    <LineRouteEditorPanel
+                      initialLineShort={lineEditorTarget.lineShort}
+                      initialVariantKey={lineEditorTarget.variantKey}
+                      onClose={() => {
+                        setLineEditorOpen(false);
+                        setLineEditorMapState(null);
+                      }}
+                      onMapStateChange={setLineEditorMapState}
+                      handlersRef={lineEditorHandlersRef}
+                      onToast={showToast}
+                    />
+                  ) : (
+                    <PlanningPanel {...panelProps} />
+                  )}
+                </Suspense>
+              ) : null
+            }
             tripContent={
               !isPlanner ? (
                 <Suspense fallback={null}>
@@ -2955,7 +2987,6 @@ function MapPlanerWorkspace() {
                     isPlanner
                       ? (lineShort, variantKey) => {
                           openLineRouteEditor(lineShort, variantKey ?? null);
-                          setMapSidebarOpen(false);
                         }
                       : undefined
                   }
@@ -3009,7 +3040,14 @@ function MapPlanerWorkspace() {
                   onPreviewCourse={handlePreviewCourse}
                   onLoadTripToPlanner={(payload) => {
                     handleLoadTripToPlanner(payload);
-                    setMapSidebarOpen(false);
+                    if (window.innerWidth < 1024) {
+                      setMapSidebarOpen(false);
+                      setMobileExpanded(true);
+                    } else {
+                      setKursowkiOpen(false);
+                      setSidebarView("planner");
+                      setMapSidebarOpen(true);
+                    }
                   }}
                   canLoadToPlanner={isPlanner}
                   isPlanner={isPlanner}

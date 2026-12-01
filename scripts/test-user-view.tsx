@@ -1481,6 +1481,7 @@ for (const className of toolClassMatches) {
 const toastModule = await readFile(new URL("../src/components/Toast.tsx", import.meta.url), "utf8");
 assert.match(toastModule, /layerStyle\("toast"\)|LAYERS\.toast/, "toast bierze warstwę z LAYERS");
 assert.match(toastModule, /env\(safe-area-inset-bottom\)/, "toast nie wchodzi pod pasek gestów na telefonie");
+assert.match(toastModule, /whitespace-normal break-words/, "toast zawija wielozdaniowe komunikaty bez obcinania");
 const modalsModule = await readFile(new URL("../src/components/Modals.tsx", import.meta.url), "utf8");
 assert.match(modalsModule, /export \{ Toast \}/, "Modals re-eksportuje wspólny Toast zamiast własnej kopii");
 assert.equal(
@@ -1488,5 +1489,27 @@ assert.equal(
   0,
   "w Modals nie ma drugiej, rozjeżdżającej się kopii powiadomienia",
 );
+
+// Zunifikowany lewy sidebar dla planisty: brak podwójnego <aside> w MapPlanerApp,
+// a MapInfoSidebar w trybie planisty udostępnia rail-planner i widok data-view="planner".
+assert.doesNotMatch(
+  appSource,
+  /<aside className="flex min-h-0 w-\[404px\]/,
+  "planer nie dokuje drugiego lewego paska obok MapInfoSidebar",
+);
+const plannerUnifiedHtml = renderToStaticMarkup(
+  <MapInfoSidebar
+    {...baseSidebarProps}
+    open={true}
+    showRail={true}
+    view="planner"
+    role="planner"
+    isPlanner={true}
+    plannerContent={<div data-testid="embedded-planner-slot">Zaplanuj trasę</div>}
+  />,
+);
+assert.match(plannerUnifiedHtml, /data-testid="rail-planner"/, "pasek ikon planisty ma przycisk Planera");
+assert.match(plannerUnifiedHtml, /data-view="planner"/, "sidebar otwiera się w widoku planera");
+assert.match(plannerUnifiedHtml, /data-testid="embedded-planner-slot"/, "treść planera renderuje się wewnątrz zunifikowanego sidebara");
 
 console.log("user view tests passed");

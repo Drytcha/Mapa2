@@ -325,14 +325,14 @@ function WaypointField({
                   resultIndex === activeIndex ? "bg-soft" : "hover:bg-raised"
                 )}
               >
-                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line bg-surface text-mute">
+                <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line bg-surface text-mute">
                   <MapPin className="h-3 w-3" strokeWidth={2} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[11px] font-bold text-ink">
+                  <span className="block break-words text-[11px] font-bold leading-snug text-ink">
                     {place.short}
                   </span>
-                  <span className="block truncate text-[9px] text-mute">{place.label}</span>
+                  <span className="mt-0.5 block break-words text-[9.5px] leading-snug text-mute">{place.label}</span>
                 </span>
                 {place.kind && (
                   <span className="shrink-0 rounded border border-line px-1 py-px text-[7.5px] font-bold uppercase tracking-wide text-mute">

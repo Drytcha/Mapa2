@@ -200,19 +200,19 @@ export default function BusStopPanel({
             )}
           </div>
 
-          <div className="mt-1.5 flex items-center justify-between gap-2">
-            <p className="flex min-w-0 items-center gap-1 text-[7.5px] font-semibold text-mute">
-              <Layers3 className="h-2.5 w-2.5 shrink-0" />
-              <span className="truncate">Obszar: {scopeLabel}</span>
+          <div className="mt-2 flex items-start justify-between gap-2">
+            <p className="flex min-w-0 flex-1 items-start gap-1 text-[9px] font-semibold leading-snug text-mute">
+              <Layers3 className="mt-0.5 h-3 w-3 shrink-0" />
+              <span className="break-words">Obszar: {scopeLabel}</span>
             </p>
             <button
               type="button"
               onClick={onAddNearRoute}
               disabled={!canAdd || nearRoute.size === 0}
-              className="flex shrink-0 items-center gap-1 rounded-md border border-brand/25 bg-brand-soft px-1.5 py-1 text-[8px] font-extrabold text-brand-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex shrink-0 items-center gap-1 rounded-md border border-brand/25 bg-brand-soft px-2 py-1 text-[9px] font-extrabold text-brand-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-40"
               title="Wstaw wszystkie przystanki leżące przy trasie, w kolejności przejazdu"
             >
-              <Plus className="h-2.5 w-2.5" strokeWidth={2.8} />
+              <Plus className="h-3 w-3" strokeWidth={2.8} />
               Ustaw pod trasę
             </button>
           </div>
@@ -283,13 +283,13 @@ export default function BusStopPanel({
                         <MapPin className="h-2.5 w-2.5" strokeWidth={2.3} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1">
-                          <span className="truncate text-[10px] font-bold text-ink">
+                        <span className="flex items-start gap-1">
+                          <span className="break-words text-[10.5px] font-bold leading-snug text-ink">
                             {group.name}
                           </span>
                           {group.members.some((stop) => stop.shelter) && (
-                            <span title="Wiata przystankowa">
-                              <ShieldCheck className="h-2.5 w-2.5 shrink-0 text-emerald-600" />
+                            <span title="Wiata przystankowa" className="mt-0.5">
+                              <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-600" />
                             </span>
                           )}
                         </span>

@@ -177,31 +177,31 @@ export default function PlanningPanel(props: PlanningPanelProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="scroll-area flex-1 overflow-y-auto px-3.5 pb-3.5">
-        <div className="flex items-start justify-between gap-2 pb-2.5 pt-2.5">
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="h-[3px] w-[3px] rounded-full bg-emerald-500" />
-              <span className="text-[8px] font-extrabold uppercase tracking-[0.2em] text-mute">
+      <div className="scroll-area flex-1 overflow-y-auto px-3.5 pb-4 pt-3">
+        <div className="flex items-start justify-between gap-3 pb-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-mute">
                 Planer tras · GIS
               </span>
-              <Pill tone="outline" className="px-1.5 py-0 text-[7px] tracking-[0.08em]">
+              <Pill tone="outline" className="px-1.5 py-0 text-[9px] tracking-[0.06em]">
                 PL
               </Pill>
             </div>
-            <h1 className="mt-0.5 text-[22px] font-extrabold leading-none tracking-[-0.045em] text-ink">
+            <h1 className="mt-1 text-[21px] font-extrabold leading-tight tracking-[-0.03em] text-ink">
               Zaplanuj trasę
             </h1>
-            <p className="mt-1 max-w-[280px] text-[9px] leading-snug text-mute">
+            <p className="mt-1 text-[11px] leading-relaxed text-mute">
               Do 50 punktów, kursówki GTFS Wałbrzych, światła, korki i autobusy GPS na żywo.
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-1 pt-0.5">
+          <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
             <IconButton label="Zapisz trasę" onClick={props.onSave}>
-              <Bookmark className="h-3.5 w-3.5" />
+              <Bookmark className="h-4 w-4" />
             </IconButton>
             <IconButton label="Udostępnij podsumowanie" onClick={props.onShare}>
-              <Share2 className="h-3.5 w-3.5" />
+              <Share2 className="h-4 w-4" />
             </IconButton>
           </div>
         </div>
@@ -210,94 +210,117 @@ export default function PlanningPanel(props: PlanningPanelProps) {
           type="button"
           onClick={props.onOpenPdf}
           disabled={!props.exportReady}
-          className="mb-2 flex h-9 w-full items-center justify-between rounded-[10px] border border-brand/25 bg-brand-soft px-3 text-[11px] font-bold text-brand-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-50"
+          className="mb-2.5 flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-brand/30 bg-brand-soft px-3.5 py-2 text-left text-[12px] font-bold text-brand-ink transition-colors hover:border-brand/55 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <span className="flex items-center gap-2">
-            <FileDown className="h-3.5 w-3.5" /> Pobierz trasę PDF
+            <FileDown className="h-4 w-4 shrink-0" /> Pobierz trasę PDF
           </span>
-          <span className="text-[8px] font-semibold">Cała mapa · margines 2 cm</span>
+          <span className="shrink-0 text-[10px] font-semibold opacity-85">
+            Cała mapa · 2 cm
+          </span>
         </button>
 
-        {props.onOpenLineEditor && (
-          <button
-            type="button"
-            data-testid="open-line-route-editor"
-            onClick={props.onOpenLineEditor}
-            className="mb-2 flex h-9 w-full items-center justify-between rounded-[10px] border border-line bg-raised px-3 text-[10.5px] font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/60"
+        {(props.onOpenLineEditor ||
+          props.onOpenScheduleDiff ||
+          props.onOpenNsNhDiff ||
+          props.onOpenRouteAudit ||
+          props.onOpenCustomGtfsBuilder) && (
+          <section
+            aria-label="Narzędzia planisty GTFS"
+            className="mb-3 rounded-xl border border-line/70 bg-surface p-2"
           >
-            <span className="flex items-center gap-2">
-              <Pencil className="h-3.5 w-3.5 text-brand-ink" /> Edytor przebiegu tras linii
-            </span>
-            <span className="text-[8px] font-bold text-brand-ink">
-              {props.editedRoutesCount && props.editedRoutesCount > 0
-                ? `${props.editedRoutesCount} popraw.`
-                : "Dla wszystkich"}
-            </span>
-          </button>
-        )}
+            <div className="px-1.5 pb-1.5 text-[10px] font-extrabold uppercase tracking-[0.12em] text-mute">
+              Narzędzia sieci i rozkładów GTFS
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {props.onOpenLineEditor && (
+                <button
+                  type="button"
+                  data-testid="open-line-route-editor"
+                  onClick={props.onOpenLineEditor}
+                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-[12px] font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Pencil className="h-4 w-4 shrink-0 text-brand-ink" />
+                    <span className="leading-snug">Edytor przebiegu tras linii</span>
+                  </span>
+                  <span className="shrink-0 rounded-md bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand-ink">
+                    {props.editedRoutesCount && props.editedRoutesCount > 0
+                      ? `${props.editedRoutesCount} popraw.`
+                      : "Dla wszystkich"}
+                  </span>
+                </button>
+              )}
 
-        {props.onOpenScheduleDiff && (
-          <button
-            type="button"
-            data-testid="open-schedule-diff"
-            onClick={props.onOpenScheduleDiff}
-            className="mb-2 flex h-9 w-full items-center justify-between rounded-[10px] border border-line bg-raised px-3 text-[10.5px] font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/60"
-          >
-            <span className="flex items-center gap-2">
-              <GitCompareArrows className="h-3.5 w-3.5 text-brand-ink" /> Porównanie rozkładów GTFS
-            </span>
-            <span className="text-[8px] font-bold text-brand-ink">
-              Okresy · wzkm
-            </span>
-          </button>
-        )}
+              {props.onOpenScheduleDiff && (
+                <button
+                  type="button"
+                  data-testid="open-schedule-diff"
+                  onClick={props.onOpenScheduleDiff}
+                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-[12px] font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <GitCompareArrows className="h-4 w-4 shrink-0 text-brand-ink" />
+                    <span className="leading-snug">Porównanie rozkładów GTFS</span>
+                  </span>
+                  <span className="shrink-0 text-[10px] font-semibold text-brand-ink">
+                    Okresy · wzkm
+                  </span>
+                </button>
+              )}
 
-        {props.onOpenNsNhDiff && (
-          <button
-            type="button"
-            data-testid="open-ns-nh-diff"
-            onClick={props.onOpenNsNhDiff}
-            className="mb-2 flex h-9 w-full items-center justify-between rounded-[10px] border border-amber-500/35 bg-amber-500/8 px-3 text-[10.5px] font-bold text-ink transition-colors hover:border-amber-500/60 hover:bg-amber-500/15"
-          >
-            <span className="flex items-center gap-2">
-              <ShoppingBag className="h-3.5 w-3.5 text-amber-700 dark:text-amber-300" /> Porównywarka NS vs NH
-            </span>
-            <span className="text-[8px] font-bold text-amber-700 dark:text-amber-300">
-              Niedziele handlowe
-            </span>
-          </button>
-        )}
+              {props.onOpenNsNhDiff && (
+                <button
+                  type="button"
+                  data-testid="open-ns-nh-diff"
+                  onClick={props.onOpenNsNhDiff}
+                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-amber-500/35 bg-amber-500/8 px-3 py-2 text-left text-[12px] font-bold text-ink transition-colors hover:border-amber-500/60 hover:bg-amber-500/15"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <ShoppingBag className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
+                    <span className="leading-snug">Porównywarka NS vs NH</span>
+                  </span>
+                  <span className="shrink-0 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                    Niedziele handlowe
+                  </span>
+                </button>
+              )}
 
-        {props.onOpenRouteAudit && (
-          <button
-            type="button"
-            data-testid="open-route-audit"
-            onClick={props.onOpenRouteAudit}
-            className="mb-2 flex h-9 w-full items-center justify-between rounded-[10px] border border-line bg-raised px-3 text-[10.5px] font-bold text-ink transition-colors hover:border-rose-500/50 hover:bg-rose-500/8"
-          >
-            <span className="flex items-center gap-2">
-              <ShieldAlert className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" /> Audyt jakości tras GTFS
-            </span>
-            <span className="text-[8px] font-bold text-rose-600 dark:text-rose-400">
-              Mapa błędów
-            </span>
-          </button>
-        )}
+              {props.onOpenRouteAudit && (
+                <button
+                  type="button"
+                  data-testid="open-route-audit"
+                  onClick={props.onOpenRouteAudit}
+                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-[12px] font-bold text-ink transition-colors hover:border-rose-500/50 hover:bg-rose-500/8"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <ShieldAlert className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                    <span className="leading-snug">Audyt jakości tras GTFS</span>
+                  </span>
+                  <span className="shrink-0 text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                    Mapa błędów
+                  </span>
+                </button>
+              )}
 
-        {props.onOpenCustomGtfsBuilder && (
-          <button
-            type="button"
-            data-testid="open-custom-gtfs-builder"
-            onClick={props.onOpenCustomGtfsBuilder}
-            className="mb-2.5 flex h-9 w-full items-center justify-between rounded-[10px] border border-line bg-raised px-3 text-[10.5px] font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/60"
-          >
-            <span className="flex items-center gap-2">
-              <FileArchive className="h-3.5 w-3.5 text-brand-ink" /> Kreator linii i eksport GTFS
-            </span>
-            <span className="text-[8px] font-bold text-brand-ink">
-              Nowe linie · .zip
-            </span>
-          </button>
+              {props.onOpenCustomGtfsBuilder && (
+                <button
+                  type="button"
+                  data-testid="open-custom-gtfs-builder"
+                  onClick={props.onOpenCustomGtfsBuilder}
+                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-[12px] font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <FileArchive className="h-4 w-4 shrink-0 text-brand-ink" />
+                    <span className="leading-snug">Kreator linii i eksport GTFS</span>
+                  </span>
+                  <span className="shrink-0 text-[10px] font-semibold text-brand-ink">
+                    Nowe linie · .zip
+                  </span>
+                </button>
+              )}
+            </div>
+          </section>
         )}
 
         <div className="mb-2.5">
@@ -343,16 +366,20 @@ export default function PlanningPanel(props: PlanningPanelProps) {
         {props.routingError && (
           <div
             role="alert"
-            className="mt-2 rounded-[10px] border border-warning/20 bg-warning-soft px-3 py-2 text-[10px] leading-relaxed text-warning"
+            className="mt-2.5 rounded-xl border border-warning/25 bg-warning-soft px-3.5 py-2.5 text-[11.5px] font-medium leading-relaxed text-warning"
           >
             {props.routingError} Poprzednia trasa została wyczyszczona. Eksport jest zablokowany do
             udanego przeliczenia.
           </div>
         )}
         {props.route.warnings?.map((warning) => (
-          <p key={warning} role="status" className="mt-2 px-1 text-[9px] leading-relaxed text-warning">
+          <div
+            key={warning}
+            role="status"
+            className="mt-2 rounded-xl border border-warning/20 bg-warning-soft/75 px-3 py-2 text-[11px] font-medium leading-relaxed text-warning"
+          >
             {warning}
-          </p>
+          </div>
         ))}
 
         <div className="mt-2.5">
@@ -442,22 +469,22 @@ export default function PlanningPanel(props: PlanningPanelProps) {
           />
         </div>
 
-        <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-line bg-raised px-3 py-2 text-[9px] text-mute">
-          <span className="flex items-center gap-1.5 truncate">
-            <Sparkles className="h-3 w-3 shrink-0 text-brand-ink" />
-            {readableEngine(props.route.engine)}
+        <div className="mt-3 flex items-center justify-between gap-2.5 rounded-xl border border-line/75 bg-surface px-3.5 py-2.5 text-[11px] text-mute">
+          <span className="flex min-w-0 items-center gap-2 leading-snug">
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
+            <span className="break-words">{readableEngine(props.route.engine)}</span>
           </span>
           <button
             type="button"
             onClick={props.onOpenSettings}
-            className="flex shrink-0 items-center gap-1 font-bold text-brand-ink hover:underline"
+            className="flex shrink-0 items-center gap-1 rounded-lg bg-brand-soft/65 px-2 py-1 text-[11px] font-bold text-brand-ink transition-colors hover:bg-brand-soft"
           >
-            <SlidersHorizontal className="h-2.5 w-2.5" /> Źródła
+            <SlidersHorizontal className="h-3 w-3" /> Źródła
           </button>
         </div>
 
-        <p className="mt-2 flex items-center gap-1.5 px-1 text-[8.5px] text-mute">
-          <MousePointer2 className="h-3 w-3 shrink-0" />
+        <p className="mt-2.5 flex items-center gap-1.5 px-1 text-[10.5px] leading-snug text-mute">
+          <MousePointer2 className="h-3.5 w-3.5 shrink-0" />
           Prawy przycisk na mapie ustawia start A lub metę B.
         </p>
       </div>

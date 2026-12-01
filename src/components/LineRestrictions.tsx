@@ -104,12 +104,12 @@ function RestrictionRow({ item }: { item: BridgeRestriction }) {
             </span>
             <div className="min-w-0 flex-1">
               <p
-                className="truncate text-[10px] font-extrabold leading-tight text-ink"
+                className="break-words text-[10px] font-extrabold leading-snug text-ink"
                 title={item.name}
               >
                 {item.name}
               </p>
-              <p className="truncate text-[7.5px] font-semibold text-mute">
+              <p className="mt-0.5 break-words text-[8px] font-semibold leading-snug text-mute">
                 {item.kindLabel}
                 {item.carries ? ` · ${item.carries}` : ""}
               </p>

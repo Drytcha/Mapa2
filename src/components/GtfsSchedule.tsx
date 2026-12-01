@@ -149,7 +149,7 @@ function LineDepartures({
             {group.directions.map((direction) => (
               <li
                 key={direction.key}
-                className="flex min-w-0 items-baseline gap-0.5"
+                className="flex min-w-0 flex-wrap items-baseline gap-0.5 leading-snug"
                 aria-label={
                   direction.main
                     ? `Kierunek główny: ${direction.label}`
@@ -164,7 +164,7 @@ function LineDepartures({
                       {group.directions.length > 1 ? "główny:" : "kierunek:"}
                     </span>
                     <b
-                      className="max-w-[124px] truncate font-bold text-ink"
+                      className="break-words font-bold text-ink"
                       title={direction.label}
                     >
                       {direction.label}
@@ -188,7 +188,7 @@ function LineDepartures({
                       →
                     </span>
                     <span
-                      className="max-w-[176px] truncate"
+                      className="break-words"
                       title={direction.label}
                     >
                       {direction.legendText ?? direction.label}
@@ -274,7 +274,7 @@ export function NextDeparturesBoard({
                   <span className="align-super text-[7.5px]">{row.suffix}</span>
                 )}
               </span>
-              <span className="min-w-0 flex-1 truncate text-[9.5px] leading-tight text-ink-soft">
+              <span className="min-w-0 flex-1 break-words text-[9.5px] leading-snug text-ink-soft">
                 {row.label}
               </span>
               <span className="shrink-0 font-mono text-[8.5px] tabular-nums text-mute">

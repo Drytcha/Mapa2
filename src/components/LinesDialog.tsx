@@ -405,8 +405,8 @@ export default function LinesDialog({
                         {entry.shortName}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[12.5px] font-bold text-ink">{entry.longName}</span>
-                        <span className="mt-0.5 block truncate text-[11px] text-mute">
+                        <span className="block break-words text-[12.5px] font-bold leading-snug text-ink">{entry.longName}</span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-mute">
                           {entry.variants.length} {entry.variants.length === 1 ? "wariant trasy" : "warianty/ów trasy"}
                           {entry.from > today && (
                             <span className="ml-1 font-bold text-warning">· od {dateLabel(entry.from)}</span>
@@ -547,7 +547,8 @@ export default function LinesDialog({
                           key={variant.key}
                           data-testid="line-variant"
                           className={cn(
-                            "flex items-stretch gap-1.5 rounded-lg border p-1",
+                            "rounded-lg border p-1.5",
+                            embedded ? "flex flex-col gap-1.5" : "flex items-stretch gap-1.5",
                             isActive ? "border-brand bg-brand-soft" : "border-line bg-raised/60"
                           )}
                         >
@@ -556,10 +557,10 @@ export default function LinesDialog({
                             aria-pressed={isActive}
                             onClick={() => setSelectedKey(isActive ? null : variant.key)}
                             title="Wyróżnij ten wariant na szkicu"
-                            className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-surface/60"
+                            className="flex min-w-0 flex-1 items-start gap-2 rounded-md px-1.5 py-1 text-left hover:bg-surface/60"
                           >
                             <span
-                              className="grid h-5 w-5 shrink-0 place-items-center rounded-full text-white"
+                              className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-white"
                               style={{ backgroundColor: selected.color }}
                               aria-hidden="true"
                             >
@@ -567,15 +568,15 @@ export default function LinesDialog({
                             </span>
                             <span className="min-w-0 flex-1">
                               <span className="flex flex-wrap items-center gap-1.5">
-                                <span className="truncate text-[10px] font-extrabold text-ink">{variant.headsign}</span>
+                                <span className="break-words text-[11px] font-extrabold leading-snug text-ink">{variant.headsign}</span>
                                 {variant.main && (
-                                  <span className="shrink-0 rounded bg-brand px-1 py-px text-[7px] font-extrabold uppercase text-on-brand">
+                                  <span className="shrink-0 rounded bg-brand px-1 py-px text-[7.5px] font-extrabold uppercase text-on-brand">
                                     Główny
                                   </span>
                                 )}
                                 {variant.customized && (
                                   <span
-                                    className="shrink-0 rounded border border-emerald-500/40 bg-emerald-500/12 px-1 py-px text-[7px] font-extrabold uppercase text-emerald-700 dark:text-emerald-300"
+                                    className="shrink-0 rounded border border-emerald-500/40 bg-emerald-500/12 px-1 py-px text-[7.5px] font-extrabold uppercase text-emerald-700 dark:text-emerald-300"
                                     title={
                                       variant.customNote ||
                                       (variant.customScope === "direction"
@@ -589,10 +590,10 @@ export default function LinesDialog({
                                   </span>
                                 )}
                               </span>
-                              <span className="block truncate text-[8.5px] font-semibold text-mute">
+                              <span className="mt-0.5 block break-words text-[9.5px] font-semibold leading-snug text-ink-soft">
                                 {variant.firstStop} → {variant.lastStop}
                               </span>
-                              <span className="block text-[8px] font-semibold text-mute">
+                              <span className="mt-0.5 block text-[8.5px] font-semibold leading-snug text-mute">
                                 {variant.stopCount} przystanków · {isPlanner && `${kilometres(variant.lengthMeters)} · `}
                                 {variant.refCount > 0
                                   ? `${variant.refCount} ${tripsNoun(variant.refCount)} w dzień roboczy`
@@ -601,64 +602,71 @@ export default function LinesDialog({
                               </span>
                             </span>
                           </button>
-                          {isPlanner && onEditLineRoute && (
-                            <button
-                              type="button"
-                              data-testid="line-variant-edit"
-                              onClick={() => {
-                                onEditLineRoute(selected.shortName, variant.key);
-                                onClose();
-                              }}
-                              title="Edytuj przebieg tego wariantu na mapie"
-                              className="flex shrink-0 items-center gap-1 rounded-md border border-brand/35 bg-brand-soft px-2 text-[8.5px] font-extrabold text-brand-ink transition-colors hover:border-brand"
-                            >
-                              <Pencil className="h-3 w-3" />
-                              <span className="hidden sm:inline">Edytuj</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            data-testid="line-variant-map"
-                            disabled={Boolean(busyKey)}
-                            onClick={() =>
-                              void showOnMap(
-                                selected,
-                                [variant],
-                                `Linia ${selected.shortName} · ${variant.headsign}`,
-                                variant.key
-                              )
-                            }
-                            title="Pokaż przebieg tego wariantu i numery przystanków na mapie"
-                            className="flex shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-2 text-[8.5px] font-extrabold text-brand-ink transition-colors hover:border-brand/50 disabled:opacity-60"
+                          <div
+                            className={cn(
+                              "flex shrink-0 items-center gap-1.5",
+                              embedded && "border-t border-line/50 pt-1.5 pl-1"
+                            )}
                           >
-                            {busyKey === variant.key ? <Loader2 className="h-3 w-3 animate-spin" /> : <Eye className="h-3 w-3" />}
-                            <span className="hidden sm:inline">Mapa</span>
-                          </button>
-                          {onStartLineNavigation && (
+                            {isPlanner && onEditLineRoute && (
+                              <button
+                                type="button"
+                                data-testid="line-variant-edit"
+                                onClick={() => {
+                                  onEditLineRoute(selected.shortName, variant.key);
+                                  if (!embedded) onClose();
+                                }}
+                                title="Edytuj przebieg tego wariantu na mapie"
+                                className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-brand/35 bg-brand-soft px-2.5 text-[9.5px] font-extrabold text-brand-ink transition-colors hover:border-brand"
+                              >
+                                <Pencil className="h-3 w-3" />
+                                <span className={cn(!embedded && "hidden sm:inline")}>Edytuj</span>
+                              </button>
+                            )}
                             <button
                               type="button"
-                              data-testid="line-variant-navigate"
+                              data-testid="line-variant-map"
                               disabled={Boolean(busyKey)}
                               onClick={() =>
                                 void showOnMap(
                                   selected,
                                   [variant],
                                   `Linia ${selected.shortName} · ${variant.headsign}`,
-                                  `nav:${variant.key}`,
-                                  true,
+                                  variant.key
                                 )
                               }
-                              title="Włącz nawigację GPS po całym przebiegu tego wariantu linii"
-                              className="flex shrink-0 items-center gap-1 rounded-md bg-brand px-2 text-[8.5px] font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-60"
+                              title="Pokaż przebieg tego wariantu i numery przystanków na mapie"
+                              className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-2.5 text-[9.5px] font-extrabold text-brand-ink transition-colors hover:border-brand/50 disabled:opacity-60"
                             >
-                              {busyKey === `nav:${variant.key}` ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                              ) : (
-                                <Navigation className="h-3 w-3" />
-                              )}
-                              <span>Nawiguj</span>
+                              {busyKey === variant.key ? <Loader2 className="h-3 w-3 animate-spin" /> : <Eye className="h-3 w-3" />}
+                              <span className={cn(!embedded && "hidden sm:inline")}>Mapa</span>
                             </button>
-                          )}
+                            {onStartLineNavigation && (
+                              <button
+                                type="button"
+                                data-testid="line-variant-navigate"
+                                disabled={Boolean(busyKey)}
+                                onClick={() =>
+                                  void showOnMap(
+                                    selected,
+                                    [variant],
+                                    `Linia ${selected.shortName} · ${variant.headsign}`,
+                                    `nav:${variant.key}`,
+                                    true,
+                                  )
+                                }
+                                title="Włącz nawigację GPS po całym przebiegu tego wariantu linii"
+                                className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-brand px-2.5 text-[9.5px] font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-60"
+                              >
+                                {busyKey === `nav:${variant.key}` ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Navigation className="h-3 w-3" />
+                                )}
+                                <span>Nawiguj</span>
+                              </button>
+                            )}
+                          </div>
                         </li>
                       );
                     })}

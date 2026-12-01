@@ -106,8 +106,8 @@ export default function BrigadePanel({
             </label>
           </div>
 
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <p className="min-w-0 truncate text-[9px] font-semibold text-mute">
+          <div className="mt-2 flex items-start justify-between gap-2">
+            <p className="min-w-0 flex-1 break-words text-[10px] font-semibold leading-snug text-mute">
               {filled ? (
                 <span>
                   Oznaczenie wydruków: <strong className="text-brand-ink">{title}</strong>
@@ -127,7 +127,7 @@ export default function BrigadePanel({
                     ? "Najpierw wyznacz trasę"
                     : `Zapisz trasę jako ${title}`
               }
-              className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-brand/25 bg-brand-soft px-2 text-[9px] font-bold text-brand-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-45"
+              className="flex h-7 shrink-0 items-center gap-1 rounded-[10px] border border-brand/25 bg-brand-soft px-2.5 text-[10px] font-bold text-brand-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <BookmarkPlus className="h-3 w-3" />
               Zapisz brygadę
@@ -137,24 +137,24 @@ export default function BrigadePanel({
           {savedBrigades.length > 0 && (
             <div className="mt-2.5 border-t border-line pt-2">
               <FieldLabel>Zapisane brygady ({savedBrigades.length})</FieldLabel>
-              <div className="scroll-area mt-1.5 flex max-h-[124px] flex-col gap-1 overflow-y-auto pr-0.5">
+              <div className="scroll-area mt-1.5 flex max-h-[140px] flex-col gap-1.5 overflow-y-auto pr-0.5">
                 {savedBrigades.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center gap-1.5 rounded-[10px] border border-line bg-raised px-2 py-1.5"
+                    className="flex items-start gap-1.5 rounded-[10px] border border-line bg-raised px-2.5 py-1.5"
                   >
                     <button
                       type="button"
                       onClick={() => onLoadBrigade(item)}
-                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left hover:text-brand-ink"
+                      className="flex min-w-0 flex-1 items-start gap-1.5 text-left hover:text-brand-ink"
                       title={`Wczytaj trasę: ${item.title}`}
                     >
-                      <FolderOpen className="h-3 w-3 shrink-0 text-brand-ink" />
+                      <FolderOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-ink" />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[10px] font-extrabold text-ink">
+                        <span className="block break-words text-[10.5px] font-extrabold leading-snug text-ink">
                           {item.title}
                         </span>
-                        <span className="block truncate text-[8px] text-mute">
+                        <span className="mt-0.5 block break-words text-[9px] leading-snug text-mute">
                           {item.waypoints[0]?.short ?? "Start"} →{" "}
                           {item.waypoints[item.waypoints.length - 1]?.short ?? "Meta"} ·{" "}
                           {item.waypoints.length} pkt

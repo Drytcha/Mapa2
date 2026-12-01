@@ -82,6 +82,8 @@ interface Props {
   canLoadToPlanner?: boolean;
   /** Pełne metryki planisty (km, godziny, zmiany, rozliczenie firm i linii). */
   showTechnicalNotes?: boolean;
+  /** Wąski widok osadzony w lewym sidebarze — wymusza układy jednowierszowe/dwukolumnowe bez łamania po szerokości okna. */
+  compact?: boolean;
 }
 
 const DEFAULT_LINE = "all";
@@ -131,6 +133,7 @@ export default function BrigadesPanel({
   initialDateId,
   canLoadToPlanner = true,
   showTechnicalNotes = false,
+  compact = false,
 }: Props) {
   const initial = useMemo(() => parseHash(), []);
   const requested = useMemo(
@@ -684,16 +687,24 @@ export default function BrigadesPanel({
   };
 
   const listColumns = showTechnicalNotes
-    ? "grid-cols-[48px_36px_26px_minmax(0,1fr)_52px_46px]"
+    ? compact
+      ? "grid-cols-[44px_34px_26px_minmax(0,1fr)_48px_42px]"
+      : "grid-cols-[48px_36px_26px_minmax(0,1fr)_52px_46px]"
     : "grid-cols-[48px_36px_26px_minmax(0,1fr)]";
 
-  const tripColumns = showTechnicalNotes
-    ? canLoadToPlanner
-      ? "grid-cols-[28px_74px_1fr_1fr] sm:grid-cols-[28px_74px_minmax(0,1fr)_44px_44px_42px_54px]"
-      : "grid-cols-[28px_74px_1fr_1fr] sm:grid-cols-[28px_74px_minmax(0,1fr)_46px_46px_42px]"
-    : onPreviewCourse
-      ? "grid-cols-[28px_74px_1fr_68px] sm:grid-cols-[28px_74px_minmax(0,1fr)_48px_68px]"
-      : "grid-cols-[28px_74px_1fr] sm:grid-cols-[28px_74px_minmax(0,1fr)_48px]";
+  const tripColumns = compact
+    ? showTechnicalNotes
+      ? "grid-cols-[28px_78px_minmax(0,1fr)_auto]"
+      : onPreviewCourse
+        ? "grid-cols-[28px_78px_minmax(0,1fr)_auto]"
+        : "grid-cols-[28px_78px_minmax(0,1fr)]"
+    : showTechnicalNotes
+      ? canLoadToPlanner
+        ? "grid-cols-[28px_74px_1fr_1fr] sm:grid-cols-[28px_74px_minmax(0,1fr)_44px_44px_42px_54px]"
+        : "grid-cols-[28px_74px_1fr_1fr] sm:grid-cols-[28px_74px_minmax(0,1fr)_46px_46px_42px]"
+      : onPreviewCourse
+        ? "grid-cols-[28px_74px_1fr_68px] sm:grid-cols-[28px_74px_minmax(0,1fr)_48px_68px]"
+        : "grid-cols-[28px_74px_1fr] sm:grid-cols-[28px_74px_minmax(0,1fr)_48px]";
 
   const feedRange = (value: number) =>
     String(value).replace(/^(\d{4})(\d{2})(\d{2})$/, "$3.$2.$1");
@@ -726,9 +737,11 @@ export default function BrigadesPanel({
               )}
             >
               {date.label}
-              <span className="ml-1 hidden text-[8.5px] font-semibold opacity-80 sm:inline">
-                {date.shortDate}
-              </span>
+              {!compact && (
+                <span className="ml-1 hidden text-[8.5px] font-semibold opacity-80 sm:inline">
+                  {date.shortDate}
+                </span>
+              )}
             </button>
           ))}
           <button
@@ -940,35 +953,56 @@ export default function BrigadesPanel({
       </div>
 
       {showTechnicalNotes && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-line bg-raised/60 px-2 py-1.5" aria-label="Pobieranie rozkładów PDF">
-          <label htmlFor="duty-pdf-scope" className="text-[10px] font-extrabold text-ink">Rozkład PDF</label>
-          <select id="duty-pdf-scope" value={pdfScope} onChange={(event) => { setPdfScope(event.target.value as typeof pdfScope); setPdfError(""); }} className="h-7 max-w-full rounded-md border border-line bg-surface px-2 text-[10px] font-semibold text-ink">
-            <option value="duty">Wybrana kursówka{selected ? `: ${selected.unassigned ? "bez przypisania" : displayDuty(selected.number)}` : ""}</option>
-            <option value="line">Wybrana linia{lineId === "all" ? " (wybierz linię)" : `: ${lineId}`}</option>
-            <option value="mzuk">Firma: MZUK · wszystkie linie</option>
-            <option value="ska">Firma: ŚKA · wszystkie linie</option>
-            <option value="other">Firma: inna / nieprzypisana</option>
-          </select>
-          <label htmlFor="duty-pdf-day" className="text-[10px] font-extrabold text-ink">Rodzaj dnia</label>
-          <select id="duty-pdf-day" value={pdfDayKind} onChange={(event) => { setPdfDayKind(event.target.value as "current" | TimetableDayKind); setPdfPickedDate(""); setPdfError(""); }} className="h-7 max-w-full rounded-md border border-line bg-surface px-2 text-[10px] font-semibold text-ink">
-            <option value="current">Dzień wybrany w widoku</option>
-            <option value="weekday">Roboczy</option>
-            <option value="saturday">Sobota</option>
-            <option value="sunday">Niedziela / święto</option>
-            <option value="tradingSunday">Niedziela handlowa</option>
-          </select>
-          {pdfDayKind !== "current" && <>
-            <label htmlFor="duty-pdf-date" className="text-[10px] font-extrabold text-ink">Data PDF</label>
-            <select id="duty-pdf-date" value={pdfExportDate} onChange={(event) => { setPdfPickedDate(event.target.value); setPdfError(""); }} disabled={!pdfDateChoices.length} className="h-7 max-w-full rounded-md border border-line bg-surface px-2 text-[10px] font-semibold text-ink">
-              {!pdfDateChoices.length && <option value="">{pdfDates ? "Brak dat w GTFS" : "Ładowanie dat…"}</option>}
-              {pdfDateChoices.map((choice) => <option key={choice.dateId} value={choice.dateId}>{formatBrigadeDate(choice.dateId)} · {describeServiceIds(choice.serviceIds)}</option>)}
+        <div
+          className={cn(
+            "shrink-0 rounded-lg border border-line bg-raised/60 px-2.5 py-2",
+            compact ? "flex flex-col gap-1.5" : "flex flex-wrap items-center gap-2 py-1.5"
+          )}
+          aria-label="Pobieranie rozkładów PDF"
+        >
+          <div className={cn("flex flex-wrap items-center gap-1.5", compact && "w-full")}>
+            <label htmlFor="duty-pdf-scope" className="text-[10px] font-extrabold text-ink">Rozkład PDF</label>
+            <select id="duty-pdf-scope" value={pdfScope} onChange={(event) => { setPdfScope(event.target.value as typeof pdfScope); setPdfError(""); }} className={cn("h-7 max-w-full rounded-md border border-line bg-surface px-2 text-[10px] font-semibold text-ink", compact && "min-w-0 flex-1")}>
+              <option value="duty">Wybrana kursówka{selected ? `: ${selected.unassigned ? "bez przypisania" : displayDuty(selected.number)}` : ""}</option>
+              <option value="line">Wybrana linia{lineId === "all" ? " (wybierz linię)" : `: ${lineId}`}</option>
+              <option value="mzuk">Firma: MZUK · wszystkie linie</option>
+              <option value="ska">Firma: ŚKA · wszystkie linie</option>
+              <option value="other">Firma: inna / nieprzypisana</option>
             </select>
-          </>}
-          <button type="button" onClick={() => void handleExportTimetablePdf()} disabled={pdfBusy || loading || !result || resultKey !== `${lineId}|${dateId}` || !pdfExportDate || (pdfScope === "duty" && !selected) || (pdfScope === "line" && lineId === "all")} className="flex h-7 items-center gap-1 rounded-md bg-brand px-2.5 text-[10px] font-extrabold text-on-brand hover:opacity-90 disabled:opacity-40">
-            {pdfBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileDown className="h-3 w-3" />}
-            {pdfBusy ? "Przygotowuję PDF…" : "Pobierz PDF"}
-          </button>
-          <span className="text-[9px] text-mute">PDF obejmuje wybraną datę i obowiązujące dla niej warianty GTFS. 1 kursówka na stronę; do 4 przystanków pośrednich. Litery przy numerze linii są zgodne z oficjalną legendą wariantów (np. 2b, 8s, 18q) i są opisane w stopce strony. Zjazd jest zawsze osobnym wierszem ZJ — nie dopisujemy go do numeru linii. WY/PRZ/ZJ oznaczone ~ wynikają z reguł i nie mają potwierdzonych godzin ani zajezdni. Firma wg katalogu; wyszukiwarka i filtr firmy nie ograniczają PDF.</span>
+          </div>
+          <div className={cn("flex flex-wrap items-center gap-1.5", compact && "w-full")}>
+            <label htmlFor="duty-pdf-day" className="text-[10px] font-extrabold text-ink">Rodzaj dnia</label>
+            <select id="duty-pdf-day" value={pdfDayKind} onChange={(event) => { setPdfDayKind(event.target.value as "current" | TimetableDayKind); setPdfPickedDate(""); setPdfError(""); }} className={cn("h-7 max-w-full rounded-md border border-line bg-surface px-2 text-[10px] font-semibold text-ink", compact && "min-w-0 flex-1")}>
+              <option value="current">Dzień wybrany w widoku</option>
+              <option value="weekday">Roboczy</option>
+              <option value="saturday">Sobota</option>
+              <option value="sunday">Niedziela / święto</option>
+              <option value="tradingSunday">Niedziela handlowa</option>
+            </select>
+            {pdfDayKind !== "current" && <>
+              <label htmlFor="duty-pdf-date" className="text-[10px] font-extrabold text-ink">Data PDF</label>
+              <select id="duty-pdf-date" value={pdfExportDate} onChange={(event) => { setPdfPickedDate(event.target.value); setPdfError(""); }} disabled={!pdfDateChoices.length} className={cn("h-7 max-w-full rounded-md border border-line bg-surface px-2 text-[10px] font-semibold text-ink", compact && "min-w-0 flex-1")}>
+                {!pdfDateChoices.length && <option value="">{pdfDates ? "Brak dat w GTFS" : "Ładowanie dat…"}</option>}
+                {pdfDateChoices.map((choice) => <option key={choice.dateId} value={choice.dateId}>{formatBrigadeDate(choice.dateId)} · {describeServiceIds(choice.serviceIds)}</option>)}
+              </select>
+            </>}
+            <button type="button" onClick={() => void handleExportTimetablePdf()} disabled={pdfBusy || loading || !result || resultKey !== `${lineId}|${dateId}` || !pdfExportDate || (pdfScope === "duty" && !selected) || (pdfScope === "line" && lineId === "all")} className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-brand px-2.5 text-[10px] font-extrabold text-on-brand hover:opacity-90 disabled:opacity-40">
+              {pdfBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileDown className="h-3 w-3" />}
+              {pdfBusy ? "Przygotowuję PDF…" : "Pobierz PDF"}
+            </button>
+          </div>
+          {compact ? (
+            <details className="text-[9.5px] leading-snug text-mute">
+              <summary className="cursor-pointer font-semibold text-ink-soft hover:text-brand-ink">
+                Zasady eksportu rozkładu PDF (1 kursówka na stronę, legenda wariantów)
+              </summary>
+              <p className="mt-1 leading-relaxed">
+                PDF obejmuje wybraną datę i obowiązujące dla niej warianty GTFS. 1 kursówka na stronę; do 4 przystanków pośrednich. Litery przy numerze linii są zgodne z oficjalną legendą wariantów (np. 2b, 8s, 18q) i są opisane w stopce strony. Zjazd jest zawsze osobnym wierszem ZJ — nie dopisujemy go do numeru linii. WY/PRZ/ZJ oznaczone ~ wynikają z reguł i nie mają potwierdzonych godzin ani zajezdni. Firma wg katalogu; wyszukiwarka i filtr firmy nie ograniczają PDF.
+              </p>
+            </details>
+          ) : (
+            <span className="text-[9px] leading-snug text-mute">PDF obejmuje wybraną datę i obowiązujące dla niej warianty GTFS. 1 kursówka na stronę; do 4 przystanków pośrednich. Litery przy numerze linii są zgodne z oficjalną legendą wariantów (np. 2b, 8s, 18q) i są opisane w stopce strony. Zjazd jest zawsze osobnym wierszem ZJ — nie dopisujemy go do numeru linii. WY/PRZ/ZJ oznaczone ~ wynikają z reguł i nie mają potwierdzonych godzin ani zajezdni. Firma wg katalogu; wyszukiwarka i filtr firmy nie ograniczają PDF.</span>
+          )}
           {pdfError && <span role="alert" className="w-full text-[10px] font-semibold text-warning">{pdfError}</span>}
         </div>
       )}
@@ -977,7 +1011,10 @@ export default function BrigadesPanel({
       {showTechnicalNotes && result && !loading && filtered.length > 0 && (
         <div
           data-testid="planner-fleet-summary"
-          className="grid shrink-0 grid-cols-1 gap-1.5 rounded-lg border border-line bg-raised/60 px-2.5 py-1.5 sm:grid-cols-3"
+          className={cn(
+            "grid shrink-0 grid-cols-1 gap-1.5 rounded-lg border border-line bg-raised/60 px-2.5 py-1.5",
+            !compact && "sm:grid-cols-3"
+          )}
         >
           {(
             [
@@ -1006,17 +1043,17 @@ export default function BrigadesPanel({
           ).map(({ bucket, badgeBg, badgeFg, title }) => (
             <div
               key={bucket.label}
-              className="flex items-center justify-between gap-2 rounded-md border border-line/70 bg-surface px-2 py-1 text-[8.5px]"
+              className="flex items-start justify-between gap-2 rounded-md border border-line/70 bg-surface px-2.5 py-1.5 text-[9.5px]"
             >
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <span
-                    className="rounded px-1.5 py-0.5 text-[7.5px] font-extrabold"
+                    className="rounded px-1.5 py-0.5 text-[8px] font-extrabold"
                     style={{ backgroundColor: badgeBg, color: badgeFg }}
                   >
                     {bucket.label}
                   </span>
-                  <span className="truncate font-extrabold text-ink">
+                  <span className="font-extrabold text-ink">
                     {bucket.brigades} bryg.
                     {bucket.splitBrigades > 0 && (
                       <span className="font-semibold text-mute">
@@ -1027,7 +1064,7 @@ export default function BrigadesPanel({
                     · {bucket.trips} kurs.
                   </span>
                 </div>
-                <div className="mt-0.5 truncate text-[8px] text-mute" title={title}>
+                <div className="mt-0.5 leading-snug text-[9px] text-mute" title={title}>
                   Praca:{" "}
                   <strong className="metric text-ink-soft">
                     {shortHours(bucket.workBlockMinutes)}
@@ -1042,10 +1079,10 @@ export default function BrigadesPanel({
                 </div>
               </div>
               <div className="shrink-0 text-right">
-                <div className="metric text-[10.5px] font-extrabold text-brand-ink">
+                <div className="metric text-[11px] font-extrabold text-brand-ink">
                   {formatKilometresExact(bucket.revenueMeters)}
                 </div>
-                <div className="metric text-[7.5px] font-semibold text-mute">
+                <div className="metric text-[8.5px] font-semibold text-mute">
                   {bucket.deadheadMeters > 0
                     ? `+${formatKilometresExact(bucket.deadheadMeters)} przej.`
                     : "liniowe GTFS"}
@@ -1148,7 +1185,7 @@ export default function BrigadesPanel({
                 >
                   <Info className="h-3 w-3" />
                 </summary>
-                <div className="absolute right-0 top-6 z-20 w-[300px] rounded-lg border border-line bg-surface p-2.5 text-[8.5px] leading-snug text-ink-soft shadow-[0_12px_32px_rgba(9,35,23,0.22)]">
+                <div className="absolute right-0 top-6 z-20 w-[min(300px,calc(100vw-48px))] rounded-lg border border-line bg-surface p-2.5 text-[9.5px] leading-snug text-ink-soft shadow-[0_12px_32px_rgba(9,35,23,0.22)]">
                   <p>
                     <b className="text-ink">Oficjalny rozkład gtfs.walbrzych.eu</b>{" "}
                     na {formatBrigadeDate(dateId)} ({feedRange(result.feedFrom)}–
@@ -1280,12 +1317,12 @@ export default function BrigadesPanel({
 
                       <span className="min-w-0">
                         {showTechnicalNotes && (
-                          <span className="metric flex items-center gap-1 truncate text-[9px] font-semibold text-ink-soft">
-                            <span className="truncate">{item.workSpans.join(", ")}</span>
+                          <span className="metric flex flex-wrap items-center gap-1 text-[9px] font-semibold leading-tight text-ink-soft">
+                            <span className="break-words">{item.workSpans.join(", ")}</span>
                             {isSplit && (
                               <span
                                 title="Brygada przerywana (szczytowa)"
-                                className="shrink-0 rounded bg-warning/18 px-1 text-[6.5px] font-extrabold text-warning"
+                                className="shrink-0 rounded bg-warning/18 px-1 text-[7px] font-extrabold text-warning"
                               >
                                 B
                               </span>
@@ -1293,7 +1330,7 @@ export default function BrigadesPanel({
                           </span>
                         )}
                         {(!showTechnicalNotes || showSecondaryLines) && (
-                          <span className="block truncate text-[7.5px] text-mute">
+                          <span className="block break-words text-[8px] leading-tight text-mute">
                             {uniqueItemLines.length > 1
                               ? `linie: ${lines}`
                               : `linia ${lines}`}
@@ -1482,30 +1519,35 @@ export default function BrigadesPanel({
 
               {/* Rozbudowany panel metryk dla Planisty */}
               {showTechnicalNotes && (
-                <div className="shrink-0 border-b border-line bg-raised/50 px-2.5 py-1.5">
-                  <dl className="grid grid-cols-2 gap-x-2.5 gap-y-1.5 sm:grid-cols-3 lg:grid-cols-6">
+                <div className="shrink-0 border-b border-line bg-raised/50 px-2.5 py-2">
+                  <dl
+                    className={cn(
+                      "grid grid-cols-2 gap-x-2.5 gap-y-1.5",
+                      !compact && "sm:grid-cols-3 lg:grid-cols-6"
+                    )}
+                  >
                     <div className="min-w-0">
-                      <dt className="text-[6.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
+                      <dt className="text-[7.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
                         Km liniowe (GTFS)
                       </dt>
-                      <dd className="metric text-[10.5px] font-extrabold text-brand-ink">
+                      <dd className="metric text-[11px] font-extrabold text-brand-ink">
                         {formatKilometresExact(selectedMetrics.revenueMeters)}
                       </dd>
-                      <span className="block text-[7.5px] text-mute">
+                      <span className="block text-[8.5px] text-mute">
                         {selectedMetrics.revenueTrips} kursów pasaż.
                       </span>
                     </div>
 
                     <div className="min-w-0">
-                      <dt className="text-[6.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
+                      <dt className="text-[7.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
                         Przejazdy krańcowe
                       </dt>
-                      <dd className="metric text-[10.5px] font-extrabold text-ink">
+                      <dd className="metric text-[11px] font-extrabold text-ink">
                         {selectedMetrics.deadheadMeters > 0
                           ? `~${formatKilometresExact(selectedMetrics.deadheadMeters)}`
                           : "0,0 km"}
                       </dd>
-                      <span className="block text-[7.5px] text-mute">
+                      <span className="block text-[8.5px] text-mute">
                         {selectedMetrics.deadheadCount > 0
                           ? `${selectedMetrics.deadheadCount} zmian krańca`
                           : "stałe krańce"}
@@ -1513,27 +1555,27 @@ export default function BrigadesPanel({
                     </div>
 
                     <div className="min-w-0">
-                      <dt className="text-[6.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
+                      <dt className="text-[7.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
                         Przebieg operacyjny
                       </dt>
-                      <dd className="metric text-[10.5px] font-extrabold text-ink">
+                      <dd className="metric text-[11px] font-extrabold text-ink">
                         {formatKilometresExact(
                           selectedMetrics.totalWithDeadheadMeters
                         )}
                       </dd>
-                      <span className="block text-[7.5px] text-mute">
+                      <span className="block text-[8.5px] text-mute">
                         liniowe + przejazdy
                       </span>
                     </div>
 
                     <div className="min-w-0">
-                      <dt className="text-[6.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
+                      <dt className="text-[7.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
                         Czas pracy / służby
                       </dt>
-                      <dd className="metric text-[10.5px] font-extrabold text-ink">
+                      <dd className="metric text-[11px] font-extrabold text-ink">
                         {formatServiceHours(selectedMetrics.workBlockMinutes)}
                       </dd>
-                      <span className="block text-[7.5px] text-mute">
+                      <span className="block text-[8.5px] text-mute">
                         {selectedMetrics.shiftCount >= 2
                           ? `przerywana (${selectedMetrics.shiftCount} bl., rozp. ${shortHours(selectedMetrics.durationMinutes)})`
                           : `ciągła · ~${selectedMetrics.estimatedDriverShifts} zm.`}
@@ -1541,14 +1583,14 @@ export default function BrigadesPanel({
                     </div>
 
                     <div className="min-w-0">
-                      <dt className="text-[6.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
+                      <dt className="text-[7.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
                         Jazda / postoje
                       </dt>
-                      <dd className="metric text-[10.5px] font-extrabold text-ink">
+                      <dd className="metric text-[11px] font-extrabold text-ink">
                         {shortHours(selectedMetrics.drivingMinutes)} /{" "}
                         {shortHours(selectedMetrics.layoverMinutes)}
                       </dd>
-                      <span className="block text-[7.5px] text-mute">
+                      <span className="block text-[8.5px] text-mute">
                         ruch {selectedMetrics.utilizationPercent}%
                         {selectedMetrics.splitBreakMinutes > 0
                           ? ` · przerwa B ${shortHours(selectedMetrics.splitBreakMinutes)}`
@@ -1557,20 +1599,20 @@ export default function BrigadesPanel({
                     </div>
 
                     <div className="min-w-0">
-                      <dt className="text-[6.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
+                      <dt className="text-[7.5px] font-extrabold uppercase tracking-[0.06em] text-mute">
                         Prędkość kom. / jazdy
                       </dt>
-                      <dd className="metric text-[10.5px] font-extrabold text-ink">
+                      <dd className="metric text-[11px] font-extrabold text-ink">
                         {selectedMetrics.commercialSpeedKmh.toLocaleString(
                           "pl-PL"
                         )}{" "}
                         /{" "}
                         {selectedMetrics.runningSpeedKmh.toLocaleString("pl-PL")}{" "}
-                        <span className="text-[8px] font-bold text-mute">
+                        <span className="text-[8.5px] font-bold text-mute">
                           km/h
                         </span>
                       </dd>
-                      <span className="block text-[7.5px] text-mute">
+                      <span className="block text-[8.5px] text-mute">
                         z postojami / sama jazda
                       </span>
                     </div>
@@ -1623,28 +1665,30 @@ export default function BrigadesPanel({
               )}
 
               {/* Tabela kursów */}
-              <div
-                className={cn(
-                  "mt-1.5 grid shrink-0 items-center gap-1.5 border-y border-line bg-raised/60 px-2.5 py-0.5 text-[7px] font-extrabold uppercase tracking-[0.08em] text-mute",
-                  tripColumns
-                )}
-                aria-hidden="true"
-              >
-                <span>Lin.</span>
-                <span className="whitespace-nowrap">Godziny</span>
-                <span className="hidden sm:block">Trasa (od → do)</span>
-                <span className="text-right">Czas</span>
-                {showTechnicalNotes && <span className="text-right">Km</span>}
-                {showTechnicalNotes && <span className="text-right">Postój</span>}
-                {showTechnicalNotes && canLoadToPlanner && (
-                  <span className="hidden text-right sm:block">Planer</span>
-                )}
-                {!showTechnicalNotes && onPreviewCourse && (
-                  <span className="text-right">Mapa</span>
-                )}
-              </div>
+              {!compact && (
+                <div
+                  className={cn(
+                    "mt-1.5 grid shrink-0 items-center gap-1.5 border-y border-line bg-raised/60 px-2.5 py-0.5 text-[7px] font-extrabold uppercase tracking-[0.08em] text-mute",
+                    tripColumns
+                  )}
+                  aria-hidden="true"
+                >
+                  <span>Lin.</span>
+                  <span className="whitespace-nowrap">Godziny</span>
+                  <span className="hidden sm:block">Trasa (od → do)</span>
+                  <span className="text-right">Czas</span>
+                  {showTechnicalNotes && <span className="text-right">Km</span>}
+                  {showTechnicalNotes && <span className="text-right">Postój</span>}
+                  {showTechnicalNotes && canLoadToPlanner && (
+                    <span className="hidden text-right sm:block">Planer</span>
+                  )}
+                  {!showTechnicalNotes && onPreviewCourse && (
+                    <span className="text-right">Mapa</span>
+                  )}
+                </div>
+              )}
 
-              <div className="duty-trips-scroll min-h-0 flex-1 overflow-y-auto">
+              <div className={cn("duty-trips-scroll min-h-0 flex-1 overflow-y-auto", compact && "mt-1 border-t border-line")}>
                 {shownDetail.map((trip, index) => {
                   const durationMinutes = Math.max(
                     0,
@@ -1678,6 +1722,125 @@ export default function BrigadesPanel({
                     typeof liveStart === "number" &&
                     Math.abs(trip.startMs - liveStart) <= 90_000;
                   const technical = isTechnicalLine(trip.lineId);
+
+                  if (compact) {
+                    return (
+                      <article
+                        key={`${trip.id}-${index}`}
+                        className={cn(
+                          "duty-trip-card flex flex-col gap-1 border-b border-line/55 px-2.5 py-2 text-[10px] last:border-b-0",
+                          liveHere
+                            ? "bg-emerald-500/10"
+                            : technical
+                              ? "bg-warning-soft/40"
+                              : ""
+                        )}
+                        data-live-trip={liveHere ? "true" : undefined}
+                        data-technical={technical ? "true" : undefined}
+                        title={`${trip.firstStop.name} → ${trip.lastStop.name} · kierunek ${trip.destination}`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            {lineBadge(trip.lineId, true)}
+                            <span className="metric flex items-center gap-0.5 whitespace-nowrap text-[10.5px] font-bold">
+                              <span className="text-brand-ink">
+                                {formatBrigadeClock(trip.startMs)}
+                              </span>
+                              <span className="text-[9px] text-mute">→</span>
+                              <span className="text-ink">
+                                {formatBrigadeClock(trip.endMs)}
+                              </span>
+                            </span>
+                            {technical && (
+                              <span className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-[7.5px] font-extrabold uppercase text-warning">
+                                {["WY", "ZJ"].includes(trip.lineId.toUpperCase())
+                                  ? "dojazd"
+                                  : "techn."}
+                              </span>
+                            )}
+                            {liveHere && liveBus && (
+                              <span className="flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[8px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                                <Radio className="h-2.5 w-2.5" /> #{liveBus.vehicleId}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1">
+                            {onPreviewCourse && (
+                              <button
+                                type="button"
+                                data-testid="preview-course-button"
+                                aria-label={`Pokaż przebieg kursu linii ${trip.lineId} od ${formatBrigadeClock(trip.startMs)}`}
+                                onClick={() => void handlePreviewCourse(trip.id)}
+                                disabled={previewingTripId !== null}
+                                title="Pokaż przebieg tego kursu na mapie"
+                                className="inline-flex h-6 items-center gap-1 rounded-md border border-brand/30 bg-brand-soft px-2 text-[8.5px] font-extrabold text-brand-ink transition-colors hover:bg-brand hover:text-on-brand disabled:opacity-50"
+                              >
+                                {previewingTripId === trip.id ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <MapIcon className="h-3 w-3" />
+                                )}
+                                {showTechnicalNotes ? "Trasa" : "Przebieg"}
+                              </button>
+                            )}
+                            {showTechnicalNotes && canLoadToPlanner && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void loadSingleTripToPlanner(selected, trip)
+                                }
+                                disabled={loadingTripId === trip.id}
+                                title="Wczytaj wszystkie przystanki i godzinę tego kursu do Planera tras"
+                                className="inline-flex h-6 items-center rounded-md border border-line bg-raised px-2 text-[8.5px] font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:bg-brand-soft hover:text-brand-ink disabled:opacity-50"
+                              >
+                                {loadingTripId === trip.id ? "…" : "Kurs →"}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="whitespace-normal break-words text-[10.5px] leading-snug text-ink">
+                          {trip.firstStop.name}
+                          <span className="text-mute"> → </span>
+                          <span className="font-semibold text-brand-ink">
+                            {trip.lastStop.name}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9px] text-mute">
+                          <span className="metric font-semibold text-ink-soft">
+                            Czas: {minutesLabel(durationMinutes)}
+                          </span>
+                          {showTechnicalNotes && trip.length > 0 && (
+                            <span className="metric font-semibold text-ink">
+                              · {formatKilometres(trip.length)}
+                            </span>
+                          )}
+                          {showTechnicalNotes && breakMinutes !== null && (
+                            <span
+                              className={cn(
+                                "metric",
+                                breakMinutes > 90
+                                  ? "font-bold text-warning"
+                                  : "text-mute"
+                              )}
+                            >
+                              · postój {minutesLabel(breakMinutes)}
+                            </span>
+                          )}
+                          {isRelocation && showTechnicalNotes && (
+                            <span
+                              title={`Zmiana krańca przed kolejnym kursem (${nextTrip?.firstStop.name})`}
+                              className="rounded border border-warning/35 bg-warning-soft px-1.5 py-0.5 text-[7.5px] font-bold text-warning"
+                            >
+                              zmiana pętli
+                            </span>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  }
 
                   return (
                     <article
