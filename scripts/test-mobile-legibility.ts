@@ -94,13 +94,21 @@ const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 
   const names = [...card.matchAll(/className=\{cn\(\s*"([^"]*text-[a-z0-9]+[^"]*)"/g)].map(
     (match) => match[1],
   );
-  const departureNames = names.filter(
-    (cls) => cls.includes("flex-1") && cls.includes("leading-snug"),
-  );
+  const departureNames = names.filter((cls) => cls.includes("flex-1") && cls.includes("leading-"));
   assert.ok(departureNames.length > 0, "lista przystanków istnieje");
   for (const cls of departureNames) {
     assert.match(cls, /text-2xs/, `nazwa przystanku na małym stopniu: ${cls}`);
+    // Bez `leading-tight` wysokość linii (1.5× stopnia) jest większa niż sam
+    // tekst i wiersze listy rozciągają się — lista ucieka z ekranu.
+    assert.match(cls, /leading-tight/, `nazwa ciasno w wierszu: ${cls}`);
   }
+  // Numer w kółku: `leading-none`, bo przy `font-black` linia wyższa od kółka
+  // przycina cyfrę. Kółko ma 15 px, stopień 2xs = 7 px.
+  assert.match(
+    card,
+    /rounded-full border border-white text-2xs font-black leading-none/,
+    "cyfra w kółku bez przycinania (leading-none) i w stopniu 2xs",
+  );
   // Szerokość godziny w `em`, żeby rosła z tekstem zamiast ucinać „06:05+1”.
   assert.match(
     card,
