@@ -1,11 +1,22 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 
+/*
+ * Fonty są hostowane razem z aplikacją, a nie z fonts.googleapis.com.
+ *
+ * Wcześniej index.html pobierał dwa arkusze z Google CDN: blokowało to pierwszy
+ * render i wysyłało adres IP każdego użytkownika do Google bez zgody (RODO).
+ * Oba warianty są zmienne (jedna oś wagi), więc zamiast 9 plików mamy 2.
+ * `unicode-range` ogranicza pobieranie do potrzebnego zakresu znaków.
+ */
+@import "@fontsource-variable/manrope/index.css";
+@import "@fontsource-variable/jetbrains-mono/index.css";
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
 
   --color-canvas: #f1f3ee;
   --color-surface: #ffffff;

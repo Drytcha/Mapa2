@@ -17,6 +17,39 @@ const LARGE_DATA_FILES = [
   "walbrzych-turnarounds.json",
 ];
 
+/**
+ * `preload` dla łacińskich wariantów fontów.
+ *
+ * `@font-face` siedzi w CSS, więc przeglądarka odkrywa plik fontu dopiero po
+ * sparsowaniu arkusza — czyli po pierwszym renderze. Dla nagłówków i tekstu
+ * interfejsu (latin + latin-ext) oznacza to jednoopóźnienie widoczne jako
+ * mignięcie zamiennika. `preload` startuje pobieranie równolegle z JS/CSS.
+ *
+ * Preloadujemy wyłącznie `latin` (bez `-ext`): polskie znaki są w latin-ext,
+ * więc oba trafiają do pobrania, ale tylko pierwszy musi być w `<head>`.
+ */
+function fontPreloadPlugin(): Plugin {
+  return {
+    name: "font-preload",
+    apply: "build",
+    transformIndexHtml(html, ctx) {
+      const seen = new Set<string>();
+      const tags: string[] = [];
+      for (const file of Object.keys(ctx.bundle ?? {})) {
+        const match = /^assets\/(manrope|jetbrains-mono)-latin-wght-normal-[\w-]+\.woff2$/.exec(file);
+        if (!match) continue;
+        if (seen.has(match[1])) continue;
+        seen.add(match[1]);
+        tags.push(
+          `<link rel="preload" href="${basePath}${file}" as="font" type="font/woff2" crossorigin>`,
+        );
+      }
+      if (!tags.length) return html;
+      return html.replace("</head>", `${tags.join("\n    ")}\n  </head>`);
+    },
+  };
+}
+
 const OVERRIDES_FILE = path.resolve(__dirname, "src/data/line-route-overrides.json");
 
 /**
@@ -164,6 +197,7 @@ export default defineConfig({
   assetsInclude: ["**/*.woff2"],
   plugins: [
     lineRouteOverridesDevApi(),
+    fontPreloadPlugin(),
     jspdfLitePlugin(),
     react(),
     tailwindcss(),
