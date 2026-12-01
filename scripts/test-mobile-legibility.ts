@@ -38,8 +38,15 @@ const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 
   const source = await read("src/components/GtfsSchedule.tsx");
   assert.match(
     source,
-    /grid-cols-\[repeat\(auto-fill,minmax\(3\.9em,1fr\)\)\]/,
+    /grid-cols-\[repeat\(auto-fill,minmax\(4\.4em,1fr\)\)\]/,
     "kolumna godzin ma szerokość w `em`, nie w px — inaczej powiększona czcionka nachodzi",
+  );
+  // Rozmiar godzin siedzi na KONTENERZE siatki, nie na przycisku: dzięki temu
+  // można je zmniejszyć punktowo (zdjęcie „Cały dzień”) bez rozsypywania siatki.
+  assert.match(
+    source,
+    /minmax\(4\.4em,1fr\)\)\] gap-x-0 gap-y-0 text-sm2"/,
+    "rozmiar godzin ustawia kontener siatki (text-sm2), a przycisk go dziedziczy",
   );
   // Uwaga: sam komentarz w kodzie cytuje starą wartość, żeby wyjaśnić powód
   // zmiany. Asercja patrzy wyłącznie na klasy, nie na komentarze.
@@ -51,12 +58,13 @@ const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 
     /minmax\(38px/,
     "nie wracamy do stałej szerokości 38 px (za mała przy powiększonej czcionce)",
   );
-  // Przy 11 px znak monospace to ~0.6 em: "04:38" = 5 znaków = 3.0 em.
-  // 3.9 em daje zapas na padding i literę wariantu (np. „04:38b”).
+  // Przycisk godziny dziedziczy rozmiar z siatki (`text-sm2` na kontenerze),
+  // a nie ustawia własny — inaczej punktowa zmiana rozmiaru godzin rozjechałaby
+  // szerokość kolumn. Szerokość musi być płynna (`min-w-0`), bez `w-[Npx]`.
   assert.match(
     source,
-    /min-w-0 rounded px-0\.5 text-center font-mono text-sm2/,
-    "przycisk godziny nie może mieć sztywnej szerokości, która obetnie tekst",
+    /min-w-0 rounded px-0\.5 text-center font-mono font-semibold tabular-nums/,
+    "przycisk godziny nie ma sztywnej szerokości ani własnego rozmiaru",
   );
 }
 
@@ -75,6 +83,30 @@ const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 
       `badge linii musi mieć min-h-5, żeby nie uciąć powiększonej cyfry: ${badge}`,
     );
   }
+}
+
+// ── 3b. Lista przystanków kursu trzyma się małych stopni ─────────────────
+// Zdjęcie „Przebieg kursu”: nazwy przystanków łamały się na dwie linie i lista
+// uciekała poza ekran. To najgęstsza lista w aplikacji (48 przystanków), więc
+// punktowo zostaje na `2xs` — o stopień niżej niż reszta panelu.
+{
+  const card = await read("src/components/CoursePreviewCard.tsx");
+  const names = [...card.matchAll(/className=\{cn\(\s*"([^"]*text-[a-z0-9]+[^"]*)"/g)].map(
+    (match) => match[1],
+  );
+  const departureNames = names.filter(
+    (cls) => cls.includes("flex-1") && cls.includes("leading-snug"),
+  );
+  assert.ok(departureNames.length > 0, "lista przystanków istnieje");
+  for (const cls of departureNames) {
+    assert.match(cls, /text-2xs/, `nazwa przystanku na małym stopniu: ${cls}`);
+  }
+  // Szerokość godziny w `em`, żeby rosła z tekstem zamiast ucinać „06:05+1”.
+  assert.match(
+    card,
+    /w-\[2\.9em\] shrink-0 pt-px text-2xs/,
+    "kolumna godziny ma szerokość w `em` (37px ucinało godzinę przy większej skali)",
+  );
 }
 
 // ── 4. Logowanie służbowe ma wejście w UI (nie tylko `?planista=1`) ──────
