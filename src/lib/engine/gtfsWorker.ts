@@ -96,6 +96,8 @@ async function ensureWorkerOverrides(
     appliedOverridesRevision = overlay.revision;
     return;
   }
+  // Kolejne zapytania nie niosą już mapy (tylko pomijają pole) — nic do roboty.
+  if (appliedOverridesRevision >= 0) return;
   if (!overridesReadyPromise) {
     overridesReadyPromise = initLineRouteOverrides().catch(() => undefined);
   }
