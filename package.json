@@ -13,7 +13,7 @@
     "lint:fix": "eslint src scripts --fix",
     "format": "prettier --check \"src/**/*.{ts,tsx,css}\" \"scripts/**/*.{ts,tsx,mjs}\"",
     "format:fix": "prettier --write \"src/**/*.{ts,tsx,css}\" \"scripts/**/*.{ts,tsx,mjs}\"",
-    "test:unit": "npm run -s test:optimizations && npm run -s test:geometry && npm run -s test:load && npm run -s test:legend && npm run -s test:arrows && npm run -s test:perf && npm run -s test:board && npm run -s test:stops && npm run -s test:publish-config && npm run -s test:assets-policy && npm run -s test:journey-planner && npm run -s test:github-timeout && npm run -s test:error-boundary && npm run -s test:bus && npm run -s test:duty-pdf && npm run -s test:route-editor && npm run -s test:schedule-diff && npm run -s test:route-audit && npm run -s test:gtfs-builder && npm run -s test:dispatcher && npm run -s test:ci-coverage && npm run -s test:fetch-retry",
+    "test:unit": "npm run -s test:optimizations && npm run -s test:geometry && npm run -s test:load && npm run -s test:legend && npm run -s test:arrows && npm run -s test:perf && npm run -s test:board && npm run -s test:stops && npm run -s test:publish-config && npm run -s test:assets-policy && npm run -s test:journey-planner && npm run -s test:github-timeout && npm run -s test:error-boundary && npm run -s test:bus && npm run -s test:duty-pdf && npm run -s test:route-editor && npm run -s test:schedule-diff && npm run -s test:route-audit && npm run -s test:gtfs-builder && npm run -s test:dispatcher && npm run -s test:ci-coverage && npm run -s test:fetch-retry && npm run -s test:persistent-cache",
     "test": "npm run -s typecheck && npm run -s check:env && npm run -s test:unit",
     "test:bus": "tsx scripts/test-live-bus-progress.ts && tsx scripts/test-live-bus-card.tsx && tsx scripts/test-live-bus-route.ts && tsx scripts/test-route-progress.ts",
     "test:progress": "tsx scripts/test-route-progress.ts",
@@ -45,7 +45,8 @@
     "test:github-timeout": "tsx scripts/test-github-publish-timeout.ts",
     "test:error-boundary": "tsx scripts/test-error-boundary.tsx",
     "test:ci-coverage": "tsx scripts/test-ci-coverage.ts",
-    "test:fetch-retry": "tsx scripts/test-fetch-retry.ts"
+    "test:fetch-retry": "tsx scripts/test-fetch-retry.ts",
+    "test:persistent-cache": "tsx scripts/test-persistent-cache.ts"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.0",

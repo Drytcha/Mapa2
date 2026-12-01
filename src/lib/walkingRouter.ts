@@ -1,3 +1,4 @@
+import { PersistentCache } from "./core/persistentCache";
 import { LruTtlCache, runDeduped } from "./core/runtimeHub";
 import { withWalkingSlot } from "./requests";
 import { WALKING_ROUTING_URL } from "./services";
@@ -17,6 +18,19 @@ const MAX_SNAP_METERS = 25;
 const CACHE_TTL_MS = 24 * 60 * 60_000;
 const cache = new LruTtlCache<string, { route: WalkingRoute | null }>(600, CACHE_TTL_MS);
 
+/**
+ * Ten sam cache, ale przeżywający odświeżenie strony.
+ *
+ * Geometria dojścia zależy tylko od dwóch punktów, więc po ponownym otwarciu
+ * karty planer nie musi pytać OSRM o te same chodniki. Limit 400 wpisów ×
+ * ~2 kB geometrii to ~1 MB w IndexedDB — bezpieczny rozmiar dla przeglądarki.
+ */
+const persisted = new PersistentCache<WalkingRoute | null>({
+  namespace: "walk",
+  ttlMs: 7 * 24 * 60 * 60_000,
+  maxEntries: 400,
+});
+
 export const walkingKey = (from: WalkingPoint, to: WalkingPoint) =>
   `${from.lat.toFixed(6)},${from.lon.toFixed(6)}>${to.lat.toFixed(6)},${to.lon.toFixed(6)}`;
 
@@ -32,6 +46,9 @@ interface RouteResponse {
 
 function remember(key: string, route: WalkingRoute | null): WalkingRoute | null {
   cache.set(key, { route });
+  // `null` to też wiedza (OSRM nie znalazł chodnika) — zapisujemy, żeby nie
+  // pytać ponownie o ten sam teren po odświeżeniu strony.
+  persisted.set(key, route);
   return route;
 }
 
@@ -134,6 +151,12 @@ export async function getWalkingRoute(
   // Return cached pedestrian leg immediately without waiting behind in-flight network requests!
   const saved = cache.get(key);
   if (saved !== undefined) return saved.route;
+  // Cache trwały: po odświeżeniu strony te same dojścia nie płacą limitu OSRM.
+  const restored = await persisted.get(key);
+  if (restored !== undefined) {
+    cache.set(key, { route: restored });
+    return restored;
+  }
 
   if (signal) {
     return fetchWalkingRouteNetwork(key, from, to, signal);

@@ -12,6 +12,7 @@ import type {
   Waypoint,
 } from "./types";
 import { MAX_WAYPOINTS } from "./types";
+import { PersistentCache } from "./core/persistentCache";
 import { LruTtlCache, runDeduped } from "./core/runtimeHub";
 import {
   coordKey,
@@ -287,11 +288,35 @@ const shortFromNominatim = (result: NominatimResult): string => {
 const geocodeCache = new LruTtlCache<string, Place[]>(160, 15 * 60_000);
 const reverseGeocodeCache = new LruTtlCache<string, Place | null>(240, 30 * 60_000);
 
+/**
+ * Trwałe cache geokodowania (IndexedDB).
+ *
+ * Nominatim ma limit 1 zapytania/s i jest darmowy — powtarzanie tych samych
+ * adresów po każdej wizycie to marnowanie limitu i wolniejszy start planera.
+ * Nazwy ulic zmieniają się rzadko, więc TTL może być długi (miesiąc dla
+ * wyszukiwania, dwa tygodnie dla „co tu jest”).
+ */
+const persistentGeocode = new PersistentCache<Place[]>({
+  namespace: "geo-search",
+  ttlMs: 30 * 24 * 60 * 60_000,
+  maxEntries: 300,
+});
+const persistentReverse = new PersistentCache<Place | null>({
+  namespace: "geo-rev",
+  ttlMs: 14 * 24 * 60 * 60_000,
+  maxEntries: 500,
+});
+
 export async function geocode(query: string, signal?: AbortSignal): Promise<Place[]> {
   if (query.trim().length < 3) return [];
   const cacheKey = foldPolish(query.trim());
   const cached = geocodeCache.get(cacheKey);
   if (cached !== undefined) return cached;
+  const persisted = await persistentGeocode.get(cacheKey);
+  if (persisted !== undefined) {
+    geocodeCache.set(cacheKey, persisted);
+    return persisted;
+  }
 
   const task = async () => {
     const url = new URL(`${GEOCODING_URL}/search`);
@@ -322,6 +347,7 @@ export async function geocode(query: string, signal?: AbortSignal): Promise<Plac
       kind: item.type,
     }));
     geocodeCache.set(cacheKey, results);
+    persistentGeocode.set(cacheKey, results);
     return results;
   };
 
@@ -338,6 +364,12 @@ export async function reverseGeocode(
   if (reverseGeocodeCache.hasFresh(key)) {
     const hit = reverseGeocodeCache.get(key);
     return hit ? { ...hit, lat, lon } : null;
+  }
+  const restored = await persistentReverse.get(key);
+  if (restored !== undefined) {
+    // Wpisy trwałego cache trzymają własne lat/lon sprzed zaokrąglenia do
+    // komórki siatki — podmieniamy je na współrzędne z bieżącego pytania.
+    return restored ? { ...restored, lat, lon } : null;
   }
 
   const task = async (): Promise<Place | null> => {
@@ -361,6 +393,7 @@ export async function reverseGeocode(
       const data = (await response.json()) as NominatimResult;
       if (!data || !data.display_name) {
         reverseGeocodeCache.set(key, null);
+        persistentReverse.set(key, null);
         return null;
       }
       const place: Place = {
@@ -373,6 +406,7 @@ export async function reverseGeocode(
         kind: data.type,
       };
       reverseGeocodeCache.set(key, place);
+      persistentReverse.set(key, place);
       return place;
     } catch {
       return null;
