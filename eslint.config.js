@@ -42,7 +42,7 @@ export default tseslint.config(
       // Hooki muszą być wołane w tej samej kolejności w każdym renderze —
       // to najczęstsza klasa błędów Reacta, której TypeScript nie widzi.
       // `exhaustive-deps` zostaje ostrzeżeniem, a nie błędem: istniejące
-      // 27 miejsc (MapView, TripPlannerPanel) to przeważnie celowe pominięcia
+      // 29 miejsc (MapView, TripPlannerPanel) to przeważnie celowe pominięcia
       // zależności w efektach Leafleta. Budżet pilnuje `lint:max-warnings`,
       // więc nowe ostrzeżenia nie przejdą po cichu.
       "no-unused-vars": "off",
