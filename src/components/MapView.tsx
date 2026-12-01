@@ -733,7 +733,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     };
     const syncZoomTier = () => {
       const z = map.getZoom();
-      const tier = z < 13 ? "far" : z < 15 ? "city" : "close";
+      const tier = z < 12.5 ? "far" : z < 14.5 ? "city" : "close";
       container.dataset.zoomTier = tier;
       setZoomTier((current) => (current === tier ? current : tier));
     };
@@ -1813,9 +1813,9 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           const marker = L.circleMarker([renderLat, renderLon], {
             renderer: vehicleCanvasRendererRef.current!,
             pane: "vehicleCanvas",
-            radius: 5.5,
+            radius: 7,
             color: "#ffffff",
-            weight: 1.5,
+            weight: 2,
             opacity: 0.98,
             fillColor: routeColor,
             fillOpacity: 1,
@@ -1864,8 +1864,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
             L.divIcon({
               className: "pin-wrap pin-wrap--passive",
               html,
-              iconSize: [210, 56],
-              iconAnchor: [105, 14],
+              iconSize: [224, 60],
+              iconAnchor: [112, 15],
             })
           );
           prev.arrowElement = prev.marker
@@ -1884,7 +1884,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           }
         }
         if (prev.selected !== selected) {
-          prev.marker.setZIndexOffset(selected ? 2000 : 750);
+          prev.marker.setZIndexOffset(selected ? 2500 : 900);
           prev.selected = selected;
         }
         if (prev.tooltip !== tooltip) {
@@ -1895,13 +1895,13 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         const icon = L.divIcon({
           className: "pin-wrap pin-wrap--passive",
           html,
-          iconSize: [210, 56],
-          iconAnchor: [105, 14],
+          iconSize: [224, 60],
+          iconAnchor: [112, 15],
         });
         const marker = L.marker([renderLat, renderLon], {
           icon,
           pane: "vehicles",
-          zIndexOffset: selected ? 2000 : 750,
+          zIndexOffset: selected ? 2500 : 900,
           riseOnHover: true,
         });
         marker.bindTooltip(tooltip, {

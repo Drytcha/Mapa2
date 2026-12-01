@@ -1584,7 +1584,7 @@ function MapInfoSidebarInner({
               />
               <SidebarSwitch
                 label="Kursówka nad pojazdem"
-                hint="Widoczna po przybliżeniu mapy (np. 15/01)"
+                hint="Widoczna na znaczniku pojazdu na mapie (np. 15/01)"
                 checked={visibility.busKursowka}
                 onChange={(next) => onVisibilityChange({ busKursowka: next })}
               />

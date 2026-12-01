@@ -1512,4 +1512,50 @@ assert.match(plannerUnifiedHtml, /data-testid="rail-planner"/, "pasek ikon plani
 assert.match(plannerUnifiedHtml, /data-view="planner"/, "sidebar otwiera się w widoku planera");
 assert.match(plannerUnifiedHtml, /data-testid="embedded-planner-slot"/, "treść planera renderuje się wewnątrz zunifikowanego sidebara");
 
+// Widoczność znaczników autobusów GPS na mapie: większa i wyraźniejsza pigułka (29px z bliska,
+// 26px w skali miasta, 23px z daleka), mocny halo-cień oraz szybki przełącznik „Brygady” na pasku GPS dla Planisty/Dyspozytora.
+assert.match(
+  cssSource,
+  /\.live-bus\s*\{[\s\S]*?height:\s*29px;[\s\S]*?border:\s*2\.5px solid #ffffff;/,
+  "pigułka autobusu ma większą wysokość (29px) i wyraźną białą obwódkę",
+);
+assert.match(
+  cssSource,
+  /\.dark\s+\.live-bus\s*\{[\s\S]*?box-shadow:/,
+  "ciemny motyw mapy daje dodatkową poświatę pod znacznikiem autobusu",
+);
+assert.doesNotMatch(
+  cssSource,
+  /\[data-zoom-tier="city"\][^{\n]*\.live-bus-extra/,
+  "w skali miasta (city) włączona kursówka na autobusie pozostaje widoczna",
+);
+const staffFleetBarHtml = renderToStaticMarkup(
+  <LiveFleetControl
+    isPlanner={true}
+    hideSearch
+    showLiveBuses={true}
+    onToggleLiveBuses={noop}
+    operatorFilter="all"
+    onOperatorFilter={noop}
+    liveVehicles={sampleVehicles}
+    busStops={[]}
+    liveTraffic={null}
+    onRefreshLive={noop}
+    signalCount={0}
+    showTrafficSignals={true}
+    onToggleTrafficSignals={noop}
+    turnaroundCount={0}
+    showTurnarounds={true}
+    onToggleTurnarounds={noop}
+    onSelectBus={noop}
+    busKursowka={true}
+    onToggleBusKursowka={noop}
+  />,
+);
+assert.match(
+  staffFleetBarHtml,
+  /data-testid="live-kursowka-toggle"/,
+  "pasek floty GPS dla Planisty/Dyspozytora ma szybki przełącznik widoczności brygad na autobusach",
+);
+
 console.log("user view tests passed");
