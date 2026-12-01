@@ -25,8 +25,7 @@ const files = {
     "s1,Podzamcze,50.81000,16.26000,0\n" +
     "s2,Żeromskiego,50.79000,16.27500,0\n" +
     "s3,Pl. Grunwaldzki,50.77000,16.28500,0\n",
-  "calendar_dates.txt":
-    "service_id,date,exception_type\n2026_RS,20261124,1\n2026_RS,20261125,1\n",
+  "calendar_dates.txt": "service_id,date,exception_type\n2026_RS,20261124,1\n2026_RS,20261125,1\n",
   "trips.txt":
     "route_id,service_id,trip_id,trip_headsign,block_id,shape_id,direction_id\n" +
     "r7,2026_RS,t7_1,Pl. Grunwaldzki,7/01,sh7_e2e,0\n",
@@ -47,10 +46,9 @@ const files = {
 };
 
 const zip = Buffer.from(
-  zipSync(
-    Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])),
-    { level: 0 },
-  ),
+  zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])), {
+    level: 0,
+  }),
 );
 const tile =
   '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#dce4d7"/></svg>';
@@ -140,7 +138,11 @@ try {
   await plannerPage.waitForTimeout(600);
   const diskJson = JSON.parse(fs.readFileSync(OVERRIDES_PATH, "utf8"));
   const savedKeys = Object.keys(diskJson.overrides);
-  assert.equal(savedKeys.length, 1, "zapisana korekta trafiła do src/data/line-route-overrides.json");
+  assert.equal(
+    savedKeys.length,
+    1,
+    "zapisana korekta trafiła do src/data/line-route-overrides.json",
+  );
   assert.equal(
     diskJson.overrides[savedKeys[0]].note,
     "Realny przebieg linii 7 E2E",
@@ -161,9 +163,15 @@ try {
   await travelerPage.getByRole("button", { name: "Linie" }).click();
 
   // Pasażer widzi linię 7 z badge „Poprawiona”, a NIE widzi przycisków „Edytuj”
-  await travelerPage.getByTestId("line-card").first().waitFor({ state: "visible", timeout: 15_000 });
+  await travelerPage
+    .getByTestId("line-card")
+    .first()
+    .waitFor({ state: "visible", timeout: 15_000 });
   await travelerPage.getByTestId("line-card").first().click();
-  await travelerPage.getByTestId("line-variant").first().waitFor({ state: "visible", timeout: 10_000 });
+  await travelerPage
+    .getByTestId("line-variant")
+    .first()
+    .waitFor({ state: "visible", timeout: 10_000 });
   const variantText = await travelerPage.getByTestId("line-variant").first().textContent();
   assert.match(variantText ?? "", /Poprawiona/i, "pasażer widzi zapisaną korektę trasy");
   assert.equal(
@@ -171,11 +179,7 @@ try {
     0,
     "pasażer nie widzi przycisku edycji trasy (tylko moduł Planisty)",
   );
-  assert.equal(
-    travelerErrors.length,
-    0,
-    `brak błędów JS u pasażera: ${travelerErrors.join("; ")}`,
-  );
+  assert.equal(travelerErrors.length, 0, `brak błędów JS u pasażera: ${travelerErrors.join("; ")}`);
   await travelerCtx.close();
 
   console.log(

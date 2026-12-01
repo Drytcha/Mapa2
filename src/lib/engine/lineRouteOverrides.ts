@@ -74,11 +74,7 @@ interface RemoteCacheRecord {
   file: LineRouteOverridesFile;
 }
 
-export type OverrideSyncStatus =
-  | "none"
-  | "published"
-  | "local-modified"
-  | "local-deleted";
+export type OverrideSyncStatus = "none" | "published" | "local-modified" | "local-deleted";
 
 export interface GitHubPublishConfig {
   owner: string;
@@ -128,10 +124,8 @@ export function isDirectionOverride(
 export function sanitizeOverrideEntry(raw: unknown): LineRouteOverride | null {
   if (!raw || typeof raw !== "object") return null;
   const obj = raw as Record<string, unknown>;
-  const lineShort =
-    typeof obj.lineShort === "string" ? normalizeLineShort(obj.lineShort) : "";
-  const variantKey =
-    typeof obj.variantKey === "string" ? obj.variantKey.trim() : "";
+  const lineShort = typeof obj.lineShort === "string" ? normalizeLineShort(obj.lineShort) : "";
+  const variantKey = typeof obj.variantKey === "string" ? obj.variantKey.trim() : "";
   if (!lineShort || !variantKey) return null;
 
   const rawPath = Array.isArray(obj.path) ? obj.path : [];
@@ -160,19 +154,15 @@ export function sanitizeOverrideEntry(raw: unknown): LineRouteOverride | null {
       typeof obj.firstStopId === "string" && obj.firstStopId.trim()
         ? obj.firstStopId.trim()
         : undefined,
-    firstStopName:
-      typeof obj.firstStopName === "string" ? obj.firstStopName.trim() : "",
+    firstStopName: typeof obj.firstStopName === "string" ? obj.firstStopName.trim() : "",
     lastStopId:
       typeof obj.lastStopId === "string" && obj.lastStopId.trim()
         ? obj.lastStopId.trim()
         : undefined,
-    lastStopName:
-      typeof obj.lastStopName === "string" ? obj.lastStopName.trim() : "",
+    lastStopName: typeof obj.lastStopName === "string" ? obj.lastStopName.trim() : "",
     path,
     note:
-      typeof obj.note === "string" && obj.note.trim()
-        ? obj.note.trim().slice(0, 240)
-        : undefined,
+      typeof obj.note === "string" && obj.note.trim() ? obj.note.trim().slice(0, 240) : undefined,
     updatedAt:
       typeof obj.updatedAt === "string" && obj.updatedAt.trim()
         ? obj.updatedAt.trim()
@@ -307,8 +297,8 @@ function rebuildMerged(emit = true): void {
 // żeby nie blokować pierwszego renderowania 634 KB danych JSON.
 if (typeof window !== "undefined") {
   const schedule =
-    (window as Window & { requestIdleCallback?: (cb: () => void) => number })
-      .requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 120));
+    (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback ??
+    ((cb: () => void) => window.setTimeout(cb, 120));
   schedule(() => {
     void initLineRouteOverrides().catch((error) => {
       reportDiagnostic("warn", "route-overrides", error, "init");
@@ -396,10 +386,7 @@ export function listLineRouteOverrides(): LineRouteOverride[] {
   );
 }
 
-export function getOverrideStatus(
-  lineShort: string,
-  variantKey: string,
-): OverrideSyncStatus {
+export function getOverrideStatus(lineShort: string, variantKey: string): OverrideSyncStatus {
   const key = makeOverrideKey(lineShort, variantKey);
   if (localDiff.saved[key]) return "local-modified";
   if (localDiff.deleted.includes(key)) return "local-deleted";
@@ -410,9 +397,7 @@ export function getOverrideStatus(
 
 export function getOverridesSummary(): LineRouteOverridesSummary {
   const published = basePublishedMap();
-  const pendingDeleteCount = localDiff.deleted.filter((key) =>
-    published.has(key),
-  ).length;
+  const pendingDeleteCount = localDiff.deleted.filter((key) => published.has(key)).length;
   return {
     revision,
     totalActive: mergedMap.size,
@@ -460,13 +445,9 @@ export function findLineRouteOverride(params: {
     const byShape = mergedMap.get(makeOverrideKey(line, params.shapeId));
     if (byShape && !isDirectionOverride(byShape)) {
       const sameFirst =
-        !byShape.firstStopId ||
-        !params.firstStopId ||
-        byShape.firstStopId === params.firstStopId;
+        !byShape.firstStopId || !params.firstStopId || byShape.firstStopId === params.firstStopId;
       const sameLast =
-        !byShape.lastStopId ||
-        !params.lastStopId ||
-        byShape.lastStopId === params.lastStopId;
+        !byShape.lastStopId || !params.lastStopId || byShape.lastStopId === params.lastStopId;
       return {
         override: byShape,
         exactVariantMatch: sameFirst && sameLast,
@@ -483,19 +464,12 @@ export function findLineRouteOverride(params: {
     }
   }
 
-  const wantedFirstName = params.firstStopName
-    ? foldStopKey(params.firstStopName)
-    : "";
-  const wantedLastName = params.lastStopName
-    ? foldStopKey(params.lastStopName)
-    : "";
+  const wantedFirstName = params.firstStopName ? foldStopKey(params.firstStopName) : "";
+  const wantedLastName = params.lastStopName ? foldStopKey(params.lastStopName) : "";
 
   for (const override of mergedMap.values()) {
     if (override.lineShort !== line || isDirectionOverride(override)) continue;
-    if (
-      params.directionId !== undefined &&
-      override.directionId !== params.directionId
-    ) {
+    if (params.directionId !== undefined && override.directionId !== params.directionId) {
       continue;
     }
     if (
@@ -535,9 +509,7 @@ export function findLineRouteOverride(params: {
       // Geometric forward-order progression dominates (+1000); matching GTFS directionId
       // is only a gentle tiebreaker (+15) for symmetric edge cases.
       const dirTiebreak =
-        params.directionId !== undefined && dirOverride.directionId === params.directionId
-          ? 15
-          : 0;
+        params.directionId !== undefined && dirOverride.directionId === params.directionId ? 15 : 0;
       const totalScore = match.score + dirTiebreak;
       if (!best || totalScore > best.score) {
         best = { override: dirOverride, score: totalScore, slicedPath: path };
@@ -590,7 +562,9 @@ function customRemoteUrl(): string | null {
   return ROUTE_OVERRIDES_URL ?? null;
 }
 
-function githubRawUrl(cfg: Pick<GitHubPublishConfig, "owner" | "repo" | "branch" | "path">): string {
+function githubRawUrl(
+  cfg: Pick<GitHubPublishConfig, "owner" | "repo" | "branch" | "path">,
+): string {
   return `https://raw.githubusercontent.com/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/${encodeURIComponent(cfg.branch)}/${cfg.path}?t=${Date.now()}`;
 }
 
@@ -986,8 +960,10 @@ export async function publishLineRouteOverridesToGitHub(
   let sha: string | undefined;
   let remoteOverrides: Record<string, LineRouteOverride> = {};
 
-  const getRes = await fetchWithGithubTimeout(getUrl, { headers, cache: "no-store" }, () =>
-    "Odczyt pliku z GitHub przekroczył limit czasu. Sprawdź połączenie i spróbuj ponownie.",
+  const getRes = await fetchWithGithubTimeout(
+    getUrl,
+    { headers, cache: "no-store" },
+    () => "Odczyt pliku z GitHub przekroczył limit czasu. Sprawdź połączenie i spróbuj ponownie.",
   );
   if (getRes.ok) {
     const data = (await getRes.json()) as { sha?: string; content?: string };
@@ -1007,7 +983,9 @@ export async function publishLineRouteOverridesToGitHub(
         "Brak uprawnień GitHub (401/403). Sprawdź, czy token ma uprawnienie „Contents: Read and write” dla tego repozytorium.",
       );
     }
-    throw new Error(`Nie udało się odczytać pliku z GitHub (HTTP ${getRes.status}): ${errText.slice(0, 140)}`);
+    throw new Error(
+      `Nie udało się odczytać pliku z GitHub (HTTP ${getRes.status}): ${errText.slice(0, 140)}`,
+    );
   }
 
   // 2. Apply current local changes/deletions on top of latest remote state.

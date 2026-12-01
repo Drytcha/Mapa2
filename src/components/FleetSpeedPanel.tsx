@@ -103,18 +103,21 @@ export default function FleetSpeedPanel({
                     "group flex h-12 min-w-[82px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 text-[9px] font-bold transition-all",
                     selected
                       ? "border-brand bg-brand text-on-brand shadow-[0_3px_10px_rgba(13,79,59,0.17)]"
-                      : "border-line bg-raised text-ink-soft hover:border-line-strong hover:bg-soft hover:text-ink"
+                      : "border-line bg-raised text-ink-soft hover:border-line-strong hover:bg-soft hover:text-ink",
                   )}
                 >
                   <VehicleGlyph
                     id={profile.id}
-                    className={cn("h-[15px] w-[15px]", selected ? "text-on-brand" : "text-ink-soft")}
+                    className={cn(
+                      "h-[15px] w-[15px]",
+                      selected ? "text-on-brand" : "text-ink-soft",
+                    )}
                   />
                   <span className="w-full truncate text-center leading-none">{profile.short}</span>
                   <span
                     className={cn(
                       "font-mono text-[7.5px] leading-none",
-                      selected ? "opacity-85" : "text-mute"
+                      selected ? "opacity-85" : "text-mute",
                     )}
                   >
                     {profile.averageSpeed.toLocaleString("pl-PL")} km/h
@@ -134,8 +137,12 @@ export default function FleetSpeedPanel({
           </div>
 
           <div className="mt-2 flex items-start justify-between gap-2 rounded-lg bg-raised px-2.5 py-1.5">
-            <span className="min-w-0 flex-1 break-words text-[9.5px] font-semibold leading-snug text-mute" title={activeProfile.name}>
-              {fleetSpec(activeProfile)} · śr. {activeProfile.averageSpeed.toLocaleString("pl-PL")} km/h
+            <span
+              className="min-w-0 flex-1 break-words text-[9.5px] font-semibold leading-snug text-mute"
+              title={activeProfile.name}
+            >
+              {fleetSpec(activeProfile)} · śr. {activeProfile.averageSpeed.toLocaleString("pl-PL")}{" "}
+              km/h
             </span>
             <span className="shrink-0 font-mono text-[9px] font-bold text-brand-ink">
               {activeProfile.limits.motorway} km/h max

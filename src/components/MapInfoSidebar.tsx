@@ -38,11 +38,7 @@ import type {
   ThemeMode,
   WalbrzychOperatorKey,
 } from "@/lib/types";
-import {
-  compassLabel,
-  type LocationStatus,
-  type UserLocation,
-} from "@/lib/useUserLocation";
+import { compassLabel, type LocationStatus, type UserLocation } from "@/lib/useUserLocation";
 import {
   DEFAULT_VISIBILITY,
   type StopDisplayMode,
@@ -117,14 +113,8 @@ function SidebarSwitch({
       className="flex w-full items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 text-left transition-colors hover:bg-soft/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
     >
       <span className="min-w-0">
-        <span className="block text-[12.5px] font-semibold text-ink">
-          {label}
-        </span>
-        {hint && (
-          <span className="mt-0.5 block text-[11px] leading-snug text-mute">
-            {hint}
-          </span>
-        )}
+        <span className="block text-[12.5px] font-semibold text-ink">{label}</span>
+        {hint && <span className="mt-0.5 block text-[11px] leading-snug text-mute">{hint}</span>}
       </span>
       <span
         className={cn(
@@ -173,14 +163,10 @@ function SidebarSummaryRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
-          <span className="truncate text-[13px] font-bold text-ink">
-            {title}
-          </span>
+          <span className="truncate text-[13px] font-bold text-ink">{title}</span>
           {badge}
         </span>
-        <span className="mt-0.5 block truncate text-[11px] text-mute">
-          {summary}
-        </span>
+        <span className="mt-0.5 block truncate text-[11px] text-mute">{summary}</span>
       </span>
       <ChevronRight
         className="h-4 w-4 shrink-0 text-mute/70 transition-transform group-hover:translate-x-0.5 group-hover:text-ink"
@@ -215,9 +201,7 @@ function RailButton({
       onClick={onClick}
       className={cn(
         "relative grid h-9 w-9 place-items-center rounded-[10px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-        active
-          ? "bg-brand-soft text-brand-ink"
-          : "text-ink-soft hover:bg-soft hover:text-ink",
+        active ? "bg-brand-soft text-brand-ink" : "text-ink-soft hover:bg-soft hover:text-ink",
       )}
     >
       {active && (
@@ -348,9 +332,7 @@ function UserLocationFreshnessWarning({
   if (!stale && !weak) return null;
   return (
     <p className="rounded-xl bg-warning-soft/75 px-3 py-2.5 text-[11px] font-semibold text-warning">
-      {stale
-        ? `Ostatni odczyt GPS ${ageS} s temu.`
-        : "Słaby sygnał GPS — pozycja przybliżona."}
+      {stale ? `Ostatni odczyt GPS ${ageS} s temu.` : "Słaby sygnał GPS — pozycja przybliżona."}
     </p>
   );
 }
@@ -516,17 +498,10 @@ function MapInfoSidebarInner({
 
   const locationSummary: ReactNode = userLocation ? (
     <>
-      <span
-        data-testid={
-          (open || !showRail) && view === "home" ? "user-speed" : undefined
-        }
-      >
-        {userLocation.speedKmh === null
-          ? "0,0"
-          : formatUserSpeed(userLocation.speedKmh)}
+      <span data-testid={(open || !showRail) && view === "home" ? "user-speed" : undefined}>
+        {userLocation.speedKmh === null ? "0,0" : formatUserSpeed(userLocation.speedKmh)}
       </span>{" "}
-      km/h · ±{Math.round(userLocation.accuracy)} m
-      {followingUser ? " · śledzenie" : ""}
+      km/h · ±{Math.round(userLocation.accuracy)} m{followingUser ? " · śledzenie" : ""}
     </>
   ) : locationStatus === "requesting" ? (
     "Szukam sygnału GPS…"
@@ -537,7 +512,6 @@ function MapInfoSidebarInner({
   ) : (
     "Prędkość, kompas i dokładność"
   );
-
 
   // Dedicated embedded views (planner, stop, bus, course) manage their own rich headers,
   // so we give them a clean slim navigation strip at top ("← Menu" + "Zwiń").
@@ -561,11 +535,7 @@ function MapInfoSidebarInner({
         >
           <RailButton
             testId="map-sidebar-toggle"
-            label={
-              open && view === "home"
-                ? "Zwiń panel boczny mapy"
-                : "Otwórz panel boczny mapy"
-            }
+            label={open && view === "home" ? "Zwiń panel boczny mapy" : "Otwórz panel boczny mapy"}
             active={open && view === "home"}
             onClick={() => handleRailSelect("home")}
             icon={<Menu className="h-4.5 w-4.5" strokeWidth={2.1} />}
@@ -586,13 +556,7 @@ function MapInfoSidebarInner({
               testId="rail-planner"
               label="Panel: Planer tras i edytor linii"
               active={open && view === "planner"}
-              dotColor={
-                routeReady
-                  ? "bg-emerald-500"
-                  : isRouting
-                    ? "bg-amber-500"
-                    : undefined
-              }
+              dotColor={routeReady ? "bg-emerald-500" : isRouting ? "bg-amber-500" : undefined}
               onClick={() => handleRailSelect("planner")}
               icon={<RouteIcon className="h-4.5 w-4.5" strokeWidth={2} />}
             />
@@ -601,13 +565,7 @@ function MapInfoSidebarInner({
               testId="rail-trip"
               label="Panel: Wyznacz dojazd (A → B)"
               active={open && view === "trip"}
-              dotColor={
-                hasTripDest
-                  ? "bg-[#e11d48]"
-                  : hasTripOrigin
-                    ? "bg-[#0891b2]"
-                    : undefined
-              }
+              dotColor={hasTripDest ? "bg-[#e11d48]" : hasTripOrigin ? "bg-[#0891b2]" : undefined}
               onClick={() => handleRailSelect("trip")}
               icon={<RouteIcon className="h-4.5 w-4.5" strokeWidth={2} />}
             />
@@ -656,22 +614,16 @@ function MapInfoSidebarInner({
                 title={`Moja prędkość GPS: ${userLocation.speedKmh === null ? "0,0" : formatUserSpeed(userLocation.speedKmh)} km/h`}
                 className={cn(
                   "flex w-10 flex-col items-center rounded-xl py-1 text-center transition-colors hover:bg-soft",
-                  open && view === "location"
-                    ? "bg-brand-soft text-brand-ink"
-                    : "text-ink-soft",
+                  open && view === "location" ? "bg-brand-soft text-brand-ink" : "text-ink-soft",
                 )}
               >
                 <span
                   data-testid={
-                    !(open && (view === "home" || view === "location"))
-                      ? "user-speed"
-                      : undefined
+                    !(open && (view === "home" || view === "location")) ? "user-speed" : undefined
                   }
                   className="metric text-[10px] font-extrabold leading-tight"
                 >
-                  {userLocation.speedKmh === null
-                    ? "0,0"
-                    : formatUserSpeed(userLocation.speedKmh)}
+                  {userLocation.speedKmh === null ? "0,0" : formatUserSpeed(userLocation.speedKmh)}
                 </span>
                 <span className="text-[7.5px] font-semibold uppercase leading-none text-mute">
                   km/h
@@ -681,11 +633,7 @@ function MapInfoSidebarInner({
             {onToggleTheme && (
               <RailButton
                 testId="rail-theme"
-                label={
-                  theme === "light"
-                    ? "Włącz ciemny motyw"
-                    : "Włącz jasny motyw"
-                }
+                label={theme === "light" ? "Włącz ciemny motyw" : "Włącz jasny motyw"}
                 onClick={onToggleTheme}
                 icon={
                   theme === "light" ? (
@@ -729,9 +677,7 @@ function MapInfoSidebarInner({
           "pointer-events-auto absolute inset-y-0 flex h-full w-[min(344px,92vw)] flex-col overflow-hidden border-r border-line/55 bg-surface shadow-[8px_0_30px_rgba(15,23,42,0.10)] transition-transform duration-200 ease-out",
           isStaff ? "sm:w-[392px] 2xl:w-[408px]" : "sm:w-[360px]",
           showRail ? "left-12" : "left-0",
-          open
-            ? "translate-x-0"
-            : "pointer-events-none -translate-x-[calc(100%+56px)]",
+          open ? "translate-x-0" : "pointer-events-none -translate-x-[calc(100%+56px)]",
         )}
       >
         {/* Górny pasek sidebara */}
@@ -753,16 +699,8 @@ function MapInfoSidebarInner({
                 <button
                   type="button"
                   onClick={onToggleTheme}
-                  aria-label={
-                    theme === "light"
-                      ? "Włącz ciemny motyw"
-                      : "Włącz jasny motyw"
-                  }
-                  title={
-                    theme === "light"
-                      ? "Włącz ciemny motyw"
-                      : "Włącz jasny motyw"
-                  }
+                  aria-label={theme === "light" ? "Włącz ciemny motyw" : "Włącz jasny motyw"}
+                  title={theme === "light" ? "Włącz ciemny motyw" : "Włącz jasny motyw"}
                   className={PANEL_ICON_BUTTON}
                 >
                   {theme === "light" ? (
@@ -979,16 +917,11 @@ function MapInfoSidebarInner({
                       }
                       badge={
                         (hasTripOrigin || hasTripDest) && (
-                          <span
-                            className="inline-flex items-center gap-0.5"
-                            aria-hidden="true"
-                          >
+                          <span className="inline-flex items-center gap-0.5" aria-hidden="true">
                             {hasTripOrigin && (
                               <span className="h-2 w-2 rounded-full bg-[#0891b2]" />
                             )}
-                            {hasTripDest && (
-                              <span className="h-2 w-2 rounded-full bg-[#e11d48]" />
-                            )}
+                            {hasTripDest && <span className="h-2 w-2 rounded-full bg-[#e11d48]" />}
                           </span>
                         )
                       }
@@ -1028,9 +961,7 @@ function MapInfoSidebarInner({
               ) : (
                 <section className="flex flex-col gap-2 px-1">
                   <div className="flex items-center justify-between px-1.5">
-                    <span className="text-[11px] font-semibold text-mute">
-                      Moduły planisty
-                    </span>
+                    <span className="text-[11px] font-semibold text-mute">Moduły planisty</span>
                     {engineLabel && (
                       <span className="text-[10.5px] font-medium text-mute">{engineLabel}</span>
                     )}
@@ -1127,10 +1058,7 @@ function MapInfoSidebarInner({
                               : "bg-soft/60 text-ink-soft hover:bg-soft hover:text-ink",
                           )}
                         >
-                          <Icon
-                            className="h-4 w-4 shrink-0 text-brand-ink"
-                            strokeWidth={2}
-                          />
+                          <Icon className="h-4 w-4 shrink-0 text-brand-ink" strokeWidth={2} />
                           <span className="truncate">{item.label}</span>
                         </button>
                       );
@@ -1178,8 +1106,18 @@ function MapInfoSidebarInner({
                   testId="sidebar-favorite-stops"
                   icon={<Heart className="h-4.5 w-4.5" strokeWidth={2} />}
                   title="Ulubione przystanki"
-                  summary={favoriteTotal ? `${favoriteStops.length} przystanków · ${favoriteBuses.length} autobusów · ${favoriteLines.length} linii` : "Zapisz przystanki, autobusy i linie"}
-                  badge={favoriteTotal > 0 ? <span className="metric rounded-full bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold text-brand-ink">{favoriteTotal}</span> : undefined}
+                  summary={
+                    favoriteTotal
+                      ? `${favoriteStops.length} przystanków · ${favoriteBuses.length} autobusów · ${favoriteLines.length} linii`
+                      : "Zapisz przystanki, autobusy i linie"
+                  }
+                  badge={
+                    favoriteTotal > 0 ? (
+                      <span className="metric rounded-full bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold text-brand-ink">
+                        {favoriteTotal}
+                      </span>
+                    ) : undefined
+                  }
                   onClick={() => setView("favorites")}
                 />
               </section>
@@ -1205,7 +1143,6 @@ function MapInfoSidebarInner({
                   summary={locationSummary}
                   onClick={() => setView("location")}
                 />
-
               </section>
             </div>
 
@@ -1305,131 +1242,256 @@ function MapInfoSidebarInner({
 
             {(activeFavoriteStop || activeFavoriteBus || activeFavoriteLine) && (
               <section className="rounded-xl border border-brand/20 bg-brand-soft/45 p-2.5">
-                <h3 className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wide text-brand-ink">Dodaj bieżący wybór</h3>
+                <h3 className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wide text-brand-ink">
+                  Dodaj bieżący wybór
+                </h3>
                 {activeFavoriteStop && (
-                  <button type="button" onClick={() => onToggleFavoriteStop?.(activeFavoriteStop)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[11px] font-bold text-ink hover:bg-surface/70">
-                    <Heart className="h-3.5 w-3.5 shrink-0 text-rose-600" fill={activeFavoriteStopIsSaved ? "currentColor" : "none"} />
-                    {activeFavoriteStopIsSaved ? "Usuń" : "Dodaj"} przystanek: {activeFavoriteStop.name}
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavoriteStop?.(activeFavoriteStop)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[11px] font-bold text-ink hover:bg-surface/70"
+                  >
+                    <Heart
+                      className="h-3.5 w-3.5 shrink-0 text-rose-600"
+                      fill={activeFavoriteStopIsSaved ? "currentColor" : "none"}
+                    />
+                    {activeFavoriteStopIsSaved ? "Usuń" : "Dodaj"} przystanek:{" "}
+                    {activeFavoriteStop.name}
                   </button>
                 )}
                 {activeFavoriteBus && (
-                  <button type="button" onClick={() => onToggleFavoriteBus?.(activeFavoriteBus)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[11px] font-bold text-ink hover:bg-surface/70">
-                    <Heart className="h-3.5 w-3.5 shrink-0 text-rose-600" fill={favoriteBuses.some((bus) => bus.vehicleId === activeFavoriteBus.vehicleId) ? "currentColor" : "none"} />
-                    {favoriteBuses.some((bus) => bus.vehicleId === activeFavoriteBus.vehicleId) ? "Usuń" : "Dodaj"} autobus {activeFavoriteBus.vehicleId} · linia {activeFavoriteBus.routeName}
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavoriteBus?.(activeFavoriteBus)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[11px] font-bold text-ink hover:bg-surface/70"
+                  >
+                    <Heart
+                      className="h-3.5 w-3.5 shrink-0 text-rose-600"
+                      fill={
+                        favoriteBuses.some((bus) => bus.vehicleId === activeFavoriteBus.vehicleId)
+                          ? "currentColor"
+                          : "none"
+                      }
+                    />
+                    {favoriteBuses.some((bus) => bus.vehicleId === activeFavoriteBus.vehicleId)
+                      ? "Usuń"
+                      : "Dodaj"}{" "}
+                    autobus {activeFavoriteBus.vehicleId} · linia {activeFavoriteBus.routeName}
                   </button>
                 )}
                 {activeFavoriteLine && (
-                  <button type="button" onClick={() => onToggleFavoriteLine?.(activeFavoriteLine)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[11px] font-bold text-ink hover:bg-surface/70">
-                    <Heart className="h-3.5 w-3.5 shrink-0 text-rose-600" fill={favoriteLines.some((line) => line.shortName === activeFavoriteLine.shortName) ? "currentColor" : "none"} />
-                    {favoriteLines.some((line) => line.shortName === activeFavoriteLine.shortName) ? "Usuń" : "Dodaj"} linię {activeFavoriteLine.shortName}
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavoriteLine?.(activeFavoriteLine)}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[11px] font-bold text-ink hover:bg-surface/70"
+                  >
+                    <Heart
+                      className="h-3.5 w-3.5 shrink-0 text-rose-600"
+                      fill={
+                        favoriteLines.some(
+                          (line) => line.shortName === activeFavoriteLine.shortName,
+                        )
+                          ? "currentColor"
+                          : "none"
+                      }
+                    />
+                    {favoriteLines.some((line) => line.shortName === activeFavoriteLine.shortName)
+                      ? "Usuń"
+                      : "Dodaj"}{" "}
+                    linię {activeFavoriteLine.shortName}
                   </button>
                 )}
               </section>
             )}
 
             <section aria-label="Ulubione przystanki" className="flex flex-col gap-1.5">
-              <h3 className="px-1 text-[10px] font-extrabold uppercase tracking-wide text-mute">Przystanki · {favoriteStops.length}</h3>
+              <h3 className="px-1 text-[10px] font-extrabold uppercase tracking-wide text-mute">
+                Przystanki · {favoriteStops.length}
+              </h3>
               {favoriteStops.length === 0 ? (
-                <p className="rounded-xl bg-soft/65 p-3 text-[11px] text-mute">Dodaj sercem z karty przystanku.</p>
-              ) : favoriteStops.map((stop, index) => (
-                <div key={`${stop.id}-${index}`} className="flex items-stretch gap-1 rounded-xl border border-line/55 bg-surface">
-                  <button type="button" onClick={() => onSelectStop?.(stop)} aria-label={`Pokaż przystanek ${stop.name}`} className="min-w-0 flex-1 rounded-l-xl px-3 py-2.5 text-left transition-colors hover:bg-soft/70">
-                    <span className="block truncate text-[12px] font-bold text-ink">{stop.name}{stop.ref ? ` · stan. ${stop.ref}` : ""}</span>
-                    <span className="mt-0.5 block truncate text-[10px] text-mute">{stop.lines.length ? `Linie ${stop.lines.slice(0, 8).join(", ")}${stop.lines.length > 8 ? "…" : ""}` : "Rozkład Wałbrzycha"}</span>
-                  </button>
-                  <button type="button" onClick={() => onToggleFavoriteStop?.(stop)} aria-label={`Usuń przystanek ${stop.name} z ulubionych`} title="Usuń z ulubionych" className="grid w-10 shrink-0 place-items-center rounded-r-xl text-rose-600 transition-colors hover:bg-rose-500/10">
-                    <Heart className="h-4 w-4" fill="currentColor" />
-                  </button>
-                </div>
-              ))}
-            </section>
-
-            <section aria-label="Ulubione autobusy" className="flex flex-col gap-1.5">
-              <h3 className="px-1 text-[10px] font-extrabold uppercase tracking-wide text-mute">Autobusy · {favoriteBuses.length}</h3>
-              {favoriteBuses.length === 0 ? <p className="rounded-xl bg-soft/65 p-3 text-[11px] text-mute">Dodaj autobus z jego karty GPS na żywo.</p> : favoriteBuses.map((bus) => {
-                const sights = bus.sightings ?? [];
-                const latest = sights.at(-1);
-                const periods = sightingLinePeriods(sights);
-                const changedLine = new Set(periods.map((period) => period.line)).size > 1;
-                // Na dziś: „linia 5 od 05:30 do 16:00, potem 18 od 16:00”.
-                // Starsze dni zostają w nagłówku jako „N dni · linia …”.
-                const today = periods.at(-1)?.day;
-                const todaySightings = today
-                  ? sights.filter((sight) => warsawDayKey(sight.at) === today)
-                  : [];
-                return (
-                <div key={bus.vehicleId} className="rounded-xl border border-line/55 bg-surface" data-testid="favorite-bus-item">
-                  <div className="flex items-stretch gap-1">
-                    <button type="button" onClick={() => onSelectFavoriteBus?.(bus)} aria-label={`Pokaż autobus ${bus.vehicleId}`} className="min-w-0 flex-1 rounded-l-xl px-3 py-2.5 text-left hover:bg-soft/70">
-                      <span className="block truncate text-[12px] font-bold text-ink">Autobus {bus.vehicleId} · linia {bus.routeName || "—"}</span>
-                      <span className="mt-0.5 block truncate text-[10px] text-mute">{bus.operatorName} · ostatni sygnał {new Date(bus.lastSeen).toLocaleString("pl-PL")}</span>
+                <p className="rounded-xl bg-soft/65 p-3 text-[11px] text-mute">
+                  Dodaj sercem z karty przystanku.
+                </p>
+              ) : (
+                favoriteStops.map((stop, index) => (
+                  <div
+                    key={`${stop.id}-${index}`}
+                    className="flex items-stretch gap-1 rounded-xl border border-line/55 bg-surface"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectStop?.(stop)}
+                      aria-label={`Pokaż przystanek ${stop.name}`}
+                      className="min-w-0 flex-1 rounded-l-xl px-3 py-2.5 text-left transition-colors hover:bg-soft/70"
+                    >
+                      <span className="block truncate text-[12px] font-bold text-ink">
+                        {stop.name}
+                        {stop.ref ? ` · stan. ${stop.ref}` : ""}
+                      </span>
+                      <span className="mt-0.5 block truncate text-[10px] text-mute">
+                        {stop.lines.length
+                          ? `Linie ${stop.lines.slice(0, 8).join(", ")}${stop.lines.length > 8 ? "…" : ""}`
+                          : "Rozkład Wałbrzycha"}
+                      </span>
                     </button>
-                    <button type="button" onClick={() => onToggleFavoriteBusItem?.(bus)} aria-label={`Usuń autobus ${bus.vehicleId} z ulubionych`} className="grid w-10 shrink-0 place-items-center rounded-r-xl text-rose-600 hover:bg-rose-500/10">
+                    <button
+                      type="button"
+                      onClick={() => onToggleFavoriteStop?.(stop)}
+                      aria-label={`Usuń przystanek ${stop.name} z ulubionych`}
+                      title="Usuń z ulubionych"
+                      className="grid w-10 shrink-0 place-items-center rounded-r-xl text-rose-600 transition-colors hover:bg-rose-500/10"
+                    >
                       <Heart className="h-4 w-4" fill="currentColor" />
                     </button>
                   </div>
-                  <div className="border-t border-line/45 px-3 py-1.5" data-testid="favorite-bus-log">
-                    <p className="text-[10px] font-semibold text-ink-soft">
-                      <span className="text-mute">Ostatnio widziany: </span>
-                      {latest ? describeSighting(latest) : "brak zapisanych sygnałów"}
-                    </p>
-                    {periods.length > 0 && (
-                      <p
-                        className="mt-0.5 text-[10px] leading-snug text-mute"
-                        data-testid="favorite-bus-line-periods"
+                ))
+              )}
+            </section>
+
+            <section aria-label="Ulubione autobusy" className="flex flex-col gap-1.5">
+              <h3 className="px-1 text-[10px] font-extrabold uppercase tracking-wide text-mute">
+                Autobusy · {favoriteBuses.length}
+              </h3>
+              {favoriteBuses.length === 0 ? (
+                <p className="rounded-xl bg-soft/65 p-3 text-[11px] text-mute">
+                  Dodaj autobus z jego karty GPS na żywo.
+                </p>
+              ) : (
+                favoriteBuses.map((bus) => {
+                  const sights = bus.sightings ?? [];
+                  const latest = sights.at(-1);
+                  const periods = sightingLinePeriods(sights);
+                  const changedLine = new Set(periods.map((period) => period.line)).size > 1;
+                  // Na dziś: „linia 5 od 05:30 do 16:00, potem 18 od 16:00”.
+                  // Starsze dni zostają w nagłówku jako „N dni · linia …”.
+                  const today = periods.at(-1)?.day;
+                  const todaySightings = today
+                    ? sights.filter((sight) => warsawDayKey(sight.at) === today)
+                    : [];
+                  return (
+                    <div
+                      key={bus.vehicleId}
+                      className="rounded-xl border border-line/55 bg-surface"
+                      data-testid="favorite-bus-item"
+                    >
+                      <div className="flex items-stretch gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onSelectFavoriteBus?.(bus)}
+                          aria-label={`Pokaż autobus ${bus.vehicleId}`}
+                          className="min-w-0 flex-1 rounded-l-xl px-3 py-2.5 text-left hover:bg-soft/70"
+                        >
+                          <span className="block truncate text-[12px] font-bold text-ink">
+                            Autobus {bus.vehicleId} · linia {bus.routeName || "—"}
+                          </span>
+                          <span className="mt-0.5 block truncate text-[10px] text-mute">
+                            {bus.operatorName} · ostatni sygnał{" "}
+                            {new Date(bus.lastSeen).toLocaleString("pl-PL")}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onToggleFavoriteBusItem?.(bus)}
+                          aria-label={`Usuń autobus ${bus.vehicleId} z ulubionych`}
+                          className="grid w-10 shrink-0 place-items-center rounded-r-xl text-rose-600 hover:bg-rose-500/10"
+                        >
+                          <Heart className="h-4 w-4" fill="currentColor" />
+                        </button>
+                      </div>
+                      <div
+                        className="border-t border-line/45 px-3 py-1.5"
+                        data-testid="favorite-bus-log"
                       >
-                        {describeLinePeriods(todaySightings)}
-                      </p>
-                    )}
-                    {changedLine && (
-                      <p
-                        className="mt-0.5 text-[9.5px] font-semibold text-brand-ink"
-                        data-testid="favorite-bus-line-change"
-                      >
-                        Linia zmieniła się w ciągu dnia — widać to w okresach powyżej.
-                      </p>
-                    )}
-                    {sights.length > 1 && (
-                      <details className="mt-0.5">
-                        <summary className="cursor-pointer text-[9.5px] font-bold text-brand-ink">
-                          Historia ({sights.length}) — kiedy i na jakiej linii
-                        </summary>
-                        <ul className="mt-1 flex flex-col gap-0.5">
-                          {[...sights].reverse().map((sight, index) => (
-                            <li
-                              key={`${sight.at}-${index}`}
-                              className="flex items-baseline justify-between gap-2 text-[9.5px] text-ink-soft"
-                            >
-                              <span className="truncate">
-                                {formatWarsawShortDate(sight.at)}, {formatWarsawClock(sight.at)}
-                              </span>
-                              <span className="shrink-0 font-bold">
-                                {sight.line ? `linia ${sight.line}` : "bez linii"}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                  </div>
-                </div>
-                );
-              })}
+                        <p className="text-[10px] font-semibold text-ink-soft">
+                          <span className="text-mute">Ostatnio widziany: </span>
+                          {latest ? describeSighting(latest) : "brak zapisanych sygnałów"}
+                        </p>
+                        {periods.length > 0 && (
+                          <p
+                            className="mt-0.5 text-[10px] leading-snug text-mute"
+                            data-testid="favorite-bus-line-periods"
+                          >
+                            {describeLinePeriods(todaySightings)}
+                          </p>
+                        )}
+                        {changedLine && (
+                          <p
+                            className="mt-0.5 text-[9.5px] font-semibold text-brand-ink"
+                            data-testid="favorite-bus-line-change"
+                          >
+                            Linia zmieniła się w ciągu dnia — widać to w okresach powyżej.
+                          </p>
+                        )}
+                        {sights.length > 1 && (
+                          <details className="mt-0.5">
+                            <summary className="cursor-pointer text-[9.5px] font-bold text-brand-ink">
+                              Historia ({sights.length}) — kiedy i na jakiej linii
+                            </summary>
+                            <ul className="mt-1 flex flex-col gap-0.5">
+                              {[...sights].reverse().map((sight, index) => (
+                                <li
+                                  key={`${sight.at}-${index}`}
+                                  className="flex items-baseline justify-between gap-2 text-[9.5px] text-ink-soft"
+                                >
+                                  <span className="truncate">
+                                    {formatWarsawShortDate(sight.at)}, {formatWarsawClock(sight.at)}
+                                  </span>
+                                  <span className="shrink-0 font-bold">
+                                    {sight.line ? `linia ${sight.line}` : "bez linii"}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </section>
 
             <section aria-label="Ulubione linie" className="flex flex-col gap-1.5">
-              <h3 className="px-1 text-[10px] font-extrabold uppercase tracking-wide text-mute">Linie · {favoriteLines.length}</h3>
-              {favoriteLines.length === 0 ? <p className="rounded-xl bg-soft/65 p-3 text-[11px] text-mute">Dodaj linię sercem na liście linii.</p> : favoriteLines.map((line) => (
-                <div key={line.shortName} className="flex items-stretch gap-1 rounded-xl border border-line/55 bg-surface">
-                  <button type="button" onClick={() => onSelectFavoriteLine?.(line)} aria-label={`Otwórz linię ${line.shortName}`} className="flex min-w-0 flex-1 items-center gap-2 rounded-l-xl px-3 py-2 text-left hover:bg-soft/70">
-                    <span className="metric grid min-w-9 place-items-center rounded-md px-1.5 py-1 text-[11px] font-extrabold" style={{ backgroundColor: line.color, color: line.textColor ?? "#fff" }}>{line.shortName}</span>
-                    <span className="truncate text-[11px] font-semibold text-ink">{line.longName}</span>
-                  </button>
-                  <button type="button" onClick={() => onToggleFavoriteLine?.(line)} aria-label={`Usuń linię ${line.shortName} z ulubionych`} className="grid w-10 shrink-0 place-items-center rounded-r-xl text-rose-600 hover:bg-rose-500/10">
-                    <Heart className="h-4 w-4" fill="currentColor" />
-                  </button>
-                </div>
-              ))}
+              <h3 className="px-1 text-[10px] font-extrabold uppercase tracking-wide text-mute">
+                Linie · {favoriteLines.length}
+              </h3>
+              {favoriteLines.length === 0 ? (
+                <p className="rounded-xl bg-soft/65 p-3 text-[11px] text-mute">
+                  Dodaj linię sercem na liście linii.
+                </p>
+              ) : (
+                favoriteLines.map((line) => (
+                  <div
+                    key={line.shortName}
+                    className="flex items-stretch gap-1 rounded-xl border border-line/55 bg-surface"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectFavoriteLine?.(line)}
+                      aria-label={`Otwórz linię ${line.shortName}`}
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded-l-xl px-3 py-2 text-left hover:bg-soft/70"
+                    >
+                      <span
+                        className="metric grid min-w-9 place-items-center rounded-md px-1.5 py-1 text-[11px] font-extrabold"
+                        style={{ backgroundColor: line.color, color: line.textColor ?? "#fff" }}
+                      >
+                        {line.shortName}
+                      </span>
+                      <span className="truncate text-[11px] font-semibold text-ink">
+                        {line.longName}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleFavoriteLine?.(line)}
+                      aria-label={`Usuń linię ${line.shortName} z ulubionych`}
+                      className="grid w-10 shrink-0 place-items-center rounded-r-xl text-rose-600 hover:bg-rose-500/10"
+                    >
+                      <Heart className="h-4 w-4" fill="currentColor" />
+                    </button>
+                  </div>
+                ))
+              )}
             </section>
           </div>
         )}
@@ -1465,11 +1527,7 @@ function MapInfoSidebarInner({
         {view === "stop" && stopContent}
         {busContent ? (
           <div
-            className={
-              view === "bus"
-                ? "flex min-h-0 flex-1 flex-col overflow-hidden"
-                : "hidden"
-            }
+            className={view === "bus" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}
           >
             {busContent}
           </div>
@@ -1501,9 +1559,7 @@ function MapInfoSidebarInner({
                       onClick={() => onVisibilityChange({ stops: option.id })}
                       className={cn(
                         "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg text-[12px] font-bold transition-colors",
-                        active
-                          ? "bg-surface text-brand-ink shadow-xs"
-                          : "text-mute hover:text-ink",
+                        active ? "bg-surface text-brand-ink shadow-xs" : "text-mute hover:text-ink",
                       )}
                     >
                       <Icon className="h-4 w-4" strokeWidth={2} />
@@ -1548,9 +1604,7 @@ function MapInfoSidebarInner({
                 label="Numer taborowy wozu"
                 hint="Widoczny na znaczniku pojazdu na mapie (np. #340)"
                 checked={visibility.busVehicleNumber}
-                onChange={(next) =>
-                  onVisibilityChange({ busVehicleNumber: next })
-                }
+                onChange={(next) => onVisibilityChange({ busVehicleNumber: next })}
               />
             </div>
 
@@ -1562,9 +1616,7 @@ function MapInfoSidebarInner({
                 <SidebarSwitch
                   label={`Sygnalizacja świetlna${signalCount > 0 ? ` (${signalCount})` : ""}`}
                   checked={visibility.trafficSignals}
-                  onChange={(next) =>
-                    onVisibilityChange({ trafficSignals: next })
-                  }
+                  onChange={(next) => onVisibilityChange({ trafficSignals: next })}
                 />
                 <SidebarSwitch
                   label={`Miejsca na zawrotkę${turnaroundCount > 0 ? ` (${turnaroundCount})` : ""}`}
@@ -1600,9 +1652,7 @@ function MapInfoSidebarInner({
               aria-label="Wycentruj na mojej lokalizacji w panelu"
               className={cn(
                 "flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[12px] font-bold transition-colors",
-                followingUser
-                  ? "bg-brand text-on-brand"
-                  : "bg-soft/85 text-ink hover:bg-soft",
+                followingUser ? "bg-brand text-on-brand" : "bg-soft/85 text-ink hover:bg-soft",
               )}
             >
               <LocateFixed className="h-4 w-4" strokeWidth={2.1} />
@@ -1616,8 +1666,7 @@ function MapInfoSidebarInner({
                 <Loader2 className="h-4.5 w-4.5 animate-spin text-brand-ink" />
                 Szukam sygnału GPS Twojego urządzenia…
               </div>
-            ) : locationStatus === "denied" ||
-              locationStatus === "unavailable" ? (
+            ) : locationStatus === "denied" || locationStatus === "unavailable" ? (
               <div className="flex items-start gap-2.5 rounded-xl bg-warning-soft/80 p-4 text-[11.5px] leading-relaxed text-warning">
                 <LocateOff className="mt-0.5 h-4.5 w-4.5 shrink-0" />
                 <div>
@@ -1650,9 +1699,7 @@ function MapInfoSidebarInner({
                         ? "—"
                         : formatUserSpeed(userLocation.speedKmh)}
                     </span>
-                    <span className="text-[13px] font-semibold text-mute">
-                      km/h
-                    </span>
+                    <span className="text-[13px] font-semibold text-mute">km/h</span>
                   </p>
                 </div>
 
@@ -1673,8 +1720,7 @@ function MapInfoSidebarInner({
                               transform: `rotate(${userLocation.heading - 45}deg)`,
                             }}
                           />
-                          {compassLabel(userLocation.heading)}{" "}
-                          {Math.round(userLocation.heading)}°
+                          {compassLabel(userLocation.heading)} {Math.round(userLocation.heading)}°
                         </>
                       ) : (
                         <span className="text-[12px] font-medium text-mute">
@@ -1719,20 +1765,16 @@ function MapInfoSidebarInner({
                   )}
                 </dl>
 
-                <UserLocationFreshnessWarning
-                  userLocation={userLocation}
-                  weak={weak}
-                />
+                <UserLocationFreshnessWarning userLocation={userLocation} weak={weak} />
               </div>
             ) : (
               <p className="rounded-xl bg-soft/65 p-4 text-[12px] leading-relaxed text-mute">
-                Kliknij przycisk powyżej, aby sprawdzić prędkość, kierunek i
-                dokładność GPS urządzenia.
+                Kliknij przycisk powyżej, aby sprawdzić prędkość, kierunek i dokładność GPS
+                urządzenia.
               </p>
             )}
           </div>
         )}
-
       </aside>
     </div>
   );

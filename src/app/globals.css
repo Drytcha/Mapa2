@@ -199,7 +199,10 @@ button {
 .leaflet-container.map-busy[data-zoom-tier="far"] .leaflet-vehicles-pane .live-bus-wrap > * {
   pointer-events: none !important;
 }
-.leaflet-container.map-busy[data-zoom-tier="far"] .leaflet-vehicles-pane .live-bus-wrap:not(.live-bus-wrap--selected) .live-bus {
+.leaflet-container.map-busy[data-zoom-tier="far"]
+  .leaflet-vehicles-pane
+  .live-bus-wrap:not(.live-bus-wrap--selected)
+  .live-bus {
   display: block;
   width: 9px;
   min-width: 9px;
@@ -213,7 +216,11 @@ button {
   font-size: 0;
   transition: none;
 }
-.leaflet-container.map-busy[data-zoom-tier="far"] .leaflet-vehicles-pane .live-bus-wrap:not(.live-bus-wrap--selected) .live-bus > * {
+.leaflet-container.map-busy[data-zoom-tier="far"]
+  .leaflet-vehicles-pane
+  .live-bus-wrap:not(.live-bus-wrap--selected)
+  .live-bus
+  > * {
   display: none !important;
 }
 
@@ -493,7 +500,9 @@ path.course-stop--tappable:hover {
   transform: scale(1.3);
   background: var(--color-highlight-soft);
   color: #13221b;
-  box-shadow: 0 0 0 1px rgb(5 23 51 / 68%), 0 4px 12px rgb(8 35 24 / 30%);
+  box-shadow:
+    0 0 0 1px rgb(5 23 51 / 68%),
+    0 4px 12px rgb(8 35 24 / 30%);
 }
 .leaflet-marker-icon.pin-wrap:focus-visible .bus-stop {
   outline: 3px solid #fbbf24;
@@ -572,7 +581,9 @@ path.course-stop--tappable:hover {
   box-shadow:
     0 0 0 2px rgba(9, 14, 22, 0.86),
     0 6px 16px rgb(0 0 0 / 50%);
-  transition: box-shadow 0.16s ease, transform 0.16s ease;
+  transition:
+    box-shadow 0.16s ease,
+    transform 0.16s ease;
 }
 .dark .live-bus {
   box-shadow:
@@ -620,10 +631,14 @@ path.course-stop--tappable:hover {
   border-width: 2.25px;
 }
 [data-zoom-tier="city"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-line,
-[data-zoom-tier="city"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-veh--solo {
+[data-zoom-tier="city"]
+  .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
+  .live-bus-veh--solo {
   font-size: 12.5px;
 }
-[data-zoom-tier="city"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-veh:not(.live-bus-veh--solo) {
+[data-zoom-tier="city"]
+  .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
+  .live-bus-veh:not(.live-bus-veh--solo) {
   font-size: 10.5px;
 }
 [data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus {
@@ -633,17 +648,24 @@ path.course-stop--tappable:hover {
   border-width: 2px;
 }
 [data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-line,
-[data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-veh--solo {
+[data-zoom-tier="far"]
+  .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
+  .live-bus-veh--solo {
   font-size: 11px;
 }
-[data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-veh:not(.live-bus-veh--solo) {
+[data-zoom-tier="far"]
+  .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
+  .live-bus-veh:not(.live-bus-veh--solo) {
   font-size: 9.5px;
 }
 [data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-arrow {
   width: 17px;
   height: 17px;
 }
-[data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-arrow svg {
+[data-zoom-tier="far"]
+  .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
+  .live-bus-arrow
+  svg {
   width: 15px;
   height: 15px;
 }
@@ -878,10 +900,14 @@ path.course-stop--tappable:hover {
   background: #e11d48;
 }
 .trip-origin-editing .trip-marker--origin {
-  box-shadow: 0 0 0 5px rgb(8 145 178 / 32%), 0 3px 10px rgb(0 0 0 / 38%);
+  box-shadow:
+    0 0 0 5px rgb(8 145 178 / 32%),
+    0 3px 10px rgb(0 0 0 / 38%);
 }
 .trip-destination-editing .trip-marker--destination {
-  box-shadow: 0 0 0 5px rgb(225 29 72 / 28%), 0 3px 10px rgb(0 0 0 / 38%);
+  box-shadow:
+    0 0 0 5px rgb(225 29 72 / 28%),
+    0 3px 10px rgb(0 0 0 / 38%);
 }
 .pin-wrap--grabbable {
   cursor: grab;
@@ -890,7 +916,9 @@ path.course-stop--tappable:hover {
   cursor: grabbing;
 }
 @media (prefers-reduced-motion: reduce) {
-  .trip-marker-ring { animation: none; }
+  .trip-marker-ring {
+    animation: none;
+  }
 }
 .trip-marker--board {
   min-width: 24px;
@@ -1182,8 +1210,16 @@ path.course-stop--tappable:hover {
 
 .graticule-bg {
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--color-line) 60%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--color-line) 60%, transparent) 1px, transparent 1px);
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--color-line) 60%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--color-line) 60%, transparent) 1px,
+      transparent 1px
+    );
   background-size: 36px 36px;
 }
 
@@ -1198,7 +1234,6 @@ path.course-stop--tappable:hover {
 input[type="range"] {
   accent-color: var(--color-brand-ink);
 }
-
 
 @media (prefers-reduced-motion: reduce) {
   *,

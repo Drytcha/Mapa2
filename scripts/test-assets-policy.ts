@@ -61,10 +61,12 @@ assert.match(
 const { globSync } = await import("node:fs");
 const offenders: string[] = [];
 for (const file of globSync("src/**/*.{ts,tsx,css,html}") as string[]) {
-  const text = (await read(file))
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/^\s*\/\/.*$/gm, "");
-  if (/url\([^)]*fonts\.(googleapis|gstatic)\.com|@import[^;]*fonts\.|href="[^"]*fonts\.(googleapis|gstatic)\.com/.test(text)) {
+  const text = (await read(file)).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  if (
+    /url\([^)]*fonts\.(googleapis|gstatic)\.com|@import[^;]*fonts\.|href="[^"]*fonts\.(googleapis|gstatic)\.com/.test(
+      text,
+    )
+  ) {
     offenders.push(file);
   }
 }

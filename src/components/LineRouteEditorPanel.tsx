@@ -39,11 +39,7 @@ import { onRuntimeEvent } from "@/lib/core/runtimeHub";
 import { polylineLengthMeters } from "@/lib/core/spatial";
 import { foldPolish } from "@/lib/core/text";
 import { getTripOrderedStops } from "@/lib/engine/gtfsStore";
-import {
-  getLineCatalogue,
-  type LineEntry,
-  type LineVariant,
-} from "@/lib/engine/lineRoutes";
+import { getLineCatalogue, type LineEntry, type LineVariant } from "@/lib/engine/lineRoutes";
 import {
   clearGitHubPublishToken,
   deleteLineRouteOverride,
@@ -171,10 +167,7 @@ function pickMasterVariantForDirection(variants: readonly LineVariant[]): LineVa
 function pathsEqual(a: readonly LatLng[], b: readonly LatLng[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
-    if (
-      Math.abs(a[i][0] - b[i][0]) > 1e-6 ||
-      Math.abs(a[i][1] - b[i][1]) > 1e-6
-    ) {
+    if (Math.abs(a[i][0] - b[i][0]) > 1e-6 || Math.abs(a[i][1] - b[i][1]) > 1e-6) {
       return false;
     }
   }
@@ -192,20 +185,12 @@ export default function LineRouteEditorPanel({
   const [entries, setEntries] = useState<LineEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [lineQuery, setLineQuery] = useState("");
-  const [selectedLineShort, setSelectedLineShort] = useState<string | null>(
-    initialLineShort,
-  );
+  const [selectedLineShort, setSelectedLineShort] = useState<string | null>(initialLineShort);
   const [editScope, setEditScope] = useState<OverrideScope>("direction");
-  const [selectedDirectionId, setSelectedDirectionId] = useState<number | null>(
-    null,
-  );
-  const [selectedVariantKey, setSelectedVariantKey] = useState<string | null>(
-    initialVariantKey,
-  );
+  const [selectedDirectionId, setSelectedDirectionId] = useState<number | null>(null);
+  const [selectedVariantKey, setSelectedVariantKey] = useState<string | null>(initialVariantKey);
   const [coverageDetailsOpen, setCoverageDetailsOpen] = useState(false);
-  const [justSavedOppositeDirId, setJustSavedOppositeDirId] = useState<
-    number | null
-  >(null);
+  const [justSavedOppositeDirId, setJustSavedOppositeDirId] = useState<number | null>(null);
 
   // Editable geometry + history stack
   const [draftPath, setDraftPath] = useState<LatLng[]>([]);
@@ -235,17 +220,13 @@ export default function LineRouteEditorPanel({
   const osrmAbortRef = useRef<AbortController | null>(null);
 
   // Global publishing & overrides state
-  const [summary, setSummary] = useState<LineRouteOverridesSummary>(() =>
-    getOverridesSummary(),
-  );
+  const [summary, setSummary] = useState<LineRouteOverridesSummary>(() => getOverridesSummary());
   const [allOverrides, setAllOverrides] = useState<LineRouteOverride[]>(() =>
     listLineRouteOverrides(),
   );
   const [publishSectionOpen, setPublishSectionOpen] = useState(false);
   const [modifiedListOpen, setModifiedListOpen] = useState(false);
-  const [ghConfig, setGhConfig] = useState<GitHubPublishConfig>(() =>
-    loadGitHubPublishConfig(),
-  );
+  const [ghConfig, setGhConfig] = useState<GitHubPublishConfig>(() => loadGitHubPublishConfig());
   const [publishing, setPublishing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [refreshingRemote, setRefreshingRemote] = useState(false);
@@ -286,10 +267,7 @@ export default function LineRouteEditorPanel({
     if (initialLineShort) {
       setSelectedLineShort(initialLineShort);
       if (initialVariantKey) {
-        const directVariantOverride = getLineRouteOverride(
-          initialLineShort,
-          initialVariantKey,
-        );
+        const directVariantOverride = getLineRouteOverride(initialLineShort, initialVariantKey);
         if (directVariantOverride && !isDirectionOverride(directVariantOverride)) {
           setEditScope("variant");
           setSelectedVariantKey(initialVariantKey);
@@ -345,10 +323,7 @@ export default function LineRouteEditorPanel({
         masterVariant,
         totalRefTrips: variants.reduce((sum, v) => sum + v.refCount, 0),
         savedCorridor: getDirectionOverride(selectedLine.shortName, directionId),
-        savedCorridorStatus: getDirectionOverrideStatus(
-          selectedLine.shortName,
-          directionId,
-        ),
+        savedCorridorStatus: getDirectionOverrideStatus(selectedLine.shortName, directionId),
       };
     });
   }, [selectedLine, summary.revision]);
@@ -356,19 +331,13 @@ export default function LineRouteEditorPanel({
   const activeDirectionGroup: DirectionGroup | null = useMemo(() => {
     if (!directionGroups.length) return null;
     if (selectedDirectionId !== null) {
-      const exact = directionGroups.find(
-        (g) => g.directionId === selectedDirectionId,
-      );
+      const exact = directionGroups.find((g) => g.directionId === selectedDirectionId);
       if (exact) return exact;
     }
     if (selectedVariantKey && selectedLine) {
-      const matchedVar = selectedLine.variants.find(
-        (v) => v.key === selectedVariantKey,
-      );
+      const matchedVar = selectedLine.variants.find((v) => v.key === selectedVariantKey);
       if (matchedVar) {
-        const byVarDir = directionGroups.find(
-          (g) => g.directionId === matchedVar.directionId,
-        );
+        const byVarDir = directionGroups.find((g) => g.directionId === matchedVar.directionId);
         if (byVarDir) return byVarDir;
       }
     }
@@ -377,11 +346,7 @@ export default function LineRouteEditorPanel({
 
   const oppositeDirectionGroup: DirectionGroup | null = useMemo(() => {
     if (!activeDirectionGroup || directionGroups.length < 2) return null;
-    return (
-      directionGroups.find(
-        (g) => g.directionId !== activeDirectionGroup.directionId,
-      ) ?? null
-    );
+    return directionGroups.find((g) => g.directionId !== activeDirectionGroup.directionId) ?? null;
   }, [directionGroups, activeDirectionGroup]);
 
   const selectedVariant: LineVariant | null = useMemo(() => {
@@ -410,9 +375,7 @@ export default function LineRouteEditorPanel({
   }, [selectedLine, editScope, activeDirectionGroup, selectedVariant]);
 
   const isDirty = useMemo(
-    () =>
-      !pathsEqual(draftPath, baselinePath) ||
-      note.trim() !== baselineNote.trim(),
+    () => !pathsEqual(draftPath, baselinePath) || note.trim() !== baselineNote.trim(),
     [draftPath, baselinePath, note, baselineNote],
   );
 
@@ -428,25 +391,18 @@ export default function LineRouteEditorPanel({
     }
     void summary.revision;
     const items = activeDirectionGroup.variants.map((variant) => {
-      const ownOverride = getLineRouteOverride(
-        selectedLine.shortName,
-        variant.key,
-      );
-      const hasOwnVariantOverride =
-        ownOverride !== null && !isDirectionOverride(ownOverride);
+      const ownOverride = getLineRouteOverride(selectedLine.shortName, variant.key);
+      const hasOwnVariantOverride = ownOverride !== null && !isDirectionOverride(ownOverride);
       const match = matchStopsToCorridor(draftPath, variant.orderedStopCoords);
-      const status: "covered" | "own-override" | "divergent" =
-        hasOwnVariantOverride
-          ? "own-override"
-          : match.matched
-            ? "covered"
-            : "divergent";
+      const status: "covered" | "own-override" | "divergent" = hasOwnVariantOverride
+        ? "own-override"
+        : match.matched
+          ? "covered"
+          : "divergent";
       return { variant, match, status };
     });
     const coveredCount = items.filter((i) => i.status === "covered").length;
-    const ownOverrideCount = items.filter(
-      (i) => i.status === "own-override",
-    ).length;
+    const ownOverrideCount = items.filter((i) => i.status === "own-override").length;
     const divergentCount = items.filter((i) => i.status === "divergent").length;
     const coveredTrips = items
       .filter((i) => i.status === "covered")
@@ -468,21 +424,15 @@ export default function LineRouteEditorPanel({
     loadedVariantIdRef.current = currentVariantId;
 
     const dirCorridor =
-      editScope === "direction" && activeDirectionGroup
-        ? activeDirectionGroup.savedCorridor
-        : null;
-    const initialDraft = sanitizePath(
-      dirCorridor ? dirCorridor.path : selectedVariant.path,
-    );
+      editScope === "direction" && activeDirectionGroup ? activeDirectionGroup.savedCorridor : null;
+    const initialDraft = sanitizePath(dirCorridor ? dirCorridor.path : selectedVariant.path);
     const initialOriginal = sanitizePath(selectedVariant.originalPath);
     setDraftPath(initialDraft);
     setBaselinePath(initialDraft);
     setOriginalPath(initialOriginal);
     setHistory([]);
     setFuture([]);
-    const initialNote = dirCorridor
-      ? (dirCorridor.note ?? "")
-      : (selectedVariant.customNote ?? "");
+    const initialNote = dirCorridor ? (dirCorridor.note ?? "") : (selectedVariant.customNote ?? "");
     setNote(initialNote);
     setBaselineNote(initialNote);
     setSegmentStartIndex(null);
@@ -495,21 +445,13 @@ export default function LineRouteEditorPanel({
     setJustSavedOppositeDirId(null);
 
     let active = true;
-    void getTripOrderedStops(selectedVariant.representativeTripId).then(
-      (tripStops) => {
-        if (active) setStops(tripStops);
-      },
-    );
+    void getTripOrderedStops(selectedVariant.representativeTripId).then((tripStops) => {
+      if (active) setStops(tripStops);
+    });
     return () => {
       active = false;
     };
-  }, [
-    selectedLine,
-    selectedVariant,
-    currentVariantId,
-    editScope,
-    activeDirectionGroup,
-  ]);
+  }, [selectedLine, selectedVariant, currentVariantId, editScope, activeDirectionGroup]);
 
   // Clear map overlay on unmount
   useEffect(() => {
@@ -591,9 +533,7 @@ export default function LineRouteEditorPanel({
       const target = event.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
       ) {
         return;
       }
@@ -601,10 +541,7 @@ export default function LineRouteEditorPanel({
         event.preventDefault();
         if (event.shiftKey) redo();
         else undo();
-      } else if (
-        (event.ctrlKey || event.metaKey) &&
-        event.key.toLowerCase() === "y"
-      ) {
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") {
         event.preventDefault();
         redo();
       } else if (
@@ -675,14 +612,7 @@ export default function LineRouteEditorPanel({
     return () => {
       controller.abort();
     };
-  }, [
-    mode,
-    segmentStartIndex,
-    segmentEndIndex,
-    segmentDraftPoints,
-    draftPath,
-    snapToRoads,
-  ]);
+  }, [mode, segmentStartIndex, segmentEndIndex, segmentDraftPoints, draftPath, snapToRoads]);
 
   // Sync MapView state
   useEffect(() => {
@@ -883,10 +813,7 @@ export default function LineRouteEditorPanel({
   };
 
   const selectDirection = (directionId: number) => {
-    if (
-      activeDirectionGroup?.directionId === directionId &&
-      editScope === "direction"
-    ) {
+    if (activeDirectionGroup?.directionId === directionId && editScope === "direction") {
       return;
     }
     if (
@@ -1012,11 +939,7 @@ export default function LineRouteEditorPanel({
   };
 
   const applySegmentReplacement = () => {
-    if (
-      segmentStartIndex === null ||
-      segmentEndIndex === null ||
-      segmentPreviewPath.length < 2
-    ) {
+    if (segmentStartIndex === null || segmentEndIndex === null || segmentPreviewPath.length < 2) {
       return;
     }
     const next = replacePathSegment(
@@ -1082,9 +1005,7 @@ export default function LineRouteEditorPanel({
 
   const handleSnapEnds = () => {
     if (draftPath.length < 2 || stops.length < 2) return;
-    commitPathChange(
-      snapEndsToStops(draftPath, stops[0], stops[stops.length - 1]),
-    );
+    commitPathChange(snapEndsToStops(draftPath, stops[0], stops[stops.length - 1]));
     onToast("Dopasowano początek i koniec linii do skrajnych przystanków.");
   };
 
@@ -1159,9 +1080,7 @@ export default function LineRouteEditorPanel({
     const saveVariantKey = isDir
       ? makeDirectionVariantKey(activeDirectionGroup.directionId)
       : selectedVariant.key;
-    const saveDirectionId = isDir
-      ? activeDirectionGroup.directionId
-      : selectedVariant.directionId;
+    const saveDirectionId = isDir ? activeDirectionGroup.directionId : selectedVariant.directionId;
 
     setSaving(true);
     setPublishError("");
@@ -1185,11 +1104,7 @@ export default function LineRouteEditorPanel({
       setSummary(getOverridesSummary());
       setAllOverrides(listLineRouteOverrides());
 
-      if (
-        isDir &&
-        oppositeDirectionGroup &&
-        !oppositeDirectionGroup.savedCorridor
-      ) {
+      if (isDir && oppositeDirectionGroup && !oppositeDirectionGroup.savedCorridor) {
         setJustSavedOppositeDirId(oppositeDirectionGroup.directionId);
       }
 
@@ -1209,8 +1124,7 @@ export default function LineRouteEditorPanel({
             `Zapisano i opublikowano linię ${selectedLine.shortName} — ${scopeMsg} dla wszystkich (${result.publishedCount} tras w rejestrze)!`,
           );
         } catch (err) {
-          const msg =
-            err instanceof Error ? err.message : "Publikacja na GitHub nie powiodła się.";
+          const msg = err instanceof Error ? err.message : "Publikacja na GitHub nie powiodła się.";
           setPublishError(msg);
           setPublishSectionOpen(true);
           onToast(
@@ -1276,9 +1190,7 @@ export default function LineRouteEditorPanel({
     }
   };
 
-  const [geometryExportScope, setGeometryExportScope] = useState<"current" | "all">(
-    "current",
-  );
+  const [geometryExportScope, setGeometryExportScope] = useState<"current" | "all">("current");
 
   const handleExportGeometry = (format: "shapes" | "geojson" | "gpx") => {
     const entriesToExport: RouteExportEntry[] = [];
@@ -1297,17 +1209,13 @@ export default function LineRouteEditorPanel({
       }
       const isDir = editScope === "direction" && activeDirectionGroup !== null;
       const shapeId = isDir
-        ? sanitizeGtfsId(
-            `LINE_${selectedLine.shortName}_DIR_${activeDirectionGroup.directionId}`,
-          )
+        ? sanitizeGtfsId(`LINE_${selectedLine.shortName}_DIR_${activeDirectionGroup.directionId}`)
         : sanitizeGtfsId(selectedVariant.key, `LINE_${selectedLine.shortName}`);
       entriesToExport.push({
         shapeId,
         lineShort: selectedLine.shortName,
         name: `Linia ${selectedLine.shortName} · ${selectedVariant.firstStop} → ${selectedVariant.lastStop}`,
-        directionId: isDir
-          ? activeDirectionGroup.directionId
-          : selectedVariant.directionId,
+        directionId: isDir ? activeDirectionGroup.directionId : selectedVariant.directionId,
         scope: isDir ? "direction" : "variant",
         firstStopName: selectedVariant.firstStop,
         lastStopName: selectedVariant.lastStop,
@@ -1334,21 +1242,13 @@ export default function LineRouteEditorPanel({
       );
     } else if (format === "geojson") {
       const content = exportRoutesToGeoJson(entriesToExport);
-      triggerTextDownload(
-        content,
-        `${baseName}.geojson`,
-        "application/geo+json;charset=utf-8",
-      );
+      triggerTextDownload(content, `${baseName}.geojson`, "application/geo+json;charset=utf-8");
       onToast(
         `Wyeksportowano ${entriesToExport.length} ${entriesToExport.length === 1 ? "trasę" : "tras"} do GeoJSON (gotowe do QGIS).`,
       );
     } else {
       const content = exportRoutesToGpx(entriesToExport);
-      triggerTextDownload(
-        content,
-        `${baseName}.gpx`,
-        "application/gpx+xml;charset=utf-8",
-      );
+      triggerTextDownload(content, `${baseName}.gpx`, "application/gpx+xml;charset=utf-8");
       onToast(
         `Wyeksportowano ${entriesToExport.length} ${entriesToExport.length === 1 ? "trasę" : "tras"} do GPX 1.1.`,
       );
@@ -1372,7 +1272,9 @@ export default function LineRouteEditorPanel({
   const handleCopyJson = async () => {
     try {
       await navigator.clipboard.writeText(exportLineRouteOverridesJson());
-      onToast("Skopiowano JSON do schowka — wklej go do src/data/line-route-overrides.json na GitHub.");
+      onToast(
+        "Skopiowano JSON do schowka — wklej go do src/data/line-route-overrides.json na GitHub.",
+      );
     } catch {
       onToast("Nie udało się skopiować do schowka. Użyj przycisku „Pobierz JSON”.");
     }
@@ -1396,10 +1298,7 @@ export default function LineRouteEditorPanel({
   };
 
   const draftMeters = useMemo(() => polylineLengthMeters(draftPath), [draftPath]);
-  const originalMeters = useMemo(
-    () => polylineLengthMeters(originalPath),
-    [originalPath],
-  );
+  const originalMeters = useMemo(() => polylineLengthMeters(originalPath), [originalPath]);
   const diffMeters = draftMeters - originalMeters;
   const pendingTotal = summary.pendingLocalCount + summary.pendingDeleteCount;
   const linesWithOverrides = useMemo(
@@ -1418,10 +1317,7 @@ export default function LineRouteEditorPanel({
   };
 
   return (
-    <div
-      className="flex h-full min-h-0 flex-col"
-      data-testid="line-route-editor-panel"
-    >
+    <div className="flex h-full min-h-0 flex-col" data-testid="line-route-editor-panel">
       {/* ── Nagłówek ────────────────────────────────────────────────── */}
       <div className="shrink-0 border-b border-line/70 bg-surface px-3.5 pb-3 pt-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -1482,9 +1378,7 @@ export default function LineRouteEditorPanel({
                 <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-mute">
                   1. Linia i wariant trasy
                 </span>
-                <span className="text-[10px] font-semibold text-mute">
-                  {entries.length} linii
-                </span>
+                <span className="text-[10px] font-semibold text-mute">{entries.length} linii</span>
               </div>
 
               <div className="mt-2 flex h-8 items-center gap-1.5 rounded-[10px] border border-line bg-raised/60 px-2.5 focus-within:border-brand/60">
@@ -1515,9 +1409,7 @@ export default function LineRouteEditorPanel({
               >
                 {filteredLines.map((entry) => {
                   const active = selectedLine?.shortName === entry.shortName;
-                  const hasCustom = linesWithOverrides.has(
-                    entry.shortName.toUpperCase(),
-                  );
+                  const hasCustom = linesWithOverrides.has(entry.shortName.toUpperCase());
                   return (
                     <button
                       key={entry.shortName}
@@ -1576,8 +1468,7 @@ export default function LineRouteEditorPanel({
                         onClick={() =>
                           switchScope(
                             "variant",
-                            selectedVariant?.key ??
-                              activeDirectionGroup?.masterVariant.key,
+                            selectedVariant?.key ?? activeDirectionGroup?.masterVariant.key,
                           )
                         }
                         className={cn(
@@ -1602,15 +1493,11 @@ export default function LineRouteEditorPanel({
                       <div
                         className={cn(
                           "grid gap-1.5",
-                          directionGroups.length >= 2
-                            ? "grid-cols-2"
-                            : "grid-cols-1",
+                          directionGroups.length >= 2 ? "grid-cols-2" : "grid-cols-1",
                         )}
                       >
                         {directionGroups.map((group, idx) => {
-                          const isActive =
-                            activeDirectionGroup?.directionId ===
-                            group.directionId;
+                          const isActive = activeDirectionGroup?.directionId === group.directionId;
                           const dirBadge =
                             group.savedCorridorStatus === "published"
                               ? "★"
@@ -1648,8 +1535,7 @@ export default function LineRouteEditorPanel({
                                   {dirBadge && (
                                     <span
                                       className={cn(
-                                        group.savedCorridorStatus ===
-                                          "published"
+                                        group.savedCorridorStatus === "published"
                                           ? "text-emerald-600 dark:text-emerald-400"
                                           : "text-amber-600 dark:text-amber-400",
                                       )}
@@ -1689,109 +1575,97 @@ export default function LineRouteEditorPanel({
                               <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                               Obejmuje{" "}
                               <strong className="text-brand-ink">
-                                {directionCoverage.coveredCount} z{" "}
-                                {directionCoverage.total}
+                                {directionCoverage.coveredCount} z {directionCoverage.total}
                               </strong>{" "}
                               wariantów ({directionCoverage.coveredTrips} kursów)
                             </span>
                             <button
                               type="button"
-                              onClick={() =>
-                                setCoverageDetailsOpen((prev) => !prev)
-                              }
+                              onClick={() => setCoverageDetailsOpen((prev) => !prev)}
                               className="text-[9px] font-bold text-brand-ink hover:underline"
                             >
                               {coverageDetailsOpen ? "Ukryj" : "Szczegóły"}
                             </button>
                           </div>
                           <p className="mt-1 text-[9px] leading-snug text-mute">
-                            Kursy skrócone zostaną automatycznie przycięte od ich
-                            pierwszego do ostatniego przystanku, a kursy w
-                            przeciwną stronę dopasowane do drugiego kierunku.
+                            Kursy skrócone zostaną automatycznie przycięte od ich pierwszego do
+                            ostatniego przystanku, a kursy w przeciwną stronę dopasowane do drugiego
+                            kierunku.
                           </p>
 
                           {coverageDetailsOpen && (
                             <ul className="mt-2 max-h-44 space-y-1 overflow-y-auto border-t border-line pt-1.5">
-                              {directionCoverage.items.map(
-                                ({ variant, status }) => (
-                                  <li
-                                    key={variant.key}
-                                    className="flex items-start justify-between gap-1.5 rounded-lg bg-surface px-2 py-1.5 text-[9px]"
-                                  >
-                                    <div className="min-w-0 flex-1">
-                                      <div className="break-words font-bold leading-snug text-ink">
-                                        {variant.firstStop} → {variant.lastStop}
-                                      </div>
-                                      <div className="mt-0.5 text-[8.5px] text-mute">
-                                        {variant.stopCount} przyst. ·{" "}
-                                        {variant.refCount} kursów
-                                      </div>
+                              {directionCoverage.items.map(({ variant, status }) => (
+                                <li
+                                  key={variant.key}
+                                  className="flex items-start justify-between gap-1.5 rounded-lg bg-surface px-2 py-1.5 text-[9px]"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="break-words font-bold leading-snug text-ink">
+                                      {variant.firstStop} → {variant.lastStop}
                                     </div>
-                                    <div className="flex shrink-0 items-center gap-1">
-                                      {status === "covered" ? (
-                                        <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-extrabold text-emerald-700 dark:text-emerald-300">
-                                          Pokryty
-                                        </span>
-                                      ) : status === "own-override" ? (
-                                        <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-extrabold text-sky-700 dark:text-sky-300">
-                                          Własna edycja
-                                        </span>
-                                      ) : (
-                                        <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 font-extrabold text-amber-700 dark:text-amber-300">
-                                          <AlertTriangle className="h-2.5 w-2.5" />
-                                          Inna odnoga
-                                        </span>
-                                      )}
-                                      {status !== "covered" && (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            switchScope("variant", variant.key)
-                                          }
-                                          className="rounded border border-line bg-surface px-1 py-0.5 font-bold text-brand-ink hover:border-brand/50"
-                                        >
-                                          Edytuj
-                                        </button>
-                                      )}
+                                    <div className="mt-0.5 text-[8.5px] text-mute">
+                                      {variant.stopCount} przyst. · {variant.refCount} kursów
                                     </div>
-                                  </li>
-                                ),
-                              )}
+                                  </div>
+                                  <div className="flex shrink-0 items-center gap-1">
+                                    {status === "covered" ? (
+                                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-extrabold text-emerald-700 dark:text-emerald-300">
+                                        Pokryty
+                                      </span>
+                                    ) : status === "own-override" ? (
+                                      <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-extrabold text-sky-700 dark:text-sky-300">
+                                        Własna edycja
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 font-extrabold text-amber-700 dark:text-amber-300">
+                                        <AlertTriangle className="h-2.5 w-2.5" />
+                                        Inna odnoga
+                                      </span>
+                                    )}
+                                    {status !== "covered" && (
+                                      <button
+                                        type="button"
+                                        onClick={() => switchScope("variant", variant.key)}
+                                        className="rounded border border-line bg-surface px-1 py-0.5 font-bold text-brand-ink hover:border-brand/50"
+                                      >
+                                        Edytuj
+                                      </button>
+                                    )}
+                                  </div>
+                                </li>
+                              ))}
                             </ul>
                           )}
 
                           {/* Opcjonalny wybór bazy z innego wariantu tego kierunku */}
-                          {activeDirectionGroup &&
-                            activeDirectionGroup.variants.length > 1 && (
-                              <div className="mt-1.5 border-t border-line pt-1.5">
-                                <label className="flex items-center gap-1.5 text-[7.5px] font-semibold text-mute">
-                                  <span className="shrink-0">Baza GTFS:</span>
-                                  <select
-                                    aria-label="Wczytaj bazowy przebieg GTFS z innego wariantu"
-                                    value=""
-                                    onChange={(e) => {
-                                      const picked =
-                                        activeDirectionGroup.variants.find(
-                                          (v) => v.key === e.target.value,
-                                        );
-                                      if (picked)
-                                        handleLoadBaseFromVariant(picked);
-                                    }}
-                                    className="h-6 min-w-0 flex-1 rounded border border-line bg-raised px-1.5 text-[8px] font-semibold text-ink outline-none"
-                                  >
-                                    <option value="">
-                                      Wczytaj punkty startowe z innego wariantu…
+                          {activeDirectionGroup && activeDirectionGroup.variants.length > 1 && (
+                            <div className="mt-1.5 border-t border-line pt-1.5">
+                              <label className="flex items-center gap-1.5 text-[7.5px] font-semibold text-mute">
+                                <span className="shrink-0">Baza GTFS:</span>
+                                <select
+                                  aria-label="Wczytaj bazowy przebieg GTFS z innego wariantu"
+                                  value=""
+                                  onChange={(e) => {
+                                    const picked = activeDirectionGroup.variants.find(
+                                      (v) => v.key === e.target.value,
+                                    );
+                                    if (picked) handleLoadBaseFromVariant(picked);
+                                  }}
+                                  className="h-6 min-w-0 flex-1 rounded border border-line bg-raised px-1.5 text-[8px] font-semibold text-ink outline-none"
+                                >
+                                  <option value="">
+                                    Wczytaj punkty startowe z innego wariantu…
+                                  </option>
+                                  {activeDirectionGroup.variants.map((v) => (
+                                    <option key={v.key} value={v.key}>
+                                      {v.firstStop} → {v.lastStop} ({v.stopCount} przyst.)
                                     </option>
-                                    {activeDirectionGroup.variants.map((v) => (
-                                      <option key={v.key} value={v.key}>
-                                        {v.firstStop} → {v.lastStop} (
-                                        {v.stopCount} przyst.)
-                                      </option>
-                                    ))}
-                                  </select>
-                                </label>
-                              </div>
-                            )}
+                                  ))}
+                                </select>
+                              </label>
+                            </div>
+                          )}
                         </div>
                       )}
 
@@ -1808,20 +1682,16 @@ export default function LineRouteEditorPanel({
                           <p className="mt-0.5 text-[7.5px] leading-snug text-ink-soft">
                             Zapisano już kierunek{" "}
                             <b>
-                              {oppositeDirectionGroup.savedCorridor.firstStopName}{" "}
-                              →{" "}
+                              {oppositeDirectionGroup.savedCorridor.firstStopName} →{" "}
                               {oppositeDirectionGroup.savedCorridor.lastStopName}
                             </b>
-                            . Możesz go odwrócić po drogach (uwzględniając ulice
-                            jednokierunkowe).
+                            . Możesz go odwrócić po drogach (uwzględniając ulice jednokierunkowe).
                           </p>
                           <div className="mt-1.5 grid grid-cols-2 gap-1">
                             <button
                               type="button"
                               data-testid="editor-copy-opposite-osrm"
-                              onClick={() =>
-                                void handleCopyFromOppositeDirection(true)
-                              }
+                              onClick={() => void handleCopyFromOppositeDirection(true)}
                               className="flex h-7 items-center justify-center gap-1 rounded-md bg-brand px-1.5 text-[8.5px] font-extrabold text-on-brand hover:opacity-90"
                             >
                               <Sparkles className="h-2.5 w-2.5 shrink-0" />
@@ -1830,9 +1700,7 @@ export default function LineRouteEditorPanel({
                             <button
                               type="button"
                               data-testid="editor-copy-opposite-exact"
-                              onClick={() =>
-                                void handleCopyFromOppositeDirection(false)
-                              }
+                              onClick={() => void handleCopyFromOppositeDirection(false)}
                               className="flex h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface px-1.5 text-[8.5px] font-bold text-ink hover:border-brand/50"
                             >
                               <ArrowLeftRight className="h-2.5 w-2.5 shrink-0" />
@@ -1846,17 +1714,13 @@ export default function LineRouteEditorPanel({
                     <div>
                       <label className="block">
                         <span className="text-[8px] font-bold uppercase tracking-[0.1em] text-mute">
-                          Wyjątek dla pojedynczego wariantu (
-                          {selectedLine.variants.length})
+                          Wyjątek dla pojedynczego wariantu ({selectedLine.variants.length})
                         </span>
                         <select
                           data-testid="editor-variant-select"
                           value={selectedVariant?.key ?? ""}
                           onChange={(e) =>
-                            selectLineAndVariant(
-                              selectedLine.shortName,
-                              e.target.value,
-                            )
+                            selectLineAndVariant(selectedLine.shortName, e.target.value)
                           }
                           className="mt-1 h-8 w-full rounded-[10px] border border-line bg-surface px-2 text-[9.5px] font-bold text-ink outline-none focus:border-brand/60"
                         >
@@ -1875,16 +1739,16 @@ export default function LineRouteEditorPanel({
                                   : "";
                             return (
                               <option key={variant.key} value={variant.key}>
-                                {variant.firstStop} → {variant.lastStop} (
-                                {variant.stopCount} przyst.){tag}
+                                {variant.firstStop} → {variant.lastStop} ({variant.stopCount}{" "}
+                                przyst.){tag}
                               </option>
                             );
                           })}
                         </select>
                       </label>
                       <p className="mt-1 text-[7.5px] leading-snug text-mute">
-                        Zapis w trybie pojedynczego wariantu nadpisuje wspólną
-                        trasę kierunku tylko dla tej jednej odnogi.
+                        Zapis w trybie pojedynczego wariantu nadpisuje wspólną trasę kierunku tylko
+                        dla tej jednej odnogi.
                       </p>
                     </div>
                   )}
@@ -1897,9 +1761,7 @@ export default function LineRouteEditorPanel({
               <>
                 <section className="grid grid-cols-3 gap-1.5 rounded-xl border border-line bg-surface p-2 text-center">
                   <div>
-                    <div className="text-[7.5px] font-bold uppercase text-mute">
-                      Długość
-                    </div>
+                    <div className="text-[7.5px] font-bold uppercase text-mute">Długość</div>
                     <div
                       className="metric text-[11px] font-extrabold text-ink"
                       data-testid="editor-length"
@@ -1908,9 +1770,7 @@ export default function LineRouteEditorPanel({
                     </div>
                   </div>
                   <div>
-                    <div className="text-[7.5px] font-bold uppercase text-mute">
-                      Punkty
-                    </div>
+                    <div className="text-[7.5px] font-bold uppercase text-mute">Punkty</div>
                     <div
                       className="metric text-[11px] font-extrabold text-ink"
                       data-testid="editor-points-count"
@@ -1919,15 +1779,11 @@ export default function LineRouteEditorPanel({
                     </div>
                   </div>
                   <div>
-                    <div className="text-[7.5px] font-bold uppercase text-mute">
-                      Vs GTFS
-                    </div>
+                    <div className="text-[7.5px] font-bold uppercase text-mute">Vs GTFS</div>
                     <div
                       className={cn(
                         "metric text-[11px] font-extrabold",
-                        Math.abs(diffMeters) < 15
-                          ? "text-mute"
-                          : "text-brand-ink",
+                        Math.abs(diffMeters) < 15 ? "text-mute" : "text-brand-ink",
                       )}
                     >
                       {formatDiffKm(diffMeters)}
@@ -2025,38 +1881,36 @@ export default function LineRouteEditorPanel({
                   <div className="mt-2 rounded-[10px] border border-line bg-surface px-2.5 py-1.5 text-[8.5px] leading-snug text-ink-soft">
                     {mode === "vertices" && (
                       <>
-                        <b>Przeciągnij</b> punkt, aby przesunąć trasę ·{" "}
-                        <b>Kliknij linię</b>, aby dodać nowy punkt ·{" "}
-                        <b>PPM / Shift+klik</b> na punkcie usuwa go.
+                        <b>Przeciągnij</b> punkt, aby przesunąć trasę · <b>Kliknij linię</b>, aby
+                        dodać nowy punkt · <b>PPM / Shift+klik</b> na punkcie usuwa go.
                         {draftPath.length > 140 && (
                           <span className="mt-1 block text-brand-ink">
-                            Wskazówka: trasa ma {draftPath.length} punktów — przybliż
-                            mapę (zoom ≥ 15) lub kliknij „Uprość punkty”.
+                            Wskazówka: trasa ma {draftPath.length} punktów — przybliż mapę (zoom ≥
+                            15) lub kliknij „Uprość punkty”.
                           </span>
                         )}
                       </>
                     )}
                     {mode === "draw" && (
                       <>
-                        <b>Klikaj kolejne punkty na mapie</b>, aby przedłużyć trasę
-                        (albo użyj „Wyczyść” i narysuj od zera). Przy włączonym OSRM
-                        trasa prowadzi po drogach; przy wyłączonym — dokładnie po
-                        kliknięciach (pętle, buspasy).
+                        <b>Klikaj kolejne punkty na mapie</b>, aby przedłużyć trasę (albo użyj
+                        „Wyczyść” i narysuj od zera). Przy włączonym OSRM trasa prowadzi po drogach;
+                        przy wyłączonym — dokładnie po kliknięciach (pętle, buspasy).
                       </>
                     )}
                     {mode === "delete" && (
                       <>
-                        <b>Kliknij dowolny czerwony punkt</b> na trasie, aby go
-                        natychmiast usunąć, albo przytrzymaj <b>Shift i przeciągnij</b>,
-                        aby zaznaczyć ramką wiele punktów.
+                        <b>Kliknij dowolny czerwony punkt</b> na trasie, aby go natychmiast usunąć,
+                        albo przytrzymaj <b>Shift i przeciągnij</b>, aby zaznaczyć ramką wiele
+                        punktów.
                       </>
                     )}
                     {mode === "box-delete" && (
                       <div className="space-y-1.5">
                         <span>
-                          <b>Przeciągnij prostokąt (ramkę)</b> po mapie, aby zaznaczyć
-                          wiele punktów trasy naraz (<b>Shift+ramka</b> dodaje kolejne,
-                          klik w punkt przełącza, <b>Delete</b> usuwa, <b>Esc</b> odznacza).
+                          <b>Przeciągnij prostokąt (ramkę)</b> po mapie, aby zaznaczyć wiele punktów
+                          trasy naraz (<b>Shift+ramka</b> dodaje kolejne, klik w punkt przełącza,{" "}
+                          <b>Delete</b> usuwa, <b>Esc</b> odznacza).
                         </span>
                         {selectedVertexIndices.length > 0 && (
                           <div className="flex flex-wrap items-center gap-1 pt-0.5">
@@ -2084,20 +1938,20 @@ export default function LineRouteEditorPanel({
                       <>
                         {segmentStartIndex === null ? (
                           <span>
-                            <b>Krok 1/3:</b> Kliknij na trasie punkt <b>A</b> (początek
-                            błędnego odcinka).
+                            <b>Krok 1/3:</b> Kliknij na trasie punkt <b>A</b> (początek błędnego
+                            odcinka).
                           </span>
                         ) : segmentEndIndex === null ? (
                           <span>
-                            <b>Krok 2/3:</b> Kliknij na trasie punkt <b>B</b> (koniec
-                            błędnego odcinka).
+                            <b>Krok 2/3:</b> Kliknij na trasie punkt <b>B</b> (koniec błędnego
+                            odcinka).
                           </span>
                         ) : (
                           <div className="space-y-1.5">
                             <span>
-                              <b>Krok 3/3:</b> Kliknij opcjonalne punkty pośrednie na
-                              właściwej ulicy ({segmentDraftPoints.length} dodanych) i
-                              zastosuj zielony podgląd.
+                              <b>Krok 3/3:</b> Kliknij opcjonalne punkty pośrednie na właściwej
+                              ulicy ({segmentDraftPoints.length} dodanych) i zastosuj zielony
+                              podgląd.
                             </span>
                             <div className="flex flex-wrap gap-1 pt-0.5">
                               <button
@@ -2112,9 +1966,7 @@ export default function LineRouteEditorPanel({
                               {segmentDraftPoints.length > 0 && (
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    setSegmentDraftPoints((prev) => prev.slice(0, -1))
-                                  }
+                                  onClick={() => setSegmentDraftPoints((prev) => prev.slice(0, -1))}
                                   className="h-7 rounded-md border border-line bg-raised px-2 text-[8.5px] font-bold text-ink-soft hover:text-ink"
                                 >
                                   Cofnij punkt
@@ -2328,8 +2180,7 @@ export default function LineRouteEditorPanel({
                         data-testid="editor-saved-next-direction"
                       >
                         <p className="text-[8.5px] font-bold text-emerald-800 dark:text-emerald-200">
-                          Zapisano ten kierunek! Chcesz od razu ustawić kierunek
-                          powrotny (
+                          Zapisano ten kierunek! Chcesz od razu ustawić kierunek powrotny (
                           {oppositeDirectionGroup.masterVariant.firstStop} →{" "}
                           {oppositeDirectionGroup.masterVariant.lastStop})?
                         </p>
@@ -2455,8 +2306,7 @@ export default function LineRouteEditorPanel({
                   <div className="flex items-center justify-between gap-2 rounded-[10px] border border-line bg-surface px-2 py-1.5">
                     <div className="min-w-0">
                       <div className="font-bold text-ink">
-                        Opublikowane: {summary.publishedCount} · Lokalne zmiany:{" "}
-                        {pendingTotal}
+                        Opublikowane: {summary.publishedCount} · Lokalne zmiany: {pendingTotal}
                       </div>
                       <div className="text-[8px] text-mute">
                         Źródło:{" "}
@@ -2475,12 +2325,7 @@ export default function LineRouteEditorPanel({
                       title="Pobierz najnowsze opublikowane trasy"
                       className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-line bg-raised px-2 text-[8.5px] font-bold text-ink-soft hover:text-ink"
                     >
-                      <RefreshCw
-                        className={cn(
-                          "h-3 w-3",
-                          refreshingRemote && "animate-spin",
-                        )}
-                      />
+                      <RefreshCw className={cn("h-3 w-3", refreshingRemote && "animate-spin")} />
                       Odśwież
                     </button>
                   </div>
@@ -2492,10 +2337,9 @@ export default function LineRouteEditorPanel({
                       Publikacja bezpośrednia na GitHub
                     </div>
                     <p className="text-[8px] leading-snug text-mute">
-                      Aplikacja działa statycznie na GitHub Pages. Aby każda
-                      poprawiona trasa była od razu widoczna u wszystkich
-                      użytkowników, wklej jednorazowo token GitHub (Fine-grained
-                      PAT z uprawnieniem <b>Contents: Read and write</b> dla{" "}
+                      Aplikacja działa statycznie na GitHub Pages. Aby każda poprawiona trasa była
+                      od razu widoczna u wszystkich użytkowników, wklej jednorazowo token GitHub
+                      (Fine-grained PAT z uprawnieniem <b>Contents: Read and write</b> dla{" "}
                       <code>
                         {ghConfig.owner}/{ghConfig.repo}
                       </code>
@@ -2506,9 +2350,7 @@ export default function LineRouteEditorPanel({
                       <input
                         type="text"
                         value={ghConfig.owner}
-                        onChange={(e) =>
-                          setGhConfig((c) => ({ ...c, owner: e.target.value }))
-                        }
+                        onChange={(e) => setGhConfig((c) => ({ ...c, owner: e.target.value }))}
                         placeholder="Owner (Drytcha)"
                         aria-label="Właściciel repozytorium GitHub"
                         className="h-7 rounded-md border border-line bg-raised px-2 text-[9px] font-semibold text-ink outline-none focus:border-brand/60"
@@ -2516,9 +2358,7 @@ export default function LineRouteEditorPanel({
                       <input
                         type="text"
                         value={ghConfig.repo}
-                        onChange={(e) =>
-                          setGhConfig((c) => ({ ...c, repo: e.target.value }))
-                        }
+                        onChange={(e) => setGhConfig((c) => ({ ...c, repo: e.target.value }))}
                         placeholder="Repo (Mapa2)"
                         aria-label="Nazwa repozytorium GitHub"
                         className="h-7 rounded-md border border-line bg-raised px-2 text-[9px] font-semibold text-ink outline-none focus:border-brand/60"
@@ -2663,16 +2503,14 @@ export default function LineRouteEditorPanel({
                 <div className="border-t border-line px-3 pb-3 pt-2">
                   {allOverrides.length === 0 ? (
                     <p className="py-2 text-center text-[10px] text-mute">
-                      Brak zapisanych korekt tras. Edytuj dowolną linię powyżej i
-                      kliknij „Zapisz trasę”.
+                      Brak zapisanych korekt tras. Edytuj dowolną linię powyżej i kliknij „Zapisz
+                      trasę”.
                     </p>
                   ) : (
                     <ul className="space-y-1.5">
                       {allOverrides.map((ovr) => {
                         const lineMeta = entries.find(
-                          (e) =>
-                            e.shortName.toUpperCase() ===
-                            ovr.lineShort.toUpperCase(),
+                          (e) => e.shortName.toUpperCase() === ovr.lineShort.toUpperCase(),
                         );
                         const isDir = isDirectionOverride(ovr);
                         return (
@@ -2699,9 +2537,7 @@ export default function LineRouteEditorPanel({
                                   <span
                                     className={cn(
                                       "shrink-0 rounded px-1.5 py-0.5 text-[8px] font-extrabold",
-                                      isDir
-                                        ? "bg-brand/15 text-brand-ink"
-                                        : "bg-surface text-mute",
+                                      isDir ? "bg-brand/15 text-brand-ink" : "bg-surface text-mute",
                                     )}
                                   >
                                     {isDir ? "Kierunek" : "Wariant"}

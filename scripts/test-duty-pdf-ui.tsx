@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import BrigadesPanel from "../src/components/BrigadesPanel";
 
-const props = { routes: [], liveVehicles: [], onSelectBus: () => {}, onLoadTripToPlanner: () => {} };
+const props = {
+  routes: [],
+  liveVehicles: [],
+  onSelectBus: () => {},
+  onLoadTripToPlanner: () => {},
+};
 const planner = renderToStaticMarkup(<BrigadesPanel {...props} showTechnicalNotes />);
 assert.match(planner, /Rozkład PDF/);
 assert.match(planner, /Wybrana kursówka/);

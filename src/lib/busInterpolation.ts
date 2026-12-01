@@ -76,30 +76,17 @@ export function shortestAngleDeltaDeg(fromDeg: number, toDeg: number): number {
   return ((((toDeg - fromDeg) % 360) + 540) % 360) - 180;
 }
 
-export function interpolateBearingDeg(
-  fromDeg: number,
-  toDeg: number,
-  t: number,
-): number {
+export function interpolateBearingDeg(fromDeg: number, toDeg: number, t: number): number {
   const clamped = clamp(t, 0, 1);
-  return normalizeBearingDeg(
-    fromDeg + shortestAngleDeltaDeg(fromDeg, toDeg) * clamped,
-  );
+  return normalizeBearingDeg(fromDeg + shortestAngleDeltaDeg(fromDeg, toDeg) * clamped);
 }
 
-export function computeBearingDeg(
-  lat1: number,
-  lon1: number,
-  lat2: number,
-  lon2: number,
-): number {
+export function computeBearingDeg(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const phi1 = lat1 * DEG_TO_RAD;
   const phi2 = lat2 * DEG_TO_RAD;
   const dLambda = (lon2 - lon1) * DEG_TO_RAD;
   const y = Math.sin(dLambda) * Math.cos(phi2);
-  const x =
-    Math.cos(phi1) * Math.sin(phi2) -
-    Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
+  const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
   if (Math.abs(x) < 1e-12 && Math.abs(y) < 1e-12) return 0;
   return normalizeBearingDeg(Math.atan2(y, x) * RAD_TO_DEG);
 }
@@ -114,9 +101,7 @@ function glideEase(t: number): number {
   return 0.88 * x + 0.12 * smooth;
 }
 
-export function indexRoutePolyline(
-  points: [number, number][],
-): IndexedRoutePolyline | null {
+export function indexRoutePolyline(points: [number, number][]): IndexedRoutePolyline | null {
   if (!points || points.length < 2) return null;
   const n = points.length;
   const cumMeters = new Float64Array(n);
@@ -129,11 +114,7 @@ export function indexRoutePolyline(
     total += segLen;
     cumMeters[i + 1] = total;
     segBearings[i] =
-      segLen > 0.05
-        ? computeBearingDeg(lat1, lon1, lat2, lon2)
-        : i > 0
-          ? segBearings[i - 1]
-          : 0;
+      segLen > 0.05 ? computeBearingDeg(lat1, lon1, lat2, lon2) : i > 0 ? segBearings[i - 1] : 0;
   }
   if (total < 1) return null;
   return {
@@ -260,10 +241,7 @@ export class BusMotionInterpolator {
     this.tracks.clear();
   }
 
-  private evaluateTrack(
-    track: BusMotionTrack,
-    nowMs: number,
-  ): BusInterpolatedSample {
+  private evaluateTrack(track: BusMotionTrack, nowMs: number): BusInterpolatedSample {
     if (track.settled || track.durationMs <= 0) {
       return {
         lat: track.toLat,
@@ -289,9 +267,7 @@ export class BusMotionInterpolator {
     const t = glideEase(Math.max(0, rawT));
 
     if (track.curve) {
-      const along =
-        track.curve.fromAlongM +
-        (track.curve.toAlongM - track.curve.fromAlongM) * t;
+      const along = track.curve.fromAlongM + (track.curve.toAlongM - track.curve.fromAlongM) * t;
       const onCurve = samplePolylineAtMeters(track.curve.poly, along);
       const isForward = track.curve.toAlongM >= track.curve.fromAlongM;
       const curveHeading = isForward
@@ -380,12 +356,7 @@ export class BusMotionInterpolator {
         continue;
       }
 
-      const rawStepMeters = distanceCoords(
-        prev.lastRawLat,
-        prev.lastRawLon,
-        bus.lat,
-        bus.lon,
-      );
+      const rawStepMeters = distanceCoords(prev.lastRawLat, prev.lastRawLon, bus.lat, bus.lon);
 
       // Ten sam pakiet GPS (np. re-render z innego powodu): zachowujemy płynną animację w toku!
       if (rawStepMeters < 0.05) {
@@ -413,8 +384,7 @@ export class BusMotionInterpolator {
       // Punkt startowy kolejnego odcinka bierzemy z aktualnie wyświetlanej klatki (brak szarpnięcia!).
       const current = this.evaluateTrack(prev, nowMs);
       const packetGapMs = nowMs - prev.lastPacketAtMs;
-      const tripChanged =
-        Boolean(prev.tripId && bus.tripId && prev.tripId !== bus.tripId);
+      const tripChanged = Boolean(prev.tripId && bus.tripId && prev.tripId !== bus.tripId);
 
       prev.lastRawLat = bus.lat;
       prev.lastRawLon = bus.lon;
@@ -468,11 +438,7 @@ export class BusMotionInterpolator {
       // Normalny krok jazdy między pakietami GPS (0,8 m .. 650 m): płynna interpolacja!
       const durationMs =
         packetGapMs >= 900 && packetGapMs <= 8_000
-          ? clamp(
-              Math.round(packetGapMs * 0.96),
-              MIN_GLIDE_DURATION_MS,
-              MAX_GLIDE_DURATION_MS,
-            )
+          ? clamp(Math.round(packetGapMs * 0.96), MIN_GLIDE_DURATION_MS, MAX_GLIDE_DURATION_MS)
           : DEFAULT_GLIDE_DURATION_MS;
 
       let nextToLat = bus.lat;
@@ -482,25 +448,10 @@ export class BusMotionInterpolator {
 
       if (routePoly) {
         const hintFrom = prev.curve?.poly === routePoly ? prev.curve.toAlongM : null;
-        const projFrom = projectPointOntoPolyline(
-          routePoly,
-          current.lat,
-          current.lon,
-          hintFrom,
-        );
-        const projTo = projectPointOntoPolyline(
-          routePoly,
-          bus.lat,
-          bus.lon,
-          projFrom.alongMeters,
-        );
+        const projFrom = projectPointOntoPolyline(routePoly, current.lat, current.lon, hintFrom);
+        const projTo = projectPointOntoPolyline(routePoly, bus.lat, bus.lon, projFrom.alongMeters);
         const alongDelta = Math.abs(projTo.alongMeters - projFrom.alongMeters);
-        const directStep = distanceCoords(
-          current.lat,
-          current.lon,
-          bus.lat,
-          bus.lon,
-        );
+        const directStep = distanceCoords(current.lat, current.lon, bus.lat, bus.lon);
 
         if (
           projFrom.distanceMeters <= ROUTE_SNAP_MAX_METERS &&
@@ -523,20 +474,14 @@ export class BusMotionInterpolator {
         }
       }
 
-      const stepFromCurrentMeters = distanceCoords(
-        current.lat,
-        current.lon,
-        nextToLat,
-        nextToLon,
-      );
+      const stepFromCurrentMeters = distanceCoords(current.lat, current.lon, nextToLat, nextToLon);
 
       const derivedBearing =
         stepFromCurrentMeters >= DERIVED_BEARING_MIN_METERS
           ? computeBearingDeg(current.lat, current.lon, nextToLat, nextToLon)
           : null;
 
-      const targetBearing =
-        curveEndBearing ?? rawBearing ?? derivedBearing ?? current.bearingDeg;
+      const targetBearing = curveEndBearing ?? rawBearing ?? derivedBearing ?? current.bearingDeg;
       const startBearing = current.bearingDeg ?? targetBearing;
 
       prev.fromLat = current.lat;
@@ -586,10 +531,7 @@ export class BusMotionInterpolator {
     }
   }
 
-  hasActiveAnimations(
-    nowMs: number,
-    visibleVehicleIds?: ReadonlySet<string>,
-  ): boolean {
+  hasActiveAnimations(nowMs: number, visibleVehicleIds?: ReadonlySet<string>): boolean {
     for (const [id, track] of this.tracks) {
       if (visibleVehicleIds && !visibleVehicleIds.has(id)) continue;
       if (!track.settled && nowMs - track.startedAtMs < track.durationMs) {

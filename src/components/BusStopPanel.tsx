@@ -162,7 +162,7 @@ export default function BusStopPanel({
                   "flex h-6 flex-1 items-center justify-center gap-1 rounded-md text-[9px] font-bold transition-all",
                   scope === item.id
                     ? "bg-surface text-brand-ink shadow-[0_1px_3px_rgba(13,42,28,0.12)]"
-                    : "text-mute hover:text-ink"
+                    : "text-mute hover:text-ink",
                 )}
               >
                 {item.id === "near" && <RouteIcon className="h-2.5 w-2.5" />}
@@ -175,7 +175,7 @@ export default function BusStopPanel({
           <div
             className={cn(
               "mt-1.5 flex h-[30px] items-center gap-1.5 rounded-lg border bg-raised px-2 transition-colors focus-within:border-brand/50 focus-within:bg-surface",
-              query ? "border-line-strong" : "border-transparent"
+              query ? "border-line-strong" : "border-transparent",
             )}
           >
             <Search className="h-3 w-3 shrink-0 text-mute" strokeWidth={2.2} />
@@ -253,14 +253,16 @@ export default function BusStopPanel({
                 const inRoute = group.members.some((stop) => usedKeys.has(stopKey(stop)));
                 const isSelected = group.members.some((stop) => stop.id === selectedId);
                 const nearDistance = Math.min(
-                  ...group.members.map((stop) => nearRoute.get(stop.id) ?? Number.POSITIVE_INFINITY)
+                  ...group.members.map(
+                    (stop) => nearRoute.get(stop.id) ?? Number.POSITIVE_INFINITY,
+                  ),
                 );
                 return (
                   <div
                     key={group.key}
                     className={cn(
                       "group flex items-center gap-2 rounded-lg px-1.5 py-1.5 transition-colors",
-                      isSelected ? "bg-brand-soft" : "hover:bg-raised"
+                      isSelected ? "bg-brand-soft" : "hover:bg-raised",
                     )}
                   >
                     <button
@@ -277,7 +279,7 @@ export default function BusStopPanel({
                               ? "border-[#17240f] bg-highlight text-[#17240f]"
                               : Number.isFinite(nearDistance)
                                 ? "border-brand/40 bg-highlight-soft text-brand-ink"
-                                : "border-line bg-surface text-brand-ink"
+                                : "border-line bg-surface text-brand-ink",
                         )}
                       >
                         <MapPin className="h-2.5 w-2.5" strokeWidth={2.3} />
@@ -329,7 +331,7 @@ export default function BusStopPanel({
                         "grid h-6 w-6 shrink-0 place-items-center rounded-md border transition-colors",
                         inRoute
                           ? "border-brand/20 bg-brand-soft text-brand-ink"
-                          : "border-line bg-surface text-ink-soft hover:border-brand/50 hover:text-brand-ink disabled:opacity-40"
+                          : "border-line bg-surface text-ink-soft hover:border-brand/50 hover:text-brand-ink disabled:opacity-40",
                       )}
                     >
                       <Plus className="h-3 w-3" strokeWidth={2.5} />

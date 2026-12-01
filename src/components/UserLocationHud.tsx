@@ -21,13 +21,7 @@ const formatSpeed = (kmh: number) =>
 const formatKm = formatDistanceCompact;
 
 /** Karta z danymi GPS użytkownika: prędkość, kierunek, dokładność i przebyty dystans. */
-export default function UserLocationHud({
-  status,
-  location,
-  following,
-  onCenter,
-  onRetry,
-}: Props) {
+export default function UserLocationHud({ status, location, following, onCenter, onRetry }: Props) {
   const now = useSharedClock(1_000, status === "active");
   const [dismissed, setDismissed] = useState(false);
 
@@ -60,11 +54,7 @@ export default function UserLocationHud({
             ? "Lokalizacja zablokowana. Zezwól na nią w ustawieniach strony w przeglądarce."
             : "Ta przeglądarka nie udostępnia lokalizacji GPS."}
           {status === "denied" && (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="ml-1 font-extrabold underline"
-            >
+            <button type="button" onClick={onRetry} className="ml-1 font-extrabold underline">
               Spróbuj ponownie
             </button>
           )}
@@ -100,10 +90,7 @@ export default function UserLocationHud({
             Twoja prędkość
           </p>
           <p className="flex items-baseline gap-1 leading-none">
-            <span
-              className="metric text-[22px] font-extrabold text-ink"
-              data-testid="user-speed"
-            >
+            <span className="metric text-[22px] font-extrabold text-ink" data-testid="user-speed">
               {location.speedKmh === null ? "—" : formatSpeed(location.speedKmh)}
             </span>
             <span className="text-[9px] font-bold text-mute">km/h</span>
@@ -116,9 +103,7 @@ export default function UserLocationHud({
           title="Wycentruj na mojej lokalizacji"
           className={cn(
             "grid h-6 w-6 shrink-0 place-items-center rounded-lg transition-colors",
-            following
-              ? "bg-brand text-on-brand"
-              : "bg-soft text-ink-soft hover:text-ink",
+            following ? "bg-brand text-on-brand" : "bg-soft text-ink-soft hover:text-ink",
           )}
         >
           <LocateFixed className="h-3.5 w-3.5" strokeWidth={2.2} />
@@ -130,7 +115,10 @@ export default function UserLocationHud({
           <dt className="text-[6.5px] font-extrabold uppercase tracking-[0.1em] text-mute">
             Kierunek
           </dt>
-          <dd className="metric flex items-center gap-1 font-bold text-ink" data-testid="user-heading">
+          <dd
+            className="metric flex items-center gap-1 font-bold text-ink"
+            data-testid="user-heading"
+          >
             {location.heading !== null ? (
               <>
                 <Navigation
@@ -140,9 +128,7 @@ export default function UserLocationHud({
                 {compassLabel(location.heading)} {Math.round(location.heading)}°
               </>
             ) : (
-              <span className="font-semibold text-mute">
-                {moving ? "—" : "stoisz"}
-              </span>
+              <span className="font-semibold text-mute">{moving ? "—" : "stoisz"}</span>
             )}
           </dd>
         </div>
@@ -151,10 +137,7 @@ export default function UserLocationHud({
             Dokładność
           </dt>
           <dd
-            className={cn(
-              "metric font-bold",
-              weak ? "text-warning" : "text-ink",
-            )}
+            className={cn("metric font-bold", weak ? "text-warning" : "text-ink")}
             data-testid="user-accuracy"
           >
             ±{Math.round(location.accuracy)} m

@@ -41,9 +41,7 @@ function conditionalExemptsBus(value: string): boolean {
     // "no @ bus" oznacza zakaz dla autobusów, więc nie jest wyjątkiem.
     const value = match[1].trim().toLowerCase();
     return (
-      value !== "no" &&
-      EXEMPT_VALUES.test(value) &&
-      BUS_CONDITION.test(match[2].toLowerCase())
+      value !== "no" && EXEMPT_VALUES.test(value) && BUS_CONDITION.test(match[2].toLowerCase())
     );
   });
 }

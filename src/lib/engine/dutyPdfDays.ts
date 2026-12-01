@@ -9,8 +9,14 @@ export type TimetableDayChoices = Record<TimetableDayKind, TimetableDayChoice[]>
 
 /** loadBrigades builds internal IDs as date + duty number (or unassigned).
  * When changing PDF date, retain the duty identity, not yesterday's block ID. */
-export function timetableBlockForDate(item: { blockId: string; number: string; unassigned: boolean }, viewDate: string, pdfDate: string): string {
-  return pdfDate === viewDate ? item.blockId : `${pdfDate}_${item.unassigned ? "unassigned" : item.number}`;
+export function timetableBlockForDate(
+  item: { blockId: string; number: string; unassigned: boolean },
+  viewDate: string,
+  pdfDate: string,
+): string {
+  return pdfDate === viewDate
+    ? item.blockId
+    : `${pdfDate}_${item.unassigned ? "unassigned" : item.number}`;
 }
 
 /** List actual calendar dates, never combine services from different dates.
@@ -35,11 +41,13 @@ export function timetableDayChoices(
       else if (/_NH$/i.test(service)) kinds.add("tradingSunday");
       else if (/_NS$/i.test(service)) kinds.add("sunday");
     }
-    if (!kinds.size) kinds.add(day.weekday === 6 ? "saturday" : day.weekday === 7 ? "sunday" : "weekday");
+    if (!kinds.size)
+      kinds.add(day.weekday === 6 ? "saturday" : day.weekday === 7 ? "sunday" : "weekday");
     const choice = { dateId, serviceIds: [...services].sort() };
     for (const kind of kinds) result[kind].push(choice);
   }
-  for (const choices of Object.values(result)) choices.sort((a, b) => a.dateId.localeCompare(b.dateId));
+  for (const choices of Object.values(result))
+    choices.sort((a, b) => a.dateId.localeCompare(b.dateId));
   return result;
 }
 
@@ -47,9 +55,11 @@ export function timetableDayChoices(
 export function closestTimetableDate(choices: TimetableDayChoice[], selectedDate: string): string {
   const selected = DateTime.fromFormat(selectedDate, "yyyyLLdd", { zone: "UTC" });
   if (!selected.isValid) return choices[0]?.dateId ?? "";
-  return [...choices].sort((a, b) => {
-    const aMs = DateTime.fromFormat(a.dateId, "yyyyLLdd", { zone: "UTC" }).toMillis();
-    const bMs = DateTime.fromFormat(b.dateId, "yyyyLLdd", { zone: "UTC" }).toMillis();
-    return Math.abs(aMs - selected.toMillis()) - Math.abs(bMs - selected.toMillis()) || bMs - aMs;
-  })[0]?.dateId ?? "";
+  return (
+    [...choices].sort((a, b) => {
+      const aMs = DateTime.fromFormat(a.dateId, "yyyyLLdd", { zone: "UTC" }).toMillis();
+      const bMs = DateTime.fromFormat(b.dateId, "yyyyLLdd", { zone: "UTC" }).toMillis();
+      return Math.abs(aMs - selected.toMillis()) - Math.abs(bMs - selected.toMillis()) || bMs - aMs;
+    })[0]?.dateId ?? ""
+  );
 }

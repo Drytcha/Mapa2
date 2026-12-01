@@ -55,8 +55,8 @@ export default function LiveBusRunPanel({
       </div>
       {!complete && (
         <p className="mt-1 rounded border border-warning/35 bg-warning-soft/60 px-1.5 py-1 text-[8px] leading-snug text-warning">
-          Kursu nie ma w paczce rozkładu — pokazano tylko przystanki z GPS.
-          Wcześniejszych nie znamy.
+          Kursu nie ma w paczce rozkładu — pokazano tylko przystanki z GPS. Wcześniejszych nie
+          znamy.
         </p>
       )}
       <ul
@@ -90,8 +90,8 @@ export default function LiveBusRunPanel({
         </span>
       </div>
       <p className="mt-1 text-[7px] leading-snug text-mute">
-        Godzina z lewej — rozkład, kolorowa obok — prognoza GPS. Przebyte
-        przystanki są wyszarzone. Czas polski.
+        Godzina z lewej — rozkład, kolorowa obok — prognoza GPS. Przebyte przystanki są wyszarzone.
+        Czas polski.
       </p>
     </div>
   );

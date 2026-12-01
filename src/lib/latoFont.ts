@@ -18,10 +18,7 @@
  * instead of drawing empty glyph boxes.
  */
 /** Resolved by Vite to `/assets/lato-*.ttf`; in Node it stays a `file://` URL. */
-export const LATO_FONT_URL = new URL(
-  "../assets/fonts/lato-pl-subset.ttf",
-  import.meta.url,
-).href;
+export const LATO_FONT_URL = new URL("../assets/fonts/lato-pl-subset.ttf", import.meta.url).href;
 
 /** Characters present in the bundled subset (kept in sync with the font file). */
 const SUBSET_RANGES: Array<[number, number]> = [
@@ -69,10 +66,7 @@ function bytesToBase64(bytes: Uint8Array): string {
   const CHUNK = 0x8000;
   let binary = "";
   for (let i = 0; i < bytes.length; i += CHUNK) {
-    binary += String.fromCharCode.apply(
-      null,
-      Array.from(bytes.subarray(i, i + CHUNK)),
-    );
+    binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + CHUNK)));
   }
   return btoa(binary);
 }

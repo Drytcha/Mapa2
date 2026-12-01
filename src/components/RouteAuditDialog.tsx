@@ -55,15 +55,13 @@ function severityMeta(severity: RouteAuditSeverity): {
     case "error":
       return {
         label: "Błąd",
-        badgeClass:
-          "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300",
+        badgeClass: "border-rose-500/40 bg-rose-500/12 text-rose-700 dark:text-rose-300",
         borderClass: "border-rose-500/30",
       };
     case "warning":
       return {
         label: "Ostrzeżenie",
-        badgeClass:
-          "border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300",
+        badgeClass: "border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300",
         borderClass: "border-amber-500/30",
       };
     default:
@@ -102,9 +100,7 @@ export default function RouteAuditDialog({
       setReport(next);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Nie udało się przeskanować przebiegów tras GTFS.",
+        err instanceof Error ? err.message : "Nie udało się przeskanować przebiegów tras GTFS.",
       );
     } finally {
       setLoading(false);
@@ -154,15 +150,7 @@ export default function RouteAuditDialog({
       }
       return true;
     });
-  }, [
-    report,
-    severityFilter,
-    kindFilter,
-    lineFilter,
-    onlyMain,
-    hideCustomized,
-    foldedQuery,
-  ]);
+  }, [report, severityFilter, kindFilter, lineFilter, onlyMain, hideCustomized, foldedQuery]);
 
   const problematicFiltered = useMemo(
     () => filteredVariants.filter((v) => v.severity !== "ok"),
@@ -227,9 +215,8 @@ export default function RouteAuditDialog({
             Audyt jakości tras GTFS („Mapa błędów”)
           </h2>
           <p className="hidden text-[8.5px] text-mute sm:block">
-            Automatyczne skanowanie wszystkich linii: przystanki &gt; 60 m od
-            trasy, skoki &gt; 120 m, zygzaki, brak shapes.txt i rozbieżność
-            długości.
+            Automatyczne skanowanie wszystkich linii: przystanki &gt; 60 m od trasy, skoki &gt; 120
+            m, zygzaki, brak shapes.txt i rozbieżność długości.
           </p>
         </div>
 
@@ -378,9 +365,7 @@ export default function RouteAuditDialog({
               type="button"
               onClick={() => {
                 setSeverityFilter("issues");
-                setKindFilter(
-                  kindFilter === "stop-off-route" ? "ALL" : "stop-off-route",
-                );
+                setKindFilter(kindFilter === "stop-off-route" ? "ALL" : "stop-off-route");
               }}
               className={cn(
                 "rounded-lg border px-2.5 py-1.5 text-left transition-colors",
@@ -402,9 +387,7 @@ export default function RouteAuditDialog({
               type="button"
               onClick={() => {
                 setSeverityFilter("issues");
-                setKindFilter(
-                  kindFilter === "straight-jump" ? "ALL" : "straight-jump",
-                );
+                setKindFilter(kindFilter === "straight-jump" ? "ALL" : "straight-jump");
               }}
               className={cn(
                 "rounded-lg border px-2.5 py-1.5 text-left transition-colors",
@@ -417,8 +400,7 @@ export default function RouteAuditDialog({
                 Skoki / zygzaki
               </div>
               <div className="metric mt-0.5 text-[14px] font-extrabold text-ink">
-                {report.byKindCount["straight-jump"]} /{" "}
-                {report.byKindCount["sharp-zigzag"]}
+                {report.byKindCount["straight-jump"]} / {report.byKindCount["sharp-zigzag"]}
               </div>
               <div className="text-[7.5px] text-mute">&gt; 120 m / cofki</div>
             </button>
@@ -427,9 +409,7 @@ export default function RouteAuditDialog({
               type="button"
               onClick={() => {
                 setSeverityFilter("issues");
-                setKindFilter(
-                  kindFilter === "missing-shape" ? "ALL" : "missing-shape",
-                );
+                setKindFilter(kindFilter === "missing-shape" ? "ALL" : "missing-shape");
               }}
               className={cn(
                 "rounded-lg border px-2.5 py-1.5 text-left transition-colors",
@@ -442,8 +422,7 @@ export default function RouteAuditDialog({
                 Brak shape / długość
               </div>
               <div className="metric mt-0.5 text-[14px] font-extrabold text-ink">
-                {report.byKindCount["missing-shape"]} /{" "}
-                {report.byKindCount["length-mismatch"]}
+                {report.byKindCount["missing-shape"]} / {report.byKindCount["length-mismatch"]}
               </div>
               <div className="text-[7.5px] text-mute">shapes.txt / proporcja</div>
             </button>
@@ -472,9 +451,7 @@ export default function RouteAuditDialog({
                     key={line.lineShort}
                     type="button"
                     data-testid={`audit-line-${line.lineShort}`}
-                    onClick={() =>
-                      setLineFilter(active ? "ALL" : line.lineShort)
-                    }
+                    onClick={() => setLineFilter(active ? "ALL" : line.lineShort)}
                     className={cn(
                       "relative flex h-6 min-w-[30px] items-center justify-center gap-1 rounded-md px-1.5 text-[9.5px] font-extrabold transition-all",
                       active
@@ -494,9 +471,7 @@ export default function RouteAuditDialog({
                       <span
                         className={cn(
                           "h-1.5 w-1.5 rounded-full border border-white",
-                          line.worstSeverity === "error"
-                            ? "bg-rose-500"
-                            : "bg-amber-400",
+                          line.worstSeverity === "error" ? "bg-rose-500" : "bg-amber-400",
                         )}
                       />
                     )}
@@ -539,9 +514,7 @@ export default function RouteAuditDialog({
                 <input
                   type="checkbox"
                   checked={severityFilter === "issues"}
-                  onChange={(e) =>
-                    setSeverityFilter(e.target.checked ? "issues" : "all")
-                  }
+                  onChange={(e) => setSeverityFilter(e.target.checked ? "issues" : "all")}
                   className="h-3.5 w-3.5 accent-brand"
                 />
                 Tylko podejrzane
@@ -599,8 +572,7 @@ export default function RouteAuditDialog({
                   Brak błędów dla wybranych filtrów!
                 </div>
                 <p className="max-w-[420px] text-[9.5px] text-mute">
-                  Wszystkie pasujące warianty przeszły sprawdzenie geometrii bez
-                  zastrzeżeń.
+                  Wszystkie pasujące warianty przeszły sprawdzenie geometrii bez zastrzeżeń.
                 </p>
                 {severityFilter !== "all" && (
                   <button
@@ -710,9 +682,7 @@ export default function RouteAuditDialog({
                                   )}
                                 />
                                 <div className="min-w-0 flex-1">
-                                  <span className="font-extrabold text-ink">
-                                    {issue.title}
-                                  </span>
+                                  <span className="font-extrabold text-ink">{issue.title}</span>
                                   <span className="ml-1.5 rounded bg-surface px-1 py-px text-[7.5px] font-bold text-mute">
                                     {issueKindLabel(issue.kind)}
                                   </span>

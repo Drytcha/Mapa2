@@ -25,10 +25,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
   const match = /foot\/([\d.-]+),([\d.-]+);([\d.-]+),([\d.-]+)/.exec(url);
   if (!match) return new Response("bad", { status: 400 });
   const [lon1, lat1, lon2, lat2] = match.slice(1).map(Number);
-  const meters = Math.max(
-    1,
-    Math.round(Math.hypot(lon2 - lon1, lat2 - lat1) * 111_000),
-  );
+  const meters = Math.max(1, Math.round(Math.hypot(lon2 - lon1, lat2 - lat1) * 111_000));
   return Response.json({
     code: "Ok",
     routes: [
@@ -72,21 +69,31 @@ function buildFeed(spec: FeedSpec): Uint8Array {
     "agency.txt":
       "agency_id,agency_name,agency_url,agency_timezone\n" +
       "MZUK,MZUK,https://example.com,Europe/Warsaw\n",
-    "routes.txt": "route_id,route_short_name,route_long_name,route_type,route_color\n" +
+    "routes.txt":
+      "route_id,route_short_name,route_long_name,route_type,route_color\n" +
       spec.routes
         .map((r) => `${r.id},${r.short},Linia ${r.short},3,${r.color ?? "7c44a9"}`)
-        .join("\n") + "\n",
-    "stops.txt": "stop_id,stop_name,stop_lat,stop_lon\n" +
-      spec.stops.map((s) => `${s.id},${s.name},${s.lat.toFixed(5)},${s.lon.toFixed(5)}`).join("\n") + "\n",
-    "trips.txt": "route_id,service_id,trip_id,trip_headsign\n" +
-      spec.trips.map((t) => `${t.route},${serviceId},${t.id},${t.headsign}`).join("\n") + "\n",
+        .join("\n") +
+      "\n",
+    "stops.txt":
+      "stop_id,stop_name,stop_lat,stop_lon\n" +
+      spec.stops
+        .map((s) => `${s.id},${s.name},${s.lat.toFixed(5)},${s.lon.toFixed(5)}`)
+        .join("\n") +
+      "\n",
+    "trips.txt":
+      "route_id,service_id,trip_id,trip_headsign\n" +
+      spec.trips.map((t) => `${t.route},${serviceId},${t.id},${t.headsign}`).join("\n") +
+      "\n",
     "calendar_dates.txt": `service_id,date,exception_type\n${serviceId},20261201,1\n`,
-    "stop_times.txt": "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n" +
+    "stop_times.txt":
+      "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n" +
       spec.trips
         .flatMap((t) =>
           t.stops.map(([stopId, time], i) => `${t.id},${time},${time},${stopId},${i + 1}`),
         )
-        .join("\n") + "\n",
+        .join("\n") +
+      "\n",
   };
   return zipSync(
     Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])),
@@ -94,8 +101,7 @@ function buildFeed(spec: FeedSpec): Uint8Array {
   );
 }
 
-/** Poniedziałek 1 grudnia 2026, 07:50 czasu warszawskiego. */
-const DAY_MS = Date.parse("2026-12-01T00:00:00+01:00");
+/** Poniedziałek 1 grudnia 2026, godziny podane w czasie warszawskim. */
 const at = (hhmm: string) => Date.parse(`2026-12-01T${hhmm}:00+01:00`);
 
 async function plan(
@@ -129,14 +135,24 @@ const simpleFeed = buildFeed({
     { id: "a", name: "Przystanek A", lat: 50.77, lon: 16.28 },
     { id: "b", name: "Przystanek B", lat: 50.78, lon: 16.29 },
   ],
-  trips: [{ id: "t7", route: "r7", headsign: "Do B", stops: [["a", "08:20:00"], ["b", "08:30:00"]] }],
+  trips: [
+    {
+      id: "t7",
+      route: "r7",
+      headsign: "Do B",
+      stops: [
+        ["a", "08:20:00"],
+        ["b", "08:30:00"],
+      ],
+    },
+  ],
 });
 
 // ── 1. Podróż bez przesiadki ──────────────────────────────────────────────
 {
   const result = await plan(simpleFeed, {
     origin: [50.7703, 16.2803],
-    destination: [50.79, 16.30],
+    destination: [50.79, 16.3],
   });
   assert.equal(result.journeys.length >= 1, true, "planer znajduje połączenie A → B");
   const journey = result.journeys[0];
@@ -148,11 +164,23 @@ const simpleFeed = buildFeed({
   );
   const bus = journey.legs.find((leg) => leg.kind === "bus")!;
   assert.equal(bus.kind === "bus" && bus.routeShort, "7");
-  assert.equal(bus.kind === "bus" && bus.headsign, "Przystanek B", "kierunek to ostatni przystanek kursu");
+  assert.equal(
+    bus.kind === "bus" && bus.headsign,
+    "Przystanek B",
+    "kierunek to ostatni przystanek kursu",
+  );
   // 08:20 + 30 s buforu wsiadania; start 07:50 + pieszo
-  assert.equal(bus.kind === "bus" && bus.scheduledDepartMs, at("08:20"), "wsiadanie o rozkładowej godzinie");
+  assert.equal(
+    bus.kind === "bus" && bus.scheduledDepartMs,
+    at("08:20"),
+    "wsiadanie o rozkładowej godzinie",
+  );
   assert.equal(journey.departMs <= bus.departMs, true, "podróż startuje nie później niż autobus");
-  assert.equal(journey.arriveMs >= bus.arriveMs, true, "podróż kończy się nie wcześniej niż autobus");
+  assert.equal(
+    journey.arriveMs >= bus.arriveMs,
+    true,
+    "podróż kończy się nie wcześniej niż autobus",
+  );
   assert.equal(
     bus.kind === "bus" && bus.path.length >= 2,
     true,
@@ -171,7 +199,7 @@ const simpleFeed = buildFeed({
   // Jedyny kurs odjeżdża 08:20; szukamy od 08:25, więc w oknie 4 h nic nie ma.
   const tooLate = await plan(simpleFeed, {
     origin: [50.7703, 16.2803],
-    destination: [50.79, 16.30],
+    destination: [50.79, 16.3],
     depart: "08:25",
   });
   assert.equal(tooLate.journeys.length, 0, "po ostatnim kursie nie ma połączenia");
@@ -197,8 +225,24 @@ const transferFeed = buildFeed({
     { id: "c", name: "Cel C", lat: 50.79, lon: 16.3 },
   ],
   trips: [
-    { id: "t7", route: "r7", headsign: "Do X", stops: [["a", "08:00:00"], ["x", "08:05:00"]] },
-    { id: "t8", route: "r8", headsign: "Do C", stops: [["b", "08:08:00"], ["c", "08:15:00"]] },
+    {
+      id: "t7",
+      route: "r7",
+      headsign: "Do X",
+      stops: [
+        ["a", "08:00:00"],
+        ["x", "08:05:00"],
+      ],
+    },
+    {
+      id: "t8",
+      route: "r8",
+      headsign: "Do C",
+      stops: [
+        ["b", "08:08:00"],
+        ["c", "08:15:00"],
+      ],
+    },
   ],
 });
 
@@ -210,13 +254,18 @@ const transferFeed = buildFeed({
   const withTransfer = result.journeys.find((j) => j.transfers === 1);
   assert.ok(withTransfer, "planer proponuje połączenie z przesiadką");
   assert.deepEqual(
-    withTransfer.legs.map((leg) => (leg.kind === "walk" ? `walk-${leg.role}` : `bus-${leg.routeShort}`)),
+    withTransfer.legs.map((leg) =>
+      leg.kind === "walk" ? `walk-${leg.role}` : `bus-${leg.routeShort}`,
+    ),
     ["walk-access", "bus-7", "walk-transfer", "bus-8", "walk-egress"],
     "przesiadka to dojście piesze między przystankami, nie magiczna zmiana kursu",
   );
   const busLegs = withTransfer.legs.filter((leg) => leg.kind === "bus");
-  assert.deepEqual(busLegs.map((leg) => leg.kind === "bus" && leg.routeShort), ["7", "8"]);
-  const [first, second] = busLegs as Array<Extract<typeof busLegs[number], { kind: "bus" }>>;
+  assert.deepEqual(
+    busLegs.map((leg) => leg.kind === "bus" && leg.routeShort),
+    ["7", "8"],
+  );
+  const [first, second] = busLegs as Array<Extract<(typeof busLegs)[number], { kind: "bus" }>>;
   assert.equal(
     second.departMs - first.arriveMs >= 0,
     true,
@@ -436,16 +485,8 @@ const transferFeed = buildFeed({
     true,
     "każdy przystanek ma czas przejazdu (dla podglądu kursu)",
   );
-  assert.equal(
-    bus.stops[0].atMs,
-    bus.departMs,
-    "pierwszy przystanek = godzina odjazdu",
-  );
-  assert.equal(
-    bus.stops.at(-1)!.atMs,
-    bus.arriveMs,
-    "ostatni przystanek = godzina przyjazdu",
-  );
+  assert.equal(bus.stops[0].atMs, bus.departMs, "pierwszy przystanek = godzina odjazdu");
+  assert.equal(bus.stops.at(-1)!.atMs, bus.arriveMs, "ostatni przystanek = godzina przyjazdu");
   assert.equal(
     bus.path.every(([lat, lon]) => Math.abs(lat) <= 90 && Math.abs(lon) <= 180),
     true,
@@ -462,7 +503,17 @@ const transferFeed = buildFeed({
       { id: "n2", name: "Nocny 2", lat: 50.78, lon: 16.29 },
     ],
     // 24:10 = 00:10 następnego dnia; kurs ma service_id z 1 grudnia.
-    trips: [{ id: "t9", route: "r9", headsign: "Nocny", stops: [["n1", "24:10:00"], ["n2", "24:20:00"]] }],
+    trips: [
+      {
+        id: "t9",
+        route: "r9",
+        headsign: "Nocny",
+        stops: [
+          ["n1", "24:10:00"],
+          ["n2", "24:20:00"],
+        ],
+      },
+    ],
   });
   const result = await plan(nightFeed, {
     origin: [50.7703, 16.2803],
@@ -495,7 +546,11 @@ const transferFeed = buildFeed({
     true,
     "odjazd po północy jest późniejszy niż moment wyszukiwania",
   );
-  assert.equal(bus.scheduledDepartMs - at("23:55") < 60 * 60 * 1000, true, "różnica to ok. 15 minut, nie doba");
+  assert.equal(
+    bus.scheduledDepartMs - at("23:55") < 60 * 60 * 1000,
+    true,
+    "różnica to ok. 15 minut, nie doba",
+  );
 }
 
 assert.equal(

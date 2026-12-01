@@ -30,12 +30,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    reportDiagnostic(
-      "error",
-      this.props.scope ?? "react",
-      error,
-      info.componentStack ?? undefined,
-    );
+    reportDiagnostic("error", this.props.scope ?? "react", error, info.componentStack ?? undefined);
   }
 
   private reset = () => {
@@ -78,12 +73,10 @@ export class ErrorBoundary extends Component<Props, State> {
               <AlertTriangle className="h-4.5 w-4.5" strokeWidth={2.2} />
             </span>
             <div className="min-w-0">
-              <h1 className="text-[15px] font-semibold leading-snug">
-                Aplikacja napotkała błąd
-              </h1>
+              <h1 className="text-[15px] font-semibold leading-snug">Aplikacja napotkała błąd</h1>
               <p className="mt-1 text-[12.5px] leading-relaxed text-ink-soft">
-                Coś poszło nie tak przy rysowaniu mapy. Twoje dane w chmurze są
-                nietknięte — to błąd po stronie przeglądarki.
+                Coś poszło nie tak przy rysowaniu mapy. Twoje dane w chmurze są nietknięte — to błąd
+                po stronie przeglądarki.
               </p>
             </div>
           </div>
@@ -118,8 +111,8 @@ export class ErrorBoundary extends Component<Props, State> {
           </div>
 
           <p className="mt-3 text-[11px] leading-relaxed text-mute">
-            Jeśli błąd wraca po wyczyszczeniu danych, zgłoś go wraz z powyższym
-            opisem — trafia on też do diagnostyki aplikacji.
+            Jeśli błąd wraca po wyczyszczeniu danych, zgłoś go wraz z powyższym opisem — trafia on
+            też do diagnostyki aplikacji.
           </p>
         </div>
       </div>

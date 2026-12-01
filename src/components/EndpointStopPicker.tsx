@@ -60,7 +60,7 @@ export default function EndpointStopPicker({
           "flex min-h-8 w-full items-center justify-between gap-1.5 rounded-md border px-2 text-left text-[10px] font-bold transition-colors",
           open
             ? "border-brand/40 bg-brand-soft text-brand-ink"
-            : "border-line text-ink-soft hover:bg-raised hover:text-brand-ink"
+            : "border-line text-ink-soft hover:bg-raised hover:text-brand-ink",
         )}
       >
         <Bus className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
@@ -157,7 +157,7 @@ export default function EndpointStopPicker({
                     aria-label={`Ustaw ${stop.name} jako ${isEnd ? "metę" : "start"}${stop.ref ? `, stanowisko ${stop.ref}` : ""}`}
                     className={cn(
                       "flex w-full items-center gap-2 border-b border-line/70 px-1 py-2 text-left transition-colors last:border-0",
-                      selected ? "bg-brand-soft" : "hover:bg-raised"
+                      selected ? "bg-brand-soft" : "hover:bg-raised",
                     )}
                   >
                     <Bus className="h-3 w-3 shrink-0 text-brand-ink" />

@@ -1,12 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import {
-  Bus,
-  ChevronDown,
-  ChevronUp,
-  Loader2,
-  MapPin,
-  Route as RouteIcon,
-} from "lucide-react";
+import { Bus, ChevronDown, ChevronUp, Loader2, MapPin, Route as RouteIcon } from "lucide-react";
 import { cn } from "../utils/cn";
 import type { VehicleId } from "../lib/types";
 import { APP_NAME, APP_TAGLINE } from "../config/branding";
@@ -35,8 +28,7 @@ export const PANEL_ICON_BUTTON =
 
 /** Nagłówek panelu: ta sama wysokość, padding i typografia w każdym panelu. */
 export const PANEL_TITLE = "text-[12.5px] font-extrabold leading-tight tracking-[-0.01em] text-ink";
-export const PANEL_EYEBROW =
-  "text-[7.5px] font-extrabold uppercase tracking-[0.15em] text-mute";
+export const PANEL_EYEBROW = "text-[7.5px] font-extrabold uppercase tracking-[0.15em] text-mute";
 
 export function VehicleGlyph({ id, className }: { id: VehicleId; className?: string }) {
   return <Bus data-vehicle-id={id} className={className} strokeWidth={1.9} aria-hidden="true" />;
@@ -78,7 +70,7 @@ export function Logo({
               "truncate font-bold uppercase text-mute",
               showName
                 ? "mt-0.5 text-[7.5px] tracking-[0.2em]"
-                : "text-[8.5px] leading-[1.3] tracking-[0.14em] text-ink-soft sm:text-[9px] sm:tracking-[0.17em]"
+                : "text-[8.5px] leading-[1.3] tracking-[0.14em] text-ink-soft sm:text-[9px] sm:tracking-[0.17em]",
             )}
             data-testid="brand-tagline"
           >
@@ -111,7 +103,7 @@ export function IconButton({
         `inline-flex h-8 w-8 shrink-0 items-center justify-center ${CONTROL_RADIUS} border border-line bg-surface text-ink-soft transition-colors hover:border-line-strong hover:bg-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-50`,
         CONTROL_FOCUS,
         active && "border-brand/30 bg-brand-soft text-brand-ink",
-        className
+        className,
       )}
       {...props}
     >
@@ -144,7 +136,7 @@ export function Button({
         variant === "ghost" && "text-ink-soft hover:bg-soft hover:text-ink",
         variant === "highlight" &&
           "bg-highlight text-[#102016] hover:brightness-[0.97] active:translate-y-px",
-        className
+        className,
       )}
       {...props}
     >
@@ -172,7 +164,7 @@ export function Pill({
         tone === "lime" && "bg-highlight text-[#1c2c11]",
         tone === "amber" && "bg-warning-soft text-warning",
         tone === "outline" && "border border-line text-mute",
-        className
+        className,
       )}
     >
       {children}
@@ -202,19 +194,10 @@ export function Pin({ kind }: { kind: "from" | "via" | "to" }) {
   );
 }
 
-export function FieldLabel({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
+export function FieldLabel({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <span
-      className={cn(
-        "text-[8.5px] font-extrabold uppercase tracking-[0.16em] text-mute",
-        className
-      )}
+      className={cn("text-[8.5px] font-extrabold uppercase tracking-[0.16em] text-mute", className)}
     >
       {children}
     </span>
@@ -242,7 +225,7 @@ export function CollapseToggle({
       className={cn(
         "grid h-6 w-6 shrink-0 place-items-center rounded-md text-mute transition-colors hover:bg-soft hover:text-ink",
         CONTROL_FOCUS,
-        className
+        className,
       )}
     >
       {collapsed ? (

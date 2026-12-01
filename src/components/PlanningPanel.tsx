@@ -43,13 +43,7 @@ import { MapRouteCard } from "./MapOverlays";
 const SIDEBAR_COLLAPSED_KEY = "mapplaner.sidebar.v2";
 
 type SidebarSection =
-  | "brigade"
-  | "route"
-  | "fleet"
-  | "schedule"
-  | "stops"
-  | "summary"
-  | "comparison";
+  "brigade" | "route" | "fleet" | "schedule" | "stops" | "summary" | "comparison";
 
 type CollapsedState = Record<SidebarSection, boolean>;
 
@@ -216,9 +210,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
           <span className="flex items-center gap-2">
             <FileDown className="h-4 w-4 shrink-0" /> Pobierz trasę PDF
           </span>
-          <span className="shrink-0 text-[10px] font-semibold opacity-85">
-            Cała mapa · 2 cm
-          </span>
+          <span className="shrink-0 text-[10px] font-semibold opacity-85">Cała mapa · 2 cm</span>
         </button>
 
         {(props.onOpenLineEditor ||

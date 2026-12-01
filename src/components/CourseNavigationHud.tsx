@@ -96,29 +96,15 @@ function CourseNavigationHudInner({
   onStopNavigation,
 }: CourseNavigationHudProps) {
   const [collapsed, setCollapsed] = useState(false);
-  const clockNow = useSharedClock(
-    1_000,
-    startedAtMs !== undefined && route.startMs !== null,
-  );
+  const clockNow = useSharedClock(1_000, startedAtMs !== undefined && route.startMs !== null);
 
   const deltaSec =
     startedAtMs !== undefined
-      ? computeCoursePunctuality(
-          route,
-          state.alongMeters,
-          clockNow,
-          startedAtMs,
-          punctualityMode,
-        )
+      ? computeCoursePunctuality(route, state.alongMeters, clockNow, startedAtMs, punctualityMode)
       : state.scheduleDeltaSeconds;
-  const punctualityStyle =
-    deltaSec !== null ? DELAY_STYLES[delayTone(deltaSec)] : null;
+  const punctualityStyle = deltaSec !== null ? DELAY_STYLES[delayTone(deltaSec)] : null;
   const punctualityText =
-    deltaSec !== null
-      ? Math.abs(deltaSec) <= 20
-        ? "0:00"
-        : formatDelay(deltaSec)
-      : null;
+    deltaSec !== null ? (Math.abs(deltaSec) <= 20 ? "0:00" : formatDelay(deltaSec)) : null;
 
   const nextStop = state.nextStop;
   const followingStop = state.followingStop;
@@ -147,9 +133,7 @@ function CourseNavigationHudInner({
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="truncate text-[12.5px] font-extrabold text-ink">
-              {route.headsign}
-            </span>
+            <span className="truncate text-[12.5px] font-extrabold text-ink">{route.headsign}</span>
             {route.dutyCode && (
               <span className="metric shrink-0 rounded bg-soft px-1.5 py-0.5 text-[10px] font-bold text-mute">
                 {route.dutyCode}
@@ -188,11 +172,7 @@ function CourseNavigationHudInner({
           aria-label={collapsed ? "Rozwiń sterownik nawigacji" : "Zwiń sterownik nawigacji"}
           className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-ink-soft transition-colors hover:bg-soft hover:text-ink"
         >
-          {collapsed ? (
-            <ChevronDown className="h-4 w-4" />
-          ) : (
-            <ChevronUp className="h-4 w-4" />
-          )}
+          {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
         </button>
 
         <button
@@ -234,9 +214,7 @@ function CourseNavigationHudInner({
                   <div className="text-[12.5px] font-extrabold">
                     Koniec kursu — osiągnięto pętlę końcową
                   </div>
-                  {nextStop && (
-                    <div className="text-[11px] opacity-85">{nextStop.name}</div>
-                  )}
+                  {nextStop && <div className="text-[11px] opacity-85">{nextStop.name}</div>}
                 </div>
               </div>
             ) : (
@@ -259,9 +237,7 @@ function CourseNavigationHudInner({
                     </span>
                   </div>
                   <div className="mt-0.5 flex items-center justify-between text-[10.5px] text-mute">
-                    <span>
-                      Do końca kursu: {formatNavDistance(state.remainingMeters)}
-                    </span>
+                    <span>Do końca kursu: {formatNavDistance(state.remainingMeters)}</span>
                     {mode === "gps" && gpsSpeedKmh !== null && (
                       <span className="metric font-bold text-ink-soft">
                         {Math.round(gpsSpeedKmh)} km/h
@@ -280,9 +256,7 @@ function CourseNavigationHudInner({
                 data-testid="course-nav-next-stop"
                 className={cn(
                   "rounded-xl px-3 py-2.5 transition-colors",
-                  state.atStopZone
-                    ? "bg-emerald-500/14 ring-1 ring-emerald-500/35"
-                    : "bg-soft/65",
+                  state.atStopZone ? "bg-emerald-500/14 ring-1 ring-emerald-500/35" : "bg-soft/65",
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -325,9 +299,7 @@ function CourseNavigationHudInner({
                 {followingStop && (
                   <div className="mt-1.5 flex items-center gap-1.5 border-t border-line/45 pt-1.5 text-[11px] text-mute">
                     <span className="shrink-0">Następnie:</span>
-                    <span className="metric font-bold text-ink-soft">
-                      #{followingStop.number}
-                    </span>
+                    <span className="metric font-bold text-ink-soft">#{followingStop.number}</span>
                     <span className="min-w-0 flex-1 truncate font-medium text-ink-soft">
                       {followingStop.name}
                     </span>

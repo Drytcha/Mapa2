@@ -37,11 +37,7 @@ assert.equal(
   null,
   "krzyżowe hasła nie przechodzą",
 );
-assert.equal(
-  authenticateStaffCredentials("traveler", ""),
-  null,
-  "puste dane są odrzucane",
-);
+assert.equal(authenticateStaffCredentials("traveler", ""), null, "puste dane są odrzucane");
 
 // 2. Parsowanie godzin i doba komunikacyjna (w tym kursy po północy)
 assert.equal(parseDutyWindowClock("06:30"), 390);
@@ -190,12 +186,7 @@ assert.equal(crossMidnight.revenueMeters, 0);
 assert.equal(crossMidnight.totalMeters, 4_000);
 
 // 7. Okno wpisane bezpośrednio po północy (00:10 -> 00:20) dla tej samej kursówki — połowa zjazdu nocnego = 2,00 km
-const postMidnightSlice = resolveDutyWindowTimestamps(
-  DATE_ID,
-  "00:10",
-  "00:20",
-  sampleTrips,
-);
+const postMidnightSlice = resolveDutyWindowTimestamps(DATE_ID, "00:10", "00:20", sampleTrips);
 assert.ok(postMidnightSlice);
 assert.equal(postMidnightSlice.crossesMidnight, true);
 const postMidnightCalc = calculateDutyWindowMileage({
@@ -306,10 +297,7 @@ const dispatcherMileageHtml = renderToStaticMarkup(
     isDispatcher={true}
     view="mileage"
     mileageContent={
-      <DutyMileageCalculator
-        controlledDateId={DATE_ID}
-        preloadedBrigades={[sampleDuty]}
-      />
+      <DutyMileageCalculator controlledDateId={DATE_ID} preloadedBrigades={[sampleDuty]} />
     }
   />,
 );

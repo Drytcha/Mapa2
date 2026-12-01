@@ -37,10 +37,9 @@ const files = {
     "s7,50.78500,16.29500,4\n",
 };
 const zip = Buffer.from(
-  zipSync(
-    Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])),
-    { level: 0 },
-  ),
+  zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])), {
+    level: 0,
+  }),
 );
 const tile =
   '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#dce4d7"/></svg>';
@@ -117,7 +116,11 @@ try {
   const { page, context, errors } = await openApp({ viewport: { width: 1280, height: 860 } });
 
   // Początek testu: żaden panel kursu nie jest jeszcze otwarty.
-  assert.equal(await page.getByTestId("course-preview-sidebar-root").count(), 0, "brak panelu przed wyborem kursu");
+  assert.equal(
+    await page.getByTestId("course-preview-sidebar-root").count(),
+    0,
+    "brak panelu przed wyborem kursu",
+  );
   await page.getByTestId("map-sidebar-toggle").click();
   await page.getByRole("button", { name: "Kursówki" }).first().click();
   // W dialogu kursówek: brygada → kurs → podgląd przebiegu na mapie.
@@ -128,10 +131,15 @@ try {
 
   const sidebar = page.getByTestId("course-preview-card");
   await sidebar.waitFor({ timeout: 20000 });
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="course-preview-stop"]').length === 4);
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="course-preview-stop"]').length === 4,
+  );
 
   const width = await sidebar.evaluate((element) => element.getBoundingClientRect().width);
-  assert.ok(width <= 380, `panel kursu mieści się w lewym sidebarze (jest ${Math.round(width)} px)`);
+  assert.ok(
+    width <= 380,
+    `panel kursu mieści się w lewym sidebarze (jest ${Math.round(width)} px)`,
+  );
   assert.ok(width >= 260, `panel nie jest za wąski dla treści (jest ${Math.round(width)} px)`);
 
   // Przebieg całego kursu: wszystkie przystanki widoczne, brak przycięcia.
@@ -146,13 +154,20 @@ try {
 
   const summary = page.getByTestId("course-target-summary");
   await summary.waitFor({ timeout: 10000 });
-  assert.match(await summary.innerText(), new RegExp(String(targetName).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  await page.waitForFunction(() => document.querySelectorAll(".leaflet-courseTarget-pane path").length === 2);
+  assert.match(
+    await summary.innerText(),
+    new RegExp(String(targetName).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+  );
+  await page.waitForFunction(
+    () => document.querySelectorAll(".leaflet-courseTarget-pane path").length === 2,
+  );
 
   // Wycinek kończy się pod wybranym przystankiem, a nie na końcu kursu:
   // długość fioletowej linii jest mniejsza niż całej trasy kursu.
   const lengths = await page.evaluate(() => {
-    const straight = Array.from(document.querySelectorAll(".leaflet-courseTarget-pane path")).at(-1);
+    const straight = Array.from(document.querySelectorAll(".leaflet-courseTarget-pane path")).at(
+      -1,
+    );
     const whole = Array.from(document.querySelectorAll(".leaflet-kursowka-pane path")).at(-1);
     return { target: straight?.getTotalLength() ?? 0, whole: whole?.getTotalLength() ?? 0 };
   });
@@ -163,8 +178,14 @@ try {
   );
 
   // Wiersz wybranego przystanku jest wyróżniony w liście.
-  assert.equal(await page.locator('[data-testid="course-preview-stop"][data-target="true"]').count(), 1);
-  assert.equal((await page.getByTestId("course-preview-stop").nth(2).getAttribute("data-target")), "true");
+  assert.equal(
+    await page.locator('[data-testid="course-preview-stop"][data-target="true"]').count(),
+    1,
+  );
+  assert.equal(
+    await page.getByTestId("course-preview-stop").nth(2).getAttribute("data-target"),
+    "true",
+  );
 
   // Cały przebieg kursu zostaje na mapie jako tło (wygaszony), nie znika.
   const dimmed = await page.evaluate(() =>
@@ -176,8 +197,14 @@ try {
 
   // Drugi klik w ten sam przystanek wraca do całej trasy.
   await page.getByTestId("course-preview-stop").nth(2).click();
-  await page.waitForFunction(() => document.querySelectorAll(".leaflet-courseTarget-pane path").length === 0);
-  assert.equal(await page.getByTestId("course-target-summary").count(), 0, "podsumowanie znika po powrocie do całej trasy");
+  await page.waitForFunction(
+    () => document.querySelectorAll(".leaflet-courseTarget-pane path").length === 0,
+  );
+  assert.equal(
+    await page.getByTestId("course-target-summary").count(),
+    0,
+    "podsumowanie znika po powrocie do całej trasy",
+  );
   const restored = await page.evaluate(() =>
     Array.from(document.querySelectorAll(".leaflet-kursowka-pane path")).every(
       (path) => Number(getComputedStyle(path).strokeOpacity) > 0.6,
@@ -188,12 +215,19 @@ try {
   // ── 3. Przycisk „Cała trasa kursu” w stopce panelu ───────────────────────
   await page.getByTestId("course-preview-stop").nth(1).click();
   await page.getByTestId("course-target-clear").click();
-  await page.waitForFunction(() => document.querySelectorAll(".leaflet-courseTarget-pane path").length === 0);
+  await page.waitForFunction(
+    () => document.querySelectorAll(".leaflet-courseTarget-pane path").length === 0,
+  );
 
   // ── 4. Kropka przystanku na mapie działa jak klik w liście ───────────────
-  await page.waitForFunction(() => document.querySelectorAll(".leaflet-courseStops-pane path.course-stop--tappable").length >= 3);
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll(".leaflet-courseStops-pane path.course-stop--tappable").length >= 3,
+  );
   await page.evaluate(() => {
-    const dot = document.querySelectorAll(".leaflet-courseStops-pane path.course-stop--tappable")[2];
+    const dot = document.querySelectorAll(
+      ".leaflet-courseStops-pane path.course-stop--tappable",
+    )[2];
     const box = dot.getBoundingClientRect();
     dot.dispatchEvent(
       new MouseEvent("click", {
@@ -205,8 +239,13 @@ try {
       }),
     );
   });
-  await page.waitForFunction(() => document.querySelectorAll(".leaflet-courseTarget-pane path").length === 2);
-  assert.equal(await page.locator('[data-testid="course-preview-stop"][data-target="true"]').count(), 1);
+  await page.waitForFunction(
+    () => document.querySelectorAll(".leaflet-courseTarget-pane path").length === 2,
+  );
+  assert.equal(
+    await page.locator('[data-testid="course-preview-stop"][data-target="true"]').count(),
+    1,
+  );
 
   assert.deepEqual(errors, []);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });

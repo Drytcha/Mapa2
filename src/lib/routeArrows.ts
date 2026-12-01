@@ -92,16 +92,12 @@ export function maneuverArrowLabel(step: Pick<RouteStep, "maneuver" | "modifier"
 const toRad = Math.PI / 180;
 
 /** Kurs (bearing) z punktu A do B w stopniach, 0 = północ, zgodnie z ruchem zegara. */
-export function bearingBetween(
-  a: [number, number],
-  b: [number, number],
-): number {
+export function bearingBetween(a: [number, number], b: [number, number]): number {
   const lat1 = a[0] * toRad;
   const lat2 = b[0] * toRad;
   const dLon = (b[1] - a[1]) * toRad;
   const y = Math.sin(dLon) * Math.cos(lat2);
-  const x =
-    Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
   return (Math.atan2(y, x) / toRad + 360) % 360;
 }
 
@@ -200,10 +196,7 @@ interface SegmentInfo {
   lon: number;
 }
 
-function segmentInfo(
-  a: [number, number],
-  b: [number, number],
-): SegmentInfo | null {
+function segmentInfo(a: [number, number], b: [number, number]): SegmentInfo | null {
   const metersEast = (b[1] - a[1]) * Math.cos(((a[0] + b[0]) / 2) * toRad) * 111_320;
   const metersNorth = (b[0] - a[0]) * 110_540;
   const length = Math.hypot(metersEast, metersNorth);
@@ -302,9 +295,7 @@ export function routeArrowPoints(
     const index = indexAtDistance(cumulative, clamped);
     if (index <= 0) {
       const segment = points.length > 1 ? bearingBetween(points[0], points[1]) : null;
-      return segment == null
-        ? null
-        : { lat: points[0][0], lon: points[0][1], bearing: segment };
+      return segment == null ? null : { lat: points[0][0], lon: points[0][1], bearing: segment };
     }
     const previous = points[index - 1];
     const current = points[index];
@@ -319,12 +310,7 @@ export function routeArrowPoints(
   };
 
   /** Strzałka w zadanym miejscu trasy. */
-  const arrowAt = (
-    distance: number,
-    kind: RouteArrowKind,
-    label: string,
-    gap: number,
-  ) => {
+  const arrowAt = (distance: number, kind: RouteArrowKind, label: string, gap: number) => {
     const position = pointAtDistance(distance);
     if (!position) return false;
     return push(
@@ -347,12 +333,7 @@ export function routeArrowPoints(
     const index = nearestRouteIndex(points, grid, step.location, 70);
     if (index < 0) continue;
     // Strzałka tuż za skrzyżowaniem, nie w jego środku.
-    arrowAt(
-      cumulative[index] + TURN_OFFSET_METERS,
-      "turn",
-      maneuverArrowLabel(step),
-      40,
-    );
+    arrowAt(cumulative[index] + TURN_OFFSET_METERS, "turn", maneuverArrowLabel(step), 40);
   }
 
   // 2. Ta sama ulica w obie strony — strzałki w obu kierunkach.
@@ -362,9 +343,7 @@ export function routeArrowPoints(
     if (!twoWay[i]) continue;
     const distance = cumulative[i];
     if (distance - lastReverse < config.reverseSpacingMeters) continue;
-    if (
-      arrowAt(distance, "reverse", "ten odcinek w obie strony", config.minGapMeters)
-    ) {
+    if (arrowAt(distance, "reverse", "ten odcinek w obie strony", config.minGapMeters)) {
       lastReverse = distance;
     }
   }
@@ -379,12 +358,7 @@ export function routeArrowPoints(
     if (gap < config.straightMaxGapMeters) continue;
     const count = Math.floor(gap / config.straightMaxGapMeters);
     for (let k = 0; k < count; k++) {
-      arrowAt(
-        from + (gap * (k + 0.5)) / count,
-        "straight",
-        "kierunek jazdy",
-        config.minGapMeters,
-      );
+      arrowAt(from + (gap * (k + 0.5)) / count, "straight", "kierunek jazdy", config.minGapMeters);
     }
   }
 

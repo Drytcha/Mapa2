@@ -42,7 +42,7 @@ async function postSingleMirror<T>(
   url: string,
   query: string,
   timeoutMs: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<T[] | null> {
   return withOverpassSlot(async () => {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
@@ -76,7 +76,7 @@ async function postSingleMirror<T>(
 
 export async function queryOverpass<T = unknown>(
   query: string,
-  options: OverpassQueryOptions = {}
+  options: OverpassQueryOptions = {},
 ): Promise<{ elements: T[] | null; fromCache: boolean }> {
   const {
     signal,
@@ -95,11 +95,7 @@ export async function queryOverpass<T = unknown>(
 
     if (cacheKey) {
       const cached = await idbGetKv<PersistedOverpassCache<T>>(cacheKey);
-      if (
-        cached &&
-        Array.isArray(cached.elements) &&
-        Date.now() - cached.fetchedAt < cacheTtlMs
-      ) {
+      if (cached && Array.isArray(cached.elements) && Date.now() - cached.fetchedAt < cacheTtlMs) {
         memoryQueryCache.set(dedupKey, cached.elements);
         return { elements: cached.elements, fromCache: true };
       }
@@ -115,7 +111,7 @@ export async function queryOverpass<T = unknown>(
           OVERPASS_ENDPOINTS[idx],
           query,
           idx === 0 ? timeoutMs : Math.max(6_000, Math.round(timeoutMs * 0.8)),
-          signal
+          signal,
         );
         if (result) {
           memoryQueryCache.set(dedupKey, result);

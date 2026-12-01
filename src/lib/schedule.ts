@@ -80,11 +80,17 @@ export function restoreSchedule(value: unknown, now = Date.now()): ScheduleSetti
   };
 }
 
-export function parseScheduleTime(settings: ScheduleSettings, now = Date.now()): ParsedScheduleTime {
+export function parseScheduleTime(
+  settings: ScheduleSettings,
+  now = Date.now(),
+): ParsedScheduleTime {
   if (settings.mode === "now") {
     return { timestamp: Math.floor(now / 1000) * 1000, ambiguous: false };
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(settings.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(settings.time)) {
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(settings.date) ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(settings.time)
+  ) {
     return { error: "Podaj pełną datę i godzinę przejazdu.", ambiguous: false };
   }
   const text = `${settings.date}T${settings.time}`;
@@ -111,7 +117,9 @@ function pressureAt(local: DateTime): number {
 
 export function trafficFactorAt(timestamp: number, peakDelayPercent: number): number {
   const bin = Math.floor(timestamp / QUARTER_MS) * QUARTER_MS;
-  return 1 + (pressureAt(DateTime.fromMillis(bin, { zone: SCHEDULE_ZONE })) * peakDelayPercent) / 100;
+  return (
+    1 + (pressureAt(DateTime.fromMillis(bin, { zone: SCHEDULE_ZONE })) * peakDelayPercent) / 100
+  );
 }
 
 export function trafficDayProfile(date: string) {
@@ -124,7 +132,7 @@ function shiftTravel(
   baseWithSignalsSeconds: number,
   anchor: number,
   direction: 1 | -1,
-  settings: { trafficEnabled: boolean; peakDelayPercent: number }
+  settings: { trafficEnabled: boolean; peakDelayPercent: number },
 ): number {
   if (!settings.trafficEnabled || settings.peakDelayPercent <= 0 || baseWithSignalsSeconds <= 0) {
     return anchor + direction * baseWithSignalsSeconds * 1000;
@@ -156,7 +164,7 @@ export function calculateJourney(
   baseDuration: number,
   settings: ScheduleSettings,
   now = Date.now(),
-  context: ScheduleContext = {}
+  context: ScheduleContext = {},
 ): ScheduleEvaluation {
   const parsed = parseScheduleTime(settings, now);
   if (parsed.error || parsed.timestamp === undefined) return parsed;
@@ -196,9 +204,9 @@ export function calculateJourney(
           Math.round(
             Math.max(
               settings.peakDelayPercent * 0.75 + context.liveDelayPercent * 0.4,
-              context.liveDelayPercent
-            )
-          )
+              context.liveDelayPercent,
+            ),
+          ),
         )
       : settings.peakDelayPercent
     : settings.liveTrafficEnabled && typeof context.liveDelayPercent === "number"
@@ -252,7 +260,10 @@ export function calculateJourney(
   }
 }
 
-export function withJourney(metric: ProfileMetrics, evaluation: ScheduleEvaluation): ProfileMetrics {
+export function withJourney(
+  metric: ProfileMetrics,
+  evaluation: ScheduleEvaluation,
+): ProfileMetrics {
   return {
     ...metric,
     duration: evaluation.timing?.travelSeconds ?? metric.duration,
@@ -268,13 +279,13 @@ export function elapsedAtProgress(timing: JourneyTiming, progress: number): numb
   const reached = shiftTravel(baseWithSignals, timing.departure, 1, timing);
   return Math.min(
     timing.travelSeconds,
-    Math.max(0, Math.round((reached - timing.departure) / 1000))
+    Math.max(0, Math.round((reached - timing.departure) / 1000)),
   );
 }
 
 export function journeyClock(timestamp: number, seconds = true): string {
   return DateTime.fromMillis(timestamp, { zone: SCHEDULE_ZONE }).toFormat(
-    seconds ? "HH:mm:ss" : "HH:mm"
+    seconds ? "HH:mm:ss" : "HH:mm",
   );
 }
 
@@ -286,7 +297,7 @@ export function journeyDate(timestamp: number): string {
 
 export function journeyDateTime(timestamp: number): string {
   return DateTime.fromMillis(timestamp, { zone: SCHEDULE_ZONE }).toFormat(
-    "dd.MM.yyyy HH:mm:ss '(UTC'ZZ')'"
+    "dd.MM.yyyy HH:mm:ss '(UTC'ZZ')'",
   );
 }
 

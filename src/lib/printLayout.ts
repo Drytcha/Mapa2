@@ -27,7 +27,12 @@ function worldPoint([lat, lon]: Coordinate, anchor: number): Coordinate {
   return [x, 0.5 - Math.log((1 + sine) / (1 - sine)) / (4 * Math.PI)];
 }
 
-export function createMapProjection(coords: Coordinate[], width: number, height: number, padding = 32) {
+export function createMapProjection(
+  coords: Coordinate[],
+  width: number,
+  height: number,
+  padding = 32,
+) {
   if (!coords.length || width <= padding * 2 || height <= padding * 2)
     throw new Error("Nieprawidłowy obszar mapy.");
   const anchor = (coords[0][1] + 180) / 360;
@@ -45,8 +50,8 @@ export function createMapProjection(coords: Coordinate[], width: number, height:
   const zoom = Math.min(
     16,
     Math.log2(
-      Math.min((width - padding * 2) / (spanX * 256), (height - padding * 2) / (spanY * 256))
-    )
+      Math.min((width - padding * 2) / (spanX * 256), (height - padding * 2) / (spanY * 256)),
+    ),
   );
   const worldSize = 256 * 2 ** zoom;
   const origin: Coordinate = [

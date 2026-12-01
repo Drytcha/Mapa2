@@ -286,9 +286,7 @@ export function lineLegend(line: string): LineLegendEntry[] | null {
   const order = DISPLAY_ORDER[key] ?? rules.map((rule) => rule.code);
   return [...rules]
     .sort(
-      (a, b) =>
-        order.indexOf(a.code) - order.indexOf(b.code) ||
-        a.code.localeCompare(b.code, "pl"),
+      (a, b) => order.indexOf(a.code) - order.indexOf(b.code) || a.code.localeCompare(b.code, "pl"),
     )
     .map(({ code, text }) => ({ code, text }));
 }
@@ -367,9 +365,7 @@ export function legendCodesForTrip(
     if (!COMBINED_LINES.has(key)) return [rule.code];
   }
   if (codes.length < 2) return codes;
-  return codes.sort(
-    (a, b) => COMBINE_ORDER.indexOf(a) - COMBINE_ORDER.indexOf(b),
-  );
+  return codes.sort((a, b) => COMBINE_ORDER.indexOf(a) - COMBINE_ORDER.indexOf(b));
 }
 
 /**

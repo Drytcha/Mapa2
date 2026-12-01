@@ -100,9 +100,7 @@ assert.equal(sanitizeGtfsId("A/B 12"), "A_B_12");
 assert.equal(formatGtfsClockHms(5 * 60 + 7), "05:07:00");
 assert.equal(formatGtfsClockHms(25 * 60 + 15), "25:15:00");
 
-const parsedTimes = parseDepartureTimesText(
-  "05:15, 05:45; 06:15\n24:30  05:15  invalid",
-);
+const parsedTimes = parseDepartureTimesText("05:15, 05:45; 06:15\n24:30  05:15  invalid");
 assert.deepEqual(parsedTimes, [315, 345, 375, 1470]);
 
 const headwayTrips = generateHeadwayTrips({
@@ -375,7 +373,11 @@ const estNoPath = estimateVariantStopTimes(
   { stops: lineS5.variants[0].stops, path: [] },
   { averageSpeedKmh: 22, stopPenaltySeconds: 25 },
 );
-assert.equal(estNoPath.usedRoutePath, false, "Should fall back to stop coordinates when path empty");
+assert.equal(
+  estNoPath.usedRoutePath,
+  false,
+  "Should fall back to stop coordinates when path empty",
+);
 assert.ok(estNoPath.totalMeters > 5000, "Detour-adjusted straight distance > 5 km");
 assert.equal(estNoPath.stops[0].offsetMinutes, 0);
 assert.ok(estNoPath.stops[2].offsetMinutes > estNoPath.stops[1].offsetMinutes);
@@ -422,14 +424,9 @@ assert.ok(
   liveStore.base.stops.some((s) => s.name === "Park Nauki"),
   "Custom GPS stop Park Nauki present in live store",
 );
-assert.ok(
-  liveStore.base.shapesById.has("SHP_2_0"),
-  "Shapes eagerly loaded in live preview",
-);
+assert.ok(liveStore.base.shapesById.has("SHP_2_0"), "Shapes eagerly loaded in live preview");
 
 await restoreOriginalGtfsArchive().catch(() => {});
 assert.equal(getGtfsPreviewStatus().active, false, "Preview status cleared after restore");
 
-console.log(
-  "✓ GTFS export, auto-time estimator, validator & live preview sandbox tests passed!",
-);
+console.log("✓ GTFS export, auto-time estimator, validator & live preview sandbox tests passed!");

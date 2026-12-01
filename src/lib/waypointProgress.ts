@@ -31,7 +31,7 @@ function routeLegs(route: RouteData, count: number): RouteLeg[] | null {
 export function waypointProgress(
   route: RouteData,
   points: Waypoint[],
-  metrics: ProfileMetrics
+  metrics: ProfileMetrics,
 ): WaypointProgress[] {
   if (!points.length) return [];
   const legs = routeLegs(route, points.length - 1);

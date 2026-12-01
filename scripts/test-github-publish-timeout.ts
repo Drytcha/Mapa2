@@ -11,9 +11,7 @@ import { readFile } from "node:fs/promises";
 
 const config = { owner: "o", repo: "r", branch: "main", path: "routes.json", token: "t" };
 
-const { publishLineRouteOverridesToGitHub } = await import(
-  "../src/lib/engine/lineRouteOverrides"
-);
+const { publishLineRouteOverridesToGitHub } = await import("../src/lib/engine/lineRouteOverrides");
 
 type FetchStub = (url: string, init?: RequestInit) => Promise<Response>;
 const originalFetch = globalThis.fetch;

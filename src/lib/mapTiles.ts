@@ -52,7 +52,5 @@ class TintedTileLayer extends L.TileLayer {
 }
 
 /** Kafle OSM przyciemnione do motywu „dark” — bez filtra CSS na warstwie. */
-export const createDarkTileLayer = (
-  url: string,
-  options: L.TileLayerOptions,
-): L.TileLayer => new TintedTileLayer(url, options);
+export const createDarkTileLayer = (url: string, options: L.TileLayerOptions): L.TileLayer =>
+  new TintedTileLayer(url, options);

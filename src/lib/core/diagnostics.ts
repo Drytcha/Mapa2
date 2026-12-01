@@ -36,11 +36,7 @@ export function reportDiagnostic(
   detail?: string,
 ): void {
   const message =
-    error instanceof Error
-      ? error.message
-      : typeof error === "string"
-        ? error
-        : "Nieznany błąd";
+    error instanceof Error ? error.message : typeof error === "string" ? error : "Nieznany błąd";
   entries.push({
     at: Date.now(),
     level,

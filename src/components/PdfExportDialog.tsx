@@ -133,13 +133,15 @@ export default function PdfExportDialog({
         setSuccess(
           result.missingTiles
             ? `PDF zapisany (${result.pageCount} str.). Podkład mapy jest niepełny, ale cała trasa i wszystkie punkty są zachowane. Możesz spróbować ponownie.`
-            : `PDF zapisany (${result.pageCount} str.). Pełna trasa i marginesy 2 cm są gotowe do wydruku.`
+            : `PDF zapisany (${result.pageCount} str.). Pełna trasa i marginesy 2 cm są gotowe do wydruku.`,
         );
       }
     } catch (reason) {
       if (!controller.signal.aborted) {
         setError(
-          reason instanceof Error ? reason.message : "Nie udało się utworzyć PDF. Spróbuj ponownie."
+          reason instanceof Error
+            ? reason.message
+            : "Nie udało się utworzyć PDF. Spróbuj ponownie.",
         );
       }
     } finally {
@@ -266,7 +268,9 @@ export default function PdfExportDialog({
               <select
                 aria-label="Orientacja PDF"
                 value={options.orientation}
-                onChange={(e) => patch({ orientation: e.target.value as PdfOptions["orientation"] })}
+                onChange={(e) =>
+                  patch({ orientation: e.target.value as PdfOptions["orientation"] })
+                }
                 className="mt-1.5 h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-[11px] font-bold text-ink outline-none focus:border-brand"
               >
                 <option value="auto">Auto (dopasuj do trasy)</option>

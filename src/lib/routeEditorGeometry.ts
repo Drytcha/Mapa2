@@ -2,11 +2,7 @@
  * Pure geometry and OSRM road-snapping utilities for the Planner Line Route Editor.
  */
 
-import {
-  cumulativeRouteMeters,
-  distanceCoords,
-  pointToSegmentMeters,
-} from "./core/spatial";
+import { cumulativeRouteMeters, distanceCoords, pointToSegmentMeters } from "./core/spatial";
 import { withRoutingSlot } from "./requests";
 import { BUS_ROUTING_URL } from "./services";
 
@@ -55,10 +51,7 @@ export function sanitizePath(points: readonly (readonly [number, number])[]): La
  * Douglas-Peucker simplification in real meters. Always keeps the first and last vertex.
  * Ideal for turning dense 400-point GTFS shapes into clean, draggable road-corner vertices.
  */
-export function simplifyPath(
-  points: readonly LatLng[],
-  toleranceMeters = 8,
-): LatLng[] {
+export function simplifyPath(points: readonly LatLng[], toleranceMeters = 8): LatLng[] {
   if (points.length <= 2 || toleranceMeters <= 0) {
     return points.map((pt) => roundCoord(pt));
   }
@@ -76,14 +69,7 @@ export function simplifyPath(
     let maxDist = -1;
     let maxIndex = -1;
     for (let i = start + 1; i < end; i += 1) {
-      const { distance } = pointToSegmentMeters(
-        points[i][0],
-        points[i][1],
-        a[0],
-        a[1],
-        b[0],
-        b[1],
-      );
+      const { distance } = pointToSegmentMeters(points[i][0], points[i][1], a[0], a[1], b[0], b[1]);
       if (distance > maxDist) {
         maxDist = distance;
         maxIndex = i;
@@ -133,11 +119,7 @@ export function insertVertexOnPath(
   }
 
   const insertedIndex = bestSeg + 1;
-  const nextPoints = [
-    ...points.slice(0, insertedIndex),
-    rounded,
-    ...points.slice(insertedIndex),
-  ];
+  const nextPoints = [...points.slice(0, insertedIndex), rounded, ...points.slice(insertedIndex)];
   return { nextPoints, insertedIndex };
 }
 
@@ -173,10 +155,7 @@ export interface SelectionBounds {
 }
 
 /** Returns sorted indices of all vertices located inside geographic `bounds`. */
-export function findVerticesInBounds(
-  points: readonly LatLng[],
-  bounds: SelectionBounds,
-): number[] {
+export function findVerticesInBounds(points: readonly LatLng[], bounds: SelectionBounds): number[] {
   const s = Math.min(bounds.south, bounds.north);
   const n = Math.max(bounds.south, bounds.north);
   const w = Math.min(bounds.west, bounds.east);
@@ -513,11 +492,7 @@ export function matchStopsToCorridor(
       for (let p = 0; p < prevList.length; p += 1) {
         const delta = curr.alongM - prevList[p].alongM;
         const stepPenalty =
-          delta >= -40
-            ? delta < 0
-              ? Math.abs(delta) * 0.5
-              : 0
-            : 12_000 + Math.abs(delta) * 5;
+          delta >= -40 ? (delta < 0 ? Math.abs(delta) * 0.5 : 0) : 12_000 + Math.abs(delta) * 5;
         const cost = dp[k - 1][p] + curr.perpM + stepPenalty;
         if (cost < bestCost) {
           bestCost = cost;
@@ -569,22 +544,13 @@ export function matchStopsToCorridor(
   const coveredRatio = coveredStops / m;
   const forwardStepRatio = forwardSteps / (m - 1);
   const endpointsOk = chosen[0].perpM <= 380 && chosen[m - 1].perpM <= 380;
-  const spanOk =
-    forwardSpan > 40 &&
-    (stopChainM <= 200 || forwardSpan >= stopChainM * 0.45);
+  const spanOk = forwardSpan > 40 && (stopChainM <= 200 || forwardSpan >= stopChainM * 0.45);
 
   const matched =
-    endpointsOk &&
-    spanOk &&
-    forwardStepRatio >= 0.85 &&
-    coveredRatio >= 0.85 &&
-    maxErr <= 550;
+    endpointsOk && spanOk && forwardStepRatio >= 0.85 && coveredRatio >= 0.85 && maxErr <= 550;
 
   const score = matched
-    ? forwardStepRatio * 1000 +
-      coveredRatio * 500 -
-      avgErrorMeters * 2 -
-      maxErr * 0.5
+    ? forwardStepRatio * 1000 + coveredRatio * 500 - avgErrorMeters * 2 - maxErr * 0.5
     : -Infinity;
 
   return {
@@ -717,4 +683,3 @@ export async function buildOppositeDirectionPath(
   }
   return { path: snapEndsToStops(reversed, firstStop, lastStop), snapped: false };
 }
-

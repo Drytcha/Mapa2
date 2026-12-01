@@ -114,11 +114,20 @@ export function splitRouteAtBus(
     candidates.push({ index: i, meters: projected.meters, lat: projected.lat, lon: projected.lon });
     nearest = Math.min(nearest, projected.meters);
   }
-  let best: typeof candidates[number] | null = null;
+  let best: (typeof candidates)[number] | null = null;
   for (const candidate of candidates) {
-    if (candidate.meters > maxOffRoute || candidate.meters > nearest + (nearIndex === null ? 0 : TIE_METERS)) continue;
-    if (!best || (nearIndex !== null && Math.abs(candidate.index - nearIndex) < Math.abs(best.index - nearIndex)) ||
-      (nearIndex === null && candidate.meters < best.meters)) best = candidate;
+    if (
+      candidate.meters > maxOffRoute ||
+      candidate.meters > nearest + (nearIndex === null ? 0 : TIE_METERS)
+    )
+      continue;
+    if (
+      !best ||
+      (nearIndex !== null &&
+        Math.abs(candidate.index - nearIndex) < Math.abs(best.index - nearIndex)) ||
+      (nearIndex === null && candidate.meters < best.meters)
+    )
+      best = candidate;
   }
   if (!best || best.meters > maxOffRoute) return null;
 
@@ -151,7 +160,8 @@ export function splitRouteAtBus(
   // Na krańcach nie zostawiamy białej obwódki bez koloru: cała geometria
   // należy do jednego z odcinków, aż drugi stanie się wystarczająco długi.
   const startPassed = passedMeters < minPart ? [] : remainingMeters < minPart ? [...path] : passed;
-  const startRemaining = remainingMeters < minPart ? [] : passedMeters < minPart ? [...path] : remaining;
+  const startRemaining =
+    remainingMeters < minPart ? [] : passedMeters < minPart ? [...path] : remaining;
 
   return {
     index: best.index,
@@ -176,8 +186,17 @@ export function pastRouteColor(dark: boolean): string {
 export const FUTURE_ROUTE_COLOR = "#16803c";
 
 /** GPS podaje numer kolejnego przystanku; bez niego nie zgadujemy postępu. */
-export function liveStopProgress(sequence: number | undefined, nextSequence: number | undefined): "passed" | "upcoming" | "unknown" {
-  if (sequence == null || nextSequence == null || !Number.isFinite(sequence) || !Number.isFinite(nextSequence)) return "unknown";
+export function liveStopProgress(
+  sequence: number | undefined,
+  nextSequence: number | undefined,
+): "passed" | "upcoming" | "unknown" {
+  if (
+    sequence == null ||
+    nextSequence == null ||
+    !Number.isFinite(sequence) ||
+    !Number.isFinite(nextSequence)
+  )
+    return "unknown";
   return sequence < nextSequence ? "passed" : "upcoming";
 }
 
@@ -192,11 +211,15 @@ export function splitRouteAtLastPassedStop(
   options: Pick<SplitRouteOptions, "nearIndex"> = {},
 ): RouteProgress | null {
   if (nextSequence == null || !Number.isFinite(nextSequence) || !stops.length) return null;
-  const knownStops = stops.filter((stop) => stop.sequence != null && Number.isFinite(stop.sequence));
+  const knownStops = stops.filter(
+    (stop) => stop.sequence != null && Number.isFinite(stop.sequence),
+  );
   if (!knownStops.some((stop) => stop.sequence === nextSequence)) return null;
   const passed = knownStops.filter((stop) => stop.sequence! < nextSequence);
   if (!passed.length) {
-    return path.length >= 2 ? { index: 0, point: path[0], offsetMeters: 0, passed: [], remaining: [...path] } : null;
+    return path.length >= 2
+      ? { index: 0, point: path[0], offsetMeters: 0, passed: [], remaining: [...path] }
+      : null;
   }
   const last = passed[passed.length - 1];
   return splitRouteAtBus(path, last, options);
@@ -220,8 +243,11 @@ export function routeStopAnchors(
     for (let i = Math.floor(position); i < path.length - 1; i += 1) {
       const p = projectOnSegment(stop, path[i], path[i + 1]);
       if (i + p.t + 1e-8 < position) continue;
-      if (!best || p.meters < best.meters - 0.01 ||
-          (stopIndex === stops.length - 1 && Math.abs(p.meters - best.meters) <= 0.01)) {
+      if (
+        !best ||
+        p.meters < best.meters - 0.01 ||
+        (stopIndex === stops.length - 1 && Math.abs(p.meters - best.meters) <= 0.01)
+      ) {
         best = { index: i, t: p.t, meters: p.meters };
       }
     }
@@ -234,7 +260,9 @@ export function routeStopAnchors(
 
 /** Zakres segmentów geometrii pomiędzy potwierdzonymi przystankami kursu. */
 export function stopSegmentRange(
-  stops: ReadonlyArray<{ sequence?: number }>, anchors: readonly number[] | null, nextSequence: number | undefined,
+  stops: ReadonlyArray<{ sequence?: number }>,
+  anchors: readonly number[] | null,
+  nextSequence: number | undefined,
 ): { minIndex: number; maxIndex: number } | null {
   if (!anchors || anchors.length !== stops.length || nextSequence == null) return null;
   const next = stops.findIndex((stop) => stop.sequence === nextSequence);

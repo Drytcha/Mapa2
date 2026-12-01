@@ -18,17 +18,9 @@ import { cn } from "@/utils/cn";
 import { describeDelay } from "@/lib/delay";
 import { getStopDepartures } from "@/lib/engine/gtfsStore";
 import { getFallbackStopDepartures } from "@/lib/engine/stopScheduleFallback";
-import {
-  groupDeparturesByLine,
-  type DepartureLineGroup,
-} from "@/lib/departureGroups";
+import { groupDeparturesByLine, type DepartureLineGroup } from "@/lib/departureGroups";
 import StopDepartureDetail from "@/components/StopDepartureDetail";
-import {
-  boardLegend,
-  formatEta,
-  nextDepartures,
-  PUNCTUALITY_LEGEND,
-} from "@/lib/stopBoard";
+import { boardLegend, formatEta, nextDepartures, PUNCTUALITY_LEGEND } from "@/lib/stopBoard";
 
 export type { StopDepartureItem };
 const ZONE = WARSAW_ZONE;
@@ -37,12 +29,7 @@ const EMPTY_DEPARTURES: StopDepartureItem[] = [];
 
 interface Props {
   stop: BusStop;
-  onAddDeparture?: (stop: {
-    id: string;
-    name: string;
-    lat: number;
-    lon: number;
-  }) => void;
+  onAddDeparture?: (stop: { id: string; name: string; lat: number; lon: number }) => void;
   onOpenKursowka?: (id: string, code: string) => void;
   onPreviewCourse?: (tripId: string, dateId: string) => Promise<boolean>;
   /** Travellers never see planner-only special "S" lines. */
@@ -52,9 +39,7 @@ interface Props {
   onLineFilterChange?: (line: string | null) => void;
 }
 
-type MatchedStop = NonNullable<
-  Awaited<ReturnType<typeof getStopDepartures>>["matched"]
->;
+type MatchedStop = NonNullable<Awaited<ReturnType<typeof getStopDepartures>>["matched"]>;
 
 function LineDepartures({
   group,
@@ -72,12 +57,9 @@ function LineDepartures({
   const [selected, setSelected] = useState<string | null>(null);
   const entries = group.departures.filter(
     ({ departure: d }) =>
-      !upcomingOnly ||
-      d.atMs + (d.isRealtime ? d.delaySeconds * 1000 : 0) >= now,
+      !upcomingOnly || d.atMs + (d.isRealtime ? d.delaySeconds * 1000 : 0) >= now,
   );
-  const detail = entries.find(
-    ({ departure: d }) => `${d.tripId}|${d.atMs}` === selected,
-  );
+  const detail = entries.find(({ departure: d }) => `${d.tripId}|${d.atMs}` === selected);
   return (
     <section
       className="border-b border-line/60 py-1 last:border-b-0"
@@ -99,12 +81,9 @@ function LineDepartures({
             >
               {entries.map(({ departure: d, direction }) => {
                 const key = `${d.tripId}|${d.atMs}`;
-                const past =
-                  d.atMs + (d.isRealtime ? d.delaySeconds * 1000 : 0) < now;
+                const past = d.atMs + (d.isRealtime ? d.delaySeconds * 1000 : 0) < now;
                 const suffix = direction.suffix ? direction.suffix : "";
-                const variant = direction.legendText
-                  ? ` (${direction.legendText})`
-                  : "";
+                const variant = direction.legendText ? ` (${direction.legendText})` : "";
                 const label = `Linia ${group.line}, ${d.clock}${suffix}, kierunek ${direction.label}${variant}${direction.main ? " (główny)" : ""}${d.isRealtime ? `, GPS ${describeDelay(d.delaySeconds)}` : ""}`;
                 return (
                   <button
@@ -124,9 +103,7 @@ function LineDepartures({
                     )}
                   >
                     {d.clock}
-                    {direction.suffix && (
-                      <span className="text-[7.5px]">{direction.suffix}</span>
-                    )}
+                    {direction.suffix && <span className="text-[7.5px]">{direction.suffix}</span>}
                     {d.isRealtime && !past && (
                       <span
                         aria-hidden="true"
@@ -138,9 +115,7 @@ function LineDepartures({
               })}
             </div>
           ) : (
-            <p className="py-0.5 text-[9px] text-mute">
-              Brak kolejnych odjazdów tego dnia.
-            </p>
+            <p className="py-0.5 text-[9px] text-mute">Brak kolejnych odjazdów tego dnia.</p>
           )}
           <ul
             className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0 text-[7.5px] leading-tight text-ink-soft"
@@ -163,10 +138,7 @@ function LineDepartures({
                     <span className="shrink-0 font-semibold text-mute">
                       {group.directions.length > 1 ? "główny:" : "kierunek:"}
                     </span>
-                    <b
-                      className="break-words font-bold text-ink"
-                      title={direction.label}
-                    >
+                    <b className="break-words font-bold text-ink" title={direction.label}>
                       {direction.label}
                     </b>
                     {group.directions.length > 1 && (
@@ -187,10 +159,7 @@ function LineDepartures({
                     <span className="shrink-0 text-mute" aria-hidden="true">
                       →
                     </span>
-                    <span
-                      className="break-words"
-                      title={direction.label}
-                    >
+                    <span className="break-words" title={direction.label}>
                       {direction.legendText ?? direction.label}
                     </span>
                   </>
@@ -270,9 +239,7 @@ export function NextDeparturesBoard({
                 )}
               >
                 {predicted ?? row.clock}
-                {row.suffix && (
-                  <span className="align-super text-[7.5px]">{row.suffix}</span>
-                )}
+                {row.suffix && <span className="align-super text-[7.5px]">{row.suffix}</span>}
               </span>
               <span className="min-w-0 flex-1 break-words text-[9.5px] leading-snug text-ink-soft">
                 {row.label}
@@ -354,8 +321,7 @@ export function StopBoardLegend({ groups }: { groups: readonly DepartureLineGrou
         </ul>
       </div>
       <p className="text-mute">
-        Kurs bez litery = kurs podstawowy. Litery wg oficjalnej legendy linii.
-        Czas polski.
+        Kurs bez litery = kurs podstawowy. Litery wg oficjalnej legendy linii. Czas polski.
       </p>
     </div>
   );
@@ -384,9 +350,7 @@ export default function GtfsSchedule({
   const [now, setNow] = useState(Date.now);
   const upcomingOnly = tab === "upcoming";
   const loadedKey = useRef("");
-  const activeFilter = onLineFilterChange
-    ? (lineFilter ?? null)
-    : internalFilter;
+  const activeFilter = onLineFilterChange ? (lineFilter ?? null) : internalFilter;
   const setFilter = onLineFilterChange ?? setInternalFilter;
 
   useEffect(() => {
@@ -442,7 +406,12 @@ export default function GtfsSchedule({
     let fallback: Promise<Result | null> | null = null;
     const startFallback = () => {
       if (!fallback) {
-        fallback = getFallbackStopDepartures(stop, options.fromMs, options.toMs, fallbackController.signal)
+        fallback = getFallbackStopDepartures(
+          stop,
+          options.fromMs,
+          options.toMs,
+          fallbackController.signal,
+        )
           .then((result) => {
             if (!primaryWins) show(result, "fallback");
             return result;
@@ -465,7 +434,10 @@ export default function GtfsSchedule({
               // A valid previous service day can still have trips after midnight.
               // Preserve them, but never present them as a complete day's timetable.
               if (result.matched && result.departures.length) show(result, "gtfs-partial");
-              else fail("Rozkład GTFS nie obejmuje wybranego dnia. Rozkład awaryjny też jest niedostępny.");
+              else
+                fail(
+                  "Rozkład GTFS nie obejmuje wybranego dnia. Rozkład awaryjny też jest niedostępny.",
+                );
             } else {
               show(result, "gtfs");
             }
@@ -489,7 +461,8 @@ export default function GtfsSchedule({
         if (cancelled) return;
         window.clearTimeout(fallbackTimer);
         if (!(await startFallback()) && !cancelled) {
-          const message = cause instanceof Error ? cause.message : "Nie udało się odczytać rozkładu.";
+          const message =
+            cause instanceof Error ? cause.message : "Nie udało się odczytać rozkładu.";
           fail(`${message} Rozkład awaryjny też jest niedostępny.`);
         }
       }
@@ -499,7 +472,17 @@ export default function GtfsSchedule({
       window.clearTimeout(fallbackTimer);
       fallbackController.abort();
     };
-  }, [stop.id, stop.lat, stop.lon, stop.name, stop.gtfsId, stop.gtfsIds, stop.snapshotIds, date, retry]);
+  }, [
+    stop.id,
+    stop.lat,
+    stop.lon,
+    stop.name,
+    stop.gtfsId,
+    stop.gtfsIds,
+    stop.snapshotIds,
+    date,
+    retry,
+  ]);
 
   useEffect(() => {
     return subscribeSharedClock(60_000, (tickNow) => {
@@ -521,16 +504,14 @@ export default function GtfsSchedule({
       : shownDepartures;
     return groupDeparturesByLine(source);
   }, [shownDepartures, hidePlannerOnlyLines]);
-  const shown = activeFilter
-    ? groups.filter((g) => g.line === activeFilter)
-    : groups;
+  const shown = activeFilter ? groups.filter((g) => g.line === activeFilter) : groups;
   const filterLines = useMemo(
     () =>
       filterLinesForRole(
         new Set([...stop.lines, ...groups.map((g) => g.line)]),
-        !hidePlannerOnlyLines
+        !hidePlannerOnlyLines,
       ).sort((a, b) => a.localeCompare(b, "pl", { numeric: true })),
-    [stop.lines, groups, hidePlannerOnlyLines]
+    [stop.lines, groups, hidePlannerOnlyLines],
   );
   const changeDay = (days: number) => {
     setDate(DateTime.fromISO(date, { zone: ZONE }).plus({ days }).toISODate()!);
@@ -564,7 +545,8 @@ export default function GtfsSchedule({
       )}
       {source === "gtfs-partial" && shownMatched && (
         <p role="status" className="mt-1 text-[9px] leading-snug text-warning">
-          Rozkład GTFS nie obejmuje całego dnia. Pokazano tylko znane kursy z poprzedniego dnia obsługi; rozkład awaryjny jest niedostępny.
+          Rozkład GTFS nie obejmuje całego dnia. Pokazano tylko znane kursy z poprzedniego dnia
+          obsługi; rozkład awaryjny jest niedostępny.
         </p>
       )}
       <div className="mt-1 flex items-center justify-between gap-1">
@@ -623,9 +605,7 @@ export default function GtfsSchedule({
           }}
           className={cn(
             "border-b-2 pb-1",
-            tab === "next"
-              ? "border-brand text-brand-ink"
-              : "border-transparent text-mute",
+            tab === "next" ? "border-brand text-brand-ink" : "border-transparent text-mute",
           )}
         >
           Najbliższe
@@ -636,9 +616,7 @@ export default function GtfsSchedule({
           onClick={() => setTab("day")}
           className={cn(
             "border-b-2 pb-1",
-            tab === "day"
-              ? "border-brand text-brand-ink"
-              : "border-transparent text-mute",
+            tab === "day" ? "border-brand text-brand-ink" : "border-transparent text-mute",
           )}
         >
           Cały dzień
@@ -652,9 +630,7 @@ export default function GtfsSchedule({
           }}
           className={cn(
             "border-b-2 pb-1",
-            tab === "upcoming"
-              ? "border-brand text-brand-ink"
-              : "border-transparent text-mute",
+            tab === "upcoming" ? "border-brand text-brand-ink" : "border-transparent text-mute",
           )}
         >
           Od teraz
@@ -671,10 +647,7 @@ export default function GtfsSchedule({
         )}
       </div>
       {shownLoading && !shownDepartures.length && (
-        <p
-          role="status"
-          className="flex items-center gap-2 py-4 text-[11px] text-mute"
-        >
+        <p role="status" className="flex items-center gap-2 py-4 text-[11px] text-mute">
           <Loader2 className="h-3 w-3 animate-spin" />
           Wczytywanie rozkładu...
         </p>
@@ -736,19 +709,14 @@ export default function GtfsSchedule({
             <Info className="h-2.5 w-2.5" />
             Legenda oznaczeń
             <ChevronDown
-              className={cn(
-                "h-2.5 w-2.5 transition-transform",
-                legendOpen && "rotate-180",
-              )}
+              className={cn("h-2.5 w-2.5 transition-transform", legendOpen && "rotate-180")}
             />
           </button>
           {legendOpen && <StopBoardLegend groups={shown} />}
           <p className="mt-0.5 text-[7px] leading-snug text-mute">
             Kliknij godzinę po szczegóły
-            {onPreviewCourse && source !== "fallback"
-              ? " i przebieg kursu na mapie"
-              : ""}
-            . Czas polski.
+            {onPreviewCourse && source !== "fallback" ? " i przebieg kursu na mapie" : ""}. Czas
+            polski.
           </p>
         </div>
       )}

@@ -1,13 +1,5 @@
 import { useId } from "react";
-import {
-  ArrowRight,
-  CalendarClock,
-  Clock3,
-  Info,
-  Radio,
-  Timer,
-  TrafficCone,
-} from "lucide-react";
+import { ArrowRight, CalendarClock, Clock3, Info, Radio, Timer, TrafficCone } from "lucide-react";
 import { formatDuration } from "@/lib/geo";
 import {
   journeyClock,
@@ -39,7 +31,7 @@ export function ScheduleReadout({
           <div
             className={cn(
               "metric mt-1 font-bold tracking-tight text-brand-ink",
-              compact ? "text-[17px]" : "text-[23px]"
+              compact ? "text-[17px]" : "text-[23px]",
             )}
             data-testid="scheduled-departure"
           >
@@ -55,7 +47,7 @@ export function ScheduleReadout({
           <div
             className={cn(
               "metric mt-1 font-bold tracking-tight text-ink",
-              compact ? "text-[17px]" : "text-[21px]"
+              compact ? "text-[17px]" : "text-[21px]",
             )}
             data-testid="scheduled-arrival"
           >
@@ -83,7 +75,7 @@ export function ScheduleReadout({
               "metric",
               timing.trafficLightsEnabled &&
                 timing.signalSeconds > 0 &&
-                "text-amber-600 dark:text-amber-400"
+                "text-amber-600 dark:text-amber-400",
             )}
           >
             +{formatDuration(timing.signalSeconds)}
@@ -154,7 +146,7 @@ export default function SchedulePanel({
   const id = useId();
   const update = (partial: Partial<ScheduleSettings>) => onChange({ ...settings, ...partial });
   const profile = trafficDayProfile(
-    settings.mode === "now" ? new Date(now).toISOString().slice(0, 10) : settings.date
+    settings.mode === "now" ? new Date(now).toISOString().slice(0, 10) : settings.date,
   );
   const modes: { id: ScheduleSettings["mode"]; label: string }[] = [
     { id: "now", label: "Teraz" },
@@ -205,7 +197,7 @@ export default function SchedulePanel({
                   "h-8 flex-1 rounded-md text-[11px] font-bold transition-colors",
                   settings.mode === mode.id
                     ? "bg-brand text-on-brand shadow-sm"
-                    : "text-mute hover:text-ink"
+                    : "text-mute hover:text-ink",
                 )}
               >
                 {mode.label}
@@ -313,13 +305,13 @@ export default function SchedulePanel({
               <span
                 className={cn(
                   "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-                  settings.trafficLightsEnabled ? "bg-brand" : "bg-line-strong"
+                  settings.trafficLightsEnabled ? "bg-brand" : "bg-line-strong",
                 )}
               >
                 <span
                   className={cn(
                     "absolute left-0 top-0.5 h-4 w-4 rounded-full bg-surface shadow-sm transition-transform",
-                    settings.trafficLightsEnabled ? "translate-x-[18px]" : "translate-x-0.5"
+                    settings.trafficLightsEnabled ? "translate-x-[18px]" : "translate-x-0.5",
                   )}
                 />
               </span>
@@ -334,7 +326,10 @@ export default function SchedulePanel({
               <strong className="metric text-brand-ink">{signalCount}</strong>
             </div>
             <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[10px] bg-raised px-2.5 py-1.5 text-[9.5px]">
-              <span className="font-semibold text-ink-soft" title="Ronda i duże skrzyżowania, gdzie wóz ≥ 12 m może zawrócić; małe skrzyżowania tylko dla osobowych są pomijane">
+              <span
+                className="font-semibold text-ink-soft"
+                title="Ronda i duże skrzyżowania, gdzie wóz ≥ 12 m może zawrócić; małe skrzyżowania tylko dla osobowych są pomijane"
+              >
                 {turnaroundLengthM >= 12
                   ? "Miejsca na zawrotkę wozu ≥ 12 m (ronda, duże skrzyżowania):"
                   : `Wóz ${turnaroundLengthM.toLocaleString("pl-PL")} m — analiza zawrotek dla wozów od 12 m`}
@@ -389,13 +384,13 @@ export default function SchedulePanel({
               <span
                 className={cn(
                   "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-                  settings.trafficEnabled ? "bg-brand" : "bg-line-strong"
+                  settings.trafficEnabled ? "bg-brand" : "bg-line-strong",
                 )}
               >
                 <span
                   className={cn(
                     "absolute left-0 top-0.5 h-4 w-4 rounded-full bg-surface shadow-sm transition-transform",
-                    settings.trafficEnabled ? "translate-x-[18px]" : "translate-x-0.5"
+                    settings.trafficEnabled ? "translate-x-[18px]" : "translate-x-0.5",
                   )}
                 />
               </span>
@@ -418,7 +413,7 @@ export default function SchedulePanel({
                   "metric shrink-0 rounded px-1.5 py-0.5 text-[8px] font-extrabold",
                   settings.liveTrafficEnabled
                     ? "bg-brand-soft text-brand-ink"
-                    : "bg-soft text-mute"
+                    : "bg-soft text-mute",
                 )}
               >
                 {settings.liveTrafficEnabled ? "WŁ." : "WYŁ."}
@@ -466,7 +461,7 @@ export default function SchedulePanel({
                       title={`${hour}:00: +${Math.round(pressure * settings.peakDelayPercent)}%`}
                       className={cn(
                         "min-w-0 flex-1 rounded-t-sm transition-[height] duration-300",
-                        pressure >= 0.6 ? "bg-warning/70" : "bg-brand/30"
+                        pressure >= 0.6 ? "bg-warning/70" : "bg-brand/30",
                       )}
                       style={{ height: `${Math.max(6, pressure * 100)}%` }}
                     />

@@ -41,13 +41,11 @@ const cleanLabel = (name: string) => name.replace(/\s+/g, " ").trim();
  */
 const directionKey = foldStopKey;
 
-const suffixLetter = (label: string) =>
-  directionKey(label).match(/[a-z]/)?.[0] ?? "k";
+const suffixLetter = (label: string) => directionKey(label).match(/[a-z]/)?.[0] ?? "k";
 
 const pickLabel = (labels: Map<string, number>) =>
   [...labels.entries()].sort(
-    ([aLabel, aCount], [bLabel, bCount]) =>
-      bCount - aCount || aLabel.localeCompare(bLabel, "pl"),
+    ([aLabel, aCount], [bLabel, bCount]) => bCount - aCount || aLabel.localeCompare(bLabel, "pl"),
   )[0]?.[0] ?? "Nieznany kierunek";
 
 /** Litera wariantu: z GTFS (pełna trasa) albo z kierunku, gdy trasa nieznana. */
@@ -70,9 +68,7 @@ const departureLegendCode = (departure: StopDepartureItem) => {
  * i odchylenia. Warianty liczymy z całego dnia, przed filtrowaniem godziny
  * i wybranej linii.
  */
-export function groupDeparturesByLine(
-  departures: StopDepartureItem[],
-): DepartureLineGroup[] {
+export function groupDeparturesByLine(departures: StopDepartureItem[]): DepartureLineGroup[] {
   const byLine = new Map<string, StopDepartureItem[]>();
   const seen = new Set<string>();
   for (const departure of departures) {
@@ -89,14 +85,9 @@ export function groupDeparturesByLine(
       items.sort((a, b) => a.atMs - b.atMs || a.tripId.localeCompare(b.tripId));
       const official = hasLineLegend(line);
       const legendOrder = lineLegend(line)?.map((entry) => entry.code) ?? [];
-      const stats = new Map<
-        string,
-        { count: number; labels: Map<string, number>; code: string }
-      >();
+      const stats = new Map<string, { count: number; labels: Map<string, number>; code: string }>();
       for (const d of items) {
-        const label = cleanLabel(
-          d.finalStop || d.headsign || "Nieznany kierunek",
-        );
+        const label = cleanLabel(d.finalStop || d.headsign || "Nieznany kierunek");
         const code = official ? departureLegendCode(d) : "";
         // Linia z legendą grupuje kursy po literze wariantu; kursy podstawowe
         // mogą mieć kilka różnych kierunków, więc kluczem jest kierunek.
@@ -118,9 +109,7 @@ export function groupDeparturesByLine(
           count: entry.count,
           code: entry.code,
         }))
-        .sort(
-          (a, b) => b.count - a.count || a.label.localeCompare(b.label, "pl"),
-        );
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "pl"));
 
       let directions: DepartureDirection[];
       if (official) {
@@ -172,11 +161,7 @@ export function groupDeparturesByLine(
           ranked[0].count >= MIN_DOMINANT_DEPARTURES &&
           ranked[0].count / items.length >= DOMINANT_SHARE &&
           ranked[0].count > ranked[1].count;
-        const mainKey = hasDominant
-          ? ranked[0].key
-          : ranked.length === 1
-            ? ranked[0].key
-            : null;
+        const mainKey = hasDominant ? ranked[0].key : ranked.length === 1 ? ranked[0].key : null;
 
         const used = new Set<string>();
         directions = ranked.map(({ key, label, count }) => {
@@ -196,9 +181,7 @@ export function groupDeparturesByLine(
         });
       }
 
-      const byKey = new Map(
-        directions.map((direction) => [direction.key, direction]),
-      );
+      const byKey = new Map(directions.map((direction) => [direction.key, direction]));
       return {
         line,
         color: items[0].routeColor,

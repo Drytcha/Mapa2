@@ -210,9 +210,7 @@ export default function CoursePreviewCard({
           embedded
             ? "flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-surface"
             : `pointer-events-auto absolute inset-y-0 right-0 flex w-[min(300px,84vw)] flex-col overflow-hidden border-l border-line bg-surface/98 shadow-[-12px_0_36px_rgba(13,42,28,0.24)] transition-transform duration-200 ease-out md:bottom-3 md:right-[54px] md:top-[52px] md:w-[300px] md:rounded-[14px] md:border md:shadow-[0_16px_44px_rgba(13,42,28,0.22)] dark:bg-surface/96 ${
-                drawerOpen
-                  ? "translate-x-0"
-                  : "pointer-events-none translate-x-[calc(100%+72px)]"
+                drawerOpen ? "translate-x-0" : "pointer-events-none translate-x-[calc(100%+72px)]"
               }`,
         )}
       >
@@ -222,9 +220,7 @@ export default function CoursePreviewCard({
           </span>
           <div className="min-w-0 flex-1">
             <h3 className="text-[12px] font-bold text-ink">Przebieg kursu</h3>
-            <p className="text-[10px] text-mute">
-              Rozkład GTFS · {dateLabel}
-            </p>
+            <p className="text-[10px] text-mute">Rozkład GTFS · {dateLabel}</p>
           </div>
           {!embedded && (
             <button
@@ -258,7 +254,10 @@ export default function CoursePreviewCard({
               {course.routeShort}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="break-words text-[10.5px] font-extrabold leading-snug text-ink" title={course.headsign}>
+              <p
+                className="break-words text-[10.5px] font-extrabold leading-snug text-ink"
+                title={course.headsign}
+              >
                 {course.headsign}
                 {variantCode && (
                   <span
@@ -270,7 +269,10 @@ export default function CoursePreviewCard({
                 )}
               </p>
               {variantText && (
-                <p className="mt-0.5 break-words text-[8.5px] font-semibold leading-snug text-brand-ink/80" title={variantText}>
+                <p
+                  className="mt-0.5 break-words text-[8.5px] font-semibold leading-snug text-brand-ink/80"
+                  title={variantText}
+                >
                   {variantText}
                 </p>
               )}
@@ -307,7 +309,10 @@ export default function CoursePreviewCard({
                 <MapPin className="h-2.5 w-2.5" strokeWidth={2.6} />
                 Trasa do przystanku
               </div>
-              <p className="mt-0.5 break-words text-[10px] font-extrabold leading-snug text-ink" title={targetStop.name}>
+              <p
+                className="mt-0.5 break-words text-[10px] font-extrabold leading-snug text-ink"
+                title={targetStop.name}
+              >
                 {targetStop.name}
               </p>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[8.5px] font-bold text-ink-soft">
@@ -345,7 +350,8 @@ export default function CoursePreviewCard({
           )}
           {course.unresolvedGaps > 0 && (
             <p className="mt-1 text-[8px] leading-snug text-warning">
-              {course.unresolvedGaps} odcinków poprowadzono w linii prostej — nie udało się wyznaczyć ich po drogach. Trasa jest kompletna.
+              {course.unresolvedGaps} odcinków poprowadzono w linii prostej — nie udało się
+              wyznaczyć ich po drogach. Trasa jest kompletna.
             </p>
           )}
         </div>
@@ -444,7 +450,10 @@ export default function CoursePreviewCard({
                     <span className="metric w-[37px] shrink-0 pt-px text-[9px] font-extrabold text-ink-soft">
                       {time}
                       {stop.afterMidnight && (
-                        <span className="ml-0.5 text-[7px] font-semibold text-mute" title="Następny dzień">
+                        <span
+                          className="ml-0.5 text-[7px] font-semibold text-mute"
+                          title="Następny dzień"
+                        >
                           +1
                         </span>
                       )}
@@ -452,7 +461,9 @@ export default function CoursePreviewCard({
                     <span
                       className={cn(
                         "min-w-0 flex-1 text-[9px] font-semibold leading-snug",
-                        isTarget ? "font-extrabold text-ink" : "text-ink group-hover:text-brand-ink",
+                        isTarget
+                          ? "font-extrabold text-ink"
+                          : "text-ink group-hover:text-brand-ink",
                       )}
                     >
                       {stop.name}
@@ -461,7 +472,7 @@ export default function CoursePreviewCard({
                       <span className="shrink-0 rounded bg-[#7c3aed] px-1 py-0.5 text-[7px] font-extrabold uppercase text-white">
                         Tu wysiadasz
                       </span>
-                    ) : (isStart || isEnd) ? (
+                    ) : isStart || isEnd ? (
                       <span
                         className="shrink-0 rounded px-1 py-0.5 text-[7px] font-extrabold uppercase"
                         style={{

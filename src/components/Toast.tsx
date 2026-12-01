@@ -2,13 +2,7 @@ import { useEffect } from "react";
 import { Check, X } from "lucide-react";
 import { LAYERS } from "@/config/ui";
 
-export function Toast({
-  message,
-  onClose,
-}: {
-  message: string;
-  onClose: () => void;
-}) {
+export function Toast({ message, onClose }: { message: string; onClose: () => void }) {
   useEffect(() => {
     const timer = window.setTimeout(onClose, 3400);
     return () => window.clearTimeout(timer);

@@ -30,7 +30,7 @@ function loadSummary(all: PerfTiming[]): { total: number; slowest: PerfTiming | 
   const total = load.reduce((sum, timing) => sum + timing.ms, 0);
   const slowest = load.reduce<PerfTiming | null>(
     (worst, timing) => (!worst || timing.ms > worst.ms ? timing : worst),
-    null
+    null,
   );
   return { total, slowest };
 }
@@ -73,8 +73,7 @@ export default function PerfHud() {
       }
       if (now - windowStart >= 1_000) {
         const seconds = (now - windowStart) / 1_000;
-        const nodes =
-          now - domStart >= 1_000 ? document.querySelectorAll("*").length : null;
+        const nodes = now - domStart >= 1_000 ? document.querySelectorAll("*").length : null;
         if (nodes !== null) domStart = now;
         setSample((current) => ({
           fps: Math.round(frames / seconds),
@@ -119,7 +118,8 @@ export default function PerfHud() {
         const stage = slowest?.name ?? "—";
         return (
           <div data-testid="perf-load">
-            dane {Math.round(total)} ms · najdłużej {stage} {slowest ? Math.round(slowest.ms) : 0} ms
+            dane {Math.round(total)} ms · najdłużej {stage} {slowest ? Math.round(slowest.ms) : 0}{" "}
+            ms
           </div>
         );
       })()}

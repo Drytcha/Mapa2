@@ -16,10 +16,7 @@ import {
   MapQuickBar,
 } from "../src/components/MapOverlays";
 import { buildBusMarker } from "../src/lib/busMarker";
-import {
-  buildCourseNavRoute,
-  evaluateCourseNavigation,
-} from "../src/lib/courseNavigation";
+import { buildCourseNavRoute, evaluateCourseNavigation } from "../src/lib/courseNavigation";
 import { EMPTY_ROUTE } from "../src/lib/data";
 import { DEFAULT_VISIBILITY } from "../src/lib/visibility";
 import { warsawMinutesToMs } from "../src/lib/core/time";
@@ -84,12 +81,55 @@ assert.match(planner, /Planista/);
 assert.match(planner, /Planer/);
 
 const course = {
-  tripId: "t", dateId: "20261119", routeShort: "7", routeLong: "7", headsign: "Centrum",
-  dutyCode: "7/01", operatorKey: "other", operatorName: "Inny", color: "#000000",
-  textColor: "#ffffff", startMs: 0, endMs: 3600000, distanceMeters: 12500,
-  path: [], polylines: [], approximate: false, unresolvedGaps: 0, stops: [{ id: "a", name: "Start", lat: 50, lon: 16, sequence: 1, arrivalMs: 0, departureMs: 0, afterMidnight: false }, { id: "b", name: "Koniec", lat: 50, lon: 16, sequence: 2, arrivalMs: 3600000, departureMs: 3600000, afterMidnight: false }],
+  tripId: "t",
+  dateId: "20261119",
+  routeShort: "7",
+  routeLong: "7",
+  headsign: "Centrum",
+  dutyCode: "7/01",
+  operatorKey: "other",
+  operatorName: "Inny",
+  color: "#000000",
+  textColor: "#ffffff",
+  startMs: 0,
+  endMs: 3600000,
+  distanceMeters: 12500,
+  path: [],
+  polylines: [],
+  approximate: false,
+  unresolvedGaps: 0,
+  stops: [
+    {
+      id: "a",
+      name: "Start",
+      lat: 50,
+      lon: 16,
+      sequence: 1,
+      arrivalMs: 0,
+      departureMs: 0,
+      afterMidnight: false,
+    },
+    {
+      id: "b",
+      name: "Koniec",
+      lat: 50,
+      lon: 16,
+      sequence: 2,
+      arrivalMs: 3600000,
+      departureMs: 3600000,
+      afterMidnight: false,
+    },
+  ],
 } satisfies CoursePreview;
-const card = renderToStaticMarkup(<CoursePreviewCard course={course} onClose={noop} onFit={noop} onBack={noop} onSelectStop={noop} />);
+const card = renderToStaticMarkup(
+  <CoursePreviewCard
+    course={course}
+    onClose={noop}
+    onFit={noop}
+    onBack={noop}
+    onSelectStop={noop}
+  />,
+);
 assert.doesNotMatch(card, /12,5 km/);
 assert.match(card, /przystanków/);
 assert.match(card, /course-preview-sidebar-root/);
@@ -104,9 +144,25 @@ assert.doesNotMatch(card, /md:w-\[336px\]/, "stara, szersza wersja panelu nie wr
 (globalThis as unknown as { window?: unknown }).window = {
   matchMedia: () => ({ matches: false }),
 };
-const mobileCard = renderToStaticMarkup(<CoursePreviewCard course={course} onClose={noop} onFit={noop} onBack={noop} onSelectStop={noop} />);
-assert.match(mobileCard, /course-drawer-toggle/, "na telefonie renderuje uchwyt do wysuwania prawego sidebara");
-assert.match(mobileCard, /data-open="false"/, "na telefonie prawy sidebar startuje zwinięty, nie zasłaniając mapy");
+const mobileCard = renderToStaticMarkup(
+  <CoursePreviewCard
+    course={course}
+    onClose={noop}
+    onFit={noop}
+    onBack={noop}
+    onSelectStop={noop}
+  />,
+);
+assert.match(
+  mobileCard,
+  /course-drawer-toggle/,
+  "na telefonie renderuje uchwyt do wysuwania prawego sidebara",
+);
+assert.match(
+  mobileCard,
+  /data-open="false"/,
+  "na telefonie prawy sidebar startuje zwinięty, nie zasłaniając mapy",
+);
 
 // Na telefonie po wysunięciu panelu przyciemniamy tylko wąski pas mapy obok
 // panelu (mapa z trasą zostaje widoczna), a nie cały ekran.
@@ -114,28 +170,69 @@ assert.match(mobileCard, /data-open="false"/, "na telefonie prawy sidebar startu
   matchMedia: () => ({ matches: true }),
 };
 const openMobile = renderToStaticMarkup(
-  <CoursePreviewCard course={course} onClose={noop} onFit={noop} onBack={noop} onSelectStop={noop} />,
+  <CoursePreviewCard
+    course={course}
+    onClose={noop}
+    onFit={noop}
+    onBack={noop}
+    onSelectStop={noop}
+  />,
 );
 assert.match(openMobile, /data-open="true"/);
-assert.match(openMobile, /w-\[calc\(100%-min\(300px,84vw\)\)\]/, "przyciemnienie tylko obok panelu");
-assert.doesNotMatch(openMobile, /absolute inset-0 bg-black\/25/, "nie przyciemniamy całej mapy na telefonie");
+assert.match(
+  openMobile,
+  /w-\[calc\(100%-min\(300px,84vw\)\)\]/,
+  "przyciemnienie tylko obok panelu",
+);
+assert.doesNotMatch(
+  openMobile,
+  /absolute inset-0 bg-black\/25/,
+  "nie przyciemniamy całej mapy na telefonie",
+);
 delete (globalThis as unknown as { window?: unknown }).window;
 delete (globalThis as unknown as { window?: unknown }).window;
 
 // ── Trasa do wybranego przystanku (podróżny wysiada wcześniej niż na pętli) ──
 const coursePath: [number, number][] = [
-  [50.7700, 16.2800],
-  [50.7700, 16.2900],
-  [50.7700, 16.3000],
+  [50.77, 16.28],
+  [50.77, 16.29],
+  [50.77, 16.3],
 ];
 const timedCourse = {
   ...course,
   polylines: [coursePath],
   path: coursePath,
   stops: [
-    { id: "a", name: "Start", lat: 50.77, lon: 16.28, sequence: 1, arrivalMs: 0, departureMs: 0, afterMidnight: false },
-    { id: "b", name: "Pośredni", lat: 50.77, lon: 16.295, sequence: 2, arrivalMs: 600_000, departureMs: 600_000, afterMidnight: false },
-    { id: "c", name: "Koniec", lat: 50.77, lon: 16.3, sequence: 3, arrivalMs: 1_200_000, departureMs: 1_200_000, afterMidnight: false },
+    {
+      id: "a",
+      name: "Start",
+      lat: 50.77,
+      lon: 16.28,
+      sequence: 1,
+      arrivalMs: 0,
+      departureMs: 0,
+      afterMidnight: false,
+    },
+    {
+      id: "b",
+      name: "Pośredni",
+      lat: 50.77,
+      lon: 16.295,
+      sequence: 2,
+      arrivalMs: 600_000,
+      departureMs: 600_000,
+      afterMidnight: false,
+    },
+    {
+      id: "c",
+      name: "Koniec",
+      lat: 50.77,
+      lon: 16.3,
+      sequence: 3,
+      arrivalMs: 1_200_000,
+      departureMs: 1_200_000,
+      afterMidnight: false,
+    },
   ],
 } satisfies CoursePreview;
 
@@ -151,7 +248,11 @@ const withTarget = renderToStaticMarkup(
     onSelectRouteTarget={(index) => targets.push(index)}
   />,
 );
-assert.match(withTarget, /Trasa do przystanku/, "panel pokazuje podsumowanie dojazdu do wybranego przystanku");
+assert.match(
+  withTarget,
+  /Trasa do przystanku/,
+  "panel pokazuje podsumowanie dojazdu do wybranego przystanku",
+);
 assert.match(withTarget, /Pośredni/, "wybrany przystanek jest nazwany");
 assert.match(withTarget, /Tu wysiadasz/, "wybrany przystanek jest wyróżniony na osi kursu");
 assert.match(withTarget, /course-target-clear/, "jest powrót do całej trasy kursu");
@@ -159,7 +260,11 @@ assert.match(withTarget, /course-target-clear/, "jest powrót do całej trasy ku
 assert.match(withTarget, /Na mapie widać dojazd do tego przystanku/);
 assert.match(withTarget, /Dopasuj/);
 assert.match(withTarget, /10 min jazdy/, "czas jazdy do przystanku liczony od startu kursu");
-assert.match(withTarget, /course-preview-stop-center/, "obok wyboru trasy jest nadal podgląd przystanku na mapie");
+assert.match(
+  withTarget,
+  /course-preview-stop-center/,
+  "obok wyboru trasy jest nadal podgląd przystanku na mapie",
+);
 
 const wholeCourse = renderToStaticMarkup(
   <CoursePreviewCard
@@ -172,38 +277,39 @@ const wholeCourse = renderToStaticMarkup(
   />,
 );
 assert.doesNotMatch(wholeCourse, /Trasa do przystanku/, "bez wyboru nie ma podsumowania wycinka");
-assert.match(wholeCourse, /Kliknij przystanek, aby zobaczyć trasę do niego/, "lista podpowiada, że klik pokazuje trasę do przystanku");
+assert.match(
+  wholeCourse,
+  /Kliknij przystanek, aby zobaczyć trasę do niego/,
+  "lista podpowiada, że klik pokazuje trasę do przystanku",
+);
 
 // Geometria: trasa do przystanku kończy się pod tym przystankiem, nie na pętli.
 const { courseStopTarget, courseRoutePath } = await import("../src/lib/courseRoute");
-assert.deepEqual(courseRoutePath(timedCourse), coursePath, "liczymy po tej samej geometrii, którą rysuje mapa");
+assert.deepEqual(
+  courseRoutePath(timedCourse),
+  coursePath,
+  "liczymy po tej samej geometrii, którą rysuje mapa",
+);
 const slice = courseStopTarget(timedCourse, 1);
 assert.ok(slice, "wycinek do przystanku pośredniego istnieje");
 assert.ok(Math.abs(slice!.path.at(-1)![1] - 16.295) < 0.0002, "linia kończy się pod przystankiem");
 assert.ok(slice!.rideMs === 600_000, "jazda od startu do przystanku to 10 minut");
 const toEnd = courseStopTarget(timedCourse, 2);
-assert.ok(toEnd && Math.abs(toEnd.meters - 1_408) < 60, "do końca kursu jest ok. 1,4 km po tej szerokości geograficznej");
+assert.ok(
+  toEnd && Math.abs(toEnd.meters - 1_408) < 60,
+  "do końca kursu jest ok. 1,4 km po tej szerokości geograficznej",
+);
 
 // ── 1. Ultra-kompaktowy prawy pasek narzędzi mapy (MapControls) ──
 const controlsHtml = renderToStaticMarkup(
-  <MapControls
-    onZoomIn={noop}
-    onZoomOut={noop}
-    onFit={noop}
-    onLocate={noop}
-    locateState="idle"
-  />,
+  <MapControls onZoomIn={noop} onZoomOut={noop} onFit={noop} onLocate={noop} locateState="idle" />,
 );
 assert.equal(
   (controlsHtml.match(/data-testid="map-controls-bar"/g) ?? []).length,
   1,
   "narzędzia po prawej stronie mapy są w jednym kompaktowym kontenerze",
 );
-for (const label of [
-  "Wycentruj na mojej lokalizacji",
-  "Przybliż mapę",
-  "Oddal mapę",
-]) {
+for (const label of ["Wycentruj na mojej lokalizacji", "Przybliż mapę", "Oddal mapę"]) {
   assert.match(controlsHtml, new RegExp(`aria-label="${label}"`), `zachowany przycisk: ${label}`);
 }
 assert.doesNotMatch(
@@ -225,13 +331,7 @@ assert.match(controlsWithFitHtml, /Dopasuj trasę do widoku/);
 // Serce nie siedzi już w pionowym pasku narzędzi — jest osobną zakładką
 // przyklejoną do prawej krawędzi mapy, bez napisu i bez licznika w treści.
 const controlsWithoutFavoritesHtml = renderToStaticMarkup(
-  <MapControls
-    onZoomIn={noop}
-    onZoomOut={noop}
-    onFit={noop}
-    onLocate={noop}
-    locateState="idle"
-  />,
+  <MapControls onZoomIn={noop} onZoomOut={noop} onFit={noop} onLocate={noop} locateState="idle" />,
 );
 assert.doesNotMatch(
   controlsWithoutFavoritesHtml,
@@ -239,18 +339,24 @@ assert.doesNotMatch(
   "serce ulubionych nie zajmuje miejsca w pionowym pasku narzędzi mapy",
 );
 
-const edgeFavoriteTabHtml = renderToStaticMarkup(
-  <MapEdgeFavoriteTab count={3} onOpen={noop} />,
-);
+const edgeFavoriteTabHtml = renderToStaticMarkup(<MapEdgeFavoriteTab count={3} onOpen={noop} />);
 assert.match(edgeFavoriteTabHtml, /data-testid="map-favorites-toggle"/);
-assert.match(edgeFavoriteTabHtml, /rounded-l-full/, "zakładka jest przyklejona do prawej krawędzi mapy");
+assert.match(
+  edgeFavoriteTabHtml,
+  /rounded-l-full/,
+  "zakładka jest przyklejona do prawej krawędzi mapy",
+);
 assert.match(edgeFavoriteTabHtml, /Ulubione · 3/, "liczba ulubionych zostaje w podpowiedzi");
 assert.doesNotMatch(
   edgeFavoriteTabHtml,
   />\s*Ulubione\s*</,
   "zakładka ma tylko ikonę serca — bez napisu zajmującego miejsce",
 );
-assert.doesNotMatch(edgeFavoriteTabHtml, /\d+<\/span>\s*<\/button>/, "bez widocznego licznika w zakładce");
+assert.doesNotMatch(
+  edgeFavoriteTabHtml,
+  /\d+<\/span>\s*<\/button>/,
+  "bez widocznego licznika w zakładce",
+);
 
 // ── 2. Kompaktowy pasek na mapie (MapQuickBar) + wysuwany sidebar (MapInfoSidebar) ──
 const sampleStops: BusStop[] = [
@@ -339,7 +445,11 @@ const closedSidebarHtml = renderToStaticMarkup(
     userLocation={sampleUserLocation}
   />,
 );
-assert.match(closedSidebarHtml, /data-open="false"/, "sidebar startuje zwinięty, odsłaniając 100% mapy");
+assert.match(
+  closedSidebarHtml,
+  /data-open="false"/,
+  "sidebar startuje zwinięty, odsłaniając 100% mapy",
+);
 assert.match(closedSidebarHtml, /inert=""/, "zwinięty sidebar jest nieaktywny dla tabulacji");
 
 // Główny widok sidebara ("home") pokazuje zwięzłe skróty zamiast wszystkich przełączników naraz
@@ -396,8 +506,16 @@ assert.match(liveFleetHtml, /Wszystkie \(1\)/);
 assert.match(liveFleetHtml, /MZUK/);
 assert.match(liveFleetHtml, /ŚKA/);
 assert.match(liveFleetHtml, /Odśwież pozycje GPS autobusów/);
-assert.doesNotMatch(liveFleetHtml, /Inni|Inny|Pozostali operatorzy/, "brak kategorii 'inne' w filtrach przewoźnika");
-assert.doesNotMatch(liveFleetHtml, /type="search"/, "hideSearch zapobiega duplikacji pola wyszukiwania pod MapQuickBar");
+assert.doesNotMatch(
+  liveFleetHtml,
+  /Inni|Inny|Pozostali operatorzy/,
+  "brak kategorii 'inne' w filtrach przewoźnika",
+);
+assert.doesNotMatch(
+  liveFleetHtml,
+  /type="search"/,
+  "hideSearch zapobiega duplikacji pola wyszukiwania pod MapQuickBar",
+);
 
 const liveFleetOffHtml = renderToStaticMarkup(
   <LiveFleetControl
@@ -461,7 +579,11 @@ assert.match(
 assert.match(liveFleetFavoritesHtml, /Pokaż wszystkie autobusy/);
 
 assert.match(liveFleetOffHtml, /aria-pressed="false"/);
-assert.doesNotMatch(liveFleetOffHtml, /Wszystkie \(1\)/, "po wyłączeniu GPS filtry chowają się, a sam przycisk GPS pozostaje na mapie");
+assert.doesNotMatch(
+  liveFleetOffHtml,
+  /Wszystkie \(1\)/,
+  "po wyłączeniu GPS filtry chowają się, a sam przycisk GPS pozostaje na mapie",
+);
 
 // Styl mapy znajduje się w prawym pionowym pasku MapControls
 const mapControlsWithStyleHtml = renderToStaticMarkup(
@@ -520,7 +642,11 @@ const combinedTravelerSearch = renderToStaticMarkup(
 );
 assert.match(combinedTravelerSearch, /Brygada 7\/01/, "pokazuje pasujący autobus GPS");
 assert.match(combinedTravelerSearch, /Piłsudskiego - Plac Tuwima/, "pokazuje pasujący przystanek");
-assert.doesNotMatch(combinedTravelerSearch, /\bS1\b/, "podróżny nie widzi linii planistycznej S1 na przystanku");
+assert.doesNotMatch(
+  combinedTravelerSearch,
+  /\bS1\b/,
+  "podróżny nie widzi linii planistycznej S1 na przystanku",
+);
 
 const travelerS1Search = renderToStaticMarkup(
   <BusSearch
@@ -533,7 +659,11 @@ const travelerS1Search = renderToStaticMarkup(
     isPlanner={false}
   />,
 );
-assert.match(travelerS1Search, /Brak przystanków pasujących do wyszukiwania/, "S1 nie zwraca przystanków dla podróżnego");
+assert.match(
+  travelerS1Search,
+  /Brak przystanków pasujących do wyszukiwania/,
+  "S1 nie zwraca przystanków dla podróżnego",
+);
 
 const plannerS1Search = renderToStaticMarkup(
   <BusSearch
@@ -546,13 +676,27 @@ const plannerS1Search = renderToStaticMarkup(
     isPlanner={true}
   />,
 );
-assert.match(plannerS1Search, /Piłsudskiego - Plac Tuwima/, "planista znajduje przystanek po linii S1");
+assert.match(
+  plannerS1Search,
+  /Piłsudskiego - Plac Tuwima/,
+  "planista znajduje przystanek po linii S1",
+);
 assert.match(plannerS1Search, /\bS1\b/, "planista widzi S1 na liście linii przystanku");
 
 // ── 3. Usunięty komunikat „Przystanki są ukryte. Pokaż przystanki” i dolny guzik „Przystanki” ──
-const appSource = await readFile(new URL("../src/components/MapPlanerApp.tsx", import.meta.url), "utf8");
-const sidebarSource = await readFile(new URL("../src/components/MapInfoSidebar.tsx", import.meta.url), "utf8");
-assert.doesNotMatch(appSource, /Przystanki są ukryte\./, "usunięto komunikat o ukrytych przystankach");
+const appSource = await readFile(
+  new URL("../src/components/MapPlanerApp.tsx", import.meta.url),
+  "utf8",
+);
+const sidebarSource = await readFile(
+  new URL("../src/components/MapInfoSidebar.tsx", import.meta.url),
+  "utf8",
+);
+assert.doesNotMatch(
+  appSource,
+  /Przystanki są ukryte\./,
+  "usunięto komunikat o ukrytych przystankach",
+);
 assert.doesNotMatch(appSource, /StopFinder/, "usunięto osobny dolny przycisk Przystanki");
 
 // ── 4. Pasek ikon przy lewej krawędzi (Icon Rail) + zintegrowane widoki w jednym sidebarze ──
@@ -580,7 +724,11 @@ const desktopClosedWithRailHtml = renderToStaticMarkup(
     />
   </>,
 );
-assert.match(desktopClosedWithRailHtml, /data-testid="map-icon-rail"/, "na desktopie stały wąski pasek ikon przy lewej krawędzi");
+assert.match(
+  desktopClosedWithRailHtml,
+  /data-testid="map-icon-rail"/,
+  "na desktopie stały wąski pasek ikon przy lewej krawędzi",
+);
 for (const railId of [
   "map-sidebar-toggle",
   "rail-trip",
@@ -591,7 +739,11 @@ for (const railId of [
   "rail-theme",
   "rail-home",
 ]) {
-  assert.match(desktopClosedWithRailHtml, new RegExp(`data-testid="${railId}"`), `ikona na pasku bocznym: ${railId}`);
+  assert.match(
+    desktopClosedWithRailHtml,
+    new RegExp(`data-testid="${railId}"`),
+    `ikona na pasku bocznym: ${railId}`,
+  );
 }
 assert.doesNotMatch(desktopClosedWithRailHtml, /rail-gps|rail-appearance/);
 assert.equal(
@@ -640,7 +792,11 @@ const embeddedStopHtml = renderToStaticMarkup(
   />,
 );
 assert.match(embeddedStopHtml, /data-view="stop"/);
-assert.match(embeddedStopHtml, /data-testid="map-sidebar-back"/, "widok przystanku pozwala jednym kliknięciem wrócić do menu");
+assert.match(
+  embeddedStopHtml,
+  /data-testid="map-sidebar-back"/,
+  "widok przystanku pozwala jednym kliknięciem wrócić do menu",
+);
 assert.match(embeddedStopHtml, /Piłsudskiego - Plac Tuwima/);
 assert.match(embeddedStopHtml, /data-testid="favorite-stop-toggle"/);
 assert.equal(
@@ -659,12 +815,28 @@ const favoriteSidebarHtml = renderToStaticMarkup(
     userLocation={sampleUserLocation}
     locationStatus="active"
     favoriteStops={[sampleStops[0]]}
-    favoriteBuses={[{ vehicleId: sampleVehicles[0].vehicleId, routeName: sampleVehicles[0].routeName, operatorName: sampleVehicles[0].operatorName, lat: sampleVehicles[0].lat, lon: sampleVehicles[0].lon, lastSeen: sampleVehicles[0].timestamp }]}
-    favoriteLines={[{ shortName: "7", longName: "Linia 7", color: "#14532d", textColor: "#ffffff" }]}
+    favoriteBuses={[
+      {
+        vehicleId: sampleVehicles[0].vehicleId,
+        routeName: sampleVehicles[0].routeName,
+        operatorName: sampleVehicles[0].operatorName,
+        lat: sampleVehicles[0].lat,
+        lon: sampleVehicles[0].lon,
+        lastSeen: sampleVehicles[0].timestamp,
+      },
+    ]}
+    favoriteLines={[
+      { shortName: "7", longName: "Linia 7", color: "#14532d", textColor: "#ffffff" },
+    ]}
     activeFavoriteStop={sampleStops[0]}
     activeFavoriteStopIsSaved
     activeFavoriteBus={sampleVehicles[0]}
-    activeFavoriteLine={{ shortName: "7", longName: "Linia 7", color: "#14532d", textColor: "#ffffff" }}
+    activeFavoriteLine={{
+      shortName: "7",
+      longName: "Linia 7",
+      color: "#14532d",
+      textColor: "#ffffff",
+    }}
     onToggleFavoriteStop={noop}
     onToggleFavoriteBus={noop}
     onToggleFavoriteBusItem={noop}
@@ -706,7 +878,16 @@ const favoritesFilteredHtml = renderToStaticMarkup(
     favoritesOnly
     onToggleFavoritesOnly={noop}
     favoriteBusCount={1}
-    favoriteBuses={[{ vehicleId: sampleVehicles[0].vehicleId, routeName: sampleVehicles[0].routeName, operatorName: sampleVehicles[0].operatorName, lat: sampleVehicles[0].lat, lon: sampleVehicles[0].lon, lastSeen: sampleVehicles[0].timestamp }]}
+    favoriteBuses={[
+      {
+        vehicleId: sampleVehicles[0].vehicleId,
+        routeName: sampleVehicles[0].routeName,
+        operatorName: sampleVehicles[0].operatorName,
+        lat: sampleVehicles[0].lat,
+        lon: sampleVehicles[0].lon,
+        lastSeen: sampleVehicles[0].timestamp,
+      },
+    ]}
   />,
 );
 assert.match(
@@ -774,7 +955,11 @@ const relined = recordFavoriteBusSightings(
 assert.ok(relined, "przesiadka na inną linię jest nowym wpisem w dzienniku");
 assert.equal(relined![0].sightings?.at(-1)?.line, "11");
 assert.equal(relined![0].routeName, "11", "ulubiony pokazuje aktualną linię wozu");
-assert.deepEqual(sightingLines(relined![0].sightings), ["11", "7"], "podsumowanie linii sortuje od najczęstszej");
+assert.deepEqual(
+  sightingLines(relined![0].sightings),
+  ["11", "7"],
+  "podsumowanie linii sortuje od najczęstszej",
+);
 assert.match(describeAge(sightingBase, sightingBase + 2 * 60_000), /2 min temu/);
 assert.match(describeAge(sightingBase, sightingBase + 3 * 3_600_000), /3 godz. temu/);
 
@@ -785,7 +970,17 @@ const manySightings = Array.from({ length: MAX_SIGHTINGS + 10 }, (_, index) => (
   operatorName: "ŚKA",
 }));
 const trimmed = recordFavoriteBusSightings(
-  [{ vehicleId: "404", routeName: "7", operatorName: "ŚKA", lat: 50.77, lon: 16.28, lastSeen: sightingBase, sightings: manySightings }],
+  [
+    {
+      vehicleId: "404",
+      routeName: "7",
+      operatorName: "ŚKA",
+      lat: 50.77,
+      lon: 16.28,
+      lastSeen: sightingBase,
+      sightings: manySightings,
+    },
+  ],
   [sampleVehicles[0]],
   sightingBase + (MAX_SIGHTINGS + 10) * 2 * 60_000 + 15 * 60_000,
 );
@@ -825,7 +1020,10 @@ const daySightings = [
 ];
 assert.deepEqual(
   sightingLinePeriods(daySightings).map((period) => [period.line, period.count]),
-  [["5", 3], ["18", 2]],
+  [
+    ["5", 3],
+    ["18", 2],
+  ],
   "dziennik dzieli się na nieprzerwane okresy jazdy jedną linią",
 );
 assert.equal(
@@ -903,7 +1101,6 @@ assert.doesNotMatch(
   "bez zmiany linii nie ma zbędnego komunikatu — zostaje sam zakres",
 );
 
-
 // Filtr floty jest też dostępny w panelu bocznym (na wąskich ekranach pasek GPS chowa się)
 const favoriteFleetSidebarHtml = renderToStaticMarkup(
   <MapInfoSidebar
@@ -972,7 +1169,11 @@ const busCardWithLogHtml = renderToStaticMarkup(
 assert.match(busCardWithLogHtml, /data-testid="live-bus-favorite-log"/);
 assert.match(busCardWithLogHtml, /Dziennik ulubionego/);
 assert.match(busCardWithLogHtml, /Ostatnio: .*linia 11/);
-assert.doesNotMatch(embeddedBusHtml, /data-mobile-sheet="bus"/, "w trybie embedded karta autobusu nie tworzy osobnej dolnej szuflady");
+assert.doesNotMatch(
+  embeddedBusHtml,
+  /data-mobile-sheet="bus"/,
+  "w trybie embedded karta autobusu nie tworzy osobnej dolnej szuflady",
+);
 
 const embeddedCourseHtml = renderToStaticMarkup(
   <MapInfoSidebar
@@ -995,12 +1196,24 @@ const embeddedCourseHtml = renderToStaticMarkup(
 );
 assert.match(embeddedCourseHtml, /data-view="course"/);
 assert.match(embeddedCourseHtml, /course-preview-card/);
-assert.doesNotMatch(embeddedCourseHtml, /course-drawer-tab/, "osadzony w lewym sidebarze podgląd kursu nie dubluje prawego uchwytu");
+assert.doesNotMatch(
+  embeddedCourseHtml,
+  /course-drawer-tab/,
+  "osadzony w lewym sidebarze podgląd kursu nie dubluje prawego uchwytu",
+);
 
 // ── 5. Znaczniki zależne od przybliżenia + kompaktowe pigułki autobusów bez pustych boksów ──
 const cssSource = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
-assert.match(cssSource, /data-zoom-tier="far"/, "styl kropek przystanków dla dalekiego widoku mapy");
-assert.match(cssSource, /data-zoom-tier="city"/, "styl dyskretnych kropek przystanków dla skali miasta");
+assert.match(
+  cssSource,
+  /data-zoom-tier="far"/,
+  "styl kropek przystanków dla dalekiego widoku mapy",
+);
+assert.match(
+  cssSource,
+  /data-zoom-tier="city"/,
+  "styl dyskretnych kropek przystanków dla skali miasta",
+);
 assert.doesNotMatch(
   cssSource,
   /\.live-bus-label\s*\{\s*opacity:\s*0/,
@@ -1023,8 +1236,16 @@ const busMarkerSample = buildBusMarker(
   { kursowka: true, vehicleNumber: true },
   false,
 );
-assert.match(busMarkerSample.html, /class="live-bus-line">7</, "numer linii jest zawsze oznaczony jako główny element pigułki");
-assert.match(busMarkerSample.html, /class="live-bus-extra">\/01</, "końcówka brygady ma klasę live-bus-extra chowaną przy oddaleniu");
+assert.match(
+  busMarkerSample.html,
+  /class="live-bus-line">7</,
+  "numer linii jest zawsze oznaczony jako główny element pigułki",
+);
+assert.match(
+  busMarkerSample.html,
+  /class="live-bus-extra">\/01</,
+  "końcówka brygady ma klasę live-bus-extra chowaną przy oddaleniu",
+);
 assert.match(
   busMarkerSample.html,
   /class="live-bus-veh-group"><span class="live-bus-sep">\|<\/span><span class="live-bus-veh">#404<\/span><\/span>/,
@@ -1075,20 +1296,6 @@ for (const emptyRoute of ["", "   ", "?", "-"]) {
 }
 
 // ── 7. Telefon: szuflada planera nie może nachodzić na panel boczny mapy ──
-const mobileSheetProps = {
-  expanded: false,
-  onToggle: noop,
-  waypoints: [],
-  metrics: {
-    id: "bus12" as never,
-    distance: 0,
-    duration: 0,
-    restrictions: 0,
-    toll: 0,
-    automaticDuration: 0,
-  },
-  routeReady: false,
-};
 
 // ── Planer na telefonie: jedno miejsce (panel boczny), bez drugiej szuflady ──
 // Wcześniej na wąskim ekranie planer trafiał do dolnej szuflady, a widok
@@ -1098,11 +1305,7 @@ assert.doesNotMatch(
   /MobilePlannerSheet/,
   "aplikacja nie renderuje już drugiej, dolnej szuflady planera",
 );
-assert.doesNotMatch(
-  appSource,
-  /mobileExpanded/,
-  "zniknął stan rozwinięcia dolnej szuflady",
-);
+assert.doesNotMatch(appSource, /mobileExpanded/, "zniknął stan rozwinięcia dolnej szuflady");
 assert.doesNotMatch(
   appSource,
   /!isDesktop/,
@@ -1139,11 +1342,7 @@ const planningPanelSource = await readFile(
   new URL("../src/components/PlanningPanel.tsx", import.meta.url),
   "utf8",
 );
-assert.match(
-  planningPanelSource,
-  /MapRouteCard/,
-  "karta trasy jest teraz częścią planera",
-);
+assert.match(planningPanelSource, /MapRouteCard/, "karta trasy jest teraz częścią planera");
 assert.match(
   planningPanelSource,
   /Dopasuj trasę do widoku mapy/,
@@ -1155,10 +1354,21 @@ assert.doesNotMatch(
   "planer nie powtarza tytułu, który pokazuje już nagłówek panelu bocznego",
 );
 
-const mapViewSource = await readFile(new URL("../src/components/MapView.tsx", import.meta.url), "utf8");
-assert.match(mapViewSource, /dataset\.zoomTier/, "MapView aktualizuje data-zoom-tier przy zmianie przybliżenia");
+const mapViewSource = await readFile(
+  new URL("../src/components/MapView.tsx", import.meta.url),
+  "utf8",
+);
+assert.match(
+  mapViewSource,
+  /dataset\.zoomTier/,
+  "MapView aktualizuje data-zoom-tier przy zmianie przybliżenia",
+);
 assert.match(mapViewSource, /"close"/, "MapView ustawia pełny tryb close przy dużym przybliżeniu");
-assert.match(mapViewSource, /courseStopLabels/, "MapView tworzy warstwę numerów przystanków 1, 2, 3…");
+assert.match(
+  mapViewSource,
+  /courseStopLabels/,
+  "MapView tworzy warstwę numerów przystanków 1, 2, 3…",
+);
 assert.equal(
   (mapViewSource.match(/data-course-stop-num=/g) ?? []).length >= 2,
   true,
@@ -1230,7 +1440,11 @@ const courseCardWithNavHtml = renderToStaticMarkup(
     onStartNavigation={noop}
   />,
 );
-assert.match(courseCardWithNavHtml, /course-start-navigation/, "w podglądzie kursu jest przycisk uruchomienia nawigacji po trasie");
+assert.match(
+  courseCardWithNavHtml,
+  /course-start-navigation/,
+  "w podglądzie kursu jest przycisk uruchomienia nawigacji po trasie",
+);
 assert.match(courseCardWithNavHtml, /Nawiguj po trasie kursu/);
 
 // Trasa ze skrętem w prawo o 90° (północ -> wschód) i 3 przystankami
@@ -1240,19 +1454,19 @@ const turnCourse: CoursePreview = {
   endMs: 1_700_000_600_000,
   polylines: [
     [
-      [50.7700, 16.2800],
-      [50.7720, 16.2800],
-      [50.7740, 16.2800], // skręt w prawo na wschód
-      [50.7740, 16.2840],
-      [50.7740, 16.2880],
+      [50.77, 16.28],
+      [50.772, 16.28],
+      [50.774, 16.28], // skręt w prawo na wschód
+      [50.774, 16.284],
+      [50.774, 16.288],
     ],
   ],
   stops: [
     {
       id: "s1",
       name: "Piłsudskiego - Start",
-      lat: 50.7700,
-      lon: 16.2800,
+      lat: 50.77,
+      lon: 16.28,
       sequence: 1,
       arrivalMs: 1_700_000_000_000,
       departureMs: 1_700_000_000_000,
@@ -1261,8 +1475,8 @@ const turnCourse: CoursePreview = {
     {
       id: "s2",
       name: "Sikorskiego - Skrzyżowanie",
-      lat: 50.7740,
-      lon: 16.2800,
+      lat: 50.774,
+      lon: 16.28,
       sequence: 2,
       arrivalMs: 1_700_000_300_000,
       departureMs: 1_700_000_300_000,
@@ -1271,8 +1485,8 @@ const turnCourse: CoursePreview = {
     {
       id: "s3",
       name: "Piaskowa Góra - Pętla",
-      lat: 50.7740,
-      lon: 16.2880,
+      lat: 50.774,
+      lon: 16.288,
       sequence: 3,
       arrivalMs: 1_700_000_600_000,
       departureMs: 1_700_000_600_000,
@@ -1298,7 +1512,7 @@ assert.ok(
 const onRouteState = evaluateCourseNavigation({
   route: navRoute,
   mode: "gps",
-  gps: { lat: 50.7720, lon: 16.2800, accuracy: 10, speedKmh: 32, heading: 0 },
+  gps: { lat: 50.772, lon: 16.28, accuracy: 10, speedKmh: 32, heading: 0 },
   simMeters: 0,
   prevAlongMeters: 0,
   nowMs: 1_700_000_150_000 + 90_000,
@@ -1307,13 +1521,19 @@ const onRouteState = evaluateCourseNavigation({
 });
 assert.equal(onRouteState.offRoute, false, "pojazd na trasie nie zgłasza zjechania z linii");
 assert.equal(onRouteState.nextStop?.number, 2, "następny przystanek to #2");
-assert.equal(onRouteState.nextManeuver.kind, "right", "sterownik zapowiada zbliżający się skręt w prawo");
+assert.equal(
+  onRouteState.nextManeuver.kind,
+  "right",
+  "sterownik zapowiada zbliżający się skręt w prawo",
+);
 assert.ok(
   onRouteState.scheduleDeltaSeconds !== null &&
     Math.abs(onRouteState.scheduleDeltaSeconds - 90) <= 5,
   `odchyłka rozkładowa wylicza ~90 s opóźnienia (jest ${onRouteState.scheduleDeltaSeconds})`,
 );
-assert.ok(onRouteState.splitPath.passed.length >= 2 && onRouteState.splitPath.remaining.length >= 2);
+assert.ok(
+  onRouteState.splitPath.passed.length >= 2 && onRouteState.splitPath.remaining.length >= 2,
+);
 
 const hudOnRouteHtml = renderToStaticMarkup(
   <CourseNavigationHud
@@ -1345,7 +1565,7 @@ assert.match(hudOnRouteHtml, /-1:30/, "sterownik pokazuje opóźnienie w formaci
 const offRouteState = evaluateCourseNavigation({
   route: navRoute,
   mode: "gps",
-  gps: { lat: 50.7720, lon: 16.2750, accuracy: 10, speedKmh: 25 },
+  gps: { lat: 50.772, lon: 16.275, accuracy: 10, speedKmh: 25 },
   simMeters: 0,
   prevAlongMeters: onRouteState.alongMeters,
   nowMs: 1_700_000_200_000,
@@ -1374,7 +1594,11 @@ const hudOffRouteHtml = renderToStaticMarkup(
     onStopNavigation={noop}
   />,
 );
-assert.match(hudOffRouteHtml, /course-nav-offroute/, "sterownik ostrzega o zjechaniu z trasy linii");
+assert.match(
+  hudOffRouteHtml,
+  /course-nav-offroute/,
+  "sterownik ostrzega o zjechaniu z trasy linii",
+);
 
 // ── 8. Jedna skala warstw i wspólne panele/guziki ──
 // Wszystkie panele nad mapą muszą brać kolejność z `src/config/ui.ts`, a nie z
@@ -1408,7 +1632,9 @@ assert.equal(
   "warstwa dawnej dolnej szuflady planera została usunięta",
 );
 assert.ok(
-  LAYERS.developerHud < LAYERS.contextMenu && LAYERS.contextMenu < LAYERS.modal && LAYERS.modal < LAYERS.toast,
+  LAYERS.developerHud < LAYERS.contextMenu &&
+    LAYERS.contextMenu < LAYERS.modal &&
+    LAYERS.modal < LAYERS.toast,
   "diagnostyka < menu kontekstowe < okna modalne < powiadomienia",
 );
 
@@ -1487,10 +1713,25 @@ for (const className of toolClassMatches) {
 // Powiadomienia: jedna implementacja i jedna warstwa.
 const toastModule = await readFile(new URL("../src/components/Toast.tsx", import.meta.url), "utf8");
 assert.match(toastModule, /layerStyle\("toast"\)|LAYERS\.toast/, "toast bierze warstwę z LAYERS");
-assert.match(toastModule, /env\(safe-area-inset-bottom\)/, "toast nie wchodzi pod pasek gestów na telefonie");
-assert.match(toastModule, /whitespace-normal break-words/, "toast zawija wielozdaniowe komunikaty bez obcinania");
-const modalsModule = await readFile(new URL("../src/components/Modals.tsx", import.meta.url), "utf8");
-assert.match(modalsModule, /export \{ Toast \}/, "Modals re-eksportuje wspólny Toast zamiast własnej kopii");
+assert.match(
+  toastModule,
+  /env\(safe-area-inset-bottom\)/,
+  "toast nie wchodzi pod pasek gestów na telefonie",
+);
+assert.match(
+  toastModule,
+  /whitespace-normal break-words/,
+  "toast zawija wielozdaniowe komunikaty bez obcinania",
+);
+const modalsModule = await readFile(
+  new URL("../src/components/Modals.tsx", import.meta.url),
+  "utf8",
+);
+assert.match(
+  modalsModule,
+  /export \{ Toast \}/,
+  "Modals re-eksportuje wspólny Toast zamiast własnej kopii",
+);
 assert.equal(
   (modalsModule.match(/function Toast\(/g) ?? []).length,
   0,
@@ -1515,9 +1756,17 @@ const plannerUnifiedHtml = renderToStaticMarkup(
     plannerContent={<div data-testid="embedded-planner-slot">Zaplanuj trasę</div>}
   />,
 );
-assert.match(plannerUnifiedHtml, /data-testid="rail-planner"/, "pasek ikon planisty ma przycisk Planera");
+assert.match(
+  plannerUnifiedHtml,
+  /data-testid="rail-planner"/,
+  "pasek ikon planisty ma przycisk Planera",
+);
 assert.match(plannerUnifiedHtml, /data-view="planner"/, "sidebar otwiera się w widoku planera");
-assert.match(plannerUnifiedHtml, /data-testid="embedded-planner-slot"/, "treść planera renderuje się wewnątrz zunifikowanego sidebara");
+assert.match(
+  plannerUnifiedHtml,
+  /data-testid="embedded-planner-slot"/,
+  "treść planera renderuje się wewnątrz zunifikowanego sidebara",
+);
 
 // Widoczność znaczników autobusów GPS na mapie: większa i wyraźniejsza pigułka (29px z bliska,
 // 26px w skali miasta, 23px z daleka), mocny halo-cień oraz szybki przełącznik „Brygady” na pasku GPS dla Planisty/Dyspozytora.

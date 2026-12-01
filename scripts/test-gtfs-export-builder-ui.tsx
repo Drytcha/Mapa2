@@ -19,26 +19,11 @@ assert.ok(
   builderHtml.includes("Kreator nowych linii i eksport paczki GTFS"),
   "Dialog title should render",
 );
-assert.ok(
-  builderHtml.includes("Nowa linia"),
-  "Create new custom line button should render",
-);
-assert.ok(
-  builderHtml.includes("1. Linia i warianty"),
-  "Tab 1 should render",
-);
-assert.ok(
-  builderHtml.includes("2. Przystanki i trasa"),
-  "Tab 2 should render",
-);
-assert.ok(
-  builderHtml.includes("3. Rozkład i czasy"),
-  "Tab 3 should render",
-);
-assert.ok(
-  builderHtml.includes("4. Eksport GTFS"),
-  "Tab 4 should render",
-);
+assert.ok(builderHtml.includes("Nowa linia"), "Create new custom line button should render");
+assert.ok(builderHtml.includes("1. Linia i warianty"), "Tab 1 should render");
+assert.ok(builderHtml.includes("2. Przystanki i trasa"), "Tab 2 should render");
+assert.ok(builderHtml.includes("3. Rozkład i czasy"), "Tab 3 should render");
+assert.ok(builderHtml.includes("4. Eksport GTFS"), "Tab 4 should render");
 assert.ok(
   builderHtml.includes("Połącz i eksportuj GTFS (.zip)"),
   "Export GTFS ZIP CTA should render",
@@ -70,10 +55,7 @@ for (const marker of [
   'data-testid="editor-export-geojson"',
   'data-testid="editor-export-gpx"',
 ]) {
-  assert.ok(
-    editorSrc.includes(marker),
-    `LineRouteEditorPanel.tsx should contain ${marker}`,
-  );
+  assert.ok(editorSrc.includes(marker), `LineRouteEditorPanel.tsx should contain ${marker}`);
 }
 
 // 3. SSR smoke test: CustomGtfsMapDrawToolbar (rysowanie trasy + wskazywanie przystanku na mapie)
@@ -111,10 +93,7 @@ for (const marker of [
   "Po drogach (OSRM)",
   "Zastosuj trasę i wróć",
 ]) {
-  assert.ok(
-    drawToolbarHtml.includes(marker),
-    `CustomGtfsMapDrawToolbar should render "${marker}"`,
-  );
+  assert.ok(drawToolbarHtml.includes(marker), `CustomGtfsMapDrawToolbar should render "${marker}"`);
 }
 
 const pickStopHtml = renderToStaticMarkup(

@@ -240,7 +240,9 @@ export function TripSummary({
           {metrics.customSpeed !== undefined && (
             <p className="mt-1 text-[9px] font-semibold text-brand-ink">
               Własna średnia {metrics.customSpeed.toLocaleString("pl-PL")} km/h.{" "}
-              {timing?.trafficEnabled ? "Dodana korekta godzin szczytu (symulacja)." : "Czas bez korków."}
+              {timing?.trafficEnabled
+                ? "Dodana korekta godzin szczytu (symulacja)."
+                : "Czas bez korków."}
             </p>
           )}
 
@@ -286,7 +288,7 @@ interface ComparisonProps {
 const compactClock = (seconds: number) => {
   const safe = Math.max(0, Math.round(seconds));
   return `${String(Math.floor(safe / 3600)).padStart(2, "0")}:${String(
-    Math.floor((safe % 3600) / 60)
+    Math.floor((safe % 3600) / 60),
   ).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
 };
 
@@ -310,14 +312,14 @@ export function VehicleComparison({
   const base = metrics[0];
   const slowest = metrics.reduce(
     (longest, metric) => (metric.duration > longest.duration ? metric : longest),
-    metrics[0]
+    metrics[0],
   );
 
   return (
     <section
       className={cn(
         "overflow-hidden rounded-[16px] border border-line bg-surface shadow-[0_1px_2px_rgba(16,40,27,0.04)]",
-        className
+        className,
       )}
       data-testid="vehicle-comparison-panel"
     >
@@ -380,7 +382,7 @@ export function VehicleComparison({
                     title={`${metric.profile?.description ?? profileName} · ${metric.profile?.note ?? "Własna flota"}`}
                     className={cn(
                       "grid grid-cols-[minmax(0,1fr)_61px_72px_54px] items-center gap-1 rounded-md px-1.5 py-[5.5px] text-left transition-colors",
-                      selected ? "bg-brand-soft" : "hover:bg-raised"
+                      selected ? "bg-brand-soft" : "hover:bg-raised",
                     )}
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
@@ -389,7 +391,7 @@ export function VehicleComparison({
                           "grid h-[21px] w-[21px] shrink-0 place-items-center rounded-full border",
                           selected
                             ? "border-brand/30 bg-brand text-on-brand"
-                            : "border-line bg-raised text-ink-soft"
+                            : "border-line bg-raised text-ink-soft",
                         )}
                       >
                         <VehicleGlyph id={metric.id} className="h-[11px] w-[11px]" />
@@ -398,7 +400,7 @@ export function VehicleComparison({
                         <span
                           className={cn(
                             "block truncate text-[9.5px] leading-tight",
-                            selected ? "font-extrabold text-brand-ink" : "font-bold text-ink"
+                            selected ? "font-extrabold text-brand-ink" : "font-bold text-ink",
                           )}
                         >
                           {profileName}
@@ -414,7 +416,7 @@ export function VehicleComparison({
                     <span
                       className={cn(
                         "metric text-right text-[9px]",
-                        selected ? "font-bold text-brand-ink" : "font-medium text-ink-soft"
+                        selected ? "font-bold text-brand-ink" : "font-medium text-ink-soft",
                       )}
                     >
                       {compactClock(metric.duration)}
@@ -445,7 +447,7 @@ export function VehicleComparison({
                           ? "text-mute"
                           : durationDelta > 0
                             ? "text-warning"
-                            : "text-emerald-700 dark:text-emerald-400"
+                            : "text-emerald-700 dark:text-emerald-400",
                       )}
                       title={formatDelta(durationDelta)}
                     >
@@ -453,11 +455,14 @@ export function VehicleComparison({
                         ? "—"
                         : Math.abs(durationDelta) >= 3600
                           ? `${durationDelta > 0 ? "+" : "−"}${Math.floor(Math.abs(durationDelta) / 3600)}h ${String(
-                              Math.floor((Math.abs(durationDelta) % 3600) / 60)
+                              Math.floor((Math.abs(durationDelta) % 3600) / 60),
                             ).padStart(2, "0")}m`
                           : `${durationDelta > 0 ? "+" : "−"}${String(
-                              Math.floor(Math.abs(durationDelta) / 60)
-                            ).padStart(2, "0")}m ${String(Math.abs(durationDelta) % 60).padStart(2, "0")}s`}
+                              Math.floor(Math.abs(durationDelta) / 60),
+                            ).padStart(
+                              2,
+                              "0",
+                            )}m ${String(Math.abs(durationDelta) % 60).padStart(2, "0")}s`}
                     </span>
                   </button>
                 );

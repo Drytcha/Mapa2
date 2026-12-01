@@ -66,12 +66,7 @@ interface CustomGtfsMapDrawToolbarProps {
   onMapStateChange: (state: LineRouteEditorMapState | null) => void;
   handlersRef: React.MutableRefObject<LineEditorMapHandlers | null>;
   onApplyRoute: (lineId: string, variantId: string, path: LatLng[]) => void;
-  onPickStopCoords: (
-    lineId: string,
-    variantId: string,
-    lat: number,
-    lon: number,
-  ) => void;
+  onPickStopCoords: (lineId: string, variantId: string, lat: number, lon: number) => void;
   onCancel: () => void;
   onToast?: (message: string) => void;
 }
@@ -105,9 +100,7 @@ export default function CustomGtfsMapDrawToolbar({
   const [redoStack, setRedoStack] = useState<LatLng[][]>([]);
   const [mode, setMode] = useState<LineEditorMode>("draw");
   const [snapToRoad, setSnapToRoad] = useState(true);
-  const [selectedVertexIndices, setSelectedVertexIndices] = useState<number[]>(
-    [],
-  );
+  const [selectedVertexIndices, setSelectedVertexIndices] = useState<number[]>([]);
   const [busyMessage, setBusyMessage] = useState<string | null>(null);
   const [fitNonce] = useState(() => Date.now());
 
@@ -207,10 +200,7 @@ export default function CustomGtfsMapDrawToolbar({
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
         e.preventDefault();
         handleRedo();
-      } else if (
-        (e.key === "Delete" || e.key === "Backspace") &&
-        selectedRef.current.length > 0
-      ) {
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selectedRef.current.length > 0) {
         e.preventDefault();
         handleDeleteSelected();
       } else if (e.key === "Escape") {
@@ -231,12 +221,7 @@ export default function CustomGtfsMapDrawToolbar({
       onMapClick: (lat, lon) => {
         const clicked = roundCoord([lat, lon]);
         if (session.kind === "pick-stop") {
-          onPickStopCoords(
-            session.lineId,
-            session.variantId,
-            clicked[0],
-            clicked[1],
-          );
+          onPickStopCoords(session.lineId, session.variantId, clicked[0], clicked[1]);
           return;
         }
         if (modeRef.current !== "draw") return;
@@ -318,13 +303,7 @@ export default function CustomGtfsMapDrawToolbar({
       osrmAbortRef.current?.abort();
       handlersRef.current = null;
     };
-  }, [
-    session,
-    handlersRef,
-    commitPath,
-    handleDeleteSelected,
-    onPickStopCoords,
-  ]);
+  }, [session, handlersRef, commitPath, handleDeleteSelected, onPickStopCoords]);
 
   // Synchronizacja warstwy trasy z MapView
   useEffect(() => {
@@ -433,9 +412,7 @@ export default function CustomGtfsMapDrawToolbar({
             type="button"
             data-testid="custom-gtfs-map-apply"
             disabled={path.length < 2}
-            onClick={() =>
-              onApplyRoute(session.lineId, session.variantId, sanitizePath(path))
-            }
+            onClick={() => onApplyRoute(session.lineId, session.variantId, sanitizePath(path))}
             className="flex h-8 items-center gap-1.5 rounded-lg bg-brand px-3 text-[9.5px] font-extrabold text-on-brand hover:opacity-90 disabled:opacity-45"
           >
             <Check className="h-3.5 w-3.5" />
@@ -578,13 +555,12 @@ export default function CustomGtfsMapDrawToolbar({
             {snapToRoad
               ? "trasa automatycznie dopasuje się do ulic"
               : "odcinki proste bez przyciągania do ulic"}
-            ). <kbd className="rounded border border-line px-1">Ctrl+Z</kbd>{" "}
-            cofa ostatni odcinek.
+            ). <kbd className="rounded border border-line px-1">Ctrl+Z</kbd> cofa ostatni odcinek.
           </span>
         ) : mode === "vertices" ? (
           <span>
-            <b>Przeciągaj</b> kółka wierzchołków, <b>kliknij linię</b> aby dodać
-            punkt pośredni, prawy przycisk myszy usuwa punkt.
+            <b>Przeciągaj</b> kółka wierzchołków, <b>kliknij linię</b> aby dodać punkt pośredni,
+            prawy przycisk myszy usuwa punkt.
           </span>
         ) : mode === "delete" ? (
           <span>
@@ -592,8 +568,8 @@ export default function CustomGtfsMapDrawToolbar({
           </span>
         ) : (
           <span>
-            <b>Przeciągnij ramkę</b> na mapie, aby zaznaczyć fragment punktów do
-            usunięcia (klawisz <kbd className="rounded border border-line px-1">Delete</kbd>).
+            <b>Przeciągnij ramkę</b> na mapie, aby zaznaczyć fragment punktów do usunięcia (klawisz{" "}
+            <kbd className="rounded border border-line px-1">Delete</kbd>).
           </span>
         )}
       </div>

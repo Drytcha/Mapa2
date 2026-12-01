@@ -55,10 +55,7 @@ import type {
 import { MAX_WAYPOINTS } from "@/lib/types";
 import { formatBrigadeTitle } from "@/lib/brigade";
 import { normalizeBusLine } from "@/lib/busMarker";
-import {
-  dutyAssignmentStats,
-  dutyLabel,
-} from "@/lib/engine/brigadeVerification";
+import { dutyAssignmentStats, dutyLabel } from "@/lib/engine/brigadeVerification";
 import { isWaypointSet } from "@/lib/data";
 import { formatDistance, formatDuration, formatDurationShort } from "@/lib/geo";
 import { dedupeLines, filterLinesForRole, formatDutyCode, isSameDutyLine } from "@/lib/core/text";
@@ -91,17 +88,9 @@ import GtfsSchedule from "./GtfsSchedule";
 import LiveBusRunPanel from "./LiveBusRunPanel";
 import { getVehicleTripStops } from "@/lib/engine/gtfsStore";
 import { FUTURE_ROUTE_COLOR, pastRouteColor } from "@/lib/routeProgress";
-import {
-  describeLinePeriods,
-  describeSighting,
-  type FavoriteBusSighting,
-} from "@/lib/favorites";
+import { describeLinePeriods, describeSighting, type FavoriteBusSighting } from "@/lib/favorites";
 import { formatWarsawClock, formatWarsawShortDate } from "@/lib/core/time";
-import {
-  tripVariantLabel,
-  vehicleChipLabel,
-  waitingForDeparture,
-} from "@/lib/liveBusProgress";
+import { tripVariantLabel, vehicleChipLabel, waitingForDeparture } from "@/lib/liveBusProgress";
 import { journeyClock, journeyDateTime } from "@/lib/schedule";
 
 export function MapRouteCard({
@@ -150,21 +139,13 @@ export function MapRouteCard({
           <span
             className={cn(
               "h-1 w-1 rounded-full",
-              live
-                ? "bg-emerald-500"
-                : hasStart && hasEnd
-                  ? "bg-warning"
-                  : "bg-mute",
+              live ? "bg-emerald-500" : hasStart && hasEnd ? "bg-warning" : "bg-mute",
             )}
           />
           {live ? "GOTOWA" : hasStart && hasEnd ? "PODGLĄD" : "PUSTA"}
           <span className="text-mute">·</span>
           <span className="text-mute">
-            {mapStyle === "satellite"
-              ? "SAT"
-              : mapStyle === "dark"
-                ? "DARK"
-                : "LIGHT"}
+            {mapStyle === "satellite" ? "SAT" : mapStyle === "dark" ? "DARK" : "LIGHT"}
           </span>
         </span>
       </div>
@@ -176,9 +157,7 @@ export function MapRouteCard({
         </div>
       )}
       <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1 text-[13px] font-extrabold leading-snug tracking-[-0.02em] text-ink">
-        <span className="break-words">
-          {hasStart ? start.short : "Wybierz start"}
-        </span>
+        <span className="break-words">{hasStart ? start.short : "Wybierz start"}</span>
         <span className="shrink-0 text-[11px] font-medium text-mute">→</span>
         <span className="break-words">{hasEnd ? end.short : "Wybierz metę"}</span>
       </div>
@@ -225,10 +204,7 @@ export function MapRouteCard({
               </strong>
             </span>
             <span>
-              Meta{" "}
-              <strong className="metric">
-                {journeyClock(metrics.journey.arrival)}
-              </strong>
+              Meta <strong className="metric">{journeyClock(metrics.journey.arrival)}</strong>
             </span>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[8px] text-mute">
@@ -299,16 +275,12 @@ export const MapQuickBar = memo(function MapQuickBar({
             data-testid="map-sidebar-toggle"
             aria-expanded={sidebarOpen}
             aria-controls="map-info-sidebar"
-            aria-label={
-              sidebarOpen ? "Zwiń panel boczny mapy" : "Otwórz panel boczny mapy"
-            }
+            aria-label={sidebarOpen ? "Zwiń panel boczny mapy" : "Otwórz panel boczny mapy"}
             title="Otwórz boczny panel menu i ustawień"
             onClick={onToggleSidebar}
             className={cn(
               "relative grid h-7 w-7 shrink-0 place-items-center rounded-[10px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-              sidebarOpen
-                ? "bg-brand text-on-brand"
-                : "text-brand-ink hover:bg-soft",
+              sidebarOpen ? "bg-brand text-on-brand" : "text-brand-ink hover:bg-soft",
             )}
           >
             <PanelLeftOpen className="h-4 w-4" strokeWidth={2.1} />
@@ -422,7 +394,12 @@ export const LiveFleetControl = memo(function LiveFleetControl({
       data-testid="live-fleet-bar"
       className="pointer-events-none flex flex-wrap items-center gap-1.5 select-none"
     >
-      <div className={cn(MAP_HUD_SURFACE, "flex w-fit flex-wrap items-center gap-1 bg-surface/96 px-2 py-1")}>
+      <div
+        className={cn(
+          MAP_HUD_SURFACE,
+          "flex w-fit flex-wrap items-center gap-1 bg-surface/96 px-2 py-1",
+        )}
+      >
         <button
           type="button"
           data-testid="live-gps-toggle"
@@ -430,14 +407,10 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           onClick={onToggleLiveBuses}
           className={cn(
             "flex h-7 items-center gap-1 rounded-[10px] px-2.5 text-[10px] font-extrabold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-            showLiveBuses
-              ? "bg-brand text-on-brand"
-              : "bg-soft text-mute hover:text-ink",
+            showLiveBuses ? "bg-brand text-on-brand" : "bg-soft text-mute hover:text-ink",
           )}
         >
-          <Radio
-            className={cn("h-3 w-3", showLiveBuses && "animate-pulse")}
-          />
+          <Radio className={cn("h-3 w-3", showLiveBuses && "animate-pulse")} />
           GPS ({liveVehicles.length})
         </button>
 
@@ -488,9 +461,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                     : "text-mute hover:bg-soft hover:text-ink",
                 )}
               >
-                <span className="flex items-center gap-1">
-                  {item.label}
-                </span>
+                <span className="flex items-center gap-1">{item.label}</span>
               </button>
             ))}
 
@@ -555,8 +526,8 @@ export const LiveFleetControl = memo(function LiveFleetControl({
             <strong className="font-extrabold text-ink">
               Brygady: {dutyStats.assigned}/{dutyStats.eligible} wozów
             </strong>{" "}
-            dopasowanych po kursie do rozkładu brygad. Prefiks to linia brygady,
-            nie aktualna linia (np. linia 19 → 9/01).
+            dopasowanych po kursie do rozkładu brygad. Prefiks to linia brygady, nie aktualna linia
+            (np. linia 19 → 9/01).
           </span>
         </div>
       )}
@@ -624,8 +595,6 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           Zawrotki: <span className="metric">{turnaroundCount}</span>
         </button>
       )}
-
-
     </div>
   );
 });
@@ -724,9 +693,11 @@ export function LiveBusCard({
     { key: "ska", label: "ŚKA" },
   ];
 
-  const [tripStops, setTripStops] = useState<Awaited<
-    ReturnType<typeof getVehicleTripStops>
-  >>({ complete: false, stops: [], destination: null });
+  const [tripStops, setTripStops] = useState<Awaited<ReturnType<typeof getVehicleTripStops>>>({
+    complete: false,
+    stops: [],
+    destination: null,
+  });
   const [stopsLoading, setStopsLoading] = useState(false);
   const [identityHelp, setIdentityHelp] = useState(false);
   /** myBus 3.0: dolne zakładki karty pojazdu. */
@@ -761,14 +732,7 @@ export function LiveBusCard({
     return () => {
       cancelled = true;
     };
-  }, [
-    bus.vehicleId,
-    bus.tripId,
-    bus.routeName,
-    bus.headsign,
-    firstSeq,
-    firstDep,
-  ]);
+  }, [bus.vehicleId, bus.tripId, bus.routeName, bus.headsign, firstSeq, firstDep]);
 
   const vehNum = formatVehicleNumber(bus.vehicleId);
   const duty = dutyLabel(bus);
@@ -819,7 +783,9 @@ export function LiveBusCard({
           <span className="h-1 w-10 rounded-full bg-line-strong/70" />
         </button>
       )}
-      <div className={cn(MAP_PANEL_HEADER, "items-start px-3.5 py-3", !embedded && "bg-brand-soft/80")}>
+      <div
+        className={cn(MAP_PANEL_HEADER, "items-start px-3.5 py-3", !embedded && "bg-brand-soft/80")}
+      >
         <span
           className="metric mt-px grid h-8 min-w-[34px] shrink-0 place-items-center rounded-lg px-1.5 text-[12px] font-extrabold shadow-xs"
           style={{
@@ -864,9 +830,7 @@ export function LiveBusCard({
                   ) : isPlanner ? (
                     <>
                       <span className="text-mute">|</span>
-                      <span className="text-[10px] font-bold text-warning">
-                        brak brygady
-                      </span>
+                      <span className="text-[10px] font-bold text-warning">brak brygady</span>
                     </>
                   ) : null}
                 </>
@@ -914,9 +878,7 @@ export function LiveBusCard({
                 </dt>
                 <dd className="pt-0.5 text-[8.5px] leading-snug">
                   <span className="block font-extrabold text-ink">Linia</span>
-                  <span className="text-mute">
-                    numer linii, którą jedzie autobus
-                  </span>
+                  <span className="text-mute">numer linii, którą jedzie autobus</span>
                 </dd>
                 <dt>
                   <span className="metric inline-grid min-w-[34px] place-items-center rounded bg-brand-soft px-1.5 py-1 text-[9px] font-extrabold text-brand-ink ring-1 ring-brand/20">
@@ -924,9 +886,7 @@ export function LiveBusCard({
                   </span>
                 </dt>
                 <dd className="pt-0.5 text-[8.5px] leading-snug">
-                  <span className="block font-extrabold text-ink">
-                    Brygada / kursówka
-                  </span>
+                  <span className="block font-extrabold text-ink">Brygada / kursówka</span>
                   <span className="text-mute">
                     {duty.code
                       ? "przydział wozu do służby dnia"
@@ -939,9 +899,7 @@ export function LiveBusCard({
                   </span>
                 </dt>
                 <dd className="pt-0.5 text-[8.5px] leading-snug">
-                  <span className="block font-extrabold text-ink">
-                    Numer taborowy wozu
-                  </span>
+                  <span className="block font-extrabold text-ink">Numer taborowy wozu</span>
                   <span className="text-mute">
                     stały numer pojazdu w firmie
                     {bus.model ? ` · ${bus.model}` : ""}
@@ -967,9 +925,7 @@ export function LiveBusCard({
       {/* myBus 3.0: kierunek, stan pojazdu, zadanie i zakładki Odjazdy/Szczegóły */}
       <div className="shrink-0 border-b border-line/70 px-3 pb-1.5 pt-1.5">
         <p className="flex min-w-0 flex-wrap items-center gap-1 text-[11px] font-extrabold leading-snug text-ink">
-          <span className="min-w-0 break-words">
-            {destination || "Kurs techniczny"}
-          </span>
+          <span className="min-w-0 break-words">{destination || "Kurs techniczny"}</span>
           {variant.code && (
             <span className="metric shrink-0 rounded bg-brand-soft px-1 text-[8px] font-extrabold text-brand-ink ring-1 ring-brand/25">
               {variant.code}
@@ -977,7 +933,10 @@ export function LiveBusCard({
           )}
         </p>
         {variant.text && (
-          <p className="mt-0.5 break-words text-[8.5px] leading-snug text-mute" title={variant.text}>
+          <p
+            className="mt-0.5 break-words text-[8.5px] leading-snug text-mute"
+            title={variant.text}
+          >
             {variant.text}
           </p>
         )}
@@ -1002,7 +961,12 @@ export function LiveBusCard({
             </span>
           )}
         </div>
-        <div className={cn("mt-1.5 flex items-center gap-2.5 text-[8px] font-bold", sheetCollapsed && "max-sm:hidden")}>
+        <div
+          className={cn(
+            "mt-1.5 flex items-center gap-2.5 text-[8px] font-bold",
+            sheetCollapsed && "max-sm:hidden",
+          )}
+        >
           <button
             type="button"
             aria-pressed={pane === "odjazdy"}
@@ -1010,9 +974,7 @@ export function LiveBusCard({
             onClick={() => setPane("odjazdy")}
             className={cn(
               "border-b-2 pb-0.5",
-              pane === "odjazdy"
-                ? "border-brand text-brand-ink"
-                : "border-transparent text-mute",
+              pane === "odjazdy" ? "border-brand text-brand-ink" : "border-transparent text-mute",
             )}
           >
             Odjazdy
@@ -1024,9 +986,7 @@ export function LiveBusCard({
             onClick={() => setPane("szczegoly")}
             className={cn(
               "border-b-2 pb-0.5",
-              pane === "szczegoly"
-                ? "border-brand text-brand-ink"
-                : "border-transparent text-mute",
+              pane === "szczegoly" ? "border-brand text-brand-ink" : "border-transparent text-mute",
             )}
           >
             Szczegóły
@@ -1050,166 +1010,156 @@ export function LiveBusCard({
             compact={!isPlanner}
           />
         ) : (
-        <>
-        <div className="flex items-start justify-between gap-2">
-          <span className="shrink-0 font-semibold text-mute">Końcowy:</span>
-          <span className="min-w-0 break-words text-right font-bold text-ink">
-            {destination || "Kurs techniczny / brak"}
-          </span>
-        </div>
-        {isPlanner && (
-          <div
-            className={cn(
-              "mt-2 rounded-lg border px-2 py-1.5",
-              duty.code
-                ? "border-brand/25 bg-brand-soft/70"
-                : "border-warning/35 bg-warning-soft/70",
-            )}
-            data-testid="duty-match"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[8px] font-extrabold uppercase tracking-[0.12em] text-mute">
-                Dopasowanie brygady · planista
+          <>
+            <div className="flex items-start justify-between gap-2">
+              <span className="shrink-0 font-semibold text-mute">Końcowy:</span>
+              <span className="min-w-0 break-words text-right font-bold text-ink">
+                {destination || "Kurs techniczny / brak"}
               </span>
-              <span
+            </div>
+            {isPlanner && (
+              <div
                 className={cn(
-                  "rounded-full px-1.5 py-0.5 text-[8px] font-extrabold",
+                  "mt-2 rounded-lg border px-2 py-1.5",
                   duty.code
-                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                    : "bg-warning/15 text-warning",
+                    ? "border-brand/25 bg-brand-soft/70"
+                    : "border-warning/35 bg-warning-soft/70",
                 )}
+                data-testid="duty-match"
               >
-                {duty.code ? duty.evidence : "nieprzypisana"}
-              </span>
-            </div>
-            <div className="mt-0.5 flex items-baseline justify-between gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[8px] font-extrabold uppercase tracking-[0.12em] text-mute">
+                    Dopasowanie brygady · planista
+                  </span>
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-0.5 text-[8px] font-extrabold",
+                      duty.code
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : "bg-warning/15 text-warning",
+                    )}
+                  >
+                    {duty.code ? duty.evidence : "nieprzypisana"}
+                  </span>
+                </div>
+                <div className="mt-0.5 flex items-baseline justify-between gap-2">
+                  <span
+                    className={cn(
+                      "metric text-[13px] font-extrabold",
+                      duty.code ? "text-brand-ink" : "text-warning",
+                    )}
+                  >
+                    {duty.code ?? "—"}
+                  </span>
+                  <span className="text-[8px] font-semibold text-mute">
+                    linia {bus.routeName || "—"} · numer z wozu{" "}
+                    {bus.rawBrigade || bus.brigade || "—"}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[8.5px] leading-snug text-mute">{duty.detail}</p>
+              </div>
+            )}
+            <div className="mt-1.5 flex items-center justify-between gap-2">
+              <span className="font-semibold text-mute">Prędkość | Punktualność:</span>
               <span
-                className={cn(
-                  "metric text-[13px] font-extrabold",
-                  duty.code ? "text-brand-ink" : "text-warning",
-                )}
+                className="metric inline-flex items-center gap-1.5 rounded-[7px] px-2 py-0.5 font-extrabold"
+                style={{ backgroundColor: style.bg, color: style.fg }}
+                title={`${formatSpeed(bus.speedKmh)} | ${describeDelay(bus.delaySeconds)}`}
               >
-                {duty.code ?? "—"}
-              </span>
-              <span className="text-[8px] font-semibold text-mute">
-                linia {bus.routeName || "—"} · numer z wozu{" "}
-                {bus.rawBrigade || bus.brigade || "—"}
+                <span>{formatSpeed(bus.speedKmh)}</span>
+                <span className="opacity-60">|</span>
+                <span>{formatDelay(bus.delaySeconds)}</span>
               </span>
             </div>
-            <p className="mt-0.5 text-[8.5px] leading-snug text-mute">
-              {duty.detail}
-            </p>
-          </div>
-        )}
-        <div className="mt-1.5 flex items-center justify-between gap-2">
-          <span className="font-semibold text-mute">
-            Prędkość | Punktualność:
-          </span>
-          <span
-            className="metric inline-flex items-center gap-1.5 rounded-[7px] px-2 py-0.5 font-extrabold"
-            style={{ backgroundColor: style.bg, color: style.fg }}
-            title={`${formatSpeed(bus.speedKmh)} | ${describeDelay(bus.delaySeconds)}`}
-          >
-            <span>{formatSpeed(bus.speedKmh)}</span>
-            <span className="opacity-60">|</span>
-            <span>{formatDelay(bus.delaySeconds)}</span>
-          </span>
-        </div>
-        <div className="mt-0.5 text-right text-[8.5px] font-semibold text-mute">
-          {describeDelay(bus.delaySeconds)}
-        </div>
+            <div className="mt-0.5 text-right text-[8.5px] font-semibold text-mute">
+              {describeDelay(bus.delaySeconds)}
+            </div>
 
-        {isPlanner && (
-          <div
-            className="mt-2 border-t border-line/70 pt-2"
-            data-testid="operator-editor"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[8px] font-extrabold uppercase tracking-[0.14em] text-mute">
-                Przewoźnik{" "}
-                {bus.operatorSource === "manual"
-                  ? "(ustawiony ręcznie)"
-                  : "(automatycznie)"}
-              </span>
-              {bus.operatorSource === "manual" && (
-                <button
-                  type="button"
-                  onClick={() => onSetOperator(bus.vehicleId, null)}
-                  className="text-[8px] font-bold text-brand-ink underline underline-offset-2"
-                >
-                  Przywróć auto
-                </button>
-              )}
-            </div>
-            <div className="mt-1 grid grid-cols-3 gap-1">
-              {operators.map((operator) => (
-                <button
-                  key={operator.key}
-                  type="button"
-                  onClick={() => onSetOperator(bus.vehicleId, operator.key)}
-                  aria-pressed={bus.operatorKey === operator.key}
-                  style={
-                    bus.operatorKey === operator.key
-                      ? {
-                          background: OPERATOR_STYLES[operator.key].bg,
-                          color: OPERATOR_STYLES[operator.key].fg,
-                        }
-                      : undefined
-                  }
-                  className={cn(
-                    "h-6 rounded-[7px] border text-[9px] font-extrabold transition-colors",
-                    bus.operatorKey === operator.key
-                      ? "border-transparent"
-                      : "border-line bg-surface text-ink-soft hover:bg-raised",
+            {isPlanner && (
+              <div className="mt-2 border-t border-line/70 pt-2" data-testid="operator-editor">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[8px] font-extrabold uppercase tracking-[0.14em] text-mute">
+                    Przewoźnik{" "}
+                    {bus.operatorSource === "manual" ? "(ustawiony ręcznie)" : "(automatycznie)"}
+                  </span>
+                  {bus.operatorSource === "manual" && (
+                    <button
+                      type="button"
+                      onClick={() => onSetOperator(bus.vehicleId, null)}
+                      className="text-[8px] font-bold text-brand-ink underline underline-offset-2"
+                    >
+                      Przywróć auto
+                    </button>
                   )}
-                >
-                  {operator.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        </>
+                </div>
+                <div className="mt-1 grid grid-cols-3 gap-1">
+                  {operators.map((operator) => (
+                    <button
+                      key={operator.key}
+                      type="button"
+                      onClick={() => onSetOperator(bus.vehicleId, operator.key)}
+                      aria-pressed={bus.operatorKey === operator.key}
+                      style={
+                        bus.operatorKey === operator.key
+                          ? {
+                              background: OPERATOR_STYLES[operator.key].bg,
+                              color: OPERATOR_STYLES[operator.key].fg,
+                            }
+                          : undefined
+                      }
+                      className={cn(
+                        "h-6 rounded-[7px] border text-[9px] font-extrabold transition-colors",
+                        bus.operatorKey === operator.key
+                          ? "border-transparent"
+                          : "border-line bg-surface text-ink-soft hover:bg-raised",
+                      )}
+                    >
+                      {operator.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
 
       <div className="mt-0 flex shrink-0 gap-1.5 border-t border-line/70 px-3 pb-2.5 pt-2">
-          {bus.dutyStatus === "confirmed" && bus.dutyCode && (
-            <button
-              type="button"
-              onClick={() => onOpenKursowka(bus.dutyCode!)}
-              className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-brand text-[9.5px] font-extrabold text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-            >
-              <BusFront className="h-3.5 w-3.5" />
-              Wszystkie kursy {bus.dutyCode}
-            </button>
-          )}
-          {onToggleFavorite && (
-            <button
-              type="button"
-              onClick={onToggleFavorite}
-              aria-label={isFavorite ? "Usuń autobus z ulubionych" : "Dodaj autobus do ulubionych"}
-              aria-pressed={isFavorite}
-              title={isFavorite ? "Usuń z ulubionych" : "Dodaj do ulubionych"}
-              data-testid="favorite-bus-toggle"
-              className={cn(
-                "grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border border-line bg-surface transition-colors hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-                isFavorite ? "text-rose-600" : "text-ink-soft hover:text-rose-600",
-              )}
-            >
-              <Heart className="h-4 w-4" fill={isFavorite ? "currentColor" : "none"} />
-            </button>
-          )}
+        {bus.dutyStatus === "confirmed" && bus.dutyCode && (
           <button
             type="button"
-            onClick={onCenter}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border border-line bg-surface text-ink-soft hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-            title="Wyśrodkuj na autobusie"
-            aria-label="Wyśrodkuj na autobusie"
+            onClick={() => onOpenKursowka(bus.dutyCode!)}
+            className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-brand text-[9.5px] font-extrabold text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
           >
-            <Crosshair className="h-3.5 w-3.5" />
+            <BusFront className="h-3.5 w-3.5" />
+            Wszystkie kursy {bus.dutyCode}
           </button>
+        )}
+        {onToggleFavorite && (
+          <button
+            type="button"
+            onClick={onToggleFavorite}
+            aria-label={isFavorite ? "Usuń autobus z ulubionych" : "Dodaj autobus do ulubionych"}
+            aria-pressed={isFavorite}
+            title={isFavorite ? "Usuń z ulubionych" : "Dodaj do ulubionych"}
+            data-testid="favorite-bus-toggle"
+            className={cn(
+              "grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border border-line bg-surface transition-colors hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+              isFavorite ? "text-rose-600" : "text-ink-soft hover:text-rose-600",
+            )}
+          >
+            <Heart className="h-4 w-4" fill={isFavorite ? "currentColor" : "none"} />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onCenter}
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border border-line bg-surface text-ink-soft hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          title="Wyśrodkuj na autobusie"
+          aria-label="Wyśrodkuj na autobusie"
+        >
+          <Crosshair className="h-3.5 w-3.5" />
+        </button>
       </div>
 
       {/* Dziennik ulubionego wozu: kiedy nadawał GPS i na jakich liniach. */}
@@ -1370,10 +1320,7 @@ export function MapControls({
   }, [styleOpen]);
 
   return (
-    <div
-      ref={rootRef}
-      className="pointer-events-none relative flex select-none flex-col items-end"
-    >
+    <div ref={rootRef} className="pointer-events-none relative flex select-none flex-col items-end">
       <div
         data-testid="map-controls-bar"
         className={cn(MAP_HUD_SURFACE, "flex flex-col gap-0.5 p-1")}
@@ -1392,7 +1339,8 @@ export function MapControls({
           className={cn(
             toolButton,
             "relative",
-            locateState === "following" && "bg-brand text-on-brand hover:bg-brand hover:text-on-brand",
+            locateState === "following" &&
+              "bg-brand text-on-brand hover:bg-brand hover:text-on-brand",
             locateState === "denied" && "text-warning hover:bg-warning-soft hover:text-warning",
           )}
         >
@@ -1457,11 +1405,12 @@ export function MapControls({
           role="dialog"
           aria-label="Styl mapy"
           data-testid="map-style-popover"
-          className={cn(MAP_POPOVER_SURFACE, "pointer-events-auto absolute right-11 top-0 z-20 w-[202px] p-1.5")}
+          className={cn(
+            MAP_POPOVER_SURFACE,
+            "pointer-events-auto absolute right-11 top-0 z-20 w-[202px] p-1.5",
+          )}
         >
-          <div className="px-2.5 py-1 text-[10px] font-bold text-mute">
-            Styl mapy
-          </div>
+          <div className="px-2.5 py-1 text-[10px] font-bold text-mute">Styl mapy</div>
           {MAP_CONTROL_STYLES.map((style) => {
             const Icon = style.icon;
             const active = mapStyle === style.id;
@@ -1487,19 +1436,13 @@ export function MapControls({
                   <Icon
                     className={cn(
                       "h-3.5 w-3.5",
-                      style.id === "dark" || style.id === "satellite"
-                        ? "text-white"
-                        : "text-ink",
+                      style.id === "dark" || style.id === "satellite" ? "text-white" : "text-ink",
                     )}
                   />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[11.5px] font-bold text-ink">
-                    {style.label}
-                  </span>
-                  <span className="block truncate text-[9.5px] text-mute">
-                    {style.hint}
-                  </span>
+                  <span className="block text-[11.5px] font-bold text-ink">{style.label}</span>
+                  <span className="block truncate text-[9.5px] text-mute">{style.hint}</span>
                 </span>
               </button>
             );
@@ -1547,12 +1490,17 @@ export const MapContextMenu = forwardRef<
     onSwap,
     onClear,
   },
-  ref
+  ref,
 ) {
   const coordinate = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
   const primaryTitle = stopName || addressLabel;
   const showTravelerExtras =
-    !isPlanner && Boolean(onSavePlace || (hasOrigin && hasDestination && onSwap) || ((hasOrigin || hasDestination) && onClear));
+    !isPlanner &&
+    Boolean(
+      onSavePlace ||
+      (hasOrigin && hasDestination && onSwap) ||
+      ((hasOrigin || hasDestination) && onClear),
+    );
 
   return (
     <div
@@ -1564,7 +1512,7 @@ export const MapContextMenu = forwardRef<
       onKeyDown={(event) => {
         if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
         const items = Array.from(
-          event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
+          event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
         );
         if (!items.length) return;
         event.preventDefault();
@@ -1754,9 +1702,7 @@ export function MapDrawingBanner({
           <MapPinned className="h-4 w-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-extrabold text-ink">
-            Klikaj mapę lub przystanki
-          </p>
+          <p className="text-[11px] font-extrabold text-ink">Klikaj mapę lub przystanki</p>
           <p className="text-[9px] text-mute">{hint}</p>
         </div>
         <button
@@ -1816,10 +1762,7 @@ export function NavigationHud({
   const [minimized, setMinimized] = useState(true);
   return (
     <div
-      className={cn(
-        MAP_PANEL_SURFACE,
-        minimized ? "w-fit" : "w-[292px] max-w-[calc(100vw-116px)]",
-      )}
+      className={cn(MAP_PANEL_SURFACE, minimized ? "w-fit" : "w-[292px] max-w-[calc(100vw-116px)]")}
     >
       <div className={cn(MAP_PANEL_HEADER, "justify-between py-1.5")}>
         <button
@@ -1830,10 +1773,7 @@ export function NavigationHud({
           title={minimized ? "Rozwiń nawigację" : "Zwiń nawigację"}
         >
           <span
-            className={cn(
-              "h-1.5 w-1.5 rounded-full",
-              active ? "bg-emerald-500" : "bg-line-strong",
-            )}
+            className={cn("h-1.5 w-1.5 rounded-full", active ? "bg-emerald-500" : "bg-line-strong")}
           />
           <span className="text-[8px] font-extrabold uppercase tracking-[0.16em] text-mute">
             {active ? "Nawigacja aktywna" : "Nawigacja"}
@@ -1859,17 +1799,9 @@ export function NavigationHud({
             className="flex h-5 items-center gap-1 rounded bg-highlight px-2 text-[8px] font-extrabold text-[#16240f]"
           >
             {active && playing ? (
-              <Pause
-                className="h-2.5 w-2.5"
-                fill="currentColor"
-                strokeWidth={0}
-              />
+              <Pause className="h-2.5 w-2.5" fill="currentColor" strokeWidth={0} />
             ) : (
-              <Play
-                className="h-2.5 w-2.5"
-                fill="currentColor"
-                strokeWidth={0}
-              />
+              <Play className="h-2.5 w-2.5" fill="currentColor" strokeWidth={0} />
             )}
             {active ? (playing ? "Pauza" : "Wznów") : "Start"}
           </button>
@@ -1928,11 +1860,7 @@ export function NavigationHud({
               className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-[9px] font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               {active && playing ? (
-                <Pause
-                  className="h-3 w-3"
-                  fill="currentColor"
-                  strokeWidth={0}
-                />
+                <Pause className="h-3 w-3" fill="currentColor" strokeWidth={0} />
               ) : (
                 <Play className="h-3 w-3" fill="currentColor" strokeWidth={0} />
               )}
@@ -1955,11 +1883,7 @@ export function NavigationHud({
                 title="Zakończ nawigację"
                 aria-label="Zakończ nawigację"
               >
-                <Square
-                  className="h-2.5 w-2.5"
-                  fill="currentColor"
-                  strokeWidth={0}
-                />
+                <Square className="h-2.5 w-2.5" fill="currentColor" strokeWidth={0} />
               </button>
             )}
           </div>
@@ -1986,20 +1910,13 @@ export function QuickComparison({
   const rows = metrics.slice(0, 5);
   const base = rows[0];
   return (
-    <div
-      className={cn(
-        MAP_PANEL_SURFACE,
-        minimized ? "w-fit" : "w-[276px]",
-      )}
-    >
+    <div className={cn(MAP_PANEL_SURFACE, minimized ? "w-fit" : "w-[276px]")}>
       <button
         type="button"
         onClick={() => setMinimized((v) => !v)}
         aria-expanded={!minimized}
         className={cn(MAP_PANEL_HEADER, "w-full justify-between text-left")}
-        title={
-          minimized ? "Rozwiń porównanie czasów" : "Zwiń porównanie czasów"
-        }
+        title={minimized ? "Rozwiń porównanie czasów" : "Zwiń porównanie czasów"}
       >
         <span className="flex items-center gap-1.5">
           <Scale className="h-3 w-3 text-brand-ink" />
@@ -2025,10 +1942,7 @@ export function QuickComparison({
               const profileShort = metric.short ?? metric.id;
               const active = activeVehicle === metric.id;
               const slowest = Math.max(...rows.map((row) => row.duration), 1);
-              const width = Math.max(
-                1,
-                (metric.duration / Math.max(1, slowest)) * 100,
-              );
+              const width = Math.max(1, (metric.duration / Math.max(1, slowest)) * 100);
               return (
                 <button
                   key={metric.id}
@@ -2051,9 +1965,7 @@ export function QuickComparison({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[9px] font-bold text-ink">
-                        {profileShort}
-                      </span>
+                      <span className="truncate text-[9px] font-bold text-ink">{profileShort}</span>
                       <span className="metric text-[8px] font-bold text-ink-soft">
                         {formatDuration(metric.duration)}
                       </span>
@@ -2063,9 +1975,7 @@ export function QuickComparison({
                         <span
                           className={cn(
                             "block h-full rounded-full",
-                            active
-                              ? "bg-brand"
-                              : "bg-line-strong group-hover:bg-brand/50",
+                            active ? "bg-brand" : "bg-line-strong group-hover:bg-brand/50",
                           )}
                           style={{ width: `${width}%` }}
                         />
@@ -2164,7 +2074,9 @@ export function BusStopCard({
         className,
       )}
     >
-      <div className={cn(MAP_PANEL_HEADER, "items-start px-3.5 py-3", !embedded && "bg-brand-soft/70")}>
+      <div
+        className={cn(MAP_PANEL_HEADER, "items-start px-3.5 py-3", !embedded && "bg-brand-soft/70")}
+      >
         <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand text-on-brand">
           <Bus className="h-3.5 w-3.5" strokeWidth={2.1} />
         </span>
@@ -2186,7 +2098,9 @@ export function BusStopCard({
           <button
             type="button"
             onClick={onToggleFavorite}
-            aria-label={isFavorite ? "Usuń z ulubionych przystanków" : "Dodaj do ulubionych przystanków"}
+            aria-label={
+              isFavorite ? "Usuń z ulubionych przystanków" : "Dodaj do ulubionych przystanków"
+            }
             aria-pressed={isFavorite}
             title={isFavorite ? "Usuń z ulubionych" : "Dodaj do ulubionych"}
             data-testid="favorite-stop-toggle"
@@ -2216,33 +2130,38 @@ export function BusStopCard({
         </button>
       </div>
 
-      <div className={cn("scroll-area min-h-0 flex-1 overflow-y-auto px-3.5 pb-3 pt-2.5", !embedded && "max-h-[72vh]")}>
+      <div
+        className={cn(
+          "scroll-area min-h-0 flex-1 overflow-y-auto px-3.5 pb-3 pt-2.5",
+          !embedded && "max-h-[72vh]",
+        )}
+      >
         {isPlanner && (
           <>
             {stop.lines.length > 0 ? (
               <div className="flex flex-wrap items-center gap-1">
-                {filterLinesForRole(dedupeLines(stop.lines), isPlanner).slice(0, 12).map((line) => (
-                  <button
-                    key={line}
-                    type="button"
-                    onClick={() =>
-                      setLineFilter(lineFilter === line ? null : line)
-                    }
-                    title={
-                      lineFilter === line
-                        ? "Pokaż wszystkie linie"
-                        : `Pokaż wszystkie odjazdy linii ${line}`
-                    }
-                    className={cn(
-                      "metric rounded-[7px] border px-1.5 py-[2px] text-[9px] font-bold transition-colors",
-                      lineFilter === line
-                        ? "border-brand bg-brand text-on-brand"
-                        : "border-line bg-raised text-ink-soft hover:border-line-strong",
-                    )}
-                  >
-                    {line}
-                  </button>
-                ))}
+                {filterLinesForRole(dedupeLines(stop.lines), isPlanner)
+                  .slice(0, 12)
+                  .map((line) => (
+                    <button
+                      key={line}
+                      type="button"
+                      onClick={() => setLineFilter(lineFilter === line ? null : line)}
+                      title={
+                        lineFilter === line
+                          ? "Pokaż wszystkie linie"
+                          : `Pokaż wszystkie odjazdy linii ${line}`
+                      }
+                      className={cn(
+                        "metric rounded-[7px] border px-1.5 py-[2px] text-[9px] font-bold transition-colors",
+                        lineFilter === line
+                          ? "border-brand bg-brand text-on-brand"
+                          : "border-line bg-raised text-ink-soft hover:border-line-strong",
+                      )}
+                    >
+                      {line}
+                    </button>
+                  ))}
                 {stop.lines.length > 10 && (
                   <span className="rounded-[7px] px-1 py-[2px] text-[8px] font-semibold text-mute">
                     +{stop.lines.length - 10}
@@ -2256,8 +2175,7 @@ export function BusStopCard({
               </div>
             ) : (
               <p className="text-[9px] text-mute">
-                Współrzędne przystanku dokładne. Kursówki i linie w tabeli GTFS
-                poniżej.
+                Współrzędne przystanku dokładne. Kursówki i linie w tabeli GTFS poniżej.
               </p>
             )}
 
@@ -2265,9 +2183,7 @@ export function BusStopCard({
               className="mt-1.5 flex items-center justify-between gap-2 text-[7.5px] text-mute"
               title={`Współrzędne: ${stop.lat.toFixed(5)}, ${stop.lon.toFixed(5)}`}
             >
-              <span className="truncate">
-                {stop.operator ?? "Rozkład Wałbrzych (GTFS)"}
-              </span>
+              <span className="truncate">{stop.operator ?? "Rozkład Wałbrzych (GTFS)"}</span>
               <span className="metric shrink-0 font-semibold text-mute">
                 {stop.lat.toFixed(4)}, {stop.lon.toFixed(4)}
               </span>

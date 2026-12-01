@@ -67,7 +67,10 @@ const again = performance.now();
 await syncWalbrzychGtfs();
 const againMs = performance.now() - again;
 assert.ok(!stages().includes("gtfs:unzip"), "ta sama paczka nie jest rozpakowywana ponownie");
-assert.ok(againMs < firstMs, `powtórne wczytanie (${Math.round(againMs)} ms) szybsze od zimnego (${Math.round(firstMs)} ms)`);
+assert.ok(
+  againMs < firstMs,
+  `powtórne wczytanie (${Math.round(againMs)} ms) szybsze od zimnego (${Math.round(firstMs)} ms)`,
+);
 
 // 4. Kształty: pobierane dopiero przy rysowaniu trasy i tylko raz.
 const current = await ensureGtfsSeeded();

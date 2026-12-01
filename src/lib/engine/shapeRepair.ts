@@ -40,7 +40,10 @@ function gapKey(a: LatLng, b: LatLng): string {
 }
 
 /** Splits `path` into runs at long segments. Runs and gaps alternate. */
-export function splitShapeAtGaps(path: LatLng[], minGapMeters = HARD_GAP_M): { runs: LatLng[][]; gaps: Array<[LatLng, LatLng]> } {
+export function splitShapeAtGaps(
+  path: LatLng[],
+  minGapMeters = HARD_GAP_M,
+): { runs: LatLng[][]; gaps: Array<[LatLng, LatLng]> } {
   if (path.length < 2) return { runs: path.length ? [path] : [], gaps: [] };
   // runs[k] ends at gaps[k][0] and runs[k+1] starts at gaps[k][1]. A run may be a
   // single point when two gaps are adjacent; it is kept so the alternation stays intact.
@@ -122,7 +125,7 @@ export async function repairShapeGaps(
   path: LatLng[],
   signal?: AbortSignal,
   stopChain = false,
-  budgetMs = DEFAULT_BUDGET_MS
+  budgetMs = DEFAULT_BUDGET_MS,
 ): Promise<RepairedShape> {
   // Kształt z paczki jest kompletny i wiarygodny — rysujemy go bez zmian.
   if (!stopChain) {
@@ -149,7 +152,9 @@ export async function repairShapeGaps(
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     Promise.allSettled(jobs),
-    new Promise<void>((resolve) => { timer = setTimeout(resolve, budgetMs); }),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, budgetMs);
+    }),
   ]);
   if (timer !== undefined) clearTimeout(timer);
   controller.abort();

@@ -125,7 +125,10 @@ assert.equal(
   "kurs przez Galerię Victoria",
   "ten sam kierunek (Bystrzycka), inna trasa — litera v z trasy, nie z nazwy celu",
 );
-assert.equal(byTrip.get("t-y")?.legendText, "kurs przedłużony do Gostkowa przez Chwaliszów i Stare Bogaczowice");
+assert.equal(
+  byTrip.get("t-y")?.legendText,
+  "kurs przedłużony do Gostkowa przez Chwaliszów i Stare Bogaczowice",
+);
 assert.equal(byTrip.get("t-s")?.legendText, "kurs przedłużony do Strugi");
 assert.equal(byTrip.get("t-2base")?.legendText, "");
 

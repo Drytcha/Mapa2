@@ -31,22 +31,14 @@ const ALIASES: Record<string, string> = {
 const unit = pkg.scripts["test:unit"];
 assert.ok(unit, "istnieje skrypt test:unit");
 
-const covered = new Set(
-  unit.split("&&").map((part) => part.trim().replace(/^npm run -s /, "")),
-);
+const covered = new Set(unit.split("&&").map((part) => part.trim().replace(/^npm run -s /, "")));
 
 const all = Object.keys(pkg.scripts).filter(
   (name) => name.startsWith("test:") && name !== "test:unit" && name !== "test",
 );
-const missing = all.filter(
-  (name) => !covered.has(name) && !E2E.has(name) && !ALIASES[name],
-);
+const missing = all.filter((name) => !covered.has(name) && !E2E.has(name) && !ALIASES[name]);
 
-assert.deepEqual(
-  missing,
-  [],
-  `te testy nie są uruchamiane w CI: ${missing.join(", ")}`,
-);
+assert.deepEqual(missing, [], `te testy nie są uruchamiane w CI: ${missing.join(", ")}`);
 
 // `test:unit` nie może wołać sam siebie ani `test` (rekurencja).
 assert.equal(covered.has("test"), false);

@@ -15,7 +15,7 @@ export const PRINT_TITLE_TEMPLATE = "{{APP_NAME}} - cała trasa";
 export function resolveBrandPlaceholders(
   template: string,
   brandName: string = APP_NAME,
-  extras: Record<string, string> = {}
+  extras: Record<string, string> = {},
 ): string {
   const resolvedBrand = brandName.trim() || APP_NAME;
   let result = template
@@ -49,7 +49,7 @@ export function routeFilename(
   destination: string,
   extension: "pdf" | "csv",
   brigadeTitle?: string,
-  brandName: string = APP_NAME
+  brandName: string = APP_NAME,
 ): string {
   const brandPart = filenamePart(brandName, "planer");
   if (brigadeTitle?.trim()) {

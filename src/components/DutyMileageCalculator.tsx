@@ -17,10 +17,7 @@ import {
 } from "lucide-react";
 import { formatKilometresExact, formatServiceHours } from "@/lib/brigadeMetrics";
 import { formatDutyCode } from "@/lib/core/text";
-import {
-  calculateDutyWindowMileage,
-  type DutyWindowMileageResult,
-} from "@/lib/dutyWindowMileage";
+import { calculateDutyWindowMileage, type DutyWindowMileageResult } from "@/lib/dutyWindowMileage";
 import {
   BRIGADE_ZONE,
   describeServiceIds,
@@ -173,12 +170,7 @@ export default function DutyMileageCalculator({
       const dash = item.number.toLowerCase();
       const op = item.operatorLabel.toLowerCase();
       const lines = item.lineIds.join(" ").toLowerCase();
-      return (
-        slash.includes(q) ||
-        dash.includes(q) ||
-        op.includes(q) ||
-        lines.includes(q)
-      );
+      return slash.includes(q) || dash.includes(q) || op.includes(q) || lines.includes(q);
     });
   }, [allDuties, dutyQuery]);
 
@@ -209,10 +201,7 @@ export default function DutyMileageCalculator({
 
         // Przy wyborze nowej kursówki ustawiamy domyślnie jej realny przedział służby (od startu do końca),
         // żeby od razu pokazać wynik i ułatwić zawężenie godzin.
-        if (
-          loadedTrips.length > 0 &&
-          autoInitializedBlockRef.current !== activeDuty.blockId
-        ) {
+        if (loadedTrips.length > 0 && autoInitializedBlockRef.current !== activeDuty.blockId) {
           autoInitializedBlockRef.current = activeDuty.blockId;
           const ordered = [...loadedTrips].sort((a, b) => a.startMs - b.startMs);
           const firstStart = ordered[0].startMs;
@@ -459,9 +448,7 @@ export default function DutyMileageCalculator({
                 1. Wybierz kursówkę
               </label>
               <span className="text-[10px] font-semibold text-mute">
-                {loadingBrigades
-                  ? "Wczytywanie…"
-                  : `${filteredDuties.length} kursówek`}
+                {loadingBrigades ? "Wczytywanie…" : `${filteredDuties.length} kursówek`}
               </span>
             </div>
 
@@ -533,7 +520,8 @@ export default function DutyMileageCalculator({
                     {activeDuty.operatorLabel}
                   </span>
                   <span>
-                    Służba: <strong className="metric text-ink">{activeDuty.workSpans.join(", ")}</strong>
+                    Służba:{" "}
+                    <strong className="metric text-ink">{activeDuty.workSpans.join(", ")}</strong>
                   </span>
                 </span>
                 <span className="metric font-bold text-brand-ink">
@@ -581,7 +569,11 @@ export default function DutyMileageCalculator({
                   step={60}
                   data-testid="duty-mileage-from"
                   aria-label="Godzina początkowa (od której)"
-                  value={fromClock.length === 5 && Number(fromClock.slice(0, 2)) < 24 ? fromClock : "04:00"}
+                  value={
+                    fromClock.length === 5 && Number(fromClock.slice(0, 2)) < 24
+                      ? fromClock
+                      : "04:00"
+                  }
                   onChange={(e) => setFromClock(e.target.value)}
                   className="metric mt-1 h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 text-[13px] font-extrabold text-ink outline-none focus:border-brand/60 focus:bg-surface"
                 />
@@ -596,7 +588,9 @@ export default function DutyMileageCalculator({
                   step={60}
                   data-testid="duty-mileage-to"
                   aria-label="Godzina końcowa (do której)"
-                  value={toClock.length === 5 && Number(toClock.slice(0, 2)) < 24 ? toClock : "23:59"}
+                  value={
+                    toClock.length === 5 && Number(toClock.slice(0, 2)) < 24 ? toClock : "23:59"
+                  }
                   onChange={(e) => setToClock(e.target.value)}
                   className="metric mt-1 h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 text-[13px] font-extrabold text-ink outline-none focus:border-brand/60 focus:bg-surface"
                 />
@@ -702,9 +696,7 @@ export default function DutyMileageCalculator({
                   </span>
                   <span className="metric text-[12px] font-extrabold text-ink">
                     {result.fullTripCount} pełn.
-                    {result.partialTripCount > 0
-                      ? ` + ${result.partialTripCount} częśc.`
-                      : ""}
+                    {result.partialTripCount > 0 ? ` + ${result.partialTripCount} częśc.` : ""}
                   </span>
                 </div>
               </div>
@@ -721,15 +713,13 @@ export default function DutyMileageCalculator({
               {/* Lista kursów i wycinków wchodzących w skład wyliczenia */}
               {result.trips.length === 0 ? (
                 <p className="rounded-lg bg-surface/80 px-3 py-2.5 text-center text-[10.5px] font-medium text-mute">
-                  W wybranym przedziale ({fromClock} – {toClock}) ta kursówka nie wykonuje
-                  żadnego kursu (postój / przerwa lub poza godzinami służby).
+                  W wybranym przedziale ({fromClock} – {toClock}) ta kursówka nie wykonuje żadnego
+                  kursu (postój / przerwa lub poza godzinami służby).
                 </p>
               ) : (
                 <details className="group rounded-lg border border-line/70 bg-surface/90">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-2.5 py-2 text-[10.5px] font-bold text-ink [&::-webkit-details-marker]:hidden">
-                    <span>
-                      Szczegóły kursów w przedziale ({result.trips.length})
-                    </span>
+                    <span>Szczegóły kursów w przedziale ({result.trips.length})</span>
                     <ChevronDown className="h-3.5 w-3.5 text-mute transition-transform group-open:rotate-180" />
                   </summary>
                   <div className="scroll-area max-h-56 divide-y divide-line/60 overflow-y-auto border-t border-line/60">

@@ -184,11 +184,7 @@ export default function WorkspaceDialogs({
         <SettingsDialog
           open={settingsOpen}
           onClose={onCloseSettings}
-          engine={
-            activeRoute.engine === "osrm"
-              ? "OSRM (bez klucza)"
-              : "Schemat demonstracyjny"
-          }
+          engine={activeRoute.engine === "osrm" ? "OSRM (bez klucza)" : "Schemat demonstracyjny"}
         />
       )}
 

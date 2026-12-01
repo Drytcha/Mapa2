@@ -22,7 +22,7 @@ const OVERRIDES_STORAGE_KEY = "mapplaner.operator-overrides.v1";
  */
 export function classifyVehicleNumber(
   vehicleId: string,
-  model?: string | null
+  model?: string | null,
 ): WalbrzychOperatorKey {
   if (model?.toLowerCase().includes("hydrogen")) return "mzuk";
   const num = Number.parseInt(vehicleId, 10);
@@ -36,7 +36,7 @@ export function classifyVehicleNumber(
 export function resolveWalbrzychOperator(
   vehicleId: string,
   model?: string | null,
-  overrides?: OperatorOverrides
+  overrides?: OperatorOverrides,
 ): { key: WalbrzychOperatorKey; name: string; source: "auto" | "manual" } {
   const manual = overrides?.get(vehicleId);
   if (manual) return { key: manual, name: OPERATOR_NAMES[manual], source: "manual" };
@@ -70,7 +70,7 @@ export function loadOperatorOverrides(): OperatorOverrides {
 
 export function setOperatorOverride(
   vehicleId: string,
-  operatorKey: WalbrzychOperatorKey | null
+  operatorKey: WalbrzychOperatorKey | null,
 ): void {
   const cleanId = vehicleId.trim();
   if (!cleanId || cleanId.length > 32) {

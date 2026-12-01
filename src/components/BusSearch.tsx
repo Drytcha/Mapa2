@@ -80,8 +80,8 @@ export default function BusSearch({
   const trimmedQuery = query.trim();
   const foldedTerm = foldPolish(trimmedQuery);
   const needsLiveVehicles = propVehicles === undefined && (open || Boolean(trimmedQuery));
-  const [internalVehicles, setInternalVehicles] = useState<LiveBusVehicle[]>(
-    () => (propVehicles === undefined ? getLatestFleetSnapshot()?.vehicles ?? [] : []),
+  const [internalVehicles, setInternalVehicles] = useState<LiveBusVehicle[]>(() =>
+    propVehicles === undefined ? (getLatestFleetSnapshot()?.vehicles ?? []) : [],
   );
 
   useEffect(() => {
@@ -109,15 +109,13 @@ export default function BusSearch({
 
   const searchableVehicles = useMemo(
     () =>
-      isPlanner
-        ? vehicles
-        : vehicles.filter((vehicle) => !isPlannerOnlyLine(vehicle.routeName)),
-    [vehicles, isPlanner]
+      isPlanner ? vehicles : vehicles.filter((vehicle) => !isPlannerOnlyLine(vehicle.routeName)),
+    [vehicles, isPlanner],
   );
 
   const originalStopsById = useMemo(
     () => new Map(stops.map((stop) => [stop.id, stop] as const)),
-    [stops]
+    [stops],
   );
 
   const searchableStops = useMemo(
@@ -128,17 +126,15 @@ export default function BusSearch({
             ...stop,
             lines: filterLinesForRole(stop.lines, false),
           })),
-    [stops, isPlanner]
+    [stops, isPlanner],
   );
 
   const busMatches = useMemo(() => {
     if (!trimmedQuery) {
       return [...searchableVehicles].sort((a, b) =>
-        (a.dutyCode ?? a.routeName ?? "~").localeCompare(
-          b.dutyCode ?? b.routeName ?? "~",
-          "pl",
-          { numeric: true }
-        )
+        (a.dutyCode ?? a.routeName ?? "~").localeCompare(b.dutyCode ?? b.routeName ?? "~", "pl", {
+          numeric: true,
+        }),
       );
     }
     return findBuses(searchableVehicles, trimmedQuery);
@@ -146,12 +142,9 @@ export default function BusSearch({
 
   const stopMatches = useMemo(() => {
     if (!hasStopSearch) return [];
-    const filtered = trimmedQuery
-      ? filterStops(searchableStops, trimmedQuery)
-      : searchableStops;
+    const filtered = trimmedQuery ? filterStops(searchableStops, trimmedQuery) : searchableStops;
     return [...filtered].sort((a, b) => {
-      const rankDiff =
-        stopMatchRank(a, foldedTerm) - stopMatchRank(b, foldedTerm);
+      const rankDiff = stopMatchRank(a, foldedTerm) - stopMatchRank(b, foldedTerm);
       if (rankDiff !== 0) return rankDiff;
       return stopDisplayName(a).localeCompare(stopDisplayName(b), "pl", {
         numeric: true,
@@ -178,7 +171,7 @@ export default function BusSearch({
       ...shownBuses.map((bus) => ({ kind: "bus" as const, bus })),
       ...shownStops.map((stop) => ({ kind: "stop" as const, stop })),
     ],
-    [shownBuses, shownStops]
+    [shownBuses, shownStops],
   );
 
   const chooseBus = (bus: LiveBusVehicle) => {
@@ -210,7 +203,7 @@ export default function BusSearch({
           "flex items-center gap-1.5",
           embedded
             ? "px-1.5"
-            : "rounded-xl border border-line/80 bg-surface/96 px-2.5 shadow-[0_8px_24px_rgba(13,42,28,0.14)] focus-within:border-brand-ink"
+            : "rounded-xl border border-line/80 bg-surface/96 px-2.5 shadow-[0_8px_24px_rgba(13,42,28,0.14)] focus-within:border-brand-ink",
         )}
       >
         <Search className="h-3.5 w-3.5 shrink-0 text-mute" aria-hidden="true" />
@@ -238,7 +231,7 @@ export default function BusSearch({
           }
           className={cn(
             "min-w-0 flex-1 select-text bg-transparent text-[11px] text-ink outline-none placeholder:text-mute sm:text-[11.5px]",
-            embedded ? "h-7" : compact ? "h-8" : "h-11"
+            embedded ? "h-7" : compact ? "h-8" : "h-11",
           )}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -255,7 +248,7 @@ export default function BusSearch({
               event.preventDefault();
               setOpen(true);
               setActive((index) =>
-                flatItems.length ? Math.min(index + 1, flatItems.length - 1) : 0
+                flatItems.length ? Math.min(index + 1, flatItems.length - 1) : 0,
               );
             }
             if (event.key === "ArrowUp") {
@@ -294,9 +287,7 @@ export default function BusSearch({
           className={cn(
             "scroll-area absolute top-full z-30 flex max-h-[min(380px,56dvh)] flex-col overflow-hidden rounded-xl border border-line bg-surface p-1.5 shadow-[0_18px_46px_rgba(0,0,0,0.26)]",
             embedded ? "-left-[38px] mt-2" : "left-0 mt-1.5",
-            hasStopSearch
-              ? "w-[min(332px,calc(100vw-20px))]"
-              : "right-0"
+            hasStopSearch ? "w-[min(332px,calc(100vw-20px))]" : "right-0",
           )}
         >
           {hasStopSearch && (
@@ -333,7 +324,7 @@ export default function BusSearch({
                     "flex h-6 flex-1 items-center justify-center rounded-md px-1.5 text-[8.5px] font-extrabold transition-colors",
                     scope === tab.id
                       ? "bg-surface text-brand-ink shadow-[0_1px_3px_rgba(13,42,28,0.12)]"
-                      : "text-mute hover:text-ink"
+                      : "text-mute hover:text-ink",
                   )}
                 >
                   {tab.label}
@@ -344,8 +335,8 @@ export default function BusSearch({
 
           {hasStopSearch && !trimmedQuery && scope === "all" ? (
             <p className="px-2 py-2 text-[10px] leading-relaxed text-mute">
-              Wpisz nazwę przystanku, linię, brygadę (np. 2/03) lub numer wozu
-              (#404) — albo przełącz na listę przystanków lub autobusów powyżej.
+              Wpisz nazwę przystanku, linię, brygadę (np. 2/03) lub numer wozu (#404) — albo
+              przełącz na listę przystanków lub autobusów powyżej.
             </p>
           ) : (
             <div className="scroll-area min-h-0 overflow-y-auto">
@@ -372,7 +363,7 @@ export default function BusSearch({
                         data-active={active === index}
                         className={cn(
                           "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left",
-                          active === index ? "bg-raised" : "hover:bg-raised"
+                          active === index ? "bg-raised" : "hover:bg-raised",
                         )}
                         onMouseEnter={() => setActive(index)}
                         onClick={() => chooseBus(bus)}
@@ -385,8 +376,7 @@ export default function BusSearch({
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex flex-wrap items-center gap-1 text-[11px] font-bold text-ink">
-                            {duty.code &&
-                            isSameDutyLine(bus.routeName, duty.code) ? (
+                            {duty.code && isSameDutyLine(bus.routeName, duty.code) ? (
                               <span className="metric rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-extrabold text-brand-ink">
                                 Brygada {formatDutyCode(duty.code, "/")}
                               </span>
@@ -415,8 +405,7 @@ export default function BusSearch({
                             </span>
                           </span>
                           <span className="block truncate text-[9.5px] text-mute">
-                            {company.label} · GPS na żywo ·{" "}
-                            {describeDelay(bus.delaySeconds)}{" "}
+                            {company.label} · GPS na żywo · {describeDelay(bus.delaySeconds)}{" "}
                             {formatDelay(bus.delaySeconds)}
                           </span>
                         </span>
@@ -427,11 +416,7 @@ export default function BusSearch({
               )}
 
               {shownStops.length > 0 && (
-                <div
-                  className={cn(
-                    shownBuses.length > 0 && "mt-1 border-t border-line/70 pt-1"
-                  )}
-                >
+                <div className={cn(shownBuses.length > 0 && "mt-1 border-t border-line/70 pt-1")}>
                   <div className="px-2 pb-1 pt-1 text-[8px] font-extrabold uppercase tracking-[0.14em] text-mute">
                     Przystanki ({stopMatches.length}
                     {stopMatches.length > shownStops.length
@@ -449,7 +434,7 @@ export default function BusSearch({
                         data-active={active === flatIndex}
                         className={cn(
                           "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left",
-                          active === flatIndex ? "bg-raised" : "hover:bg-raised"
+                          active === flatIndex ? "bg-raised" : "hover:bg-raised",
                         )}
                         onMouseEnter={() => setActive(flatIndex)}
                         onClick={() => chooseStop(stop)}
@@ -474,10 +459,7 @@ export default function BusSearch({
               )}
 
               {shownBuses.length === 0 && shownStops.length === 0 && (
-                <p
-                  className="px-2.5 py-3 text-[11px] leading-relaxed text-mute"
-                  role="status"
-                >
+                <p className="px-2.5 py-3 text-[11px] leading-relaxed text-mute" role="status">
                   {hasStopSearch && scope === "stops"
                     ? "Brak przystanków pasujących do wyszukiwania."
                     : hasStopSearch && scope === "all"

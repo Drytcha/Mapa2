@@ -34,13 +34,7 @@ const stops: VehicleTripStop[] = [
 ];
 
 const html = renderToStaticMarkup(
-  <LiveBusRunPanel
-    stops={stops}
-    complete
-    loading={false}
-    delaySeconds={120}
-    isRealtime
-  />,
+  <LiveBusRunPanel stops={stops} complete loading={false} delaySeconds={120} isRealtime />,
 );
 
 // 1. Cała trasa: 5 przystanków, w tym 2 przebyte.
@@ -87,13 +81,7 @@ assert.ok(!partial.includes('data-status="passed"'));
 
 // 7. Puste dane: komunikat zamiast pustej listy.
 const empty = renderToStaticMarkup(
-  <LiveBusRunPanel
-    stops={[]}
-    complete={false}
-    loading
-    delaySeconds={0}
-    isRealtime={false}
-  />,
+  <LiveBusRunPanel stops={[]} complete={false} loading delaySeconds={0} isRealtime={false} />,
 );
 assert.match(empty, /Wczytywanie przebiegu kursu/);
 
@@ -143,18 +131,19 @@ assert.match(card, /Pojazd #1234/);
 assert.match(card, /Zadanie 9\/01/);
 assert.match(card, /data-testid="bus-pane-odjazdy"/);
 assert.match(card, /data-testid="bus-pane-szczegoly"/);
-assert.match(card, /max-sm:max-h-\[38dvh\]/, "karta podróżnego zajmuje mniej wysokości na telefonie");
-const compactRun = renderToStaticMarkup(
-  <LiveBusRunPanel
-    stops={stops}
-    complete
-    loading={false}
-    delaySeconds={120}
-    isRealtime
-    compact
-  />,
+assert.match(
+  card,
+  /max-sm:max-h-\[38dvh\]/,
+  "karta podróżnego zajmuje mniej wysokości na telefonie",
 );
-assert.match(compactRun, /max-h-\[130px\]/, "lista kursu w widoku podróżnego jest bardziej kompaktowa");
+const compactRun = renderToStaticMarkup(
+  <LiveBusRunPanel stops={stops} complete loading={false} delaySeconds={120} isRealtime compact />,
+);
+assert.match(
+  compactRun,
+  /max-h-\[130px\]/,
+  "lista kursu w widoku podróżnego jest bardziej kompaktowa",
+);
 // Domyślnie otwarta jest lista „Odjazdy” (myBus 3.0), a nie szczegóły.
 assert.match(
   card,

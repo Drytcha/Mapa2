@@ -46,7 +46,10 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
   headless: true,
   args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
-  env: { ...process.env, ...(process.env.CHROMIUM_LIBS ? { LD_LIBRARY_PATH: process.env.CHROMIUM_LIBS } : {}) },
+  env: {
+    ...process.env,
+    ...(process.env.CHROMIUM_LIBS ? { LD_LIBRARY_PATH: process.env.CHROMIUM_LIBS } : {}),
+  },
 });
 
 /** Sieć zastępowana lokalnie: paczka GTFS, kafle mapy i pozycje GPS. */
@@ -55,7 +58,11 @@ async function installRoutes(page: Page): Promise<void> {
     const url = new URL(route.request().url());
     if (url.origin === baseUrl) {
       if (url.pathname.endsWith("/walbrzych-gtfs.zip") && !url.searchParams.has("import")) {
-        return route.fulfill({ status: 200, contentType: "application/zip", body: Buffer.from(feed.zip) });
+        return route.fulfill({
+          status: 200,
+          contentType: "application/zip",
+          body: Buffer.from(feed.zip),
+        });
       }
       return route.continue();
     }
@@ -142,7 +149,10 @@ await page.addInitScript(() => {
   document.addEventListener("DOMContentLoaded", () => {
     observer.observe(document.documentElement, { childList: true, subtree: true });
   });
-  localStorage.setItem("mapplaner.visibility.v2", JSON.stringify({ stops: "all", liveBuses: true }));
+  localStorage.setItem(
+    "mapplaner.visibility.v2",
+    JSON.stringify({ stops: "all", liveBuses: true }),
+  );
 });
 
 const measure = async (label: string) => {
@@ -169,7 +179,13 @@ const measure = async (label: string) => {
   const result = await page.evaluate(() => {
     const bench = (
       window as unknown as {
-        __bench: { longTasks: number; blockingMs: number; worstMs: number; busAt: number; tileAt: number };
+        __bench: {
+          longTasks: number;
+          blockingMs: number;
+          worstMs: number;
+          busAt: number;
+          tileAt: number;
+        };
       }
     ).__bench;
     const perf = (

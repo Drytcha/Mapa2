@@ -51,7 +51,13 @@ import {
   getTripStopWaypoints,
   type GtfsLineItem,
 } from "@/lib/engine/gtfsStore";
-import { closestTimetableDate, timetableBlockForDate, timetableDayChoices, type TimetableDayChoices, type TimetableDayKind } from "@/lib/engine/dutyPdfDays";
+import {
+  closestTimetableDate,
+  timetableBlockForDate,
+  timetableDayChoices,
+  type TimetableDayChoices,
+  type TimetableDayKind,
+} from "@/lib/engine/dutyPdfDays";
 import { OPERATOR_STYLES } from "@/lib/transit";
 import {
   MAX_WAYPOINTS,
@@ -91,9 +97,7 @@ const DEFAULT_LINE = "all";
 
 function parseHash(): { lineId: string; dateId: string } | null {
   if (typeof window === "undefined") return null;
-  const match = window.location.hash.match(
-    /#\/walbrzych\/brigades\/([^?]+)(?:\?date=(\d{8}))?/
-  );
+  const match = window.location.hash.match(/#\/walbrzych\/brigades\/([^?]+)(?:\?date=(\d{8}))?/);
   if (!match) return null;
   return {
     lineId: decodeURIComponent(match[1]),
@@ -113,7 +117,7 @@ function OperatorBadge({
     <span
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded font-extrabold tracking-[0.03em]",
-        compact ? "h-4 px-1 text-[7.5px]" : "h-5 px-1.5 text-[8.5px]"
+        compact ? "h-4 px-1 text-[7.5px]" : "h-5 px-1.5 text-[8.5px]",
       )}
       style={{ backgroundColor: style.bg, color: style.fg }}
     >
@@ -139,21 +143,17 @@ export default function BrigadesPanel({
   const initial = useMemo(() => parseHash(), []);
   const requested = useMemo(
     () => resolveBrigadeReference(initialKursowkaId, initialKursowkaCode),
-    [initialKursowkaId, initialKursowkaCode]
+    [initialKursowkaId, initialKursowkaCode],
   );
-  const [lineId, setLineId] = useState(
-    requested.lineId ?? initial?.lineId ?? DEFAULT_LINE
-  );
-  const [operatorFilter, setOperatorFilter] = useState<
-    "all" | "mzuk" | "ska"
-  >("all");
+  const [lineId, setLineId] = useState(requested.lineId ?? initial?.lineId ?? DEFAULT_LINE);
+  const [operatorFilter, setOperatorFilter] = useState<"all" | "mzuk" | "ska">("all");
   const [dateId, setDateId] = useState(
     initialDateId && /^\d{8}$/.test(initialDateId)
       ? initialDateId
-      : initial?.dateId ?? getActiveDates()[1].id
+      : (initial?.dateId ?? getActiveDates()[1].id),
   );
   const [pendingBrigade, setPendingBrigade] = useState<string | null>(
-    requested.brigadeNumber ?? null
+    requested.brigadeNumber ?? null,
   );
   const [missingBrigade, setMissingBrigade] = useState<string | null>(null);
   const [result, setResult] = useState<BrigadesResult | null>(null);
@@ -178,20 +178,31 @@ export default function BrigadesPanel({
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState("");
   const originalHash = useRef<string | null>(null);
-  const pdfDateChoices = pdfDayKind === "current" ? [] : pdfDates?.[pdfDayKind] ?? [];
-  const pdfExportDate = pdfDayKind === "current" ? dateId :
-    pdfDateChoices.some((choice) => choice.dateId === pdfPickedDate) ? pdfPickedDate : closestTimetableDate(pdfDateChoices, dateId);
+  const pdfDateChoices = pdfDayKind === "current" ? [] : (pdfDates?.[pdfDayKind] ?? []);
+  const pdfExportDate =
+    pdfDayKind === "current"
+      ? dateId
+      : pdfDateChoices.some((choice) => choice.dateId === pdfPickedDate)
+        ? pdfPickedDate
+        : closestTimetableDate(pdfDateChoices, dateId);
 
   useEffect(() => {
     if (!showTechnicalNotes) return;
     let cancelled = false;
     setPdfDates(null);
-    void ensureGtfsSeeded().then(({ base }) => {
-      if (!cancelled) setPdfDates(timetableDayChoices(base.serviceIdsByDate, base.feedStartDate, base.feedEndDate));
-    }).catch(() => {
-      if (!cancelled) setPdfDates({ weekday: [], saturday: [], sunday: [], tradingSunday: [] });
-    });
-    return () => { cancelled = true; };
+    void ensureGtfsSeeded()
+      .then(({ base }) => {
+        if (!cancelled)
+          setPdfDates(
+            timetableDayChoices(base.serviceIdsByDate, base.feedStartDate, base.feedEndDate),
+          );
+      })
+      .catch(() => {
+        if (!cancelled) setPdfDates({ weekday: [], saturday: [], sunday: [], tradingSunday: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [showTechnicalNotes, reload]);
 
   useEffect(() => {
@@ -202,7 +213,7 @@ export default function BrigadesPanel({
       window.history.replaceState(
         null,
         "",
-        `${window.location.pathname}${window.location.search}${restore}`
+        `${window.location.pathname}${window.location.search}${restore}`,
       );
     };
   }, []);
@@ -217,17 +228,13 @@ export default function BrigadesPanel({
     window.history.replaceState(
       null,
       "",
-      `${window.location.pathname}${window.location.search}#/walbrzych/brigades/${encodeURIComponent(lineId)}?date=${dateId}`
+      `${window.location.pathname}${window.location.search}#/walbrzych/brigades/${encodeURIComponent(lineId)}?date=${dateId}`,
     );
   }, [lineId, dateId]);
 
   useEffect(() => {
     if (!routes.length || lineId === "all") return;
-    if (
-      !routes.some(
-        (route) => route.shortName.toUpperCase() === lineId.toUpperCase()
-      )
-    ) {
+    if (!routes.some((route) => route.shortName.toUpperCase() === lineId.toUpperCase())) {
       setLineId("all");
     }
   }, [routes, lineId]);
@@ -267,7 +274,7 @@ export default function BrigadesPanel({
             : data.items.find(
                 (item) =>
                   !isPlannerOnlyLine(item.primaryLine) ||
-                  item.lineIds.some((line) => !isPlannerOnlyLine(line))
+                  item.lineIds.some((line) => !isPlannerOnlyLine(line)),
               );
           if (firstVisible && !pendingBrigade) {
             setSelectedBlockId(firstVisible.blockId);
@@ -277,9 +284,7 @@ export default function BrigadesPanel({
       .catch((cause) => {
         if (!cancelled) {
           setError(
-            cause instanceof Error
-              ? cause.message
-              : "Nie udało się wczytać katalogu brygad."
+            cause instanceof Error ? cause.message : "Nie udało się wczytać katalogu brygad.",
           );
         }
       })
@@ -292,9 +297,7 @@ export default function BrigadesPanel({
   }, [routes, lineId, dateId, reload]);
 
   useEffect(() => {
-    const item = visibleItems.find(
-      (entry) => entry.blockId === selectedBlockId
-    );
+    const item = visibleItems.find((entry) => entry.blockId === selectedBlockId);
     if (!item) {
       setDetail(null);
       setDetailLoading(false);
@@ -317,9 +320,7 @@ export default function BrigadesPanel({
       .catch((cause) => {
         if (!cancelled) {
           setDetailError(
-            cause instanceof Error
-              ? cause.message
-              : "Nie udało się wczytać kursów brygady."
+            cause instanceof Error ? cause.message : "Nie udało się wczytać kursów brygady.",
           );
         }
       })
@@ -344,12 +345,8 @@ export default function BrigadesPanel({
 
   const routeByShort = useMemo(
     () =>
-      new Map(
-        uniqueRoutes.map(
-          (route) => [route.shortName.trim().toUpperCase(), route] as const
-        )
-      ),
-    [uniqueRoutes]
+      new Map(uniqueRoutes.map((route) => [route.shortName.trim().toUpperCase(), route] as const)),
+    [uniqueRoutes],
   );
   const dates = useMemo(() => getActiveDates(), [reload]);
 
@@ -358,22 +355,15 @@ export default function BrigadesPanel({
       (bus) =>
         bus.dutyStatus === "confirmed" &&
         Boolean(bus.dutyCode) &&
-        brigadeMatchesVehicle(item.number, bus.dutyCode ?? "")
+        brigadeMatchesVehicle(item.number, bus.dutyCode ?? ""),
     );
 
   useEffect(() => {
-    if (
-      !pendingBrigade ||
-      !result ||
-      loading ||
-      resultKey !== `${lineId}|${dateId}`
-    ) {
+    if (!pendingBrigade || !result || loading || resultKey !== `${lineId}|${dateId}`) {
       return;
     }
     const wanted = pendingBrigade.toUpperCase();
-    const direct = result.items.find(
-      (item) => item.number.toUpperCase() === wanted
-    );
+    const direct = result.items.find((item) => item.number.toUpperCase() === wanted);
     if (direct) {
       setSelectedBlockId(direct.blockId);
       setMobileView("detail");
@@ -382,9 +372,7 @@ export default function BrigadesPanel({
     }
     const [linePart, numberPart] = wanted.split("-");
     if (linePart && numberPart && lineId !== "all" && lineId.toUpperCase() !== linePart) {
-      const hasLine = routes.some(
-        (route) => route.shortName.toUpperCase() === linePart
-      );
+      const hasLine = routes.some((route) => route.shortName.toUpperCase() === linePart);
       if (hasLine) {
         setLineId(linePart);
         return;
@@ -430,31 +418,24 @@ export default function BrigadesPanel({
           (t) =>
             t.destination.toUpperCase().includes(upper) ||
             t.firstStop.name.toUpperCase().includes(upper) ||
-            t.lastStop.name.toUpperCase().includes(upper)
-        )
+            t.lastStop.name.toUpperCase().includes(upper),
+        ),
     );
   }, [visibleItems, operatorFilter, query]);
 
-  const fleetSummary = useMemo(
-    () => summariseFleetByOperator(filtered),
-    [filtered]
-  );
+  const fleetSummary = useMemo(() => summariseFleetByOperator(filtered), [filtered]);
 
-  const shown = useMemo(
-    () => filtered.slice(0, listLimit),
-    [filtered, listLimit]
-  );
-  const selected =
-    visibleItems.find((entry) => entry.blockId === selectedBlockId) ?? null;
+  const shown = useMemo(() => filtered.slice(0, listLimit), [filtered, listLimit]);
+  const selected = visibleItems.find((entry) => entry.blockId === selectedBlockId) ?? null;
 
   const totalTrips = useMemo(
     () => filtered.reduce((sum, item) => sum + item.tripCount, 0),
-    [filtered]
+    [filtered],
   );
   const gpsCount = useMemo(
     () => filtered.filter((item) => Boolean(vehicleFor(item))).length,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [filtered, liveVehicles]
+    [filtered, liveVehicles],
   );
 
   const shownDetail = detail ? detail.slice(0, 140) : [];
@@ -463,32 +444,28 @@ export default function BrigadesPanel({
       selected?.metrics && detail === selected.trips
         ? selected.metrics
         : summariseBrigade(detail?.length ? detail : (selected?.trips ?? [])),
-    [selected, detail]
+    [selected, detail],
   );
   const selectedLines = useMemo(
     () =>
       dedupeLines([
         ...(selected?.lineIds ?? []),
-        ...(detail ?? [])
-          .map((trip) => trip.lineId)
-          .filter((line) => !isTechnicalLine(line)),
+        ...(detail ?? []).map((trip) => trip.lineId).filter((line) => !isTechnicalLine(line)),
       ]),
-    [selected, detail]
+    [selected, detail],
   );
   const selectedWorkSpans = useMemo(
     () =>
       detail?.length
         ? computeWorkSpans(detail.map((trip) => [trip.startMs, trip.endMs]))
         : (selected?.workSpans ?? []),
-    [selected, detail]
+    [selected, detail],
   );
 
   const displayDuty = (value: string) => value.replace(/-([0-9]+)$/, "/$1");
 
   const badgeStyle = (item: BrigadeItem) => {
-    const route = routeByShort.get(
-      (item.primaryLine || item.lineIds[0] || lineId).toUpperCase()
-    );
+    const route = routeByShort.get((item.primaryLine || item.lineIds[0] || lineId).toUpperCase());
     return {
       backgroundColor: route?.color ?? "#0d4f3b",
       color: route?.textColor ?? "#ffffff",
@@ -501,9 +478,7 @@ export default function BrigadesPanel({
       <span
         className={cn(
           "metric inline-flex shrink-0 items-center justify-center rounded font-extrabold",
-          small
-            ? "h-5 min-w-[22px] px-1 text-[9px]"
-            : "h-6 min-w-[26px] px-1 text-[10px]"
+          small ? "h-5 min-w-[22px] px-1 text-[9px]" : "h-6 min-w-[26px] px-1 text-[10px]",
         )}
         style={{
           backgroundColor: route?.color ?? "#0d4f3b",
@@ -552,10 +527,7 @@ export default function BrigadesPanel({
     });
   };
 
-  const loadSingleTripToPlanner = async (
-    item: BrigadeItem,
-    trip: BrigadeTripView
-  ) => {
+  const loadSingleTripToPlanner = async (item: BrigadeItem, trip: BrigadeTripView) => {
     setLoadingTripId(trip.id);
     try {
       const stops = await getTripStopWaypoints(trip.id);
@@ -609,13 +581,11 @@ export default function BrigadesPanel({
     if (!onShowShapeOverlay || !detail?.length) return;
     setShapeLoading(true);
     try {
-      const route = routeByShort.get(
-        (item.primaryLine || item.lineIds[0] || "").toUpperCase()
-      );
+      const route = routeByShort.get((item.primaryLine || item.lineIds[0] || "").toUpperCase());
       const overlay = await getBrigadeShapeOverlay(
         `Brygada ${displayDuty(item.number)} (${item.operatorLabel})`,
         route?.color ?? "#0d4f3b",
-        detail.map((t) => t.id)
+        detail.map((t) => t.id),
       );
       if (overlay) {
         onShowShapeOverlay(overlay);
@@ -656,18 +626,31 @@ export default function BrigadesPanel({
   const handleExportTimetablePdf = async () => {
     if (pdfBusy || loading || resultKey !== `${lineId}|${dateId}`) return;
     setPdfError("");
-    if (pdfScope === "duty" && !selected) { setPdfError("Wybierz kursówkę z listy."); return; }
-    if (pdfScope === "line" && lineId === "all") { setPdfError("Wybierz konkretną linię w pasku linii."); return; }
-    if (!pdfExportDate) { setPdfError("Brak dat tego rodzaju dnia w aktualnym GTFS."); return; }
+    if (pdfScope === "duty" && !selected) {
+      setPdfError("Wybierz kursówkę z listy.");
+      return;
+    }
+    if (pdfScope === "line" && lineId === "all") {
+      setPdfError("Wybierz konkretną linię w pasku linii.");
+      return;
+    }
+    if (!pdfExportDate) {
+      setPdfError("Brak dat tego rodzaju dnia w aktualnym GTFS.");
+      return;
+    }
     setPdfBusy(true);
     try {
-      const { collectTimetablePdfData, createTimetablePdf, timetablePdfFilename } = await import("@/lib/engine/dutyTimetablePdf");
-      const targetBlockId = selected ? timetableBlockForDate(selected, dateId, pdfExportDate) : undefined;
-      const scope = pdfScope === "duty"
-        ? { kind: "duty" as const, blockId: targetBlockId! }
-        : pdfScope === "line"
-          ? { kind: "line" as const, line: lineId }
-          : { kind: "company" as const, company: pdfScope };
+      const { collectTimetablePdfData, createTimetablePdf, timetablePdfFilename } =
+        await import("@/lib/engine/dutyTimetablePdf");
+      const targetBlockId = selected
+        ? timetableBlockForDate(selected, dateId, pdfExportDate)
+        : undefined;
+      const scope =
+        pdfScope === "duty"
+          ? { kind: "duty" as const, blockId: targetBlockId! }
+          : pdfScope === "line"
+            ? { kind: "line" as const, line: lineId }
+            : { kind: "company" as const, company: pdfScope };
       const data = await collectTimetablePdfData(routes, pdfExportDate, scope);
       const doc = await createTimetablePdf(data);
       doc.save(timetablePdfFilename(pdfExportDate, scope));
@@ -678,8 +661,7 @@ export default function BrigadesPanel({
     }
   };
 
-  const minutesLabel = (minutes: number) =>
-    minutes <= 0 ? "0 min" : formatServiceHours(minutes);
+  const minutesLabel = (minutes: number) => (minutes <= 0 ? "0 min" : formatServiceHours(minutes));
   const shortHours = (minutes: number) => {
     if (minutes <= 0) return "0m";
     const hours = Math.floor(minutes / 60);
@@ -707,8 +689,7 @@ export default function BrigadesPanel({
         ? "grid-cols-[28px_74px_1fr_68px] sm:grid-cols-[28px_74px_minmax(0,1fr)_48px_68px]"
         : "grid-cols-[28px_74px_1fr] sm:grid-cols-[28px_74px_minmax(0,1fr)_48px]";
 
-  const feedRange = (value: number) =>
-    String(value).replace(/^(\d{4})(\d{2})(\d{2})$/, "$3.$2.$1");
+  const feedRange = (value: number) => String(value).replace(/^(\d{4})(\d{2})(\d{2})$/, "$3.$2.$1");
 
   return (
     <div
@@ -739,7 +720,7 @@ export default function BrigadesPanel({
                 "h-6 rounded px-2 text-[10px] font-bold transition-colors",
                 date.id === dateId
                   ? "bg-brand text-on-brand shadow-sm"
-                  : "text-mute hover:bg-surface hover:text-ink"
+                  : "text-mute hover:bg-surface hover:text-ink",
               )}
             >
               {date.label}
@@ -767,18 +748,12 @@ export default function BrigadesPanel({
             aria-label="Wybierz datę rozkładu"
             min={
               result?.feedFrom
-                ? DateTime.fromFormat(
-                    String(result.feedFrom),
-                    "yyyyLLdd"
-                  ).toFormat("yyyy-MM-dd")
+                ? DateTime.fromFormat(String(result.feedFrom), "yyyyLLdd").toFormat("yyyy-MM-dd")
                 : undefined
             }
             max={
               result?.feedTo
-                ? DateTime.fromFormat(
-                    String(result.feedTo),
-                    "yyyyLLdd"
-                  ).toFormat("yyyy-MM-dd")
+                ? DateTime.fromFormat(String(result.feedTo), "yyyyLLdd").toFormat("yyyy-MM-dd")
                 : undefined
             }
             value={DateTime.fromFormat(dateId, "yyyyLLdd")
@@ -808,52 +783,42 @@ export default function BrigadesPanel({
               "flex h-6 items-center gap-1 rounded px-2 text-[9.5px] font-extrabold transition-colors",
               operatorFilter === "all"
                 ? "bg-surface text-ink shadow-xs"
-                : "text-mute hover:text-ink"
+                : "text-mute hover:text-ink",
             )}
           >
             <Building2 className="h-2.5 w-2.5" />
             Wszystkie
-            <span className="metric text-[8.5px] opacity-75">
-              ({operatorCounts.total})
-            </span>
+            <span className="metric text-[8.5px] opacity-75">({operatorCounts.total})</span>
           </button>
           <button
             type="button"
             aria-pressed={operatorFilter === "mzuk"}
-            onClick={() =>
-              setOperatorFilter((cur) => (cur === "mzuk" ? "all" : "mzuk"))
-            }
+            onClick={() => setOperatorFilter((cur) => (cur === "mzuk" ? "all" : "mzuk"))}
             className={cn(
               "flex h-6 items-center gap-1 rounded px-2 text-[9.5px] font-extrabold transition-colors",
               operatorFilter === "mzuk"
                 ? "bg-raised text-ink shadow-xs"
-                : "text-mute hover:text-ink"
+                : "text-mute hover:text-ink",
             )}
           >
             <span className="h-2 w-2 rounded-full bg-[#94a3b8]" />
             MZUK
-            <span className="metric text-[8.5px] opacity-80">
-              ({operatorCounts.mzuk})
-            </span>
+            <span className="metric text-[8.5px] opacity-80">({operatorCounts.mzuk})</span>
           </button>
           <button
             type="button"
             aria-pressed={operatorFilter === "ska"}
-            onClick={() =>
-              setOperatorFilter((cur) => (cur === "ska" ? "all" : "ska"))
-            }
+            onClick={() => setOperatorFilter((cur) => (cur === "ska" ? "all" : "ska"))}
             className={cn(
               "flex h-6 items-center gap-1 rounded px-2 text-[9.5px] font-extrabold transition-colors",
               operatorFilter === "ska"
                 ? "bg-raised text-ink shadow-xs"
-                : "text-mute hover:text-ink"
+                : "text-mute hover:text-ink",
             )}
           >
             <span className="h-2 w-2 rounded-full bg-[#94a3b8]" />
             ŚKA
-            <span className="metric text-[8.5px] opacity-80">
-              ({operatorCounts.ska})
-            </span>
+            <span className="metric text-[8.5px] opacity-80">({operatorCounts.ska})</span>
           </button>
         </div>
 
@@ -928,7 +893,7 @@ export default function BrigadesPanel({
             "h-6 shrink-0 rounded-md border px-2 text-[9.5px] font-bold",
             lineId === "all"
               ? "border-brand bg-brand-soft text-brand-ink"
-              : "border-line bg-raised text-ink-soft hover:text-ink"
+              : "border-line bg-raised text-ink-soft hover:text-ink",
           )}
         >
           Wszystkie linie
@@ -948,7 +913,7 @@ export default function BrigadesPanel({
                 "metric grid h-6 min-w-7 shrink-0 place-items-center rounded-md px-1 text-[10px] font-extrabold transition",
                 active
                   ? "ring-2 ring-brand ring-offset-1 ring-offset-surface"
-                  : "opacity-80 hover:opacity-100"
+                  : "opacity-80 hover:opacity-100",
               )}
               style={{ background: route.color, color: route.textColor }}
             >
@@ -962,38 +927,111 @@ export default function BrigadesPanel({
         <div
           className={cn(
             "shrink-0 rounded-lg border border-line bg-raised/60 px-2.5 py-2",
-            compact ? "flex flex-col gap-1.5" : "flex flex-wrap items-center gap-2 py-1.5"
+            compact ? "flex flex-col gap-1.5" : "flex flex-wrap items-center gap-2 py-1.5",
           )}
           aria-label="Pobieranie rozkładów PDF"
         >
           <div className={cn("flex flex-wrap items-center gap-1.5", compact && "w-full")}>
-            <label htmlFor="duty-pdf-scope" className="text-[10px] font-extrabold text-ink">Rozkład PDF</label>
-            <select id="duty-pdf-scope" value={pdfScope} onChange={(event) => { setPdfScope(event.target.value as typeof pdfScope); setPdfError(""); }} className={cn("h-7 max-w-full rounded-md border border-line bg-surface px-2 text-[10px] font-semibold text-ink", compact && "min-w-0 flex-1")}>
-              <option value="duty">Wybrana kursówka{selected ? `: ${selected.unassigned ? "bez przypisania" : displayDuty(selected.number)}` : ""}</option>
-              <option value="line">Wybrana linia{lineId === "all" ? " (wybierz linię)" : `: ${lineId}`}</option>
+            <label htmlFor="duty-pdf-scope" className="text-[10px] font-extrabold text-ink">
+              Rozkład PDF
+            </label>
+            <select
+              id="duty-pdf-scope"
+              value={pdfScope}
+              onChange={(event) => {
+                setPdfScope(event.target.value as typeof pdfScope);
+                setPdfError("");
+              }}
+              className={cn(
+                "h-7 max-w-full rounded-md border border-line bg-surface px-2 text-[10px] font-semibold text-ink",
+                compact && "min-w-0 flex-1",
+              )}
+            >
+              <option value="duty">
+                Wybrana kursówka
+                {selected
+                  ? `: ${selected.unassigned ? "bez przypisania" : displayDuty(selected.number)}`
+                  : ""}
+              </option>
+              <option value="line">
+                Wybrana linia{lineId === "all" ? " (wybierz linię)" : `: ${lineId}`}
+              </option>
               <option value="mzuk">Firma: MZUK · wszystkie linie</option>
               <option value="ska">Firma: ŚKA · wszystkie linie</option>
               <option value="other">Firma: inna / nieprzypisana</option>
             </select>
           </div>
           <div className={cn("flex flex-wrap items-center gap-1.5", compact && "w-full")}>
-            <label htmlFor="duty-pdf-day" className="text-[10px] font-extrabold text-ink">Rodzaj dnia</label>
-            <select id="duty-pdf-day" value={pdfDayKind} onChange={(event) => { setPdfDayKind(event.target.value as "current" | TimetableDayKind); setPdfPickedDate(""); setPdfError(""); }} className={cn("h-7 max-w-full rounded-md border border-line bg-surface px-2 text-[10px] font-semibold text-ink", compact && "min-w-0 flex-1")}>
+            <label htmlFor="duty-pdf-day" className="text-[10px] font-extrabold text-ink">
+              Rodzaj dnia
+            </label>
+            <select
+              id="duty-pdf-day"
+              value={pdfDayKind}
+              onChange={(event) => {
+                setPdfDayKind(event.target.value as "current" | TimetableDayKind);
+                setPdfPickedDate("");
+                setPdfError("");
+              }}
+              className={cn(
+                "h-7 max-w-full rounded-md border border-line bg-surface px-2 text-[10px] font-semibold text-ink",
+                compact && "min-w-0 flex-1",
+              )}
+            >
               <option value="current">Dzień wybrany w widoku</option>
               <option value="weekday">Roboczy</option>
               <option value="saturday">Sobota</option>
               <option value="sunday">Niedziela / święto</option>
               <option value="tradingSunday">Niedziela handlowa</option>
             </select>
-            {pdfDayKind !== "current" && <>
-              <label htmlFor="duty-pdf-date" className="text-[10px] font-extrabold text-ink">Data PDF</label>
-              <select id="duty-pdf-date" value={pdfExportDate} onChange={(event) => { setPdfPickedDate(event.target.value); setPdfError(""); }} disabled={!pdfDateChoices.length} className={cn("h-7 max-w-full rounded-md border border-line bg-surface px-2 text-[10px] font-semibold text-ink", compact && "min-w-0 flex-1")}>
-                {!pdfDateChoices.length && <option value="">{pdfDates ? "Brak dat w GTFS" : "Ładowanie dat…"}</option>}
-                {pdfDateChoices.map((choice) => <option key={choice.dateId} value={choice.dateId}>{formatBrigadeDate(choice.dateId)} · {describeServiceIds(choice.serviceIds)}</option>)}
-              </select>
-            </>}
-            <button type="button" onClick={() => void handleExportTimetablePdf()} disabled={pdfBusy || loading || !result || resultKey !== `${lineId}|${dateId}` || !pdfExportDate || (pdfScope === "duty" && !selected) || (pdfScope === "line" && lineId === "all")} className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-brand px-2.5 text-[10px] font-extrabold text-on-brand hover:opacity-90 disabled:opacity-40">
-              {pdfBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileDown className="h-3 w-3" />}
+            {pdfDayKind !== "current" && (
+              <>
+                <label htmlFor="duty-pdf-date" className="text-[10px] font-extrabold text-ink">
+                  Data PDF
+                </label>
+                <select
+                  id="duty-pdf-date"
+                  value={pdfExportDate}
+                  onChange={(event) => {
+                    setPdfPickedDate(event.target.value);
+                    setPdfError("");
+                  }}
+                  disabled={!pdfDateChoices.length}
+                  className={cn(
+                    "h-7 max-w-full rounded-md border border-line bg-surface px-2 text-[10px] font-semibold text-ink",
+                    compact && "min-w-0 flex-1",
+                  )}
+                >
+                  {!pdfDateChoices.length && (
+                    <option value="">{pdfDates ? "Brak dat w GTFS" : "Ładowanie dat…"}</option>
+                  )}
+                  {pdfDateChoices.map((choice) => (
+                    <option key={choice.dateId} value={choice.dateId}>
+                      {formatBrigadeDate(choice.dateId)} · {describeServiceIds(choice.serviceIds)}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleExportTimetablePdf()}
+              disabled={
+                pdfBusy ||
+                loading ||
+                !result ||
+                resultKey !== `${lineId}|${dateId}` ||
+                !pdfExportDate ||
+                (pdfScope === "duty" && !selected) ||
+                (pdfScope === "line" && lineId === "all")
+              }
+              className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-brand px-2.5 text-[10px] font-extrabold text-on-brand hover:opacity-90 disabled:opacity-40"
+            >
+              {pdfBusy ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <FileDown className="h-3 w-3" />
+              )}
               {pdfBusy ? "Przygotowuję PDF…" : "Pobierz PDF"}
             </button>
           </div>
@@ -1003,13 +1041,29 @@ export default function BrigadesPanel({
                 Zasady eksportu rozkładu PDF (1 kursówka na stronę, legenda wariantów)
               </summary>
               <p className="mt-1 leading-relaxed">
-                PDF obejmuje wybraną datę i obowiązujące dla niej warianty GTFS. 1 kursówka na stronę; do 4 przystanków pośrednich. Litery przy numerze linii są zgodne z oficjalną legendą wariantów (np. 2b, 8s, 18q) i są opisane w stopce strony. Zjazd jest zawsze osobnym wierszem ZJ — nie dopisujemy go do numeru linii. WY/PRZ/ZJ oznaczone ~ wynikają z reguł i nie mają potwierdzonych godzin ani zajezdni. Firma wg katalogu; wyszukiwarka i filtr firmy nie ograniczają PDF.
+                PDF obejmuje wybraną datę i obowiązujące dla niej warianty GTFS. 1 kursówka na
+                stronę; do 4 przystanków pośrednich. Litery przy numerze linii są zgodne z oficjalną
+                legendą wariantów (np. 2b, 8s, 18q) i są opisane w stopce strony. Zjazd jest zawsze
+                osobnym wierszem ZJ — nie dopisujemy go do numeru linii. WY/PRZ/ZJ oznaczone ~
+                wynikają z reguł i nie mają potwierdzonych godzin ani zajezdni. Firma wg katalogu;
+                wyszukiwarka i filtr firmy nie ograniczają PDF.
               </p>
             </details>
           ) : (
-            <span className="text-[9px] leading-snug text-mute">PDF obejmuje wybraną datę i obowiązujące dla niej warianty GTFS. 1 kursówka na stronę; do 4 przystanków pośrednich. Litery przy numerze linii są zgodne z oficjalną legendą wariantów (np. 2b, 8s, 18q) i są opisane w stopce strony. Zjazd jest zawsze osobnym wierszem ZJ — nie dopisujemy go do numeru linii. WY/PRZ/ZJ oznaczone ~ wynikają z reguł i nie mają potwierdzonych godzin ani zajezdni. Firma wg katalogu; wyszukiwarka i filtr firmy nie ograniczają PDF.</span>
+            <span className="text-[9px] leading-snug text-mute">
+              PDF obejmuje wybraną datę i obowiązujące dla niej warianty GTFS. 1 kursówka na stronę;
+              do 4 przystanków pośrednich. Litery przy numerze linii są zgodne z oficjalną legendą
+              wariantów (np. 2b, 8s, 18q) i są opisane w stopce strony. Zjazd jest zawsze osobnym
+              wierszem ZJ — nie dopisujemy go do numeru linii. WY/PRZ/ZJ oznaczone ~ wynikają z
+              reguł i nie mają potwierdzonych godzin ani zajezdni. Firma wg katalogu; wyszukiwarka i
+              filtr firmy nie ograniczają PDF.
+            </span>
           )}
-          {pdfError && <span role="alert" className="w-full text-[10px] font-semibold text-warning">{pdfError}</span>}
+          {pdfError && (
+            <span role="alert" className="w-full text-[10px] font-semibold text-warning">
+              {pdfError}
+            </span>
+          )}
         </div>
       )}
 
@@ -1019,95 +1073,90 @@ export default function BrigadesPanel({
         !loading &&
         filtered.length > 0 &&
         !(compact && mobileView === "detail") && (
-        <div
-          data-testid="planner-fleet-summary"
-          className={cn(
-            "grid shrink-0 grid-cols-1 gap-1.5 rounded-lg border border-line bg-raised/60 px-2.5 py-1.5",
-            !compact && "sm:grid-cols-3"
-          )}
-        >
-          {(
-            [
-              {
-                bucket: fleetSummary.mzuk,
-                dot: "bg-[#94a3b8]",
-                badgeBg: "#cbd5e1",
-                badgeFg: "#273449",
-                title: "MZUK Sp. z o.o.",
-              },
-              {
-                bucket: fleetSummary.ska,
-                dot: "bg-[#94a3b8]",
-                badgeBg: "#cbd5e1",
-                badgeFg: "#273449",
-                title: "ŚKA (Konsorcjum)",
-              },
-              {
-                bucket: fleetSummary.total,
-                dot: "bg-brand",
-                badgeBg: "var(--color-brand)",
-                badgeFg: "var(--color-on-brand)",
-                title: "Razem w widoku",
-              },
-            ] as const
-          ).map(({ bucket, badgeBg, badgeFg, title }) => (
-            <div
-              key={bucket.label}
-              className="flex items-start justify-between gap-2 rounded-md border border-line/70 bg-surface px-2.5 py-1.5 text-[9.5px]"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    className="rounded px-1.5 py-0.5 text-[8px] font-extrabold"
-                    style={{ backgroundColor: badgeBg, color: badgeFg }}
-                  >
-                    {bucket.label}
-                  </span>
-                  <span className="font-extrabold text-ink">
-                    {bucket.brigades} bryg.
-                    {bucket.splitBrigades > 0 && (
-                      <span className="font-semibold text-mute">
-                        {" "}
-                        ({bucket.splitBrigades} przeryw.)
-                      </span>
-                    )}{" "}
-                    · {bucket.trips} kurs.
-                  </span>
+          <div
+            data-testid="planner-fleet-summary"
+            className={cn(
+              "grid shrink-0 grid-cols-1 gap-1.5 rounded-lg border border-line bg-raised/60 px-2.5 py-1.5",
+              !compact && "sm:grid-cols-3",
+            )}
+          >
+            {(
+              [
+                {
+                  bucket: fleetSummary.mzuk,
+                  dot: "bg-[#94a3b8]",
+                  badgeBg: "#cbd5e1",
+                  badgeFg: "#273449",
+                  title: "MZUK Sp. z o.o.",
+                },
+                {
+                  bucket: fleetSummary.ska,
+                  dot: "bg-[#94a3b8]",
+                  badgeBg: "#cbd5e1",
+                  badgeFg: "#273449",
+                  title: "ŚKA (Konsorcjum)",
+                },
+                {
+                  bucket: fleetSummary.total,
+                  dot: "bg-brand",
+                  badgeBg: "var(--color-brand)",
+                  badgeFg: "var(--color-on-brand)",
+                  title: "Razem w widoku",
+                },
+              ] as const
+            ).map(({ bucket, badgeBg, badgeFg, title }) => (
+              <div
+                key={bucket.label}
+                className="flex items-start justify-between gap-2 rounded-md border border-line/70 bg-surface px-2.5 py-1.5 text-[9.5px]"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className="rounded px-1.5 py-0.5 text-[8px] font-extrabold"
+                      style={{ backgroundColor: badgeBg, color: badgeFg }}
+                    >
+                      {bucket.label}
+                    </span>
+                    <span className="font-extrabold text-ink">
+                      {bucket.brigades} bryg.
+                      {bucket.splitBrigades > 0 && (
+                        <span className="font-semibold text-mute">
+                          {" "}
+                          ({bucket.splitBrigades} przeryw.)
+                        </span>
+                      )}{" "}
+                      · {bucket.trips} kurs.
+                    </span>
+                  </div>
+                  <div className="mt-0.5 leading-snug text-[9px] text-mute" title={title}>
+                    Praca:{" "}
+                    <strong className="metric text-ink-soft">
+                      {shortHours(bucket.workBlockMinutes)}
+                    </strong>{" "}
+                    (jazda <span className="metric">{shortHours(bucket.drivingMinutes)}</span>,
+                    postoje <span className="metric">{shortHours(bucket.layoverMinutes)}</span>)
+                    {bucket.commercialSpeedKmh > 0 && (
+                      <> · śr. {bucket.commercialSpeedKmh.toLocaleString("pl-PL")} km/h</>
+                    )}
+                  </div>
                 </div>
-                <div className="mt-0.5 leading-snug text-[9px] text-mute" title={title}>
-                  Praca:{" "}
-                  <strong className="metric text-ink-soft">
-                    {shortHours(bucket.workBlockMinutes)}
-                  </strong>{" "}
-                  (jazda{" "}
-                  <span className="metric">{shortHours(bucket.drivingMinutes)}</span>,
-                  postoje{" "}
-                  <span className="metric">{shortHours(bucket.layoverMinutes)}</span>)
-                  {bucket.commercialSpeedKmh > 0 && (
-                    <> · śr. {bucket.commercialSpeedKmh.toLocaleString("pl-PL")} km/h</>
-                  )}
+                <div className="shrink-0 text-right">
+                  <div className="metric text-[11px] font-extrabold text-brand-ink">
+                    {formatKilometresExact(bucket.revenueMeters)}
+                  </div>
+                  <div className="metric text-[8.5px] font-semibold text-mute">
+                    {bucket.deadheadMeters > 0
+                      ? `+${formatKilometresExact(bucket.deadheadMeters)} przej.`
+                      : "liniowe GTFS"}
+                  </div>
                 </div>
               </div>
-              <div className="shrink-0 text-right">
-                <div className="metric text-[11px] font-extrabold text-brand-ink">
-                  {formatKilometresExact(bucket.revenueMeters)}
-                </div>
-                <div className="metric text-[8.5px] font-semibold text-mute">
-                  {bucket.deadheadMeters > 0
-                    ? `+${formatKilometresExact(bucket.deadheadMeters)} przej.`
-                    : "liniowe GTFS"}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
 
       {/* ── Komunikaty ─────────────────────────────────────────────────── */}
-      {(missingBrigade ||
-        result?.error ||
-        (result?.notice && !result.error) ||
-        error) && (
+      {(missingBrigade || result?.error || (result?.notice && !result.error) || error) && (
         <div className="space-y-1">
           {missingBrigade && (
             <p
@@ -1116,9 +1165,8 @@ export default function BrigadesPanel({
             >
               <Info className="h-3 w-3 shrink-0" />
               <span className="min-w-0 flex-1">
-                Brygada {missingBrigade} nie kursuje w dniu{" "}
-                {formatBrigadeDate(dateId)}. Wybierz inną datę (np. 1 XII dla
-                linii 30) lub inną brygadę z listy.
+                Brygada {missingBrigade} nie kursuje w dniu {formatBrigadeDate(dateId)}. Wybierz
+                inną datę (np. 1 XII dla linii 30) lub inną brygadę z listy.
               </span>
               <button
                 type="button"
@@ -1169,10 +1217,7 @@ export default function BrigadesPanel({
 
       {/* ── Lista brygad + szczegóły wybranej brygady ──────────────────── */}
       <div
-        className={cn(
-          "duty-browser-grid gap-1.5",
-          compact ? "shrink-0" : "min-h-0 flex-1",
-        )}
+        className={cn("duty-browser-grid gap-1.5", compact ? "shrink-0" : "min-h-0 flex-1")}
         data-mobile-view={mobileView}
       >
         <section
@@ -1203,18 +1248,16 @@ export default function BrigadesPanel({
                 </summary>
                 <div className="absolute right-0 top-6 z-20 w-[min(300px,calc(100vw-48px))] rounded-lg border border-line bg-surface p-2.5 text-[9.5px] leading-snug text-ink-soft shadow-[0_12px_32px_rgba(9,35,23,0.22)]">
                   <p>
-                    <b className="text-ink">Oficjalny rozkład gtfs.walbrzych.eu</b>{" "}
-                    na {formatBrigadeDate(dateId)} ({feedRange(result.feedFrom)}–
+                    <b className="text-ink">Oficjalny rozkład gtfs.walbrzych.eu</b> na{" "}
+                    {formatBrigadeDate(dateId)} ({feedRange(result.feedFrom)}–
                     {feedRange(result.feedTo)}
                     {result.feedVersion ? `, wyd. ${result.feedVersion}` : ""}).
                   </p>
                   <p className="mt-1">
-                    Przypisanie brygad do firm <b>MZUK</b> i <b>ŚKA</b> pochodzi
-                    bezpośrednio z paczek operatorów{" "}
-                    <span className="metric">1 - SKA/GTFS (full).zip</span> oraz{" "}
-                    <span className="metric">2 - MZUK/GTFS (full).zip</span>{" "}
-                    (ta sama brygada może być obsługiwana przez inną firmę w dni
-                    robocze niż w weekendy).
+                    Przypisanie brygad do firm <b>MZUK</b> i <b>ŚKA</b> pochodzi bezpośrednio z
+                    paczek operatorów <span className="metric">1 - SKA/GTFS (full).zip</span> oraz{" "}
+                    <span className="metric">2 - MZUK/GTFS (full).zip</span> (ta sama brygada może
+                    być obsługiwana przez inną firmę w dni robocze niż w weekendy).
                   </p>
                 </div>
               </details>
@@ -1224,7 +1267,7 @@ export default function BrigadesPanel({
           <div
             className={cn(
               "grid shrink-0 items-center gap-1 border-b border-line bg-raised/60 px-2 py-0.5 text-[7px] font-extrabold uppercase tracking-[0.08em] text-mute",
-              listColumns
+              listColumns,
             )}
             aria-hidden="true"
           >
@@ -1243,11 +1286,7 @@ export default function BrigadesPanel({
             )}
           >
             {loading ? (
-              <div
-                className="space-y-1 p-2"
-                role="status"
-                aria-label="Wczytywanie brygad"
-              >
+              <div className="space-y-1 p-2" role="status" aria-label="Wczytywanie brygad">
                 {[0, 1, 2, 3, 4, 5, 6].map((value) => (
                   <div key={value} className="stop-skeleton h-6 rounded" />
                 ))}
@@ -1312,7 +1351,7 @@ export default function BrigadesPanel({
                       className={cn(
                         "grid w-full min-w-0 items-center gap-1 border-b border-line/60 px-2 py-1 text-left text-[10px] transition-colors last:border-b-0",
                         listColumns,
-                        active ? "bg-brand-soft/80" : "hover:bg-raised"
+                        active ? "bg-brand-soft/80" : "hover:bg-raised",
                       )}
                     >
                       <span className="relative inline-flex">
@@ -1352,9 +1391,7 @@ export default function BrigadesPanel({
                         )}
                         {(!showTechnicalNotes || showSecondaryLines) && (
                           <span className="block break-words text-[8px] leading-tight text-mute">
-                            {uniqueItemLines.length > 1
-                              ? `linie: ${lines}`
-                              : `linia ${lines}`}
+                            {uniqueItemLines.length > 1 ? `linie: ${lines}` : `linia ${lines}`}
                           </span>
                         )}
                       </span>
@@ -1410,18 +1447,12 @@ export default function BrigadesPanel({
           </button>
 
           {detailLoading ? (
-            <div
-              role="status"
-              className="flex items-center gap-2 px-3 py-10 text-[10px] text-mute"
-            >
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Wczytywanie
-              kursów…
+            <div role="status" className="flex items-center gap-2 px-3 py-10 text-[10px] text-mute">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Wczytywanie kursów…
             </div>
           ) : detailError ? (
             <div role="alert" className="px-3 py-8 text-center">
-              <p className="text-[10px] leading-relaxed text-warning">
-                {detailError}
-              </p>
+              <p className="text-[10px] leading-relaxed text-warning">{detailError}</p>
               <button
                 type="button"
                 onClick={() => setDetailError("")}
@@ -1458,8 +1489,7 @@ export default function BrigadesPanel({
                   {(selectedLines.length > 1 ||
                     (selectedLines.length === 1 &&
                       (selected.unassigned ||
-                        selectedLines[0] !==
-                          selected.primaryLine.toUpperCase()))) && (
+                        selectedLines[0] !== selected.primaryLine.toUpperCase()))) && (
                     <span className="flex max-w-full flex-wrap items-center gap-0.5">
                       {selectedLines.map((line) => (
                         <span key={line}>{lineBadge(line, true)}</span>
@@ -1476,8 +1506,7 @@ export default function BrigadesPanel({
                         }}
                         className="flex h-6 items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/12 px-1.5 text-[9px] font-extrabold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
                       >
-                        <Crosshair className="h-3 w-3" /> Wóz #
-                        {vehicleFor(selected)?.vehicleId}
+                        <Crosshair className="h-3 w-3" /> Wóz #{vehicleFor(selected)?.vehicleId}
                       </button>
                     )}
                     {onShowShapeOverlay && (
@@ -1509,13 +1538,9 @@ export default function BrigadesPanel({
                   </div>
                 </div>
                 <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[9px] leading-snug text-mute">
-                  <span className="font-bold text-ink">
-                    {selected.operatorName}
-                  </span>
+                  <span className="font-bold text-ink">{selected.operatorName}</span>
                   <span>·</span>
-                  <span className="font-semibold text-ink-soft">
-                    {detail.length} kursów
-                  </span>
+                  <span className="font-semibold text-ink-soft">{detail.length} kursów</span>
                   {showTechnicalNotes && (
                     <>
                       <span>·</span>
@@ -1547,7 +1572,7 @@ export default function BrigadesPanel({
                   <dl
                     className={cn(
                       "grid grid-cols-2 gap-x-2.5 gap-y-1.5",
-                      !compact && "sm:grid-cols-3 lg:grid-cols-6"
+                      !compact && "sm:grid-cols-3 lg:grid-cols-6",
                     )}
                   >
                     <div className="min-w-0">
@@ -1583,13 +1608,9 @@ export default function BrigadesPanel({
                         Przebieg operacyjny
                       </dt>
                       <dd className="metric text-[11px] font-extrabold text-ink">
-                        {formatKilometresExact(
-                          selectedMetrics.totalWithDeadheadMeters
-                        )}
+                        {formatKilometresExact(selectedMetrics.totalWithDeadheadMeters)}
                       </dd>
-                      <span className="block text-[8.5px] text-mute">
-                        liniowe + przejazdy
-                      </span>
+                      <span className="block text-[8.5px] text-mute">liniowe + przejazdy</span>
                     </div>
 
                     <div className="min-w-0">
@@ -1627,18 +1648,11 @@ export default function BrigadesPanel({
                         Prędkość kom. / jazdy
                       </dt>
                       <dd className="metric text-[11px] font-extrabold text-ink">
-                        {selectedMetrics.commercialSpeedKmh.toLocaleString(
-                          "pl-PL"
-                        )}{" "}
-                        /{" "}
+                        {selectedMetrics.commercialSpeedKmh.toLocaleString("pl-PL")} /{" "}
                         {selectedMetrics.runningSpeedKmh.toLocaleString("pl-PL")}{" "}
-                        <span className="text-[8.5px] font-bold text-mute">
-                          km/h
-                        </span>
+                        <span className="text-[8.5px] font-bold text-mute">km/h</span>
                       </dd>
-                      <span className="block text-[8.5px] text-mute">
-                        z postojami / sama jazda
-                      </span>
+                      <span className="block text-[8.5px] text-mute">z postojami / sama jazda</span>
                     </div>
                   </dl>
 
@@ -1651,10 +1665,7 @@ export default function BrigadesPanel({
                       {selectedMetrics.lineBreakdown.map((share) => {
                         const pct =
                           selectedMetrics.revenueMeters > 0
-                            ? Math.round(
-                                (share.meters / selectedMetrics.revenueMeters) *
-                                  100
-                              )
+                            ? Math.round((share.meters / selectedMetrics.revenueMeters) * 100)
                             : 0;
                         return (
                           <span
@@ -1666,8 +1677,7 @@ export default function BrigadesPanel({
                               {formatKilometresExact(share.meters)}
                             </span>
                             <span className="text-mute">
-                              ({share.trips} k. · {shortHours(share.drivingMinutes)}{" "}
-                              · {pct}%)
+                              ({share.trips} k. · {shortHours(share.drivingMinutes)} · {pct}%)
                             </span>
                           </span>
                         );
@@ -1696,11 +1706,7 @@ export default function BrigadesPanel({
               {showTechnicalNotes && (
                 <LineRestrictions
                   className="mx-2.5 mt-1.5 shrink-0"
-                  lines={
-                    selectedLines.length
-                      ? selectedLines
-                      : [selected.primaryLine || "2"]
-                  }
+                  lines={selectedLines.length ? selectedLines : [selected.primaryLine || "2"]}
                 />
               )}
 
@@ -1709,7 +1715,7 @@ export default function BrigadesPanel({
                 <div
                   className={cn(
                     "mt-1.5 grid shrink-0 items-center gap-1.5 border-y border-line bg-raised/60 px-2.5 py-0.5 text-[7px] font-extrabold uppercase tracking-[0.08em] text-mute",
-                    tripColumns
+                    tripColumns,
                   )}
                   aria-hidden="true"
                 >
@@ -1739,35 +1745,24 @@ export default function BrigadesPanel({
                 {shownDetail.map((trip, index) => {
                   const durationMinutes = Math.max(
                     0,
-                    Math.round((trip.endMs - trip.startMs) / 60_000)
+                    Math.round((trip.endMs - trip.startMs) / 60_000),
                   );
-                  const nextTrip =
-                    index < shownDetail.length - 1
-                      ? shownDetail[index + 1]
-                      : null;
+                  const nextTrip = index < shownDetail.length - 1 ? shownDetail[index + 1] : null;
                   const breakMinutes = nextTrip
-                    ? Math.max(
-                        0,
-                        Math.round((nextTrip.startMs - trip.endMs) / 60_000)
-                      )
+                    ? Math.max(0, Math.round((nextTrip.startMs - trip.endMs) / 60_000))
                     : null;
-                  const isRelocation =
-                    Boolean(
-                      nextTrip &&
-                        trip.lastStop.id &&
-                        nextTrip.firstStop.id &&
-                        trip.lastStop.id !== nextTrip.firstStop.id &&
-                        trip.lastStop.name.split("-")[0].trim().toLowerCase() !==
-                          nextTrip.firstStop.name
-                            .split("-")[0]
-                            .trim()
-                            .toLowerCase()
-                    );
+                  const isRelocation = Boolean(
+                    nextTrip &&
+                    trip.lastStop.id &&
+                    nextTrip.firstStop.id &&
+                    trip.lastStop.id !== nextTrip.firstStop.id &&
+                    trip.lastStop.name.split("-")[0].trim().toLowerCase() !==
+                      nextTrip.firstStop.name.split("-")[0].trim().toLowerCase(),
+                  );
                   const liveBus = vehicleFor(selected);
                   const liveStart = liveBus?.dutyTripStartMs;
                   const liveHere =
-                    typeof liveStart === "number" &&
-                    Math.abs(trip.startMs - liveStart) <= 90_000;
+                    typeof liveStart === "number" && Math.abs(trip.startMs - liveStart) <= 90_000;
                   const technical = isTechnicalLine(trip.lineId);
 
                   if (compact) {
@@ -1776,11 +1771,7 @@ export default function BrigadesPanel({
                         key={`${trip.id}-${index}`}
                         className={cn(
                           "duty-trip-card flex flex-col gap-1 border-b border-line/55 px-2.5 py-2 text-[10px] last:border-b-0",
-                          liveHere
-                            ? "bg-emerald-500/10"
-                            : technical
-                              ? "bg-warning-soft/40"
-                              : ""
+                          liveHere ? "bg-emerald-500/10" : technical ? "bg-warning-soft/40" : "",
                         )}
                         data-live-trip={liveHere ? "true" : undefined}
                         data-technical={technical ? "true" : undefined}
@@ -1794,9 +1785,7 @@ export default function BrigadesPanel({
                                 {formatBrigadeClock(trip.startMs)}
                               </span>
                               <span className="text-[9px] text-mute">→</span>
-                              <span className="text-ink">
-                                {formatBrigadeClock(trip.endMs)}
-                              </span>
+                              <span className="text-ink">{formatBrigadeClock(trip.endMs)}</span>
                             </span>
                             {technical && (
                               <span className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-[7.5px] font-extrabold uppercase text-warning">
@@ -1834,9 +1823,7 @@ export default function BrigadesPanel({
                             {showTechnicalNotes && canLoadToPlanner && (
                               <button
                                 type="button"
-                                onClick={() =>
-                                  void loadSingleTripToPlanner(selected, trip)
-                                }
+                                onClick={() => void loadSingleTripToPlanner(selected, trip)}
                                 disabled={loadingTripId === trip.id}
                                 title="Wczytaj wszystkie przystanki i godzinę tego kursu do Planera tras"
                                 className="inline-flex h-6 items-center rounded-md border border-line bg-raised px-2 text-[8.5px] font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:bg-brand-soft hover:text-brand-ink disabled:opacity-50"
@@ -1850,9 +1837,7 @@ export default function BrigadesPanel({
                         <div className="whitespace-normal break-words text-[10.5px] leading-snug text-ink">
                           {trip.firstStop.name}
                           <span className="text-mute"> → </span>
-                          <span className="font-semibold text-brand-ink">
-                            {trip.lastStop.name}
-                          </span>
+                          <span className="font-semibold text-brand-ink">{trip.lastStop.name}</span>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9px] text-mute">
@@ -1868,9 +1853,7 @@ export default function BrigadesPanel({
                             <span
                               className={cn(
                                 "metric",
-                                breakMinutes > 90
-                                  ? "font-bold text-warning"
-                                  : "text-mute"
+                                breakMinutes > 90 ? "font-bold text-warning" : "text-mute",
                               )}
                             >
                               · postój {minutesLabel(breakMinutes)}
@@ -1895,34 +1878,22 @@ export default function BrigadesPanel({
                       className={cn(
                         "duty-trip-card grid items-center gap-x-1.5 gap-y-1 border-b border-line/50 px-2.5 py-1 text-[9.5px] last:border-b-0",
                         tripColumns,
-                        liveHere
-                          ? "bg-emerald-500/10"
-                          : technical
-                            ? "bg-warning-soft/40"
-                            : ""
+                        liveHere ? "bg-emerald-500/10" : technical ? "bg-warning-soft/40" : "",
                       )}
                       data-live-trip={liveHere ? "true" : undefined}
                       data-technical={technical ? "true" : undefined}
                       title={`${trip.firstStop.name} → ${trip.lastStop.name} · kierunek ${trip.destination}`}
                     >
-                      <span className="flex items-center">
-                        {lineBadge(trip.lineId, true)}
-                      </span>
+                      <span className="flex items-center">{lineBadge(trip.lineId, true)}</span>
                       <span className="metric flex items-center gap-0.5 whitespace-nowrap font-bold">
-                        <span className="text-brand-ink">
-                          {formatBrigadeClock(trip.startMs)}
-                        </span>
+                        <span className="text-brand-ink">{formatBrigadeClock(trip.startMs)}</span>
                         <span className="text-[8px] text-mute">→</span>
-                        <span className="text-ink">
-                          {formatBrigadeClock(trip.endMs)}
-                        </span>
+                        <span className="text-ink">{formatBrigadeClock(trip.endMs)}</span>
                       </span>
                       <span className="order-last col-span-full flex min-w-0 items-center gap-1 sm:order-none sm:col-span-1">
                         {technical && (
                           <span className="shrink-0 rounded bg-warning/15 px-1 text-[6.5px] font-extrabold uppercase text-warning">
-                            {["WY", "ZJ"].includes(trip.lineId.toUpperCase())
-                              ? "dojazd"
-                              : "techn."}
+                            {["WY", "ZJ"].includes(trip.lineId.toUpperCase()) ? "dojazd" : "techn."}
                           </span>
                         )}
                         {liveHere && liveBus && (
@@ -1933,9 +1904,7 @@ export default function BrigadesPanel({
                         <span className="duty-trip-route min-w-0 truncate text-ink">
                           {trip.firstStop.name}
                           <span className="text-mute"> → </span>
-                          <span className="font-semibold text-brand-ink">
-                            {trip.lastStop.name}
-                          </span>
+                          <span className="font-semibold text-brand-ink">{trip.lastStop.name}</span>
                         </span>
                         {isRelocation && showTechnicalNotes && (
                           <span
@@ -1951,9 +1920,7 @@ export default function BrigadesPanel({
                       </span>
                       {showTechnicalNotes && (
                         <span className="metric text-right text-[9px] font-semibold text-ink">
-                          {trip.length > 0
-                            ? formatKilometres(trip.length).replace(" km", "")
-                            : "—"}
+                          {trip.length > 0 ? formatKilometres(trip.length).replace(" km", "") : "—"}
                         </span>
                       )}
                       {showTechnicalNotes && (
@@ -1962,7 +1929,7 @@ export default function BrigadesPanel({
                             "metric text-right text-[9px]",
                             breakMinutes !== null && breakMinutes > 90
                               ? "font-bold text-warning"
-                              : "text-mute"
+                              : "text-mute",
                           )}
                         >
                           {breakMinutes === null ? "" : minutesLabel(breakMinutes)}
@@ -1991,9 +1958,7 @@ export default function BrigadesPanel({
                           {canLoadToPlanner && (
                             <button
                               type="button"
-                              onClick={() =>
-                                void loadSingleTripToPlanner(selected, trip)
-                              }
+                              onClick={() => void loadSingleTripToPlanner(selected, trip)}
                               disabled={loadingTripId === trip.id}
                               title="Wczytaj wszystkie przystanki i godzinę tego kursu do Planera tras"
                               className="hidden rounded border border-line bg-raised px-1.5 py-0.5 text-[7.5px] font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:bg-brand-soft hover:text-brand-ink disabled:opacity-50 sm:inline-flex"

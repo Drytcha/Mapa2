@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export type LocationStatus =
-  | "idle"
-  | "requesting"
-  | "active"
-  | "denied"
-  | "unavailable";
+export type LocationStatus = "idle" | "requesting" | "active" | "denied" | "unavailable";
 
 export interface UserLocation {
   lat: number;
@@ -98,9 +93,7 @@ export function compassLabel(degrees: number): string {
 export function deriveMotion(prev: MotionState | null, fix: RawFix): MotionResult {
   const moved = prev ? distanceMeters(prev, fix) : 0;
   const dt = prev ? (fix.timestamp - prev.timestamp) / 1000 : 0;
-  const noise = prev
-    ? Math.max(5, ((fix.accuracy + prev.accuracy) / 2) * 0.5)
-    : Infinity;
+  const noise = prev ? Math.max(5, ((fix.accuracy + prev.accuracy) / 2) * 0.5) : Infinity;
   const usable = Boolean(prev) && dt >= 0.5 && dt <= MAX_FIX_GAP_S;
 
   let speed: number | null = null;
@@ -193,15 +186,10 @@ export function useUserLocation({ autoStart = true } = {}): UseUserLocation {
           lon: coords.longitude,
           accuracy: Number.isFinite(coords.accuracy) ? coords.accuracy : 0,
           altitude:
-            coords.altitude !== null && Number.isFinite(coords.altitude)
-              ? coords.altitude
-              : null,
-          speedMs:
-            coords.speed !== null && Number.isFinite(coords.speed) ? coords.speed : null,
+            coords.altitude !== null && Number.isFinite(coords.altitude) ? coords.altitude : null,
+          speedMs: coords.speed !== null && Number.isFinite(coords.speed) ? coords.speed : null,
           heading:
-            coords.heading !== null && Number.isFinite(coords.heading)
-              ? coords.heading
-              : null,
+            coords.heading !== null && Number.isFinite(coords.heading) ? coords.heading : null,
           timestamp: position.timestamp || Date.now(),
         };
         if (!Number.isFinite(fix.lat) || !Number.isFinite(fix.lon)) return;

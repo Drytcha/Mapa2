@@ -1,11 +1,6 @@
 import { cleanBrigade, loadBrigade } from "./brigade";
 import { createInitialWaypoints, DEFAULT_BUS_SPEED, isWaypointSet } from "./data";
-import {
-  DEFAULT_FLEET,
-  DEFAULT_VEHICLE_ID,
-  FLEET_STORAGE_KEY,
-  restoreFleet,
-} from "./fleet";
+import { DEFAULT_FLEET, DEFAULT_VEHICLE_ID, FLEET_STORAGE_KEY, restoreFleet } from "./fleet";
 import { isValidSpeed } from "./geo";
 import { restoreSchedule, SCHEDULE_STORAGE_KEY } from "./schedule";
 import type {
@@ -67,7 +62,12 @@ const validPoint = (value: unknown): value is Waypoint => {
 };
 
 function validWaypoints(value: unknown): Waypoint[] | null {
-  if (!Array.isArray(value) || value.length < 2 || value.length > MAX_WAYPOINTS || !value.every(validPoint))
+  if (
+    !Array.isArray(value) ||
+    value.length < 2 ||
+    value.length > MAX_WAYPOINTS ||
+    !value.every(validPoint)
+  )
     return null;
   return value as Waypoint[];
 }
@@ -78,7 +78,7 @@ const storageJson = readStorageJson;
 
 export function defaultSpeedMap(fleet: VehicleProfile[]): SpeedOverrides {
   return Object.fromEntries(
-    fleet.map((profile) => [profile.id, profile.averageSpeed ?? DEFAULT_BUS_SPEED])
+    fleet.map((profile) => [profile.id, profile.averageSpeed ?? DEFAULT_BUS_SPEED]),
   );
 }
 
@@ -114,7 +114,7 @@ function validRoute(value: unknown, count: number): RouteData | undefined {
     return undefined;
   if (
     !item.coords.every(
-      (pair) => Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite)
+      (pair) => Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite),
     )
   )
     return undefined;
@@ -136,7 +136,7 @@ export function buildPlanKey(waypoints: Waypoint[], avoid: AvoidOptions): string
     .map((point) =>
       isWaypointSet(point)
         ? `${point.id}:${point.lat.toFixed(6)},${point.lon.toFixed(6)}`
-        : `${(point as Waypoint).id}:empty`
+        : `${(point as Waypoint).id}:empty`,
     )
     .join("|");
   return `${routeKey}|${avoid.tolls ? 1 : 0}${avoid.ferries ? 1 : 0}${avoid.unpaved ? 1 : 0}`;
@@ -152,7 +152,7 @@ function normalize(value: unknown): LastRouteSnapshot | null {
   const vehicle =
     typeof raw.vehicle === "string" && fleet.some((item) => item.id === raw.vehicle)
       ? raw.vehicle
-      : fleet[0]?.id ?? DEFAULT_VEHICLE_ID;
+      : (fleet[0]?.id ?? DEFAULT_VEHICLE_ID);
   const speedSource = raw.speeds ?? storageJson(SPEEDS_KEY);
   const speeds =
     speedSource && typeof speedSource === "object"
@@ -205,7 +205,7 @@ function compactRoute(route: RouteData): RouteData {
       ? route.coords.filter(
           (_, index) =>
             index % Math.ceil(route.coords.length / 6000) === 0 ||
-            index === route.coords.length - 1
+            index === route.coords.length - 1,
         )
       : route.coords;
   return { ...route, coords, steps: route.steps.slice(0, 1800) };

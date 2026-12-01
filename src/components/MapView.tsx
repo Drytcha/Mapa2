@@ -14,13 +14,17 @@ import {
   type IndexedRoutePolyline,
 } from "@/lib/busInterpolation";
 import { COURSE_SIDEBAR_WIDTH } from "@/lib/courseRoute";
-import { FUTURE_ROUTE_COLOR, liveStopProgress, pastRouteColor, splitRouteAtBus, splitRouteAtLastPassedStop, routeStopAnchors, stopSegmentRange } from "@/lib/routeProgress";
-import { stopDisplayName, WALBRZYCH_CENTER, WALBRZYCH_ZOOM } from "@/lib/busStops";
 import {
-  routeArrowIconHtml,
-  routeArrowIconSize,
-  routeArrowPoints,
-} from "@/lib/routeArrows";
+  FUTURE_ROUTE_COLOR,
+  liveStopProgress,
+  pastRouteColor,
+  splitRouteAtBus,
+  splitRouteAtLastPassedStop,
+  routeStopAnchors,
+  stopSegmentRange,
+} from "@/lib/routeProgress";
+import { stopDisplayName, WALBRZYCH_CENTER, WALBRZYCH_ZOOM } from "@/lib/busStops";
+import { routeArrowIconHtml, routeArrowIconSize, routeArrowPoints } from "@/lib/routeArrows";
 import { findVerticesInBounds, nearestVertexOnPath } from "@/lib/routeEditorGeometry";
 import type {
   BusStop,
@@ -231,7 +235,7 @@ interface MapViewProps {
     lon: number,
     clientX: number,
     clientY: number,
-    stop?: BusStop
+    stop?: BusStop,
   ) => void;
   lineRouteEditor?: LineRouteEditorMapState | null;
   onLineEditorVertexMove?: (index: number, lat: number, lon: number) => void;
@@ -253,7 +257,7 @@ function computeStopVisualState(
   stop: BusStop,
   selectedStopId: string | null,
   nearRouteIds?: Set<string>,
-  usedStopKeys?: Set<string>
+  usedStopKeys?: Set<string>,
 ): string {
   return [
     stop.id === selectedStopId ? "on" : "",
@@ -355,7 +359,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     onLineEditorDeleteSelected,
     onLineEditorClearSelection,
   },
-  ref
+  ref,
 ) {
   const stopAnchors = useMemo(() => {
     if (!kursowkaOverlay?.liveVehicleId || !kursowkaOverlay.polylines[0]) return null;
@@ -477,7 +481,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     event: L.LeafletMouseEvent,
     lat = event.latlng.lat,
     lon = event.latlng.lng,
-    stop?: BusStop
+    stop?: BusStop,
   ) => {
     const original = event.originalEvent as MouseEvent | undefined;
     if (original) L.DomEvent.stop(original);
@@ -529,11 +533,14 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     const courseStops = overlay.course?.stops ?? null;
     const visibleStops =
       targetStopIndex != null && courseStops
-        ? courseStops.slice(0, targetStopIndex + 1).map((stop): [number, number] => [stop.lat, stop.lon])
+        ? courseStops
+            .slice(0, targetStopIndex + 1)
+            .map((stop): [number, number] => [stop.lat, stop.lon])
         : overlay.stops.map((stop): [number, number] => [stop.lat, stop.lon]);
-    const allCoords: [number, number][] = targetPath && targetPath.length >= 2
-      ? targetPath
-      : [...overlay.polylines.flat(), ...visibleStops];
+    const allCoords: [number, number][] =
+      targetPath && targetPath.length >= 2
+        ? targetPath
+        : [...overlay.polylines.flat(), ...visibleStops];
     if (allCoords.length < 2) return;
     const size = map.getSize();
     // Na telefonie trasa musi zmieścić się NAD dolną kartą autobusu, inaczej
@@ -644,10 +651,10 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     }).setView(WALBRZYCH_CENTER, WALBRZYCH_ZOOM);
     (container as HTMLElement & { __map?: L.Map }).__map = map;
     map.attributionControl.setPrefix(
-      '<a href="https://leafletjs.com" target="_blank" rel="noreferrer">Leaflet</a>'
+      '<a href="https://leafletjs.com" target="_blank" rel="noreferrer">Leaflet</a>',
     );
     map.attributionControl.addAttribution(
-      'Trasy piesze: <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noreferrer">OSRM / FOSSGIS</a>'
+      'Trasy piesze: <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noreferrer">OSRM / FOSSGIS</a>',
     );
     mapRef.current = map;
 
@@ -894,7 +901,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     // A DOM click on the path always follows the mousedown gesture below, which already
     // inserted the point on mouseup — keep the synthetic click handler inert (except in
     // pick mode, where mousedown returns early and the click is the only signal).
-    let suppressClick = true;
+    const suppressClick = true;
 
     hitArea.on("mousedown", (event: L.LeafletMouseEvent) => {
       const mapInstance = mapRef.current;
@@ -986,26 +993,25 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     if (!kursowkaOverlay) return;
 
     // Stop-chain routing is approximate; unresolved gaps are intentionally omitted.
-    const lineColor = kursowkaOverlay.liveVehicleId ? FUTURE_ROUTE_COLOR : kursowkaOverlay.color || "#0d4f3b";
+    const lineColor = kursowkaOverlay.liveVehicleId
+      ? FUTURE_ROUTE_COLOR
+      : kursowkaOverlay.color || "#0d4f3b";
     const casingWeight = kursowkaOverlay.course ? 9 : 8;
     const lineWeight = kursowkaOverlay.course ? 5 : 4.5;
     // Trasa do przystanku: cały kurs zostaje na mapie jako tło (wygaszony), a
     // odcinek do wybranego przystanku rysuje osobna warstwa `courseTarget`.
     // Kadrowanie robi wyłącznie ta warstwa — pełny kurs nie nadpisuje kadru.
     const targetDimmed = Boolean(kursowkaOverlay.courseTarget);
-    const lineOpacity = targetDimmed
-      ? 0.28
-      : kursowkaOverlay.course?.approximate
-        ? 0.72
-        : 0.96;
+    const lineOpacity = targetDimmed ? 0.28 : kursowkaOverlay.course?.approximate ? 0.72 : 0.96;
     const drawable = kursowkaOverlay.polylines.filter((line) => line.length >= 2);
 
     // Pass 1: every white casing. Pass 2: every coloured line on top of them.
     // Drawing casing+line per shape lets a later casing cut through an earlier
     // coloured line wherever two variants share a street (visible gaps).
-    const strokes: Array<{ path: [number, number][]; opacity: number }> = drawable.map(
-      (path) => ({ path, opacity: lineOpacity })
-    );
+    const strokes: Array<{ path: [number, number][]; opacity: number }> = drawable.map((path) => ({
+      path,
+      opacity: lineOpacity,
+    }));
     for (const { path } of strokes) {
       L.polyline(path, {
         color: "#ffffff",
@@ -1079,9 +1085,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
                 ? "#e11d48"
                 : course.color;
         const numTextColor =
-          !isTarget && !faded && !isFirst && !isLast
-            ? course.textColor || "#ffffff"
-            : "#ffffff";
+          !isTarget && !faded && !isFirst && !isLast ? course.textColor || "#ffffff" : "#ffffff";
 
         const marker = L.circleMarker([stop.lat, stop.lon], {
           pane: "courseStops",
@@ -1231,7 +1235,11 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       drawNav(courseNavProgress.remaining, FUTURE_ROUTE_COLOR, 6);
 
       const stopsToMark = overlay.course ? overlay.course.stops : overlay.stops;
-      for (let idx = 0; idx < Math.min(courseNavProgress.passedStopCount, stopsToMark.length); idx += 1) {
+      for (
+        let idx = 0;
+        idx < Math.min(courseNavProgress.passedStopCount, stopsToMark.length);
+        idx += 1
+      ) {
         const stop = stopsToMark[idx];
         L.circleMarker([stop.lat, stop.lon], {
           pane: "courseStops",
@@ -1253,19 +1261,38 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     }
     const bus = liveBuses.find((item) => item.vehicleId === vehicleId);
     const nextSequence = bus?.upcomingStops[0]?.sequence;
-    const adjustedSequence = nextSequence == null ? undefined : nextSequence + (overlay.liveSequenceOffset ?? 0);
+    const adjustedSequence =
+      nextSequence == null ? undefined : nextSequence + (overlay.liveSequenceOffset ?? 0);
     overlay.stops.forEach((stop, idx) => {
       const stopNum = idx + 1;
       const status = liveStopProgress(stop.sequence, adjustedSequence);
-      const fillColor = status === "passed" ? pastRouteColor(theme === "dark")
-        : status === "upcoming" ? FUTURE_ROUTE_COLOR : "#94a3b8";
-      const label = status === "passed" ? "przejechany" : status === "upcoming" ? "przed autobusem" : "brak danych o postępie";
+      const fillColor =
+        status === "passed"
+          ? pastRouteColor(theme === "dark")
+          : status === "upcoming"
+            ? FUTURE_ROUTE_COLOR
+            : "#94a3b8";
+      const label =
+        status === "passed"
+          ? "przejechany"
+          : status === "upcoming"
+            ? "przed autobusem"
+            : "brak danych o postępie";
       L.circleMarker([stop.lat, stop.lon], {
-        pane: "courseStops", radius: 9.5, weight: 2, color: "#ffffff",
-        fillColor, fillOpacity: 1, bubblingMouseEvents: false,
-      }).bindTooltip(`<b>#${stopNum}</b> · ${escapeHtml(stop.name)} · ${label}`, {
-        direction: "top", offset: [0, -10], className: "waypoint-tooltip",
-      }).addTo(group);
+        pane: "courseStops",
+        radius: 9.5,
+        weight: 2,
+        color: "#ffffff",
+        fillColor,
+        fillOpacity: 1,
+        bubblingMouseEvents: false,
+      })
+        .bindTooltip(`<b>#${stopNum}</b> · ${escapeHtml(stop.name)} · ${label}`, {
+          direction: "top",
+          offset: [0, -10],
+          className: "waypoint-tooltip",
+        })
+        .addTo(group);
       L.marker([stop.lat, stop.lon], {
         pane: "courseStopLabels",
         interactive: false,
@@ -1280,11 +1307,16 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
 
     const path = overlay.polylines[0];
     const range = stopSegmentRange(overlay.stops, stopAnchors, adjustedSequence);
-    const options = { nearIndex: routeDoneIndexRef.current.get(vehicleId) ?? null, ...(range ?? {}) };
+    const options = {
+      nearIndex: routeDoneIndexRef.current.get(vehicleId) ?? null,
+      ...(range ?? {}),
+    };
     const gpsSplit = bus ? splitRouteAtBus(path, bus, options) : null;
-    const stopSplit = gpsSplit ? null : splitRouteAtLastPassedStop(path, overlay.stops, adjustedSequence, {
-      nearIndex: range?.minIndex ?? options.nearIndex,
-    });
+    const stopSplit = gpsSplit
+      ? null
+      : splitRouteAtLastPassedStop(path, overlay.stops, adjustedSequence, {
+          nearIndex: range?.minIndex ?? options.nearIndex,
+        });
     const split = gpsSplit ?? stopSplit;
     onRouteProgressStatusChange?.(gpsSplit ? "gps" : stopSplit ? "stops" : "unknown");
     if (gpsSplit) routeDoneIndexRef.current.set(vehicleId, gpsSplit.index);
@@ -1292,8 +1324,13 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     const draw = (points: [number, number][], color: string) => {
       if (points.length < 2) return;
       L.polyline(points, {
-        color, weight: 5, opacity: 1, lineCap: "round", lineJoin: "round",
-        pane: "routeDone", interactive: false,
+        color,
+        weight: 5,
+        opacity: 1,
+        lineCap: "round",
+        lineJoin: "round",
+        pane: "routeDone",
+        interactive: false,
       }).addTo(group);
     };
     if (split) {
@@ -1305,7 +1342,14 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     }
     // Dodatkowych niepołączonych fragmentów nie da się pewnie przyporządkować.
     for (const extra of overlay.polylines.slice(1)) draw(extra, "#94a3b8");
-  }, [kursowkaOverlay, liveBuses, theme, onRouteProgressStatusChange, stopAnchors, courseNavProgress]);
+  }, [
+    kursowkaOverlay,
+    liveBuses,
+    theme,
+    onRouteProgressStatusChange,
+    stopAnchors,
+    courseNavProgress,
+  ]);
 
   /* Planer podróży pasażera: start, odcinki piesze/autobusowe, przesiadki i cel */
   useEffect(() => {
@@ -1396,11 +1440,14 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         interactive: true,
         zIndexOffset: marker.kind === "board" ? 450 : 420,
       })
-        .bindTooltip(`${marker.kind === "board" ? "Wsiadanie" : "Wysiadanie"}: ${escapeHtml(marker.label)}`, {
-          direction: "top",
-          offset: [0, -14],
-          className: "waypoint-tooltip",
-        })
+        .bindTooltip(
+          `${marker.kind === "board" ? "Wsiadanie" : "Wysiadanie"}: ${escapeHtml(marker.label)}`,
+          {
+            direction: "top",
+            offset: [0, -14],
+            className: "waypoint-tooltip",
+          },
+        )
         .addTo(group);
     }
 
@@ -1435,7 +1482,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
             direction: "top",
             offset: [0, -14],
             className: "waypoint-tooltip",
-          }
+          },
         )
         .addTo(group);
 
@@ -1445,7 +1492,9 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       if (isDest) {
         tripDestinationRef.current = marker;
         marker.getElement()?.setAttribute("data-testid", "trip-destination-marker");
-        marker.getElement()?.setAttribute("aria-label", "Cel podróży: kliknij, aby zmienić miejsce");
+        marker
+          .getElement()
+          ?.setAttribute("aria-label", "Cel podróży: kliknij, aby zmienić miejsce");
         marker.on("click", (event: L.LeafletMouseEvent) => {
           if (event.originalEvent) L.DomEvent.stopPropagation(event.originalEvent);
           tripDestinationPickRef.current?.();
@@ -1457,10 +1506,9 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       } else {
         tripOriginRef.current = marker;
         marker.getElement()?.setAttribute("data-testid", "trip-origin-marker");
-        marker.getElement()?.setAttribute(
-          "aria-label",
-          "Start podróży: kliknij, aby zmienić miejsce"
-        );
+        marker
+          .getElement()
+          ?.setAttribute("aria-label", "Start podróży: kliknij, aby zmienić miejsce");
         marker.on("click", (event: L.LeafletMouseEvent) => {
           if (event.originalEvent) L.DomEvent.stopPropagation(event.originalEvent);
           tripOriginPickRef.current?.();
@@ -1525,7 +1573,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       });
       marker.bindTooltip(
         `Sygnalizacja świetlna (${(sig.routeOffsetMeters / 1000).toFixed(2)} km trasy)`,
-        { direction: "top", offset: [0, -10], className: "waypoint-tooltip" }
+        { direction: "top", offset: [0, -10], className: "waypoint-tooltip" },
       );
       marker.addTo(group);
     }
@@ -1543,7 +1591,11 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
 
     for (const spot of turnaroundSpots) {
       const kindLabel =
-        spot.kind === "roundabout" ? "rondo" : spot.arms > 4 ? "skrzyżowanie 5-kierunkowe" : "duże skrzyżowanie";
+        spot.kind === "roundabout"
+          ? "rondo"
+          : spot.arms > 4
+            ? "skrzyżowanie 5-kierunkowe"
+            : "duże skrzyżowanie";
       const icon = L.divIcon({
         className: "pin-wrap",
         html: `<div class="turnaround-badge${spot.kind === "roundabout" ? " turnaround-badge--round" : ""}" title="Miejsce na zawrócenie autobusu">${uTurnArrow}</div>`,
@@ -1558,7 +1610,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       });
       marker.bindTooltip(
         `Miejsce na zawrócenie autobusu — ${kindLabel} (${(spot.routeOffsetMeters / 1000).toFixed(2)} km trasy)`,
-        { direction: "top", offset: [0, -10], className: "waypoint-tooltip" }
+        { direction: "top", offset: [0, -10], className: "waypoint-tooltip" },
       );
       marker.addTo(group);
     }
@@ -1615,10 +1667,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       lon: number,
       bearingDeg: number | null,
     ) => {
-      if (
-        Math.abs(entry.lastLat - lat) > 1e-7 ||
-        Math.abs(entry.lastLon - lon) > 1e-7
-      ) {
+      if (Math.abs(entry.lastLat - lat) > 1e-7 || Math.abs(entry.lastLon - lon) > 1e-7) {
         entry.marker.setLatLng([lat, lon]);
         entry.lastLat = lat;
         entry.lastLon = lon;
@@ -1626,8 +1675,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       // Bearings do not need a DOM write for every sub-degree interpolation step.
       if (
         bearingDeg !== null &&
-        (entry.lastBearing === null ||
-          Math.abs(entry.lastBearing - bearingDeg) > 0.8)
+        (entry.lastBearing === null || Math.abs(entry.lastBearing - bearingDeg) > 0.8)
       ) {
         const arrow = entry.arrowElement;
         if (arrow) {
@@ -1667,8 +1715,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         if (!entry && !canvasEntry) continue;
         const lastLat = entry?.lastLat ?? canvasEntry!.lastLat;
         const lastLon = entry?.lastLon ?? canvasEntry!.lastLon;
-        const inView =
-          entry?.selected || area.contains([lastLat, lastLon]);
+        const inView = entry?.selected || area.contains([lastLat, lastLon]);
         if (!inView) continue;
         const sample = interpolator.sample(id, nowMs);
         if (!sample) continue;
@@ -1767,8 +1814,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       const renderLat = sample ? sample.lat : bus.lat;
       const renderLon = sample ? sample.lon : bus.lon;
       const renderBearing = sample?.bearingDeg ?? bus.bearing;
-      const effectiveBus =
-        renderBearing !== bus.bearing ? { ...bus, bearing: renderBearing } : bus;
+      const effectiveBus = renderBearing !== bus.bearing ? { ...bus, bearing: renderBearing } : bus;
 
       const selected = bus.vehicleId === selectedLiveBusId;
       const { html, tooltip, templateKey } = buildBusMarker(
@@ -1779,14 +1825,18 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           destination: tripDestinations.get(bus.vehicleId) ?? null,
           favorite: favoriteBusIds?.has(bus.vehicleId) ?? false,
         },
-        selected
+        selected,
       );
 
       // Ulubione trzymają pełną pigułkę z serduszkiem także przy oddalonej
       // mapie — użytkownik musi widzieć, że to jego autobus.
       const isFavoriteBus = favoriteBusIds?.has(bus.vehicleId) ?? false;
       const useCanvas =
-        zoomTier === "far" && mapBusy && !selected && !isFavoriteBus && vehicleCanvasRendererRef.current;
+        zoomTier === "far" &&
+        mapBusy &&
+        !selected &&
+        !isFavoriteBus &&
+        vehicleCanvasRendererRef.current;
       let canvasEntry = canvasMarkers.get(bus.vehicleId);
       if (useCanvas) {
         const domEntry = existing.get(bus.vehicleId);
@@ -1870,17 +1920,15 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
               html,
               iconSize: [224, 60],
               iconAnchor: [112, 15],
-            })
+            }),
           );
-          prev.arrowElement = prev.marker
-            .getElement()
-            ?.querySelector<HTMLElement>(".live-bus-arrow") ?? null;
+          prev.arrowElement =
+            prev.marker.getElement()?.querySelector<HTMLElement>(".live-bus-arrow") ?? null;
           prev.templateKey = templateKey;
           prev.lastBearing = renderBearing;
         } else if (
           renderBearing !== null &&
-          (prev.lastBearing === null ||
-            Math.abs(prev.lastBearing - renderBearing) > 0.15)
+          (prev.lastBearing === null || Math.abs(prev.lastBearing - renderBearing) > 0.15)
         ) {
           if (prev.arrowElement) {
             prev.arrowElement.style.transform = `rotate(${renderBearing.toFixed(1)}deg)`;
@@ -1917,8 +1965,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         marker.addTo(group);
         existing.set(bus.vehicleId, {
           marker,
-          arrowElement:
-            marker.getElement()?.querySelector<HTMLElement>(".live-bus-arrow") ?? null,
+          arrowElement: marker.getElement()?.querySelector<HTMLElement>(".live-bus-arrow") ?? null,
           templateKey,
           tooltip,
           selected,
@@ -1991,7 +2038,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     if (draftMode && assigned.length >= 2) {
       L.polyline(
         assigned.map((point) => [point.lat, point.lon] as [number, number]),
-        { color: "#5f866e", weight: 2, dashArray: "5 7", interactive: false }
+        { color: "#5f866e", weight: 2, dashArray: "5 7", interactive: false },
       ).addTo(group);
     }
 
@@ -2322,7 +2369,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         zIndexOffset: 1000,
         icon: L.divIcon({
           className: "user-location-wrap",
-          html: '<div class="user-location" data-testid="user-location-marker"><span class="user-location-pulse"></span><span class="user-location-heading">' +
+          html:
+            '<div class="user-location" data-testid="user-location-marker"><span class="user-location-pulse"></span><span class="user-location-heading">' +
             '<svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true"><path d="M23 1 31 15H15L23 1Z" fill="currentColor"/></svg></span><span class="user-location-dot"></span></div>',
           iconSize: [46, 46],
           iconAnchor: [23, 23],
@@ -2331,7 +2379,9 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     } else {
       userMarkerRef.current.setLatLng(latlng);
     }
-    const element = userMarkerRef.current.getElement()?.querySelector<HTMLElement>(".user-location");
+    const element = userMarkerRef.current
+      .getElement()
+      ?.querySelector<HTMLElement>(".user-location");
     if (element) {
       const heading = userLocation.heading;
       element.classList.toggle("user-location--heading", heading !== null);
@@ -2344,7 +2394,14 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     const map = mapRef.current;
     // The nonce effect below handles an explicit/initial flyTo; starting a
     // simultaneous pan would cancel it and can falsely look like user input.
-    if (!map || !followUser || !userLocation || flyingRef.current || centerUserNonce !== lastCenterNonceRef.current) return;
+    if (
+      !map ||
+      !followUser ||
+      !userLocation ||
+      flyingRef.current ||
+      centerUserNonce !== lastCenterNonceRef.current
+    )
+      return;
     map.panTo([userLocation.lat, userLocation.lon], { animate: true, duration: 0.5 });
   }, [userLocation, followUser, centerUserNonce]);
 
@@ -2468,10 +2525,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           if (mode === "vertices") {
             lineEditorInsertRef.current?.(event.latlng.lat, event.latlng.lng);
           } else if (mode === "segment") {
-            const nearest = nearestVertexOnPath(liveCoords, [
-              event.latlng.lat,
-              event.latlng.lng,
-            ]);
+            const nearest = nearestVertexOnPath(liveCoords, [event.latlng.lat, event.latlng.lng]);
             if (nearest.index >= 0) {
               lineEditorSegmentPickRef.current?.(nearest.index);
             }
@@ -2590,14 +2644,11 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           interactive: true,
           bubblingMouseEvents: true,
         })
-          .bindTooltip(
-            `<b>#${index + 1}</b> · ${escapeHtml(stop.name)}`,
-            {
-              direction: "top",
-              offset: [0, -8],
-              className: "waypoint-tooltip",
-            },
-          )
+          .bindTooltip(`<b>#${index + 1}</b> · ${escapeHtml(stop.name)}`, {
+            direction: "top",
+            offset: [0, -8],
+            className: "waypoint-tooltip",
+          })
           .addTo(baseGroup);
       });
     }
@@ -2788,8 +2839,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       if (target?.closest("button, a, input, .line-editor-vertex-wrap")) return;
       const editor = lineEditorRef.current;
       if (!editor) return;
-      const startBox =
-        editor.mode === "box-delete" || (editor.mode === "delete" && event.shiftKey);
+      const startBox = editor.mode === "box-delete" || (editor.mode === "delete" && event.shiftKey);
       if (!startBox) return;
 
       if (editor.mode === "delete") {

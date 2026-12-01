@@ -30,11 +30,7 @@ function makeAbortError(): Error {
 }
 
 export function isGtfsWorkerAvailable(): boolean {
-  return (
-    !workerDisabled &&
-    typeof window !== "undefined" &&
-    typeof Worker !== "undefined"
-  );
+  return !workerDisabled && typeof window !== "undefined" && typeof Worker !== "undefined";
 }
 
 function getOrCreateWorker(): Worker | null {
@@ -46,40 +42,33 @@ function getOrCreateWorker(): Worker | null {
       type: "module",
     });
 
-    worker.addEventListener(
-      "message",
-      (event: MessageEvent<GtfsWorkerResponse>) => {
-        const msg = event.data;
-        if (!msg || typeof msg !== "object") return;
-        const pending = pendingRequests.get(msg.id);
-        if (!pending) return;
+    worker.addEventListener("message", (event: MessageEvent<GtfsWorkerResponse>) => {
+      const msg = event.data;
+      if (!msg || typeof msg !== "object") return;
+      const pending = pendingRequests.get(msg.id);
+      if (!pending) return;
 
-        if (msg.type === "progress") {
-          pending.onProgress?.(msg.message);
-          return;
-        }
+      if (msg.type === "progress") {
+        pending.onProgress?.(msg.message);
+        return;
+      }
 
-        pendingRequests.delete(msg.id);
-        pending.cleanupAbort?.();
+      pendingRequests.delete(msg.id);
+      pending.cleanupAbort?.();
 
-        if (msg.type === "result") {
-          pending.resolve(msg.payload);
-        } else {
-          pending.reject(
-            msg.aborted ? makeAbortError() : new Error(msg.message),
-          );
-        }
-      },
-    );
+      if (msg.type === "result") {
+        pending.resolve(msg.payload);
+      } else {
+        pending.reject(msg.aborted ? makeAbortError() : new Error(msg.message));
+      }
+    });
 
     worker.addEventListener("error", (event) => {
       workerDisabled = true;
       workerInstance = null;
       workerKnownIdentity = null;
       workerKnownOverridesRevision = -1;
-      const err = new Error(
-        event.message || "Web Worker GTFS zakończył działanie z błędem.",
-      );
+      const err = new Error(event.message || "Web Worker GTFS zakończył działanie z błędem.");
       for (const [, pending] of pendingRequests) {
         pending.cleanupAbort?.();
         pending.reject(err);
@@ -96,9 +85,7 @@ function getOrCreateWorker(): Worker | null {
   }
 }
 
-type DistributiveOmit<T, K extends keyof T> = T extends unknown
-  ? Omit<T, K>
-  : never;
+type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
 
 function sendWorkerRequest<T>(
   buildReq: (id: number) => GtfsWorkerRequest,
@@ -179,14 +166,12 @@ export async function parseShapesViaWorker(
   if (!isGtfsWorkerAvailable()) return null;
   try {
     const needsBytes = workerKnownIdentity !== identity;
-    const shapes = await sendWorkerRequest<Map<string, [number, number][]>>(
-      (id) => ({
-        id,
-        type: "parseShapes",
-        identity,
-        zipBytes: needsBytes ? zipBytes : undefined,
-      }),
-    );
+    const shapes = await sendWorkerRequest<Map<string, [number, number][]>>((id) => ({
+      id,
+      type: "parseShapes",
+      identity,
+      zipBytes: needsBytes ? zipBytes : undefined,
+    }));
     if (needsBytes) {
       workerKnownIdentity = identity;
     }
@@ -280,7 +265,4 @@ export async function planJourneysViaWorker(params: {
   }
 }
 
-export type GtfsWorkerRequestWithoutId = DistributiveOmit<
-  GtfsWorkerRequest,
-  "id"
->;
+export type GtfsWorkerRequestWithoutId = DistributiveOmit<GtfsWorkerRequest, "id">;

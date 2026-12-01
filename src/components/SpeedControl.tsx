@@ -49,7 +49,7 @@ export default function SpeedControl({
               onClick={item.run}
               className={cn(
                 "rounded px-2 py-1 text-[9px] font-bold transition-colors",
-                item.active ? "bg-surface text-brand-ink shadow-sm" : "text-mute hover:text-ink"
+                item.active ? "bg-surface text-brand-ink shadow-sm" : "text-mute hover:text-ink",
               )}
             >
               {item.label}
@@ -64,7 +64,7 @@ export default function SpeedControl({
             <div
               className={cn(
                 "flex h-9 w-[106px] shrink-0 items-center gap-1 rounded-lg border bg-raised px-2 focus-within:border-brand/50",
-                valid ? "border-line" : "border-danger"
+                valid ? "border-line" : "border-danger",
               )}
             >
               <input
@@ -143,7 +143,7 @@ export default function SpeedControl({
           <p
             className={cn(
               "mt-1 text-[8px] leading-relaxed",
-              speed > maximumSpeed ? "text-warning" : "text-mute"
+              speed > maximumSpeed ? "text-warning" : "text-mute",
             )}
           >
             {speed > maximumSpeed ? "Prędkość przekracza limit autostradowy profilu. " : ""}
@@ -154,10 +154,7 @@ export default function SpeedControl({
         <div className="mt-1.5 flex items-center justify-between gap-2">
           <p className="text-[9px] leading-relaxed text-mute">
             Czas szacowany przez OSRM. Stała prędkość tego wozu:{" "}
-            <strong className="text-ink-soft">
-              {assignedSpeed.toLocaleString("pl-PL")} km/h
-            </strong>
-            .
+            <strong className="text-ink-soft">{assignedSpeed.toLocaleString("pl-PL")} km/h</strong>.
           </p>
           <button
             type="button"

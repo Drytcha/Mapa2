@@ -164,7 +164,10 @@ function makeVariant(overrides: Partial<LineVariant>): LineVariant {
     makeVariant({ key: "v_long", path: bloatedPath }),
   );
   const lenIssue = lengthAudit.issues.find((i) => i.kind === "length-mismatch");
-  assert.ok(lenIssue && lenIssue.severity === "error", "wykryto nieproporcjonalnie długi kształt (> 2.1×)");
+  assert.ok(
+    lenIssue && lenIssue.severity === "error",
+    "wykryto nieproporcjonalnie długi kształt (> 2.1×)",
+  );
 }
 
 // 7. Zbiorczy audyt katalogu, ranking, nakładka „Mapa błędów” i eksport CSV
@@ -209,7 +212,11 @@ function makeVariant(overrides: Partial<LineVariant>): LineVariant {
   assert.equal(report.totalVariants, 2);
   assert.equal(report.errorVariants, 1);
   assert.equal(report.okVariants, 1);
-  assert.equal(report.variants[0].lineShort, "8", "wariant z błędem trafia na pierwsze miejsce rankingu");
+  assert.equal(
+    report.variants[0].lineShort,
+    "8",
+    "wariant z błędem trafia na pierwsze miejsce rankingu",
+  );
 
   const overlay = buildAuditMapOverlay([report.variants[0]], "Mapa błędów test");
   assert.equal(overlay.polylines.length, 1);

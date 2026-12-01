@@ -58,9 +58,7 @@ export default function StopDepartureDetail({
           <X className="h-3 w-3" />
         </button>
       </div>
-      {direction.legendText && (
-        <p className="text-ink-soft">Kierunek: {direction.label}</p>
-      )}
+      {direction.legendText && <p className="text-ink-soft">Kierunek: {direction.label}</p>}
       {departure.isRealtime ? (
         <p className="text-brand-ink">
           GPS: {formatDelay(departure.delaySeconds)} · przewidywany{" "}
@@ -71,8 +69,7 @@ export default function StopDepartureDetail({
       )}
       {departure.vehicleId ? (
         <p className="text-ink-soft">
-          Wóz {formatVehicleNumber(departure.vehicleId)}{" "}
-          {departure.operatorName}
+          Wóz {formatVehicleNumber(departure.vehicleId)} {departure.operatorName}
         </p>
       ) : departure.operatorName ? (
         <p className="text-ink-soft">Przewoźnik: {departure.operatorName}</p>

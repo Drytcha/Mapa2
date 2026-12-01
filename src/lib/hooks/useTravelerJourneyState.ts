@@ -37,9 +37,7 @@ export function useTravelerJourneyState({
   onClearSelectedStop: () => void;
 }) {
   const [tripOpen, setTripOpen] = useState(false);
-  const [tripPick, setTripPick] = useState<"origin" | "destination" | null>(
-    null,
-  );
+  const [tripPick, setTripPick] = useState<"origin" | "destination" | null>(null);
   const [tripOrigin, setTripOrigin] = useState<TripPoint | null>(null);
   const [tripDest, setTripDest] = useState<TripPoint | null>(null);
   const [tripPreview, setTripPreview] = useState<Journey | null>(null);
@@ -85,9 +83,7 @@ export function useTravelerJourneyState({
     const snapshot = { origin: tripOrigin, destination: tripDest };
     setLastSavedTrip(snapshot);
     const timer = window.setTimeout(() => {
-      void saveLastTravelerTrip(snapshot.origin, snapshot.destination).catch(
-        () => undefined,
-      );
+      void saveLastTravelerTrip(snapshot.origin, snapshot.destination).catch(() => undefined);
     }, 650);
     return () => window.clearTimeout(timer);
   }, [tripOrigin, tripDest]);
@@ -147,9 +143,7 @@ export function useTravelerJourneyState({
   const tripMapPlan = useMemo<TripMapPlan | null>(() => {
     if (isPlanner) return null;
     if (!tripOrigin && !tripDest) return null;
-    const geometry = tripPreview
-      ? journeyToMapGeometry(tripPreview)
-      : { legs: [], markers: [] };
+    const geometry = tripPreview ? journeyToMapGeometry(tripPreview) : { legs: [], markers: [] };
     const legs =
       tripPreview && repairedTripLegs?.journeyId === tripPreview.id
         ? repairedTripLegs.legs
@@ -191,14 +185,7 @@ export function useTravelerJourneyState({
         );
       }
     },
-    [
-      onClearSelectedStop,
-      showToast,
-      tripDest,
-      tripOrigin,
-      updateTripDest,
-      updateTripOrigin,
-    ],
+    [onClearSelectedStop, showToast, tripDest, tripOrigin, updateTripDest, updateTripOrigin],
   );
 
   const handleSwapTripPoints = useCallback(() => {
@@ -249,10 +236,7 @@ export function useTravelerJourneyState({
           stopIds: stop?.gtfsIds,
         });
         if (saved) {
-          setSavedPlaces((current) => [
-            saved,
-            ...current.filter((item) => item.id !== saved.id),
-          ]);
+          setSavedPlaces((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
           showToast(`Zapisano miejsce: ${saved.label}.`);
         } else {
           showToast("Nie udało się zapisać miejsca.");

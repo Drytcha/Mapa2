@@ -92,9 +92,7 @@ async function requestArray<T>(path: string): Promise<T[]> {
   const target = `${API_BASE}/${path}`;
   const localProxyUrl = `/api/transit/livetransport?path=${encodeURIComponent(path)}`;
   const attempts = [
-    ...(STATIC_PAGES
-      ? [() => fetchText(target, 5_500)]
-      : [() => fetchText(localProxyUrl, 5_500)]),
+    ...(STATIC_PAGES ? [() => fetchText(target, 5_500)] : [() => fetchText(localProxyUrl, 5_500)]),
     () => fetchText(PROXIES[0](target), 12_000),
     () => fetchText(PROXIES[1](target), 12_000),
     () => fetchText(PROXIES[2](target), 12_000),
@@ -120,10 +118,7 @@ export function blockNumber(blockId: string): string {
 }
 
 /** Block list for one line and date (contains cross-line duties too). */
-export async function fetchLiveBlocks(
-  line: string,
-  dateId: string
-): Promise<LiveBlock[]> {
+export async function fetchLiveBlocks(line: string, dateId: string): Promise<LiveBlock[]> {
   const key = `${dateId}|${line.toUpperCase()}`;
   const cachedMemory = memoryBlocks.get(key);
   if (cachedMemory && Date.now() - cachedMemory.at < BLOCK_TTL_MS) return cachedMemory.value;
@@ -136,7 +131,7 @@ export async function fetchLiveBlocks(
     }
 
     const raw = await requestArray<LiveBlock>(
-      `brigades/${encodeURIComponent(line.toUpperCase())}?date=${dateId}`
+      `brigades/${encodeURIComponent(line.toUpperCase())}?date=${dateId}`,
     );
     const value = raw
       .filter(
@@ -144,8 +139,8 @@ export async function fetchLiveBlocks(
           typeof block?.blockId === "string" &&
           Array.isArray(block.times) &&
           block.times.every(
-            (pair) => Array.isArray(pair) && pair.length >= 2 && pair.every(Number.isFinite)
-          )
+            (pair) => Array.isArray(pair) && pair.length >= 2 && pair.every(Number.isFinite),
+          ),
       )
       .map((block) => ({
         blockId: block.blockId,
@@ -166,9 +161,7 @@ export async function fetchLiveTrips(blockId: string): Promise<LiveTrip[]> {
   if (cachedMemory && Date.now() - cachedMemory.at < TRIP_TTL_MS) return cachedMemory.value;
 
   return runDeduped(`liveTrips:${blockId}`, async () => {
-    const stored = await idbGetKv<{ at: number; value: LiveTrip[] }>(
-      `brigades.trips.${blockId}`
-    );
+    const stored = await idbGetKv<{ at: number; value: LiveTrip[] }>(`brigades.trips.${blockId}`);
     if (stored && stored.value && Array.isArray(stored.value)) {
       memoryTrips.set(blockId, stored);
       return stored.value;

@@ -93,10 +93,7 @@ function RestrictionRow({ item }: { item: BridgeRestriction }) {
       data-severity={item.severity}
     >
       <div className="flex items-start gap-1.5">
-        <span
-          className={cn("mt-1 h-1.5 w-1.5 shrink-0 rounded-full", style.dot)}
-          aria-hidden
-        />
+        <span className={cn("mt-1 h-1.5 w-1.5 shrink-0 rounded-full", style.dot)} aria-hidden />
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-1">
             <span className={cn("mt-px shrink-0", style.text)}>
@@ -180,8 +177,7 @@ function RestrictionRow({ item }: { item: BridgeRestriction }) {
                 {item.transitExemptSource && (
                   <span className="block text-[7px] font-semibold opacity-80">
                     źródło: {EXEMPT_SOURCE_LABEL[item.transitExemptSource]}
-                    {item.transitExemptEvidence &&
-                    item.transitExemptSource !== "manual"
+                    {item.transitExemptEvidence && item.transitExemptSource !== "manual"
                       ? ` · ${item.transitExemptEvidence}`
                       : ""}
                   </span>
@@ -219,10 +215,7 @@ function LineSection({ data }: { data: LineRestrictions }) {
   const restrictions = useMemo(
     () =>
       data.items.filter(
-        (item) =>
-          item.severity === "critical" ||
-          item.severity === "warning" ||
-          item.transitExempt,
+        (item) => item.severity === "critical" || item.severity === "warning" || item.transitExempt,
       ),
     [data.items],
   );
@@ -277,9 +270,7 @@ function LineSection({ data }: { data: LineRestrictions }) {
           ))}
         </ul>
       ) : (
-        <p className="py-1 text-[8px] text-mute">
-          Brak wiaduktów w pobliżu trasy.
-        </p>
+        <p className="py-1 text-[8px] text-mute">Brak wiaduktów w pobliżu trasy.</p>
       )}
       {hiddenCount > 0 && (
         <button
@@ -336,16 +327,12 @@ export default function LineRestrictions({ lines, className }: Props) {
     )
       .then((results) => {
         if (cancelled) return;
-        setData(
-          results.filter((item): item is LineRestrictions => Boolean(item)),
-        );
+        setData(results.filter((item): item is LineRestrictions => Boolean(item)));
       })
       .catch((cause: unknown) => {
         if (!cancelled) {
           setError(
-            cause instanceof Error
-              ? cause.message
-              : "Nie udało się pobrać danych o wiaduktach.",
+            cause instanceof Error ? cause.message : "Nie udało się pobrać danych o wiaduktach.",
           );
         }
       })
@@ -360,10 +347,7 @@ export default function LineRestrictions({ lines, className }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, retry]);
 
-  const totalRestrictions = data.reduce(
-    (sum, item) => sum + item.restrictionsCount,
-    0,
-  );
+  const totalRestrictions = data.reduce((sum, item) => sum + item.restrictionsCount, 0);
   const totalCritical = data.reduce((sum, item) => sum + item.criticalCount, 0);
   const totalExempt = data.reduce((sum, item) => sum + (item.exemptCount ?? 0), 0);
 
@@ -390,9 +374,7 @@ export default function LineRestrictions({ lines, className }: Props) {
             wysokość, masa, przejazd pod obiektem · OpenStreetMap
           </span>
         </span>
-        {loading && (
-          <Loader2 className="h-3 w-3 shrink-0 animate-spin text-mute" />
-        )}
+        {loading && <Loader2 className="h-3 w-3 shrink-0 animate-spin text-mute" />}
         {!loading && totalCritical > 0 && (
           <span className="rounded bg-danger/15 px-1 py-0.5 text-[7.5px] font-extrabold text-danger ring-1 ring-danger/30">
             {totalCritical} kryt.
@@ -444,19 +426,17 @@ export default function LineRestrictions({ lines, className }: Props) {
                 <LineSection key={item.signature} data={item} />
               ))}
               <p className="text-[7px] leading-snug text-mute">
-                Limity z tagów OSM (maxheight/maxweight). Wysokość autobusu ~3,5
-                m; ostateczne oznaczenie i prześwit sprawdź w terenie. Dane
-                zapisywane na 30 dni.
+                Limity z tagów OSM (maxheight/maxweight). Wysokość autobusu ~3,5 m; ostateczne
+                oznaczenie i prześwit sprawdź w terenie. Dane zapisywane na 30 dni.
               </p>
               <p
                 className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-1 text-[7.5px] leading-snug text-ink-soft"
                 data-testid="transit-exempt-legend"
               >
-                <b className="text-ink">Znaki z dopiskiem „{TRANSIT_EXEMPT_LABEL}”</b>{" "}
-                są oznaczone zielonym znacznikiem „Dopisek” i nie liczą się jako
-                ograniczenie dla autobusów. Dopisek zwalnia z limitu masy lub
-                wysokości z oznakowania, ale nie zmienia fizycznego prześwitu
-                wiaduktu. OSM rzadko zapisuje tabliczki dodatkowe — brak
+                <b className="text-ink">Znaki z dopiskiem „{TRANSIT_EXEMPT_LABEL}”</b> są oznaczone
+                zielonym znacznikiem „Dopisek” i nie liczą się jako ograniczenie dla autobusów.
+                Dopisek zwalnia z limitu masy lub wysokości z oznakowania, ale nie zmienia
+                fizycznego prześwitu wiaduktu. OSM rzadko zapisuje tabliczki dodatkowe — brak
                 oznaczenia nie dowodzi braku dopisku, więc sprawdź znak w terenie.
               </p>
             </div>

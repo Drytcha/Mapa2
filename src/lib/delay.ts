@@ -50,6 +50,9 @@ export function formatSpeed(speedKmh: number | null | undefined): string {
 }
 
 export function formatVehicleNumber(vehicleId: string | null | undefined): string {
-  const clean = String(vehicleId ?? "").trim().replace(/^#+/, "").trim();
+  const clean = String(vehicleId ?? "")
+    .trim()
+    .replace(/^#+/, "")
+    .trim();
   return clean ? `#${clean}` : "";
 }

@@ -49,94 +49,120 @@ try {
   browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,
     headless: true,
-    args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", ...(process.env.CHROMIUM_ARGS?.split(" ").filter(Boolean) ?? [])],
-    env: { ...process.env, ...(process.env.CHROMIUM_LIBS ? { LD_LIBRARY_PATH: process.env.CHROMIUM_LIBS } : {}) },
+    args: [
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-gpu",
+      ...(process.env.CHROMIUM_ARGS?.split(" ").filter(Boolean) ?? []),
+    ],
+    env: {
+      ...process.env,
+      ...(process.env.CHROMIUM_LIBS ? { LD_LIBRARY_PATH: process.env.CHROMIUM_LIBS } : {}),
+    },
   });
   async function openApp({ viewport, mobile = false }) {
-  const context = await browser.newContext({
-    viewport,
-    ...(mobile ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}),
-  });
-  const page = await context.newPage();
-  const feed = { nextSequence: 1, delay: 0, location: [16.2883, 50.771] };
-  page.setDefaultTimeout(20000);
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  await page.addInitScript(() => {
-    // Zamrażamy zegar na dniu fikstury (Leaflet potrzebuje działającego Date).
-    const NativeDate = Date;
-    const offset = NativeDate.parse("2026-11-20T09:55:00+01:00") - NativeDate.now();
-    window.Date = class extends NativeDate {
-      constructor(...args) {
-        super(...(args.length ? args : [NativeDate.now() + offset]));
+    const context = await browser.newContext({
+      viewport,
+      ...(mobile ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}),
+    });
+    const page = await context.newPage();
+    const feed = { nextSequence: 1, delay: 0, location: [16.2883, 50.771] };
+    page.setDefaultTimeout(20000);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.addInitScript(() => {
+      // Zamrażamy zegar na dniu fikstury (Leaflet potrzebuje działającego Date).
+      const NativeDate = Date;
+      const offset = NativeDate.parse("2026-11-20T09:55:00+01:00") - NativeDate.now();
+      window.Date = class extends NativeDate {
+        constructor(...args) {
+          super(...(args.length ? args : [NativeDate.now() + offset]));
+        }
+        static now() {
+          return NativeDate.now() + offset;
+        }
+      };
+      localStorage.setItem(
+        "mapplaner.visibility.v2",
+        JSON.stringify({ stops: "all", liveBuses: true }),
+      );
+    });
+    await page.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === baseUrl) {
+        if (url.pathname.endsWith("/walbrzych-gtfs.zip") && !url.searchParams.has("import")) {
+          return route.fulfill({ status: 200, contentType: "application/zip", body: zip });
+        }
+        return route.continue();
       }
-      static now() {
-        return NativeDate.now() + offset;
-      }
-    };
-    localStorage.setItem(
-      "mapplaner.visibility.v2",
-      JSON.stringify({ stops: "all", liveBuses: true }),
-    );
-  });
-  await page.route("**/*", async (route) => {
-    const url = new URL(route.request().url());
-    if (url.origin === baseUrl) {
-      if (url.pathname.endsWith("/walbrzych-gtfs.zip") && !url.searchParams.has("import")) {
-        return route.fulfill({ status: 200, contentType: "application/zip", body: zip });
-      }
-      return route.continue();
-    }
-    if (url.hostname.includes("openstreetmap") || url.hostname.includes("arcgisonline")) {
-      return route.fulfill({
-        status: 200,
-        contentType: "image/svg+xml",
-        headers: { "Access-Control-Allow-Origin": "*" },
-        body: tile,
-      });
-    }
-    if (url.hostname === "api.zbiorkom.live") {
-      const cors = { "Access-Control-Allow-Origin": "*" };
-      if (url.pathname.includes("/positions/")) {
+      if (url.hostname.includes("openstreetmap") || url.hostname.includes("arcgisonline")) {
         return route.fulfill({
-          headers: cors,
-          json: {
-            positions: [
-              {
-                vehicle: { id: "1234", type: "bus", agency: "MZUK", model: "Solaris" },
-                routeName: "7",
-                routeColor: "#1e6fbf",
-                brigade: "01",
-                // Autobus w połowie odcinka między przystankami 1 i 2 — dzięki
-                // temu test sprawdza też podział trasy na przejechaną i przed nami.
-                // API zbiorkom podaje `location` jako [lon, lat] (GeoJSON).
-                location: feed.location,
-                timestamp: at(9, 55),
-                bearing: 45,
-                delay: feed.delay,
-                headsign: "Koniec",
-                upcomingStops: [
-                  { sequence: 1, name: "Północ", scheduledArrival: at(10, 10), scheduledDeparture: at(10, 10) },
-                  { sequence: 2, name: "Koniec", scheduledArrival: at(10, 20), scheduledDeparture: at(10, 20) },
-                ].filter((stop) => stop.sequence >= feed.nextSequence),
-              },
-            ],
-          },
+          status: 200,
+          contentType: "image/svg+xml",
+          headers: { "Access-Control-Allow-Origin": "*" },
+          body: tile,
         });
       }
-      return route.fulfill({ status: 404, headers: cors });
-    }
-    return route.abort();
-  });
+      if (url.hostname === "api.zbiorkom.live") {
+        const cors = { "Access-Control-Allow-Origin": "*" };
+        if (url.pathname.includes("/positions/")) {
+          return route.fulfill({
+            headers: cors,
+            json: {
+              positions: [
+                {
+                  vehicle: { id: "1234", type: "bus", agency: "MZUK", model: "Solaris" },
+                  routeName: "7",
+                  routeColor: "#1e6fbf",
+                  brigade: "01",
+                  // Autobus w połowie odcinka między przystankami 1 i 2 — dzięki
+                  // temu test sprawdza też podział trasy na przejechaną i przed nami.
+                  // API zbiorkom podaje `location` jako [lon, lat] (GeoJSON).
+                  location: feed.location,
+                  timestamp: at(9, 55),
+                  bearing: 45,
+                  delay: feed.delay,
+                  headsign: "Koniec",
+                  upcomingStops: [
+                    {
+                      sequence: 1,
+                      name: "Północ",
+                      scheduledArrival: at(10, 10),
+                      scheduledDeparture: at(10, 10),
+                    },
+                    {
+                      sequence: 2,
+                      name: "Koniec",
+                      scheduledArrival: at(10, 20),
+                      scheduledDeparture: at(10, 20),
+                    },
+                  ].filter((stop) => stop.sequence >= feed.nextSequence),
+                },
+              ],
+            },
+          });
+        }
+        return route.fulfill({ status: 404, headers: cors });
+      }
+      return route.abort();
+    });
 
-  await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".live-bus", { timeout: 25000 });
-  return { page, context, errors, feed };
+    await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".live-bus", { timeout: 25000 });
+    return { page, context, errors, feed };
   }
 
   const { page, context, errors, feed } = await openApp({ viewport: { width: 1200, height: 850 } });
-  assert.equal(await page.locator('[data-testid="bus-run-panel"]').count(), 0, "karta zamknięta przed kliknięciem");
-  assert.equal(await page.locator(".leaflet-kursowka-pane path").count(), 0, "brak trasy przed kliknięciem");
+  assert.equal(
+    await page.locator('[data-testid="bus-run-panel"]').count(),
+    0,
+    "karta zamknięta przed kliknięciem",
+  );
+  assert.equal(
+    await page.locator(".leaflet-kursowka-pane path").count(),
+    0,
+    "brak trasy przed kliknięciem",
+  );
 
   // Klik trafia w widoczną pigułkę autobusu — dokładnie tak, jak klika użytkownik.
   // (Bezpośrednie zdarzenie w przeglądarce, bo pozycja markera w kadrze zależy od
@@ -162,12 +188,14 @@ try {
       rows: panel?.querySelectorAll('[data-testid="trip-stop"]').length ?? 0,
       passed: panel?.querySelectorAll('[data-status="passed"]').length ?? 0,
       current: panel?.querySelectorAll('[data-status="current"]').length ?? 0,
-      overlayTitle: Array.from(document.querySelectorAll("div,span"))
-        .map((el) => el.textContent || "")
-        .find((text) => text.startsWith("Trasa linii 7")) ?? "",
+      overlayTitle:
+        Array.from(document.querySelectorAll("div,span"))
+          .map((el) => el.textContent || "")
+          .find((text) => text.startsWith("Trasa linii 7")) ?? "",
       // Kropki przystanków kursu (klikalne) też żyją w pane trasy — liczymy
       // wyłącznie ścieżki samej linii (obwódka + kolor).
-      paths: document.querySelectorAll(".leaflet-kursowka-pane path:not(.course-stop--tappable)").length,
+      paths: document.querySelectorAll(".leaflet-kursowka-pane path:not(.course-stop--tappable)")
+        .length,
       selected: document.querySelectorAll(".live-bus--selected").length,
     };
   });
@@ -194,7 +222,9 @@ try {
       doneLength: done[0] ? done[0].getTotalLength() : 0,
       futureStrokes: strokeOf(".leaflet-routeDone-pane path").slice(1),
       pattern: done[0]?.getAttribute("stroke-dasharray") ?? null,
-      linePatterns: Array.from(document.querySelectorAll(".leaflet-kursowka-pane path")).map((path) => getComputedStyle(path).strokeDasharray),
+      linePatterns: Array.from(document.querySelectorAll(".leaflet-kursowka-pane path")).map(
+        (path) => getComputedStyle(path).strokeDasharray,
+      ),
       total,
     };
   });
@@ -206,55 +236,128 @@ try {
   );
   assert.ok(progress.doneLength > 0, "przejechany odcinek ma długość");
   assert.equal(progress.pattern, null, "linia jest ciągła — bez kresek i przerywania");
-  assert.ok(progress.linePatterns.every((pattern) => pattern === "none"), "przyszła trasa i obwódka nie mają kreskowania CSS");
+  assert.ok(
+    progress.linePatterns.every((pattern) => pattern === "none"),
+    "przyszła trasa i obwódka nie mają kreskowania CSS",
+  );
 
   // Kolory znacznika, trasy i kolejnych przystanków wynikają z GPS, nie z firmy ani koloru linii.
   assert.equal(progress.futureStrokes[0], "#16803c", "trasa przed autobusem jest zielona");
-  const colors = () => page.locator(".leaflet-courseStops-pane path").evaluateAll((paths) => paths.map((p) => p.getAttribute("fill")));
+  const colors = () =>
+    page
+      .locator(".leaflet-courseStops-pane path")
+      .evaluateAll((paths) => paths.map((p) => p.getAttribute("fill")));
   let stopColors = await colors();
   assert.equal(stopColors.length, 3);
   assert.notEqual(stopColors[0], "#16803c", "pierwszy przystanek jest szary");
   assert.deepEqual(stopColors.slice(1), ["#16803c", "#16803c"]);
-  assert.equal(await page.locator(".live-bus").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(134, 239, 172)");
+  assert.equal(
+    await page.locator(".live-bus").evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(134, 239, 172)",
+  );
 
   // Nieruchomy autobus, ale nowe informacje GPS: postęp musi się odświeżyć
   // również wtedy, gdy współrzędne w ogóle się nie zmieniły. Pasek GPS jest cały czas na mapie!
-  assert.equal(await page.getByTestId("live-fleet-bar").isVisible(), true, "pasek Autobusy GPS jest stale widoczny na mapie");
-  assert.equal(await page.getByTestId("live-fleet-bar").getByText(/Inni/).count(), 0, "brak kategorii 'Inni' na pasku GPS");
+  assert.equal(
+    await page.getByTestId("live-fleet-bar").isVisible(),
+    true,
+    "pasek Autobusy GPS jest stale widoczny na mapie",
+  );
+  assert.equal(
+    await page.getByTestId("live-fleet-bar").getByText(/Inni/).count(),
+    0,
+    "brak kategorii 'Inni' na pasku GPS",
+  );
   feed.nextSequence = 2;
   await page.getByRole("button", { name: "Odśwież pozycje GPS autobusów" }).click();
-  await page.waitForFunction(() => {
-    const stops = document.querySelectorAll(".leaflet-courseStops-pane path");
-    return stops.length === 3 && stops[0].getAttribute("fill") === stops[1].getAttribute("fill") && stops[2].getAttribute("fill") === "#16803c";
-  }, undefined, { timeout: 15000 });
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="trip-stop"][data-status="passed"]').length === 2);
-  assert.equal(await page.locator(".live-bus").evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(134, 239, 172)");
-  for (const [delay, expected] of [[120000, "rgb(252, 165, 165)"], [181000, "rgb(220, 38, 38)"], [-61000, "rgb(21, 128, 61)"], [-60000, "rgb(134, 239, 172)"]]) {
+  await page.waitForFunction(
+    () => {
+      const stops = document.querySelectorAll(".leaflet-courseStops-pane path");
+      return (
+        stops.length === 3 &&
+        stops[0].getAttribute("fill") === stops[1].getAttribute("fill") &&
+        stops[2].getAttribute("fill") === "#16803c"
+      );
+    },
+    undefined,
+    { timeout: 15000 },
+  );
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="trip-stop"][data-status="passed"]').length === 2,
+  );
+  assert.equal(
+    await page.locator(".live-bus").evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(134, 239, 172)",
+  );
+  for (const [delay, expected] of [
+    [120000, "rgb(252, 165, 165)"],
+    [181000, "rgb(220, 38, 38)"],
+    [-61000, "rgb(21, 128, 61)"],
+    [-60000, "rgb(134, 239, 172)"],
+  ]) {
     feed.delay = delay;
     await page.getByRole("button", { name: "Odśwież pozycje GPS autobusów" }).click();
-    await page.waitForFunction((color) => getComputedStyle(document.querySelector(".live-bus")).backgroundColor === color, expected, { timeout: 15000 });
+    await page.waitForFunction(
+      (color) => getComputedStyle(document.querySelector(".live-bus")).backgroundColor === color,
+      expected,
+      { timeout: 15000 },
+    );
   }
 
-  const beforeMovement = await page.locator(".leaflet-routeDone-pane path").first().getAttribute("d");
+  const beforeMovement = await page
+    .locator(".leaflet-routeDone-pane path")
+    .first()
+    .getAttribute("d");
   feed.location = [16.292, 50.779];
   await page.getByRole("button", { name: "Odśwież pozycje GPS autobusów" }).click();
-  await page.waitForFunction((previous) => document.querySelector(".leaflet-routeDone-pane path")?.getAttribute("d") !== previous, beforeMovement, { timeout: 15000 });
-  assert.ok((await page.locator(".leaflet-routeDone-pane path").first().evaluate((path) => path.getTotalLength())) > progress.doneLength, "szary odcinek rośnie wraz z pozycją pojazdu");
+  await page.waitForFunction(
+    (previous) =>
+      document.querySelector(".leaflet-routeDone-pane path")?.getAttribute("d") !== previous,
+    beforeMovement,
+    { timeout: 15000 },
+  );
+  assert.ok(
+    (await page
+      .locator(".leaflet-routeDone-pane path")
+      .first()
+      .evaluate((path) => path.getTotalLength())) > progress.doneLength,
+    "szary odcinek rośnie wraz z pozycją pojazdu",
+  );
 
   // GPS poza geometrią: szary fragment do ostatniego znanego przystanku i
   // informacja, że podział jest szacunkowy, zamiast pozornie całej zielonej trasy.
   feed.location = [16.32, 50.779];
   await page.getByRole("button", { name: "Odśwież pozycje GPS autobusów" }).click();
-  await page.getByTestId("route-progress-status").getByText(/Szacunkowo/).waitFor();
-  assert.deepEqual(await page.locator(".leaflet-routeDone-pane path").evaluateAll((paths) => paths.map((path) => path.getAttribute("stroke"))), ["#b8b8b8", "#16803c"]);
-  assert.deepEqual((await colors()).slice(0, 2), ["#b8b8b8", "#b8b8b8"], "numeracja GPS od zera jest dopasowana do rozkładu");
+  await page
+    .getByTestId("route-progress-status")
+    .getByText(/Szacunkowo/)
+    .waitFor();
+  assert.deepEqual(
+    await page
+      .locator(".leaflet-routeDone-pane path")
+      .evaluateAll((paths) => paths.map((path) => path.getAttribute("stroke"))),
+    ["#b8b8b8", "#16803c"],
+  );
+  assert.deepEqual(
+    (await colors()).slice(0, 2),
+    ["#b8b8b8", "#b8b8b8"],
+    "numeracja GPS od zera jest dopasowana do rozkładu",
+  );
 
   // Brak pozycji blisko trasy i brak kolejnego przystanku: postęp nie jest
   // znany i nie wolno udawać, że cała trasa jest przed autobusem.
   feed.nextSequence = 99;
   await page.getByRole("button", { name: "Odśwież pozycje GPS autobusów" }).click();
-  await page.getByTestId("route-progress-status").getByText(/Brak danych/).waitFor();
-  assert.deepEqual(await page.locator(".leaflet-routeDone-pane path").evaluateAll((paths) => paths.map((path) => path.getAttribute("stroke"))), ["#94a3b8"]);
+  await page
+    .getByTestId("route-progress-status")
+    .getByText(/Brak danych/)
+    .waitFor();
+  assert.deepEqual(
+    await page
+      .locator(".leaflet-routeDone-pane path")
+      .evaluateAll((paths) => paths.map((path) => path.getAttribute("stroke"))),
+    ["#94a3b8"],
+  );
 
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   // Drugi klik w ten sam autobus zamyka kartę i chowa trasę.
@@ -269,7 +372,11 @@ try {
     undefined,
     { timeout: 10000 },
   );
-  assert.equal(await page.locator('[data-testid="bus-run-panel"]').count(), 0, "karta zamknięta po drugim kliknięciu");
+  assert.equal(
+    await page.locator('[data-testid="bus-run-panel"]').count(),
+    0,
+    "karta zamknięta po drugim kliknięciu",
+  );
 
   assert.deepEqual(errors, []);
   await context.close();
@@ -293,10 +400,12 @@ try {
     const sheet = document.querySelector('[data-mobile-sheet="bus"]');
     const rect = sheet.getBoundingClientRect();
     const fleet = document.querySelector('[data-testid="map-quick-bar"]');
-    const paths = Array.from(document.querySelectorAll(".leaflet-kursowka-pane path")).map((path) => {
-      const box = path.getBoundingClientRect();
-      return { top: box.top, bottom: box.bottom };
-    });
+    const paths = Array.from(document.querySelectorAll(".leaflet-kursowka-pane path")).map(
+      (path) => {
+        const box = path.getBoundingClientRect();
+        return { top: box.top, bottom: box.bottom };
+      },
+    );
     return {
       sheet: {
         position: getComputedStyle(sheet).position,
@@ -314,9 +423,19 @@ try {
   });
   assert.equal(layout.sheet.position, "fixed", "na telefonie karta autobusu jest dolna kartą");
   assert.ok(layout.sheet.bottom <= 12, `karta przylega do dołu (${layout.sheet.bottom} px)`);
-  assert.ok(layout.sheet.left <= 12 && layout.sheet.right >= layout.viewport.width - 12, "karta wykorzystuje szerokość ekranu");
-  assert.ok(layout.sheet.height <= Math.round(layout.viewport.height * 0.56), `karta nie zabiera całego ekranu (${layout.sheet.height} px)`);
-  assert.equal(layout.fleetHeight, 0, "lista pojazdów jest schowana, gdy otwarta jest karta autobusu");
+  assert.ok(
+    layout.sheet.left <= 12 && layout.sheet.right >= layout.viewport.width - 12,
+    "karta wykorzystuje szerokość ekranu",
+  );
+  assert.ok(
+    layout.sheet.height <= Math.round(layout.viewport.height * 0.56),
+    `karta nie zabiera całego ekranu (${layout.sheet.height} px)`,
+  );
+  assert.equal(
+    layout.fleetHeight,
+    0,
+    "lista pojazdów jest schowana, gdy otwarta jest karta autobusu",
+  );
   assert.ok(layout.pathTop > 0, "trasa zaczyna się w widocznym obszarze mapy");
   assert.ok(
     layout.pathBottom < layout.sheet.top,
@@ -335,7 +454,10 @@ try {
     };
   });
   assert.equal(collapsed.listVisible, false, "zwinięta karta nie pokazuje listy przystanków");
-  assert.ok(collapsed.height < layout.sheet.height * 0.75, `zwinięta karta jest niższa (${collapsed.height} px)`);
+  assert.ok(
+    collapsed.height < layout.sheet.height * 0.75,
+    `zwinięta karta jest niższa (${collapsed.height} px)`,
+  );
   assert.match(collapsed.text, /7/, "zwinięta karta nadal pokazuje linię");
   await mobile.page.locator('[data-testid="bus-sheet-handle"]').click();
   await mobile.page.waitForTimeout(300);

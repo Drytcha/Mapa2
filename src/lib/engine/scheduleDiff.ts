@@ -274,10 +274,7 @@ function buildArchiveIndex(params: {
     lines.add(trip.routeShort);
   }
 
-  const allServiceIds = new Set<string>([
-    ...params.serviceDates.keys(),
-    ...tripsByService.keys(),
-  ]);
+  const allServiceIds = new Set<string>([...params.serviceDates.keys(), ...tripsByService.keys()]);
 
   const services: ScheduleServiceOption[] = [];
   for (const serviceId of allServiceIds) {
@@ -360,8 +357,7 @@ function buildArchiveIndex(params: {
     }))
     .sort(
       (a, b) =>
-        a.fromDate - b.fromDate ||
-        a.periodId.localeCompare(b.periodId, "pl", { numeric: true }),
+        a.fromDate - b.fromDate || a.periodId.localeCompare(b.periodId, "pl", { numeric: true }),
     );
 
   return {
@@ -384,10 +380,7 @@ export async function loadCurrentScheduleArchive(): Promise<ScheduleSourceArchiv
   const store = await ensureGtfsSeeded();
   const tripLengths = await getTripLengthMap();
 
-  const routeMeta = new Map<
-    string,
-    { color: string; textColor: string; longName: string }
-  >();
+  const routeMeta = new Map<string, { color: string; textColor: string; longName: string }>();
   for (const r of store.base.routes) {
     routeMeta.set(r.shortName.toUpperCase(), {
       color: r.color,
@@ -414,9 +407,7 @@ export async function loadCurrentScheduleArchive(): Promise<ScheduleSourceArchiv
   const toSnapshot = (trip: RawTripDetail): ScheduleTripSnapshot => {
     const route = store.base.routesById.get(trip.routeId);
     const meta = routeMeta.get(trip.routeShort.toUpperCase());
-    const cleanCode = trip.kursowkaCode
-      ? formatDutyCode(trip.kursowkaCode, "/")
-      : "";
+    const cleanCode = trip.kursowkaCode ? formatDutyCode(trip.kursowkaCode, "/") : "";
     const operatorKey = cleanCode
       ? resolveDutyOperator(trip.serviceId, cleanCode) || trip.operatorKey || ""
       : trip.operatorKey || "";
@@ -576,14 +567,11 @@ export function parseExternalGtfsZipForDiff(
   for (const r of routesRows) {
     const shortName = (r.route_short_name || r.route_id || "").trim().toUpperCase();
     const rawColor = (r.route_color || "").replace(/^#/, "").trim();
-    const color =
-      /^[0-9a-fA-F]{6}$/.test(rawColor)
-        ? `#${rawColor.toLowerCase()}`
-        : WALBRZYCH_ROUTE_COLORS[shortName] ?? "#0d4f3b";
+    const color = /^[0-9a-fA-F]{6}$/.test(rawColor)
+      ? `#${rawColor.toLowerCase()}`
+      : (WALBRZYCH_ROUTE_COLORS[shortName] ?? "#0d4f3b");
     const rawText = (r.route_text_color || "").replace(/^#/, "").trim();
-    const textColor = /^[0-9a-fA-F]{6}$/.test(rawText)
-      ? `#${rawText.toLowerCase()}`
-      : "#ffffff";
+    const textColor = /^[0-9a-fA-F]{6}$/.test(rawText) ? `#${rawText.toLowerCase()}` : "#ffffff";
     const info = {
       shortName,
       longName: r.route_long_name || shortName,
@@ -673,9 +661,7 @@ export function parseExternalGtfsZipForDiff(
     const byStops = Math.round(polylineLengthMeters(stopCoords));
     const byShape = t.shape_id ? shapeLenById.get(t.shape_id) : undefined;
     const lengthMeters =
-      byShape && byShape > 0 && !(byStops > 0 && byShape > byStops * 2.4)
-        ? byShape
-        : byStops;
+      byShape && byShape > 0 && !(byStops > 0 && byShape > byStops * 2.4) ? byShape : byStops;
 
     const kursowkaCode = extractDutyCodeFromZipTrip(
       routeShort,
@@ -703,8 +689,7 @@ export function parseExternalGtfsZipForDiff(
   }
 
   const fi = feedInfoRows[0];
-  const fromDate =
-    Number(fi?.feed_start_date) || (Number.isFinite(minDate) ? minDate : 0);
+  const fromDate = Number(fi?.feed_start_date) || (Number.isFinite(minDate) ? minDate : 0);
   const toDate = Number(fi?.feed_end_date) || maxDate;
 
   return buildArchiveIndex({
@@ -740,9 +725,7 @@ export function pickDefaultComparison(
   if (archive.periods.length >= 2) {
     const periodA = archive.periods[archive.periods.length - 2];
     const periodB = archive.periods[archive.periods.length - 1];
-    const commonDayTypes = periodA.dayTypes.filter((dt) =>
-      periodB.dayTypes.includes(dt),
-    );
+    const commonDayTypes = periodA.dayTypes.filter((dt) => periodB.dayTypes.includes(dt));
     const chosenDay =
       commonDayTypes.find((dt) => dt === "RS") ??
       commonDayTypes[0] ??
@@ -750,13 +733,11 @@ export function pickDefaultComparison(
       periodA.dayTypes[0];
 
     const svcA =
-      archive.services.find(
-        (s) => s.periodId === periodA.periodId && s.dayType === chosenDay,
-      ) ?? archive.services.find((s) => s.periodId === periodA.periodId)!;
+      archive.services.find((s) => s.periodId === periodA.periodId && s.dayType === chosenDay) ??
+      archive.services.find((s) => s.periodId === periodA.periodId)!;
     const svcB =
-      archive.services.find(
-        (s) => s.periodId === periodB.periodId && s.dayType === chosenDay,
-      ) ?? archive.services.find((s) => s.periodId === periodB.periodId)!;
+      archive.services.find((s) => s.periodId === periodB.periodId && s.dayType === chosenDay) ??
+      archive.services.find((s) => s.periodId === periodB.periodId)!;
 
     return {
       serviceIdA: svcA.serviceId,
@@ -791,9 +772,7 @@ export interface NsNhComparisonPair {
  * Zwraca wszystkie pary (Niedziela niehandlowa NS vs Niedziela handlowa NH)
  * dostępne w archiwum GTFS — posortowane od najnowszego okresu.
  */
-export function listNsNhPairs(
-  archive: ScheduleSourceArchive,
-): NsNhComparisonPair[] {
+export function listNsNhPairs(archive: ScheduleSourceArchive): NsNhComparisonPair[] {
   const pairs: NsNhComparisonPair[] = [];
   for (const period of archive.periods) {
     const nsService = archive.services.find(
@@ -845,9 +824,7 @@ export function pickNsNhComparison(
   const pairs = listNsNhPairs(archive);
   if (!pairs.length) return null;
 
-  let chosen = preferredPeriodId
-    ? pairs.find((p) => p.periodId === preferredPeriodId)
-    : undefined;
+  let chosen = preferredPeriodId ? pairs.find((p) => p.periodId === preferredPeriodId) : undefined;
 
   if (!chosen && todayYyyymmdd) {
     chosen = pairs.find((p) => {
@@ -1025,10 +1002,7 @@ export function compareScheduleTrips(
   labelB: string,
 ): ScheduleDiffResult {
   // Group by (routeShort, directionId) for deterministic, fast matching.
-  const groups = new Map<
-    string,
-    { a: ScheduleTripSnapshot[]; b: ScheduleTripSnapshot[] }
-  >();
+  const groups = new Map<string, { a: ScheduleTripSnapshot[]; b: ScheduleTripSnapshot[] }>();
   const groupKey = (t: ScheduleTripSnapshot) => `${t.routeShort}|${t.directionId}`;
 
   for (const t of tripsA) {
@@ -1094,8 +1068,7 @@ export function compareScheduleTrips(
         // Require at least one matching endpoint so unrelated short turns don't collide.
         if (!sameFirst && !sameLast) continue;
 
-        const sameBrigade =
-          ta.kursowkaCode !== "" && ta.kursowkaCode === tb.kursowkaCode;
+        const sameBrigade = ta.kursowkaCode !== "" && ta.kursowkaCode === tb.kursowkaCode;
         const cost =
           dt * 12 +
           (sameFirst && sameLast ? 0 : 45) +
@@ -1205,7 +1178,9 @@ export function compareScheduleTrips(
   }
 
   const brigadeMap = new Map<string, BrigadeAgg>();
-  const brigadeKeyFor = (t: ScheduleTripSnapshot): { key: string; code: string; unassigned: boolean } => {
+  const brigadeKeyFor = (
+    t: ScheduleTripSnapshot,
+  ): { key: string; code: string; unassigned: boolean } => {
     if (t.kursowkaCode) {
       return { key: t.kursowkaCode, code: t.kursowkaCode, unassigned: false };
     }
@@ -1361,8 +1336,7 @@ export function compareScheduleTrips(
   const brigades: BrigadeScheduleDiff[] = [...brigadeMap.values()]
     .map((agg): BrigadeScheduleDiff => {
       const metersDelta = agg.metersNew - agg.metersOld;
-      const metersDeltaPct =
-        agg.metersOld > 0 ? (metersDelta / agg.metersOld) * 100 : null;
+      const metersDeltaPct = agg.metersOld > 0 ? (metersDelta / agg.metersOld) * 100 : null;
       const status: EntityDiffStatus =
         agg.tripsOld === 0
           ? "added"
@@ -1449,9 +1423,7 @@ function csvCell(value: string | number): string {
  */
 export function exportScheduleDiffCsv(diff: ScheduleDiffResult): string {
   const lines: string[] = [];
-  lines.push(
-    ["Porównanie rozkładów GTFS", diff.labelA, "→", diff.labelB].map(csvCell).join(";"),
-  );
+  lines.push(["Porównanie rozkładów GTFS", diff.labelA, "→", diff.labelB].map(csvCell).join(";"));
   lines.push("");
   lines.push("BRYGADY I WOZOKILOMETRY");
   lines.push(
@@ -1519,11 +1491,7 @@ export function exportScheduleDiffCsv(diff: ScheduleDiffResult): string {
     if (t.kind === "unchanged") continue;
     lines.push(
       [
-        t.kind === "added"
-          ? "Dodany"
-          : t.kind === "removed"
-            ? "Usunięty"
-            : "Zmieniony",
+        t.kind === "added" ? "Dodany" : t.kind === "removed" ? "Usunięty" : "Zmieniony",
         t.routeShort,
         t.oldTrip?.kursowkaCode || "—",
         t.newTrip?.kursowkaCode || "—",

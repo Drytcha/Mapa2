@@ -107,8 +107,7 @@ function WalkRow({ leg }: { leg: JourneyWalkLeg }) {
           className="h-2.5 w-2.5 shrink-0 text-teal-700 dark:text-teal-300"
           strokeWidth={2.4}
         />
-        pieszo {minutesLabel(leg.seconds)} · {formatDistanceCompact(leg.meters)}{" "}
-        {text}
+        pieszo {minutesLabel(leg.seconds)} · {formatDistanceCompact(leg.meters)} {text}
       </span>
     </div>
   );
@@ -154,10 +153,7 @@ function BusRow({
 }) {
   const [open, setOpen] = useState(false);
   const inner = leg.stops.slice(1, -1);
-  const rideMinutes = Math.max(
-    1,
-    Math.round((leg.arriveMs - leg.departMs) / 60_000),
-  );
+  const rideMinutes = Math.max(1, Math.round((leg.arriveMs - leg.departMs) / 60_000));
   const stopsRidden = leg.stops.length - 1;
   return (
     <div className="grid grid-cols-[30px_14px_1fr] gap-x-1.5">
@@ -187,12 +183,8 @@ function BusRow({
             {leg.routeShort}
           </span>
           <div className="min-w-0 flex-1 leading-tight">
-            <div className="truncate text-[9px] font-extrabold text-ink">
-              {leg.board.name}
-            </div>
-            <div className="truncate text-[7.5px] font-bold text-mute">
-              kierunek {leg.headsign}
-            </div>
+            <div className="truncate text-[9px] font-extrabold text-ink">{leg.board.name}</div>
+            <div className="truncate text-[7.5px] font-bold text-mute">kierunek {leg.headsign}</div>
           </div>
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-1">
@@ -209,9 +201,7 @@ function BusRow({
               <Radio className="h-2.5 w-2.5" strokeWidth={2.6} />
               na żywo {formatVehicleNumber(leg.live.vehicleId)}
               {leg.delaySeconds !== null && leg.delaySeconds !== 0 && (
-                <span className="font-mono">
-                  · {formatDelay(leg.delaySeconds)}
-                </span>
+                <span className="font-mono">· {formatDelay(leg.delaySeconds)}</span>
               )}
             </button>
           ) : (
@@ -235,12 +225,8 @@ function BusRow({
           className="mt-1 inline-flex items-center gap-1 text-[7.5px] font-bold text-ink-soft transition-colors hover:text-ink"
         >
           {stopsRidden}{" "}
-          {stopsRidden === 1
-            ? "przystanek"
-            : stopsRidden < 5
-              ? "przystanki"
-              : "przystanków"}{" "}
-          · {rideMinutes} min jazdy
+          {stopsRidden === 1 ? "przystanek" : stopsRidden < 5 ? "przystanki" : "przystanków"} ·{" "}
+          {rideMinutes} min jazdy
           {inner.length > 0 &&
             (open ? (
               <ChevronUp className="h-2.5 w-2.5" strokeWidth={2.6} />
@@ -255,12 +241,8 @@ function BusRow({
                 key={`${stop.id}-${stop.atMs}`}
                 className="flex items-baseline gap-1.5 text-[7.5px]"
               >
-                <span className="metric shrink-0 font-bold text-mute">
-                  {clock(stop.atMs)}
-                </span>
-                <span className="truncate font-semibold text-ink-soft">
-                  {stop.name}
-                </span>
+                <span className="metric shrink-0 font-bold text-mute">{clock(stop.atMs)}</span>
+                <span className="truncate font-semibold text-ink-soft">{stop.name}</span>
               </li>
             ))}
           </ul>
@@ -279,9 +261,7 @@ function BusRow({
         />
       </span>
       <div className="min-w-0 pb-1.5 leading-tight">
-        <div className="truncate text-[9px] font-extrabold text-ink">
-          {leg.alight.name}
-        </div>
+        <div className="truncate text-[9px] font-extrabold text-ink">{leg.alight.name}</div>
         <div className="text-[7.5px] font-bold text-mute">wysiądź</div>
       </div>
     </div>
@@ -312,9 +292,7 @@ function JourneyCard({
   onCenter: (lat: number, lon: number, zoom?: number) => void;
 }) {
   const leaveInMin = Math.round((journey.departMs - now) / 60_000);
-  const firstBus = journey.legs.find(
-    (leg): leg is JourneyBusLeg => leg.kind === "bus",
-  );
+  const firstBus = journey.legs.find((leg): leg is JourneyBusLeg => leg.kind === "bus");
 
   const rows: ReactElement[] = [];
   journey.legs.forEach((leg, index) => {
@@ -328,17 +306,9 @@ function JourneyCard({
       const waitSeconds = Math.round((leg.departMs - prev.arriveMs) / 1000);
       if (prev.kind === "bus") {
         rows.push(
-          <WaitRow
-            key={`t${index}`}
-            seconds={waitSeconds}
-            stopName={leg.board.name}
-            transfer
-          />,
+          <WaitRow key={`t${index}`} seconds={waitSeconds} stopName={leg.board.name} transfer />,
         );
-      } else if (
-        waitSeconds >= 60 &&
-        (prev.role !== "access" || prev.meters < 25)
-      ) {
+      } else if (waitSeconds >= 60 && (prev.role !== "access" || prev.meters < 25)) {
         rows.push(
           <WaitRow
             key={`t${index}`}
@@ -416,12 +386,7 @@ function JourneyCard({
         <span>·</span>
         <span>pieszo {formatDistanceCompact(journey.walkMeters)}</span>
         <span>·</span>
-        <span
-          className={cn(
-            "font-extrabold",
-            leaveInMin <= 2 ? "text-danger" : "text-brand-ink",
-          )}
-        >
+        <span className={cn("font-extrabold", leaveInMin <= 2 ? "text-danger" : "text-brand-ink")}>
           {leaveInMin <= 0
             ? "wyjdź teraz"
             : leaveInMin === 1
@@ -510,9 +475,7 @@ export default function TripPlannerPanel({
   const now = useSharedClock(15_000, Boolean(origin && destination));
   const [autoTick, setAutoTick] = useState(0);
   const [progress, setProgress] = useState("");
-  const [preference, setPreference] = useState<"nearest" | "fastest">(
-    "nearest",
-  );
+  const [preference, setPreference] = useState<"nearest" | "fastest">("nearest");
   const busyRef = useRef(false);
   const searchKeyRef = useRef("");
   const activeIdRef = useRef(activeId);
@@ -591,8 +554,7 @@ export default function TripPlannerPanel({
     let cancelled = false;
     const controller = new AbortController();
     const key = `${originCoordKey}|${destCoordKey}|${departInput}`;
-    const silent =
-      planRef.current.status === "done" && searchKeyRef.current === key;
+    const silent = planRef.current.status === "done" && searchKeyRef.current === key;
     searchKeyRef.current = key;
     busyRef.current = true;
     setProgress("Analizuję rozkład i dojścia piesze...");
@@ -616,9 +578,7 @@ export default function TripPlannerPanel({
         if (cancelled) return;
         setPlan({ status: "done", plan: result });
         const next =
-          result.journeys.find((j) => j.id === activeIdRef.current) ??
-          result.journeys[0] ??
-          null;
+          result.journeys.find((j) => j.id === activeIdRef.current) ?? result.journeys[0] ?? null;
         setActiveId(next?.id ?? null);
         previewRef.current(next);
       })
@@ -628,9 +588,7 @@ export default function TripPlannerPanel({
         setPlan({
           status: "error",
           message:
-            error instanceof Error
-              ? error.message
-              : "Nie udało się przeanalizować rozkładu.",
+            error instanceof Error ? error.message : "Nie udało się przeanalizować rozkładu.",
         });
       })
       .finally(() => {
@@ -672,9 +630,7 @@ export default function TripPlannerPanel({
       },
       () => {
         setLocating(false);
-        setLocateError(
-          "Brak dostępu do lokalizacji — użyj kliknięcia na mapie.",
-        );
+        setLocateError("Brak dostępu do lokalizacji — użyj kliknięcia na mapie.");
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 30_000 },
     );
@@ -687,28 +643,18 @@ export default function TripPlannerPanel({
   const ready = Boolean(origin && destination);
   const journeys = plan.status === "done" ? plan.plan.journeys : [];
   const fastestId = journeys.length
-    ? journeys.reduce(
-        (best, j) => (j.arriveMs < best.arriveMs ? j : best),
-        journeys[0],
-      ).id
+    ? journeys.reduce((best, j) => (j.arriveMs < best.arriveMs ? j : best), journeys[0]).id
     : null;
   const nearestId = journeys.length
-    ? journeys.reduce(
-        (best, j) => (j.accessMeters < best.accessMeters ? j : best),
-        journeys[0],
-      ).id
+    ? journeys.reduce((best, j) => (j.accessMeters < best.accessMeters ? j : best), journeys[0]).id
     : null;
 
   const orderedJourneys = useMemo(() => {
     const list = [...journeys];
     list.sort((a, b) =>
       preference === "nearest"
-        ? a.accessMeters - b.accessMeters ||
-          a.arriveMs - b.arriveMs ||
-          a.departMs - b.departMs
-        : a.arriveMs - b.arriveMs ||
-          a.accessMeters - b.accessMeters ||
-          a.departMs - b.departMs,
+        ? a.accessMeters - b.accessMeters || a.arriveMs - b.arriveMs || a.departMs - b.departMs
+        : a.arriveMs - b.arriveMs || a.accessMeters - b.accessMeters || a.departMs - b.departMs,
     );
     return list;
   }, [journeys, preference]);
@@ -775,7 +721,12 @@ export default function TripPlannerPanel({
         </div>
       )}
 
-      <div className={cn("scroll-area min-h-0 flex-1 overflow-y-auto", embedded ? "px-3.5 py-3" : "px-3 py-2.5")}>
+      <div
+        className={cn(
+          "scroll-area min-h-0 flex-1 overflow-y-auto",
+          embedded ? "px-3.5 py-3" : "px-3 py-2.5",
+        )}
+      >
         {pickTarget && (
           <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2 py-1.5 text-[8.5px] font-bold text-sky-700 dark:text-sky-300">
             <Crosshair className="h-3 w-3 shrink-0" strokeWidth={2.4} />
@@ -817,7 +768,11 @@ export default function TripPlannerPanel({
         <div className="mt-1 flex items-center gap-1.5">
           <span
             data-testid="trip-origin-value"
-            title={origin ? `${origin.label} (${origin.lat.toFixed(5)}, ${origin.lon.toFixed(5)})` : undefined}
+            title={
+              origin
+                ? `${origin.label} (${origin.lat.toFixed(5)}, ${origin.lon.toFixed(5)})`
+                : undefined
+            }
             className={cn(
               "min-w-0 flex-1 truncate rounded-lg border px-2 py-1.5 text-[9.5px] font-bold",
               origin
@@ -852,11 +807,7 @@ export default function TripPlannerPanel({
             </button>
           )}
         </div>
-        {locateError && (
-          <p className="mt-1 text-[8px] font-semibold text-warning">
-            {locateError}
-          </p>
-        )}
+        {locateError && <p className="mt-1 text-[8px] font-semibold text-warning">{locateError}</p>}
 
         {/* Dokąd */}
         <div className="mt-3 flex items-center justify-between gap-2">
@@ -903,15 +854,9 @@ export default function TripPlannerPanel({
             <div className="flex items-center gap-1.5">
               <span className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-line bg-surface px-2 py-1.5 focus-within:border-brand/60">
                 {searching ? (
-                  <Loader2
-                    className="h-3 w-3 shrink-0 animate-spin text-mute"
-                    strokeWidth={2.4}
-                  />
+                  <Loader2 className="h-3 w-3 shrink-0 animate-spin text-mute" strokeWidth={2.4} />
                 ) : (
-                  <Search
-                    className="h-3 w-3 shrink-0 text-mute"
-                    strokeWidth={2.4}
-                  />
+                  <Search className="h-3 w-3 shrink-0 text-mute" strokeWidth={2.4} />
                 )}
                 <input
                   value={query}
@@ -951,10 +896,7 @@ export default function TripPlannerPanel({
                     }}
                     className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left transition-colors hover:bg-brand-soft/70"
                   >
-                    <MapPin
-                      className="h-2.5 w-2.5 shrink-0 text-brand-ink"
-                      strokeWidth={2.4}
-                    />
+                    <MapPin className="h-2.5 w-2.5 shrink-0 text-brand-ink" strokeWidth={2.4} />
                     <span className="min-w-0 flex-1 truncate text-[9px] font-bold text-ink">
                       {stop.name}
                     </span>
@@ -1012,10 +954,7 @@ export default function TripPlannerPanel({
                 {savedOpen && (
                   <ul className="divide-y divide-line/60 border-t border-line/60">
                     {savedPlaces.map((place) => (
-                      <li
-                        key={place.id}
-                        className="flex items-center gap-1 px-2 py-1 text-[8.5px]"
-                      >
+                      <li key={place.id} className="flex items-center gap-1 px-2 py-1 text-[8.5px]">
                         <span
                           className="min-w-0 flex-1 truncate font-bold text-ink"
                           title={place.label}
@@ -1095,9 +1034,7 @@ export default function TripPlannerPanel({
             aria-label="Godzina odjazdu"
             className="h-6 rounded-md border border-line bg-surface px-1.5 font-mono text-[8.5px] font-bold text-ink outline-none focus:border-brand/60"
           />
-          {departInput && (
-            <span className="text-[7px] font-semibold text-mute">dziś</span>
-          )}
+          {departInput && <span className="text-[7px] font-semibold text-mute">dziś</span>}
         </div>
 
         {/* Wyniki */}
@@ -1133,24 +1070,20 @@ export default function TripPlannerPanel({
                   strokeWidth={2.3}
                 />
                 <span>
-                  Kliknij <strong>prawym przyciskiem na mapie</strong>, aby od razu
-                  ustawić miejsce startowe lub docelowe.
+                  Kliknij <strong>prawym przyciskiem na mapie</strong>, aby od razu ustawić miejsce
+                  startowe lub docelowe.
                 </span>
               </div>
               <p className="text-[8.5px] leading-snug text-mute">
-                Możesz też użyć GPS, przycisku Mapa lub wyszukiwarki przystanków.
-                Planer liczy połączenia z przesiadkami, dojścia piesze i koryguje
-                czasy o opóźnienia wozów z GPS.
+                Możesz też użyć GPS, przycisku Mapa lub wyszukiwarki przystanków. Planer liczy
+                połączenia z przesiadkami, dojścia piesze i koryguje czasy o opóźnienia wozów z GPS.
               </p>
             </div>
           )}
 
           {ready && plan.status === "loading" && (
             <div className="mt-2 flex items-center gap-2 rounded-lg border border-line bg-raised/70 px-2.5 py-2 text-[8.5px] font-bold text-ink-soft">
-              <Loader2
-                className="h-3.5 w-3.5 animate-spin text-brand-ink"
-                strokeWidth={2.4}
-              />
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-ink" strokeWidth={2.4} />
               {progress}
             </div>
           )}
@@ -1170,10 +1103,7 @@ export default function TripPlannerPanel({
               )}
               {plan.plan.nearestAccess && (
                 <p className="flex items-center gap-1 px-0.5 text-[8px] font-bold text-ink-soft">
-                  <Footprints
-                    className="h-2.5 w-2.5 shrink-0 text-brand-ink"
-                    strokeWidth={2.6}
-                  />
+                  <Footprints className="h-2.5 w-2.5 shrink-0 text-brand-ink" strokeWidth={2.6} />
                   Najbliższy przystanek: {plan.plan.nearestAccess.name} ·{" "}
                   {formatDistanceCompact(plan.plan.nearestAccess.meters)} pieszo
                 </p>
@@ -1229,28 +1159,24 @@ export default function TripPlannerPanel({
                 <>
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-line/70 bg-raised/50 px-2 py-1.5 text-[7px] font-bold text-mute">
                     <span className="flex items-center gap-1">
-                      <span className="h-[3px] w-4 rounded-full bg-brand" />{" "}
-                      jazda autobusem
+                      <span className="h-[3px] w-4 rounded-full bg-brand" /> jazda autobusem
                     </span>
                     <span className="flex items-center gap-1">
-                      <span className="h-0 w-4 border-t-2 border-dotted border-teal-600" />{" "}
-                      pieszo
+                      <span className="h-0 w-4 border-t-2 border-dotted border-teal-600" /> pieszo
                     </span>
                     <span className="flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-[#0891b2]" />{" "}
-                      start
+                      <span className="h-2 w-2 rounded-full bg-[#0891b2]" /> start
                     </span>
                     <span className="flex items-center gap-1">
                       <span className="h-2 w-2 rounded-full bg-[#e11d48]" /> cel
                     </span>
                   </div>
                   <p className="px-0.5 text-[7px] font-semibold leading-snug text-mute">
-                    Domyślnie pierwszy jest potwierdzony najbliższy przystanek;
-                    dalsze dojścia mają podaną własną odległość. Możesz
-                    przełączyć priorytet na najszybsze połączenie. Czasy z
-                    rozkładu GTFS, dojścia po drogach i ścieżkach OpenStreetMap
-                    są szacunkowe; dla kursów z wozem na mapie uwzględniamy
-                    opóźnienie GPS. Lista odświeża się co 30 s.
+                    Domyślnie pierwszy jest potwierdzony najbliższy przystanek; dalsze dojścia mają
+                    podaną własną odległość. Możesz przełączyć priorytet na najszybsze połączenie.
+                    Czasy z rozkładu GTFS, dojścia po drogach i ścieżkach OpenStreetMap są
+                    szacunkowe; dla kursów z wozem na mapie uwzględniamy opóźnienie GPS. Lista
+                    odświeża się co 30 s.
                   </p>
                 </>
               )}

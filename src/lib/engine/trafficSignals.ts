@@ -44,9 +44,7 @@ async function loadLocalSignals(): Promise<RawSignalNode[]> {
   if (localSignals) return localSignals;
   const rows = await loadBuiltInData("signals");
   localSignals = (rows ?? [])
-    .filter(
-      (el) => typeof el.lat === "number" && typeof el.lon === "number",
-    )
+    .filter((el) => typeof el.lat === "number" && typeof el.lon === "number")
     .map((el) => ({
       id: String(el.id ?? `${el.lat},${el.lon}`),
       lat: el.lat!,
@@ -57,7 +55,7 @@ async function loadLocalSignals(): Promise<RawSignalNode[]> {
 
 async function fetchOverpassSignals(
   bounds: GeoBounds,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<RawSignalNode[]> {
   const query = `[out:json][timeout:10];node["highway"="traffic_signals"](${formatBbox(bounds, 4)});out body;`;
   const { elements } = await queryOverpass<{ id: number; lat?: number; lon?: number }>(query, {
@@ -72,7 +70,7 @@ async function fetchOverpassSignals(
 
 export async function detectTrafficSignalsAlongRoute(
   coords: [number, number][],
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<{
   intersections: DetectedSignalIntersection[];
   count: number;
@@ -100,9 +98,7 @@ export async function detectTrafficSignalsAlongRoute(
       source = "osm-overpass-cache";
     } else {
       const remote = await fetchOverpassSignals(bounds, signal);
-      const localOverlap = local.filter((n) =>
-        isInsideBounds(n.lat, n.lon, bounds)
-      );
+      const localOverlap = local.filter((n) => isInsideBounds(n.lat, n.lon, bounds));
       const merged = new Map<string, RawSignalNode>();
       for (const n of [...localOverlap, ...remote]) merged.set(n.id, n);
       nodes = Array.from(merged.values());
@@ -199,7 +195,7 @@ export async function detectTrafficSignalsAlongRoute(
         (existing.clusterId === hit.clusterId &&
           Math.abs(hit.routeOffsetMeters - existing.routeOffsetMeters) <= 150) ||
         (Math.abs(hit.routeOffsetMeters - existing.routeOffsetMeters) <= 115 &&
-          distanceCoords(hit.lat, hit.lon, existing.lat, existing.lon) <= 105)
+          distanceCoords(hit.lat, hit.lon, existing.lat, existing.lon) <= 105),
     );
     if (!duplicate) clustered.push(hit);
   }
@@ -211,7 +207,7 @@ export async function detectTrafficSignalsAlongRoute(
       lat,
       lon,
       routeOffsetMeters,
-    })
+    }),
   );
 
   return {

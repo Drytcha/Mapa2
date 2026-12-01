@@ -22,24 +22,36 @@ export interface SavedTravelerPlace {
 function isPoint(value: unknown): value is JourneyPoint {
   if (!value || typeof value !== "object") return false;
   const p = value as Record<string, unknown>;
-  return typeof p.label === "string" && typeof p.lat === "number" &&
-    Number.isFinite(p.lat) && Math.abs(p.lat) <= 90 && typeof p.lon === "number" &&
-    Number.isFinite(p.lon) && Math.abs(p.lon) <= 180;
+  return (
+    typeof p.label === "string" &&
+    typeof p.lat === "number" &&
+    Number.isFinite(p.lat) &&
+    Math.abs(p.lat) <= 90 &&
+    typeof p.lon === "number" &&
+    Number.isFinite(p.lon) &&
+    Math.abs(p.lon) <= 180
+  );
 }
 
 function localPlaces(): SavedTravelerPlace[] {
   const rows = readStorageJson<unknown>(LOCAL_PLACES_KEY);
   if (!Array.isArray(rows)) return [];
-  return rows.filter((row) => isPoint(row) && "id" in row &&
-    typeof row.id === "number" && Number.isSafeInteger(row.id)).slice(0, 20);
+  return rows
+    .filter(
+      (row) =>
+        isPoint(row) && "id" in row && typeof row.id === "number" && Number.isSafeInteger(row.id),
+    )
+    .slice(0, 20);
 }
 
 export function getTravelerClientId(): string {
   if (typeof window === "undefined") return "";
   const stored = readStorageText(CLIENT_ID_STORAGE_KEY)?.trim();
   if (stored && /^[a-zA-Z0-9_-]{8,80}$/.test(stored)) return stored;
-  const generated = `trv_${globalThis.crypto?.randomUUID?.().replace(/[^a-zA-Z0-9_-]/g, "") ??
-    `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`}`;
+  const generated = `trv_${
+    globalThis.crypto?.randomUUID?.().replace(/[^a-zA-Z0-9_-]/g, "") ??
+    `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`
+  }`;
   writeStorageText(CLIENT_ID_STORAGE_KEY, generated);
   return generated;
 }
@@ -58,9 +70,9 @@ async function travelerFetch<T>(path: string, init: RequestInit = {}): Promise<T
 export function fetchSavedTravelerPlaces(): Promise<SavedTravelerPlace[]> {
   if (STATIC_PAGES) return Promise.resolve(localPlaces());
   return runDeduped("traveler:places:get", async () => {
-    const data = await travelerFetch<{ places?: SavedTravelerPlace[] }>(
-      "/api/traveler/places", { cache: "no-store" }
-    );
+    const data = await travelerFetch<{ places?: SavedTravelerPlace[] }>("/api/traveler/places", {
+      cache: "no-store",
+    });
     return Array.isArray(data?.places) ? data.places : [];
   });
 }
@@ -69,10 +81,14 @@ export async function saveTravelerPlace(point: JourneyPoint): Promise<SavedTrave
   if (STATIC_PAGES) {
     if (!isPoint(point)) return null;
     const places = localPlaces();
-    const existing = places.find((p) => Math.abs(p.lat - point.lat) < 0.00012 && Math.abs(p.lon - point.lon) < 0.00012);
+    const existing = places.find(
+      (p) => Math.abs(p.lat - point.lat) < 0.00012 && Math.abs(p.lon - point.lon) < 0.00012,
+    );
     const place: SavedTravelerPlace = {
       id: existing?.id ?? Math.max(Date.now(), ...places.map((p) => p.id + 1)),
-      lat: point.lat, lon: point.lon, label: point.label.slice(0, 120),
+      lat: point.lat,
+      lon: point.lon,
+      label: point.label.slice(0, 120),
       stopId: point.stopId ?? existing?.stopId,
       stopIds: point.stopIds ?? existing?.stopIds,
       createdAt: existing?.createdAt ?? new Date().toISOString(),
@@ -81,14 +97,21 @@ export async function saveTravelerPlace(point: JourneyPoint): Promise<SavedTrave
     return writeStorageJson(LOCAL_PLACES_KEY, next) ? place : null;
   }
   const data = await travelerFetch<{ place?: SavedTravelerPlace }>("/api/traveler/places", {
-    method: "POST", body: JSON.stringify(point),
+    method: "POST",
+    body: JSON.stringify(point),
   });
   return data?.place ?? null;
 }
 
 export async function deleteTravelerPlace(id: number): Promise<boolean> {
-  if (STATIC_PAGES) return writeStorageJson(LOCAL_PLACES_KEY, localPlaces().filter((p) => p.id !== id));
-  const data = await travelerFetch<{ ok?: boolean }>(`/api/traveler/places/${id}`, { method: "DELETE" });
+  if (STATIC_PAGES)
+    return writeStorageJson(
+      LOCAL_PLACES_KEY,
+      localPlaces().filter((p) => p.id !== id),
+    );
+  const data = await travelerFetch<{ ok?: boolean }>(`/api/traveler/places/${id}`, {
+    method: "DELETE",
+  });
   return Boolean(data?.ok);
 }
 
@@ -101,12 +124,17 @@ export function fetchLastTravelerTrip(): Promise<LastTrip> {
     });
   }
   return runDeduped("traveler:last-trip:get", async () => {
-    const data = await travelerFetch<Partial<LastTrip>>("/api/traveler/last-trip", { cache: "no-store" });
+    const data = await travelerFetch<Partial<LastTrip>>("/api/traveler/last-trip", {
+      cache: "no-store",
+    });
     return { origin: data?.origin ?? null, destination: data?.destination ?? null };
   });
 }
 
-export async function saveLastTravelerTrip(origin: JourneyPoint | null, destination: JourneyPoint | null): Promise<void> {
+export async function saveLastTravelerTrip(
+  origin: JourneyPoint | null,
+  destination: JourneyPoint | null,
+): Promise<void> {
   if (STATIC_PAGES) {
     if (!writeStorageJson(LOCAL_TRIP_KEY, { origin, destination })) {
       throw new Error("Nie udało się zapisać trasy w pamięci przeglądarki.");
@@ -114,6 +142,7 @@ export async function saveLastTravelerTrip(origin: JourneyPoint | null, destinat
     return;
   }
   await travelerFetch("/api/traveler/last-trip", {
-    method: "PUT", body: JSON.stringify({ origin, destination }),
+    method: "PUT",
+    body: JSON.stringify({ origin, destination }),
   });
 }

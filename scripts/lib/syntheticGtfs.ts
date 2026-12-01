@@ -56,7 +56,9 @@ export function buildSyntheticGtfs(options: SyntheticGtfsOptions = {}): Syntheti
     "agency_id,agency_name,agency_url,agency_timezone\n" +
     "MZUK,ZDKiUM Wałbrzych,https://example.com,Europe/Warsaw\n";
 
-  const routeRows = ["route_id,route_short_name,route_long_name,route_type,route_color,route_text_color"];
+  const routeRows = [
+    "route_id,route_short_name,route_long_name,route_type,route_color,route_text_color",
+  ];
   for (let i = 0; i < routes; i += 1) {
     const short = i < 30 ? String(i + 1) : `S${i - 29}`;
     routeRows.push(`r${i},${short},Linia ${short} przez Wałbrzych,3,1E6FBF,FFFFFF`);
@@ -67,7 +69,9 @@ export function buildSyntheticGtfs(options: SyntheticGtfsOptions = {}): Syntheti
   for (let i = 0; i < stops; i += 1) {
     const lat = baseLat + (i % 40) * 0.0025;
     const lon = baseLon + Math.floor(i / 40) * 0.0035;
-    stopRows.push(`s${i},Przystanek ${i} ${i % 7 === 0 ? "kierunek powrotny" : "centrum"},${lat.toFixed(6)},${lon.toFixed(6)}`);
+    stopRows.push(
+      `s${i},Przystanek ${i} ${i % 7 === 0 ? "kierunek powrotny" : "centrum"},${lat.toFixed(6)},${lon.toFixed(6)}`,
+    );
   }
   files["stops.txt"] = `${stopRows.join("\n")}\n`;
 
@@ -82,7 +86,9 @@ export function buildSyntheticGtfs(options: SyntheticGtfsOptions = {}): Syntheti
     "service_id,date,exception_type\n20261101-WD,20261225,2\n20261101-NS,20261225,1\n";
 
   const tripRows = ["route_id,service_id,trip_id,trip_headsign,block_id,shape_id,direction_id"];
-  const stopTimeRows = ["trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type"];
+  const stopTimeRows = [
+    "trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type",
+  ];
   let tripCount = 0;
   let stopTimeCount = 0;
 
@@ -97,13 +103,11 @@ export function buildSyntheticGtfs(options: SyntheticGtfsOptions = {}): Syntheti
         `r${routeIdx},${serviceId},${tripId},Przystanek ${(t * 7) % stops},${brigade},${shapeId},${t % 2}`,
       );
       tripCount += 1;
-      const start = 4 * 60 + (t * 7) % (18 * 60);
+      const start = 4 * 60 + ((t * 7) % (18 * 60));
       for (let s = 0; s < stopsPerTrip; s += 1) {
         const stopIdx = (t * 13 + s * 5) % stops;
         const time = start + s * 2;
-        stopTimeRows.push(
-          `${tripId},${clock(time)},${clock(time)},s${stopIdx},${s + 1},0,0`,
-        );
+        stopTimeRows.push(`${tripId},${clock(time)},${clock(time)},s${stopIdx},${s + 1},0,0`);
         stopTimeCount += 1;
       }
     }

@@ -29,11 +29,7 @@ import { WARSAW_ZONE } from "../core/time";
 import type { LiveBusVehicle, WalbrzychOperatorKey } from "../types";
 import { LINE_SEVEN_DUTY } from "./lineSevenDuty";
 import { fetchLiveBlocks } from "./liveBrigades";
-import {
-  loadBuiltInData,
-  peekBuiltInData,
-  type DutySnapshotFile,
-} from "./builtInData";
+import { loadBuiltInData, peekBuiltInData, type DutySnapshotFile } from "./builtInData";
 import { idbGetKv, idbSetKv } from "./storage";
 
 export const DUTY_VERIFICATION_ZONE = WARSAW_ZONE;
@@ -48,8 +44,7 @@ type TimeWindow = [number, number];
  * Do czasu jej wczytania działa rozkład z sieci/GTFS oraz statyczna lista
  * linii (`live-duty-lines.json`, ~110 B) — ta sama, którą migawka zawiera.
  */
-let snapshot: DutySnapshotFile | null =
-  peekBuiltInData<DutySnapshotFile>("dutySnapshot") ?? null;
+let snapshot: DutySnapshotFile | null = peekBuiltInData<DutySnapshotFile>("dutySnapshot") ?? null;
 let snapshotLoad: Promise<void> | null = null;
 
 async function ensureSnapshot(): Promise<DutySnapshotFile | null> {
@@ -96,7 +91,7 @@ for (const [key, op] of dynamicDutyOperators) {
 }
 
 export function updateDynamicDutyOperators(
-  incoming: Record<string, "ska" | "mzuk"> | null | undefined
+  incoming: Record<string, "ska" | "mzuk"> | null | undefined,
 ): void {
   if (!incoming) return;
   let changed = false;
@@ -122,7 +117,7 @@ export function exportDynamicDutyOperators(): Record<string, "ska" | "mzuk"> {
 /** Zwraca oficjalnego przewoźnika (ŚKA lub MZUK) dla brygady i identyfikatora rozkładu (np. 387_RS, 5/02). */
 export function resolveDutyOperator(
   serviceId: string | null | undefined,
-  blockOrCode: string | null | undefined
+  blockOrCode: string | null | undefined,
 ): WalbrzychOperatorKey {
   if (!blockOrCode) return "other";
   const slashCode = formatDutyCode(blockOrCode, "/");
@@ -138,9 +133,7 @@ export function resolveDutyOperator(
  * (np. "388_RS"). Służy do wykrycia paczki GTFS, w której brygada „uciekła" —
  * tak jak 30/01 i 30/02 w publicznym GTFS.zip, który nie ma linii 30.
  */
-export function expectedDutyNumbersForServices(
-  activeServices: Iterable<string>
-): string[] {
+export function expectedDutyNumbersForServices(activeServices: Iterable<string>): string[] {
   const services = new Set(activeServices);
   const out = new Set<string>();
   for (const key of dynamicDutyOperators.keys()) {
@@ -156,7 +149,7 @@ export function expectedDutyNumbersForServices(
 export async function resolveDutyOperatorForDate(
   dateId: string,
   blockOrCode: string | null | undefined,
-  activeServices?: Iterable<string>
+  activeServices?: Iterable<string>,
 ): Promise<WalbrzychOperatorKey> {
   if (!blockOrCode) return "other";
   const slashCode = formatDutyCode(blockOrCode, "/");
@@ -257,7 +250,7 @@ export function observedBrigadeSuffix(raw: unknown): string | null {
   if (typeof raw !== "string" && typeof raw !== "number") return null;
   const clean = String(raw).trim().toUpperCase().replace(/\s+/g, "");
   if (!clean) return null;
-  const prefixed = clean.match(/^[A-Z0-9]+[/:\-](\d{1,3})$/);
+  const prefixed = clean.match(/^[A-Z0-9]+[/:-](\d{1,3})$/);
   const digits = prefixed?.[1] ?? (/^\d{1,3}$/.test(clean) ? clean : null);
   if (!digits) return null;
   const value = Number(digits);
@@ -267,15 +260,15 @@ export function observedBrigadeSuffix(raw: unknown): string | null {
 
 export function blockCodeFromBlock(block: string): string | null {
   const clean = block.trim().toUpperCase().replace(/\s+/g, "");
-  const tail = clean.includes("_") ? clean.split("_").at(-1) ?? "" : clean;
-  const match = tail.match(/^([A-Z0-9]+)[/:\-](\d{1,3})$/);
+  const tail = clean.includes("_") ? (clean.split("_").at(-1) ?? "") : clean;
+  const match = tail.match(/^([A-Z0-9]+)[/:-](\d{1,3})$/);
   return match ? `${match[1]}-${match[2].padStart(2, "0")}` : null;
 }
 
 /** "9-01" → "9/01", o ile prefiks jest prawdziwą linią (nigdy „WY/04”). */
 export function dutyCodeFromBlock(
   block: string,
-  knownLines: ReadonlySet<string> = KNOWN_OPERATIONAL_LINES
+  knownLines: ReadonlySet<string> = KNOWN_OPERATIONAL_LINES,
 ): string | null {
   const code = blockCodeFromBlock(block);
   if (!code) return null;
@@ -288,7 +281,7 @@ function makeEntry(
   servedLines: Iterable<string>,
   windowsByLine: Map<string, TimeWindow[]>,
   allWindows: TimeWindow[],
-  operator?: WalbrzychOperatorKey
+  operator?: WalbrzychOperatorKey,
 ): DutyEntry | null {
   const code = blockCodeFromBlock(rawCode);
   const display = code ? dutyCodeFromBlock(code) : null;
@@ -326,15 +319,8 @@ export function registerLineSevenRosters(
   supplementalRosters.clear();
   for (const [dateId, trips] of byDate) {
     if (!trips.length) continue;
-    const windows = trips.map(
-      ({ startMs, endMs }) => [startMs, endMs] as TimeWindow,
-    );
-    const duty = makeEntry(
-      LINE_SEVEN_DUTY,
-      ["7"],
-      new Map([["7", windows]]),
-      windows,
-    );
+    const windows = trips.map(({ startMs, endMs }) => [startMs, endMs] as TimeWindow);
+    const duty = makeEntry(LINE_SEVEN_DUTY, ["7"], new Map([["7", windows]]), windows);
     if (!duty) continue;
     duty.tripStarts = new Map(trips.map(({ id, startMs }) => [id, startMs]));
     supplementalRosters.set(dateId, duty);
@@ -356,7 +342,7 @@ async function snapshotRoster(dateId: string): Promise<DayRoster | null> {
       const all: TimeWindow[] = [];
       for (const [line, windows] of Object.entries(duty.windows)) {
         const absolute = windows.map(
-          ([start, end]) => [midnight + start * MINUTE, midnight + end * MINUTE] as TimeWindow
+          ([start, end]) => [midnight + start * MINUTE, midnight + end * MINUTE] as TimeWindow,
         );
         byLine.set(line.toUpperCase(), absolute);
         all.push(...absolute);
@@ -367,7 +353,7 @@ async function snapshotRoster(dateId: string): Promise<DayRoster | null> {
         duty.servedLines,
         byLine,
         all,
-        op !== "other" ? op : duty.operator
+        op !== "other" ? op : duty.operator,
       );
       if (entry) duties.push(entry);
     }
@@ -401,7 +387,7 @@ async function mapLimit<T>(items: T[], limit: number, worker: (item: T) => Promi
   await Promise.all(
     Array.from({ length: Math.min(limit, items.length) }, async () => {
       while (next < items.length) await worker(items[next++]);
-    })
+    }),
   );
 }
 
@@ -424,7 +410,10 @@ async function loadNetworkRoster(dateId: string): Promise<void> {
         const set = served.get(code) ?? new Set<string>();
         set.add(line);
         served.set(code, set);
-        windows.set(code, block.times.map(([start, end]) => [start, end] as TimeWindow));
+        windows.set(
+          code,
+          block.times.map(([start, end]) => [start, end] as TimeWindow),
+        );
       }
     } catch {
       /* Pozostałe linie nadal mogą się wczytać. */
@@ -455,25 +444,22 @@ export function ensureDutyRosters(dateIds: string[]): void {
     networkState.set(dateId, { loading: true });
     void (async () => {
       // Migawka jest leniwa: sprawdzamy ją dopiero, gdy mamy już dane.
-      const trustedSnapshot =
-        (await snapshotRoster(dateId)) && !suspectSnapshots.has(dateId);
+      const trustedSnapshot = (await snapshotRoster(dateId)) && !suspectSnapshots.has(dateId);
       if (trustedSnapshot || networkRosters.has(dateId)) {
         networkState.set(dateId, { loading: false });
         return;
       }
       await loadNetworkRoster(dateId);
       networkState.set(dateId, { loading: false });
-    })().catch(() =>
-      networkState.set(dateId, { loading: false, failedAt: Date.now() }),
-    );
+    })().catch(() => networkState.set(dateId, { loading: false, failedAt: Date.now() }));
   }
 }
 
 async function rosterFor(dateId: string): Promise<DayRoster | null> {
   const official =
     suspectSnapshots.has(dateId) && networkRosters.has(dateId)
-      ? networkRosters.get(dateId) ?? null
-      : (await snapshotRoster(dateId)) ?? networkRosters.get(dateId) ?? null;
+      ? (networkRosters.get(dateId) ?? null)
+      : ((await snapshotRoster(dateId)) ?? networkRosters.get(dateId) ?? null);
   const supplemental = supplementalRosters.get(dateId);
   if (!supplemental || official?.duties.some((duty) => duty.code === supplemental.code)) {
     return official;
@@ -694,9 +680,7 @@ function scorePair(bus: LiveBusVehicle, duty: DutyEntry, remembered: string | nu
   if (!suffixMatch && !exactTrip) return null;
 
   const operatorBonus =
-    duty.operator &&
-    duty.operator !== "other" &&
-    bus.operatorKey !== "other"
+    duty.operator && duty.operator !== "other" && bus.operatorKey !== "other"
       ? duty.operator === bus.operatorKey
         ? 18
         : -12
@@ -727,7 +711,7 @@ function leftoverPair(
   roster: DayRoster,
   taken: Map<string, Pair>,
   dateId: string,
-  now: number
+  now: number,
 ): Pair | null {
   const line = currentLine(bus);
   const suffix = observedBrigadeSuffix(bus.rawBrigade ?? bus.brigade);
@@ -743,7 +727,14 @@ function leftoverPair(
       (suffix === null || suffix === duty.suffix) &&
       (technical || !line || duty.servedLines.has(line))
     ) {
-      return { bus, duty, score: 0, evidence: "memory", windowStart: null, suffixMatch: suffix === duty.suffix };
+      return {
+        bus,
+        duty,
+        score: 0,
+        evidence: "memory",
+        windowStart: null,
+        suffixMatch: suffix === duty.suffix,
+      };
     }
   }
 
@@ -752,11 +743,11 @@ function leftoverPair(
     if (duty.tripStarts) return false;
     if (duty.suffix !== suffix || taken.has(duty.code) || !duty.allWindows.length) return false;
     const onTrip = duty.allWindows.some(
-      ([start, end]) => at >= start - 2 * MINUTE && at <= end + 2 * MINUTE
+      ([start, end]) => at >= start - 2 * MINUTE && at <= end + 2 * MINUTE,
     );
     if (onTrip) return false;
     const nearest = Math.min(
-      ...duty.allWindows.map(([start, end]) => Math.min(Math.abs(at - start), Math.abs(at - end)))
+      ...duty.allWindows.map(([start, end]) => Math.min(Math.abs(at - start), Math.abs(at - end))),
     );
     return nearest <= GAP_MAX_MINUTES * MINUTE;
   });
@@ -768,8 +759,7 @@ function leftoverPair(
 function confirmedResolution(pair: Pair, roster: DayRoster): DutyResolution {
   const line = currentLine(pair.bus);
   const { duty } = pair;
-  const tripClock =
-    typeof pair.bus.tripStartMs === "number" ? clock(pair.bus.tripStartMs) : null;
+  const tripClock = typeof pair.bus.tripStartMs === "number" ? clock(pair.bus.tripStartMs) : null;
   const rosterClock = pair.windowStart !== null ? clock(pair.windowStart) : null;
   let reason: string;
   if (pair.evidence === "memory") {
@@ -801,7 +791,7 @@ function confirmedResolution(pair: Pair, roster: DayRoster): DutyResolution {
 function unassignedResolution(
   bus: LiveBusVehicle,
   candidates: Pair[],
-  taken: Map<string, Pair>
+  taken: Map<string, Pair>,
 ): DutyResolution {
   const line = currentLine(bus);
   const raw = (bus.rawBrigade ?? bus.brigade ?? "").trim();
@@ -857,7 +847,7 @@ function withDutyResolution(bus: LiveBusVehicle, resolution: DutyResolution): Li
     dutyNote: resolution.reason,
     dutyTripStartMs: resolution.tripStartMs,
     // Pełny kod brygady pokazujemy wyłącznie po przypisaniu z rozkładu.
-    kursowka: resolution.status === "confirmed" ? resolution.code ?? "" : "",
+    kursowka: resolution.status === "confirmed" ? (resolution.code ?? "") : "",
   };
 }
 
@@ -865,15 +855,15 @@ function withDutyResolution(bus: LiveBusVehicle, resolution: DutyResolution): Li
 function checkSnapshotHealth(dateId: string, roster: DayRoster, buses: LiveBusVehicle[]): void {
   if (roster.source !== "snapshot" || suspectSnapshots.has(dateId)) return;
   const sample = buses.filter(
-    (bus) => typeof bus.tripStartMs === "number" && KNOWN_OPERATIONAL_LINES.has(currentLine(bus))
+    (bus) => typeof bus.tripStartMs === "number" && KNOWN_OPERATIONAL_LINES.has(currentLine(bus)),
   );
   if (sample.length < SNAPSHOT_MIN_SAMPLE) return;
   const exact = sample.filter((bus) =>
     roster.duties.some((duty) =>
       windowsOnLine(duty, currentLine(bus)).some(
-        ([start]) => Math.abs(start - (bus.tripStartMs as number)) <= EXACT_TRIP_MS
-      )
-    )
+        ([start]) => Math.abs(start - (bus.tripStartMs as number)) <= EXACT_TRIP_MS,
+      ),
+    ),
   ).length;
   if (exact / sample.length < SNAPSHOT_MIN_EXACT_SHARE) {
     suspectSnapshots.add(dateId);
@@ -888,7 +878,7 @@ function checkSnapshotHealth(dateId: string, roster: DayRoster, buses: LiveBusVe
  */
 export async function resolveFleetDuties(
   vehicles: LiveBusVehicle[],
-  now: number = Date.now()
+  now: number = Date.now(),
 ): Promise<{ vehicles: LiveBusVehicle[]; missingDates: string[] }> {
   const groups = new Map<string, LiveBusVehicle[]>();
   for (const bus of vehicles) {
@@ -915,7 +905,7 @@ export async function resolveFleetDuties(
             evidence: "none",
             tripStartMs: null,
             reason: "Wczytywanie rozkładu brygad na ten dzień…",
-          })
+          }),
         );
       }
       continue;
@@ -938,7 +928,7 @@ export async function resolveFleetDuties(
       (a, b) =>
         b.score - a.score ||
         a.duty.code.localeCompare(b.duty.code) ||
-        a.bus.vehicleId.localeCompare(b.bus.vehicleId)
+        a.bus.vehicleId.localeCompare(b.bus.vehicleId),
     );
 
     const busTaken = new Map<string, Pair>();
@@ -961,7 +951,7 @@ export async function resolveFleetDuties(
     rememberDuties(
       [...busTaken.values()]
         .filter((pair) => pair.evidence === "trip")
-        .map((pair) => [pair.bus.vehicleId, { dateId, code: pair.duty.code, at: now }])
+        .map((pair) => [pair.bus.vehicleId, { dateId, code: pair.duty.code, at: now }]),
     );
 
     for (const bus of buses) {
@@ -972,8 +962,8 @@ export async function resolveFleetDuties(
           bus,
           pair
             ? confirmedResolution(pair, roster)
-            : unassignedResolution(bus, byBus.get(bus.vehicleId) ?? [], dutyTaken)
-        )
+            : unassignedResolution(bus, byBus.get(bus.vehicleId) ?? [], dutyTaken),
+        ),
       );
     }
   }
@@ -986,10 +976,7 @@ export async function resolveFleetDuties(
 
 /** Kursy GTFS i rozkład brygad bywają przesunięte o kilka minut. */
 const NEAR_DEPARTURE_MS = 10 * MINUTE;
-const tripIndexCache = new Map<
-  string,
-  { signature: string; assignments: Map<string, string> }
->();
+const tripIndexCache = new Map<string, { signature: string; assignments: Map<string, string> }>();
 
 /**
  * Brygady rozkładowych kursów dnia (np. dla tablicy odjazdów). Kursy każdej
@@ -999,7 +986,7 @@ const tripIndexCache = new Map<
  */
 export async function rosterDutiesForTrips(
   dateId: string,
-  trips: Array<{ id: string; line: string; startMs: number }>
+  trips: Array<{ id: string; line: string; startMs: number }>,
 ): Promise<Map<string, string>> {
   const roster = await rosterFor(dateId);
   if (!roster) {
@@ -1101,7 +1088,7 @@ export function dutyLabel(
   bus: Pick<
     LiveBusVehicle,
     "dutyCode" | "dutyStatus" | "rawBrigade" | "brigade" | "dutyNote" | "dutySource"
-  >
+  >,
 ): {
   code: string | null;
   short: string;
@@ -1136,7 +1123,7 @@ export function dutyAssignmentStats(vehicles: LiveBusVehicle[]): {
   const eligible = vehicles.filter(
     (bus) =>
       KNOWN_OPERATIONAL_LINES.has(currentLine(bus)) ||
-      (bus.dutyStatus === "confirmed" && Boolean(bus.dutyCode))
+      (bus.dutyStatus === "confirmed" && Boolean(bus.dutyCode)),
   );
   return {
     assigned: eligible.filter((bus) => bus.dutyStatus === "confirmed" && bus.dutyCode).length,

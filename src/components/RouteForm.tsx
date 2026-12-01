@@ -160,7 +160,7 @@ function WaypointField({
             open
               ? "border-brand/50 bg-surface ring-2 ring-brand/10"
               : "border-transparent hover:border-line-strong",
-            isPicking && "border-brand/60 bg-surface"
+            isPicking && "border-brand/60 bg-surface",
           )}
         >
           <Search className="h-3 w-3 shrink-0 text-mute" strokeWidth={2.2} />
@@ -224,7 +224,7 @@ function WaypointField({
             aria-label="Wskaż punkt na mapie"
             className={cn(
               "grid h-5 w-5 shrink-0 place-items-center rounded text-mute transition-colors hover:bg-surface hover:text-brand-ink",
-              isPicking && "bg-brand text-on-brand hover:bg-brand hover:text-on-brand"
+              isPicking && "bg-brand text-on-brand hover:bg-brand hover:text-on-brand",
             )}
           >
             <MapPin className="h-3 w-3" strokeWidth={2.3} />
@@ -250,7 +250,7 @@ function WaypointField({
               "mt-1 flex h-7 w-full items-center justify-center gap-1.5 rounded-md border text-[10px] font-extrabold transition-colors",
               isPicking
                 ? "border-brand bg-brand text-on-brand"
-                : "border-brand/30 bg-brand-soft text-brand-ink hover:border-brand/60"
+                : "border-brand/30 bg-brand-soft text-brand-ink hover:border-brand/60",
             )}
           >
             <MousePointer2 className="h-3 w-3" strokeWidth={2.4} />
@@ -283,7 +283,7 @@ function WaypointField({
         <div
           className={cn(
             "absolute left-[32px] z-30 w-[calc(100%-32px)] overflow-hidden rounded-xl border border-line bg-surface shadow-[0_18px_45px_rgba(12,42,29,0.16)] animate-fade-in",
-            isLast ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]"
+            isLast ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]",
           )}
           onMouseDown={(event) => event.preventDefault()}
         >
@@ -322,7 +322,7 @@ function WaypointField({
                 onClick={() => choose(place)}
                 className={cn(
                   "flex w-full items-center gap-2.5 px-2.5 py-2 text-left transition-colors",
-                  resultIndex === activeIndex ? "bg-soft" : "hover:bg-raised"
+                  resultIndex === activeIndex ? "bg-soft" : "hover:bg-raised",
                 )}
               >
                 <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line bg-surface text-mute">
@@ -332,7 +332,9 @@ function WaypointField({
                   <span className="block break-words text-[11px] font-bold leading-snug text-ink">
                     {place.short}
                   </span>
-                  <span className="mt-0.5 block break-words text-[9.5px] leading-snug text-mute">{place.label}</span>
+                  <span className="mt-0.5 block break-words text-[9.5px] leading-snug text-mute">
+                    {place.label}
+                  </span>
                 </span>
                 {place.kind && (
                   <span className="shrink-0 rounded border border-line px-1 py-px text-[7.5px] font-bold uppercase tracking-wide text-mute">
@@ -534,7 +536,7 @@ export default function RouteForm({
               "mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] border text-[10px] font-bold transition-colors disabled:opacity-50",
               addMode
                 ? "border-brand bg-brand text-on-brand"
-                : "border-brand/25 bg-brand-soft text-brand-ink hover:border-brand/50"
+                : "border-brand/25 bg-brand-soft text-brand-ink hover:border-brand/50",
             )}
           >
             <MapPinned className="h-3.5 w-3.5" />
@@ -574,7 +576,7 @@ export default function RouteForm({
                     "flex h-[25px] items-center justify-center gap-1 rounded-md border text-[8.5px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40",
                     active
                       ? "border-brand/30 bg-brand-soft text-brand-ink"
-                      : "border-line bg-surface text-mute hover:border-line-strong hover:text-ink-soft"
+                      : "border-line bg-surface text-mute hover:border-line-strong hover:text-ink-soft",
                   )}
                 >
                   {active ? (

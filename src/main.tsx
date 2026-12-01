@@ -19,7 +19,7 @@ createRoot(document.getElementById("root")!).render(
     <ErrorBoundary scope="app">
       <App />
     </ErrorBoundary>
-  </StrictMode>
+  </StrictMode>,
 );
 
 // Migawki (przystanki, sygnalizacja, brygady) są potrzebne dopiero po pierwszym
