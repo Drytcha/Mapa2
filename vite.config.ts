@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { viteSingleFile } from "vite-plugin-singlefile";
+import { jspdfLitePlugin } from "./scripts/vite-plugin-jspdf-lite";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -128,6 +129,7 @@ export default defineConfig({
   assetsInclude: ["**/*.woff2"],
   plugins: [
     lineRouteOverridesDevApi(),
+    jspdfLitePlugin(),
     react(),
     tailwindcss(),
     ...(useSingleFile ? [viteSingleFile()] : []),
