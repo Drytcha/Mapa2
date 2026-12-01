@@ -931,10 +931,7 @@ export function LiveBusCard({
             więc planista musiał trafić w kartę autobusu *i* przełączyć zakładkę,
             żeby zmienić firmę — a przy pustej liście GPS nie miał żadnej drogi. */}
         {isPlanner && (
-          <div
-            className="mt-1.5 border-t border-line/70 pt-1.5"
-            data-testid="operator-editor"
-          >
+          <div className="mt-1.5 border-t border-line/70 pt-1.5" data-testid="operator-editor">
             <div className="flex items-center justify-between gap-2">
               <span className="text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
                 Przewoźnik{" "}
@@ -1095,7 +1092,6 @@ export function LiveBusCard({
             <div className="mt-0.5 text-right text-tiny font-semibold text-mute">
               {describeDelay(bus.delaySeconds)}
             </div>
-
           </>
         )}
       </div>

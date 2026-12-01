@@ -46,14 +46,7 @@ import { MapRouteCard } from "./MapOverlays";
 const SIDEBAR_COLLAPSED_KEY = "mapplaner.sidebar.v2";
 
 type SidebarSection =
-  | "brigade"
-  | "operator"
-  | "route"
-  | "fleet"
-  | "schedule"
-  | "stops"
-  | "summary"
-  | "comparison";
+  "brigade" | "operator" | "route" | "fleet" | "schedule" | "stops" | "summary" | "comparison";
 
 type CollapsedState = Record<SidebarSection, boolean>;
 
