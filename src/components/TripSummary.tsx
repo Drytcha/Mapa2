@@ -155,14 +155,14 @@ export function TripSummary({
               </Pill>
             </div>
           )}
-          <div className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-bold text-ink">
-            <span className="min-w-0 truncate">{hasStart ? start.short : "Wybierz start"}</span>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11.5px] font-bold leading-snug text-ink">
+            <span className="break-words">{hasStart ? start.short : "Wybierz start"}</span>
             <ArrowRight className="h-3 w-3 shrink-0 text-mute" strokeWidth={2.2} />
-            <span className="min-w-0 truncate">{hasEnd ? end.short : "Wybierz metę"}</span>
+            <span className="break-words">{hasEnd ? end.short : "Wybierz metę"}</span>
             {vias.length > 0 && (
               <span
                 title={vias.map((point) => point.short).join(", ")}
-                className="ml-0.5 max-w-[110px] truncate rounded-full bg-soft px-1.5 py-0.5 text-[8px] font-bold text-mute"
+                className="rounded-full bg-soft px-2 py-0.5 text-[9px] font-bold text-mute"
               >
                 {vias.length > 2
                   ? `${vias.length} przystanków`
@@ -231,11 +231,11 @@ export function TripSummary({
           </div>
 
           <div
-            className="mt-1 flex items-start gap-1.5 rounded-md bg-warning-soft px-1.5 py-1 text-[8px] font-semibold leading-[1.35] text-warning"
+            className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-warning-soft px-2.5 py-1.5 text-[9.5px] font-semibold leading-snug text-warning"
             title="Darmowy routing nie zapewnia prawnej weryfikacji przejazdu dla floty."
           >
-            <ShieldAlert className="mt-px h-2.5 w-2.5 shrink-0" />
-            <span className="line-clamp-2">{restrictionText}</span>
+            <ShieldAlert className="mt-0.5 h-3 w-3 shrink-0" />
+            <span className="break-words">{restrictionText}</span>
           </div>
           {metrics.customSpeed !== undefined && (
             <p className="mt-1 text-[9px] font-semibold text-brand-ink">

@@ -133,11 +133,11 @@ export default function FleetSpeedPanel({
             </button>
           </div>
 
-          <div className="mt-1.5 flex items-center justify-between gap-2 rounded-md bg-raised px-2 py-1">
-            <span className="truncate text-[8.5px] font-semibold text-mute" title={activeProfile.name}>
+          <div className="mt-2 flex items-start justify-between gap-2 rounded-lg bg-raised px-2.5 py-1.5">
+            <span className="min-w-0 flex-1 break-words text-[9.5px] font-semibold leading-snug text-mute" title={activeProfile.name}>
               {fleetSpec(activeProfile)} · śr. {activeProfile.averageSpeed.toLocaleString("pl-PL")} km/h
             </span>
-            <span className="shrink-0 font-mono text-[8px] font-bold text-brand-ink">
+            <span className="shrink-0 font-mono text-[9px] font-bold text-brand-ink">
               {activeProfile.limits.motorway} km/h max
             </span>
           </div>

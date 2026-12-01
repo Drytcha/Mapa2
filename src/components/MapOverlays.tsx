@@ -178,15 +178,15 @@ export function MapRouteCard({
           </Pill>
         </div>
       )}
-      <div className="mt-1.5 flex min-w-0 items-center gap-1 text-[13px] font-extrabold leading-none tracking-[-0.025em] text-ink">
-        <span className="truncate">
+      <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1 text-[13px] font-extrabold leading-snug tracking-[-0.02em] text-ink">
+        <span className="break-words">
           {hasStart ? start.short : "Wybierz start"}
         </span>
         <span className="shrink-0 text-[11px] font-medium text-mute">→</span>
-        <span className="truncate">{hasEnd ? end.short : "Wybierz metę"}</span>
+        <span className="break-words">{hasEnd ? end.short : "Wybierz metę"}</span>
       </div>
       {vias.length > 0 && (
-        <div className="mt-1 truncate text-[8px] font-semibold text-mute">
+        <div className="mt-1 break-words text-[9px] font-semibold leading-snug text-mute">
           przez {vias.map((point) => point.short).join(", ")} · {vias.length}{" "}
           {vias.length === 1 ? "punkt pośredni" : "punkty pośrednie"}
         </div>
@@ -861,7 +861,7 @@ export function LiveBusCard({
               id={`bus-identity-help-${bus.vehicleId}`}
               role="tooltip"
               className={cn(
-                "pointer-events-none absolute left-0 top-full z-30 mt-2 w-[258px] origin-top-left rounded-xl border border-line/90 bg-surface p-2.5 text-left shadow-[0_18px_46px_rgba(9,35,23,0.24)] transition-all duration-150",
+                "pointer-events-none absolute left-0 top-full z-30 mt-2 w-[min(258px,calc(100vw-48px))] origin-top-left rounded-xl border border-line/90 bg-surface p-2.5 text-left shadow-[0_18px_46px_rgba(9,35,23,0.24)] transition-all duration-150",
                 "invisible translate-y-1 opacity-0 group-hover/identity:visible group-hover/identity:translate-y-0 group-hover/identity:opacity-100 group-focus-within/identity:visible group-focus-within/identity:translate-y-0 group-focus-within/identity:opacity-100",
                 identityHelp && "visible translate-y-0 opacity-100",
               )}
@@ -941,9 +941,9 @@ export function LiveBusCard({
       </div>
 
       {/* myBus 3.0: kierunek, stan pojazdu, zadanie i zakładki Odjazdy/Szczegóły */}
-      <div className="shrink-0 border-b border-line/70 px-3 pb-1 pt-1.5">
-        <p className="flex min-w-0 items-center gap-1 text-[10.5px] font-extrabold leading-tight text-ink">
-          <span className="min-w-0 truncate">
+      <div className="shrink-0 border-b border-line/70 px-3 pb-1.5 pt-1.5">
+        <p className="flex min-w-0 flex-wrap items-center gap-1 text-[11px] font-extrabold leading-snug text-ink">
+          <span className="min-w-0 break-words">
             {destination || "Kurs techniczny"}
           </span>
           {variant.code && (
@@ -953,7 +953,7 @@ export function LiveBusCard({
           )}
         </p>
         {variant.text && (
-          <p className="truncate text-[8px] leading-snug text-mute" title={variant.text}>
+          <p className="mt-0.5 break-words text-[8.5px] leading-snug text-mute" title={variant.text}>
             {variant.text}
           </p>
         )}
@@ -1027,9 +1027,9 @@ export function LiveBusCard({
           />
         ) : (
         <>
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-semibold text-mute">Końcowy:</span>
-          <span className="truncate font-bold text-ink">
+        <div className="flex items-start justify-between gap-2">
+          <span className="shrink-0 font-semibold text-mute">Końcowy:</span>
+          <span className="min-w-0 break-words text-right font-bold text-ink">
             {destination || "Kurs techniczny / brak"}
           </span>
         </div>
@@ -1257,7 +1257,7 @@ export const MapEdgeFavoriteTab = memo(function MapEdgeFavoriteTab({
       aria-label={`Ulubione przystanki, autobusy i linie${count ? `, ${count} zapisane` : ""}`}
       // Minimalna szerokość (24 px) i ten sam promień co karty paneli; przy
       // najechaniu i na klawiaturze rośnie o 4 px, żeby dało się w nią trafić.
-      className="pointer-events-auto relative flex h-11 w-6 items-center justify-center rounded-l-full border border-r-0 border-line/55 bg-surface/90 text-rose-600 shadow-[-3px_0_12px_rgba(15,23,42,0.10)] backdrop-blur-sm transition-[width,background-color] hover:w-7 hover:bg-rose-500/10 focus-visible:w-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+      className="pointer-events-auto relative flex h-11 w-6 items-center justify-center rounded-l-full border border-r-0 border-line/55 bg-surface/95 text-rose-600 shadow-[-3px_0_12px_rgba(15,23,42,0.10)] transition-[width,background-color] hover:w-7 hover:bg-rose-500/10 focus-visible:w-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
     >
       <Heart className="h-3.5 w-3.5" strokeWidth={2.4} />
       {count > 0 && (
@@ -1566,7 +1566,7 @@ export const MapContextMenu = forwardRef<
         </span>
         {primaryTitle ? (
           <>
-            <span className="mt-0.5 block truncate text-[11.5px] font-extrabold leading-snug text-ink">
+            <span className="mt-0.5 block break-words text-[11.5px] font-extrabold leading-snug text-ink">
               {primaryTitle}
             </span>
             <span className="metric mt-0.5 block text-[10px] font-semibold text-mute">

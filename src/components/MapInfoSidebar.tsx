@@ -77,6 +77,7 @@ import { Logo } from "./UI";
 
 export type SidebarView =
   | "home"
+  | "planner"
   | "favorites"
   | "trip"
   | "lines"
@@ -95,6 +96,7 @@ const formatUserSpeed = (kmh: number) =>
   (kmh < 10 ? kmh.toFixed(1) : String(Math.round(kmh))).replace(".", ",");
 
 const VIEW_TITLES: Record<Exclude<SidebarView, "home">, string> = {
+  planner: "Planer tras",
   favorites: "Ulubione",
   trip: "Wyznacz dojazd",
   lines: "Linie autobusowe",
@@ -339,6 +341,7 @@ export interface MapInfoSidebarProps {
   brigade?: BrigadeInfo;
   routeReady?: boolean;
   // Embedded views rendered inside the same left sidebar
+  plannerContent?: ReactNode;
   tripContent?: ReactNode;
   linesContent?: ReactNode;
   kursowkiContent?: ReactNode;
@@ -436,6 +439,7 @@ function MapInfoSidebarInner({
   vehicle,
   brigade,
   routeReady = false,
+  plannerContent,
   tripContent,
   linesContent,
   kursowkiContent,
@@ -464,7 +468,9 @@ function MapInfoSidebarInner({
       onClose();
       return;
     }
-    if (targetView === "trip" && onOpenTripPlanner) {
+    if (targetView === "planner" && onOpenPlanner) {
+      onOpenPlanner();
+    } else if (targetView === "trip" && onOpenTripPlanner) {
       onOpenTripPlanner();
     } else if (targetView === "lines" && onOpenLines) {
       onOpenLines();
@@ -553,10 +559,10 @@ function MapInfoSidebarInner({
         ? "Przeliczanie trasy…"
         : "Brak wyznaczonej trasy";
 
-  // Dedicated embedded views (stop, bus, course) manage their own rich headers,
+  // Dedicated embedded views (planner, stop, bus, course) manage their own rich headers,
   // so we give them a clean slim navigation strip at top ("← Menu" + "Zwiń").
   const isCustomCardView =
-    view === "stop" || view === "bus" || view === "course";
+    view === "planner" || view === "stop" || view === "bus" || view === "course";
 
   return (
     <div
@@ -595,7 +601,22 @@ function MapInfoSidebarInner({
             icon={<Heart className="h-4.5 w-4.5" strokeWidth={2} />}
           />
 
-          {!isPlanner && (
+          {isPlanner ? (
+            <RailButton
+              testId="rail-planner"
+              label="Panel: Planer tras i edytor linii"
+              active={open && view === "planner"}
+              dotColor={
+                routeReady
+                  ? "bg-emerald-500"
+                  : isRouting
+                    ? "bg-amber-500"
+                    : undefined
+              }
+              onClick={() => handleRailSelect("planner")}
+              icon={<RouteIcon className="h-4.5 w-4.5" strokeWidth={2} />}
+            />
+          ) : (
             <RailButton
               testId="rail-trip"
               label="Panel: Wyznacz dojazd (A → B)"
@@ -715,7 +736,8 @@ function MapInfoSidebarInner({
         data-view={view}
         inert={!open}
         className={cn(
-          "pointer-events-auto absolute inset-y-0 flex h-full w-[min(344px,92vw)] flex-col overflow-hidden border-r border-line/55 bg-surface shadow-[8px_0_30px_rgba(15,23,42,0.10)] transition-transform duration-200 ease-out sm:w-[360px]",
+          "pointer-events-auto absolute inset-y-0 flex h-full w-[min(344px,92vw)] flex-col overflow-hidden border-r border-line/55 bg-surface shadow-[8px_0_30px_rgba(15,23,42,0.10)] transition-transform duration-200 ease-out",
+          isPlanner ? "sm:w-[392px] 2xl:w-[408px]" : "sm:w-[360px]",
           showRail ? "left-12" : "left-0",
           open
             ? "translate-x-0"
@@ -951,8 +973,13 @@ function MapInfoSidebarInner({
                         icon: RouteIcon,
                         active: !kursowkiOpen && !linesOpen,
                         onClick: () => {
-                          onClose();
-                          onOpenPlanner?.();
+                          if (plannerContent) {
+                            onOpenPlanner?.();
+                            setView("planner");
+                          } else {
+                            onClose();
+                            onOpenPlanner?.();
+                          }
                         },
                       },
                       {
@@ -1332,8 +1359,19 @@ function MapInfoSidebarInner({
         )}
 
         {/* ================================================================ */}
-        {/*  EMBEDDED APP VIEWS (Dojazd, Linie, Kursówki, Przystanek, Wóz)   */}
+        {/*  EMBEDDED APP VIEWS (Planer, Dojazd, Linie, Kursówki, Przystanek) */}
         {/* ================================================================ */}
+        {plannerContent ? (
+          <div
+            className={
+              view === "planner"
+                ? "flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas"
+                : "hidden"
+            }
+          >
+            {plannerContent}
+          </div>
+        ) : null}
         {view === "trip" && tripContent}
         {view === "lines" && linesContent}
         {view === "kursowki" && kursowkiContent}

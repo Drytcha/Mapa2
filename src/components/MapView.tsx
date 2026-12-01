@@ -500,10 +500,12 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     const coords = routeRef.current.coords;
     if (!coords.length) return;
     const bounds = L.latLngBounds(coords);
+    const size = map.getSize();
     const narrow = window.innerWidth < 1024;
+    const leftPad = narrow ? 32 : Math.min(480, Math.max(96, size.x - 280));
     map.fitBounds(bounds, {
-      paddingTopLeft: narrow ? [32, 110] : [56, 90],
-      paddingBottomRight: narrow ? [32, 190] : [70, 150],
+      paddingTopLeft: [leftPad, narrow ? 110 : 72],
+      paddingBottomRight: narrow ? [32, 190] : [70, 120],
       maxZoom: 15,
       animate: true,
       duration: 0.8,
@@ -581,9 +583,11 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       ...editor.stops.map((stop): [number, number] => [stop.lat, stop.lon]),
     ];
     if (allCoords.length < 2) return;
+    const size = map.getSize();
     const narrow = window.innerWidth < 1024;
+    const leftPad = narrow ? 24 : Math.min(480, Math.max(96, size.x - 280));
     map.fitBounds(L.latLngBounds(allCoords), {
-      paddingTopLeft: narrow ? [24, 72] : [56, 72],
+      paddingTopLeft: [leftPad, 72],
       paddingBottomRight: narrow ? [24, 180] : [56, 72],
       maxZoom: 15,
       animate: true,

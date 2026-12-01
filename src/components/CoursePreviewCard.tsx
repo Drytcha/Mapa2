@@ -258,7 +258,7 @@ export default function CoursePreviewCard({
               {course.routeShort}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[10px] font-extrabold text-ink" title={course.headsign}>
+              <p className="break-words text-[10.5px] font-extrabold leading-snug text-ink" title={course.headsign}>
                 {course.headsign}
                 {variantCode && (
                   <span
@@ -270,11 +270,11 @@ export default function CoursePreviewCard({
                 )}
               </p>
               {variantText && (
-                <p className="truncate text-[8px] font-semibold text-brand-ink/80" title={variantText}>
+                <p className="mt-0.5 break-words text-[8.5px] font-semibold leading-snug text-brand-ink/80" title={variantText}>
                   {variantText}
                 </p>
               )}
-              <p className="truncate text-[8px] font-semibold text-mute">
+              <p className="mt-0.5 break-words text-[8.5px] font-semibold leading-snug text-mute">
                 {course.stops[0].name} → {course.stops[course.stops.length - 1].name}
               </p>
             </div>
@@ -307,7 +307,7 @@ export default function CoursePreviewCard({
                 <MapPin className="h-2.5 w-2.5" strokeWidth={2.6} />
                 Trasa do przystanku
               </div>
-              <p className="mt-0.5 truncate text-[9.5px] font-extrabold text-ink" title={targetStop.name}>
+              <p className="mt-0.5 break-words text-[10px] font-extrabold leading-snug text-ink" title={targetStop.name}>
                 {targetStop.name}
               </p>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[8.5px] font-bold text-ink-soft">
