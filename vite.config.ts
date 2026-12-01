@@ -28,6 +28,49 @@ const LARGE_DATA_FILES = [
  * Preloadujemy wyłącznie `latin` (bez `-ext`): polskie znaki są w latin-ext,
  * więc oba trafiają do pobrania, ale tylko pierwszy musi być w `<head>`.
  */
+/**
+ * Emituje skrypt motywu jako osobny plik (nie inline).
+ *
+ * `index.html` nie może załadować `src/app/themeBoot.ts` przez zwykły
+ * `<script src>`: Vite nie bundluje plików bez `type="module"`, a `module`
+ * jest odroczony (wykonałby się po pierwszym malowaniu i mignięcie jasnego
+ * tła wróciłoby). Dlatego `themeBoot.ts` jest punktem wejścia Rollupa:
+ * wychodzi jako `assets/themeBoot-<hash>.js`, a do `<head>` wstawiamy
+ * zwykły, synchroniczny `<script src>`.
+ *
+ * Efekt dla CSP: brak skryptów inline w HTML, więc `script-src 'self'`
+ * wystarcza (hashe/nonce nie są potrzebne).
+ */
+function themeBootPlugin(): Plugin {
+  const ENTRY = "src/app/themeBoot.ts";
+  let emittedFile: string | null = null;
+  return {
+    name: "theme-boot",
+    apply: "build",
+    buildStart() {
+      emittedFile = null;
+    },
+    generateBundle(_options, bundle) {
+      for (const file of Object.values(bundle)) {
+        if (file.type !== "chunk" || !file.isEntry) continue;
+        if (!file.facadeModuleId?.endsWith(ENTRY)) continue;
+        emittedFile = file.fileName;
+        break;
+      }
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        if (!emittedFile) return html;
+        return html.replace(
+          "</head>",
+          `    <script src="${basePath}${emittedFile}"></script>\n  </head>`,
+        );
+      },
+    },
+  };
+}
+
 function fontPreloadPlugin(): Plugin {
   return {
     name: "font-preload",
@@ -36,7 +79,9 @@ function fontPreloadPlugin(): Plugin {
       const seen = new Set<string>();
       const tags: string[] = [];
       for (const file of Object.keys(ctx.bundle ?? {})) {
-        const match = /^assets\/(manrope|jetbrains-mono)-latin-wght-normal-[\w-]+\.woff2$/.exec(file);
+        const match = /^assets\/(manrope|jetbrains-mono)-latin-wght-normal-[\w-]+\.woff2$/.exec(
+          file,
+        );
         if (!match) continue;
         if (seen.has(match[1])) continue;
         seen.add(match[1]);
@@ -198,6 +243,7 @@ export default defineConfig({
   plugins: [
     lineRouteOverridesDevApi(),
     fontPreloadPlugin(),
+    themeBootPlugin(),
     jspdfLitePlugin(),
     react(),
     tailwindcss(),
@@ -224,7 +270,17 @@ export default defineConfig({
         target: "es2022",
         cssCodeSplit: true,
         rollupOptions: {
+          // Dwa wejścia: aplikacja i skrypt motywu (patrz `themeBootPlugin`).
+          // Skrypt motywu musi być osobnym, małym plikiem ładowanym synchronicznie
+          // w `<head>` — bez tego CSP wymagałoby `unsafe-inline` lub hasha.
+          input: {
+            index: path.resolve(__dirname, "index.html"),
+            themeBoot: path.resolve(__dirname, "src/app/themeBoot.ts"),
+          },
           output: {
+            // `themeBoot` trafia do assets bez prefiksu chunków aplikacji.
+            entryFileNames: (chunk) =>
+              chunk.name === "themeBoot" ? "assets/themeBoot-[hash].js" : "assets/[name]-[hash].js",
             manualChunks(id) {
               // The Vite preload helper is shared by the entry and every lazy
               // chunk. Rollup parks it inside the first chunk that imports it
