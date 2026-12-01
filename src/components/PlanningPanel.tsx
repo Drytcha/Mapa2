@@ -18,6 +18,7 @@ import type {
   BusStop,
   LiveTrafficSummary,
   Place,
+  MapStyle,
   ProfileMetrics,
   RouteData,
   ScheduleSettings,
@@ -35,7 +36,9 @@ import BusStopPanel from "./BusStopPanel";
 import SchedulePanel from "./SchedulePanel";
 import type { ScheduleEvaluation } from "@/lib/schedule";
 import { TripSummary, VehicleComparison } from "./TripSummary";
-import { IconButton, Pill } from "./UI";
+import { Maximize2 } from "lucide-react";
+import { IconButton } from "./UI";
+import { MapRouteCard } from "./MapOverlays";
 
 const SIDEBAR_COLLAPSED_KEY = "mapplaner.sidebar.v2";
 
@@ -160,6 +163,9 @@ interface PlanningPanelProps {
   onOpenRouteAudit?: () => void;
   onOpenCustomGtfsBuilder?: () => void;
   onPreviewCourse?: (tripId: string, dateId: string) => Promise<boolean>;
+  mapStyle?: MapStyle;
+  /** Dopasowanie aktualnej trasy do widoku mapy (dawniej widok „Parametry trasy"). */
+  onFit?: () => void;
 }
 
 export default function PlanningPanel(props: PlanningPanelProps) {
@@ -182,19 +188,12 @@ export default function PlanningPanel(props: PlanningPanelProps) {
       <div className="scroll-area flex-1 overflow-y-auto px-3.5 pb-4 pt-3">
         <div className="flex items-start justify-between gap-3 pb-3">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-mute">
-                Planer tras · GIS
-              </span>
-              <Pill tone="outline" className="px-1.5 py-0 text-[9px] tracking-[0.06em]">
-                PL
-              </Pill>
-            </div>
-            <h1 className="mt-1 text-[21px] font-extrabold leading-tight tracking-[-0.03em] text-ink">
-              Zaplanuj trasę
-            </h1>
-            <p className="mt-1 text-[11px] leading-relaxed text-mute">
+            {/*
+              Panel boczny pokazuje już nagłówek „Planer tras" (VIEW_TITLES),
+              więc tutaj zostaje tylko jednozdaniowy kontekst — bez drugiego
+              tytułu tej samej rzeczy na dwóch poziomach.
+            */}
+            <p className="text-[11px] leading-relaxed text-mute">
               Do 50 punktów, kursówki GTFS Wałbrzych, światła, korki i autobusy GPS na żywo.
             </p>
           </div>
@@ -333,6 +332,35 @@ export default function PlanningPanel(props: PlanningPanelProps) {
             compact
             title="Kalkulator km kursówki (w przedziale godzin)"
           />
+        </div>
+
+        {/*
+          Karta trasy i „dopasuj do widoku" były wcześniej osobnym widokiem
+          „Parametry trasy" w panelu bocznym, czyli drugim ekranem opisującym
+          tę samą trasę. Teraz są częścią planera.
+        */}
+        <div className="mb-2.5 flex flex-col gap-2">
+          <MapRouteCard
+            route={props.route}
+            waypoints={props.waypoints}
+            metrics={props.metrics}
+            vehicle={props.vehicle}
+            brigade={props.brigade}
+            mapStyle={props.mapStyle ?? "dark"}
+            routeReady={props.routeReady}
+            turnaroundCount={props.turnaroundCount}
+          />
+          {props.onFit && (
+            <button
+              type="button"
+              onClick={props.onFit}
+              aria-label="Dopasuj trasę do widoku"
+              className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-soft/80 px-3 text-[11.5px] font-bold text-ink transition-colors hover:bg-soft"
+            >
+              <Maximize2 className="h-4 w-4 text-brand-ink" />
+              Dopasuj trasę do widoku mapy
+            </button>
+          )}
         </div>
 
         <div className="mb-2.5">

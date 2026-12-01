@@ -17,12 +17,10 @@ import {
   LocateFixed,
   LocateOff,
   LogOut,
-  Maximize2,
   Menu,
   Moon,
   Navigation,
   Route as RouteIcon,
-  Ruler,
   Settings2,
   SlidersHorizontal,
   Sun,
@@ -30,25 +28,15 @@ import {
   Waypoints,
 } from "lucide-react";
 import { useSharedClock } from "@/lib/core/runtimeHub";
-import {
-  formatDistance,
-  formatDistanceCompact,
-  formatDurationShort,
-  readableEngine,
-} from "@/lib/geo";
+import { formatDistanceCompact } from "@/lib/geo";
 import type {
   AppRole,
-  BrigadeInfo,
   BusStop,
   LiveBusVehicle,
   LiveTrafficSummary,
   MapStyle,
-  ProfileMetrics,
-  RouteData,
   ThemeMode,
-  VehicleId,
   WalbrzychOperatorKey,
-  Waypoint,
 } from "@/lib/types";
 import {
   compassLabel,
@@ -73,7 +61,6 @@ import {
   type FavoriteLineItem,
 } from "@/lib/favorites";
 import BusSearch from "./BusSearch";
-import { MapRouteCard } from "./MapOverlays";
 import { Logo } from "./UI";
 
 export type SidebarView =
@@ -88,8 +75,7 @@ export type SidebarView =
   | "bus"
   | "course"
   | "visibility"
-  | "location"
-  | "route";
+  | "location";
 
 const STALE_AFTER_S = 15;
 const WEAK_ACCURACY_M = 100;
@@ -109,7 +95,6 @@ const VIEW_TITLES: Record<Exclude<SidebarView, "home">, string> = {
   course: "Przebieg kursu",
   visibility: "Widoczność na mapie",
   location: "Moja lokalizacja GPS",
-  route: "Parametry trasy",
 };
 
 function SidebarSwitch({
@@ -322,11 +307,8 @@ export interface MapInfoSidebarProps {
   onVisibilityChange: (patch: Partial<VisibilitySettings>) => void;
   signalCount: number;
   turnaroundCount: number;
-  // Map style & viewport (mapStyle switcher lives in MapControls)
-  mapStyle?: MapStyle;
   onMapStyle?: (style: MapStyle) => void;
   onHome: () => void;
-  onFit: () => void;
   // User GPS HUD
   locationStatus: LocationStatus;
   userLocation: UserLocation | null;
@@ -339,12 +321,9 @@ export interface MapInfoSidebarProps {
   hasTripDest?: boolean;
   onOpenTripPlanner?: () => void;
   // Planner route card
-  route?: RouteData;
-  waypoints?: Waypoint[];
-  metrics?: ProfileMetrics;
-  vehicle?: VehicleId;
-  brigade?: BrigadeInfo;
   routeReady?: boolean;
+  /** Czytelna nazwa silnika tras („OSRM", „demo") — pokazywana w module planisty. */
+  engineLabel?: string;
   // Embedded views rendered inside the same left sidebar
   plannerContent?: ReactNode;
   mileageContent?: ReactNode;
@@ -430,9 +409,7 @@ function MapInfoSidebarInner({
   onVisibilityChange,
   signalCount,
   turnaroundCount,
-  mapStyle = "light",
   onHome,
-  onFit,
   locationStatus,
   userLocation,
   followingUser,
@@ -442,12 +419,8 @@ function MapInfoSidebarInner({
   hasTripOrigin = false,
   hasTripDest = false,
   onOpenTripPlanner,
-  route,
-  waypoints,
-  metrics,
-  vehicle,
-  brigade,
   routeReady = false,
+  engineLabel,
   plannerContent,
   mileageContent,
   tripContent,
@@ -565,12 +538,6 @@ function MapInfoSidebarInner({
     "Prędkość, kompas i dokładność"
   );
 
-  const routeSummary =
-    routeReady && route
-      ? `${formatDistance(route.distance)} · ${formatDurationShort(route.duration)}`
-      : isRouting
-        ? "Przeliczanie trasy…"
-        : "Brak wyznaczonej trasy";
 
   // Dedicated embedded views (planner, stop, bus, course) manage their own rich headers,
   // so we give them a clean slim navigation strip at top ("← Menu" + "Zwiń").
@@ -1064,10 +1031,8 @@ function MapInfoSidebarInner({
                     <span className="text-[11px] font-semibold text-mute">
                       Moduły planisty
                     </span>
-                    {route && (
-                      <span className="text-[10.5px] font-medium text-mute">
-                        {readableEngine(route.engine)}
-                      </span>
+                    {engineLabel && (
+                      <span className="text-[10.5px] font-medium text-mute">{engineLabel}</span>
                     )}
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -1241,15 +1206,6 @@ function MapInfoSidebarInner({
                   onClick={() => setView("location")}
                 />
 
-                {isPlanner && (
-                  <SidebarSummaryRow
-                    testId="sidebar-nav-route"
-                    icon={<Ruler className="h-4.5 w-4.5" strokeWidth={2} />}
-                    title="Parametry trasy"
-                    summary={routeSummary}
-                    onClick={() => setView("route")}
-                  />
-                )}
               </section>
             </div>
 
@@ -1777,34 +1733,6 @@ function MapInfoSidebarInner({
           </div>
         )}
 
-        {/* ================================================================ */}
-        {/*  FOCUSED SETTING 5: PARAMETRY TRASY (PLANISTA)                   */}
-        {/* ================================================================ */}
-        {view === "route" && isPlanner && (
-          <div className="scroll-area flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3.5">
-            {route && waypoints && metrics && vehicle && (
-              <MapRouteCard
-                route={route}
-                waypoints={waypoints}
-                metrics={metrics}
-                vehicle={vehicle}
-                brigade={brigade}
-                mapStyle={mapStyle}
-                routeReady={routeReady}
-                turnaroundCount={turnaroundCount}
-              />
-            )}
-            <button
-              type="button"
-              onClick={onFit}
-              aria-label="Dopasuj trasę do widoku"
-              className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-soft/80 px-3 text-[12px] font-bold text-ink transition-colors hover:bg-soft"
-            >
-              <Maximize2 className="h-4 w-4 text-brand-ink" />
-              Dopasuj trasę do widoku mapy
-            </button>
-          </div>
-        )}
       </aside>
     </div>
   );

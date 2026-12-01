@@ -16,7 +16,6 @@ import {
   Layers,
   ListOrdered,
   Loader2,
-  LogOut,
   LocateFixed,
   LocateOff,
   MapPinned,
@@ -82,8 +81,6 @@ import {
   MAP_PANEL_HEADER,
   MAP_PANEL_SURFACE,
   MAP_POPOVER_SURFACE,
-  MOBILE_SHEET_SURFACE,
-  SAFE_AREA_BOTTOM,
   layerStyle,
 } from "@/config/ui";
 
@@ -2113,166 +2110,6 @@ export function QuickComparison({
 }
 
 /* -------------------------------------------------------------------------- */
-
-export function MobilePlannerSheet({
-  expanded,
-  onToggle,
-  onExitPlanner,
-  hidden = false,
-  waypoints,
-  metrics,
-  vehicleShort,
-  brigade,
-  children,
-  routeReady,
-}: {
-  expanded: boolean;
-  onToggle: () => void;
-  /** Wyjście z widoku planisty (powrót do widoku pasażera). */
-  onExitPlanner?: () => void;
-  /**
-   * Panel boczny mapy jest otwarty — szuflada chowa się całkowicie, żeby nie
-   * nachodziła na niego na telefonie (wcześniej zasłaniała dolne akcje panelu,
-   * m.in. wyjście z widoku planisty).
-   */
-  hidden?: boolean;
-  waypoints: Waypoint[];
-  metrics: ProfileMetrics;
-  vehicleShort?: string;
-  brigade?: BrigadeInfo;
-  children: React.ReactNode;
-  routeReady: boolean;
-}) {
-  const start = waypoints[0];
-  const end = waypoints[waypoints.length - 1];
-  const hasStart = isWaypointSet(start);
-  const hasEnd = isWaypointSet(end);
-  const brigadeTitle = formatBrigadeTitle(brigade);
-  return (
-    <div
-      data-testid="mobile-planner-sheet"
-      aria-hidden={hidden ? "true" : undefined}
-      inert={hidden}
-      className={cn(
-        // Szuflada leży POD panelem bocznym mapy i paskiem ikon (patrz LAYERS),
-        // więc nigdy nie zasłania ich przycisków na telefonie.
-        "absolute inset-x-0 bottom-0 flex flex-col overflow-hidden transition-[height] duration-300 lg:hidden",
-        MOBILE_SHEET_SURFACE,
-        SAFE_AREA_BOTTOM,
-        expanded ? "h-[82%]" : "h-auto",
-        // Chowamy samym CSS, a nie odmontowaniem: panel planera (i edytor tras)
-        // zachowuje wtedy stan po powrocie z panelu bocznego.
-        hidden && "hidden",
-      )}
-      style={layerStyle("mobileSheet")}
-    >
-      <button
-        type="button"
-        onClick={onToggle}
-        className="w-full shrink-0 select-none px-4 pb-3 pt-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/40"
-      >
-        <span className="mx-auto block h-1 w-9 rounded-full bg-line-strong" />
-        <span className="mt-2 flex items-center justify-between gap-2">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
-            <span className="text-[7.5px] font-extrabold uppercase tracking-[0.16em] text-mute">
-              {brigadeTitle ||
-                (routeReady
-                  ? "Trasa aktywna"
-                  : hasStart && hasEnd
-                    ? "Podgląd trasy"
-                    : "Nowy plan")}
-            </span>
-            <span className="rounded-full bg-surface px-1.5 py-px font-mono text-[7px] font-bold text-brand-ink ring-1 ring-line">
-              {vehicleShort ?? "Autobus"}
-            </span>
-          </span>
-          <span className="flex shrink-0 items-center gap-1 text-[8px] font-bold text-mute">
-            {expanded ? "Zwiń" : "Edytuj trasę"}
-            {expanded ? (
-              <ChevronDown className="h-3 w-3" />
-            ) : (
-              <ChevronUp className="h-3 w-3" />
-            )}
-          </span>
-        </span>
-        <span className="mt-1 flex min-w-0 items-center gap-1 text-[14px] font-extrabold tracking-[-0.03em] text-ink">
-          <span className="truncate">
-            {hasStart ? start.short : "Wybierz start"}
-          </span>
-          <span className="text-[11px] text-mute">→</span>
-          <span className="truncate">
-            {hasEnd ? end.short : "Wybierz metę"}
-          </span>
-        </span>
-        <span className="mt-1 flex items-center gap-2">
-          <span className="metric text-[10px] font-bold text-ink">
-            {formatDistance(metrics.distance)}
-          </span>
-          <span className="h-2.5 w-px bg-line-strong" />
-          <span className="metric text-[10px] font-bold text-ink">
-            {formatDuration(metrics.duration)}
-          </span>
-          <span className="ml-auto flex items-center gap-1 text-[8px] font-semibold text-mute">
-            <ChevronUp className="h-2.5 w-2.5" /> planer
-          </span>
-        </span>
-        {routeReady && metrics.journey && (
-          <span className="mt-1.5 flex items-center justify-between gap-2 text-[9px] text-ink-soft">
-            <span>
-              Wyjazd{" "}
-              <strong className="metric text-brand-ink">
-                {journeyClock(metrics.journey.departure)}
-              </strong>
-            </span>
-            <span>
-              Przyjazd{" "}
-              <strong className="metric">
-                {journeyClock(metrics.journey.arrival)}
-              </strong>
-            </span>
-          </span>
-        )}
-      </button>
-      {expanded && (
-        <div className="flex min-h-0 flex-1 flex-col border-t border-line bg-canvas">
-          {/* Pasek akcji na górze rozwiniętej szuflady. Zostaje widoczny bez
-              względu na długość panelu planera — wyjście z planera nie może
-              zależeć od przewinięcia treści do końca. */}
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line/60 bg-surface px-3.5 py-1.5">
-            <button
-              type="button"
-              onClick={onToggle}
-              className="flex h-7 items-center gap-1 rounded-lg px-1.5 text-[8.5px] font-extrabold uppercase tracking-[0.14em] text-brand-ink transition-colors hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-            >
-              <ChevronDown className="h-3 w-3" strokeWidth={2.4} aria-hidden="true" />
-              Zwiń panel
-            </button>
-            <div className="flex shrink-0 items-center gap-1">
-              {onExitPlanner && (
-                <button
-                  type="button"
-                  data-testid="mobile-planner-exit"
-                  onClick={onExitPlanner}
-                  className="flex h-7 items-center gap-1 rounded-lg border border-line bg-canvas px-2 text-[8.5px] font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-                >
-                  <LogOut className="h-3 w-3" strokeWidth={2.2} aria-hidden="true" />
-                  Wyjdź z planera
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="min-h-0 flex-1">{children}</div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Selected bus stop                                                          */
-/* -------------------------------------------------------------------------- */
-
 export function BusStopCard({
   stop,
   embedded = false,

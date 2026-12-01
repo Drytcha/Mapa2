@@ -31,7 +31,6 @@ import {
   MapDrawingBanner,
   MapEdgeFavoriteTab,
   MapQuickBar,
-  MobilePlannerSheet,
   NavigationHud,
   PickBanner,
   QuickComparison,
@@ -133,6 +132,7 @@ import {
   insertionSlot,
   isValidSpeed,
   pointAtProgress,
+  readableEngine,
   reverseGeocode,
   stopsAlongRoute,
 } from "@/lib/geo";
@@ -284,7 +284,6 @@ function MapPlanerWorkspace() {
       ? boot.vehicle
       : fleet[0]?.id ?? "";
 
-  const [isDesktop, setIsDesktop] = useState(() => true);
   const [isRailViewport, setIsRailViewport] = useState(() => true);
   const isRailViewportRef = useRef(true);
   /** Stała faza próbkowania dziennika ulubionych (patrz `recordFavoriteBusSightings`). */
@@ -617,7 +616,6 @@ function MapPlanerWorkspace() {
   const [addMode, setAddMode] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
   const [clearNonce, setClearNonce] = useState(0);
-  const [mobileExpanded, setMobileExpanded] = useState(false);
 
   const [stepsOpen, setStepsOpen] = useState(false);
   const [fleetOpen, setFleetOpen] = useState(false);
@@ -662,13 +660,10 @@ function MapPlanerWorkspace() {
       setBusOverlay(false);
       setLineEditorTarget({ lineShort, variantKey });
       setLineEditorOpen(true);
-      if (typeof window !== "undefined" && window.innerWidth < 1024) {
-        setMapSidebarOpen(false);
-        setMobileExpanded(true);
-      } else {
-        setSidebarView("planner");
-        setMapSidebarOpen(true);
-      }
+      // Edytor tras to widok planisty — otwiera się w tym samym panelu bocznym
+      // niezależnie od szerokości ekranu.
+      setSidebarView("planner");
+      setMapSidebarOpen(true);
     },
     [isPlanner],
   );
@@ -702,7 +697,6 @@ function MapPlanerWorkspace() {
   waypointsRef.current = waypoints;
 
   const collapseMobileSheet = useCallback(() => {
-    setMobileExpanded(false);
   }, []);
 
   const {
@@ -850,25 +844,12 @@ function MapPlanerWorkspace() {
   }, [savedBrigades]);
 
   useEffect(() => {
-    const query = window.matchMedia("(min-width: 1024px)");
-    const handleChange = (event: MediaQueryListEvent) => {
-      setIsDesktop(event.matches);
-      if (event.matches) setMobileExpanded(false);
-    };
-    setIsDesktop(query.matches);
-    query.addEventListener("change", handleChange);
-    return () => query.removeEventListener("change", handleChange);
-  }, []);
-
-  useEffect(() => {
     if (!isPlanner && sidebarView === "planner") {
       setSidebarView("home");
     } else if (!isStaff && sidebarView === "mileage") {
       setSidebarView("home");
-    } else if (isPlanner && !isDesktop && sidebarView === "planner") {
-      setSidebarView("home");
     }
-  }, [isPlanner, isStaff, isDesktop, sidebarView]);
+  }, [isPlanner, isStaff, sidebarView]);
 
   useEffect(() => {
     const query = window.matchMedia("(min-width: 768px)");
@@ -983,11 +964,13 @@ function MapPlanerWorkspace() {
     setSettingsOpen(false);
     // Szuflada planera ma stan zwinięcia z poprzedniej sesji — startuj zwinięta,
     // inaczej na telefonie od razu przykrywa mapę.
-    setMobileExpanded(false);
     setRole(next);
     if (next === "planner") {
+      // Planer żyje wyłącznie w panelu bocznym — także na telefonie. Wcześniej
+      // na wąskim ekranie trafiał do dolnej szuflady, a sidebar był dla niego
+      // zablokowany, więc to samo planowanie miało dwa różne UI.
       setSidebarView("planner");
-      setMapSidebarOpen(isDesktop);
+      setMapSidebarOpen(true);
     } else if (next === "dispatcher") {
       setSidebarView("mileage");
       setMapSidebarOpen(true);
@@ -1175,7 +1158,6 @@ function MapPlanerWorkspace() {
         return next;
       });
       queueFitOnNextRoute();
-      setMobileExpanded(false);
       showToast(
         effectiveRole === "via"
           ? `Przystanek ${stopDisplayName(stop)} dodany do trasy.`
@@ -1231,7 +1213,6 @@ function MapPlanerWorkspace() {
     setPickTarget(null);
     setWaypoints(working);
     queueFitOnNextRoute();
-    setMobileExpanded(false);
     showToast(
       added === 1
         ? "Dodano 1 przystanek przy trasie."
@@ -1391,7 +1372,6 @@ function MapPlanerWorkspace() {
     setPickTarget(null);
     setTripPick(null);
     setAddMode(false);
-    setMobileExpanded(false);
 
     if (!isPlanner) {
       const fallbackLabel = `Punkt (${lat.toFixed(5)}, ${lon.toFixed(5)})`;
@@ -1486,7 +1466,6 @@ function MapPlanerWorkspace() {
       return;
     }
     setAddMode((current) => !current);
-    setMobileExpanded(false);
   };
 
   const nearestStop = (lat: number, lon: number, maxMetres: number) => {
@@ -1587,7 +1566,6 @@ function MapPlanerWorkspace() {
       return next;
     });
     setPickTarget(via.id);
-    setMobileExpanded(false);
     showToast("Dodano punkt pośredni. Wskaż jego lokalizację na mapie.");
   };
 
@@ -1649,7 +1627,6 @@ function MapPlanerWorkspace() {
       )
     );
     setPickTarget(null);
-    setMobileExpanded(false);
     queueFitOnNextRoute();
     showToast(`Ustawiono: ${place.short}`);
   };
@@ -1659,7 +1636,6 @@ function MapPlanerWorkspace() {
     const next = pickTarget === id ? null : id;
     setPickTarget(next);
     setSelectedStop(null);
-    setMobileExpanded(false);
   };
 
   const assignStopToPoint = (id: string, stop: BusStop) => {
@@ -1978,7 +1954,6 @@ function MapPlanerWorkspace() {
     setBusOverlay(false);
     setRouteProgressStatus(null);
     setKursowkiOpen(false);
-    setMobileExpanded(false);
     mapRef.current?.centerOn(bus.lat, bus.lon, 16);
     // myBus 3.0: klik w autobus od razu pokazuje, jak jedzie — trasa kursu na
     // mapie, a w karcie pełna lista przystanków. Kurs bierzemy z tego samego
@@ -2069,7 +2044,6 @@ function MapPlanerWorkspace() {
       }
       queueFitOnNextRoute();
       setKursowkiOpen(false);
-      setMobileExpanded(false);
       showToast(
         `Wczytano kurs kursówki ${payload.duty} (${payload.headsign || `${payload.waypoints.length} przyst.`}) do Planera.`
       );
@@ -2138,7 +2112,6 @@ function MapPlanerWorkspace() {
       nonce: Date.now(),
     });
     setStepsOpen(false);
-    setMobileExpanded(false);
   };
 
   const toggleTheme = () => {
@@ -2250,6 +2223,13 @@ function MapPlanerWorkspace() {
     onOpenRouteAudit: () => setRouteAuditOpen(true),
     onOpenCustomGtfsBuilder: () => setCustomGtfsBuilderOpen(true),
     onPreviewCourse: handlePreviewCourse,
+    mapStyle,
+    onFit: () =>
+      lineEditorOpen && lineEditorMapState
+        ? mapRef.current?.fitLineEditor()
+        : kursowkaOverlay
+          ? mapRef.current?.fitOverlay()
+          : mapRef.current?.fitRoute(),
   };
 
   const anyDialogOpen =
@@ -2870,13 +2850,8 @@ function MapPlanerWorkspace() {
             onOpenPlanner={() => {
               setKursowkiOpen(false);
               setLinesOpen(false);
-              if (window.innerWidth < 1024) {
-                setMapSidebarOpen(false);
-                setMobileExpanded(true);
-              } else {
-                setSidebarView("planner");
-                setMapSidebarOpen(true);
-              }
+              setSidebarView("planner");
+              setMapSidebarOpen(true);
             }}
             onOpenMileage={() => {
               setKursowkiOpen(false);
@@ -2934,16 +2909,8 @@ function MapPlanerWorkspace() {
             }}
             signalCount={trafficSignals.length}
             turnaroundCount={turnaroundSpots.length}
-            mapStyle={mapStyle}
             onMapStyle={setMapStyle}
             onHome={centerWalbrzych}
-            onFit={() =>
-              lineEditorOpen && lineEditorMapState
-                ? mapRef.current?.fitLineEditor()
-                : kursowkaOverlay
-                  ? mapRef.current?.fitOverlay()
-                  : mapRef.current?.fitRoute()
-            }
             locationStatus={locationStatus}
             userLocation={userLocation}
             followingUser={followUser}
@@ -2958,14 +2925,10 @@ function MapPlanerWorkspace() {
               setSidebarView("trip");
               setMapSidebarOpen(true);
             }}
-            route={isPlanner ? activeRoute : undefined}
-            waypoints={isPlanner ? waypoints : undefined}
-            metrics={isPlanner ? metrics : undefined}
-            vehicle={isPlanner ? vehicle : undefined}
-            brigade={isPlanner ? brigade : undefined}
             routeReady={routeReady}
+            engineLabel={isPlanner ? readableEngine(activeRoute.engine) : undefined}
             plannerContent={
-              isDesktop && isPlanner ? (
+              isPlanner ? (
                 <Suspense
                   fallback={
                     <div className="flex flex-1 items-center justify-center p-4 text-xs text-mute">
@@ -3111,14 +3074,9 @@ function MapPlanerWorkspace() {
                   onPreviewCourse={handlePreviewCourse}
                   onLoadTripToPlanner={(payload) => {
                     handleLoadTripToPlanner(payload);
-                    if (window.innerWidth < 1024) {
-                      setMapSidebarOpen(false);
-                      setMobileExpanded(true);
-                    } else {
-                      setKursowkiOpen(false);
-                      setSidebarView("planner");
-                      setMapSidebarOpen(true);
-                    }
+                    setKursowkiOpen(false);
+                    setSidebarView("planner");
+                    setMapSidebarOpen(true);
                   }}
                   canLoadToPlanner={isPlanner}
                   isPlanner={isStaff}
@@ -3272,39 +3230,6 @@ function MapPlanerWorkspace() {
             </div>
           )}
 
-          {!isDesktop && isPlanner && (
-            <MobilePlannerSheet
-              // Na telefonie panel boczny i szuflada planera nachodziły na siebie:
-              // szuflada zasłaniała dolne akcje panelu (m.in. wyjście z planisty).
-              hidden={mapSidebarOpen}
-              expanded={mobileExpanded}
-              onToggle={() => setMobileExpanded((current) => !current)}
-              onExitPlanner={() => handleRoleChange("traveler")}
-              waypoints={waypoints}
-              metrics={metrics}
-              vehicleShort={metrics.short}
-              brigade={brigade}
-              routeReady={exportReady}
-            >
-              <Suspense fallback={null}>
-                {lineEditorOpen ? (
-                  <LineRouteEditorPanel
-                    initialLineShort={lineEditorTarget.lineShort}
-                    initialVariantKey={lineEditorTarget.variantKey}
-                    onClose={() => {
-                      setLineEditorOpen(false);
-                      setLineEditorMapState(null);
-                    }}
-                    onMapStateChange={setLineEditorMapState}
-                    handlersRef={lineEditorHandlersRef}
-                    onToast={showToast}
-                  />
-                ) : (
-                  <PlanningPanel {...panelProps} />
-                )}
-              </Suspense>
-            </MobilePlannerSheet>
-          )}
 
           {isRouting && (
             <div
@@ -3345,7 +3270,6 @@ function MapPlanerWorkspace() {
               setLineEditorOpen(false);
               setCustomGtfsBuilderOpen(false);
               setCustomGtfsMapSession(session);
-              setMobileExpanded(false);
               showToast(
                 session.kind === "pick-stop"
                   ? `Kliknij na mapie miejsce nowego przystanku dla linii ${session.lineShort}.`

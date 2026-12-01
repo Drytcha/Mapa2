@@ -13,7 +13,6 @@ import {
   LiveFleetControl,
   MapControls,
   MapEdgeFavoriteTab,
-  MobilePlannerSheet,
   MapQuickBar,
 } from "../src/components/MapOverlays";
 import { buildBusMarker } from "../src/lib/busMarker";
@@ -552,6 +551,7 @@ assert.match(plannerS1Search, /\bS1\b/, "planista widzi S1 na liście linii przy
 
 // ── 3. Usunięty komunikat „Przystanki są ukryte. Pokaż przystanki” i dolny guzik „Przystanki” ──
 const appSource = await readFile(new URL("../src/components/MapPlanerApp.tsx", import.meta.url), "utf8");
+const sidebarSource = await readFile(new URL("../src/components/MapInfoSidebar.tsx", import.meta.url), "utf8");
 assert.doesNotMatch(appSource, /Przystanki są ukryte\./, "usunięto komunikat o ukrytych przystankach");
 assert.doesNotMatch(appSource, /StopFinder/, "usunięto osobny dolny przycisk Przystanki");
 
@@ -1090,55 +1090,69 @@ const mobileSheetProps = {
   routeReady: false,
 };
 
-const mobileSheetHtml = renderToStaticMarkup(
-  <MobilePlannerSheet {...mobileSheetProps} onExitPlanner={noop} />,
-);
-assert.match(mobileSheetHtml, /data-testid="mobile-planner-sheet"/);
-assert.match(
-  mobileSheetHtml,
-  /style="z-index:640"/,
-  "szuflada planera leży pod panelem bocznym mapy (650), więc go nie zasłania",
-);
-
-const mobileSheetExpandedHtml = renderToStaticMarkup(
-  <MobilePlannerSheet {...mobileSheetProps} expanded onExitPlanner={noop} />,
-);
-assert.match(mobileSheetExpandedHtml, /data-testid="mobile-planner-exit"/);
-assert.match(
-  mobileSheetExpandedHtml,
-  /Wyjdź z planera/,
-  "z rozwiniętej szuflady na telefonie można wrócić do widoku pasażera",
-);
-
-// Gdy panel boczny jest otwarty, szuflada chowa się (2 boxy na sobie).
-const mobileSheetHiddenHtml = renderToStaticMarkup(
-  <MobilePlannerSheet {...mobileSheetProps} hidden onExitPlanner={noop} />,
-);
-assert.match(
-  mobileSheetHiddenHtml,
-  /class="[^"]*\bhidden\b/,
-  "przy otwartym panelu bocznym szuflada planera jest ukryta",
-);
-assert.match(
-  mobileSheetHiddenHtml,
-  /aria-hidden="true"/,
-  "ukryta szuflada jest też niewidoczna dla czytników ekranu",
-);
-assert.match(
-  mobileSheetHiddenHtml,
-  /data-testid="mobile-planner-sheet"/,
-  "szuflada zostaje w drzewie, żeby panel planera nie tracił stanu",
-);
-
-assert.match(
+// ── Planer na telefonie: jedno miejsce (panel boczny), bez drugiej szuflady ──
+// Wcześniej na wąskim ekranie planer trafiał do dolnej szuflady, a widok
+// "planner" w panelu bocznym był zablokowany — to samo planowanie miało dwa UI.
+assert.doesNotMatch(
   appSource,
-  /<MobilePlannerSheet[\s\S]{0,200}?hidden=\{mapSidebarOpen\}/,
-  "aplikacja chowa szufladę, gdy otwarty jest panel boczny mapy",
+  /MobilePlannerSheet/,
+  "aplikacja nie renderuje już drugiej, dolnej szuflady planera",
+);
+assert.doesNotMatch(
+  appSource,
+  /mobileExpanded/,
+  "zniknął stan rozwinięcia dolnej szuflady",
+);
+assert.doesNotMatch(
+  appSource,
+  /!isDesktop/,
+  "decyzje o planerze nie zależą już od szerokości ekranu (tylko CSS)",
 );
 assert.match(
   appSource,
-  /onExitPlanner=\{\(\) => handleRoleChange\("traveler"\)\}/,
-  "szuflada ma wyjście z widoku planisty",
+  /if \(!isPlanner && sidebarView === "planner"\)/,
+  "widok planera wciąż wraca do menu, gdy użytkownik nie jest planistą",
+);
+assert.match(
+  appSource,
+  /onOpenPlanner=\{\(\) => \{[\s\S]{0,200}?setSidebarView\("planner"\)[\s\S]{0,80}?setMapSidebarOpen\(true\)/,
+  "każde wejście w planer otwiera go w panelu bocznym — także na telefonie",
+);
+assert.match(
+  appSource,
+  /plannerContent=\{\s*isPlanner \?/,
+  "planer jest renderowany w panelu bocznym niezależnie od szerokości ekranu",
+);
+
+// „Parametry trasy” było drugim ekranem opisującym tę samą trasę — teraz część planera.
+assert.doesNotMatch(
+  sidebarSource,
+  /sidebar-nav-route|Parametry trasy/,
+  "panel boczny nie ma już osobnego ekranu „Parametry trasy”",
+);
+assert.doesNotMatch(
+  sidebarSource,
+  /view === "route"/,
+  "widok „Parametry trasy” został usunięty z panelu bocznego",
+);
+const planningPanelSource = await readFile(
+  new URL("../src/components/PlanningPanel.tsx", import.meta.url),
+  "utf8",
+);
+assert.match(
+  planningPanelSource,
+  /MapRouteCard/,
+  "karta trasy jest teraz częścią planera",
+);
+assert.match(
+  planningPanelSource,
+  /Dopasuj trasę do widoku mapy/,
+  "dopasowanie trasy do widoku jest w planerze",
+);
+assert.doesNotMatch(
+  planningPanelSource,
+  /Planer tras · GIS|Zaplanuj trasę/,
+  "planer nie powtarza tytułu, który pokazuje już nagłówek panelu bocznego",
 );
 
 const mapViewSource = await readFile(new URL("../src/components/MapView.tsx", import.meta.url), "utf8");
@@ -1385,12 +1399,13 @@ assert.ok(
   "między warstwami jest zapas min. 10, więc poprawka jednej nie przestawia sąsiadów",
 );
 assert.ok(
-  LAYERS.mobileSheet < LAYERS.sidebar && LAYERS.sidebar < LAYERS.sidebarRail,
-  "dolna szuflada planera leży pod panelem bocznym i paskiem ikon",
+  LAYERS.mobileCard < LAYERS.sidebar && LAYERS.sidebar < LAYERS.sidebarRail,
+  "karta autobusu leży pod panelem bocznym, a panel pod paskiem ikon",
 );
-assert.ok(
-  LAYERS.mobileCard < LAYERS.mobileSheet,
-  "karta autobusu leży pod szufladą planera na telefonie",
+assert.equal(
+  "mobileSheet" in LAYERS,
+  false,
+  "warstwa dawnej dolnej szuflady planera została usunięta",
 );
 assert.ok(
   LAYERS.developerHud < LAYERS.contextMenu && LAYERS.contextMenu < LAYERS.modal && LAYERS.modal < LAYERS.toast,
@@ -1429,14 +1444,6 @@ assert.doesNotMatch(
   overlaysSource,
   /rounded-md/,
   "panele nad mapą nie mieszają promienia `rounded-md` z resztą kontrolek",
-);
-
-// Szuflada planera ma akcje przyklejone do góry treści: wyjście z planera nie
-// może zależeć od długości panelu, który renderuje się pod nim.
-assert.match(
-  mobileSheetExpandedHtml,
-  /border-b border-line\/60 bg-surface px-3\.5 py-1\.5/,
-  "pasek akcji szuflady planera jest oddzielony od treści i nie przewija się z nią",
 );
 
 // Wspólne powłoki: karta autobusu, HUD nawigacji i porównywarka mają ten sam
