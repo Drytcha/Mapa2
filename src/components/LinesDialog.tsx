@@ -351,7 +351,7 @@ export default function LinesDialog({
           Wczytywanie linii i tras…
         </div>
       ) : error && !entries.length ? (
-        <div role="alert" className="m-3 rounded-xl bg-warning-soft p-4 text-xs text-warning">
+        <div role="alert" className="m-3 rounded-xl bg-warning-soft p-4 text-body text-warning">
           {error}
         </div>
       ) : (

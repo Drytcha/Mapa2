@@ -235,9 +235,9 @@ export default function MapPlanerApp() {
       <div className="flex h-[100dvh] items-center justify-center bg-canvas text-ink" role="status">
         <div className="text-center">
           {loadRole() === "planner" && (
-            <p className="mb-2 text-xl font-extrabold tracking-tight">{APP_NAME}</p>
+            <p className="mb-2 text-2xl2 font-extrabold tracking-tight">{APP_NAME}</p>
           )}
-          <p className="text-xs text-mute">Ładowanie mapy i kursówek Wałbrzych…</p>
+          <p className="text-body text-mute">Ładowanie mapy i kursówek Wałbrzych…</p>
         </div>
       </div>
     );
@@ -2243,7 +2243,7 @@ function MapPlanerWorkspace() {
         >
           <Suspense
             fallback={
-              <div className="flex h-full w-full items-center justify-center text-xs text-mute">
+              <div className="flex h-full w-full items-center justify-center text-body text-mute">
                 Ładowanie mapy…
               </div>
             }
@@ -2926,7 +2926,7 @@ function MapPlanerWorkspace() {
               isPlanner ? (
                 <Suspense
                   fallback={
-                    <div className="flex flex-1 items-center justify-center p-4 text-xs text-mute">
+                    <div className="flex flex-1 items-center justify-center p-4 text-body text-mute">
                       Ładowanie planera…
                     </div>
                   }
@@ -2953,7 +2953,7 @@ function MapPlanerWorkspace() {
               isStaff && sidebarView === "mileage" ? (
                 <Suspense
                   fallback={
-                    <div className="flex flex-1 items-center justify-center p-4 text-xs text-mute">
+                    <div className="flex flex-1 items-center justify-center p-4 text-body text-mute">
                       Ładowanie kalkulatora kilometrów…
                     </div>
                   }

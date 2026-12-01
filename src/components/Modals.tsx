@@ -170,7 +170,7 @@ export function ModalHeader({
         )}
         <div>
           <FieldLabel>{eyebrow}</FieldLabel>
-          <h2 className="mt-0.5 text-2xl font-extrabold leading-tight tracking-[-0.035em] text-ink">
+          <h2 className="mt-0.5 text-3xl2 font-extrabold leading-tight tracking-[-0.035em] text-ink">
             {title}
           </h2>
           {subtitle && (

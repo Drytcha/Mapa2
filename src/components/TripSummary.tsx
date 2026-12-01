@@ -45,7 +45,7 @@ function DistanceMetric({ meters }: { meters: number }) {
   if (meters < 1000) {
     return (
       <div className="metric flex items-baseline gap-1">
-        <span className="text-3xl font-semibold leading-none tracking-[-0.05em]">
+        <span className="text-4xl2 font-semibold leading-none tracking-[-0.05em]">
           {Math.round(meters)}
         </span>
         <span className="text-2sm font-semibold text-mute">m</span>
@@ -72,7 +72,7 @@ function TimeMetric({ seconds }: { seconds: number }) {
   const rest = safe % 60;
   return (
     <div className="metric flex items-baseline gap-[3px]">
-      <span className="text-2xl font-semibold leading-none tracking-[-0.05em]">
+      <span className="text-3xl2 font-semibold leading-none tracking-[-0.05em]">
         {String(hours).padStart(2, "0")}h {String(minutes).padStart(2, "0")}m
       </span>
       <span className="text-2sm font-semibold text-mute">{String(rest).padStart(2, "0")}s</span>

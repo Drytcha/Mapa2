@@ -78,7 +78,7 @@ export default function SpeedControl({
                   const parsed = Number(value.replace(",", "."));
                   if (value.trim() && isValidSpeed(parsed)) onChange(parsed);
                 }}
-                className="metric min-w-0 flex-1 bg-transparent text-xl font-bold text-ink outline-none"
+                className="metric min-w-0 flex-1 bg-transparent text-2xl2 font-bold text-ink outline-none"
               />
               <span className="shrink-0 text-mini font-bold text-mute">km/h</span>
             </div>

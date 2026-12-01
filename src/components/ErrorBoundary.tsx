@@ -167,7 +167,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <AlertTriangle className="h-4.5 w-4.5" strokeWidth={2.2} />
             </span>
             <div className="min-w-0">
-              <h1 className="text-lg font-semibold leading-snug">Aplikacja napotkała błąd</h1>
+              <h1 className="text-xl2 font-semibold leading-snug">Aplikacja napotkała błąd</h1>
               <p className="mt-1 text-body leading-relaxed text-ink-soft">
                 Coś poszło nie tak przy rysowaniu mapy. Twoje dane w chmurze są nietknięte — to błąd
                 po stronie przeglądarki.
