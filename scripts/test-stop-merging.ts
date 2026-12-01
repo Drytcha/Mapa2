@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { strToU8, zipSync } from "fflate";
-import { getSnapshotBusStops } from "../src/lib/busStops";
+import { getSnapshotBusStopsAsync } from "../src/lib/busStops";
 import { getTimetableStops } from "../src/lib/engine/timetableStops";
 import { getStopDepartures } from "../src/lib/engine/gtfsStore";
 import { mergeTimetableStops } from "../src/lib/engine/mergeTimetableStops";
 import type { BusStop } from "../src/lib/types";
 import { getFallbackStopDepartures } from "../src/lib/engine/stopScheduleFallback";
 
-const snapshot = getSnapshotBusStops();
+const snapshot = await getSnapshotBusStopsAsync();
 const wilczaSnapshot = snapshot.filter((s) => s.snapshotIds?.includes("503") || s.snapshotIds?.includes("949"));
 assert.equal(wilczaSnapshot.length, 1);
 assert.deepEqual(wilczaSnapshot[0].snapshotIds?.sort(), ["503", "949"]);

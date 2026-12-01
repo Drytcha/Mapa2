@@ -3,7 +3,7 @@ import { LruTtlCache, onRuntimeEvent, runDeduped } from "./core/runtimeHub";
 import { coordKey, distanceCoords, isInsideBounds, type GeoBounds } from "./core/spatial";
 import { dedupeLines, foldPolish, foldStopKey } from "./core/text";
 import { readStorageJson, writeStorageJson } from "./core/time";
-import { loadOfficialStops } from "./engine/officialStops";
+import { loadOfficialStops, loadOfficialStopsAsync } from "./engine/officialStops";
 import { mergeTimetableStops } from "./engine/mergeTimetableStops";
 import { getTimetableStops, tidyStopName } from "./engine/timetableStops";
 import type { BusStop } from "./types";
@@ -24,9 +24,27 @@ export const WALBRZYCH_BOUNDS: Bounds = {
 export const WALBRZYCH_CENTER: [number, number] = [50.7714, 16.2843];
 export const WALBRZYCH_ZOOM = 14;
 
-/** Known stops are available immediately, even while the current GTFS is loading. */
+/**
+ * Known stops are available immediately, even while the current GTFS is loading.
+ * Synchroniczny wariant zwraca to, co już jest w pamięci (puste przy zimnym
+ * starcie) — asynchroniczny poczeka na leniwy chunk migawki.
+ */
 export function getSnapshotBusStops(bounds: Bounds = WALBRZYCH_BOUNDS): BusStop[] {
-  const official = loadOfficialStops().stops
+  return buildSnapshotBusStops(loadOfficialStops().stops, bounds);
+}
+
+export async function getSnapshotBusStopsAsync(
+  bounds: Bounds = WALBRZYCH_BOUNDS,
+): Promise<BusStop[]> {
+  const stops = await loadOfficialStopsAsync();
+  return buildSnapshotBusStops(stops, bounds);
+}
+
+function buildSnapshotBusStops(
+  officialStops: ReturnType<typeof loadOfficialStops>["stops"],
+  bounds: Bounds,
+): BusStop[] {
+  const official = officialStops
     .filter(
       (stop) =>
         stop.lines.length > 0 &&
@@ -46,7 +64,7 @@ export function getSnapshotBusStops(bounds: Bounds = WALBRZYCH_BOUNDS): BusStop[
       kind: "bus_stop" as const,
       source: "snapshot" as const,
     }));
-  const evidence = new Map(loadOfficialStops().stops.map((stop) => [`snapshot-${stop.id}`, { symbol: stop.symbol }]));
+  const evidence = new Map(officialStops.map((stop) => [`snapshot-${stop.id}`, { symbol: stop.symbol }]));
   return mergeTimetableStops(official, evidence);
 }
 

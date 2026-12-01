@@ -1,30 +1,30 @@
-export const ROUTING_URL = (
-  process.env.NEXT_PUBLIC_OSRM_URL || "https://router.project-osrm.org"
-).replace(/\/$/, "");
-export const ROUTING_PROFILE =
-  (process.env.NEXT_PUBLIC_OSRM_PROFILE || "driving").replace(/[^a-z0-9_-]/gi, "") ||
-  "driving";
-export const BUS_ROUTING_URL = (
-  process.env.NEXT_PUBLIC_OSRM_BUS_URL || ROUTING_URL
-).replace(/\/$/, "");
+import {
+  BASE_PATH,
+  NOMINATIM_URL,
+  OSRM_BUS_URL,
+  OSRM_PROFILE,
+  OSRM_URL,
+  OVERPASS_URL as OVERPASS_API_URL,
+  WALKING_OSRM_URL,
+} from "../config/env";
+
+/** Strip a trailing slash so callers can append `"/route/…"` safely. */
+const stripTrailingSlash = (value: string) => value.replace(/\/+$/, "");
+
+export const ROUTING_URL = stripTrailingSlash(OSRM_URL);
+export const ROUTING_PROFILE = OSRM_PROFILE;
+export const BUS_ROUTING_URL = stripTrailingSlash(OSRM_BUS_URL);
 // This must point to an OSRM instance built with a pedestrian profile.
-export const WALKING_ROUTING_URL = (
-  process.env.NEXT_PUBLIC_WALKING_OSRM_URL || "https://routing.openstreetmap.de/routed-foot"
-).replace(/\/$/, "");
-export const GEOCODING_URL = (
-  process.env.NEXT_PUBLIC_NOMINATIM_URL || "https://nominatim.openstreetmap.org"
-).replace(/\/$/, "");
-export const OVERPASS_URL = (
-  process.env.NEXT_PUBLIC_OVERPASS_URL || "https://overpass-api.de/api/interpreter"
-).replace(/\/$/, "");
+export const WALKING_ROUTING_URL = stripTrailingSlash(WALKING_OSRM_URL);
+export const GEOCODING_URL = stripTrailingSlash(NOMINATIM_URL);
+export const OVERPASS_URL = stripTrailingSlash(OVERPASS_API_URL);
 
 export function assetUrl(relativePath: string): string {
   const clean = relativePath.replace(/^\/+/, "");
   if (typeof document !== "undefined" && document.baseURI) {
     return new URL(clean, document.baseURI).toString();
   }
-  const base = process.env.NEXT_PUBLIC_BASE_URL || "/";
-  return `${base.endsWith("/") ? base : `${base}/`}${clean}`;
+  return `${BASE_PATH}/`.replace(/\/{2,}/g, "/") + clean;
 }
 
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";

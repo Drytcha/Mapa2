@@ -83,7 +83,15 @@ assert.match(location, /lastEmittedRef/, "ostatnia wysłana pozycja jest pamięt
 // 8. Flota: identyczny odcisk danych nie powoduje re-rendera.
 const fleetHook = read("src/lib/hooks/useLiveFleetState.ts");
 assert.match(app, /useLiveFleetState/, "MapPlanerApp korzysta z wydzielonego hooka floty");
-assert.match(fleetHook, /fleetSignature/, "aktualizacje floty są deduplikowane");
+assert.match(
+  fleetHook,
+  /isSameFleetVehicles/,
+  "aktualizacje floty są deduplikowane porównaniem pole-po-polu (bez alokacji sygnatury)",
+);
+assert.doesNotMatch(fleetHook, /fleetSignature/, "hook nie składa już wielkiego stringa na każdy poll");
+const hub = read("src/lib/core/runtimeHub.ts");
+assert.match(hub, /export function isSameFleetVehicles/, "porównanie floty eksportuje runtimeHub");
+assert.match(hub, /Math\.imul\(hash, 0x01000193\)/, "sygnatura snapshotu liczona jako FNV-1a, nie join");
 
 // 9. Licznik FPS jest opt-in i nic nie robi bez ?perf=1.
 assert.match(hud, /get\("perf"\) === "1"/, "HUD włącza się parametrem ?perf=1");
@@ -105,6 +113,21 @@ assert.ok(
   kursowkaBlock.length > 0 && !/dashArray/.test(kursowkaBlock.slice(0, 2000)),
   "trasa kursu bez wzoru kreskowego (jedna ciągła linia)",
 );
-assert.match(mapView, /createPane\("routeDone"\)/, "przejechany odcinek ma własną warstwę nad trasą");
+// Panele Leafleta są zdefiniowane w jednej tabeli `MAP_PANES` (a nie przez
+// rozproszone `map.createPane`), więc pilnujemy tabeli: kolejności i tego, że
+// panele są naprawdę tworzone w tej kolejności.
+assert.match(
+  mapView,
+  /\{ name: "routeDone", z: "\d+", passive: true \}/,
+  "przejechany odcinek ma własną, bierną warstwę nad trasą",
+);
+const routeDoneZ = Number(mapView.match(/\{ name: "routeDone", z: "(\d+)"/)?.[1] ?? 0);
+const kursowkaZ = Number(mapView.match(/\{ name: "kursowka", z: "(\d+)"/)?.[1] ?? 0);
+assert.ok(routeDoneZ > kursowkaZ, "warstwa przejechanego odcinka leży nad całą trasą kursu");
+assert.match(
+  mapView,
+  /for \(const pane of MAP_PANES\) \{[\s\S]{0,200}map\.createPane\(pane\.name\)/,
+  "wszystkie panele powstają z tabeli MAP_PANES",
+);
 
 console.log("map performance guards passed (canvas dark tiles, no blur, labels, GPS, fleet)");

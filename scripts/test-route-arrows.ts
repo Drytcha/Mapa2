@@ -169,9 +169,18 @@ assert.ok(!/animation\s*:/.test(arrowBlock), "strzałki nie mają animacji");
 const mapView = readFileSync(new URL("../src/components/MapView.tsx", import.meta.url), "utf8");
 assert.ok(!mapView.includes("route-flow"), "mapa nie rysuje już ruchomej linii");
 assert.ok(mapView.includes("routeArrowPoints"), "mapa rysuje statyczne strzałki");
-assert.ok(/createPane\("routeArrows"\)/.test(mapView), "panel strzałek istnieje");
+assert.ok(
+  /\{ name: "routeArrows", z: "\d+", passive: true \}/.test(mapView) &&
+    /map\.createPane\(pane\.name\)/.test(mapView),
+  "panel strzałek istnieje w tabeli MAP_PANES",
+);
 assert.ok(/pane: "routeArrows"/.test(mapView), "markery trafiają do panelu strzałek");
-assert.ok(/routeArrowPane\.style\.pointerEvents = "none"/.test(mapView), "strzałki nie łapią kliknięć");
+// `passive: true` w tabeli MAP_PANES ustawia pointer-events: none na panelu.
+assert.ok(
+  /\{ name: "routeArrows", z: "\d+", passive: true \}/.test(mapView) &&
+    /if \(pane\.passive\) layerPane\.style\.pointerEvents = "none"/.test(mapView),
+  "strzałki nie łapią kliknięć",
+);
 assert.ok(/interactive: false/.test(mapView), "strzałki są nieinteraktywne");
 assert.ok(!/animation/.test(mapView), "mapa nie dodaje animacji do trasy");
 

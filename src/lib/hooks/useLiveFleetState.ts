@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   getLatestFleetSnapshot,
+  isSameFleetVehicles,
   onRuntimeEvent,
   setFleetDemand,
   triggerFleetRefresh,
@@ -12,18 +13,6 @@ import type {
   LiveTrafficSummary,
   WalbrzychOperatorKey,
 } from "@/lib/types";
-
-function fleetSignature(vehicles: LiveBusVehicle[]): string {
-  return vehicles
-    .map(
-      (vehicle) =>
-        `${vehicle.vehicleId}:${vehicle.lat.toFixed(5)}:${vehicle.lon.toFixed(5)}:` +
-        `${vehicle.delaySeconds}:${vehicle.speedKmh?.toFixed(1) ?? ""}:` +
-        `${vehicle.routeName}:${vehicle.kursowka ?? ""}:${vehicle.bearing?.toFixed(0) ?? ""}:` +
-        `${vehicle.tripId ?? ""}:${vehicle.upcomingStops[0]?.sequence ?? ""}:${vehicle.upcomingStops[0]?.scheduledDeparture ?? ""}`,
-    )
-    .join("|");
-}
 
 function computeTrafficSignature(traffic: LiveTrafficSummary | null): string {
   if (!traffic) return "null";
@@ -69,7 +58,7 @@ export function useLiveFleetState({
   }, []);
 
   useEffect(() => {
-    let lastVehicleSig = "";
+    let lastVehicles: LiveBusVehicle[] = [];
     let lastTrafficSig = "";
 
     const applySnapshot = (snapshot: LiveFleetSnapshot) => {
@@ -79,9 +68,9 @@ export function useLiveFleetState({
         setLiveTraffic(snapshot.traffic);
       }
 
-      const nextVehicleSig = fleetSignature(snapshot.vehicles);
-      if (nextVehicleSig === lastVehicleSig) return;
-      lastVehicleSig = nextVehicleSig;
+      // Porównanie pole-po-polu zamiast składania sygnatury stringa.
+      if (isSameFleetVehicles(lastVehicles, snapshot.vehicles)) return;
+      lastVehicles = snapshot.vehicles;
 
       setLiveVehicles(snapshot.vehicles);
       setSelectedLiveBus((prev) =>

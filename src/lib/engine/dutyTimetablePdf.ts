@@ -376,9 +376,9 @@ export function timetableDisplayRows(duty: TimetablePdfDuty): { rows: TimetableD
 /** Exactly one A4 sheet per assigned duty and exactly one table row per trip. */
 export async function createTimetablePdf(data: TimetablePdfData): Promise<jsPDF> {
   if (!data.duties.length) throw new Error("Brak kursówek do wydrukowania.");
-  const { LATO_REGULAR_TTF } = await import("../latoFont");
+  const { loadLatoFontBase64 } = await import("../latoFont");
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true, putOnlyUsedFonts: true });
-  doc.addFileToVFS("Lato-Regular.ttf", LATO_REGULAR_TTF);
+  doc.addFileToVFS("Lato-Regular.ttf", await loadLatoFontBase64());
   doc.addFont("Lato-Regular.ttf", "Lato", "normal");
   doc.setFont("Lato", "normal");
   doc.setProperties({

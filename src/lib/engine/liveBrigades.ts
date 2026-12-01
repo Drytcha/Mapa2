@@ -1,6 +1,7 @@
 import { runDeduped } from "../core/runtimeHub";
 import { waitFor } from "../requests";
 import { idbGetKv, idbSetKv } from "./storage";
+import { STATIC_PAGES } from "../../config/env";
 
 /**
  * Brigade rosters exactly as the Wałbrzych open-data ecosystem publishes them
@@ -91,7 +92,7 @@ async function requestArray<T>(path: string): Promise<T[]> {
   const target = `${API_BASE}/${path}`;
   const localProxyUrl = `/api/transit/livetransport?path=${encodeURIComponent(path)}`;
   const attempts = [
-    ...(process.env.NEXT_PUBLIC_STATIC_EXPORT === "1"
+    ...(STATIC_PAGES
       ? [() => fetchText(target, 5_500)]
       : [() => fetchText(localProxyUrl, 5_500)]),
     () => fetchText(PROXIES[0](target), 12_000),

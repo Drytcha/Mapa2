@@ -178,7 +178,7 @@ export async function createRoutePdf(input: PdfInput) {
   const { width, height, margin, map } = layout;
   const contentWidth = width - margin * 2;
   onProgress?.("Przygotowuję dokument z marginesem 20 mm...");
-  const { LATO_REGULAR_TTF } = await import("./latoFont");
+  const { loadLatoFontBase64 } = await import("./latoFont");
   checkAbort(signal);
   const doc = new jsPDF({
     orientation: layout.orientation,
@@ -187,7 +187,7 @@ export async function createRoutePdf(input: PdfInput) {
     compress: true,
     putOnlyUsedFonts: true,
   });
-  doc.addFileToVFS("Lato-Regular.ttf", LATO_REGULAR_TTF);
+  doc.addFileToVFS("Lato-Regular.ttf", await loadLatoFontBase64());
   doc.addFont("Lato-Regular.ttf", "Lato", "normal");
   doc.setFont("Lato", "normal");
   doc.setProperties({

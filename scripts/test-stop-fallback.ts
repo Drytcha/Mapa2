@@ -5,6 +5,7 @@ import {
   findRefreshedBusStop,
   getBusStopsCacheInfo,
   getSnapshotBusStops,
+  getSnapshotBusStopsAsync,
   mergeRefreshedBusStops,
   stopDisplayName,
   WALBRZYCH_BOUNDS,
@@ -59,8 +60,12 @@ globalThis.fetch = async (input, init) => {
   return new Response("", { status: 404 });
 };
 
-const snapshot = getSnapshotBusStops();
+// Migawka jest teraz leniwym chunkiem: asynchroniczny wariant czeka na dane,
+// synchroniczny zwraca to, co już jest w pamięci (po prefetchu — komplet).
+assert.deepEqual(getSnapshotBusStops(), [], "before prefetch the sync snapshot is empty");
+const snapshot = await getSnapshotBusStopsAsync();
 assert.ok(snapshot.length > 400, "the built-in snapshot should make stops available immediately");
+assert.ok(getSnapshotBusStops().length > 400, "after await the sync snapshot is warm too");
 assert.ok(snapshot.every((stop) => stop.source === "snapshot" && stop.lines.length > 0 && !stop.gtfsId));
 const snapshotStop = snapshot.find((stop) => stop.name === "Piłsudskiego - Plac Tuwima");
 assert.ok(snapshotStop);

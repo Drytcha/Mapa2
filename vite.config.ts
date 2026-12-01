@@ -104,10 +104,12 @@ function lineRouteOverridesDevApi(): Plugin {
 }
 
 // GitHub Pages serwuje repo pod /Mapa2/, więc assets muszą mieć ten prefiks.
+// Kolejność: NEXT_PUBLIC_BASE_PATH (starsze pipeline'y) -> BASE_PATH -> "/".
 // Lokalnie (bez env) używamy "/", żeby `npm run dev` działał pod localhost:5173/.
-const basePath = process.env.NEXT_PUBLIC_BASE_PATH
-  ? `${process.env.NEXT_PUBLIC_BASE_PATH.replace(/\/+$/, "")}/`
-  : "/";
+const rawBasePath = process.env.NEXT_PUBLIC_BASE_PATH || process.env.BASE_PATH;
+const basePath = rawBasePath ? `${rawBasePath.replace(/\/+$/, "")}/` : "/";
+const isStaticBuild =
+  process.env.VITE_STATIC_PAGES === "1" || process.env.NEXT_PUBLIC_STATIC_EXPORT === "1";
 
 // Domyślnie budujemy rozbite, cache'owalne paczki JS/CSS + leniwe chunki Planisty.
 // Pojedynczy plik HTML można nadal wymusić przez SINGLE_FILE=1.
@@ -120,6 +122,10 @@ export default defineConfig({
     host: "0.0.0.0",
     allowedHosts: [".e2b.app"],
   },
+  // `?url` na archiwum GTFS/PDF-owym foncie nie może zamienić się w data-URL:
+  // pliki muszą wylądować w `dist/assets` (albo zostać wbudowane dopiero przez
+  // wtyczkę single-file, która sama podejmuje decyzję).
+  assetsInclude: ["**/*.woff2"],
   plugins: [
     lineRouteOverridesDevApi(),
     react(),
@@ -128,6 +134,17 @@ export default defineConfig({
   ],
   worker: {
     format: "es",
+  },
+  // Eksponujemy konfigurację jako `import.meta.env` (patrz `src/config/env.ts`).
+  // `define` jest tu tylko dla starszych ścieżek czytających `process.env`
+  // w kodzie zależności — aplikacja sama nie czyta już `process`.
+  define: {
+    __APP_STATIC_PAGES__: JSON.stringify(isStaticBuild),
+  },
+  optimizeDeps: {
+    // jsPDF jest ładowany dopiero przy eksporcie PDF; niech esbuild przygotuje
+    // go z wyprzedzeniem, żeby pierwszy eksport nie czekał na analizę paczki.
+    include: ["jspdf", "leaflet", "luxon", "fflate"],
   },
   build: useSingleFile
     ? undefined
@@ -143,6 +160,14 @@ export default defineConfig({
                 !id.includes("line-route-overrides.json")
               ) {
                 return "transit-data";
+              }
+              // The Worker imports the same override module as the main thread.
+              // Without a shared chunk Rollup emitted the 219 kB JSON twice.
+              if (id.includes("line-route-overrides.json")) {
+                return "route-overrides";
+              }
+              if (id.includes("/node_modules/lucide-react/")) {
+                return "vendor-icons";
               }
               if (!id.includes("node_modules")) return undefined;
               if (

@@ -158,10 +158,21 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
-      # Vite: build produkcyjny. NEXT_PUBLIC_* zostawione dla zgodności, jeżeli
-      # vite.config.ts czyta base z tych zmiennych. Jeśli nie – są nieszkodliwe.
+      # Statyczny typecheck + strażnicy konfiguracji i testów jednostkowych.
+      # Wcześniej CI uruchamiało tylko `vite build`, więc błędy typów (mimo
+      # `strict` + `noUnusedLocals`) i regresje testów przechodziły niezauważone.
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Guards (env + testy jednostkowe)
+        run: npm run check:env && npm run test:unit
+        continue-on-error: false
+
+      # Vite: build produkcyjny. NEXT_PUBLIC_* zostawione dla zgodności —
+      # aplikacja czyta już `VITE_*`/`import.meta.env` (src/config/env.ts).
       - name: Build (Vite)
         env:
+          VITE_STATIC_PAGES: "1"
           NEXT_PUBLIC_STATIC_EXPORT: "1"
           NEXT_PUBLIC_BASE_PATH: "/Mapa2"
           GITHUB_PAGES: "true"

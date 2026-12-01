@@ -11,6 +11,8 @@
  *     exported/imported as `line-route-overrides.json`.
  */
 
+import { ROUTE_OVERRIDES_URL } from "../../config/env";
+import { reportDiagnostic } from "../core/diagnostics";
 import { emitRuntimeEvent, runDeduped } from "../core/runtimeHub";
 import { foldStopKey } from "../core/text";
 import {
@@ -297,7 +299,9 @@ if (typeof window !== "undefined") {
     (window as Window & { requestIdleCallback?: (cb: () => void) => number })
       .requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 120));
   schedule(() => {
-    void initLineRouteOverrides().catch(() => undefined);
+    void initLineRouteOverrides().catch((error) => {
+      reportDiagnostic("warn", "route-overrides", error, "init");
+    });
   });
 } else if (bundledLoaded) {
   rebuildMerged(false);
@@ -563,13 +567,7 @@ function buildEffectiveFile(): LineRouteOverridesFile {
 }
 
 function customRemoteUrl(): string | null {
-  try {
-    const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-    const url = env?.VITE_ROUTE_OVERRIDES_URL?.trim();
-    return url || null;
-  } catch {
-    return null;
-  }
+  return ROUTE_OVERRIDES_URL ?? null;
 }
 
 function githubRawUrl(cfg: Pick<GitHubPublishConfig, "owner" | "repo" | "branch" | "path">): string {
@@ -631,7 +629,9 @@ async function fetchJsonWithTimeout(
       return { ok: false, status: res.status, json: null };
     }
     return { ok: true, status: res.status, json: JSON.parse(text) };
-  } catch {
+  } catch (error) {
+    // Timeout/CORS to normalny stan offline — zapisujemy tylko do diagnostyki.
+    reportDiagnostic("warn", "route-overrides", error, url);
     return { ok: false, status: 0, json: null };
   } finally {
     clearTimeout(timer);
@@ -650,8 +650,9 @@ async function tryWriteDevApi(file: LineRouteOverridesFile): Promise<boolean> {
       devApiAvailable = true;
       return true;
     }
-  } catch {
+  } catch (error) {
     /* Static build or offline — fall through cleanly. */
+    reportDiagnostic("warn", "route-overrides", error, "dev-api PUT");
   }
   return false;
 }
