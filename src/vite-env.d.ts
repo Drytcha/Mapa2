@@ -21,6 +21,8 @@ interface ImportMetaEnv {
   readonly VITE_OVERPASS_URL?: string;
   readonly VITE_ROUTE_OVERRIDES_URL?: string;
   readonly VITE_APP_NAME?: string;
+  /** Origin Workera Cloudflare z API wspólnej historii kursów (`worker/index.ts`). */
+  readonly VITE_HISTORY_API_URL?: string;
 }
 
 interface ImportMeta {
