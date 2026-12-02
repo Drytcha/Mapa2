@@ -382,7 +382,7 @@ export default function DutyMileageCalculator({
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <div className="flex h-8 items-center rounded-[10px] border border-line bg-raised p-0.5">
+                <div className="flex min-h-8 items-center rounded-[10px] border border-line bg-raised p-0.5">
                   <button
                     type="button"
                     onClick={() => setDateId(shiftDateId(dateId, -1))}
@@ -398,7 +398,7 @@ export default function DutyMileageCalculator({
                       onClick={() => setDateId(d.id)}
                       aria-pressed={d.id === dateId}
                       className={cn(
-                        "h-7 rounded-md px-2 text-2sm font-bold transition-colors",
+                        "min-h-7 rounded-md px-2 py-1 text-2sm font-bold leading-tight transition-colors",
                         d.id === dateId
                           ? "bg-brand text-on-brand shadow-xs"
                           : "text-mute hover:bg-surface hover:text-ink",
@@ -485,7 +485,7 @@ export default function DutyMileageCalculator({
                 setInternalBlockId(e.target.value);
                 if (picked && onSelectBrigade) onSelectBrigade(picked);
               }}
-              className="h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 text-body font-bold text-ink outline-none focus:border-brand/60 focus:bg-surface disabled:opacity-50"
+              className="min-h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 py-1.5 text-body font-bold text-ink outline-none focus:border-brand/60 focus:bg-surface disabled:opacity-50"
             >
               {filteredDuties.length === 0 ? (
                 <option value="">
@@ -646,7 +646,7 @@ export default function DutyMileageCalculator({
                     data-testid="duty-mileage-export-csv"
                     onClick={handleExportCsv}
                     title="Pobierz szczegółowe wyliczenie kursów w przedziale czasu do CSV"
-                    className="flex h-8 shrink-0 items-center gap-1 rounded-[10px] border border-line bg-surface px-2.5 text-2sm font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
+                    className="flex min-h-8 shrink-0 items-center gap-1 rounded-[10px] border border-line bg-surface px-2.5 py-1 text-2sm font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
                   >
                     <Download className="h-3.5 w-3.5" />
                     CSV
@@ -764,7 +764,7 @@ export default function DutyMileageCalculator({
                                   );
                                 }}
                                 title="Pokaż przebieg kursu na mapie"
-                                className="inline-flex h-5 items-center gap-0.5 rounded border border-line bg-raised px-1.5 text-tiny font-bold text-brand-ink hover:border-brand/50"
+                                className="inline-flex min-h-5 items-center gap-0.5 rounded border border-line bg-raised px-1.5 py-0.5 text-tiny font-bold text-brand-ink hover:border-brand/50"
                               >
                                 {previewBusyId === slice.tripId ? (
                                   <Loader2 className="h-2.5 w-2.5 animate-spin" />

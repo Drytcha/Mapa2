@@ -174,7 +174,7 @@ function BusRow({
       <div className="min-w-0">
         <div className="flex items-start gap-1.5">
           <span
-            className="metric grid h-5 min-w-[22px] shrink-0 place-items-center rounded-md px-1 text-2sm font-extrabold"
+            className="metric grid min-h-5 min-w-[22px] shrink-0 place-items-center rounded-md px-1 py-0.5 text-2sm font-extrabold leading-tight"
             style={{
               backgroundColor: leg.routeColor,
               color: leg.routeTextColor,
