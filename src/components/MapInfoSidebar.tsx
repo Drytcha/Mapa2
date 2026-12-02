@@ -611,6 +611,8 @@ function MapInfoSidebarInner({
   // so we give them a clean slim navigation strip at top ("← Menu" + "Zwiń").
   const isCustomCardView =
     view === "planner" || view === "stop" || view === "bus" || view === "course";
+  // Menu pozostaje wąską szufladą, ale narzędzia na telefonie mają cały ekran.
+  const mobileFullView = !showRail && view !== "home";
 
   return (
     <div
@@ -794,7 +796,7 @@ function MapInfoSidebarInner({
       )}
 
       {/* Tło zamykające szufladę wyłącznie na telefonie (<md) */}
-      {open && !showRail && (
+      {open && !showRail && !mobileFullView && (
         <button
           type="button"
           aria-label="Zwiń panel boczny i pokaż mapę"
@@ -811,6 +813,7 @@ function MapInfoSidebarInner({
         data-testid="map-info-sidebar"
         data-open={open ? "true" : "false"}
         data-view={view}
+        data-mobile-full={mobileFullView ? "true" : "false"}
         inert={!open}
         style={
           customWidth !== null
@@ -819,11 +822,15 @@ function MapInfoSidebarInner({
         }
         className={cn(
           "pointer-events-auto absolute inset-y-0 flex h-full w-[min(320px,86vw)] flex-col overflow-hidden border-r border-line/55 bg-surface shadow-[8px_0_30px_rgba(15,23,42,0.10)] transition-transform duration-200 ease-out",
-          customWidth !== null
-            ? "sm:w-[var(--sidebar-w)]"
-            : isStaff
-              ? "sm:w-[392px] 2xl:w-[408px]"
-              : "sm:w-[360px]",
+          mobileFullView
+            ? "w-full"
+            : showRail && customWidth !== null
+              ? "sm:w-[var(--sidebar-w)]"
+              : showRail && isStaff
+                ? "sm:w-[392px] 2xl:w-[408px]"
+                : showRail
+                  ? "sm:w-[360px]"
+                  : "",
           showRail ? "left-12" : "left-0",
           open ? "translate-x-0" : "pointer-events-none -translate-x-[calc(100%+56px)]",
         )}
@@ -838,7 +845,8 @@ function MapInfoSidebarInner({
           onPointerDown={handleResizeStart}
           onDoubleClick={handleResizeReset}
           className={cn(
-            "absolute inset-y-0 right-0 z-30 hidden w-1.5 cursor-col-resize transition-colors sm:block",
+            "absolute inset-y-0 right-0 z-30 hidden w-1.5 cursor-col-resize transition-colors",
+            showRail && "sm:block",
             isResizing ? "bg-brand/60" : "hover:bg-brand/35",
           )}
         />
