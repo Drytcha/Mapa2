@@ -83,6 +83,39 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Rozmiar tekstu wybierany przez użytkownika („A−” / „A+”).
+ *
+ * Jeden mnożnik steruje całą typografią: każdy stopień skali poniżej jest
+ * `Npx * var(--text-scale)`, a `.text-*` i tak odwołuje się do zmiennej
+ * (`font-size: var(--text-body)`), więc zmiana atrybutu na `<html>` przeskalowuje
+ * panele, listy, okna dialogowe i etykiety na mapie naraz. Odstępy (rem) nie
+ * rosną, więc układ nie puchnie tak jak przy zmianie `font-size` na `<html>`.
+ *
+ * Stopień ustawia `data-text-scale` na `<html>`: przed pierwszym renderem
+ * `themeBoot.ts` (bez mignięcia), potem store preferencji. Lista stopni musi
+ * być zgodna z `src/lib/textScale.ts` — pilnuje tego test `test-text-scale`.
+ *
+ * „default” to środek zakresu (jeden stopień w dół, trzy w górę): baza skali
+ * jest już podniesiona względem dawnej, więc to domyślne ustawienie jest
+ * czytelne dla osób starszych, a nie „rozdymane”.
+ */
+:root {
+  --text-scale: 1;
+}
+:root[data-text-scale="compact"] {
+  --text-scale: 0.9;
+}
+:root[data-text-scale="large"] {
+  --text-scale: 1.15;
+}
+:root[data-text-scale="xlarge"] {
+  --text-scale: 1.3;
+}
+:root[data-text-scale="xxlarge"] {
+  --text-scale: 1.5;
+}
+
 @theme {
   --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
@@ -96,24 +129,32 @@
    * „prawie takie samo” rozmiary. Teraz każdy stopień ma nazwę i jedno źródło
    * prawdy, a arbitralne wartości nie są już w kodzie (pilnuje tego test).
    *
-   * Rozmiary poniżej 12 px są celowe: to gęste etykiety mapy (numer przystanku,
-   * opóźnienie, chip linii), gdzie liczy się każdy piksel. Nazwy (`tiny`,
-   * `mini`, `2sm`) opisują rolę, nie wartość — gdyby skala kiedyś się zmieniła,
-   * wystarczy zmienić jedno miejsce.
+   * Każdy stopień to baza razy `--text-scale` — patrz blok wyżej.
+   *
+   * Baza jest świadomie **ściśnięta ku górze** (2026-12): dawne 6–12 px to
+   * za mało dla osób starszych, a rozrzut 6–31 px dawał wrażenie „rozjazdu”
+   * liter na jednym ekranie. Najmniejsze etykiety poszły w górę o 2 px,
+   * środek skali („body”) do 14 px, a największe tytuły prawie bez zmian —
+   * więc proporcja największy/najmniejszy spadła z 5,2× do 4×.
+   *
+   * Rozmiary poniżej 12 px są nadal celowe: to gęste etykiety mapy (numer
+   * przystanku, opóźnienie, chip linii), gdzie liczy się każdy piksel. Nazwy
+   * (`tiny`, `mini`, `2sm`) opisują rolę, nie wartość — gdyby skala kiedyś się
+   * zmieniła, wystarczy zmienić to jedno miejsce.
    */
-  --text-3xs: 6px;
-  --text-2xs: 7px;
-  --text-tiny: 8px;
-  --text-mini: 9px;
-  --text-2sm: 10px;
-  --text-sm2: 11px;
-  --text-body: 12px;
-  --text-md: 13px;
-  --text-lg2: 14px;
-  --text-xl2: 15px;
-  --text-2xl2: 19px;
-  --text-3xl2: 23px;
-  --text-4xl2: 31px;
+  --text-3xs: calc(8px * var(--text-scale));
+  --text-2xs: calc(9px * var(--text-scale));
+  --text-tiny: calc(10px * var(--text-scale));
+  --text-mini: calc(11px * var(--text-scale));
+  --text-2sm: calc(12px * var(--text-scale));
+  --text-sm2: calc(13px * var(--text-scale));
+  --text-body: calc(14px * var(--text-scale));
+  --text-md: calc(15px * var(--text-scale));
+  --text-lg2: calc(16px * var(--text-scale));
+  --text-xl2: calc(17px * var(--text-scale));
+  --text-2xl2: calc(20px * var(--text-scale));
+  --text-3xl2: calc(24px * var(--text-scale));
+  --text-4xl2: calc(32px * var(--text-scale));
 
   --color-canvas: #f1f3ee;
   --color-surface: #ffffff;
@@ -249,11 +290,19 @@ button {
 }
 
 /* -------------------------------- Leaflet -------------------------------- */
+/*
+ * Rozmiary czcionek markerów i dymków na mapie też idą przez `--text-scale`
+ * („A−” / „A+”): numer linii na pigułce autobusu to dla pasażera często
+ * najważniejszy tekst na ekranie, więc ma rosnąć razem z resztą interfejsu.
+ * Wysokości pigułek są stałe, ale mają zapas: największy stopień (1,5×) daje
+ * 17 px w 29 px — tekst nie wychodzi poza pigułkę. Kółko operatora rośnie
+ * razem z literą, bo nie ma zapasu.
+ */
 
 .leaflet-container {
   font-family: var(--font-sans);
   background: #dde5d8;
-  font-size: 11.6px;
+  font-size: calc(11.6px * var(--text-scale));
   -webkit-user-select: none;
   user-select: none;
 }
@@ -344,7 +393,7 @@ button {
   border-bottom: none !important;
   background: color-mix(in srgb, var(--color-surface) 82%, transparent) !important;
   color: var(--color-mute) !important;
-  font-size: 8px !important;
+  font-size: calc(8px * var(--text-scale)) !important;
   line-height: 1.25 !important;
   padding: 1px 5px !important;
   max-width: calc(100vw - 12px);
@@ -366,7 +415,7 @@ button {
   color: var(--color-ink);
   box-shadow: 0 8px 22px rgb(8 30 20 / 14%);
   font-family: var(--font-sans);
-  font-size: 10.2px;
+  font-size: calc(10.2px * var(--text-scale));
   font-weight: 700;
   padding: 4px 8px;
   letter-spacing: 0.01em;
@@ -409,7 +458,7 @@ button {
   padding-bottom: 4px;
   border-bottom: 1px solid var(--color-line);
   color: var(--color-mute);
-  font-size: 8px;
+  font-size: calc(8px * var(--text-scale));
   font-weight: 800;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -420,7 +469,7 @@ button {
   justify-content: space-between;
   gap: 14px;
   padding: 1px 0;
-  font-size: 8.9px;
+  font-size: calc(8.9px * var(--text-scale));
 }
 .live-bus-tooltip .bus-tooltip-key {
   flex: 0 0 auto;
@@ -447,7 +496,7 @@ button {
   box-shadow: none;
   color: #1558b0;
   font-family: var(--font-sans);
-  font-size: 11.6px;
+  font-size: calc(11.6px * var(--text-scale));
   font-weight: 800;
   letter-spacing: -0.01em;
   line-height: 1.15;
@@ -520,7 +569,7 @@ path.course-stop--tappable:hover {
     0 4px 12px rgb(5 30 20 / 30%),
     0 1px 2px rgb(5 30 20 / 22%);
   font-family: var(--font-mono);
-  font-size: 11.1px;
+  font-size: calc(11.1px * var(--text-scale));
   font-weight: 700;
   line-height: 1;
   transition: transform 0.15s ease;
@@ -543,7 +592,7 @@ path.course-stop--tappable:hover {
   border-color: #0d4f3b;
   width: 26px;
   height: 26px;
-  font-size: 9.8px;
+  font-size: calc(9.8px * var(--text-scale));
 }
 .pin--start::before {
   content: "";
@@ -688,7 +737,7 @@ path.course-stop--tappable:hover {
   color: var(--delay-fg, #0f172a);
   border: 2.5px solid #ffffff;
   font-family: var(--font-mono);
-  font-size: 11.6px;
+  font-size: calc(11.6px * var(--text-scale));
   font-weight: 800;
   line-height: 1;
   box-shadow:
@@ -740,36 +789,36 @@ path.course-stop--tappable:hover {
 [data-zoom-tier="city"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus {
   height: 26px;
   padding: 0 8.5px 0 6px;
-  font-size: 10.7px;
+  font-size: calc(10.7px * var(--text-scale));
   border-width: 2.25px;
 }
 [data-zoom-tier="city"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-line,
 [data-zoom-tier="city"]
   .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
   .live-bus-veh--solo {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
 }
 [data-zoom-tier="city"]
   .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
   .live-bus-veh:not(.live-bus-veh--solo) {
-  font-size: 10.2px;
+  font-size: calc(10.2px * var(--text-scale));
 }
 [data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus {
   height: 23px;
   padding: 0 7.5px 0 5px;
-  font-size: 9.8px;
+  font-size: calc(9.8px * var(--text-scale));
   border-width: 2px;
 }
 [data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-line,
 [data-zoom-tier="far"]
   .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
   .live-bus-veh--solo {
-  font-size: 10.7px;
+  font-size: calc(10.7px * var(--text-scale));
 }
 [data-zoom-tier="far"]
   .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
   .live-bus-veh:not(.live-bus-veh--solo) {
-  font-size: 9.4px;
+  font-size: calc(9.4px * var(--text-scale));
 }
 [data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-arrow {
   width: 17px;
@@ -788,7 +837,7 @@ path.course-stop--tappable:hover {
     height: 25px;
     min-width: 0;
     padding: 0 8px 0 5.5px;
-    font-size: 10.7px;
+    font-size: calc(10.7px * var(--text-scale));
     border-width: 2px;
   }
   [data-zoom-tier="close"] .leaflet-vehicles-pane .live-bus--with-op,
@@ -797,12 +846,12 @@ path.course-stop--tappable:hover {
     padding-left: 10px;
   }
   .leaflet-vehicles-pane .live-bus-op {
-    width: 15px;
-    height: 15px;
-    font-size: 8px;
+    width: calc(15px * var(--text-scale));
+    height: calc(15px * var(--text-scale));
+    font-size: calc(8px * var(--text-scale));
   }
   .leaflet-vehicles-pane .live-bus-chip {
-    font-size: 8.5px;
+    font-size: calc(8.5px * var(--text-scale));
   }
   .leaflet-vehicles-pane .live-bus-arrow {
     width: 18px;
@@ -819,12 +868,12 @@ path.course-stop--tappable:hover {
   top: -6px;
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: calc(18px * var(--text-scale));
+  height: calc(18px * var(--text-scale));
   border-radius: 50%;
   border: 1.75px solid #ffffff;
   font-family: var(--font-sans);
-  font-size: 8.9px;
+  font-size: calc(8.9px * var(--text-scale));
   font-weight: 900;
   box-shadow:
     0 0 0 1px rgba(15, 23, 42, 0.72),
@@ -860,16 +909,16 @@ path.course-stop--tappable:hover {
   gap: 3px;
 }
 .live-bus-line {
-  font-size: 12.9px;
+  font-size: calc(12.9px * var(--text-scale));
   font-weight: 900;
 }
 .live-bus-veh {
-  font-size: 10.7px;
+  font-size: calc(10.7px * var(--text-scale));
   font-weight: 800;
   opacity: 0.96;
 }
 .live-bus-veh--solo {
-  font-size: 12.4px;
+  font-size: calc(12.4px * var(--text-scale));
   font-weight: 900;
   opacity: 1;
 }
@@ -921,7 +970,7 @@ path.course-stop--tappable:hover {
 }
 .course-stop-num {
   font-family: var(--font-mono);
-  font-size: 9.4px;
+  font-size: calc(9.4px * var(--text-scale));
   font-weight: 900;
   line-height: 1;
   letter-spacing: -0.04em;
@@ -934,7 +983,7 @@ path.course-stop--tappable:hover {
   opacity: 0.65;
 }
 [data-zoom-tier="far"] .course-stop-num {
-  font-size: 8px;
+  font-size: calc(8px * var(--text-scale));
 }
 .live-bus-dot {
   width: 9px;
@@ -955,7 +1004,7 @@ path.course-stop--tappable:hover {
   background: var(--delay-bg, #475569);
   color: var(--delay-fg, #ffffff);
   font-family: var(--font-mono);
-  font-size: 9.8px;
+  font-size: calc(9.8px * var(--text-scale));
   font-weight: 800;
   line-height: 1;
   white-space: nowrap;
@@ -1041,7 +1090,7 @@ path.course-stop--tappable:hover {
   background: #0d4f3b;
   color: #ffffff;
   font-family: var(--font-mono);
-  font-size: 10.2px;
+  font-size: calc(10.2px * var(--text-scale));
   font-weight: 800;
   line-height: 1;
 }
@@ -1065,7 +1114,7 @@ path.course-stop--tappable:hover {
   background: var(--color-surface);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-size: 8px;
+  font-size: calc(8px * var(--text-scale));
   font-weight: 800;
   letter-spacing: 0.02em;
   box-shadow: 0 2px 8px rgb(8 30 20 / 22%);

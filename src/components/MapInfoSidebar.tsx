@@ -59,6 +59,9 @@ import {
 } from "@/lib/favorites";
 import BusSearch from "./BusSearch";
 import { Logo } from "./UI";
+import { TextSizeControl, TextSizeGlyph, TextSizeStepButton } from "./TextSizeControls";
+import type { TextSizeStepDirection } from "./TextSizeControls";
+import { TEXT_SCALE_LABELS, canStepTextScale, type TextScaleLevel } from "@/lib/textScale";
 
 export type SidebarView =
   | "home"
@@ -184,6 +187,7 @@ function RailButton({
   dotColor,
   onClick,
   testId,
+  disabled,
 }: {
   icon: ReactNode;
   label: string;
@@ -191,6 +195,8 @@ function RailButton({
   dotColor?: string;
   onClick: () => void;
   testId?: string;
+  /** Przyciski „A−” / „A+” wyłączają się na końcach zakresu. */
+  disabled?: boolean;
 }) {
   return (
     <button
@@ -200,8 +206,9 @@ function RailButton({
       aria-pressed={active}
       title={label}
       onClick={onClick}
+      disabled={disabled}
       className={cn(
-        "relative grid h-9 w-9 place-items-center rounded-[10px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+        "relative grid h-9 w-9 place-items-center rounded-[10px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-ink-soft",
         active ? "bg-brand-soft text-brand-ink" : "text-ink-soft hover:bg-soft hover:text-ink",
       )}
     >
@@ -240,6 +247,9 @@ export interface MapInfoSidebarProps {
   isDispatcher?: boolean;
   theme?: ThemeMode;
   onToggleTheme?: () => void;
+  /** Rozmiar tekstu („A−” / „A+”); bez `onStepTextScale` przyciski się nie pokazują. */
+  textScale?: TextScaleLevel;
+  onStepTextScale?: (delta: TextSizeStepDirection) => void;
   // Navigation actions
   kursowkiOpen?: boolean;
   linesOpen?: boolean;
@@ -354,6 +364,8 @@ function MapInfoSidebarInner({
   isDispatcher = role === "dispatcher",
   theme = "light",
   onToggleTheme,
+  textScale = "default",
+  onStepTextScale,
   kursowkiOpen = false,
   linesOpen = false,
   onOpenKursowki,
@@ -528,14 +540,17 @@ function MapInfoSidebarInner({
       className="pointer-events-none absolute inset-0 overflow-hidden"
       style={layerStyle("sidebar")}
     >
-      {/* Stały wąski pasek ikon przy lewej krawędzi (desktop md+) */}
+      {/* Stały wąski pasek ikon przy lewej krawędzi (desktop md+). Po dołożeniu
+          „A−” / „A+” na niskim oknie (np. laptop z otwartą konsolą) lista może
+          nie zmieścić się na wysokość — wtedy przewija się, zamiast uciąć
+          dolne ikony. */}
       {showRail && (
         <nav
           ref={railRef}
           aria-label="Pasek nawigacji mapy"
           data-testid="map-icon-rail"
           style={layerStyle("sidebarRail")}
-          className="pointer-events-auto absolute inset-y-0 left-0 flex w-12 flex-col items-center gap-1.5 border-r border-line/55 bg-surface py-2.5"
+          className="no-scrollbar pointer-events-auto absolute inset-y-0 left-0 flex w-12 flex-col items-center gap-1.5 overflow-y-auto border-r border-line/55 bg-surface py-2.5"
         >
           <RailButton
             testId="map-sidebar-toggle"
@@ -640,6 +655,26 @@ function MapInfoSidebarInner({
                 </span>
               </button>
             )}
+            {/* Rozmiar tekstu zawsze pod ręką (szyna jest widoczna nawet przy
+                zwiniętym panelu) — osoby starsze nie będą szukać go w menu. */}
+            {onStepTextScale && (
+              <>
+                <RailButton
+                  testId="rail-text-size-down"
+                  label={`Zmniejsz rozmiar tekstu (teraz: ${TEXT_SCALE_LABELS[textScale]})`}
+                  disabled={!canStepTextScale(textScale, -1)}
+                  onClick={() => onStepTextScale(-1)}
+                  icon={<TextSizeGlyph direction={-1} />}
+                />
+                <RailButton
+                  testId="rail-text-size-up"
+                  label={`Powiększ rozmiar tekstu (teraz: ${TEXT_SCALE_LABELS[textScale]})`}
+                  disabled={!canStepTextScale(textScale, 1)}
+                  onClick={() => onStepTextScale(1)}
+                  icon={<TextSizeGlyph direction={1} />}
+                />
+              </>
+            )}
             {onToggleTheme && (
               <RailButton
                 testId="rail-theme"
@@ -705,6 +740,25 @@ function MapInfoSidebarInner({
               )}
             </div>
             <div className="flex items-center gap-1">
+              {/* Na telefonie nie ma szyny, więc „A−” / „A+” trafiają do paska. */}
+              {!showRail && onStepTextScale && (
+                <>
+                  <TextSizeStepButton
+                    direction={-1}
+                    size="sm"
+                    textScale={textScale}
+                    onStep={onStepTextScale}
+                    testId="sidebar-text-size-down"
+                  />
+                  <TextSizeStepButton
+                    direction={1}
+                    size="sm"
+                    textScale={textScale}
+                    onStep={onStepTextScale}
+                    testId="sidebar-text-size-up"
+                  />
+                </>
+              )}
               {!showRail && onToggleTheme && (
                 <button
                   type="button"
@@ -1097,11 +1151,15 @@ function MapInfoSidebarInner({
                 />
               </section>
 
-              {/* Ustawienia mapy — gładka lista skrótów do pojedynczych widoków */}
+              {/* Ustawienia — rozmiar tekstu (A− / A+) i gładka lista skrótów do
+                  pojedynczych widoków. Rozmiar tekstu jest opisany słowami i ma
+                  nazwę stopnia, bo same ikony nie mówią, co się zmieni. */}
               <section className="flex flex-col gap-0.5">
-                <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">
-                  Ustawienia mapy
-                </span>
+                <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">Ustawienia</span>
+
+                {onStepTextScale && (
+                  <TextSizeControl textScale={textScale} onStep={onStepTextScale} />
+                )}
 
                 <SidebarSummaryRow
                   testId="sidebar-nav-visibility"

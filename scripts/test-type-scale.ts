@@ -5,6 +5,11 @@
  * rozmiarach z krokiem 0.5 px. Ten test pilnuje, żeby nie wróciły: każdy
  * rozmiar tekstu ma pochodzić ze skali w `globals.css`, a nie z liczby
  * wpisanej w komponencie.
+ *
+ * Od 2026-12 każdy stopień to baza razy `--text-scale` (przyciski „A−” / „A+”
+ * dla osób starszych); test sprawdza obie części — bazę **i** mnożnik — żeby
+ * ktoś nie „poprawił” stopnia na gołe `px` i nie odciął go od suwaka.
+ * Mnożniki i stopnie użytkownika pilnuje `test-text-scale`.
  */
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
@@ -14,25 +19,33 @@ const css = await read("src/app/globals.css");
 
 // ── 1. Skala jest zdefiniowana w @theme ───────────────────────────────────
 const steps: Array<[string, number]> = [
-  ["3xs", 6],
-  ["2xs", 7],
-  ["tiny", 8],
-  ["mini", 9],
-  ["2sm", 10],
-  ["sm2", 11],
-  ["body", 12],
-  ["md", 13],
-  ["lg2", 14],
-  ["xl2", 15],
-  ["2xl2", 19],
-  ["3xl2", 23],
-  ["4xl2", 31],
+  ["3xs", 8],
+  ["2xs", 9],
+  ["tiny", 10],
+  ["mini", 11],
+  ["2sm", 12],
+  ["sm2", 13],
+  ["body", 14],
+  ["md", 15],
+  ["lg2", 16],
+  ["xl2", 17],
+  ["2xl2", 20],
+  ["3xl2", 24],
+  ["4xl2", 32],
 ];
 // Historia skali (2026-12-01): migracja na nazwane stopnie zaokrąglała drobny
 // tekst w górę, potem skala poszła o stopień w dół, a na końcu wróciła +1 px
 // na życzenie użytkownika. Efekt netto: `tiny` = 8 (tyle co przed migracją),
 // a `3xs`/`2xs` są o 1 px mniejsze niż wtedy — bo to etykiety mapy, gdzie
 // liczy się każdy piksel.
+//
+// 2026-12-02 (czytelność dla osób starszych): podstawa skali idzie o ~2 px
+// w górę na małych stopniach (6/7/8/9/10/11/12 → 8/9/10/11/12/13/14), środek
+// o +1–2 px, a największe tytuły prawie bez zmian (19→20, 23→24, 31→32).
+// Cel: najmniejszy tekst przestaje być mikroskopijny, a rozrzut
+// największy/najmniejszy maleje z 5,2× do 4× — to ten „rozjazd liter”.
+// Przyrostek `* var(--text-scale)` pozwala dodatkowo powiększyć wszystko
+// przyciskami „A+” (do 1,5×) bez ruszania układu.
 //
 // Ważne: NIE zaokrąglamy „najbliższym stopniem” przy zmianach — to właśnie
 // zaokrąglanie w górę dało poczucie „wszystko spuchło”.
@@ -45,8 +58,8 @@ for (const [name, px] of steps) {
   // potrafi przestawić deklaracje, a test ma pilnować wartości, nie układu.
   assert.match(
     css,
-    new RegExp(`--text-${name}\\s*:\\s*${px}px\\s*;`),
-    `skala ma stopień text-${name} = ${px}px`,
+    new RegExp(`--text-${name}\\s*:\\s*calc\\(${px}px \\* var\\(--text-scale\\)\\)\\s*;`),
+    `skala ma stopień text-${name} = calc(${px}px * var(--text-scale))`,
   );
 }
 
@@ -101,6 +114,20 @@ assert.match(
   /gęste etykiety mapy/,
   "skala tłumaczy, skąd biorą się bardzo małe rozmiary (etykiety mapy)",
 );
+
+// ── 5b. Żaden stopień nie jest gołym `px` (odcięty od „A−” / „A+”) ─────────
+{
+  const bare = [...css.matchAll(/--text-([a-z0-9]+)\s*:\s*(\d+(?:\.\d+)?px)\s*;/g)].map(
+    (match) => `--text-${match[1]}: ${match[2]}`,
+  );
+  assert.deepEqual(
+    bare.filter(
+      (decl) => !/^--text-(xs|sm|base|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl|8xl|9xl):/.test(decl),
+    ),
+    [],
+    "każdy własny stopień skali mnoży bazę przez var(--text-scale)",
+  );
+}
 
 // ── 4. Komponenty nie używają domyślnych stopni Tailwinda ────────────────
 // `text-xs` (12px), `text-lg` (18px), `text-2xl` (24px) itd. żyją w Tailwindzie
