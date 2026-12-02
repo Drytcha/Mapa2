@@ -682,6 +682,26 @@ function MapPlanerWorkspace() {
 
   const mapRef = useRef<MapHandle | null>(null);
   const mapAreaRef = useRef<HTMLElement | null>(null);
+  // HUD mapy jest poza panelem: jego odsunięcie musi śledzić faktyczną
+  // szerokość panelu, także podczas przeciągania i po przywróceniu z pamięci.
+  useEffect(() => {
+    const mapArea = mapAreaRef.current;
+    const sidebar = mapArea?.querySelector<HTMLElement>("#map-info-sidebar");
+    if (!mapArea || !sidebar) return;
+    const updateWidth = () => {
+      mapArea.style.setProperty(
+        "--map-sidebar-width",
+        `${sidebar.getBoundingClientRect().width}px`,
+      );
+    };
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(sidebar);
+    return () => {
+      observer.disconnect();
+      mapArea.style.removeProperty("--map-sidebar-width");
+    };
+  }, []);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const busAbortRef = useRef<AbortController | null>(null);
 
@@ -2464,12 +2484,11 @@ function MapPlanerWorkspace() {
             style={{ zIndex: LAYERS.mapHud }}
           >
             <div
-              className={`pointer-events-none absolute top-3 flex max-h-[calc(100%-24px)] max-w-[calc(100%-64px)] flex-col items-start gap-2 ${
+              data-testid="map-controls-hud"
+              className={`pointer-events-none absolute right-2.5 top-3 flex max-h-[calc(100%-24px)] flex-col items-start gap-2 ${
                 isRailViewport
                   ? mapSidebarOpen
-                    ? isPlanner
-                      ? "left-[452px] 2xl:left-[468px]"
-                      : "left-[420px]"
+                    ? "left-[calc(var(--map-sidebar-width,360px)+60px)]"
                     : "left-[60px]"
                   : "left-2.5 top-2.5"
               }`}
