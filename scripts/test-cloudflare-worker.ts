@@ -1,0 +1,473 @@
+/**
+ * Strażnik integracji z Cloudflare (Worker + D1 + assets + frontend).
+ *
+ * Historia: `worker/index.ts` trafił na `main` z czterema błędami
+ * `Cannot find name` (`db` zamiast `env.DB` w cronie, niezdefiniowane `getDb()`
+ * w API), bo katalog `worker` nie był objęty ani `tsconfig.json`, ani ESLintem,
+ * ani Prettierem — nikt go nigdy nie kompilował. Do tego zbieracz wołał
+ * nieistniejący endpoint `/vehicles`, czytał opóźnienie w złej jednostce
+ * (API zwraca milisekundy) i budował inne klucze kursów niż przeglądarka,
+ * więc wspólna historia albo nie powstawała, albo dublowała kursy.
+ *
+ * Ten skrypt pilnuje trzech rzeczy, których `tsc` nie widzi:
+ *  1. spójności Workera z frontendem (endpoint, jednostki, klucze rekordów),
+ *  2. spójności schematu D1 ↔ INSERT ↔ SELECT ↔ `HistoricalTripRecord`,
+ *  3. konfiguracji `wrangler.toml` i pokrycia `worker/` przez typecheck/lint.
+ *
+ * Uruchomienie: `npm run test:worker`.
+ */
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { resolveHistoryApiBase } from "../src/lib/analyticsHistoryStore";
+import { allowHistoryOrigin, historyApiOrigin } from "./vite-plugin-history-csp";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
+
+const worker = read("worker/index.ts");
+const schemaSql = read("worker/schema.sql");
+const wrangler = read("wrangler.toml");
+const historyStore = read("src/lib/analyticsHistoryStore.ts");
+const gtfsRt = read("src/lib/engine/gtfsRt.ts");
+const envConfig = read("src/config/env.ts");
+const pkg = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
+
+/**
+ * Ciało bloku zaczynającego się od `needle`. Nawiasy ostre typów generycznych
+ * (`Promise<{ saved: number }>`) są pomijane, żeby `{` z typu nie udawało ciała.
+ */
+function block(source: string, needle: string, file: string): string {
+  const start = source.indexOf(needle);
+  assert.ok(start >= 0, `${file}: brakuje "${needle}"`);
+  let angle = 0;
+  let open = -1;
+  for (let i = start; i < source.length; i += 1) {
+    const ch = source[i];
+    if (ch === "<") angle += 1;
+    else if (ch === ">" && angle > 0) angle -= 1;
+    else if (ch === "{" && angle === 0) {
+      open = i;
+      break;
+    }
+  }
+  assert.ok(open >= 0, `${file}: "${needle}" nie otwiera bloku`);
+  let depth = 0;
+  for (let i = open; i < source.length; i += 1) {
+    if (source[i] === "{") depth += 1;
+    else if (source[i] === "}") {
+      depth -= 1;
+      if (depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  assert.fail(`${file}: niezamknięty blok "${needle}"`);
+}
+
+/** Argumenty wywołania `needle(...)` podzielone po przecinkach najwyższego poziomu. */
+function callArgs(source: string, needle: string, file: string): string[] {
+  const start = source.indexOf(needle);
+  assert.ok(start >= 0, `${file}: brakuje wywołania "${needle}"`);
+  const open = source.indexOf("(", start + needle.length - 1);
+  assert.ok(open >= 0, `${file}: "${needle}" bez nawiasu`);
+  let depth = 0;
+  let inner = "";
+  for (let i = open; i < source.length; i += 1) {
+    const ch = source[i];
+    if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) break;
+    }
+    if (depth === 1 && i > open) inner += ch;
+  }
+  const args: string[] = [];
+  let current = "";
+  let nested = 0;
+  for (const ch of inner) {
+    if ("([{".includes(ch)) nested += 1;
+    else if (")]}".includes(ch)) nested -= 1;
+    if (ch === "," && nested === 0) {
+      args.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  if (current.trim()) args.push(current.trim());
+  return args.filter((arg) => arg.length > 0);
+}
+
+/** Kolumny z `CREATE TABLE trip_observations` (nazwa przed TEXT/INTEGER). */
+function tableColumns(source: string, file: string): string[] {
+  const stmt = source.match(
+    /CREATE TABLE IF NOT EXISTS trip_observations\s*\(([\s\S]*?)\)\s*(?:;|`)/,
+  );
+  assert.ok(stmt, `${file}: brak CREATE TABLE trip_observations`);
+  const columns = [...(stmt[1] as string).matchAll(/^\s*(\w+)\s+(?:TEXT|INTEGER)\b/gm)].map(
+    (m) => m[1] as string,
+  );
+  assert.ok(columns.length > 0, `${file}: CREATE TABLE bez kolumn`);
+  return columns;
+}
+
+const sorted = (items: string[]) => [...new Set(items)].sort();
+
+/* 1. Pokrycie `worker/` przez narzędzia — to dlatego błędy nie zostały złapane. */
+assert.ok(
+  existsSync(path.join(ROOT, "worker/tsconfig.json")),
+  "worker/tsconfig.json istnieje (osobna kompilacja Workera)",
+);
+assert.match(
+  pkg.scripts.typecheck,
+  /worker\/tsconfig\.json/,
+  "`npm run typecheck` kompiluje też worker/ — bez tego `Cannot find name` wraca na produkcję",
+);
+assert.match(pkg.scripts.lint, /\bworker\b/, "`npm run lint` obejmuje katalog worker");
+assert.match(pkg.scripts.format, /worker\/\*\*\/\*\.ts/, "`npm run format` obejmuje worker/*.ts");
+assert.doesNotMatch(
+  worker,
+  /\bprocess\.env\b/,
+  "Worker nie czyta process.env (runtime Cloudflare nie ma Node)",
+);
+
+/* 2. Regresja ReferenceError: D1 musi iść przez `getDb(env)`, nie przez gołe `db`. */
+assert.match(
+  worker,
+  /function getDb\(env: Env\): D1Database \| null/,
+  "getDb(env) jest zdefiniowane — API padało z `Cannot find name 'getDb'`",
+);
+const pollAndStore = block(worker, "async function pollAndStore", "worker/index.ts");
+assert.match(
+  pollAndStore,
+  /const db = getDb\(env\);/,
+  "pollAndStore bierze bazę z getDb(env) — cron padał z `Cannot find name 'db'`",
+);
+assert.match(
+  worker,
+  /let schemaReady = false;/,
+  "schemat D1 jest memoizowany: CREATE TABLE to ZAPIS, więc nie może biegać przy każdym GET",
+);
+assert.match(
+  worker,
+  /catch \(error\) \{[\s\S]*?console\.error\("cron:/,
+  "cron loguje awarie — bez tego historia przestaje rosnąć bez śladu",
+);
+
+/* 3. Zbieracz musi korzystać z tych samych danych co aplikacja. */
+assert.doesNotMatch(
+  worker,
+  /walbrzych\/vehicles/,
+  "endpoint /vehicles nie istnieje w api.zbiorkom.live — cron parsował 0 pojazdów",
+);
+const workerBbox = worker.match(/positions\/([0-9.,]+)/)?.[1];
+const appBbox = gtfsRt.match(/positions\/([0-9.,]+)/)?.[1];
+assert.ok(workerBbox && appBbox, "bbox pozycji GPS jest zdefiniowany w obu plikach");
+assert.equal(workerBbox, appBbox, "Worker pyta o ten sam bbox pozycji co aplikacja");
+assert.match(
+  worker,
+  /payload\?\.positions/,
+  "odpowiedź API to `{ positions: [...] }` — płaska tablica albo `vehicles` daje 0 rekordów",
+);
+assert.match(
+  worker,
+  /pos\.vehicle\?\.id/,
+  "numer taborowy jest w `vehicle.id`, nie w płaskim `vehicleId`",
+);
+
+/* 4. Jednostki opóźnienia: API zwraca milisekundy (frontend dzieli przez 1000). */
+const delayConversion = "Math.round(Number(pos.delay ?? 0) / 1000)";
+assert.ok(gtfsRt.includes(delayConversion), "aplikacja przelicza `delay` z milisekund na sekundy");
+assert.ok(
+  worker.includes(delayConversion),
+  "Worker przelicza `delay` identycznie jak aplikacja (ms → s) — inaczej opóźnienia są 1000× za duże",
+);
+assert.match(
+  worker,
+  /Math\.round\(delaySeconds \/ 60\)/,
+  "minuty liczymy z sekund tak jak `vehicleDelayMinutes()`",
+);
+
+/* 5. Klucz rekordu musi być identyczny: historia zdalna scala się z lokalną po `id`. */
+const workerKey = block(worker, "function buildTripKey", "worker/index.ts");
+const appKey = block(historyStore, "function buildTripKey", "src/lib/analyticsHistoryStore.ts");
+for (const formula of [
+  "Math.floor(firstUpcoming.scheduledDeparture / (30 * 60_000))",
+  "Math.floor(nowMs / (45 * 60_000))",
+]) {
+  assert.ok(workerKey.includes(formula), `Worker liczy slot kursu jak aplikacja: "${formula}"`);
+  assert.ok(appKey.includes(formula), `Aplikacja liczy slot kursu: "${formula}"`);
+}
+for (const fallback of ['"X"', '"dest"']) {
+  assert.ok(workerKey.includes(fallback), `Worker ma fallback ${fallback} w kluczu kursu`);
+  assert.ok(appKey.includes(fallback), `Aplikacja ma fallback ${fallback} w kluczu kursu`);
+}
+assert.match(
+  worker,
+  /tripIds\.get\(vehicleId\)/,
+  "Worker bierze `tripId` z GTFS-RT — bez niego klucz nie pokrywa się z przeglądarką",
+);
+assert.match(
+  worker,
+  /const id = `\$\{dateId\}\|\$\{vehicleId\}\|\$\{tripKey\}`/,
+  "klucz rekordu: `${dateId}|${vehicleId}|${tripKey}`",
+);
+assert.match(
+  historyStore,
+  /const id = `\$\{dateId\}\|\$\{bus\.vehicleId\}\|\$\{buildTripKey\(bus, nowMs\)\}`/,
+  "aplikacja buduje klucz w tym samym formacie",
+);
+
+/* 6. Schemat D1 ↔ INSERT ↔ VALUES ↔ bind ↔ SELECT ↔ typ rekordu w frontendzie. */
+const sqlColumns = sorted(tableColumns(schemaSql, "worker/schema.sql"));
+assert.deepEqual(
+  sorted(tableColumns(worker, "worker/index.ts")),
+  sqlColumns,
+  "CREATE TABLE w Workerze odpowiada worker/schema.sql",
+);
+
+const insertColumns = worker.match(/INSERT INTO trip_observations \(([\s\S]*?)\)\s*VALUES/);
+assert.ok(insertColumns, "worker ma INSERT do trip_observations");
+assert.deepEqual(
+  sorted(
+    (insertColumns[1] as string)
+      .split(",")
+      .map((c) => c.trim())
+      .filter(Boolean),
+  ),
+  sqlColumns,
+  "INSERT wymienia dokładnie kolumny schematu",
+);
+
+const valuesList = worker.match(/VALUES \(([\s\S]*?)\)\s*ON CONFLICT/);
+assert.ok(valuesList, "INSERT ma listę VALUES z ON CONFLICT (upsert kursu)");
+assert.equal(
+  ((valuesList[1] as string).match(/\?/g) ?? []).length,
+  sqlColumns.length,
+  "liczba placeholderów `?` = liczba kolumn",
+);
+
+const bindArgs = callArgs(worker, "stmt.bind(", "worker/index.ts");
+assert.equal(
+  bindArgs.length,
+  sqlColumns.length,
+  `stmt.bind(...) ma mieć ${sqlColumns.length} argumentów (jest ${bindArgs.length})`,
+);
+
+const selectList = worker.match(/`SELECT\s+([\s\S]*?)FROM trip_observations\s+WHERE date_id >= \?/);
+assert.ok(selectList, "API /trips ma zapytanie SELECT z filtrem po dacie");
+const selectFields = sorted(
+  (selectList[1] as string)
+    .split(",")
+    .map((part) => {
+      const aliased = part.match(/\bas\s+(\w+)/i);
+      if (aliased) return aliased[1] as string;
+      const bare = part.trim().match(/^(\w+)$/);
+      return bare ? (bare[1] as string) : "";
+    })
+    .filter(Boolean),
+);
+const recordFields = sorted(
+  [
+    ...(block(
+      historyStore,
+      "export interface HistoricalTripRecord",
+      "src/lib/analyticsHistoryStore.ts",
+    ).match(/^\s{2}(\w+)\??:/gm) ?? []),
+  ].map((line) => line.trim().replace(/\??:$/, "")),
+);
+assert.ok(recordFields.length > 0, "interfejs HistoricalTripRecord ma pola");
+assert.deepEqual(
+  selectFields,
+  recordFields,
+  "SELECT zwraca dokładnie pola `HistoricalTripRecord` (inaczej frontend czyta `undefined`)",
+);
+
+/* 7. Limity D1 i darmowego planu Workers. */
+const chunk = Number(worker.match(/D1_BATCH_CHUNK = (\d+)/)?.[1] ?? 0);
+assert.ok(
+  chunk > 0 && chunk <= 100,
+  `batch D1 dzielony na części ≤ 100 statementów (jest ${chunk})`,
+);
+assert.match(
+  worker,
+  /db\.batch\(batch\.slice\(/,
+  "batch jest naprawdę dzielony (limit 100 statementów na wywołanie)",
+);
+const cronsRaw = wrangler.match(/crons = \[([^\]]+)\]/)?.[1] ?? "";
+const crons = cronsRaw
+  .split(",")
+  .map((c) => c.trim().replace(/"/g, ""))
+  .filter(Boolean);
+assert.equal(crons.length, 1, "dokładnie jeden harmonogram crona");
+assert.equal(
+  (crons[0] as string).split(/\s+/).length,
+  5,
+  "cron ma 5 pól (minuta, godzina, dzień, miesiąc, tydzień)",
+);
+const everyMinutes = (crons[0] as string).match(/^\*\/(\d+)\s/);
+if (everyMinutes) {
+  const perDay = (24 * 60) / Number(everyMinutes[1]);
+  assert.ok(
+    perDay <= 1000,
+    `cron ${crons[0]} = ${perDay} wywołań/dzień, a darmowy plan Cloudflare pozwala na 1000`,
+  );
+}
+
+/* 8. wrangler.toml: wejście, assets, SPA i binding D1. */
+const main = wrangler.match(/^main = "([^"]+)"/m)?.[1];
+assert.ok(main && existsSync(path.join(ROOT, main)), `main wskazuje istniejący plik (${main})`);
+assert.equal(
+  wrangler.match(/^directory = "([^"]+)"/m)?.[1],
+  "./dist",
+  "assets serwują katalog builda Vite (dist)",
+);
+assert.match(
+  wrangler,
+  /^binding = "ASSETS"$/m,
+  "binding ASSETS istnieje — Worker serwuje z niego aplikację",
+);
+if (/not_found_handling = "single-page-application"/.test(wrangler)) {
+  assert.match(
+    wrangler,
+    /run_worker_first = \[[^\]]*"\/api\/\*"/,
+    "przy SPA fallback `/api/*` musi iść najpierw do Workera, inaczej API zwróci index.html",
+  );
+}
+const d1Active = /^\[\[d1_databases\]\]/m.test(wrangler);
+if (d1Active) {
+  const databaseId = wrangler.match(/^\s*database_id = "([^"]+)"/m)?.[1] ?? "";
+  assert.ok(
+    databaseId && !databaseId.includes("WKLEJ"),
+    "aktywny binding D1 ma prawdziwy database_id (z `npm run d1:create`)",
+  );
+} else {
+  assert.match(
+    wrangler,
+    /#\s*\[\[d1_databases\]\]/,
+    "binding D1 jest udokumentowany w komentarzu (Worker działa bez niego, ale nie zapisuje historii)",
+  );
+}
+
+/* 9. Frontend: adres API jest konfigurowalny, a build statyczny nie strzela w 404. */
+assert.match(
+  envConfig,
+  /export const HISTORY_API_URL = .*pick\("VITE_HISTORY_API_URL"\)/,
+  "env.ts wystawia HISTORY_API_URL z VITE_HISTORY_API_URL",
+);
+for (const value of ["self", "off"]) {
+  assert.ok(
+    envConfig.includes(`"${value}"`),
+    `env.ts dokumentuje wartość "${value}" dla VITE_HISTORY_API_URL`,
+  );
+}
+assert.match(
+  historyStore,
+  /export function historyApiBase\(\): string \| null/,
+  "historyApiBase() decyduje, czy wspólna historia w ogóle jest dostępna",
+);
+for (const [configured, staticPages, expected] of [
+  ["self", true, "/api/history"],
+  ["self", false, "/api/history"],
+  ["off", false, null],
+  ["", true, null],
+  ["", false, "/api/history"],
+  ["https://mapa2.example.workers.dev", true, "https://mapa2.example.workers.dev/api/history"],
+  ["https://mapa2.example.workers.dev/", false, "https://mapa2.example.workers.dev/api/history"],
+  ["http://mapa2.example.workers.dev", true, null],
+  ["mapa2.example.workers.dev", true, null],
+] as Array<[string, boolean, string | null]>) {
+  assert.equal(
+    resolveHistoryApiBase(configured, staticPages),
+    expected,
+    `resolveHistoryApiBase(${JSON.stringify(configured)}, staticPages=${staticPages})`,
+  );
+}
+assert.match(
+  historyStore,
+  /fetch\(`\$\{base\}\/trips\?days=/,
+  "historia zdalna używa skonfigurowanego adresu (relative `/api/...` na GitHub Pages to 404)",
+);
+assert.doesNotMatch(
+  historyStore,
+  /fetch\("\/api\/history/,
+  "brak hardcoded relative fetcha do nieistniejącego API",
+);
+assert.match(
+  historyStore,
+  /reportDiagnostic\("warn", "history-api"/,
+  "awaria API historii jest widoczna w diagnostyce, nie połykana po cichu",
+);
+
+/* 9b. CSP: adres API musi trafić do `connect-src`, inaczej przeglądarka blokuje fetch. */
+assert.match(
+  read("vite.config.ts"),
+  /historyCspPlugin\(\)/,
+  "vite.config rejestruje wtyczkę dopisującą host API historii do CSP",
+);
+assert.equal(historyApiOrigin({}), null, "bez VITE_HISTORY_API_URL polityka się nie zmienia");
+assert.equal(historyApiOrigin({ VITE_HISTORY_API_URL: "   " }), null, "pusta wartość = brak hosta");
+assert.equal(
+  historyApiOrigin({ VITE_HISTORY_API_URL: "mapa2.example.workers.dev" }),
+  null,
+  "adres bez protokołu jest odrzucany (CSP wymaga pełnego originu)",
+);
+assert.equal(
+  historyApiOrigin({ VITE_HISTORY_API_URL: "http://mapa2.example.workers.dev" }),
+  null,
+  "CSP nie dopuszcza http:// — tylko https",
+);
+assert.equal(
+  historyApiOrigin({ VITE_HISTORY_API_URL: "https://mapa2.example.workers.dev/api/history" }),
+  "https://mapa2.example.workers.dev",
+  "z adresu API bierzemy sam origin, bez ścieżki",
+);
+const policyHtml =
+  '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; ' +
+  "connect-src 'self' https://api.zbiorkom.live; worker-src 'self' blob:;\" />";
+const workerOrigin = "https://mapa2.example.workers.dev";
+const injected = allowHistoryOrigin(policyHtml, workerOrigin);
+assert.match(
+  injected,
+  new RegExp(
+    `connect-src 'self' https://api\\.zbiorkom\\.live ${workerOrigin.replace(/[.]/g, "\\.")};`,
+  ),
+  "host Workera jest dopisany do connect-src (bez tego fetch blokuje CSP)",
+);
+assert.match(injected, /default-src 'self';/, "reszta polityki zostaje nietknięta");
+assert.equal(
+  allowHistoryOrigin(injected, workerOrigin),
+  injected,
+  "ten sam host nie jest dopisywany drugi raz",
+);
+assert.equal(allowHistoryOrigin(policyHtml, ""), policyHtml, "pusty origin nie zmienia HTML");
+
+/* 10. Skrypty wdrożeniowe istnieją i nie dziedziczą base patha GitHub Pages. */
+for (const script of ["build:worker", "deploy:worker", "d1:create", "d1:migrate", "worker:dev"]) {
+  assert.ok(pkg.scripts[script], `package.json ma skrypt "${script}"`);
+}
+assert.match(
+  pkg.scripts["build:worker"],
+  /NEXT_PUBLIC_BASE_PATH=\s+BASE_PATH=\s+/,
+  "build Workera czyści base path — /Mapa2/ na domenie workers.dev zwracałoby 404 dla assetów",
+);
+assert.match(
+  pkg.scripts["build:worker"],
+  /VITE_HISTORY_API_URL=\$\{VITE_HISTORY_API_URL:-self\}\s+vite build/,
+  "build Workera domyślnie korzysta z API na własnym originie (`self`)",
+);
+assert.match(
+  pkg.scripts["deploy:worker"],
+  /build:worker[\s\S]*wrangler/,
+  "deploy:worker buduje aplikację i dopiero wtedy wystawia Workera",
+);
+assert.match(
+  pkg.scripts["d1:migrate"],
+  /--file=worker\/schema\.sql/,
+  "migracja D1 używa worker/schema.sql",
+);
+assert.ok(pkg.scripts["test:unit"].includes("test:worker"), "test:worker biega w CI (test:unit)");
+
+console.log(
+  `OK: Worker Cloudflare spójny z frontendem (${sqlColumns.length} kolumn D1, cron ${crons[0]}, ` +
+    `${d1Active ? "binding D1 aktywny" : "bez D1 — fallback na IndexedDB"})`,
+);

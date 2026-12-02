@@ -1,12 +1,31 @@
 /**
- * Cloudflare Worker:
- * 1. Cron (co 2 min): pobiera GPS z zbiorkom.live i zapisuje obserwacje kursów w D1 (retencja 90 dni).
- * 2. API (/api/history/trips, /api/history/health): udostępnia wspólną historię dla wszystkich użytkowników.
- * 3. Assets: serwuje zbudowaną aplikację z ./dist.
+ * Cloudflare Worker: wspólna historia kursów (D1, retencja 90 dni) + serwowanie aplikacji.
+ *
+ * 1. Cron (co 2 min): pobiera pozycje GPS z zbiorkom.live i zapisuje/aktualizuje
+ *    obserwacje kursów w D1 — tak samo, jak przeglądarka robi to w IndexedDB.
+ * 2. API: `/api/history/trips`, `/api/history/health` (CORS `*`, dane publiczne).
+ * 3. Assets: serwuje zbudowaną aplikację z `./dist` (SPA, base `/`).
+ *
+ * SPÓJNOŚĆ Z FRONTENDEM (`src/lib/analyticsHistoryStore.ts`) jest wymagana, bo
+ * `loadAllHistoryRecords()` scala rekordy zdalne z lokalnymi po `id`. Gdyby klucz
+ * albo jednostki się różniły, ten sam kurs trafiałby do historii dwa razy:
+ * - klucz rekordu: `${dateId}|${vehicleId}|${tripKey}`,
+ * - `tripKey`: `tripId` z GTFS-RT, a bez niego `${linia}_${kierunek}_${slot30min}`,
+ * - `delay` z API zbiorkom.live jest w MILISEKUNDACH (frontend: `delay / 1000` → s),
+ * - `dateId`/`hour` w strefie Europe/Warsaw (przeglądarka liczy je z czasu lokalnego,
+ *   który dla użytkowników w Polsce jest tą samą strefą).
  */
 
 const MAX_HISTORY_DAYS = 90;
-const VEHICLES_URL = "https://api.zbiorkom.live/api6-open/walbrzych/vehicles";
+/** Maksymalna liczba rekordów w jednej odpowiedzi API (frontend i tak filtruje po dniach). */
+const MAX_ROWS_PER_RESPONSE = 20_000;
+/** D1 przyjmuje do 100 statementów w `batch()`; zostawiamy zapas na limit rozmiaru. */
+const D1_BATCH_CHUNK = 50;
+
+const API_BASE = "https://api.zbiorkom.live/api6-open/walbrzych";
+/** Ten sam bbox co w `src/lib/engine/gtfsRt.ts` — obszar Wałbrzycha i okolic. */
+const POSITIONS_URL = `${API_BASE}/positions/16.00,50.55,16.60,50.95`;
+const GTFS_RT_URL = `${API_BASE}/gtfsRealtime/default/vehiclePositions,tripUpdates`;
 
 interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
@@ -25,18 +44,20 @@ interface Env {
   ASSETS?: { fetch(request: Request): Promise<Response> };
 }
 
-interface RawZbiorkomVehicle {
-  vehicleId?: string | number;
-  id?: string | number;
+/** Surowy wpis z `positions` — pole `vehicle.id`, nie płaskie `vehicleId`. */
+interface RawZbiorkomPosition {
+  vehicle?: { id?: string | number; model?: string | null };
   routeName?: string;
-  line?: string;
   brigade?: string;
-  tripId?: string;
-  headsign?: string;
+  location?: [number, number];
+  timestamp?: number;
+  /** Opóźnienie w MILISEKUNDACH (jak w `gtfsRt.ts`). */
   delay?: number;
-  delaySeconds?: number;
+  headsign?: string | null;
   upcomingStops?: Array<{
+    sequence?: number;
     name?: string;
+    scheduledArrival?: number;
     scheduledDeparture?: number;
   }>;
 }
@@ -46,6 +67,14 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
+
+/**
+ * Binding D1 jest opcjonalny: bez niego Worker nadal serwuje aplikację, a API
+ * uczciwie odpowiada `dbConfigured: false` (frontend zostaje przy IndexedDB).
+ */
+function getDb(env: Env): D1Database | null {
+  return env.DB ?? null;
+}
 
 function formatWarsawDateId(ms: number): { dateId: string; hour: number } {
   const parts = new Intl.DateTimeFormat("sv-SE", {
@@ -73,7 +102,125 @@ function shiftDateId(dateId: string, deltaDays: number): string {
   return `${yy}-${mm}-${dd}`;
 }
 
+/* ----------------------- GTFS-RT: identyfikator kursu ----------------------- */
+/* Minimalny dekoder protobuf (wire format) — ten sam schemat co w `gtfsRt.ts`.
+   Bez `tripId` klucz kursu spadałby na slot 30-minutowy i nie pokrywał się z
+   kluczem liczonym w przeglądarce, więc historia się dublowała.              */
+
+type WireValue = number | Uint8Array;
+const utf8Decoder = new TextDecoder("utf-8", { fatal: false });
+
+function readVarint(buf: Uint8Array, pos: number): [number, number] {
+  let result = 0;
+  let factor = 1;
+  while (pos < buf.length) {
+    const byte = buf[pos++];
+    result += (byte & 0x7f) * factor;
+    if (!(byte & 0x80)) break;
+    factor *= 128;
+  }
+  return [result, pos];
+}
+
+function wireFields(buf: Uint8Array): Array<[number, WireValue]> {
+  const fields: Array<[number, WireValue]> = [];
+  let pos = 0;
+  while (pos < buf.length) {
+    const [tag, afterTag] = readVarint(buf, pos);
+    pos = afterTag;
+    const field = Math.floor(tag / 8);
+    const wire = tag % 8;
+    if (field === 0) throw new Error("GTFS-RT: invalid field");
+    if (wire === 0) {
+      const [value, next] = readVarint(buf, pos);
+      pos = next;
+      fields.push([field, value]);
+    } else if (wire === 1 || wire === 5) {
+      const size = wire === 1 ? 8 : 4;
+      if (pos + size > buf.length) throw new Error("GTFS-RT: truncated");
+      fields.push([field, buf.subarray(pos, pos + size)]);
+      pos += size;
+    } else if (wire === 2) {
+      const [length, next] = readVarint(buf, pos);
+      pos = next;
+      if (pos + length > buf.length) throw new Error("GTFS-RT: truncated");
+      fields.push([field, buf.subarray(pos, pos + length)]);
+      pos += length;
+    } else {
+      throw new Error("GTFS-RT: unsupported wire type");
+    }
+  }
+  return fields;
+}
+
+const asText = (value: WireValue): string =>
+  value instanceof Uint8Array ? utf8Decoder.decode(value) : "";
+
+function decodeTripId(bytes: Uint8Array): string {
+  for (const [field, value] of wireFields(bytes)) {
+    if (field === 1) return asText(value);
+  }
+  return "";
+}
+
+function decodeVehicleLabel(bytes: Uint8Array): string {
+  let id = "";
+  let label = "";
+  for (const [field, value] of wireFields(bytes)) {
+    if (field === 1) id = asText(value);
+    else if (field === 2) label = asText(value);
+  }
+  return (label || id.split(":").pop() || "").trim();
+}
+
+/** Numer taborowy → `tripId` bieżącego kursu (pusta mapa, gdy feed niedostępny). */
+async function fetchGtfsRtTripIds(): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  try {
+    const res = await fetch(GTFS_RT_URL, {
+      headers: { Accept: "application/x-protobuf", "User-Agent": "Mapa2-Walbrzych-Collector/1.1" },
+    });
+    if (!res.ok) return map;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    for (const [field, entity] of wireFields(buf)) {
+      if (field !== 2 || !(entity instanceof Uint8Array)) continue;
+      try {
+        for (const [kind, body] of wireFields(entity)) {
+          // FeedEntity: 3 = trip_update, 4 = vehicle position.
+          if ((kind !== 3 && kind !== 4) || !(body instanceof Uint8Array)) continue;
+          let tripId = "";
+          let label = "";
+          for (const [inner, value] of wireFields(body)) {
+            if (!(value instanceof Uint8Array)) continue;
+            if (inner === 1) tripId = decodeTripId(value);
+            else if ((kind === 4 && inner === 8) || (kind === 3 && inner === 3)) {
+              label = decodeVehicleLabel(value);
+            }
+          }
+          if (!label || !tripId) continue;
+          if (kind === 4 || !map.has(label)) map.set(label, tripId);
+        }
+      } catch {
+        /* Jedna uszkodzona encja nie może ukryć pozostałych pojazdów. */
+      }
+    }
+  } catch {
+    /* Nieistotne: pozycje GPS działają bez podpisów kursów z GTFS-RT. */
+  }
+  return map;
+}
+
+/* --------------------------------- Schemat -------------------------------- */
+
+let schemaReady = false;
+
+/**
+ * `CREATE TABLE IF NOT EXISTS` to operacja ZAPISU w D1, więc nie wolno jej
+ * wołać przy każdym żądaniu GET (limit darmowego planu to 100 tys. zapisów/dzień).
+ * Izolat trzyma flagę, więc w praktyce wykonuje się raz na rozgrzany izolat.
+ */
 async function ensureSchema(db: D1Database): Promise<void> {
+  if (schemaReady) return;
   await db
     .prepare(
       `CREATE TABLE IF NOT EXISTS trip_observations (
@@ -98,29 +245,55 @@ async function ensureSchema(db: D1Database): Promise<void> {
       )`,
     )
     .run();
+  // Indeksy z `worker/schema.sql` — bez nich filtrowanie po dacie/linii to full scan.
+  await db.batch([
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_trip_obs_date ON trip_observations (date_id)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_trip_obs_line ON trip_observations (line, date_id)"),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_trip_obs_vehicle ON trip_observations (vehicle_id, date_id)",
+    ),
+  ]);
+  schemaReady = true;
 }
 
-async function pollAndStore(env: Env): Promise<{ saved: number }> {
-  if (!env.DB) return { saved: 0 };
-  await ensureSchema(env.DB);
+/* ------------------------------ Zbieracz GPS ------------------------------ */
 
-  const res = await fetch(VEHICLES_URL, {
-    headers: { Accept: "application/json", "User-Agent": "Mapa2-Walbrzych-Collector/1.0" },
-  });
-  if (!res.ok) return { saved: 0 };
+/** Klucz kursu — identyczny wzór jak `buildTripKey()` w frontendzie. */
+function buildTripKey(pos: RawZbiorkomPosition, tripId: string, nowMs: number): string {
+  if (tripId) return tripId;
+  const firstUpcoming = pos.upcomingStops?.[0];
+  const slot = firstUpcoming?.scheduledDeparture
+    ? Math.floor(firstUpcoming.scheduledDeparture / (30 * 60_000))
+    : Math.floor(nowMs / (45 * 60_000));
+  const line = String(pos.routeName ?? "").trim() || "X";
+  const dest = String(pos.headsign ?? "").trim() || "dest";
+  return `${line}_${dest}_${slot}`;
+}
 
-  const payload = (await res.json()) as unknown;
-  const list: RawZbiorkomVehicle[] = Array.isArray(payload)
-    ? (payload as RawZbiorkomVehicle[])
-    : Array.isArray((payload as { vehicles?: unknown }).vehicles)
-      ? ((payload as { vehicles: RawZbiorkomVehicle[] }).vehicles)
-      : [];
+async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }> {
+  const db = getDb(env);
+  if (!db) return { saved: 0, parsed: 0 };
+  await ensureSchema(db);
+
+  // Pozycje i podpisy kursów pobieramy równolegle — cron ma budżet ~30 s CPU.
+  const [posRes, tripIds] = await Promise.all([
+    fetch(POSITIONS_URL, {
+      headers: { Accept: "application/json", "User-Agent": "Mapa2-Walbrzych-Collector/1.1" },
+    }),
+    fetchGtfsRtTripIds(),
+  ]);
+  if (!posRes.ok) return { saved: 0, parsed: 0 };
+
+  const payload = (await posRes.json()) as { positions?: RawZbiorkomPosition[] };
+  // Odpowiedź to `{ positions: [...] }` (nie tablica i nie `vehicles`) — tak samo
+  // parsuje ją `src/lib/engine/gtfsRt.ts`.
+  const list = Array.isArray(payload?.positions) ? payload.positions : [];
 
   const nowMs = Date.now();
   const { dateId, hour } = formatWarsawDateId(nowMs);
   const cutoffDateId = shiftDateId(dateId, -(MAX_HISTORY_DAYS - 1));
 
-  const stmt = env.DB.prepare(
+  const stmt = db.prepare(
     `INSERT INTO trip_observations (
       id, date_id, hour, line, brigade, vehicle_id, destination,
       first_stop, last_stop, scheduled_start_ms, actual_start_ms,
@@ -137,30 +310,24 @@ async function pollAndStore(env: Env): Promise<{ saved: number }> {
   );
 
   const batch: D1PreparedStatement[] = [];
-  for (const v of list) {
-    const vehicleId = String(v.vehicleId ?? v.id ?? "").trim();
-    const line = String(v.routeName ?? v.line ?? "").trim();
+  for (const pos of list) {
+    const vehicleId = String(pos.vehicle?.id ?? "").trim();
+    const line = String(pos.routeName ?? "").trim();
     if (!vehicleId || !line) continue;
 
-    const brigade = String(v.brigade ?? "—").trim() || "—";
-    const destination = String(v.headsign ?? "—").trim() || "—";
-    const delaySec =
-      typeof v.delaySeconds === "number"
-        ? v.delaySeconds
-        : typeof v.delay === "number"
-          ? v.delay
-          : 0;
-    const delayMin = Math.round(delaySec / 60);
-    const firstStop = v.upcomingStops?.[0]?.name || "—";
-    const lastStop =
-      v.upcomingStops?.[v.upcomingStops.length - 1]?.name || destination || "—";
-    const schedStart = v.upcomingStops?.[0]?.scheduledDeparture ?? null;
-    const schedEnd =
-      v.upcomingStops?.[v.upcomingStops.length - 1]?.scheduledDeparture ?? null;
-    const slot = schedStart
-      ? Math.floor(schedStart / (30 * 60_000))
-      : Math.floor(nowMs / (45 * 60_000));
-    const tripKey = v.tripId || `${line}_${destination}_${slot}`;
+    const brigade = String(pos.brigade ?? "").trim() || "—";
+    const destination = String(pos.headsign ?? "").trim() || "—";
+    // `delay` jest w milisekundach → sekundy → minuty (jak `vehicleDelayMinutes()`).
+    const delaySeconds = Math.round(Number(pos.delay ?? 0) / 1000);
+    const delayMin = Math.round(delaySeconds / 60);
+
+    const stops = Array.isArray(pos.upcomingStops) ? pos.upcomingStops : [];
+    const firstStop = stops[0]?.name || "—";
+    const lastStop = stops[stops.length - 1]?.name || destination;
+    const schedStart = stops[0]?.scheduledDeparture ?? null;
+    const schedEnd = stops[stops.length - 1]?.scheduledDeparture ?? null;
+
+    const tripKey = buildTripKey(pos, tripIds.get(vehicleId) ?? "", nowMs);
     const id = `${dateId}|${vehicleId}|${tripKey}`;
 
     batch.push(
@@ -187,18 +354,33 @@ async function pollAndStore(env: Env): Promise<{ saved: number }> {
     );
   }
 
-  // Usuń rekordy starsze niż 90 dni (3 miesiące)
+  // Retencja: usuń rekordy starsze niż 90 dni (porównanie tekstowe YYYY-MM-DD jest
+  // poprawne leksykalnie i korzysta z indeksu idx_trip_obs_date).
   batch.push(db.prepare("DELETE FROM trip_observations WHERE date_id < ?").bind(cutoffDateId));
 
-  if (batch.length > 0) {
-    await db.batch(batch);
+  const saved = batch.length - 1;
+  for (let i = 0; i < batch.length; i += D1_BATCH_CHUNK) {
+    await db.batch(batch.slice(i, i + D1_BATCH_CHUNK));
   }
-  return { saved: Math.max(0, batch.length - 1) };
+  return { saved: Math.max(0, saved), parsed: list.length };
+}
+
+/* --------------------------------- Handler -------------------------------- */
+
+function jsonError(status: number, message: string): Response {
+  return Response.json({ ok: false, error: message }, { status, headers: CORS_HEADERS });
 }
 
 export default {
   async scheduled(_event: unknown, env: Env): Promise<void> {
-    await pollAndStore(env);
+    try {
+      const { saved, parsed } = await pollAndStore(env);
+      // Logi w panelu Cloudflare (Workers & Pages → mapa2 → Logs → Cron).
+      console.log(`cron: pozycji ${parsed}, zapisanych kursów ${saved}`);
+    } catch (error) {
+      // Bez tego cron wywala się cicho i historia po prostu przestaje rosnąć.
+      console.error("cron: zbieranie GPS nie powiodło się", error);
+    }
   },
 
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -216,14 +398,24 @@ export default {
           { headers: CORS_HEADERS },
         );
       }
-      await ensureSchema(db);
-      const row = await db.prepare("SELECT COUNT(*) as cnt FROM trip_observations").first<{
-        cnt: number;
-      }>();
-      return Response.json(
-        { ok: true, dbConfigured: true, count: row?.cnt ?? 0, retentionDays: MAX_HISTORY_DAYS },
-        { headers: CORS_HEADERS },
-      );
+      try {
+        await ensureSchema(db);
+        const row = await db
+          .prepare("SELECT COUNT(*) as cnt FROM trip_observations")
+          .first<{ cnt: number }>();
+        return Response.json(
+          {
+            ok: true,
+            dbConfigured: true,
+            count: row?.cnt ?? 0,
+            retentionDays: MAX_HISTORY_DAYS,
+          },
+          { headers: CORS_HEADERS },
+        );
+      } catch (error) {
+        console.error("health: zapytanie do D1 nie powiodło się", error);
+        return jsonError(503, "D1 unavailable");
+      }
     }
 
     if (url.pathname === "/api/history/trips") {
@@ -231,32 +423,46 @@ export default {
       if (!db) {
         return Response.json({ records: [], dbConfigured: false }, { headers: CORS_HEADERS });
       }
-      await ensureSchema(db);
-      const daysParam = Number(url.searchParams.get("days") ?? MAX_HISTORY_DAYS);
-      const days = Math.min(MAX_HISTORY_DAYS, Math.max(1, Number.isFinite(daysParam) ? daysParam : 90));
-      const { dateId } = formatWarsawDateId(Date.now());
-      const minDateId = shiftDateId(dateId, -(days - 1));
+      try {
+        await ensureSchema(db);
+        const daysParam = Number(url.searchParams.get("days") ?? MAX_HISTORY_DAYS);
+        const days = Math.min(
+          MAX_HISTORY_DAYS,
+          Math.max(1, Number.isFinite(daysParam) ? daysParam : MAX_HISTORY_DAYS),
+        );
+        const limitParam = Number(url.searchParams.get("limit") ?? MAX_ROWS_PER_RESPONSE);
+        const limit = Math.min(
+          MAX_ROWS_PER_RESPONSE,
+          Math.max(1, Number.isFinite(limitParam) ? limitParam : MAX_ROWS_PER_RESPONSE),
+        );
+        const { dateId } = formatWarsawDateId(Date.now());
+        const minDateId = shiftDateId(dateId, -(days - 1));
 
-      const res = await db.prepare(
-        `SELECT
-          id, date_id as dateId, hour, line, brigade, vehicle_id as vehicleId,
-          destination, first_stop as firstStop, last_stop as lastStop,
-          scheduled_start_ms as scheduledStartMs, actual_start_ms as actualStartMs,
-          scheduled_end_ms as scheduledEndMs, actual_end_ms as actualEndMs,
-          first_delay_min as firstDelayMin, last_delay_min as lastDelayMin,
-          max_delay_min as maxDelayMin, first_seen_ms as firstSeenMs, last_seen_ms as lastSeenMs
-        FROM trip_observations
-        WHERE date_id >= ?
-        ORDER BY first_seen_ms DESC
-        LIMIT 20000`,
-      )
-        .bind(minDateId)
-        .all();
+        const res = await db
+          .prepare(
+            `SELECT
+              id, date_id as dateId, hour, line, brigade, vehicle_id as vehicleId,
+              destination, first_stop as firstStop, last_stop as lastStop,
+              scheduled_start_ms as scheduledStartMs, actual_start_ms as actualStartMs,
+              scheduled_end_ms as scheduledEndMs, actual_end_ms as actualEndMs,
+              first_delay_min as firstDelayMin, last_delay_min as lastDelayMin,
+              max_delay_min as maxDelayMin, first_seen_ms as firstSeenMs, last_seen_ms as lastSeenMs
+            FROM trip_observations
+            WHERE date_id >= ?
+            ORDER BY first_seen_ms DESC
+            LIMIT ?`,
+          )
+          .bind(minDateId, limit)
+          .all();
 
-      return Response.json(
-        { records: res.results ?? [], dbConfigured: true },
-        { headers: { ...CORS_HEADERS, "Cache-Control": "public, max-age=30" } },
-      );
+        return Response.json(
+          { records: res.results ?? [], dbConfigured: true, days, limit },
+          { headers: { ...CORS_HEADERS, "Cache-Control": "public, max-age=30" } },
+        );
+      } catch (error) {
+        console.error("trips: zapytanie do D1 nie powiodło się", error);
+        return jsonError(503, "D1 unavailable");
+      }
     }
 
     if (env.ASSETS) {

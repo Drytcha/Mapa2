@@ -2,7 +2,9 @@
  * Trwały magazyn danych historycznych GPS (IndexedDB, retencja do 90 dni / 3 miesięcy)
  * oraz funkcje analityczne na żywo i historyczne (punktualność, opóźnienia, historia kursów).
  */
+import { HISTORY_API_URL, STATIC_PAGES } from "@/config/env";
 import type { LiveBusVehicle } from "@/lib/types";
+import { reportDiagnostic } from "./core/diagnostics";
 
 export const MAX_HISTORY_DAYS = 90;
 const DB_NAME = "mapplaner_history_v1";
@@ -506,16 +508,49 @@ export async function recordLiveVehiclesToHistory(
   });
 }
 
+/**
+ * Rozstrzyga adres API wspólnej historii (Cloudflare Worker + D1).
+ *
+ * Czysta funkcja (bez `import.meta.env`), żeby dało się przetestować wszystkie
+ * warianty konfiguracji. `null` = wspólna historia wyłączona, zostaje IndexedDB:
+ * na GitHub Pages ścieżka `/api/history/*` nie istnieje, więc relative fetch
+ * kończył się 404 przy każdym otwarciu panelu analityki — cicho, bo błąd był
+ * połykany przez `catch`.
+ */
+export function resolveHistoryApiBase(configured: string, staticPages: boolean): string | null {
+  const value = configured.trim().replace(/\/+$/, "");
+  if (value === "off") return null;
+  if (value === "self") return "/api/history";
+  if (/^https:\/\/.+/.test(value)) return `${value}/api/history`;
+  // Nieznana wartość (np. host bez protokołu) — bezpieczniej wyłączyć niż
+  // wysyłać żądania pod zły adres.
+  if (value) return null;
+  return staticPages ? null : "/api/history";
+}
+
+/** Adres API historii dla bieżącego builda; `null`, gdy backend nie istnieje. */
+export function historyApiBase(): string | null {
+  return resolveHistoryApiBase(HISTORY_API_URL, STATIC_PAGES);
+}
+
 async function fetchRemoteHistoryRecords(): Promise<HistoricalTripRecord[]> {
   if (typeof window === "undefined" || typeof fetch === "undefined") return [];
+  const base = historyApiBase();
+  if (!base) return [];
   try {
-    const res = await fetch("/api/history/trips?days=90", {
+    const res = await fetch(`${base}/trips?days=${MAX_HISTORY_DAYS}`, {
       headers: { Accept: "application/json" },
+      cache: "no-store",
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      // Widoczne w `window.__mappaperf.diagnostics()` — awaria API nie znika bez śladu.
+      reportDiagnostic("warn", "history-api", `HTTP ${res.status}`, base);
+      return [];
+    }
     const data = (await res.json()) as { records?: HistoricalTripRecord[] };
     return Array.isArray(data.records) ? data.records : [];
-  } catch {
+  } catch (error) {
+    reportDiagnostic("warn", "history-api", error, base);
     return [];
   }
 }

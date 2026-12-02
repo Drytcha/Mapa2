@@ -182,6 +182,12 @@ jobs:
           NEXT_PUBLIC_STATIC_EXPORT: "1"
           NEXT_PUBLIC_BASE_PATH: "/Mapa2"
           GITHUB_PAGES: "true"
+          # Origin Workera Cloudflare z API wspólnej historii kursów (zmienna
+          # repozytorium `WORKERS_ORIGIN`, np. https://mapa2.<konto>.workers.dev).
+          # Pusta wartość = build bez wspólnej historii (frontend zostaje przy
+          # IndexedDB i nie wysyła żądania, które na Pages skończyłoby się 404).
+          # Ustawiony host trafia do `connect-src` (scripts/vite-plugin-history-csp.ts).
+          VITE_HISTORY_API_URL: ${{ vars.WORKERS_ORIGIN }}
         run: npm run build
 
       - name: Sprawdź wynik builda

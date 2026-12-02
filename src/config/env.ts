@@ -16,13 +16,19 @@
 type EnvRecord = Record<string, string | undefined>;
 
 function readViteEnv(): EnvRecord {
-  // `import.meta.env` jest statycznie zastępowane przez Vite. W Node (testy,
-  // skrypty `tsx`) obiekt istnieje, ale bywa pusty — wtedy czyta process.env.
+  // Vite podmienia WYŁĄCZNIE dosłowne wyrażenie `import.meta.env` (i
+  // `import.meta.env.KLUCZ`) — w buildzie i w dev. Każda forma pośrednia
+  // (`const meta = import.meta; meta.env`, rzutowanie `(import.meta as X).env`)
+  // zostaje w bundlu, a przeglądarka nie definiuje `import.meta.env`, więc
+  // CAŁA konfiguracja `VITE_*` znikała i wszystko spadało na wartości domyślne
+  // (m.in. `STATIC_PAGES` było `false` na GitHub Pages, a aplikacja wołała
+  // nieistniejące `/api/transit/*`). Dlatego poniżej musi zostać gołe
+  // `import.meta.env` — bez aliasu i bez rzutowania przed `.env`.
   try {
-    const meta = import.meta as unknown as { env?: EnvRecord };
-    if (meta.env && Object.keys(meta.env).length > 0) return meta.env;
+    const env = import.meta.env as unknown as EnvRecord;
+    if (env && Object.keys(env).length > 0) return env;
   } catch {
-    /* brak import.meta.env — środowisko Node */
+    /* brak import.meta.env — środowisko Node (skrypty tsx, CI) */
   }
   return {};
 }
@@ -85,6 +91,21 @@ export const OVERPASS_URL =
 
 /** Endpoint serwera proxy GTFS — używany tylko, gdy `STATIC_PAGES` jest wyłączone. */
 export const OFFICIAL_GTFS_PROXY_ENDPOINT = "/api/transit/gtfs";
+
+/**
+ * Adres API wspólnej historii kursów (Cloudflare Worker + D1, `worker/index.ts`).
+ *
+ * Dozwolone wartości:
+ * - `"self"` — API jest na tym samym originie (wdrożenie aplikacji na Workers),
+ * - `"off"` — brak wspólnej historii, zostaje lokalny IndexedDB,
+ * - `https://…` — API na innym originie (frontend na GitHub Pages + Worker);
+ *   build dopisze ten host do `connect-src` w CSP
+ *   (`scripts/vite-plugin-history-csp.ts`), inaczej przeglądarka zablokuje fetch,
+ * - puste (domyślnie) — `self`, gdy build ma backend, a `off` dla buildów
+ *   statycznych: na GitHub Pages `/api/history/*` nie istnieje i relative fetch
+ *   kończył się 404 przy każdym otwarciu analityki.
+ */
+export const HISTORY_API_URL = pick("VITE_HISTORY_API_URL") || "";
 
 /** Alternatywne URL-e pliku z edycjami tras linii (publikowane przez Planistę). */
 export const ROUTE_OVERRIDES_URL = pick("VITE_ROUTE_OVERRIDES_URL");

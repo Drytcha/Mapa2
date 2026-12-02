@@ -6,6 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { viteSingleFile } from "vite-plugin-singlefile";
+import { historyCspPlugin } from "./scripts/vite-plugin-history-csp";
 import { jspdfLitePlugin } from "./scripts/vite-plugin-jspdf-lite";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -279,6 +280,7 @@ export default defineConfig({
     fontPreloadPlugin(),
     themeBootPlugin(),
     serviceWorkerPlugin(),
+    historyCspPlugin(),
     jspdfLitePlugin(),
     react(),
     tailwindcss(),
