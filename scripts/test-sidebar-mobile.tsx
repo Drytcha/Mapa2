@@ -42,8 +42,11 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   assert.match(mobile, /data-testid="sidebar-nav-history"/);
   assert.match(mobile, /data-testid="sidebar-nav-lines"/);
   assert.match(mobile, /data-testid="sidebar-nav-kursowki"/);
-  assert.match(mobile, /w-\[min\(320px,86vw\)\]/);
-  assert.match(mobile, /data-mobile-full="false"/);
+  assert.match(mobile, /data-mobile-full="true"/);
+  const mobileAside = mobile.match(/<aside[^>]+>/)?.[0] ?? "";
+  assert.match(mobileAside, /\bfixed\b/);
+  assert.match(mobileAside, /\bw-screen\b/);
+  assert.match(mobileAside, /h-\[100dvh\]/);
   assert.ok(
     mobile.indexOf('data-testid="sidebar-nav-analytics"') <
       mobile.indexOf('data-testid="sidebar-favorite-stops"'),
@@ -63,7 +66,8 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
     assert.match(detail, /data-testid="map-sidebar-back"/);
     assert.match(detail, /data-mobile-full="true"/);
     const aside = detail.match(/<aside[^>]+>/)?.[0] ?? "";
-    assert.match(aside, /\bw-full\b/);
+    assert.match(aside, /\bw-screen\b/);
+    assert.match(aside, /h-\[100dvh\]/);
     assert.doesNotMatch(aside, /w-\[min\(320px,86vw\)\]/);
     const desktopDetail = renderToStaticMarkup(<MapInfoSidebar {...props} showRail view={view} />);
     assert.match(desktopDetail, /data-mobile-full="false"/);
@@ -111,7 +115,7 @@ for (const [id, expected] of [
     (container.querySelector('[data-testid="map-sidebar-back"]') as HTMLButtonElement).click();
   });
   assert.equal(lastView, "home");
-  assert.equal(container.querySelector("aside")?.getAttribute("data-mobile-full"), "false");
+  assert.equal(container.querySelector("aside")?.getAttribute("data-mobile-full"), "true");
 }
 await act(async () => root.unmount());
 dom.window.close();
