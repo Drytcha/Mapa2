@@ -65,7 +65,7 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   ] as const) {
     const detail = renderToStaticMarkup(<MapInfoSidebar {...props} showRail={false} view={view} />);
     assert.match(detail, new RegExp(label));
-    assert.match(detail, /data-testid="map-sidebar-back"/);
+    assert.doesNotMatch(detail, /data-testid="map-sidebar-back"/);
     assert.match(detail, /data-mobile-full="true"/);
     const aside = detail.match(/<aside[^>]+>/)?.[0] ?? "";
     assert.match(aside, /\bw-screen\b/);
@@ -104,34 +104,38 @@ await act(async () => {
     />,
   );
 });
-for (const [id, expected] of [
-  ["sidebar-nav-analytics", "analytics"],
-  ["sidebar-nav-history", "history"],
-  ["sidebar-nav-lines", "lines"],
-  ["sidebar-nav-kursowki", "kursowki"],
-] as const) {
-  await act(async () => {
-    (container.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement).click();
-  });
-  assert.equal(lastView, expected, `${id} otwiera odpowiedni widok`);
-  assert.equal(container.querySelector("aside")?.getAttribute("data-mobile-full"), "true");
-  assert.ok(container.querySelector('[data-testid="map-sidebar-toggle"]'));
-  await act(async () => {
-    (container.querySelector('[data-testid="map-sidebar-back"]') as HTMLButtonElement).click();
-  });
-  assert.equal(lastView, "home");
-  assert.equal(container.querySelector("aside")?.getAttribute("data-mobile-full"), "false");
-}
-// Ikona z dowolnego pełnoekranowego widoku wraca do wysuwanego menu.
 await act(async () => {
   (container.querySelector('[data-testid="sidebar-nav-analytics"]') as HTMLButtonElement).click();
 });
 assert.equal(lastView, "analytics");
-await act(async () => {
-  (container.querySelector('[data-testid="map-sidebar-toggle"]') as HTMLButtonElement).click();
-});
-assert.equal(lastView, "home");
-assert.equal(container.querySelector("aside")?.getAttribute("data-mobile-full"), "false");
+const originalAnalytics = [...container.querySelectorAll("div")].find(
+  (node) => node.textContent === "Widok analityki",
+);
+assert.ok(originalAnalytics);
+const menuToggle = container.querySelector(
+  '[data-testid="map-sidebar-toggle"]',
+) as HTMLButtonElement;
+await act(async () => menuToggle.click());
+assert.equal(lastView, "analytics", "otwarcie menu nie zmienia aktywnego widoku");
+assert.ok(container.querySelector('[data-testid="sidebar-menu-overlay"]'));
+assert.equal(container.contains(originalAnalytics), true, "widok pozostaje zamontowany pod menu");
+await act(async () => menuToggle.click());
+assert.equal(lastView, "analytics");
+assert.equal(container.querySelector('[data-testid="sidebar-menu-overlay"]'), null);
+assert.equal(container.contains(originalAnalytics), true, "zamknięcie menu nie resetuje analityki");
+for (const [id, expected] of [
+  ["sidebar-nav-history", "history"],
+  ["sidebar-nav-lines", "lines"],
+  ["sidebar-nav-kursowki", "kursowki"],
+] as const) {
+  await act(async () => menuToggle.click());
+  assert.ok(container.querySelector('[data-testid="sidebar-menu-overlay"]'));
+  await act(async () => {
+    (container.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement).click();
+  });
+  assert.equal(lastView, expected);
+  assert.equal(container.querySelector('[data-testid="sidebar-menu-overlay"]'), null);
+}
 
 let opened = false;
 let closed = false;
