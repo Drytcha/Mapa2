@@ -611,8 +611,8 @@ function MapInfoSidebarInner({
   // so we give them a clean slim navigation strip at top ("← Menu" + "Zwiń").
   const isCustomCardView =
     view === "planner" || view === "stop" || view === "bus" || view === "course";
-  // Na telefonie zarówno menu, jak i jego widoki zajmują cały dostępny ekran.
-  const mobileFullView = !showRail;
+  // Tylko menu jest wysuwaną szufladą. Pozostałe widoki na telefonie są pełnoekranowe.
+  const mobileFullView = !showRail && view !== "home";
 
   return (
     <div
@@ -624,10 +624,16 @@ function MapInfoSidebarInner({
         <button
           type="button"
           data-testid="map-sidebar-toggle"
-          aria-label={open ? "Zwiń panel boczny mapy" : "Otwórz panel boczny mapy"}
-          aria-expanded={open}
+          aria-label={open && view === "home" ? "Zwiń menu" : "Otwórz menu"}
+          aria-expanded={open && view === "home"}
           aria-controls="map-info-sidebar"
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            if (open && view === "home") onClose();
+            else {
+              setView("home");
+              setOpen(true);
+            }
+          }}
           className="pointer-events-auto fixed left-3 top-3 z-50 grid h-10 w-10 place-items-center rounded-xl border border-line bg-surface text-brand-ink shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
           <Menu className="h-5 w-5" strokeWidth={2.1} />
@@ -824,10 +830,14 @@ function MapInfoSidebarInner({
             : undefined
         }
         className={cn(
-          "pointer-events-auto flex flex-col overflow-hidden rounded-2xl border border-line/55 bg-surface shadow-[0_8px_30px_rgba(15,23,42,0.18)] transition-transform duration-200 ease-out",
+          "pointer-events-auto flex flex-col overflow-hidden bg-surface",
+          view === "home" &&
+            "rounded-2xl border border-line/55 shadow-[0_8px_30px_rgba(15,23,42,0.18)] transition-transform duration-200 ease-out",
           mobileFullView
-            ? "fixed inset-1.5 h-[calc(100dvh-12px)] w-[calc(100vw-12px)]"
-            : "absolute inset-y-2 h-[calc(100%-16px)] w-[min(320px,86vw)]",
+            ? "fixed inset-0 h-[100dvh] w-screen"
+            : showRail
+              ? "absolute inset-y-2 h-[calc(100%-16px)] w-[min(320px,86vw)]"
+              : "fixed left-1.5 top-1.5 h-[calc(100dvh-12px)] w-[min(320px,86vw)]",
           mobileFullView
             ? ""
             : showRail && customWidth !== null
@@ -838,7 +848,13 @@ function MapInfoSidebarInner({
                   ? "sm:w-[360px]"
                   : "",
           showRail && "left-12",
-          open ? "translate-x-0" : "pointer-events-none -translate-x-[calc(100%+56px)]",
+          open
+            ? view === "home"
+              ? "translate-x-0"
+              : ""
+            : mobileFullView
+              ? "pointer-events-none invisible"
+              : "pointer-events-none -translate-x-[calc(100%+56px)]",
         )}
       >
         {/* Uchwyt do płynnego rozszerzania sidebara (tylko komputer: sm+) */}
