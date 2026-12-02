@@ -14,7 +14,7 @@ import {
   Loader2,
   LocateFixed,
   LocateOff,
-  LogIn,
+  UserRound,
   LogOut,
   Menu,
   Moon,
@@ -160,7 +160,7 @@ function SidebarNavItem({
       data-testid={testId}
       onClick={onClick}
       disabled={disabled}
-      className="group flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-body font-semibold text-ink transition-colors hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-40"
+      className="sidebar-nav-item group flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-body font-semibold text-ink transition-colors hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-40"
     >
       <span
         className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-soft text-brand-ink"
@@ -580,197 +580,212 @@ function MapInfoSidebarInner({
   const mobileFullView = !showRail && view !== "home";
 
   const homeContent = (
-    <div
-      className="scroll-area min-h-0 flex-1 overflow-y-auto px-3 py-3"
-      data-testid="sidebar-sections"
-    >
-      <nav
-        aria-label="Funkcje mapy"
-        data-testid="sidebar-navigation"
-        className="flex flex-col gap-0.5"
+    <>
+      <div
+        className={cn(
+          "scroll-area min-h-0 flex-1 overflow-y-auto px-3 py-3",
+          !showRail && "px-2.5 py-2",
+        )}
+        data-testid="sidebar-sections"
+        data-mobile-menu={!showRail ? "true" : undefined}
       >
-        {onOpenTripPlanner && (
+        <nav
+          aria-label="Funkcje mapy"
+          data-testid="sidebar-navigation"
+          className="flex flex-col gap-0.5"
+        >
+          {onOpenTripPlanner && (
+            <SidebarNavItem
+              testId="sidebar-open-trip-planner"
+              icon={<RouteIcon className="h-4 w-4" />}
+              title="Wyznacz dojazd (A → B)"
+              onClick={() => {
+                onOpenTripPlanner();
+                setView("trip");
+              }}
+            />
+          )}
+          {onOpenLines && (
+            <SidebarNavItem
+              testId="sidebar-nav-lines"
+              icon={<Bus className="h-4 w-4" />}
+              title="Linie autobusowe"
+              onClick={() => {
+                onOpenLines();
+                setView("lines");
+              }}
+            />
+          )}
+          {onOpenKursowki && (
+            <SidebarNavItem
+              testId="sidebar-nav-kursowki"
+              icon={<BusFront className="h-4 w-4" />}
+              title="Kursówki i brygady"
+              onClick={() => {
+                onOpenKursowki();
+                setView("kursowki");
+              }}
+            />
+          )}
           <SidebarNavItem
-            testId="sidebar-open-trip-planner"
-            icon={<RouteIcon className="h-4 w-4" />}
-            title="Wyznacz dojazd (A → B)"
-            onClick={() => {
-              onOpenTripPlanner();
-              setView("trip");
-            }}
+            testId="sidebar-nav-analytics"
+            icon={<BarChart3 className="h-4 w-4" />}
+            title="Analityka"
+            onClick={() => setView("analytics")}
           />
-        )}
-        {onOpenLines && (
           <SidebarNavItem
-            testId="sidebar-nav-lines"
-            icon={<Bus className="h-4 w-4" />}
-            title="Linie autobusowe"
-            onClick={() => {
-              onOpenLines();
-              setView("lines");
-            }}
+            testId="sidebar-nav-history"
+            icon={<History className="h-4 w-4" />}
+            title="Historia kursów"
+            onClick={() => setView("history")}
           />
-        )}
-        {onOpenKursowki && (
           <SidebarNavItem
-            testId="sidebar-nav-kursowki"
-            icon={<BusFront className="h-4 w-4" />}
-            title="Kursówki i brygady"
-            onClick={() => {
-              onOpenKursowki();
-              setView("kursowki");
-            }}
+            testId="sidebar-favorite-stops"
+            icon={<Heart className="h-4 w-4" />}
+            title="Ulubione"
+            onClick={() => setView("favorites")}
+            badge={
+              favoriteTotal > 0 ? (
+                <span className="metric text-mini text-mute">{favoriteTotal}</span>
+              ) : undefined
+            }
           />
-        )}
-        <SidebarNavItem
-          testId="sidebar-nav-analytics"
-          icon={<BarChart3 className="h-4 w-4" />}
-          title="Analityka"
-          onClick={() => setView("analytics")}
-        />
-        <SidebarNavItem
-          testId="sidebar-nav-history"
-          icon={<History className="h-4 w-4" />}
-          title="Historia kursów"
-          onClick={() => setView("history")}
-        />
-        <SidebarNavItem
-          testId="sidebar-favorite-stops"
-          icon={<Heart className="h-4 w-4" />}
-          title="Ulubione"
-          onClick={() => setView("favorites")}
-          badge={
-            favoriteTotal > 0 ? (
-              <span className="metric text-mini text-mute">{favoriteTotal}</span>
-            ) : undefined
-          }
-        />
-        <SidebarNavItem
-          testId="sidebar-nav-visibility"
-          icon={<Eye className="h-4 w-4" />}
-          title="Widoczność na mapie"
-          onClick={() => setView("visibility")}
-        />
-        <SidebarNavItem
-          testId="sidebar-nav-location"
-          icon={<LocateFixed className="h-4 w-4" />}
-          title="Moja lokalizacja GPS"
-          onClick={() => setView("location")}
-          badge={
-            userLocation ? (
-              <span
-                className="metric text-mini text-mute"
-                data-testid={(open || !showRail) && view === "home" ? "user-speed" : undefined}
-              >
-                {userLocation.speedKmh === null ? "0,0" : formatUserSpeed(userLocation.speedKmh)}{" "}
-                km/h
-              </span>
-            ) : undefined
-          }
-        />
-        {isPlanner && (
           <SidebarNavItem
-            icon={<RouteIcon className="h-4 w-4" />}
-            title="Planer tras"
-            onClick={() => {
-              onOpenPlanner?.();
-              setView("planner");
-            }}
+            testId="sidebar-nav-visibility"
+            icon={<Eye className="h-4 w-4" />}
+            title="Widoczność na mapie"
+            onClick={() => setView("visibility")}
           />
-        )}
-        {isStaff && onOpenMileage && (
           <SidebarNavItem
-            testId="sidebar-open-mileage"
-            icon={<Gauge className="h-4 w-4" />}
-            title="Kalkulator km kursówki"
-            onClick={() => {
-              onOpenMileage();
-              setView("mileage");
-            }}
+            testId="sidebar-nav-location"
+            icon={<LocateFixed className="h-4 w-4" />}
+            title="Moja lokalizacja GPS"
+            onClick={() => setView("location")}
+            badge={
+              userLocation ? (
+                <span
+                  className="metric text-mini text-mute"
+                  data-testid={(open || !showRail) && view === "home" ? "user-speed" : undefined}
+                >
+                  {userLocation.speedKmh === null ? "0,0" : formatUserSpeed(userLocation.speedKmh)}{" "}
+                  km/h
+                </span>
+              ) : undefined
+            }
           />
-        )}
-        {isPlanner && onOpenSteps && (
+          {isPlanner && (
+            <SidebarNavItem
+              icon={<RouteIcon className="h-4 w-4" />}
+              title="Planer tras"
+              onClick={() => {
+                onOpenPlanner?.();
+                setView("planner");
+              }}
+            />
+          )}
+          {isStaff && onOpenMileage && (
+            <SidebarNavItem
+              testId="sidebar-open-mileage"
+              icon={<Gauge className="h-4 w-4" />}
+              title="Kalkulator km kursówki"
+              onClick={() => {
+                onOpenMileage();
+                setView("mileage");
+              }}
+            />
+          )}
+          {isPlanner && onOpenSteps && (
+            <SidebarNavItem
+              icon={<ListOrdered className="h-4 w-4" />}
+              title="Nawigacja"
+              onClick={() => {
+                onClose();
+                onOpenSteps();
+              }}
+            />
+          )}
+          {isPlanner && onOpenFleet && (
+            <SidebarNavItem
+              icon={<Truck className="h-4 w-4" />}
+              title="Flota"
+              onClick={() => {
+                onClose();
+                onOpenFleet();
+              }}
+            />
+          )}
+          {isPlanner && onOpenReport && (
+            <SidebarNavItem
+              icon={<FileSpreadsheet className="h-4 w-4" />}
+              title="Raporty"
+              onClick={() => {
+                onClose();
+                onOpenReport();
+              }}
+            />
+          )}
+          {isPlanner && onOpenPdf && (
+            <SidebarNavItem
+              icon={<FileDown className="h-4 w-4" />}
+              title="Eksport PDF"
+              disabled={pdfDisabled}
+              onClick={() => {
+                onClose();
+                onOpenPdf();
+              }}
+            />
+          )}
+          {onOpenSettings && (
+            <SidebarNavItem
+              icon={<Settings2 className="h-4 w-4" />}
+              title="Źródła danych"
+              onClick={() => {
+                onClose();
+                onOpenSettings();
+              }}
+            />
+          )}
           <SidebarNavItem
-            icon={<ListOrdered className="h-4 w-4" />}
-            title="Nawigacja"
-            onClick={() => {
-              onClose();
-              onOpenSteps();
-            }}
+            icon={<Crosshair className="h-4 w-4" />}
+            title="Widok Wałbrzycha"
+            onClick={onHome}
           />
+          {isStaff && onRoleChange && (
+            <SidebarNavItem
+              testId="role-logout-button"
+              icon={<LogOut className="h-4 w-4" />}
+              title={isDispatcher ? "Dyspozytor · Wyloguj" : "Planista · Wyloguj"}
+              onClick={() => {
+                onClose();
+                onRoleChange("traveler");
+              }}
+            />
+          )}
+        </nav>
+        {onStepTextScale && (
+          <div className="mt-3 border-t border-line/60 pt-3">
+            <TextSizeControl textScale={textScale} onStep={onStepTextScale} />
+          </div>
         )}
-        {isPlanner && onOpenFleet && (
-          <SidebarNavItem
-            icon={<Truck className="h-4 w-4" />}
-            title="Flota"
-            onClick={() => {
-              onClose();
-              onOpenFleet();
-            }}
-          />
-        )}
-        {isPlanner && onOpenReport && (
-          <SidebarNavItem
-            icon={<FileSpreadsheet className="h-4 w-4" />}
-            title="Raporty"
-            onClick={() => {
-              onClose();
-              onOpenReport();
-            }}
-          />
-        )}
-        {isPlanner && onOpenPdf && (
-          <SidebarNavItem
-            icon={<FileDown className="h-4 w-4" />}
-            title="Eksport PDF"
-            disabled={pdfDisabled}
-            onClick={() => {
-              onClose();
-              onOpenPdf();
-            }}
-          />
-        )}
-        {onOpenSettings && (
-          <SidebarNavItem
-            icon={<Settings2 className="h-4 w-4" />}
-            title="Źródła danych"
-            onClick={() => {
-              onClose();
-              onOpenSettings();
-            }}
-          />
-        )}
-        <SidebarNavItem
-          icon={<Crosshair className="h-4 w-4" />}
-          title="Widok Wałbrzycha"
-          onClick={onHome}
-        />
-        {!isStaff && onOpenStaffLogin && (
-          <SidebarNavItem
-            testId="sidebar-open-staff-login"
-            icon={<LogIn className="h-4 w-4" />}
-            title="Logowanie służbowe"
+      </div>
+      {!showRail && !isStaff && onOpenStaffLogin && (
+        <div
+          className="flex shrink-0 items-center border-t border-line/60 bg-surface px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+          data-testid="sidebar-bottom-actions"
+        >
+          <button
+            type="button"
+            data-testid="sidebar-open-staff-login"
             onClick={onOpenStaffLogin}
-          />
-        )}
-        {isStaff && onRoleChange && (
-          <SidebarNavItem
-            testId="role-logout-button"
-            icon={<LogOut className="h-4 w-4" />}
-            title={isDispatcher ? "Dyspozytor · Wyloguj" : "Planista · Wyloguj"}
-            onClick={() => {
-              onClose();
-              onRoleChange("traveler");
-            }}
-          />
-        )}
-      </nav>
-      {onStepTextScale && (
-        <div className="mt-3 border-t border-line/60 pt-3">
-          <TextSizeControl textScale={textScale} onStep={onStepTextScale} />
+            aria-label="Logowanie służbowe (Planista / Dyspozytor)"
+            title="Logowanie służbowe"
+            className="grid h-11 w-11 place-items-center rounded-xl text-ink-soft hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          >
+            <UserRound className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+          </button>
         </div>
       )}
-    </div>
+    </>
   );
 
   return (
@@ -808,168 +823,168 @@ function MapInfoSidebarInner({
           aria-label="Pasek nawigacji mapy"
           data-testid="map-icon-rail"
           style={layerStyle("sidebarRail")}
-          className="no-scrollbar pointer-events-auto absolute inset-y-0 left-0 flex w-12 flex-col items-center gap-1.5 overflow-y-auto border-r border-line/55 bg-soft/95 py-2.5"
+          className="pointer-events-auto absolute inset-y-0 left-0 flex w-12 flex-col items-center gap-1.5 border-r border-line/55 bg-soft/95 py-2.5"
         >
-          <RailButton
-            testId="map-sidebar-toggle"
-            label={open && view === "home" ? "Zwiń panel boczny mapy" : "Otwórz panel boczny mapy"}
-            active={open && view === "home"}
-            onClick={() => handleRailSelect("home")}
-            icon={<Menu className="h-4.5 w-4.5" strokeWidth={2.1} />}
-          />
-
-          <span className="my-0.5 h-px w-6 bg-line/55" aria-hidden="true" />
-
-          {isPlanner ? (
+          <div className="no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto">
             <RailButton
-              testId="rail-planner"
-              label="Panel: Planer tras i edytor linii"
-              active={open && view === "planner"}
-              dotColor={routeReady ? "bg-emerald-500" : isRouting ? "bg-amber-500" : undefined}
-              onClick={() => handleRailSelect("planner")}
-              icon={<RouteIcon className="h-4.5 w-4.5" strokeWidth={2} />}
+              testId="map-sidebar-toggle"
+              label={
+                open && view === "home" ? "Zwiń panel boczny mapy" : "Otwórz panel boczny mapy"
+              }
+              active={open && view === "home"}
+              onClick={() => handleRailSelect("home")}
+              icon={<Menu className="h-4.5 w-4.5" strokeWidth={2.1} />}
             />
-          ) : (
-            <RailButton
-              testId="rail-trip"
-              label="Panel: Wyznacz dojazd (A → B)"
-              active={open && view === "trip"}
-              dotColor={hasTripDest ? "bg-[#e11d48]" : hasTripOrigin ? "bg-[#0891b2]" : undefined}
-              onClick={() => handleRailSelect("trip")}
-              icon={<RouteIcon className="h-4.5 w-4.5" strokeWidth={2} />}
-            />
-          )}
 
-          {isStaff && (
-            <RailButton
-              testId="rail-mileage"
-              label="Panel: Kalkulator kilometrów kursówki (od–do)"
-              active={open && view === "mileage"}
-              onClick={() => handleRailSelect("mileage")}
-              icon={<Gauge className="h-4.5 w-4.5" strokeWidth={2} />}
-            />
-          )}
+            <span className="my-0.5 h-px w-6 bg-line/55" aria-hidden="true" />
 
-          {/*
-            Logowanie służbowe dla pasażera — w szynie, bo szyna jest widoczna
-            ZAWSZE (stopka panelu znika przy zwiniętym panelu). PWA nie ma
-            paska adresu, więc `?planista=1` nie było żadną drogą do planisty.
-          */}
+            {isPlanner ? (
+              <RailButton
+                testId="rail-planner"
+                label="Panel: Planer tras i edytor linii"
+                active={open && view === "planner"}
+                dotColor={routeReady ? "bg-emerald-500" : isRouting ? "bg-amber-500" : undefined}
+                onClick={() => handleRailSelect("planner")}
+                icon={<RouteIcon className="h-4.5 w-4.5" strokeWidth={2} />}
+              />
+            ) : (
+              <RailButton
+                testId="rail-trip"
+                label="Panel: Wyznacz dojazd (A → B)"
+                active={open && view === "trip"}
+                dotColor={hasTripDest ? "bg-[#e11d48]" : hasTripOrigin ? "bg-[#0891b2]" : undefined}
+                onClick={() => handleRailSelect("trip")}
+                icon={<RouteIcon className="h-4.5 w-4.5" strokeWidth={2} />}
+              />
+            )}
+
+            {isStaff && (
+              <RailButton
+                testId="rail-mileage"
+                label="Panel: Kalkulator kilometrów kursówki (od–do)"
+                active={open && view === "mileage"}
+                onClick={() => handleRailSelect("mileage")}
+                icon={<Gauge className="h-4.5 w-4.5" strokeWidth={2} />}
+              />
+            )}
+
+            <RailButton
+              testId="rail-lines"
+              label="Panel: Linie autobusowe"
+              active={open && view === "lines"}
+              onClick={() => handleRailSelect("lines")}
+              icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
+            />
+
+            <RailButton
+              testId="rail-kursowki"
+              label="Panel: Kursówki i brygady"
+              active={open && (view === "kursowki" || view === "course")}
+              onClick={() => handleRailSelect("kursowki")}
+              icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
+            />
+
+            <RailButton
+              testId="rail-analytics"
+              label="Panel: Analityka (na żywo i historia)"
+              active={open && view === "analytics"}
+              onClick={() => handleRailSelect("analytics")}
+              icon={<BarChart3 className="h-4.5 w-4.5" strokeWidth={2} />}
+            />
+
+            <RailButton
+              testId="rail-history"
+              label="Panel: Historia kursów (do 90 dni)"
+              active={open && view === "history"}
+              onClick={() => handleRailSelect("history")}
+              icon={<History className="h-4.5 w-4.5" strokeWidth={2} />}
+            />
+
+            <RailButton
+              testId="rail-visibility"
+              label="Panel: Widoczność na mapie"
+              active={open && view === "visibility"}
+              onClick={() => handleRailSelect("visibility")}
+              icon={<SlidersHorizontal className="h-4.5 w-4.5" strokeWidth={2} />}
+            />
+
+            <div className="mt-auto flex flex-col items-center gap-1.5">
+              {userLocation && (
+                <button
+                  type="button"
+                  onClick={() => handleRailSelect("location")}
+                  aria-label="Panel: Moja lokalizacja GPS"
+                  title={`Moja prędkość GPS: ${userLocation.speedKmh === null ? "0,0" : formatUserSpeed(userLocation.speedKmh)} km/h`}
+                  className={cn(
+                    "flex w-10 flex-col items-center rounded-xl py-1 text-center transition-colors hover:bg-soft",
+                    open && view === "location" ? "bg-brand-soft text-brand-ink" : "text-ink-soft",
+                  )}
+                >
+                  <span
+                    data-testid={
+                      !(open && (view === "home" || view === "location")) ? "user-speed" : undefined
+                    }
+                    className="metric text-2sm font-extrabold leading-tight"
+                  >
+                    {userLocation.speedKmh === null
+                      ? "0,0"
+                      : formatUserSpeed(userLocation.speedKmh)}
+                  </span>
+                  <span className="text-tiny font-semibold uppercase leading-none text-mute">
+                    km/h
+                  </span>
+                </button>
+              )}
+              {/* Rozmiar tekstu zawsze pod ręką (szyna jest widoczna nawet przy
+                zwiniętym panelu) — osoby starsze nie będą szukać go w menu. */}
+              {onStepTextScale && (
+                <>
+                  <RailButton
+                    testId="rail-text-size-down"
+                    label={`Zmniejsz rozmiar tekstu (teraz: ${TEXT_SCALE_LABELS[textScale]})`}
+                    disabled={!canStepTextScale(textScale, -1)}
+                    onClick={() => onStepTextScale(-1)}
+                    icon={<TextSizeGlyph direction={-1} />}
+                  />
+                  <RailButton
+                    testId="rail-text-size-up"
+                    label={`Powiększ rozmiar tekstu (teraz: ${TEXT_SCALE_LABELS[textScale]})`}
+                    disabled={!canStepTextScale(textScale, 1)}
+                    onClick={() => onStepTextScale(1)}
+                    icon={<TextSizeGlyph direction={1} />}
+                  />
+                </>
+              )}
+              {onToggleTheme && (
+                <RailButton
+                  testId="rail-theme"
+                  label={theme === "light" ? "Włącz ciemny motyw" : "Włącz jasny motyw"}
+                  onClick={onToggleTheme}
+                  icon={
+                    theme === "light" ? (
+                      <Moon className="h-4 w-4" strokeWidth={2} />
+                    ) : (
+                      <Sun className="h-4 w-4" strokeWidth={2} />
+                    )
+                  }
+                />
+              )}
+              <RailButton
+                testId="rail-home"
+                label="Wróć do widoku Wałbrzycha"
+                onClick={onHome}
+                icon={<Crosshair className="h-4 w-4" strokeWidth={2} />}
+              />
+            </div>
+          </div>
           {!isStaff && onOpenStaffLogin && (
             <RailButton
               testId="rail-staff-login"
               label="Logowanie służbowe (Planista / Dyspozytor)"
               onClick={onOpenStaffLogin}
-              icon={<LogIn className="h-4.5 w-4.5" strokeWidth={2} />}
+              icon={<UserRound className="h-5 w-5" strokeWidth={2} />}
             />
           )}
-
-          <RailButton
-            testId="rail-lines"
-            label="Panel: Linie autobusowe"
-            active={open && view === "lines"}
-            onClick={() => handleRailSelect("lines")}
-            icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
-          />
-
-          <RailButton
-            testId="rail-kursowki"
-            label="Panel: Kursówki i brygady"
-            active={open && (view === "kursowki" || view === "course")}
-            onClick={() => handleRailSelect("kursowki")}
-            icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
-          />
-
-          <RailButton
-            testId="rail-analytics"
-            label="Panel: Analityka (na żywo i historia)"
-            active={open && view === "analytics"}
-            onClick={() => handleRailSelect("analytics")}
-            icon={<BarChart3 className="h-4.5 w-4.5" strokeWidth={2} />}
-          />
-
-          <RailButton
-            testId="rail-history"
-            label="Panel: Historia kursów (do 90 dni)"
-            active={open && view === "history"}
-            onClick={() => handleRailSelect("history")}
-            icon={<History className="h-4.5 w-4.5" strokeWidth={2} />}
-          />
-
-          <RailButton
-            testId="rail-visibility"
-            label="Panel: Widoczność na mapie"
-            active={open && view === "visibility"}
-            onClick={() => handleRailSelect("visibility")}
-            icon={<SlidersHorizontal className="h-4.5 w-4.5" strokeWidth={2} />}
-          />
-
-          <div className="mt-auto flex flex-col items-center gap-1.5">
-            {userLocation && (
-              <button
-                type="button"
-                onClick={() => handleRailSelect("location")}
-                aria-label="Panel: Moja lokalizacja GPS"
-                title={`Moja prędkość GPS: ${userLocation.speedKmh === null ? "0,0" : formatUserSpeed(userLocation.speedKmh)} km/h`}
-                className={cn(
-                  "flex w-10 flex-col items-center rounded-xl py-1 text-center transition-colors hover:bg-soft",
-                  open && view === "location" ? "bg-brand-soft text-brand-ink" : "text-ink-soft",
-                )}
-              >
-                <span
-                  data-testid={
-                    !(open && (view === "home" || view === "location")) ? "user-speed" : undefined
-                  }
-                  className="metric text-2sm font-extrabold leading-tight"
-                >
-                  {userLocation.speedKmh === null ? "0,0" : formatUserSpeed(userLocation.speedKmh)}
-                </span>
-                <span className="text-tiny font-semibold uppercase leading-none text-mute">
-                  km/h
-                </span>
-              </button>
-            )}
-            {/* Rozmiar tekstu zawsze pod ręką (szyna jest widoczna nawet przy
-                zwiniętym panelu) — osoby starsze nie będą szukać go w menu. */}
-            {onStepTextScale && (
-              <>
-                <RailButton
-                  testId="rail-text-size-down"
-                  label={`Zmniejsz rozmiar tekstu (teraz: ${TEXT_SCALE_LABELS[textScale]})`}
-                  disabled={!canStepTextScale(textScale, -1)}
-                  onClick={() => onStepTextScale(-1)}
-                  icon={<TextSizeGlyph direction={-1} />}
-                />
-                <RailButton
-                  testId="rail-text-size-up"
-                  label={`Powiększ rozmiar tekstu (teraz: ${TEXT_SCALE_LABELS[textScale]})`}
-                  disabled={!canStepTextScale(textScale, 1)}
-                  onClick={() => onStepTextScale(1)}
-                  icon={<TextSizeGlyph direction={1} />}
-                />
-              </>
-            )}
-            {onToggleTheme && (
-              <RailButton
-                testId="rail-theme"
-                label={theme === "light" ? "Włącz ciemny motyw" : "Włącz jasny motyw"}
-                onClick={onToggleTheme}
-                icon={
-                  theme === "light" ? (
-                    <Moon className="h-4 w-4" strokeWidth={2} />
-                  ) : (
-                    <Sun className="h-4 w-4" strokeWidth={2} />
-                  )
-                }
-              />
-            )}
-            <RailButton
-              testId="rail-home"
-              label="Wróć do widoku Wałbrzycha"
-              onClick={onHome}
-              icon={<Crosshair className="h-4 w-4" strokeWidth={2} />}
-            />
-          </div>
         </nav>
       )}
 
@@ -1069,7 +1084,16 @@ function MapInfoSidebarInner({
             )}
           >
             <div className="flex min-w-0 items-center gap-2">
-              <Logo showName={isStaff} />
+              {showRail ? (
+                <Logo showName={isStaff} />
+              ) : (
+                <div>
+                  <span className="block text-mini font-bold uppercase tracking-[0.12em] text-brand-ink">
+                    Wałbrzych
+                  </span>
+                  <span className="block text-lg2 font-extrabold leading-tight text-ink">Menu</span>
+                </div>
+              )}
               {isDispatcher && (
                 <span
                   data-testid="dispatcher-role-badge"
