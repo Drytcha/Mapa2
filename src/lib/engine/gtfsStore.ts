@@ -64,8 +64,16 @@ export type {
  * Wersja schematu archiwum trzymanego w IndexedDB. Zmiana unieważnia stare kopie —
  * w v2 mogła tkwić paczka "GTFS.zip" bez linii 30 (brygady 30/01, 30/02 od 1 grudnia)
  * i bez linii S1–S4, która nie była odświeżana przez kolejne 12 godzin.
+ *
+ * v5 (2026-12-02): korekta przewoźnika brygady 15/02 w dni robocze (RS: ŚKA →
+ * MZUK; soboty/niedziele/święta bez zmian) w wbudowanym rosterze
+ * (`live-duty-operators.json`, `live-duty-snapshot.json`). Przewoźnik
+ * jest wypiekany w kursy **w czasie parsowania** (`operatorKey` w sparsowanej
+ * bazie, `PARSED_KV_KEY`), więc bez zmiany wersji przeglądarka, która ma w
+ * IndexedDB gotową bazę z tej samej paczki GTFS, pokazywałaby stare ŚKA nawet
+ * po wdrożeniu poprawionego rostera — do 12 h albo do zmiany paczki.
  */
-export const DUTY_SCHEMA_VERSION = "walbrzych-eu-st-387-388-v4-full";
+export const DUTY_SCHEMA_VERSION = "walbrzych-eu-st-387-388-v5-full";
 /** Cache dopasowania kursu z GPS do rozkładu (czyszczone przy nowym feedzie). */
 const tripMatchCache = new Map<string, { tripId: string; dayStartMs: number }>();
 const TRIP_MATCH_CACHE_MAX = 600;
