@@ -113,13 +113,22 @@ for (const [seconds, tone] of [
   assert.equal(delayTone(seconds), tone);
   for (const operatorKey of ["mzuk", "ska", "other"] as const) {
     const { html } = buildBusMarker(
-      { ...bus, delaySeconds: seconds, operatorKey },
+      { ...bus, bearing: 90, delaySeconds: seconds, operatorKey },
       { kursowka: false, vehicleNumber: false },
       false,
     );
     assert.ok(html.includes(`--delay-bg:${DELAY_STYLES[tone].bg}`));
     assert.ok(!html.includes("--operator-bg"));
   }
+}
+// Brak danych o kierunku jazdy (bearing: null) → szary marker zamiast koloru opóźnienia.
+{
+  const { html } = buildBusMarker(
+    { ...bus, bearing: null, delaySeconds: 300, operatorKey: "ska" },
+    { kursowka: false, vehicleNumber: false },
+    false,
+  );
+  assert.ok(html.includes("--delay-bg:#64748b"));
 }
 const snapshot = {
   vehicles: [bus],
