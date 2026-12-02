@@ -1,0 +1,12 @@
+{
+  "note": "Jawne korekty przewoźnika nakładane PO podziale kursówek z paczek „1 - SKA” i „2 - MZUK” (scripts/build-duty-operators.ts). Tylko dla przypadków, gdy paczki przewoźników mówią co innego niż rzeczywistość (np. zgłoszenie dyspozytora). Każda korekta trafia do live-duty-snapshot.json → manualCorrections (provenance).",
+  "overrides": [
+    {
+      "code": "15/02",
+      "dayTypes": ["RS"],
+      "operator": "mzuk",
+      "since": "2026-12-02",
+      "reason": "Zgłoszenie dyspozytora: brygada 15/02 w dni robocze (RS) jeździ dla MZUK; w soboty, niedziele i święta (SO/NS/NH) pozostaje przy ŚKA. Obejmuje każde wydanie paczki (service_id z sufiksem _RS)."
+    }
+  ]
+}

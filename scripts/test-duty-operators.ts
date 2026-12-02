@@ -19,6 +19,13 @@
  * wygrała. Dlatego test porównuje je **między sobą**, a nie tylko z oczekiwaną
  * wartością.
  *
+ * Skąd bierze się roster: z dwóch paczek po jednym przewoźniku z
+ * gtfs.walbrzych.eu („1 - SKA”, „2 - MZUK”) — `service_id|block_id` z `trips.txt`,
+ * tak jak w pierwotnym proxy Next.js. Odświeża go `npm run duty:operators`
+ * (`scripts/build-duty-operators.ts`, reguła w `scripts/lib/dutyOperatorSplit.ts`,
+ * test `npm run test:duty-operator-split`), a korekty ręczne (np. 15/02 w RS)
+ * są jawnie zadeklarowane w `src/data/duty-operator-overrides.json`.
+ *
  * Osobno: przewoźnik jest wypiekany w kursy w czasie parsowania GTFS
  * (`operatorKey` w sparsowanej bazie, cache `PARSED_KV_KEY` w IndexedDB), więc
  * korekta rostera wymaga podbicia `DUTY_SCHEMA_VERSION` — inaczej przeglądarka
