@@ -53,7 +53,7 @@ export default function HistoryCharts({
         className="shrink-0 rounded-xl border border-line bg-surface p-3"
         data-testid="history-daily-chart"
       >
-        <h3 className="text-sm font-extrabold">Punktualność według dni</h3>
+        <h3 className="text-2sm font-extrabold">Punktualność według dni</h3>
         <p className="mt-1 text-tiny text-mute">
           Ostatnie opóźnienie zapisane dla każdej obserwacji.
         </p>
@@ -82,7 +82,7 @@ export default function HistoryCharts({
         className="shrink-0 rounded-xl border border-line bg-surface p-3"
         data-testid="history-hourly-chart"
       >
-        <h3 className="text-sm font-extrabold">Opóźnienia według godziny</h3>
+        <h3 className="text-2sm font-extrabold">Opóźnienia według godziny</h3>
         <p className="mt-1 text-tiny text-mute">
           Godzina pierwszej obserwacji; brakujące godziny nie są interpolowane. Średnie przed czasem
           pokazano na poziomie 0.
@@ -174,7 +174,7 @@ export default function HistoryCharts({
         className="shrink-0 overflow-hidden rounded-xl border border-line bg-surface p-3"
         data-testid="history-lines-table"
       >
-        <h3 className="text-sm font-extrabold">Linie</h3>
+        <h3 className="text-2sm font-extrabold">Linie</h3>
         <p className="mt-1 text-tiny text-mute">Wybierz linię, aby zawęzić dane.</p>
         <div className="overflow-x-auto">
           <table className="mt-2 w-full text-left text-2sm">

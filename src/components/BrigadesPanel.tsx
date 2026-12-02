@@ -250,13 +250,15 @@ export default function BrigadesPanel({
   // filtrujemy płytko (bez kopiowania) i zachowujemy tożsamość elementów.
   const visibleItems = useMemo(() => {
     const items = result?.items ?? [];
-    if (showTechnicalNotes) return items;
+    if (showTechnicalNotes)
+      return canLoadToPlanner ? items : items.filter((item) => !item.unassigned);
     return items.filter(
       (item) =>
-        item.trips.some((trip) => !isPlannerOnlyLine(trip.lineId)) ||
-        item.lineIds.some((line) => !isPlannerOnlyLine(line)),
+        !item.unassigned &&
+        (item.trips.some((trip) => !isPlannerOnlyLine(trip.lineId)) ||
+          item.lineIds.some((line) => !isPlannerOnlyLine(line))),
     );
-  }, [result, showTechnicalNotes]);
+  }, [result, showTechnicalNotes, canLoadToPlanner]);
 
   useEffect(() => {
     if (!routes.length) return;
@@ -276,11 +278,12 @@ export default function BrigadesPanel({
           setResult(data);
           setResultKey(`${lineId}|${dateId}`);
           const firstVisible = showTechnicalNotes
-            ? data.items[0]
+            ? data.items.find((item) => canLoadToPlanner || !item.unassigned)
             : data.items.find(
                 (item) =>
-                  !isPlannerOnlyLine(item.primaryLine) ||
-                  item.lineIds.some((line) => !isPlannerOnlyLine(line)),
+                  !item.unassigned &&
+                  (!isPlannerOnlyLine(item.primaryLine) ||
+                    item.lineIds.some((line) => !isPlannerOnlyLine(line))),
               );
           if (firstVisible && !pendingBrigade) {
             setSelectedBlockId(firstVisible.blockId);
@@ -300,7 +303,7 @@ export default function BrigadesPanel({
     return () => {
       cancelled = true;
     };
-  }, [routes, lineId, dateId, reload]);
+  }, [routes, lineId, dateId, reload, canLoadToPlanner, showTechnicalNotes]);
 
   useEffect(() => {
     const item = visibleItems.find((entry) => entry.blockId === selectedBlockId);
@@ -369,7 +372,7 @@ export default function BrigadesPanel({
       return;
     }
     const wanted = pendingBrigade.toUpperCase();
-    const direct = result.items.find((item) => item.number.toUpperCase() === wanted);
+    const direct = visibleItems.find((item) => item.number.toUpperCase() === wanted);
     if (direct) {
       setSelectedBlockId(direct.blockId);
       setMobileView("detail");
@@ -386,7 +389,7 @@ export default function BrigadesPanel({
     }
     setMissingBrigade(pendingBrigade);
     setPendingBrigade(null);
-  }, [pendingBrigade, result, resultKey, loading, routes, lineId, dateId]);
+  }, [pendingBrigade, result, resultKey, loading, routes, lineId, dateId, visibleItems]);
 
   // Fleet summary across ALL brigades of current line/date (before operator & text search)
   const operatorCounts = useMemo(() => {

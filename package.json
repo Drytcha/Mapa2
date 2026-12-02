@@ -73,7 +73,8 @@
     "test:history-insights": "tsx scripts/test-history-insights.ts",
     "test:brigade-merge": "tsx scripts/test-brigade-merge.ts",
     "test:history-trip-stops": "tsx scripts/test-history-trip-stops.ts",
-    "prebuild": "if [ \"${WORKERS_CI:-}\" = \"1\" ]; then bash scripts/fetch-gtfs.sh; fi",
+    "prebuild": "if [ \"${WORKERS_CI:-}\" = \"1\" ] || [ \"${CF_PAGES:-}\" = \"1\" ]; then bash scripts/fetch-gtfs.sh; fi",
+    "prebuild:worker": "if [ \"${WORKERS_CI:-}\" = \"1\" ] || [ \"${CF_PAGES:-}\" = \"1\" ]; then bash scripts/fetch-gtfs.sh; fi",
     "test:line30-feed": "tsx scripts/test-line30-feed.ts"
   },
   "dependencies": {

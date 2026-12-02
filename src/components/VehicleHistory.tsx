@@ -84,7 +84,7 @@ export default function VehicleHistory({
       className="shrink-0 rounded-xl border border-line bg-surface p-3"
       data-testid="vehicle-history"
     >
-      <h3 className="text-sm font-extrabold text-ink">Historia pojazdu</h3>
+      <h3 className="text-2sm font-extrabold text-ink">Historia pojazdu</h3>
       <label className="mt-2 flex items-center gap-2 text-2sm font-bold text-mute">
         Pojazd
         <select
