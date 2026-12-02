@@ -69,7 +69,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:vitest-config": "tsx scripts/test-vitest-config.ts",
-    "test:sidebar-hud": "tsx scripts/test-sidebar-hud.ts",
+    "test:sidebar-hud": "tsx scripts/test-sidebar-hud.ts && tsx scripts/test-sidebar-mobile.tsx",
     "test:history-insights": "tsx scripts/test-history-insights.ts",
     "test:brigade-merge": "tsx scripts/test-brigade-merge.ts",
     "test:history-trip-stops": "tsx scripts/test-history-trip-stops.ts",
