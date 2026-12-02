@@ -813,11 +813,11 @@ export function LiveBusCard({
           ? "pointer-events-auto flex h-full min-h-0 w-full flex-1 select-none flex-col overflow-hidden bg-surface"
           : cn(
               MAP_PANEL_SURFACE,
-              "animate-rise-in !shadow-none",
+              "animate-rise-in flex flex-col !shadow-none",
               "max-sm:fixed max-sm:inset-x-2 max-sm:w-auto max-sm:max-w-none max-sm:rounded-2xl",
               isPlanner
-                ? "max-h-[calc(100dvh-140px)] w-[324px] max-w-[calc(100vw-24px)] max-sm:max-h-[52dvh]"
-                : "max-h-[calc(100dvh-190px)] w-[300px] max-w-[calc(100vw-24px)] max-sm:max-h-[38dvh]",
+                ? "max-h-[calc(100dvh-140px)] w-[324px] max-w-[calc(100vw-24px)] max-sm:max-h-[70dvh]"
+                : "max-h-[calc(100dvh-190px)] w-[300px] max-w-[calc(100vw-24px)] max-sm:max-h-[70dvh]",
               // Telefon: karta staje się dolną szufladą nad mapą. Dolna krawędź
               // musi omijać pasek gestów — `env()` jest bezpiecznikiem, ale
               // jeśli przeglądarka go nie zna, zostaje zwykłe `bottom-2`.
@@ -841,428 +841,435 @@ export function LiveBusCard({
         </button>
       )}
       <div
-        className={cn(MAP_PANEL_HEADER, "items-start px-3.5 py-3", !embedded && "bg-brand-soft/80")}
+        className="scroll-area flex min-h-0 flex-1 flex-col overflow-y-auto"
+        data-testid="bus-card-vertical"
       >
-        <span
-          className="metric mt-px grid min-h-8 min-w-[34px] shrink-0 place-items-center rounded-lg px-1.5 py-0.5 text-body font-extrabold leading-tight shadow-xs"
-          style={{
-            backgroundColor: style.bg,
-            color: style.fg,
-          }}
+        <div
+          className={cn(
+            MAP_PANEL_HEADER,
+            "relative flex-col items-start gap-2 px-3.5 py-3 pr-10",
+            !embedded && "bg-brand-soft/80",
+          )}
         >
-          {normalizeBusLine(bus.routeName) || vehNum || "?"}
-        </span>
-        <div className="min-w-0 flex-1">
-          <span className="block text-tiny font-extrabold uppercase tracking-[0.15em] text-brand-ink/80">
-            GPS na żywo · {bus.operatorName}
+          <span
+            className="metric mt-px grid min-h-8 min-w-[34px] shrink-0 place-items-center rounded-lg px-1.5 py-0.5 text-body font-extrabold leading-tight shadow-xs"
+            style={{
+              backgroundColor: style.bg,
+              color: style.fg,
+            }}
+          >
+            {normalizeBusLine(bus.routeName) || vehNum || "?"}
           </span>
+          <div className="min-w-0 flex-1">
+            <span className="block text-tiny font-extrabold uppercase tracking-[0.15em] text-brand-ink/80">
+              GPS na żywo · {bus.operatorName}
+            </span>
+            <div
+              className={cn(
+                "group/identity relative mt-0.5",
+                // Zwinięta dolna karta na telefonie pokazuje tylko kierunek i stan.
+                sheetCollapsed && "max-sm:hidden",
+              )}
+            >
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setIdentityHelp((visible) => !visible);
+                }}
+                aria-expanded={identityHelp}
+                aria-describedby={`bus-identity-help-${bus.vehicleId}`}
+                aria-label="Oznaczenie autobusu — naciśnij, aby zobaczyć objaśnienie linii, brygady i numeru taborowego"
+                className="flex max-w-full flex-col items-start gap-1 rounded-[7px] text-left text-md font-extrabold leading-tight tracking-[-0.02em] text-ink outline-none transition-colors hover:bg-surface/50 focus-visible:ring-2 focus-visible:ring-brand/35"
+              >
+                {cleanDutyCode && sameLineDuty ? (
+                  <span className="text-brand-ink">Brygada {cleanDutyCode}</span>
+                ) : (
+                  <>
+                    <span>Linia {bus.routeName || "—"}</span>
+                    {cleanDutyCode ? (
+                      <>
+                        <span className="text-brand-ink">{cleanDutyCode}</span>
+                      </>
+                    ) : isPlanner ? (
+                      <>
+                        <span className="text-2sm font-bold text-warning">brak brygady</span>
+                      </>
+                    ) : null}
+                  </>
+                )}
+                <span className="font-mono text-brand-ink">{vehNum}</span>
+                <span
+                  aria-hidden="true"
+                  className="grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full border border-line-strong bg-surface/80 text-tiny font-extrabold leading-none text-mute transition-colors group-hover/identity:border-brand/45 group-hover/identity:text-brand-ink"
+                >
+                  i
+                </span>
+              </button>
+
+              <div
+                id={`bus-identity-help-${bus.vehicleId}`}
+                role="tooltip"
+                className={cn(
+                  "pointer-events-none absolute left-0 top-full z-30 mt-2 w-[min(258px,calc(100vw-48px))] origin-top-left rounded-xl border border-line/90 bg-surface p-2.5 text-left shadow-[0_18px_46px_rgba(9,35,23,0.24)] transition-all duration-150",
+                  "invisible translate-y-1 opacity-0 group-hover/identity:visible group-hover/identity:translate-y-0 group-hover/identity:opacity-100 group-focus-within/identity:visible group-focus-within/identity:translate-y-0 group-focus-within/identity:opacity-100",
+                  identityHelp && "visible translate-y-0 opacity-100",
+                )}
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-line/70 pb-1.5">
+                  <span className="text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
+                    Jak czytać oznaczenie
+                  </span>
+                  <span className="rounded bg-raised px-1.5 py-0.5 font-mono text-tiny font-bold text-ink-soft ring-1 ring-line">
+                    {cleanDutyCode && sameLineDuty
+                      ? `${cleanDutyCode} | ${vehNum || "—"}`
+                      : `${bus.routeName || "?"} | ${cleanDutyCode || "—"} | ${vehNum || "—"}`}
+                  </span>
+                </div>
+                <dl className="mt-2 flex flex-col items-start gap-1">
+                  <dt>
+                    <span
+                      className="metric inline-grid min-w-[34px] place-items-center rounded px-1.5 py-1 text-mini font-extrabold text-on-brand"
+                      style={{
+                        backgroundColor: style.bg,
+                        color: style.fg,
+                      }}
+                    >
+                      {bus.routeName || "?"}
+                    </span>
+                  </dt>
+                  <dd className="pt-0.5 text-tiny leading-snug">
+                    <span className="block font-extrabold text-ink">Linia</span>
+                    <span className="text-mute">numer linii, którą jedzie autobus</span>
+                  </dd>
+                  <dt>
+                    <span className="metric inline-grid min-w-[34px] place-items-center rounded bg-brand-soft px-1.5 py-1 text-mini font-extrabold text-brand-ink ring-1 ring-brand/20">
+                      {duty.code || "—"}
+                    </span>
+                  </dt>
+                  <dd className="pt-0.5 text-tiny leading-snug">
+                    <span className="block font-extrabold text-ink">Brygada / kursówka</span>
+                    <span className="text-mute">
+                      {duty.code
+                        ? "przydział wozu do służby dnia"
+                        : "brak przypisanej brygady dla tego kursu"}
+                    </span>
+                  </dd>
+                  <dt>
+                    <span className="metric inline-grid min-w-[34px] place-items-center rounded bg-raised px-1.5 py-1 text-mini font-extrabold text-ink ring-1 ring-line-strong">
+                      {vehNum || "—"}
+                    </span>
+                  </dt>
+                  <dd className="pt-0.5 text-tiny leading-snug">
+                    <span className="block font-extrabold text-ink">Numer taborowy wozu</span>
+                    <span className="text-mute">
+                      stały numer pojazdu w firmie
+                      {bus.model ? ` · ${bus.model}` : ""}
+                    </span>
+                  </dd>
+                </dl>
+                <p className="mt-2 border-t border-line/70 pt-1.5 text-tiny font-semibold text-mute">
+                  Końcowy: {destination || "kurs techniczny"} · {duty.detail}
+                </p>
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Zamknij kartę autobusu"
+            className={cn(PANEL_ICON_BUTTON, "absolute right-2 top-2")}
+          >
+            <X className="h-3.5 w-3.5" strokeWidth={2.3} />
+          </button>
+        </div>
+
+        {/* myBus 3.0: kierunek, stan pojazdu, zadanie i zakładki Odjazdy/Szczegóły */}
+        <div className="shrink-0 border-b border-line/70 px-3 pb-1.5 pt-1.5">
+          <p className="flex min-w-0 flex-col items-start gap-1 text-sm2 font-extrabold leading-snug text-ink">
+            <span className="min-w-0 break-words">{destination || "Kurs techniczny"}</span>
+            {variant.code && (
+              <span className="metric shrink-0 rounded bg-brand-soft px-1 text-tiny font-extrabold text-brand-ink ring-1 ring-brand/25">
+                {variant.code}
+              </span>
+            )}
+          </p>
+          {variant.text && (
+            <p className="mt-0.5 break-words text-tiny leading-snug text-mute" title={variant.text}>
+              {variant.text}
+            </p>
+          )}
+          <div className="mt-1 flex flex-col items-start gap-1 text-tiny font-bold">
+            <span
+              className="rounded-full px-1.5 py-0.5"
+              style={{ background: style.bg, color: style.fg }}
+            >
+              {waiting.waiting ? waiting.label : describeDelay(bus.delaySeconds)}
+            </span>
+            <span className="rounded-full bg-raised px-1.5 py-0.5 text-ink-soft ring-1 ring-line">
+              {vehicleChipLabel(bus.vehicleId)}
+            </span>
+            {cleanDutyCode && (
+              <span className="rounded-full bg-raised px-1.5 py-0.5 text-ink-soft ring-1 ring-line">
+                Zadanie {cleanDutyCode}
+              </span>
+            )}
+            {bus.model && (
+              <span className="truncate rounded-full bg-raised px-1.5 py-0.5 text-ink-soft ring-1 ring-line">
+                {bus.model}
+              </span>
+            )}
+          </div>
+          {/* Przewoźnik: poza zakładkami. Wcześniej siedział w „Szczegółach”,
+            więc planista musiał trafić w kartę autobusu *i* przełączyć zakładkę,
+            żeby zmienić firmę — a przy pustej liście GPS nie miał żadnej drogi. */}
+          {isPlanner && (
+            <div className="mt-1.5 border-t border-line/70 pt-1.5" data-testid="operator-editor">
+              <div className="flex flex-col items-start gap-1">
+                <span className="text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
+                  Przewoźnik{" "}
+                  {bus.operatorSource === "manual" ? "(ustawiony ręcznie)" : "(automatycznie)"}
+                </span>
+                {bus.operatorSource === "manual" && (
+                  <button
+                    type="button"
+                    onClick={() => onSetOperator(bus.vehicleId, null)}
+                    className="text-tiny font-bold text-brand-ink underline underline-offset-2"
+                  >
+                    Przywróć auto
+                  </button>
+                )}
+              </div>
+              <div className="mt-1 flex flex-col gap-1">
+                {operators.map((operator) => (
+                  <button
+                    key={operator.key}
+                    type="button"
+                    onClick={() => onSetOperator(bus.vehicleId, operator.key)}
+                    aria-pressed={bus.operatorKey === operator.key}
+                    style={
+                      bus.operatorKey === operator.key
+                        ? {
+                            background: OPERATOR_STYLES[operator.key].bg,
+                            color: OPERATOR_STYLES[operator.key].fg,
+                          }
+                        : undefined
+                    }
+                    className={cn(
+                      "min-h-6 rounded-[7px] border px-2 py-1 text-mini font-extrabold leading-tight transition-colors",
+                      bus.operatorKey === operator.key
+                        ? "border-transparent"
+                        : "border-line bg-surface text-ink-soft hover:bg-raised",
+                    )}
+                  >
+                    {operator.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div
             className={cn(
-              "group/identity relative mt-0.5",
-              // Zwinięta dolna karta na telefonie pokazuje tylko kierunek i stan.
+              "mt-1.5 flex flex-col items-stretch gap-1 text-tiny font-bold",
               sheetCollapsed && "max-sm:hidden",
             )}
           >
             <button
               type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                setIdentityHelp((visible) => !visible);
-              }}
-              aria-expanded={identityHelp}
-              aria-describedby={`bus-identity-help-${bus.vehicleId}`}
-              aria-label="Oznaczenie autobusu — naciśnij, aby zobaczyć objaśnienie linii, brygady i numeru taborowego"
-              className="flex max-w-full flex-wrap items-center gap-1 rounded-[7px] text-left text-md font-extrabold leading-tight tracking-[-0.02em] text-ink outline-none transition-colors hover:bg-surface/50 focus-visible:ring-2 focus-visible:ring-brand/35"
-            >
-              {cleanDutyCode && sameLineDuty ? (
-                <span className="text-brand-ink">Brygada {cleanDutyCode}</span>
-              ) : (
-                <>
-                  <span>Linia {bus.routeName || "—"}</span>
-                  {cleanDutyCode ? (
-                    <>
-                      <span className="text-mute">|</span>
-                      <span className="text-brand-ink">{cleanDutyCode}</span>
-                    </>
-                  ) : isPlanner ? (
-                    <>
-                      <span className="text-mute">|</span>
-                      <span className="text-2sm font-bold text-warning">brak brygady</span>
-                    </>
-                  ) : null}
-                </>
-              )}
-              <span className="text-mute">|</span>
-              <span className="font-mono text-brand-ink">{vehNum}</span>
-              <span
-                aria-hidden="true"
-                className="grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full border border-line-strong bg-surface/80 text-tiny font-extrabold leading-none text-mute transition-colors group-hover/identity:border-brand/45 group-hover/identity:text-brand-ink"
-              >
-                i
-              </span>
-            </button>
-
-            <div
-              id={`bus-identity-help-${bus.vehicleId}`}
-              role="tooltip"
+              aria-pressed={pane === "odjazdy"}
+              data-testid="bus-pane-odjazdy"
+              onClick={() => setPane("odjazdy")}
               className={cn(
-                "pointer-events-none absolute left-0 top-full z-30 mt-2 w-[min(258px,calc(100vw-48px))] origin-top-left rounded-xl border border-line/90 bg-surface p-2.5 text-left shadow-[0_18px_46px_rgba(9,35,23,0.24)] transition-all duration-150",
-                "invisible translate-y-1 opacity-0 group-hover/identity:visible group-hover/identity:translate-y-0 group-hover/identity:opacity-100 group-focus-within/identity:visible group-focus-within/identity:translate-y-0 group-focus-within/identity:opacity-100",
-                identityHelp && "visible translate-y-0 opacity-100",
+                "rounded-lg border-l-2 px-2 py-1 text-left",
+                pane === "odjazdy" ? "border-brand text-brand-ink" : "border-transparent text-mute",
               )}
             >
-              <div className="flex items-center justify-between gap-2 border-b border-line/70 pb-1.5">
-                <span className="text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
-                  Jak czytać oznaczenie
-                </span>
-                <span className="rounded bg-raised px-1.5 py-0.5 font-mono text-tiny font-bold text-ink-soft ring-1 ring-line">
-                  {cleanDutyCode && sameLineDuty
-                    ? `${cleanDutyCode} | ${vehNum || "—"}`
-                    : `${bus.routeName || "?"} | ${cleanDutyCode || "—"} | ${vehNum || "—"}`}
+              Odjazdy
+            </button>
+            <button
+              type="button"
+              aria-pressed={pane === "szczegoly"}
+              data-testid="bus-pane-szczegoly"
+              onClick={() => setPane("szczegoly")}
+              className={cn(
+                "rounded-lg border-l-2 px-2 py-1 text-left",
+                pane === "szczegoly"
+                  ? "border-brand text-brand-ink"
+                  : "border-transparent text-mute",
+              )}
+            >
+              Szczegóły
+            </button>
+          </div>
+        </div>
+
+        <div className={cn("px-3 py-2.5 text-2sm", sheetCollapsed && "max-sm:hidden")}>
+          {pane === "odjazdy" ? (
+            <LiveBusRunPanel
+              stops={tripStops.stops}
+              complete={tripStops.complete}
+              loading={stopsLoading}
+              delaySeconds={bus.delaySeconds}
+              isRealtime
+              compact={!isPlanner}
+            />
+          ) : (
+            <>
+              <div className="flex flex-col items-start gap-1">
+                <span className="shrink-0 font-semibold text-mute">Końcowy:</span>
+                <span className="min-w-0 break-words text-left font-bold text-ink">
+                  {destination || "Kurs techniczny / brak"}
                 </span>
               </div>
-              <dl className="mt-2 grid grid-cols-[auto_1fr] items-start gap-x-2 gap-y-2">
-                <dt>
-                  <span
-                    className="metric inline-grid min-w-[34px] place-items-center rounded px-1.5 py-1 text-mini font-extrabold text-on-brand"
-                    style={{
-                      backgroundColor: style.bg,
-                      color: style.fg,
-                    }}
-                  >
-                    {bus.routeName || "?"}
-                  </span>
-                </dt>
-                <dd className="pt-0.5 text-tiny leading-snug">
-                  <span className="block font-extrabold text-ink">Linia</span>
-                  <span className="text-mute">numer linii, którą jedzie autobus</span>
-                </dd>
-                <dt>
-                  <span className="metric inline-grid min-w-[34px] place-items-center rounded bg-brand-soft px-1.5 py-1 text-mini font-extrabold text-brand-ink ring-1 ring-brand/20">
-                    {duty.code || "—"}
-                  </span>
-                </dt>
-                <dd className="pt-0.5 text-tiny leading-snug">
-                  <span className="block font-extrabold text-ink">Brygada / kursówka</span>
-                  <span className="text-mute">
-                    {duty.code
-                      ? "przydział wozu do służby dnia"
-                      : "brak przypisanej brygady dla tego kursu"}
-                  </span>
-                </dd>
-                <dt>
-                  <span className="metric inline-grid min-w-[34px] place-items-center rounded bg-raised px-1.5 py-1 text-mini font-extrabold text-ink ring-1 ring-line-strong">
-                    {vehNum || "—"}
-                  </span>
-                </dt>
-                <dd className="pt-0.5 text-tiny leading-snug">
-                  <span className="block font-extrabold text-ink">Numer taborowy wozu</span>
-                  <span className="text-mute">
-                    stały numer pojazdu w firmie
-                    {bus.model ? ` · ${bus.model}` : ""}
-                  </span>
-                </dd>
-              </dl>
-              <p className="mt-2 border-t border-line/70 pt-1.5 text-tiny font-semibold text-mute">
-                Końcowy: {destination || "kurs techniczny"} · {duty.detail}
-              </p>
-            </div>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Zamknij kartę autobusu"
-          className={PANEL_ICON_BUTTON}
-        >
-          <X className="h-3.5 w-3.5" strokeWidth={2.3} />
-        </button>
-      </div>
-
-      {/* myBus 3.0: kierunek, stan pojazdu, zadanie i zakładki Odjazdy/Szczegóły */}
-      <div className="shrink-0 border-b border-line/70 px-3 pb-1.5 pt-1.5">
-        <p className="flex min-w-0 flex-wrap items-center gap-1 text-sm2 font-extrabold leading-snug text-ink">
-          <span className="min-w-0 break-words">{destination || "Kurs techniczny"}</span>
-          {variant.code && (
-            <span className="metric shrink-0 rounded bg-brand-soft px-1 text-tiny font-extrabold text-brand-ink ring-1 ring-brand/25">
-              {variant.code}
-            </span>
-          )}
-        </p>
-        {variant.text && (
-          <p className="mt-0.5 break-words text-tiny leading-snug text-mute" title={variant.text}>
-            {variant.text}
-          </p>
-        )}
-        <div className="mt-1 flex flex-wrap items-center gap-1 text-tiny font-bold">
-          <span
-            className="rounded-full px-1.5 py-0.5"
-            style={{ background: style.bg, color: style.fg }}
-          >
-            {waiting.waiting ? waiting.label : describeDelay(bus.delaySeconds)}
-          </span>
-          <span className="rounded-full bg-raised px-1.5 py-0.5 text-ink-soft ring-1 ring-line">
-            {vehicleChipLabel(bus.vehicleId)}
-          </span>
-          {cleanDutyCode && (
-            <span className="rounded-full bg-raised px-1.5 py-0.5 text-ink-soft ring-1 ring-line">
-              Zadanie {cleanDutyCode}
-            </span>
-          )}
-          {bus.model && (
-            <span className="truncate rounded-full bg-raised px-1.5 py-0.5 text-ink-soft ring-1 ring-line">
-              {bus.model}
-            </span>
-          )}
-        </div>
-        {/* Przewoźnik: poza zakładkami. Wcześniej siedział w „Szczegółach”,
-            więc planista musiał trafić w kartę autobusu *i* przełączyć zakładkę,
-            żeby zmienić firmę — a przy pustej liście GPS nie miał żadnej drogi. */}
-        {isPlanner && (
-          <div className="mt-1.5 border-t border-line/70 pt-1.5" data-testid="operator-editor">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
-                Przewoźnik{" "}
-                {bus.operatorSource === "manual" ? "(ustawiony ręcznie)" : "(automatycznie)"}
-              </span>
-              {bus.operatorSource === "manual" && (
-                <button
-                  type="button"
-                  onClick={() => onSetOperator(bus.vehicleId, null)}
-                  className="text-tiny font-bold text-brand-ink underline underline-offset-2"
-                >
-                  Przywróć auto
-                </button>
-              )}
-            </div>
-            {/* grid-cols-2: przewoźników jest dwóch (MZUK, ŚKA). Przy trzech
-                kolumnach trzeci slot zostawał pusty i w wąskiej karcie
-                przyciski były niepotrzebnie ściśnięte. */}
-            <div className="mt-1 grid grid-cols-2 gap-1">
-              {operators.map((operator) => (
-                <button
-                  key={operator.key}
-                  type="button"
-                  onClick={() => onSetOperator(bus.vehicleId, operator.key)}
-                  aria-pressed={bus.operatorKey === operator.key}
-                  style={
-                    bus.operatorKey === operator.key
-                      ? {
-                          background: OPERATOR_STYLES[operator.key].bg,
-                          color: OPERATOR_STYLES[operator.key].fg,
-                        }
-                      : undefined
-                  }
+              {isPlanner && (
+                <div
                   className={cn(
-                    "min-h-6 rounded-[7px] border px-2 py-1 text-mini font-extrabold leading-tight transition-colors",
-                    bus.operatorKey === operator.key
-                      ? "border-transparent"
-                      : "border-line bg-surface text-ink-soft hover:bg-raised",
+                    "mt-2 rounded-lg border px-2 py-1.5",
+                    duty.code
+                      ? "border-brand/25 bg-brand-soft/70"
+                      : "border-warning/35 bg-warning-soft/70",
                   )}
+                  data-testid="duty-match"
                 >
-                  {operator.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+                  <div className="flex flex-col items-start gap-1">
+                    <span className="text-tiny font-extrabold uppercase tracking-[0.12em] text-mute">
+                      Dopasowanie brygady · planista
+                    </span>
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 py-0.5 text-tiny font-extrabold",
+                        duty.code
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "bg-warning/15 text-warning",
+                      )}
+                    >
+                      {duty.code ? duty.evidence : "nieprzypisana"}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 flex flex-col items-start gap-1">
+                    <span
+                      className={cn(
+                        "metric text-md font-extrabold",
+                        duty.code ? "text-brand-ink" : "text-warning",
+                      )}
+                    >
+                      {duty.code ?? "—"}
+                    </span>
+                    <span className="text-tiny font-semibold text-mute">
+                      linia {bus.routeName || "—"} · numer z wozu{" "}
+                      {bus.rawBrigade || bus.brigade || "—"}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-tiny leading-snug text-mute">{duty.detail}</p>
+                </div>
+              )}
+              <div className="mt-1.5 flex flex-col items-start gap-1">
+                <span className="font-semibold text-mute">Prędkość | Punktualność:</span>
+                <span
+                  className="metric inline-flex flex-col items-start gap-1 rounded-[7px] px-2 py-0.5 font-extrabold"
+                  style={{ backgroundColor: style.bg, color: style.fg }}
+                  title={`${formatSpeed(bus.speedKmh)} | ${describeDelay(bus.delaySeconds)}`}
+                >
+                  <span>{formatSpeed(bus.speedKmh)}</span>
+
+                  <span>{formatDelay(bus.delaySeconds)}</span>
+                </span>
+              </div>
+              <div className="mt-0.5 text-left text-tiny font-semibold text-mute">
+                {describeDelay(bus.delaySeconds)}
+              </div>
+            </>
+          )}
+        </div>
 
         <div
           className={cn(
-            "mt-1.5 flex items-center gap-2.5 text-tiny font-bold",
+            "mt-0 flex shrink-0 flex-col gap-1.5 border-t border-line/70 px-3 pb-2.5 pt-2",
             sheetCollapsed && "max-sm:hidden",
           )}
+          data-testid="bus-card-actions"
         >
+          {bus.dutyStatus === "confirmed" && bus.dutyCode && (
+            <button
+              type="button"
+              onClick={() => onOpenKursowka(bus.dutyCode!)}
+              className="flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-brand px-2 py-1 text-2sm font-extrabold leading-tight text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+            >
+              <BusFront className="h-3.5 w-3.5" />
+              Wszystkie kursy {bus.dutyCode}
+            </button>
+          )}
+          {onToggleFavorite && (
+            <button
+              type="button"
+              onClick={onToggleFavorite}
+              aria-label={isFavorite ? "Usuń autobus z ulubionych" : "Dodaj autobus do ulubionych"}
+              aria-pressed={isFavorite}
+              title={isFavorite ? "Usuń z ulubionych" : "Dodaj do ulubionych"}
+              data-testid="favorite-bus-toggle"
+              className={cn(
+                "flex min-h-8 w-full shrink-0 items-center gap-2 rounded-[10px] border border-line bg-surface px-2 text-left transition-colors hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                isFavorite ? "text-rose-600" : "text-ink-soft hover:text-rose-600",
+              )}
+            >
+              <Heart className="h-4 w-4" fill={isFavorite ? "currentColor" : "none"} />
+              {isFavorite ? "Usuń z ulubionych" : "Dodaj do ulubionych"}
+            </button>
+          )}
           <button
             type="button"
-            aria-pressed={pane === "odjazdy"}
-            data-testid="bus-pane-odjazdy"
-            onClick={() => setPane("odjazdy")}
-            className={cn(
-              "border-b-2 pb-0.5",
-              pane === "odjazdy" ? "border-brand text-brand-ink" : "border-transparent text-mute",
-            )}
+            onClick={onCenter}
+            className="flex min-h-8 w-full shrink-0 items-center gap-2 rounded-[10px] border border-line bg-surface px-2 text-left text-ink-soft hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+            title="Wyśrodkuj na autobusie"
+            aria-label="Wyśrodkuj na autobusie"
           >
-            Odjazdy
-          </button>
-          <button
-            type="button"
-            aria-pressed={pane === "szczegoly"}
-            data-testid="bus-pane-szczegoly"
-            onClick={() => setPane("szczegoly")}
-            className={cn(
-              "border-b-2 pb-0.5",
-              pane === "szczegoly" ? "border-brand text-brand-ink" : "border-transparent text-mute",
-            )}
-          >
-            Szczegóły
+            <Crosshair className="h-3.5 w-3.5" /> Wyśrodkuj na autobusie
           </button>
         </div>
-      </div>
 
-      <div
-        className={cn(
-          "scroll-area min-h-0 flex-1 overflow-y-auto px-3 py-2.5 text-2sm",
-          sheetCollapsed && "max-sm:hidden",
-        )}
-      >
-        {pane === "odjazdy" ? (
-          <LiveBusRunPanel
-            stops={tripStops.stops}
-            complete={tripStops.complete}
-            loading={stopsLoading}
-            delaySeconds={bus.delaySeconds}
-            isRealtime
-            compact={!isPlanner}
-          />
-        ) : (
-          <>
-            <div className="flex items-start justify-between gap-2">
-              <span className="shrink-0 font-semibold text-mute">Końcowy:</span>
-              <span className="min-w-0 break-words text-right font-bold text-ink">
-                {destination || "Kurs techniczny / brak"}
-              </span>
-            </div>
-            {isPlanner && (
-              <div
-                className={cn(
-                  "mt-2 rounded-lg border px-2 py-1.5",
-                  duty.code
-                    ? "border-brand/25 bg-brand-soft/70"
-                    : "border-warning/35 bg-warning-soft/70",
-                )}
-                data-testid="duty-match"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-tiny font-extrabold uppercase tracking-[0.12em] text-mute">
-                    Dopasowanie brygady · planista
-                  </span>
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.5 text-tiny font-extrabold",
-                      duty.code
-                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                        : "bg-warning/15 text-warning",
-                    )}
-                  >
-                    {duty.code ? duty.evidence : "nieprzypisana"}
-                  </span>
-                </div>
-                <div className="mt-0.5 flex items-baseline justify-between gap-2">
-                  <span
-                    className={cn(
-                      "metric text-md font-extrabold",
-                      duty.code ? "text-brand-ink" : "text-warning",
-                    )}
-                  >
-                    {duty.code ?? "—"}
-                  </span>
-                  <span className="text-tiny font-semibold text-mute">
-                    linia {bus.routeName || "—"} · numer z wozu{" "}
-                    {bus.rawBrigade || bus.brigade || "—"}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-tiny leading-snug text-mute">{duty.detail}</p>
-              </div>
-            )}
-            <div className="mt-1.5 flex items-center justify-between gap-2">
-              <span className="font-semibold text-mute">Prędkość | Punktualność:</span>
-              <span
-                className="metric inline-flex items-center gap-1.5 rounded-[7px] px-2 py-0.5 font-extrabold"
-                style={{ backgroundColor: style.bg, color: style.fg }}
-                title={`${formatSpeed(bus.speedKmh)} | ${describeDelay(bus.delaySeconds)}`}
-              >
-                <span>{formatSpeed(bus.speedKmh)}</span>
-                <span className="opacity-60">|</span>
-                <span>{formatDelay(bus.delaySeconds)}</span>
-              </span>
-            </div>
-            <div className="mt-0.5 text-right text-tiny font-semibold text-mute">
-              {describeDelay(bus.delaySeconds)}
-            </div>
-          </>
-        )}
-      </div>
-
-      <div className="mt-0 flex shrink-0 gap-1.5 border-t border-line/70 px-3 pb-2.5 pt-2">
-        {bus.dutyStatus === "confirmed" && bus.dutyCode && (
-          <button
-            type="button"
-            onClick={() => onOpenKursowka(bus.dutyCode!)}
-            className="flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-brand px-2 py-1 text-2sm font-extrabold leading-tight text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+        {/* Dziennik ulubionego wozu: kiedy nadawał GPS i na jakich liniach. */}
+        {favoriteLog?.length ? (
+          <div
+            className="mt-2 rounded-lg border border-rose-500/25 bg-rose-500/5 px-2 py-1.5"
+            data-testid="live-bus-favorite-log"
           >
-            <BusFront className="h-3.5 w-3.5" />
-            Wszystkie kursy {bus.dutyCode}
-          </button>
-        )}
-        {onToggleFavorite && (
-          <button
-            type="button"
-            onClick={onToggleFavorite}
-            aria-label={isFavorite ? "Usuń autobus z ulubionych" : "Dodaj autobus do ulubionych"}
-            aria-pressed={isFavorite}
-            title={isFavorite ? "Usuń z ulubionych" : "Dodaj do ulubionych"}
-            data-testid="favorite-bus-toggle"
-            className={cn(
-              "grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border border-line bg-surface transition-colors hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-              isFavorite ? "text-rose-600" : "text-ink-soft hover:text-rose-600",
-            )}
-          >
-            <Heart className="h-4 w-4" fill={isFavorite ? "currentColor" : "none"} />
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={onCenter}
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border border-line bg-surface text-ink-soft hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-          title="Wyśrodkuj na autobusie"
-          aria-label="Wyśrodkuj na autobusie"
-        >
-          <Crosshair className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
-      {/* Dziennik ulubionego wozu: kiedy nadawał GPS i na jakich liniach. */}
-      {favoriteLog?.length ? (
-        <div
-          className="mt-2 rounded-lg border border-rose-500/25 bg-rose-500/5 px-2 py-1.5"
-          data-testid="live-bus-favorite-log"
-        >
-          <p className="text-tiny font-extrabold uppercase tracking-[0.12em] text-rose-600">
-            Dziennik ulubionego
-          </p>
-          <p className="mt-0.5 text-tiny font-semibold text-ink-soft">
-            Ostatnio: {describeSighting(favoriteLog.at(-1))}
-          </p>
-          {favoriteLog.length > 1 && (
-            <details className="mt-0.5">
-              <summary className="cursor-pointer text-tiny font-bold text-brand-ink">
-                Historia ({favoriteLog.length})
-              </summary>
-              <ul className="mt-1 flex max-h-24 flex-col gap-0.5 overflow-y-auto">
-                {[...favoriteLog].reverse().map((sight, index) => (
-                  <li
-                    key={`${sight.at}-${index}`}
-                    className="flex items-baseline justify-between gap-1.5 text-tiny text-ink-soft"
-                  >
-                    <span className="truncate">
-                      {formatWarsawShortDate(sight.at)}, {formatWarsawClock(sight.at)}
-                    </span>
-                    <span className="shrink-0 font-bold">
-                      {sight.line ? `linia ${sight.line}` : "bez linii"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-          {favoriteLog.length > 1 && (
-            <p className="mt-0.5 text-tiny leading-snug text-mute">
-              {describeLinePeriods(favoriteLog)}
+            <p className="text-tiny font-extrabold uppercase tracking-[0.12em] text-rose-600">
+              Dziennik ulubionego
             </p>
-          )}
-        </div>
-      ) : null}
+            <p className="mt-0.5 text-tiny font-semibold text-ink-soft">
+              Ostatnio: {describeSighting(favoriteLog.at(-1))}
+            </p>
+            {favoriteLog.length > 1 && (
+              <details className="mt-0.5">
+                <summary className="cursor-pointer text-tiny font-bold text-brand-ink">
+                  Historia ({favoriteLog.length})
+                </summary>
+                <ul className="mt-1 flex max-h-24 flex-col gap-0.5 overflow-y-auto">
+                  {[...favoriteLog].reverse().map((sight, index) => (
+                    <li
+                      key={`${sight.at}-${index}`}
+                      className="flex flex-col items-start gap-0.5 text-tiny text-ink-soft"
+                    >
+                      <span className="truncate">
+                        {formatWarsawShortDate(sight.at)}, {formatWarsawClock(sight.at)}
+                      </span>
+                      <span className="shrink-0 font-bold">
+                        {sight.line ? `linia ${sight.line}` : "bez linii"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {favoriteLog.length > 1 && (
+              <p className="mt-0.5 text-tiny leading-snug text-mute">
+                {describeLinePeriods(favoriteLog)}
+              </p>
+            )}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

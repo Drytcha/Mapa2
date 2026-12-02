@@ -57,7 +57,7 @@ assert.match(html, /końcowy/);
 // 4. Godzina planowa i prognoza GPS (10:22 planowo → 10:24 z +2 min opóźnienia).
 assert.match(html, /11:22/);
 assert.match(html, /11:24/);
-const predictedChip = html.match(/background:#fca5a5[^>]*>11:24</);
+const predictedChip = html.match(/background:#fca5a5[^>]*>GPS: 11:24</);
 assert.ok(predictedChip, "prognoza powinna dostać kolor punktualności");
 
 // 5. Legenda kolorów pod listą, razem ze stanem „czeka na odjazd”.
@@ -65,7 +65,7 @@ assert.match(html, /Legenda punktualności/);
 assert.match(html, /Czeka na odjazd/);
 assert.match(html, /Opóźnienie powyżej 3 min/);
 assert.match(html, /Brak GPS/);
-assert.match(html, /Godzina z lewej — rozkład, kolorowa obok — prognoza GPS/);
+assert.match(html, /Rozkład i kolorowa prognoza GPS są pod nazwą przystanku/);
 
 // 6. Gdy kursu nie ma w paczce, karta mówi o tym wprost — nie zmyśla przebytych.
 const partial = renderToStaticMarkup(
@@ -130,12 +130,15 @@ const card = renderToStaticMarkup(
 assert.match(card, /Kozice/, "kierunek kursu w nagłówku");
 assert.match(card, /Pojazd #1234/);
 assert.match(card, /Zadanie 9\/01/);
+assert.match(card, /data-testid="bus-card-vertical"/);
+assert.match(card, /data-testid="bus-card-actions"/);
+assert.match(card, /flex-col items-stretch/);
 assert.match(card, /data-testid="bus-pane-odjazdy"/);
 assert.match(card, /data-testid="bus-pane-szczegoly"/);
 assert.match(
   card,
-  /max-sm:max-h-\[38dvh\]/,
-  "karta podróżnego zajmuje mniej wysokości na telefonie",
+  /max-sm:max-h-\[70dvh\]/,
+  "pionowa karta mieści się na telefonie i jest przewijana",
 );
 const compactRun = renderToStaticMarkup(
   <LiveBusRunPanel stops={stops} complete loading={false} delaySeconds={120} isRealtime compact />,
@@ -204,8 +207,7 @@ assert.match(
   "przy pustej liście GPS panel tłumaczy, że przypisanie per numer nadal działa",
 );
 
-// Karta pojazdu (widok planisty): przycisków przewoźnika jest dwóch, więc siatka
-// nie może mieć trzech kolumn (trzeci slot był pusty i ściskał MZUK / ŚKA).
+// Edytor przewoźnika w karcie planisty jest pionowy.
 const plannerCard = renderToStaticMarkup(
   <LiveBusCard
     bus={bus}
@@ -217,11 +219,7 @@ const plannerCard = renderToStaticMarkup(
   />,
 );
 assert.match(plannerCard, /data-testid="operator-editor"/, "planista widzi edytor przewoźnika");
-assert.match(
-  plannerCard,
-  /grid-cols-2 gap-1/,
-  "przyciski przewoźnika w karcie mają dwa równe slots",
-);
+assert.match(plannerCard, /mt-1 flex flex-col gap-1/, "przyciski przewoźnika są jeden pod drugim");
 assert.doesNotMatch(plannerCard, /grid-cols-3 gap-1/);
 
 console.log("OK: karta przebiegu kursu — wszystkie przystanki, oś, GPS, legenda, zakładki");

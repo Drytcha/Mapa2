@@ -71,7 +71,7 @@ export default function LiveBusRunPanel({
         ))}
       </ul>
       <div
-        className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line/70 pt-1.5 text-tiny text-mute"
+        className="mt-2 flex flex-col items-start gap-1 border-t border-line/70 pt-1.5 text-tiny text-mute"
         aria-label="Legenda punktualności"
       >
         {TRIP_LEGEND.map((entry) => (
@@ -90,7 +90,7 @@ export default function LiveBusRunPanel({
         </span>
       </div>
       <p className="mt-1 text-2xs leading-snug text-mute">
-        Godzina z lewej — rozkład, kolorowa obok — prognoza GPS. Przebyte przystanki są wyszarzone.
+        Rozkład i kolorowa prognoza GPS są pod nazwą przystanku. Przebyte przystanki są wyszarzone.
         Czas polski.
       </p>
     </div>
@@ -133,45 +133,47 @@ function TripRow({ row, isLast }: { row: TripStopRow; isLast: boolean }) {
           />
         )}
       </span>
-      <span
-        className={cn(
-          "min-w-0 flex-1 truncate font-semibold",
-          passed ? "text-mute line-through decoration-line-strong/70" : "text-ink",
-          (isCurrent || isNext) && "font-extrabold",
-        )}
-        title={row.name}
-      >
-        {row.name}
-        {isCurrent && (
-          <span className="ml-1 rounded bg-brand px-1 py-[1px] text-3xs font-extrabold uppercase tracking-wide text-on-brand">
-            tu jest
-          </span>
-        )}
-        {isFinal && (
-          <span className="ml-1 rounded bg-brand/15 px-1 py-[1px] text-3xs font-extrabold uppercase tracking-wide text-brand-ink">
-            końcowy
-          </span>
-        )}
-      </span>
-      <span
-        className={cn(
-          "shrink-0 font-mono text-tiny font-bold tabular-nums",
-          passed ? "text-mute" : "text-ink-soft",
-        )}
-      >
-        {formatWarsawClock(row.plannedMs)}
-      </span>
-      {row.predictedMs !== null && !passed && (
+      <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
         <span
-          className="metric shrink-0 rounded px-1 font-mono text-tiny font-extrabold tabular-nums"
-          style={{ background: row.toneStyle.bg, color: row.toneStyle.fg }}
-          title={`Prognoza GPS: ${formatWarsawClock(row.predictedMs)} (${describeStopDelta(
-            row.deltaSeconds,
-          )})`}
+          className={cn(
+            "min-w-0 break-words font-semibold",
+            passed ? "text-mute line-through decoration-line-strong/70" : "text-ink",
+            (isCurrent || isNext) && "font-extrabold",
+          )}
+          title={row.name}
         >
-          {formatWarsawClock(row.predictedMs)}
+          {row.name}
+          {isCurrent && (
+            <span className="ml-1 rounded bg-brand px-1 py-[1px] text-3xs font-extrabold uppercase tracking-wide text-on-brand">
+              tu jest
+            </span>
+          )}
+          {isFinal && (
+            <span className="ml-1 rounded bg-brand/15 px-1 py-[1px] text-3xs font-extrabold uppercase tracking-wide text-brand-ink">
+              końcowy
+            </span>
+          )}
         </span>
-      )}
+        <span
+          className={cn(
+            "font-mono text-tiny font-bold tabular-nums",
+            passed ? "text-mute" : "text-ink-soft",
+          )}
+        >
+          Rozkład: {formatWarsawClock(row.plannedMs)}
+        </span>
+        {row.predictedMs !== null && !passed && (
+          <span
+            className="metric shrink-0 rounded px-1 font-mono text-tiny font-extrabold tabular-nums"
+            style={{ background: row.toneStyle.bg, color: row.toneStyle.fg }}
+            title={`Prognoza GPS: ${formatWarsawClock(row.predictedMs)} (${describeStopDelta(
+              row.deltaSeconds,
+            )})`}
+          >
+            GPS: {formatWarsawClock(row.predictedMs)}
+          </span>
+        )}
+      </span>
     </li>
   );
 }
