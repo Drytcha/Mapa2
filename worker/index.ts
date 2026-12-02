@@ -188,10 +188,10 @@ async function pollAndStore(env: Env): Promise<{ saved: number }> {
   }
 
   // Usuń rekordy starsze niż 90 dni (3 miesiące)
-  batch.push(env.DB.prepare("DELETE FROM trip_observations WHERE date_id < ?").bind(cutoffDateId));
+  batch.push(db.prepare("DELETE FROM trip_observations WHERE date_id < ?").bind(cutoffDateId));
 
   if (batch.length > 0) {
-    await env.DB.batch(batch);
+    await db.batch(batch);
   }
   return { saved: Math.max(0, batch.length - 1) };
 }
@@ -209,14 +209,15 @@ export default {
     }
 
     if (url.pathname === "/api/history/health") {
-      if (!env.DB) {
+      const db = getDb(env);
+      if (!db) {
         return Response.json(
           { ok: true, dbConfigured: false, retentionDays: MAX_HISTORY_DAYS },
           { headers: CORS_HEADERS },
         );
       }
-      await ensureSchema(env.DB);
-      const row = await env.DB.prepare("SELECT COUNT(*) as cnt FROM trip_observations").first<{
+      await ensureSchema(db);
+      const row = await db.prepare("SELECT COUNT(*) as cnt FROM trip_observations").first<{
         cnt: number;
       }>();
       return Response.json(
@@ -226,16 +227,17 @@ export default {
     }
 
     if (url.pathname === "/api/history/trips") {
-      if (!env.DB) {
+      const db = getDb(env);
+      if (!db) {
         return Response.json({ records: [], dbConfigured: false }, { headers: CORS_HEADERS });
       }
-      await ensureSchema(env.DB);
+      await ensureSchema(db);
       const daysParam = Number(url.searchParams.get("days") ?? MAX_HISTORY_DAYS);
       const days = Math.min(MAX_HISTORY_DAYS, Math.max(1, Number.isFinite(daysParam) ? daysParam : 90));
       const { dateId } = formatWarsawDateId(Date.now());
       const minDateId = shiftDateId(dateId, -(days - 1));
 
-      const res = await env.DB.prepare(
+      const res = await db.prepare(
         `SELECT
           id, date_id as dateId, hour, line, brigade, vehicle_id as vehicleId,
           destination, first_stop as firstStop, last_stop as lastStop,
