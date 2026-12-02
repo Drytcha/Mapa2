@@ -98,8 +98,8 @@ Wszystkie panele nad mapą biorą numer z `LAYERS`. Wartości są rozdzielone o 
 ### Stan: lokalny vs. Zustand
 
 Stan, który jest **preferencją użytkownika** (rola, motyw, styl mapy,
-widoczność warstw) albo steruje **jednym panelem** (otwarcie, aktywny widok),
-żyje w Zustandzie (`src/lib/stores/`). Reszta — mapa, trasa, kursówki — zostaje
+widoczność warstw, rozmiar tekstu) albo steruje **jednym panelem** (otwarcie,
+aktywny widok), żyje w Zustandzie (`src/lib/stores/`). Reszta — mapa, trasa, kursówki — zostaje
 w `MapPlanerApp`: jest zbyt sprzężona z efektami Leafleta, żeby przenosić ją
 hurtem. Akcje store są stałymi referencjami (`rolePreferenceActions`,
 `sidebarActions`), więc można ich używać w `useEffect` bez wpisywania do
@@ -111,6 +111,30 @@ Rozmiary tekstu pochodzą wyłącznie ze skali `@theme` w `globals.css`
 (`text-mini`, `text-body`, `text-md`…). Nie używaj `text-[13px]` — test
 `test:type-scale` tego pilnuje. Stopnie `lg`/`xl`/`2xl`/`3xl`/`4xl` są
 domyślnymi Tailwinda i **nie są nadpisywane**; własne mają sufiks `2`.
+
+### Rozmiar tekstu „A−” / „A+” (osoby starsze, słabowidzący)
+
+Każdy stopień skali to `calc(Npx * var(--text-scale))`, a `--text-scale` jest
+ustalana przez atrybut `data-text-scale` na `<html>` (pięć stopni: Mniejszy,
+Standardowy, Duży, Bardzo duży, Największy; domyślny = „Standardowy”, czyli
+środek zakresu). To samo dotyczy czcionek markerów na mapie (pigułki
+autobusów, etykiety przystanków) — ich `font-size` też idzie przez
+`calc(... * var(--text-scale))`, nie przez gołe `px`. Odstępy (rem) nie rosną,
+więc układ się nie rozsypuje.
+
+- lista stopni i mnożniki: `src/lib/textScale.ts` (TS) + `:root[data-text-scale]`
+  w `globals.css` (CSS) — obie listy muszą być identyczne,
+- zapis: `mapplaner.textScale` w `localStorage`, akcje `setTextScale` /
+  `stepTextScale` w `useRolePreferences`,
+- start bez mignięcia: `src/app/themeBoot.ts` ustawia atrybut przed pierwszym
+  renderem (plik jest klasycznym `<script>`, więc **nie może importować**
+  niczego z `src/`),
+- UI: `TextSizeControls.tsx` — przyciski w szynie (`rail-text-size-*`), w pasku
+  telefonu (`sidebar-text-size-*`) i wiersz „Rozmiar tekstu” w panelu głównym
+  (`text-size-control`).
+
+Test `test:text-size` pilnuje zgodności list stopni między plikami, clampu
+na końcach zakresu, zapisu oraz tego, że przyciski wyłączają się na maksa.
 
 ### Fonty bez third-party CDN
 

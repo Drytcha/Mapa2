@@ -2758,7 +2758,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           interactive: false,
           icon: L.divIcon({
             className: "line-editor-pin-wrap",
-            html: `<span style="display:grid;place-items:center;width:20px;height:20px;border-radius:9999px;background:#10b981;color:#fff;font-size:10px;font-weight:800;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);">${idx + 1}</span>`,
+            html: `<span style="display:grid;place-items:center;width:20px;height:20px;border-radius:9999px;background:#10b981;color:#fff;font-size:calc(10px * var(--text-scale));font-weight:800;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);">${idx + 1}</span>`,
             iconSize: [20, 20],
             iconAnchor: [10, 10],
           }),
@@ -2773,7 +2773,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           interactive: false,
           icon: L.divIcon({
             className: "line-editor-pin-wrap",
-            html: `<span style="display:grid;place-items:center;width:24px;height:24px;border-radius:9999px;background:${bg};color:#fff;font-size:11px;font-weight:900;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.4);">${label}</span>`,
+            html: `<span style="display:grid;place-items:center;width:24px;height:24px;border-radius:9999px;background:${bg};color:#fff;font-size:calc(11px * var(--text-scale));font-weight:900;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.4);">${label}</span>`,
             iconSize: [24, 24],
             iconAnchor: [12, 12],
           }),

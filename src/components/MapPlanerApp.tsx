@@ -46,6 +46,7 @@ import {
 } from "@/lib/stores/rolePreferences";
 import { sidebarActions, useSidebarNavigation } from "@/lib/stores/sidebarNavigation";
 import { copyToClipboard } from "@/lib/core/clipboard";
+import { applyTextScaleToDocument, TEXT_SCALE_STORAGE_KEY } from "@/lib/textScale";
 
 const PlanningPanel = lazy(() => import("./PlanningPanel"));
 const DutyMileageCalculator = lazy(() => import("./DutyMileageCalculator"));
@@ -261,13 +262,15 @@ function MapPlanerWorkspace() {
   /** Stała faza próbkowania dziennika ulubionych (patrz `recordFavoriteBusSightings`). */
   const sightingPhaseRef = useRef(Math.floor(Math.random() * SIGHTING_MIN_GAP_MS));
   isRailViewportRef.current = isRailViewport;
-  // Rola, motyw, styl mapy i widoczność warstw żyją w `useRolePreferences`
-  // (Zustand). Subskrybujemy po selektorze, więc np. zmiana motywu nie
-  // przerenderowuje listy przystanków, a zmiana roli nie rusza mapy.
+  // Rola, motyw, styl mapy, widoczność warstw i rozmiar tekstu żyją
+  // w `useRolePreferences` (Zustand). Subskrybujemy po selektorze, więc np.
+  // zmiana motywu nie przerenderowuje listy przystanków, a zmiana roli nie
+  // rusza mapy.
   const { role, isPlanner, isDispatcher, isStaff } = useRoleFlags();
   const theme = useRolePreferences((state) => state.theme);
   const mapStyle = useRolePreferences((state) => state.mapStyle);
   const setMapStyle = useRolePreferences((state) => state.setMapStyle);
+  const textScale = useRolePreferences((state) => state.textScale);
   const [brigade, setBrigade] = useState<BrigadeInfo>(() => boot?.brigade ?? loadBrigade());
   const [savedBrigades, setSavedBrigades] = useState<SavedBrigadePlan[]>(() => loadSavedBrigades());
   const [waypoints, setWaypoints] = useState<Waypoint[]>(initialWaypoints);
@@ -861,6 +864,14 @@ function MapPlanerWorkspace() {
     document.documentElement.style.colorScheme = theme;
     writeStorageText(THEME_STORAGE_KEY, theme);
   }, [theme]);
+
+  // Rozmiar tekstu działa tak samo: `themeBoot.ts` ustawia `data-text-scale`
+  // przed pierwszym renderem, store — przy każdym kliknięciu „A−” / „A+”;
+  // ten efekt dogania zmianę z innej karty i utrwala zapis.
+  useEffect(() => {
+    applyTextScaleToDocument(textScale);
+    writeStorageText(TEXT_SCALE_STORAGE_KEY, textScale);
+  }, [textScale]);
 
   useEffect(() => {
     writeStorageText(ROLE_STORAGE_KEY, role);
@@ -2105,6 +2116,7 @@ function MapPlanerWorkspace() {
   // Store zapisuje wybór, ustawia klasę na <html> i dopasowuje styl mapy
   // (satelita nie ma wariantu jasny/ciemny, więc zostaje bez zmian).
   const toggleTheme = rolePreferenceActions.toggleTheme;
+  const stepTextScale = rolePreferenceActions.stepTextScale;
 
   const currentStepInfo = useMemo(
     () => currentStepForProgress(navigationRoute, navProgress),
@@ -2827,6 +2839,8 @@ function MapPlanerWorkspace() {
             isDispatcher={isDispatcher}
             theme={theme}
             onToggleTheme={toggleTheme}
+            textScale={textScale}
+            onStepTextScale={stepTextScale}
             kursowkiOpen={kursowkiOpen}
             linesOpen={linesOpen}
             onOpenKursowki={() => {

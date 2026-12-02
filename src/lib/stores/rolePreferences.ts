@@ -1,5 +1,6 @@
 /**
- * Preferencje użytkownika **per rola**: rola, motyw, styl mapy i widoczność warstw.
+ * Preferencje użytkownika **per rola**: rola, motyw, styl mapy, widoczność
+ * warstw i rozmiar tekstu.
  *
  * Po co osobny store, skoro te wartości były już w `MapPlanerApp`:
  *
@@ -8,9 +9,9 @@
  *   przełączenie widoku w panelu bocznym przerysowuje mapę, panele i wszystkie
  *   listy. Zustand subskrybuje **po selektorze**, więc konsument płaci tylko za
  *   pola, których naprawdę używa.
- * - Te cztery rzeczy mają tę samą naturę: to preferencje zapisywane lokalnie
+ * - Te rzeczy mają tę samą naturę: to preferencje zapisywane lokalnie
  *   (localStorage), niezależne od danych GTFS i stanu trasy. Trzymanie ich
- *   w jednym miejscu daje jedną ścieżkę zapisu zamiast czterech `useEffect`
+ *   w jednym miejscu daje jedną ścieżkę zapisu zamiast kilku `useEffect`
  *   rozrzuconych po pliku.
  *
  * Świadomie **nie** przenosimy tutaj stanu trasy, kursówek ani GTFS: są dużo
@@ -18,12 +19,20 @@
  * wizualnych to proszenie się o regresje.
  *
  * Klucze w localStorage zostają bez zmian (`mapplaner.role`,
- * `mapplaner.theme`, `mapplaner.theme` dla stylu mapy) — istniejące instalacje
- * nic nie tracą. Motyw jest dodatkowo czytany przez `themeBoot.ts` przed
- * pierwszym renderem, więc store musi używać **tego samego** klucza.
+ * `mapplaner.theme`, `mapplaner.theme` dla stylu mapy; rozmiar tekstu dokłada
+ * `mapplaner.textScale`) — istniejące instalacje nic nie tracą. Motyw i rozmiar
+ * tekstu są dodatkowo czytane przez `themeBoot.ts` przed pierwszym renderem,
+ * więc store musi używać **tych samych** kluczy.
  */
 import { create } from "zustand";
 import { readStorageText, writeStorageText } from "@/lib/core/time";
+import {
+  applyTextScaleToDocument,
+  loadTextScale,
+  saveTextScale,
+  stepTextScale as stepTextScaleLevel,
+  type TextScaleLevel,
+} from "@/lib/textScale";
 import {
   loadVisibility,
   saveVisibility,
@@ -56,6 +65,8 @@ interface RolePreferencesState {
   theme: ThemeMode;
   mapStyle: MapStyle;
   visibility: VisibilitySettings;
+  /** Rozmiar tekstu („A−” / „A+”) — wspólny dla wszystkich ról. */
+  textScale: TextScaleLevel;
   /** Zmiana roli — zapisuje wybór, żeby przetrwał odświeżenie. */
   setRole: (role: AppRole) => void;
   /** Przełączenie jasny/ciemny; `satellite` zostaje bez zmian (nie ma wariantu). */
@@ -63,6 +74,10 @@ interface RolePreferencesState {
   setMapStyle: (style: MapStyle) => void;
   updateVisibility: (patch: Partial<VisibilitySettings>) => void;
   toggleVisibility: (key: VisibilityToggleKey) => void;
+  /** Ustawia konkretny stopień rozmiaru tekstu (zapis + atrybut na `<html>`). */
+  setTextScale: (level: TextScaleLevel) => void;
+  /** Krok o jeden stopień: `1` = „A+”, `-1` = „A−”. Na końcu zakresu bez zmian. */
+  stepTextScale: (delta: 1 | -1) => void;
 }
 
 const initialTheme = loadTheme();
@@ -73,6 +88,7 @@ export const useRolePreferences = create<RolePreferencesState>()((set, get) => (
   // Styl mapy startuje z motywu: ciemny motyw = ciemna mapa.
   mapStyle: initialTheme === "dark" ? "dark" : "light",
   visibility: loadVisibility(),
+  textScale: loadTextScale(),
 
   setRole: (role) => {
     if (get().role === role) return;
@@ -111,6 +127,21 @@ export const useRolePreferences = create<RolePreferencesState>()((set, get) => (
       saveVisibility(visibility);
       return { visibility };
     }),
+
+  setTextScale: (level) => {
+    if (get().textScale === level) return;
+    saveTextScale(level);
+    // Podobnie jak motyw: `themeBoot.ts` ustawia atrybut przed pierwszym
+    // renderem, tutaj robimy to przy zmianie, żeby nie przeładowywać strony.
+    applyTextScaleToDocument(level);
+    set({ textScale: level });
+  },
+
+  stepTextScale: (delta) => {
+    const next = stepTextScaleLevel(get().textScale, delta);
+    if (next === get().textScale) return;
+    get().setTextScale(next);
+  },
 }));
 
 /**
@@ -127,6 +158,8 @@ export const rolePreferenceActions = {
   toggleTheme: actions.toggleTheme,
   updateVisibility: actions.updateVisibility,
   toggleVisibility: actions.toggleVisibility,
+  setTextScale: actions.setTextScale,
+  stepTextScale: actions.stepTextScale,
 };
 
 /**
