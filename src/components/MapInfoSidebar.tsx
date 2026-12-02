@@ -1059,7 +1059,7 @@ function MapInfoSidebarInner({
                           onClose();
                           onOpenPdf();
                         }}
-                        className="flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-brand px-3 text-body font-bold text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="flex min-h-9 items-center justify-center gap-1.5 rounded-[10px] bg-brand px-3 py-1.5 text-body font-bold leading-tight text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <FileDown className="h-4 w-4" />
                         Eksport PDF
@@ -1073,7 +1073,7 @@ function MapInfoSidebarInner({
                           onClose();
                           onOpenSettings();
                         }}
-                        className="flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-soft/70 px-3 text-body font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                        className="flex min-h-9 items-center justify-center gap-1.5 rounded-[10px] bg-soft/70 px-3 py-1.5 text-body font-semibold leading-tight text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                       >
                         <Settings2 className="h-4 w-4 text-brand-ink" />
                         Źródła danych
@@ -1139,7 +1139,7 @@ function MapInfoSidebarInner({
                   type="button"
                   onClick={onHome}
                   aria-label="Wróć do widoku Wałbrzycha"
-                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-soft/75 px-3 text-body font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                  className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-soft/75 px-3 py-1.5 text-body font-semibold leading-tight text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                 >
                   <Crosshair className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
                   Widok Wałbrzycha
@@ -1183,7 +1183,7 @@ function MapInfoSidebarInner({
                         ? "Profil Dyspozytor — wyloguj do widoku pasażera"
                         : "Profil Planista — przełącz na widok użytkownika"
                     }
-                    className="flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-soft/75 px-3 text-body font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                    className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-soft/75 px-3 py-1.5 text-body font-semibold leading-tight text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                   >
                     <LogOut className="h-3.5 w-3.5 text-brand-ink" />
                     {isDispatcher ? "Dyspozytor · Wyloguj" : "Planista · Wyloguj"}
@@ -1567,7 +1567,7 @@ function MapInfoSidebarInner({
                       aria-pressed={active}
                       onClick={() => onVisibilityChange({ stops: option.id })}
                       className={cn(
-                        "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg text-body font-bold transition-colors",
+                        "flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-body font-bold leading-tight transition-colors",
                         active ? "bg-surface text-brand-ink shadow-xs" : "text-mute hover:text-ink",
                       )}
                     >
@@ -1583,7 +1583,7 @@ function MapInfoSidebarInner({
                 onClick={onRefreshBusStops}
                 disabled={busLoading}
                 aria-label="Pobierz przystanki dla bieżącego widoku mapy"
-                className="mt-2.5 flex h-9.5 w-full items-center justify-center gap-2 rounded-xl bg-soft/80 px-3 text-body font-semibold text-ink transition-colors hover:bg-soft disabled:opacity-45"
+                className="mt-2.5 flex min-h-9.5 w-full items-center justify-center gap-2 rounded-xl bg-soft/80 px-3 py-1.5 text-body font-semibold leading-tight text-ink transition-colors hover:bg-soft disabled:opacity-45"
               >
                 {busLoading ? (
                   <Loader2 className="h-4 w-4 animate-spin text-brand-ink" />

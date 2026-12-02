@@ -399,7 +399,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           aria-pressed={showLiveBuses}
           onClick={onToggleLiveBuses}
           className={cn(
-            "flex h-7 items-center gap-1 rounded-[10px] px-2.5 text-2sm font-extrabold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+            "flex min-h-7 items-center gap-1 rounded-[10px] px-2.5 py-1 text-2sm font-extrabold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
             showLiveBuses ? "bg-brand text-on-brand" : "bg-soft text-mute hover:text-ink",
           )}
         >
@@ -422,7 +422,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                 aria-pressed={activeOp === item.id}
                 onClick={() => onOperatorFilter(item.id)}
                 className={cn(
-                  "h-7 rounded-[10px] px-2 text-2sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                  "min-h-7 rounded-[10px] px-2 py-1 text-2sm font-bold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
                   activeOp === item.id
                     ? "bg-brand-soft text-brand-ink"
                     : "text-mute hover:bg-soft hover:text-ink",
@@ -732,7 +732,7 @@ export function LiveBusCard({
         className={cn(MAP_PANEL_HEADER, "items-start px-3.5 py-3", !embedded && "bg-brand-soft/80")}
       >
         <span
-          className="metric mt-px grid h-8 min-w-[34px] shrink-0 place-items-center rounded-lg px-1.5 text-body font-extrabold shadow-xs"
+          className="metric mt-px grid min-h-8 min-w-[34px] shrink-0 place-items-center rounded-lg px-1.5 py-0.5 text-body font-extrabold leading-tight shadow-xs"
           style={{
             backgroundColor: style.bg,
             color: style.fg,
@@ -1077,7 +1077,7 @@ export function LiveBusCard({
           <button
             type="button"
             onClick={() => onOpenKursowka(bus.dutyCode!)}
-            className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-brand text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+            className="flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-brand px-2 py-1 text-2sm font-extrabold leading-tight text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
           >
             <BusFront className="h-3.5 w-3.5" />
             Wszystkie kursy {bus.dutyCode}
