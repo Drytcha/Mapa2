@@ -19,23 +19,30 @@ i `import.meta.glob` w wersjach dostępnych od Node 20.3+/22).
 
 ### Skrypty
 
-| Komenda                 | Co robi                                                                 |
-| ----------------------- | ----------------------------------------------------------------------- |
-| `npm run dev`           | Serwer developerski Vite z HMR                                          |
-| `npm run build`         | Build produkcyjny do `dist/`                                            |
-| `npm run preview`       | Podgląd builda lokalnie                                                 |
-| `npm run typecheck`     | `tsc --noEmit` (strict + `noUnusedLocals`)                              |
-| `npm run lint`          | ESLint (0 błędów; budżet 35 ostrzeżeń)                                  |
-| `npm run lint:fix`      | ESLint z autopoprawkami                                                 |
-| `npm run format`        | Prettier `--check`                                                      |
-| `npm run format:fix`    | Prettier `--write`                                                      |
-| `npm run check:env`     | Sprawdzenie, że kod czyta tylko zadeklarowane zmienne env               |
-| `npm test`              | `typecheck` + `check:env` + `test:unit`                                 |
-| `npm run test:unit`     | 28 zestawów testów jednostkowych (bez przeglądarki i sieci) — bramka CI |
-| `npm run test:vitest`   | Vitest: te same testy, ~4× szybciej, z filtrowaniem                     |
-| `npm run test:watch`    | Vitest w trybie watch (zmiana w `src/` odpala powiązane testy)          |
-| `npm run test:coverage` | Pokrycie V8 (progi: 50% linii, 40% gałęzi)                              |
-| `npm run bench:load`    | Benchmark wczytywania GTFS (wymaga Playwright)                          |
+| Komenda                 | Co robi                                                                |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `npm run dev`           | Serwer developerski Vite z HMR                                         |
+| `npm run build`         | Build produkcyjny do `dist/`                                           |
+| `npm run preview`       | Podgląd builda lokalnie                                                |
+| `npm run typecheck`     | `tsc --noEmit` (strict + `noUnusedLocals`)                             |
+| `npm run lint`          | ESLint (0 błędów; budżet 35 ostrzeżeń)                                 |
+| `npm run lint:fix`      | ESLint z autopoprawkami                                                |
+| `npm run format`        | Prettier `--check`                                                     |
+| `npm run format:fix`    | Prettier `--write`                                                     |
+| `npm run check:env`     | Sprawdzenie, że kod czyta tylko zadeklarowane zmienne env              |
+| `npm test`              | `typecheck` + `check:env` + `test:unit`                                |
+| `npm run test:unit`     | 34 zestawy testów jednostkowych (bez przeglądarki i sieci) — bramka CI |
+| `npm run test:vitest`   | Vitest: te same testy, ~4× szybciej, z filtrowaniem                    |
+| `npm run test:watch`    | Vitest w trybie watch (zmiana w `src/` odpala powiązane testy)         |
+| `npm run test:coverage` | Pokrycie V8 (progi: 50% linii, 40% gałęzi)                             |
+| `npm run test:worker`   | Spójność Workera Cloudflare z frontendem (endpoint, jednostki, D1)     |
+| `npm run build:worker`  | Build pod Workera: base `/`, API historii na własnym originie          |
+| `npm run worker:dev`    | `wrangler dev` — Worker + aplikacja lokalnie                           |
+| `npm run d1:create`     | Tworzy bazę D1 `mapa2-history` (zwraca `database_id`)                  |
+| `npm run d1:migrate`    | Zakłada schemat D1 z `worker/schema.sql`                               |
+| `npm run deploy:worker` | `build:worker` + `wrangler deploy` (aplikacja + API + cron)            |
+| `npm run worker:logs`   | `wrangler tail` — logi crona i API na żywo                             |
+| `npm run bench:load`    | Benchmark wczytywania GTFS (wymaga Playwright)                         |
 
 Pojedyncze zestawy uruchamia się przez `npm run test:<nazwa>`, np.
 `npm run test:journey-planner`, `npm run test:bus`, `npm run test:route-editor`.
@@ -168,7 +175,7 @@ Nowe żądania sieciowe przepuszczaj przez `fetchWithRetry` (`lib/core/fetchRetr
 
 ## Testy i CI
 
-`npm run test:unit` uruchamia **28 zestawów** bez sieci i bez przeglądarki —
+`npm run test:unit` uruchamia **34 zestawy** bez sieci i bez przeglądarki —
 GTFS budujemy syntetycznie w pamięci (`scripts/test-journey-planner.ts`),
 a `fetch` jest stubowany. Testy są dopasowane do zachowania, nie do implementacji:
 sprawdzają np., że kurs po północy (24:10) jest widoczny przed północą, że
@@ -200,6 +207,61 @@ do CI — potrzebują prawdziwej przeglądarki. Test `test:ci-coverage` pilnuje,
 
 CI (`.github/workflows/deploy.yml`) w kolejności: `typecheck` → `lint` +
 `format` → `check:env` + `test:unit` → `build` → deploy na GitHub Pages.
+Drugi pipeline (`.github/workflows/deploy-cloudflare.yml`) pilnuje Workera:
+`typecheck` (także `worker/`) → `lint` + `format` → `test:worker`, a przy
+sekretach `CLOUDFLARE_API_TOKEN` i `CLOUDFLARE_ACCOUNT_ID` dodatkowo builduje
+i wystawia Workera. Bez sekretów kroki wdrożeniowe są pomijane — testy biegną.
+
+---
+
+## Cloudflare Worker — wspólna historia kursów
+
+Aplikacja jest statyczna, więc historia kursów i opóźnień żyje domyślnie tylko
+w `IndexedDB` przeglądarki (każdy użytkownik ma swoją). Opcjonalny Worker
+(`worker/index.ts`) dokłada **wspólną** historię dla wszystkich:
+
+- **cron co 2 min** pobiera pozycje GPS z `api.zbiorkom.live` (ten sam bbox i ten
+  sam format co `src/lib/engine/gtfsRt.ts`) oraz `tripId` z GTFS-RT i zapisuje
+  obserwacje kursów w **D1** z retencją 90 dni,
+- **`/api/history/trips`** i **`/api/history/health`** udostępniają te dane
+  (CORS `*`, dane publiczne),
+- **assets** serwują zbudowaną aplikację z `dist/` (SPA, base `/`).
+
+Frontend scala rekordy zdalne z lokalnymi po `id` (`loadAllHistoryRecords()`),
+dlatego klucz kursu, jednostki i `tripId` muszą być liczone **identycznie** po
+obu stronach — pilnuje tego `npm run test:worker`.
+
+### Wdrożenie (jednorazowo)
+
+Istniejąca baza `mapa2-history` jest podpięta jako `DB` w `wrangler.toml`.
+Nie twórz nowej bazy, jeżeli chcesz zachować historię. Przy wdrożeniu na inne
+konto wpisz odpowiedni identyfikator D1. Schemat tworzy się automatycznie.
+
+```bash
+npm ci
+bash scripts/fetch-gtfs.sh src/assets/walbrzych-gtfs.zip data/fallback/walbrzych-gtfs.zip
+npx wrangler login
+npm run deploy:worker
+```
+
+Albo w CI: dodaj sekrety repozytorium `CLOUDFLARE_API_TOKEN` i
+`CLOUDFLARE_ACCOUNT_ID`, a `.github/workflows/deploy-cloudflare.yml` wystawi
+Workera przy każdym pushu na `main`. Bez sekretów pipeline tylko testuje.
+Sprawdź, czy krok Deploy faktycznie się wykonał, a następnie sprawdź
+`/api/history/health`: `dbConfigured: true` i rosnący `count`.
+
+### Frontend na GitHub Pages
+
+Pages nie ma backendu, więc bez konfiguracji aplikacja **nie wysyła** żądania do
+`/api/history/*` (skończyłoby się 404 przy każdym otwarciu analityki). Żeby
+skorzystać ze wspólnej historii, ustaw zmienną repozytorium `WORKERS_ORIGIN`
+(np. `https://mapa2.<konto>.workers.dev`) — `deploy.yml` przekaże ją jako
+`VITE_HISTORY_API_URL`, a wtyczka `scripts/vite-plugin-history-csp.ts` dopisze
+ten host do `connect-src` w CSP (bez tego przeglądarka zablokuje fetch).
+
+Budżet darmowego planu: cron `*/2` to 720 wywołań/dzień z 1000 dozwolonych,
+a zapisy D1 to ~`liczba_pojazdów × 720`/dzień (przy 50 wozach ~36 tys. ze
+100 tys.). Rzadszy cron (`*/5`) obniża oba pięciokrotnie.
 
 ---
 
@@ -209,6 +271,12 @@ Aplikacja czyta **tylko** zmienne zadeklarowane w `src/config/env.ts`
 (pilnuje tego `npm run check:env`). Wszystkie mają sensowne wartości domyślne —
 build działa bez pliku `.env`. Do GitHub Pages build używa `VITE_STATIC_PAGES=1`
 i `NEXT_PUBLIC_BASE_PATH=/Mapa2` (prefiks assetów).
+
+`VITE_HISTORY_API_URL` (opcjonalna) wskazuje API wspólnej historii kursów:
+`self` = ten sam origin (wdrożenie na Workers), `off` = tylko `IndexedDB`,
+`https://…` = Worker na innej domenie (frontend na GitHub Pages). Pusta
+wartość oznacza `self` dla buildów z backendem i `off` dla statycznych.
+Build Workera (`npm run build:worker`) ustawia `self` domyślnie.
 
 ---
 
@@ -236,14 +304,3 @@ Znane ograniczenia:
 Dane rozkładowe pochodzą z GTFS ZDKiUM Wałbrzych; trasy piesze z OSRM/FOSSGIS;
 geokodowanie z OpenStreetMap/Nominatim. Szanuj limity publicznych API — dlatego
 w aplikacji działa trwały cache.
-
-### Cloudflare Worker: historia GPS
-
-Worker wymaga **osobnej bazy D1**; sam cron nie tworzy bazy ani bindingu.
-
-1. W koncie Cloudflare utwórz (lub wykorzystaj istniejącą) bazę D1 `mapa2-history`.
-2. W `wrangler.toml` skonfigurowano istniejącą bazę produkcyjną `mapa2-history` z bindingiem `DB`. Przy wdrożeniu na inne konto należy wpisać identyfikator bazy z tego konta. Nie zastępuj istniejącej bazy nową, jeśli chcesz zachować dane.
-3. Zbuduj aplikację z aktualną oficjalną paczką `GTFS (full).zip` w `src/assets/walbrzych-gtfs.zip` (jak w workflow Pages), a następnie wdróż Workera i assets przez Wrangler. Lokalny build bez tej paczki korzysta ze źródła awaryjnego i może nie mieć pełnego rozkładu.
-4. Sprawdź `/api/history/health`: `dbConfigured: true` oznacza podpiętą bazę, `count` to liczba zapisanych obserwacji. Po kilku minutach sprawdź logi cronów i wzrost liczby rekordów. Schemat i indeks daty tworzą się automatycznie. Wpisy starsze niż 90 dni są usuwane.
-
-Zbieracz zapisuje obserwacje co 2 minuty niezależnie od otwartych przeglądarek. Źródło pozycji nie gwarantuje identyfikatora kursu: w takim przypadku klucz jest przybliżany na podstawie pojazdu, linii, kierunku i czasu ostatniego nadchodzącego przystanku (albo przedziału czasu). Historia jest więc obserwacją, a nie pełnym rozkładem ani gwarantowanym zapisem każdego kursu. Wcześniejszych brakujących danych nie da się odtworzyć z samej bazy.

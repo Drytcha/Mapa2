@@ -526,8 +526,7 @@ export async function parseArchiveBytesDirect(
     const lastStopName = lastStop?.name ?? stopNamesById.get(last.stopId) ?? last.stopId;
 
     const rawBrigade = (t.block_id || t.brigade || "").trim();
-    const verifiedKursowka =
-      dutyCodeFromBlock(rawBrigade) ?? "";
+    const verifiedKursowka = dutyCodeFromBlock(rawBrigade) ?? "";
     const operatorKey = resolveDutyOperator(t.service_id, verifiedKursowka || rawBrigade);
 
     const detail: RawTripDetail = {

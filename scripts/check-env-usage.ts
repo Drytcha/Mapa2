@@ -55,4 +55,31 @@ assert.match(
   "STATIC_PAGES jest jawnym, typowanym eksportem",
 );
 
+// Vite podmienia statycznie TYLKO dosłowne `import.meta.env`. Alias
+// (`const meta = import.meta; meta.env`) albo rzutowanie przed `.env`
+// (`(import.meta as X).env`) zostaje w bundlu, a przeglądarka nie definiuje
+// `import.meta.env` — wtedy KAŻDY `VITE_*` po cichu znika i aplikacja na
+// GitHub Pages woła nieistniejące `/api/...`. To już się zdarzyło raz.
+// Sprawdzamy sam kod (bez komentarzy — ten sam filtr co wyżej dla process.env),
+// bo przykład złego wzorca w komentarzu nie jest błędem.
+const envCode = envSource
+  .split("\n")
+  .filter((line) => !/^\s*(\*|\/\/|\/\*)/.test(line))
+  .join("\n");
+assert.match(
+  envCode,
+  /=\s*import\.meta\.env\b/,
+  "config/env.ts czyta `import.meta.env` dosłownie — inaczej Vite go nie podmieni w buildzie",
+);
+assert.doesNotMatch(
+  envCode,
+  /import\.meta\s+as\b/,
+  "rzutowanie `import.meta` rozbija statyczne podmienianie `import.meta.env` przez Vite",
+);
+assert.doesNotMatch(
+  envCode,
+  /=\s*import\.meta\s*[;,)]/,
+  "alias `import.meta` bez `.env` rozbija statyczne podmienianie przez Vite",
+);
+
 console.log("check-env: brak process.env w src (poza src/config/env.ts)");

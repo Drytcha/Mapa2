@@ -2,16 +2,31 @@ name = "mapa2"
 main = "worker/index.ts"
 compatibility_date = "2026-01-01"
 
-[assets]
-directory = "./dist"
-binding = "ASSETS"
-run_worker_first = ["/api/*"]
-
-# Zbieracz GPS 24/7 — uruchamia się co 2 minuty i zapisuje kursy (retencja 90 dni)
+# Zbieracz GPS 24/7 — uruchamia się co 2 minuty i zapisuje kursy (retencja 90 dni).
+# Budżet darmowego planu: 1000 wywołań crona/dzień, więc */2 (720/dzień) mieści się
+# z zapasem ~280. Koszt zapisów D1: ~liczba_pojazdów × 720/dzień (przy 50 wozach
+# ~36 tys. z 100 tys. darmowych zapisów). Zmiana na */5 obniża to pięciokrotnie.
 [triggers]
 crons = ["*/2 * * * *"]
 
-# Istniejąca baza produkcyjna D1 — nie tworzyć nowej przy wdrożeniu.
+# Logi crona i API w panelu: Workers & Pages -> mapa2 -> Logs.
+[observability]
+enabled = true
+
+# WAŻNE: `dist` musi być zbudowany z base "/" (npm run build:worker). Build dla
+# GitHub Pages używa NEXT_PUBLIC_BASE_PATH=/Mapa2 i na domenie Workera wszystkie
+# ścieżki assetów wskazywałyby nieistniejący katalog /Mapa2/.
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+# SPA: głębokie linki (nie-assetowe) dostają index.html zamiast 404.
+not_found_handling = "single-page-application"
+# Bez tego `not_found_handling` przechwyciłby /api/* i zwrócił index.html (200)
+# zamiast puścić żądanie do Workera — API musi iść do Workera ZAWSZE pierwsze.
+run_worker_first = ["/api/*"]
+
+# Istniejąca baza produkcyjna; zachowaj ją przy kolejnych wdrożeniach.
 [[d1_databases]]
 binding = "DB"
 database_name = "mapa2-history"
