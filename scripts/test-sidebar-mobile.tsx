@@ -42,10 +42,10 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   assert.match(mobile, /data-testid="sidebar-nav-history"/);
   assert.match(mobile, /data-testid="sidebar-nav-lines"/);
   assert.match(mobile, /data-testid="sidebar-nav-kursowki"/);
-  assert.match(mobile, /data-mobile-full="true"/);
+  assert.match(mobile, /data-mobile-full="false"/);
   const mobileAside = mobile.match(/<aside[^>]+>/)?.[0] ?? "";
   assert.match(mobileAside, /\bfixed\b/);
-  assert.match(mobileAside, /w-\[calc\(100vw-12px\)\]/);
+  assert.match(mobileAside, /w-\[min\(320px,86vw\)\]/);
   assert.match(mobileAside, /h-\[calc\(100dvh-12px\)\]/);
   assert.match(mobileAside, /rounded-2xl/);
   assert.match(mobile, /data-testid="map-sidebar-toggle"/);
@@ -68,9 +68,9 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
     assert.match(detail, /data-testid="map-sidebar-back"/);
     assert.match(detail, /data-mobile-full="true"/);
     const aside = detail.match(/<aside[^>]+>/)?.[0] ?? "";
-    assert.match(aside, /w-\[calc\(100vw-12px\)\]/);
-    assert.match(aside, /h-\[calc\(100dvh-12px\)\]/);
-    assert.match(aside, /rounded-2xl/);
+    assert.match(aside, /\bw-screen\b/);
+    assert.match(aside, /h-\[100dvh\]/);
+    assert.doesNotMatch(aside, /rounded-2xl/);
     assert.match(detail, /data-testid="map-sidebar-toggle"/);
     assert.doesNotMatch(aside, /w-\[min\(320px,86vw\)\]/);
     const desktopDetail = renderToStaticMarkup(<MapInfoSidebar {...props} showRail view={view} />);
@@ -120,8 +120,19 @@ for (const [id, expected] of [
     (container.querySelector('[data-testid="map-sidebar-back"]') as HTMLButtonElement).click();
   });
   assert.equal(lastView, "home");
-  assert.equal(container.querySelector("aside")?.getAttribute("data-mobile-full"), "true");
+  assert.equal(container.querySelector("aside")?.getAttribute("data-mobile-full"), "false");
 }
+// Ikona z dowolnego pełnoekranowego widoku wraca do wysuwanego menu.
+await act(async () => {
+  (container.querySelector('[data-testid="sidebar-nav-analytics"]') as HTMLButtonElement).click();
+});
+assert.equal(lastView, "analytics");
+await act(async () => {
+  (container.querySelector('[data-testid="map-sidebar-toggle"]') as HTMLButtonElement).click();
+});
+assert.equal(lastView, "home");
+assert.equal(container.querySelector("aside")?.getAttribute("data-mobile-full"), "false");
+
 let opened = false;
 let closed = false;
 await act(async () =>
