@@ -1,0 +1,19 @@
+name = "mapa2"
+main = "worker/index.ts"
+compatibility_date = "2026-01-01"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+
+# Zbieracz GPS 24/7 — uruchamia się co 2 minuty i zapisuje kursy (retencja 90 dni)
+[triggers]
+crons = ["*/2 * * * *"]
+
+# Baza Cloudflare D1 (darmowy plan: 5 GB, 5 mln odczytów/dzień).
+# Po utworzeniu bazy D1 w panelu Cloudflare (Workers & Pages -> D1 -> Create database "mapa2-history")
+# wklej jej database_id poniżej lub podepnij binding "DB" w ustawieniach Workera.
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "mapa2-history"
+# database_id = "WKLEJ_TUTAJ_DATABASE_ID"

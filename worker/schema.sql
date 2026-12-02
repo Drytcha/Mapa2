@@ -1,0 +1,25 @@
+-- Schemat bazy Cloudflare D1 dla 90-dniowej historii kursów i opóźnień GPS (Wałbrzych)
+CREATE TABLE IF NOT EXISTS trip_observations (
+  id TEXT PRIMARY KEY,
+  date_id TEXT NOT NULL,
+  hour INTEGER NOT NULL,
+  line TEXT NOT NULL,
+  brigade TEXT NOT NULL,
+  vehicle_id TEXT NOT NULL,
+  destination TEXT NOT NULL,
+  first_stop TEXT NOT NULL,
+  last_stop TEXT NOT NULL,
+  scheduled_start_ms INTEGER,
+  actual_start_ms INTEGER,
+  scheduled_end_ms INTEGER,
+  actual_end_ms INTEGER,
+  first_delay_min INTEGER NOT NULL,
+  last_delay_min INTEGER NOT NULL,
+  max_delay_min INTEGER NOT NULL,
+  first_seen_ms INTEGER NOT NULL,
+  last_seen_ms INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_trip_obs_date ON trip_observations (date_id);
+CREATE INDEX IF NOT EXISTS idx_trip_obs_line ON trip_observations (line, date_id);
+CREATE INDEX IF NOT EXISTS idx_trip_obs_vehicle ON trip_observations (vehicle_id, date_id);
