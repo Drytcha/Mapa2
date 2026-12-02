@@ -1201,6 +1201,29 @@ function MapInfoSidebarInner({
                 </section>
               )}
 
+              {/* Na telefonie nie ma szyny ikon: jej widoki muszą mieć wejście w menu. */}
+              {!showRail && (
+                <section className="flex flex-col gap-0.5" aria-label="Analityka i historia">
+                  <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">
+                    Dane i historia
+                  </span>
+                  <SidebarSummaryRow
+                    testId="sidebar-nav-analytics"
+                    icon={<BarChart3 className="h-4.5 w-4.5" strokeWidth={2} />}
+                    title="Analityka"
+                    summary="Dane na żywo i historia pojazdów"
+                    onClick={() => setView("analytics")}
+                  />
+                  <SidebarSummaryRow
+                    testId="sidebar-nav-history"
+                    icon={<History className="h-4.5 w-4.5" strokeWidth={2} />}
+                    title="Historia kursów"
+                    summary="Zapisane kursy z ostatnich 90 dni"
+                    onClick={() => setView("history")}
+                  />
+                </section>
+              )}
+
               <section className="flex flex-col gap-0.5">
                 <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">Szybki dostęp</span>
                 <SidebarSummaryRow
