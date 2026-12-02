@@ -8,6 +8,10 @@ const dom = new JSDOM(
 );
 Object.defineProperty(globalThis, "window", { value: dom.window, configurable: true });
 Object.defineProperty(globalThis, "document", { value: dom.window.document, configurable: true });
+Object.defineProperty(globalThis, "localStorage", {
+  value: dom.window.localStorage,
+  configurable: true,
+});
 Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true });
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { value: true, configurable: true });
 const { createRoot } = await import("react-dom/client");
@@ -78,7 +82,7 @@ await act(async () => {
       hideSearch
       showLiveBuses
       onToggleLiveBuses={() => toggles++}
-      operatorFilter="all"
+      operatorFilter={{ mzuk: true, ska: true }}
       onOperatorFilter={(op) => {
         operator = op;
       }}
@@ -124,6 +128,90 @@ await act(async () =>
 assert.equal(fleetToggle.getAttribute("aria-expanded"), "false");
 assert.equal(rootElement.querySelector('[data-testid="live-gps-toggle"]'), null);
 await act(async () => root.unmount());
+
+const { useLiveFleetState } = await import("../src/lib/hooks/useLiveFleetState");
+const { emitRuntimeEvent } = await import("../src/lib/core/runtimeHub");
+const secondRoot = createRoot(rootElement);
+let latest: ReturnType<typeof useLiveFleetState>;
+function FleetHarness({ gps }: { gps: boolean }) {
+  latest = useLiveFleetState({
+    isPlanner: false,
+    showLiveBuses: gps,
+    tripOpen: false,
+    kursowkiOpen: false,
+    hasSelectedStop: false,
+  });
+  return (
+    <LiveFleetControl
+      hideSearch
+      showLiveBuses={gps}
+      onToggleLiveBuses={() => {}}
+      operatorFilter={latest.operatorFilter}
+      onOperatorFilter={(op) =>
+        latest.setOperatorFilter((current) => ({ ...current, [op]: !current[op] }))
+      }
+      liveVehicles={latest.availableLiveBuses}
+      liveTraffic={null}
+      liveLoading={false}
+      onRefreshLive={() => {}}
+      signalCount={0}
+      showTrafficSignals={false}
+      onToggleTrafficSignals={() => {}}
+      turnaroundCount={0}
+      showTurnarounds={false}
+      onToggleTurnarounds={() => {}}
+      onSelectBus={() => {}}
+    />
+  );
+}
+await act(async () => secondRoot.render(<FleetHarness gps={true} />));
+assert.deepEqual(latest!.operatorFilter, { mzuk: true, ska: true });
+await act(async () =>
+  emitRuntimeEvent("fleet:updated", {
+    signature: "test",
+    snapshot: {
+      source: "test",
+      traffic: null as never,
+      vehicles: [
+        { vehicleId: "1", operatorKey: "mzuk", routeName: "1" },
+        { vehicleId: "2", operatorKey: "ska", routeName: "2" },
+        { vehicleId: "3", operatorKey: "other", routeName: "3" },
+      ] as never,
+    },
+  }),
+);
+const ids = () => latest!.visibleLiveBuses.map((bus) => bus.vehicleId);
+assert.deepEqual(ids(), ["1", "2"]);
+await act(async () =>
+  (rootElement.querySelector('[data-testid="fleet-controls-toggle"]') as HTMLButtonElement).click(),
+);
+const button = (name: string) =>
+  [...rootElement.querySelectorAll("button")].find((b) => b.textContent?.includes(name))!;
+assert.equal(button("MZUK").getAttribute("aria-pressed"), "true");
+assert.equal(button("ŚKA").getAttribute("aria-pressed"), "true");
+assert.ok(!rootElement.textContent?.includes("Wszystkie"));
+await act(async () => button("ŚKA").click());
+assert.deepEqual(ids(), ["1"]);
+await act(async () => button("MZUK").click());
+assert.deepEqual(ids(), []);
+await act(async () => button("ŚKA").click());
+assert.deepEqual(ids(), ["2"]);
+await act(async () => button("MZUK").click());
+assert.deepEqual(ids(), ["1", "2"]);
+await act(async () => button("ŚKA").click());
+await act(async () => secondRoot.render(<FleetHarness gps={false} />));
+await act(async () => secondRoot.render(<FleetHarness gps={true} />));
+assert.deepEqual(latest!.operatorFilter, { mzuk: true, ska: false });
+assert.deepEqual(ids(), ["1"]);
+await act(async () => secondRoot.unmount());
+const thirdRoot = createRoot(rootElement);
+await act(async () => thirdRoot.render(<FleetHarness gps={false} />));
+assert.deepEqual(
+  latest!.operatorFilter,
+  { mzuk: true, ska: false },
+  "wybór przetrwa ponowne uruchomienie widoku",
+);
+await act(async () => thirdRoot.unmount());
 dom.window.close();
 console.log("OK: zwinięta lupa, rozwijanie z focusem i szybki dostęp do A–B");
 
@@ -136,3 +224,8 @@ assert.match(
 assert.match(app, /isPlanner: isPlanner && sidebarView !== "trip"/);
 assert.match(app, /tripContent=\{\s*<Suspense/);
 assert.match(app, /if \(tripPick && !isRailViewport\)/);
+
+assert.match(
+  app,
+  /absolute right-2\.5 top-2\.5 flex flex-col items-end[\s\S]*?<LiveFleetControl[\s\S]*?<MapControls/,
+);

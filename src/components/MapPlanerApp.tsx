@@ -491,6 +491,7 @@ function MapPlanerWorkspace() {
     setSelectedLiveBus,
     fetchLiveBuses,
     visibleLiveBuses,
+    availableLiveBuses,
     hasLiveBuses,
   } = useLiveFleetState({
     isPlanner: isStaff,
@@ -1957,7 +1958,12 @@ function MapPlanerWorkspace() {
   const handleSelectBus = useCallback(
     (bus: LiveBusVehicle) => {
       traceAction(`klik w autobus #${bus.vehicleId} (linia ${bus.routeName || "—"})`);
-      setOperatorFilter("all");
+      if (bus.operatorKey !== "other") {
+        const operator = bus.operatorKey;
+        setOperatorFilter((current) =>
+          current[operator] ? current : { ...current, [operator]: true },
+        );
+      }
       // Wybrany autobus musi być widoczny na mapie — gdy ukryłby go filtr
       // „tylko ulubione”, filtr wyłącza się sam.
       if (favoritesOnlyFleet && !favoriteBusIds.has(bus.vehicleId)) {
@@ -2640,39 +2646,6 @@ function MapPlanerWorkspace() {
                         }}
                       />
                     )}
-                    {(isRailViewport || !mapSidebarOpen) && !courseNavRoute && (
-                      <LiveFleetControl
-                        isPlanner={isStaff}
-                        hideSearch
-                        showLiveBuses={showLiveBuses}
-                        onToggleLiveBuses={() =>
-                          rolePreferenceActions.toggleVisibility("liveBuses")
-                        }
-                        operatorFilter={operatorFilter}
-                        onOperatorFilter={setOperatorFilter}
-                        liveVehicles={fleetVisibleBuses}
-                        favoritesOnly={favoritesOnlyFleet}
-                        busKursowka={visibility.busKursowka}
-                        onToggleBusKursowka={() =>
-                          rolePreferenceActions.toggleVisibility("busKursowka")
-                        }
-                        busStops={busStops}
-                        liveTraffic={liveTraffic}
-                        onRefreshLive={() => void fetchLiveBuses(true)}
-                        signalCount={isPlanner ? trafficSignals.length : 0}
-                        showTrafficSignals={visibility.trafficSignals}
-                        onToggleTrafficSignals={() =>
-                          rolePreferenceActions.toggleVisibility("trafficSignals")
-                        }
-                        turnaroundCount={isPlanner ? turnaroundSpots.length : 0}
-                        showTurnarounds={visibility.turnarounds}
-                        onToggleTurnarounds={() =>
-                          rolePreferenceActions.toggleVisibility("turnarounds")
-                        }
-                        onSelectBus={handleSelectBus}
-                        onSelectStop={selectStopFromFinder}
-                      />
-                    )}
                   </div>
                   {/* Na telefonie (<768px) karta autobusu zostaje jako wygodna dolna szuflada nad mapą */}
                   {!isRailViewport && selectedLiveBus && (
@@ -2770,7 +2743,40 @@ function MapPlanerWorkspace() {
               )}
             </div>
 
-            <div className="pointer-events-none absolute right-2.5 top-2.5">
+            <div className="pointer-events-none absolute right-2.5 top-2.5 flex flex-col items-end gap-1.5">
+              {!courseNavRoute && (
+                <LiveFleetControl
+                  isPlanner={isStaff}
+                  hideSearch
+                  showLiveBuses={showLiveBuses}
+                  onToggleLiveBuses={() => rolePreferenceActions.toggleVisibility("liveBuses")}
+                  operatorFilter={operatorFilter}
+                  onOperatorFilter={(operator) =>
+                    setOperatorFilter((current) => ({ ...current, [operator]: !current[operator] }))
+                  }
+                  liveVehicles={
+                    favoritesOnlyFleet
+                      ? availableLiveBuses.filter((bus) => favoriteBusIds.has(bus.vehicleId))
+                      : availableLiveBuses
+                  }
+                  favoritesOnly={favoritesOnlyFleet}
+                  busKursowka={visibility.busKursowka}
+                  onToggleBusKursowka={() => rolePreferenceActions.toggleVisibility("busKursowka")}
+                  busStops={busStops}
+                  liveTraffic={liveTraffic}
+                  onRefreshLive={() => void fetchLiveBuses(true)}
+                  signalCount={isPlanner ? trafficSignals.length : 0}
+                  showTrafficSignals={visibility.trafficSignals}
+                  onToggleTrafficSignals={() =>
+                    rolePreferenceActions.toggleVisibility("trafficSignals")
+                  }
+                  turnaroundCount={isPlanner ? turnaroundSpots.length : 0}
+                  showTurnarounds={visibility.turnarounds}
+                  onToggleTurnarounds={() => rolePreferenceActions.toggleVisibility("turnarounds")}
+                  onSelectBus={handleSelectBus}
+                  onSelectStop={selectStopFromFinder}
+                />
+              )}
               <MapControls
                 mapStyle={mapStyle}
                 onMapStyle={setMapStyle}
@@ -2936,8 +2942,6 @@ function MapPlanerWorkspace() {
             showLiveBuses={showLiveBuses}
             onToggleLiveBuses={() => rolePreferenceActions.toggleVisibility("liveBuses")}
             favoritesOnly={favoritesOnlyFleet}
-            operatorFilter={operatorFilter}
-            onOperatorFilter={setOperatorFilter}
             onRefreshLive={() => void fetchLiveBuses(true)}
             mapStopCount={mapStops.length}
             busLoading={busLoading}
