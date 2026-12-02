@@ -142,7 +142,7 @@ export default function FleetOperatorPanel({
                     onChange={(event) => setQuery(event.target.value)}
                     aria-label="Szukaj wozu po numerze taborowym lub linii"
                     placeholder="Numer wozu lub linia…"
-                    className="h-7 w-full rounded-lg border border-line bg-raised pl-7 pr-2 text-mini font-semibold text-ink placeholder:text-mute focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
+                    className="min-h-7 w-full rounded-lg border border-line bg-raised py-1 pl-7 pr-2 text-mini font-semibold text-ink placeholder:text-mute focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
                   />
                 </div>
               )}
@@ -191,7 +191,7 @@ function OperatorRow({
       className="flex items-center gap-2 rounded-lg border border-line/70 bg-raised/50 px-2 py-1"
       data-testid={`operator-row-${bus.vehicleId}`}
     >
-      <span className="metric grid h-6 min-w-[26px] shrink-0 place-items-center rounded bg-surface px-1 text-mini font-extrabold text-ink ring-1 ring-line">
+      <span className="metric grid min-h-6 min-w-[26px] shrink-0 place-items-center rounded bg-surface px-1 py-0.5 text-mini font-extrabold leading-tight text-ink ring-1 ring-line">
         {number}
       </span>
       <span className="min-w-0 flex-1 truncate text-tiny font-semibold text-mute">
@@ -221,7 +221,7 @@ function OperatorRow({
                   : undefined
               }
               className={cn(
-                "h-6 rounded-md border px-1.5 text-mini font-extrabold transition-colors disabled:opacity-50",
+                "min-h-6 rounded-md border px-1.5 py-0.5 text-mini font-extrabold leading-tight transition-colors disabled:opacity-50",
                 active
                   ? "border-transparent"
                   : "border-line bg-surface text-ink-soft hover:bg-soft hover:text-ink",

@@ -1,0 +1,591 @@
+import { useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, BarChart3, Clock, History, Radio, Search, Trash2 } from "lucide-react";
+import {
+  MAX_HISTORY_DAYS,
+  clearAllHistoryRecords,
+  computeHistoryAnalytics,
+  computeLiveAnalytics,
+  loadAllHistoryRecords,
+  type HistoricalTripRecord,
+  type TimeOfDayFilter,
+} from "@/lib/analyticsHistoryStore";
+import { cn } from "@/utils/cn";
+import type { LiveBusVehicle } from "@/lib/types";
+
+export interface AnalyticsPanelProps {
+  vehicles: readonly LiveBusVehicle[];
+  onSelectVehicle?: (bus: LiveBusVehicle) => void;
+}
+
+type AnalyticsTab = "live" | "history";
+type SortCol = "vehicleId" | "line" | "brigade" | "destination" | "delayMin";
+
+function formatDelayBadge(delayMin: number): { text: string; tone: string } {
+  if (delayMin <= -2) {
+    return { text: `${Math.abs(delayMin)} min przed`, tone: "text-rose-500 dark:text-rose-400" };
+  }
+  if (delayMin <= 0) {
+    return { text: "punktualnie", tone: "text-brand-ink" };
+  }
+  if (delayMin <= 3) {
+    return { text: `+${delayMin} min`, tone: "text-brand-ink" };
+  }
+  if (delayMin <= 9) {
+    return { text: `+${delayMin} min`, tone: "text-warning" };
+  }
+  return { text: `+${delayMin} min`, tone: "text-danger" };
+}
+
+function formatDayShort(dateId: string): string {
+  const [y, m, d] = dateId.split("-").map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  return dt.toLocaleDateString("pl-PL", { weekday: "short", day: "numeric", month: "short" });
+}
+
+export default function AnalyticsPanel({ vehicles, onSelectVehicle }: AnalyticsPanelProps) {
+  const [tab, setTab] = useState<AnalyticsTab>("live");
+  const [sortCol, setSortCol] = useState<SortCol>("delayMin");
+  const [sortAsc, setSortAsc] = useState(false);
+  const [search, setSearch] = useState("");
+
+  // Historia (max 90 dni / 3 miesiące)
+  const [historyRecords, setHistoryRecords] = useState<HistoricalTripRecord[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [daysRange, setDaysRange] = useState<7 | 30 | 90>(7);
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDayFilter>("all");
+  const [selectedLine, setSelectedLine] = useState<string>("all");
+
+  useEffect(() => {
+    if (tab !== "history") return;
+    let cancelled = false;
+    setHistoryLoading(true);
+    loadAllHistoryRecords()
+      .then((records) => {
+        if (!cancelled) setHistoryRecords(records);
+      })
+      .finally(() => {
+        if (!cancelled) setHistoryLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, vehicles.length]);
+
+  const live = useMemo(() => computeLiveAnalytics(vehicles), [vehicles]);
+
+  const sortedLiveRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const filtered = q
+      ? live.rows.filter(
+          (r) =>
+            r.vehicleId.toLowerCase().includes(q) ||
+            r.line.toLowerCase().includes(q) ||
+            r.brigade.toLowerCase().includes(q) ||
+            r.destination.toLowerCase().includes(q),
+        )
+      : live.rows;
+
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (sortCol === "delayMin") cmp = a.delayMin - b.delayMin;
+      else cmp = a[sortCol].localeCompare(b[sortCol], "pl", { numeric: true });
+      return sortAsc ? cmp : -cmp;
+    });
+  }, [live.rows, search, sortCol, sortAsc]);
+
+  const availableLines = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of historyRecords) if (r.line) set.add(r.line);
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "pl", { numeric: true }));
+  }, [historyRecords]);
+
+  const history = useMemo(
+    () =>
+      computeHistoryAnalytics(historyRecords, {
+        days: daysRange,
+        line: selectedLine,
+        timeOfDay,
+      }),
+    [historyRecords, daysRange, selectedLine, timeOfDay],
+  );
+
+  const toggleSort = (col: SortCol) => {
+    if (sortCol === col) setSortAsc((prev) => !prev);
+    else {
+      setSortCol(col);
+      setSortAsc(col !== "delayMin");
+    }
+  };
+
+  return (
+    <div
+      data-testid="analytics-panel"
+      className="scroll-area flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3"
+    >
+      {/* Przełącznik Na żywo / Historia */}
+      <div className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-line bg-surface p-1">
+        <button
+          type="button"
+          onClick={() => setTab("live")}
+          aria-pressed={tab === "live"}
+          className={cn(
+            "flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-2sm font-extrabold leading-tight transition-colors",
+            tab === "live"
+              ? "bg-brand text-on-brand shadow-xs"
+              : "text-mute hover:bg-soft hover:text-ink",
+          )}
+        >
+          <Radio className="h-3.5 w-3.5 shrink-0" />
+          Na żywo ({live.totalVehicles})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("history")}
+          aria-pressed={tab === "history"}
+          className={cn(
+            "flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-2sm font-extrabold leading-tight transition-colors",
+            tab === "history"
+              ? "bg-brand text-on-brand shadow-xs"
+              : "text-mute hover:bg-soft hover:text-ink",
+          )}
+        >
+          <History className="h-3.5 w-3.5 shrink-0" />
+          Historia (do {MAX_HISTORY_DAYS} dni)
+        </button>
+      </div>
+
+      {tab === "live" ? (
+        <>
+          {/* 6 kart KPI na żywo */}
+          <div className="grid shrink-0 grid-cols-2 gap-2">
+            <div className="rounded-xl border border-line bg-surface p-2.5">
+              <div className="text-tiny font-bold uppercase tracking-wider text-mute">
+                Największe opóźnienie
+              </div>
+              {live.highestDelay ? (
+                <>
+                  <div className="metric mt-1 text-lg2 font-extrabold text-warning">
+                    {live.highestDelay.delayMin > 0
+                      ? `+${live.highestDelay.delayMin} min`
+                      : `${live.highestDelay.delayMin} min`}
+                  </div>
+                  <div className="mt-1 truncate text-tiny font-bold text-ink">
+                    Linia {live.highestDelay.line} · #{live.highestDelay.vehicleId}
+                  </div>
+                  <div className="truncate text-tiny text-mute">
+                    {live.highestDelay.destination}
+                  </div>
+                </>
+              ) : (
+                <div className="mt-1 text-2sm text-mute">Brak danych GPS</div>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-line bg-surface p-2.5">
+              <div className="text-tiny font-bold uppercase tracking-wider text-mute">
+                Najbardziej przed czasem
+              </div>
+              {live.lowestDelay ? (
+                <>
+                  <div className="metric mt-1 text-lg2 font-extrabold text-danger">
+                    {live.lowestDelay.delayMin < 0
+                      ? `${Math.abs(live.lowestDelay.delayMin)} min przed`
+                      : `${live.lowestDelay.delayMin} min`}
+                  </div>
+                  <div className="mt-1 truncate text-tiny font-bold text-ink">
+                    Linia {live.lowestDelay.line} · #{live.lowestDelay.vehicleId}
+                  </div>
+                  <div className="truncate text-tiny text-mute">{live.lowestDelay.destination}</div>
+                </>
+              ) : (
+                <div className="mt-1 text-2sm text-mute">Brak danych GPS</div>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-line bg-surface p-2.5">
+              <div className="text-tiny font-bold uppercase tracking-wider text-mute">
+                Średnie opóźnienie
+              </div>
+              <div className="metric mt-1 text-lg2 font-extrabold text-brand-ink">
+                {live.averageDelayMin} min
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-line bg-surface p-2.5">
+              <div className="text-tiny font-bold uppercase tracking-wider text-mute">Mediana</div>
+              <div className="metric mt-1 text-lg2 font-extrabold text-brand-ink">
+                {live.medianDelayMin} min
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-line bg-surface p-2.5">
+              <div className="text-tiny font-bold uppercase tracking-wider text-mute">
+                75% w granicach
+              </div>
+              <div className="metric mt-1 text-lg2 font-extrabold text-brand-ink">
+                {live.p75DelayMin} min
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-line bg-surface p-2.5">
+              <div className="text-tiny font-bold uppercase tracking-wider text-mute">
+                90% w granicach
+              </div>
+              <div className="metric mt-1 text-lg2 font-extrabold text-warning">
+                {live.p90DelayMin} min
+              </div>
+            </div>
+          </div>
+
+          {/* Tabela pojazdów */}
+          <div className="shrink-0 overflow-hidden rounded-xl border border-line bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-2.5">
+              <div>
+                <h3 className="text-2sm font-extrabold text-ink">Pojazdy na trasie</h3>
+                <p className="text-tiny text-mute">
+                  Kliknij nagłówek, aby posortować, lub pojazd, aby go otworzyć na mapie.
+                </p>
+              </div>
+              <label className="flex min-h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-2 py-1">
+                <Search className="h-3.5 w-3.5 shrink-0 text-mute" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Szukaj wozu, linii…"
+                  className="w-36 bg-transparent text-2sm font-semibold text-ink outline-none placeholder:text-mute"
+                />
+              </label>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-line bg-raised text-tiny font-extrabold uppercase text-mute">
+                    {(
+                      [
+                        ["vehicleId", "Nr"],
+                        ["line", "Linia"],
+                        ["brigade", "Brygada"],
+                        ["destination", "Kierunek"],
+                        ["delayMin", "Opóźn."],
+                      ] as const
+                    ).map(([col, label]) => (
+                      <th key={col} className="px-2 py-1.5">
+                        <button
+                          type="button"
+                          onClick={() => toggleSort(col)}
+                          className="inline-flex items-center gap-0.5 hover:text-ink"
+                        >
+                          {label}
+                          {sortCol === col &&
+                            (sortAsc ? (
+                              <ArrowUp className="h-3 w-3" />
+                            ) : (
+                              <ArrowDown className="h-3 w-3" />
+                            ))}
+                        </button>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line/60 text-2sm">
+                  {sortedLiveRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-3 py-6 text-center text-mute">
+                        Brak aktywnych pojazdów pasujących do filtra.
+                      </td>
+                    </tr>
+                  ) : (
+                    sortedLiveRows.map((row) => {
+                      const badge = formatDelayBadge(row.delayMin);
+                      return (
+                        <tr
+                          key={row.vehicleId}
+                          onClick={() => onSelectVehicle?.(row.vehicle)}
+                          className="cursor-pointer transition-colors hover:bg-brand-soft/40"
+                        >
+                          <td className="metric whitespace-nowrap px-2 py-1.5 font-bold text-ink">
+                            #{row.vehicleId}
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <span className="metric inline-flex min-h-5 items-center rounded bg-brand px-1.5 py-0.5 text-tiny font-extrabold text-on-brand">
+                              {row.line}
+                            </span>
+                          </td>
+                          <td className="metric whitespace-nowrap px-2 py-1.5 text-tiny font-semibold text-ink-soft">
+                            {row.brigade}
+                          </td>
+                          <td className="max-w-[140px] truncate px-2 py-1.5 text-tiny text-ink-soft">
+                            {row.destination}
+                          </td>
+                          <td
+                            className={cn(
+                              "metric whitespace-nowrap px-2 py-1.5 text-right text-tiny font-extrabold",
+                              badge.tone,
+                            )}
+                          >
+                            {badge.text}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      ) : (
+        /* ZAKŁADKA HISTORIA (DO 90 DNI / 3 MIESIĘCY) */
+        <>
+          <div className="shrink-0 space-y-2 rounded-xl border border-line bg-surface p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex flex-wrap gap-1">
+                {([7, 30, 90] as const).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setDaysRange(d)}
+                    aria-pressed={daysRange === d}
+                    className={cn(
+                      "min-h-7 rounded-lg px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
+                      daysRange === d
+                        ? "bg-brand text-on-brand"
+                        : "bg-raised text-ink-soft hover:bg-soft hover:text-ink",
+                    )}
+                  >
+                    {d === 90 ? "3 mies. (90 dni)" : `${d} dni`}
+                  </button>
+                ))}
+              </div>
+              {historyRecords.length > 0 && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await clearAllHistoryRecords();
+                    setHistoryRecords([]);
+                  }}
+                  title="Wyczyść lokalną historię GPS"
+                  className="inline-flex min-h-7 items-center gap-1 rounded-lg border border-line px-2 py-1 text-tiny font-bold text-mute hover:text-danger"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Wyczyść
+                </button>
+              )}
+            </div>
+
+            {/* Pora dnia */}
+            <div className="flex flex-wrap gap-1">
+              {(
+                [
+                  ["all", "Cały dzień"],
+                  ["morning_rush", "Szczyt poranny"],
+                  ["daytime", "Dzień"],
+                  ["evening_rush", "Szczyt popołudn."],
+                  ["evening", "Wieczór"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setTimeOfDay(id)}
+                  aria-pressed={timeOfDay === id}
+                  className={cn(
+                    "min-h-6 rounded-md px-2 py-0.5 text-tiny font-bold leading-tight transition-colors",
+                    timeOfDay === id
+                      ? "bg-brand-soft text-brand-ink ring-1 ring-brand/40"
+                      : "bg-raised text-mute hover:text-ink",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {/* Wybór linii */}
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <span className="text-tiny font-bold text-mute">Wybierz linię:</span>
+              <select
+                value={selectedLine}
+                onChange={(e) => setSelectedLine(e.target.value)}
+                className="min-h-7 rounded-lg border border-line bg-raised px-2 py-1 text-2sm font-bold text-ink outline-none focus:border-brand"
+              >
+                <option value="all">Wszystkie linie</option>
+                {availableLines.map((line) => (
+                  <option key={line} value={line}>
+                    Linia {line}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {historyLoading ? (
+            <div className="rounded-xl border border-line bg-surface p-6 text-center text-2sm text-mute">
+              Ładowanie historii…
+            </div>
+          ) : history.totalTrips === 0 ? (
+            <div className="rounded-xl border border-line bg-surface p-5 text-center">
+              <BarChart3 className="mx-auto h-7 w-7 text-mute/60" />
+              <p className="mt-2 text-2sm font-bold text-ink">
+                Brak zapisanych kursów w wybranym okresie
+              </p>
+              <p className="mt-1 text-tiny text-mute">
+                Aplikacja automatycznie zapisuje obserwacje GPS z mapy (retencja do{" "}
+                {MAX_HISTORY_DAYS} dni / 3 miesięcy) podczas korzystania z podglądu na żywo.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Główna karta punktualności */}
+              <div className="shrink-0 rounded-xl border border-brand/30 bg-brand-soft/45 p-3">
+                <div className="flex items-baseline gap-2">
+                  <span className="metric text-3xl2 font-extrabold text-brand-ink">
+                    {history.onTimePct}%
+                  </span>
+                  <span className="text-2sm font-bold text-ink">punktualnie</span>
+                </div>
+                <p className="mt-0.5 text-tiny font-semibold text-ink-soft">
+                  {history.latePct}% spóźnionych · {history.earlyPct}% przed czasem ·{" "}
+                  {history.totalTrips} zarejestrowanych kursów
+                </p>
+
+                <div className="mt-2.5 grid grid-cols-2 gap-2">
+                  <div className="rounded-lg border border-line/70 bg-surface/80 p-2">
+                    <div className="flex items-center gap-1 text-tiny font-bold text-mute">
+                      <Clock className="h-3 w-3" />
+                      Najgorsza godzina
+                    </div>
+                    {history.worstHour ? (
+                      <>
+                        <div className="metric mt-0.5 text-2sm font-extrabold text-ink">
+                          {String(history.worstHour.hour).padStart(2, "0")}:00 –{" "}
+                          {String((history.worstHour.hour + 1) % 24).padStart(2, "0")}:00
+                        </div>
+                        <div className="text-tiny text-mute">
+                          {history.worstHour.onTimePct}% punktualnie
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-tiny text-mute">—</div>
+                    )}
+                  </div>
+
+                  <div className="rounded-lg border border-line/70 bg-surface/80 p-2">
+                    <div className="text-tiny font-bold text-mute">Najgorszy dzień</div>
+                    {history.worstDay ? (
+                      <>
+                        <div className="mt-0.5 text-2sm font-extrabold text-ink">
+                          {formatDayShort(history.worstDay.dateId)}
+                        </div>
+                        <div className="text-tiny text-mute">
+                          {history.worstDay.onTimePct}% punktualnie
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-tiny text-mute">—</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* 6 kart KPI historycznych */}
+              <div className="grid shrink-0 grid-cols-2 gap-2">
+                <div className="rounded-xl border border-line bg-surface p-2.5">
+                  <div className="text-tiny font-bold text-mute">Średnie opóźnienie</div>
+                  <div className="metric mt-0.5 text-lg2 font-extrabold text-brand-ink">
+                    {history.averageDelayMin} min
+                  </div>
+                </div>
+                <div className="rounded-xl border border-line bg-surface p-2.5">
+                  <div className="text-tiny font-bold text-mute">Mediana</div>
+                  <div className="metric mt-0.5 text-lg2 font-extrabold text-brand-ink">
+                    {history.medianDelayMin} min
+                  </div>
+                </div>
+                <div className="rounded-xl border border-line bg-surface p-2.5">
+                  <div className="text-tiny font-bold text-mute">90% w granicach</div>
+                  <div className="metric mt-0.5 text-lg2 font-extrabold text-warning">
+                    {history.p90DelayMin} min
+                  </div>
+                </div>
+                <div className="rounded-xl border border-line bg-surface p-2.5">
+                  <div className="text-tiny font-bold text-mute">Przyrost opóźn. / kurs</div>
+                  <div className="metric mt-0.5 text-lg2 font-extrabold text-ink">
+                    {history.avgDelayGainMin >= 0 ? "+" : ""}
+                    {history.avgDelayGainMin} min
+                  </div>
+                </div>
+              </div>
+
+              {/* Rozkład opóźnień */}
+              <div className="shrink-0 rounded-xl border border-line bg-surface p-2.5">
+                <div className="text-2sm font-extrabold text-ink">Rozkład opóźnień</div>
+                <div className="mt-2 flex h-3 w-full overflow-hidden rounded-full bg-raised">
+                  {[
+                    { count: history.distribution.early, color: "bg-rose-500" },
+                    { count: history.distribution.onTime, color: "bg-emerald-500" },
+                    { count: history.distribution.late4to9, color: "bg-amber-400" },
+                    { count: history.distribution.late10to14, color: "bg-orange-500" },
+                    { count: history.distribution.late15to24, color: "bg-red-500" },
+                    { count: history.distribution.late25plus, color: "bg-fuchsia-600" },
+                  ].map((seg, i) => {
+                    const pct = (seg.count / history.totalTrips) * 100;
+                    if (pct <= 0) return null;
+                    return <div key={i} style={{ width: `${pct}%` }} className={seg.color} />;
+                  })}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-tiny text-ink-soft">
+                  <span>
+                    <b className="text-rose-500">●</b> Przed czasem:{" "}
+                    {Math.round((history.distribution.early / history.totalTrips) * 100)}%
+                  </span>
+                  <span>
+                    <b className="text-emerald-500">●</b> Punktualnie:{" "}
+                    {Math.round((history.distribution.onTime / history.totalTrips) * 100)}%
+                  </span>
+                  <span>
+                    <b className="text-amber-400">●</b> 4–9 min:{" "}
+                    {Math.round((history.distribution.late4to9 / history.totalTrips) * 100)}%
+                  </span>
+                  <span>
+                    <b className="text-orange-500">●</b> 10–14 min:{" "}
+                    {Math.round((history.distribution.late10to14 / history.totalTrips) * 100)}%
+                  </span>
+                  <span>
+                    <b className="text-red-500">●</b> 15+ min:{" "}
+                    {Math.round(
+                      ((history.distribution.late15to24 + history.distribution.late25plus) /
+                        history.totalTrips) *
+                        100,
+                    )}
+                    %
+                  </span>
+                </div>
+              </div>
+
+              {/* Punktualność wg dni */}
+              <div className="shrink-0 rounded-xl border border-line bg-surface p-2.5">
+                <div className="text-2sm font-extrabold text-ink">Punktualność wg dni</div>
+                <div className="mt-2 divide-y divide-line/60">
+                  {history.byDay.slice(0, 14).map((day) => (
+                    <div
+                      key={day.dateId}
+                      className="flex items-center justify-between gap-2 py-1.5 text-2sm"
+                    >
+                      <span className="font-bold text-ink">{formatDayShort(day.dateId)}</span>
+                      <span className="text-tiny text-mute">{day.trips} kursów</span>
+                      <span className="metric font-extrabold text-brand-ink">
+                        {day.onTimePct}% punktualnie
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

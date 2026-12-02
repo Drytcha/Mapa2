@@ -26,6 +26,8 @@ import {
   SlidersHorizontal,
   Sun,
   Truck,
+  BarChart3,
+  History,
 } from "lucide-react";
 import { useSharedClock } from "@/lib/core/runtimeHub";
 import { formatDistanceCompact } from "@/lib/geo";
@@ -70,6 +72,8 @@ export type SidebarView =
   | "trip"
   | "lines"
   | "kursowki"
+  | "analytics"
+  | "history"
   | "stop"
   | "bus"
   | "course"
@@ -89,6 +93,8 @@ const VIEW_TITLES: Record<Exclude<SidebarView, "home">, string> = {
   trip: "Wyznacz dojazd",
   lines: "Linie autobusowe",
   kursowki: "Kursówki i brygady",
+  analytics: "Analityka",
+  history: "Historia kursów",
   stop: "Przystanek",
   bus: "Autobus na żywo",
   course: "Przebieg kursu",
@@ -326,6 +332,8 @@ export interface MapInfoSidebarProps {
   tripContent?: ReactNode;
   linesContent?: ReactNode;
   kursowkiContent?: ReactNode;
+  analyticsContent?: ReactNode;
+  historyContent?: ReactNode;
   stopContent?: ReactNode;
   busContent?: ReactNode;
   courseContent?: ReactNode;
@@ -422,6 +430,8 @@ function MapInfoSidebarInner({
   mileageContent,
   tripContent,
   kursowkiContent,
+  analyticsContent,
+  historyContent,
   stopContent,
   busContent,
   courseContent,
@@ -610,6 +620,22 @@ function MapInfoSidebarInner({
             active={open && (view === "kursowki" || view === "course")}
             onClick={() => handleRailSelect("kursowki")}
             icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
+          />
+
+          <RailButton
+            testId="rail-analytics"
+            label="Panel: Analityka (na żywo i historia)"
+            active={open && view === "analytics"}
+            onClick={() => handleRailSelect("analytics")}
+            icon={<BarChart3 className="h-4.5 w-4.5" strokeWidth={2} />}
+          />
+
+          <RailButton
+            testId="rail-history"
+            label="Panel: Historia kursów (do 90 dni)"
+            active={open && view === "history"}
+            onClick={() => handleRailSelect("history")}
+            icon={<History className="h-4.5 w-4.5" strokeWidth={2} />}
           />
 
           <RailButton
@@ -1059,7 +1085,7 @@ function MapInfoSidebarInner({
                           onClose();
                           onOpenPdf();
                         }}
-                        className="flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-brand px-3 text-body font-bold text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="flex min-h-9 items-center justify-center gap-1.5 rounded-[10px] bg-brand px-3 py-1.5 text-body font-bold leading-tight text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <FileDown className="h-4 w-4" />
                         Eksport PDF
@@ -1073,7 +1099,7 @@ function MapInfoSidebarInner({
                           onClose();
                           onOpenSettings();
                         }}
-                        className="flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-soft/70 px-3 text-body font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                        className="flex min-h-9 items-center justify-center gap-1.5 rounded-[10px] bg-soft/70 px-3 py-1.5 text-body font-semibold leading-tight text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                       >
                         <Settings2 className="h-4 w-4 text-brand-ink" />
                         Źródła danych
@@ -1139,7 +1165,7 @@ function MapInfoSidebarInner({
                   type="button"
                   onClick={onHome}
                   aria-label="Wróć do widoku Wałbrzycha"
-                  className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-soft/75 px-3 text-body font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                  className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-soft/75 px-3 py-1.5 text-body font-semibold leading-tight text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                 >
                   <Crosshair className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
                   Widok Wałbrzycha
@@ -1183,7 +1209,7 @@ function MapInfoSidebarInner({
                         ? "Profil Dyspozytor — wyloguj do widoku pasażera"
                         : "Profil Planista — przełącz na widok użytkownika"
                     }
-                    className="flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-soft/75 px-3 text-body font-semibold text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                    className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-soft/75 px-3 py-1.5 text-body font-semibold leading-tight text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                   >
                     <LogOut className="h-3.5 w-3.5 text-brand-ink" />
                     {isDispatcher ? "Dyspozytor · Wyloguj" : "Planista · Wyloguj"}
@@ -1535,6 +1561,8 @@ function MapInfoSidebarInner({
         ) : null}
         {view === "trip" && tripContent}
         {view === "kursowki" && kursowkiContent}
+        {view === "analytics" && analyticsContent}
+        {view === "history" && historyContent}
         {view === "stop" && stopContent}
         {busContent ? (
           <div
@@ -1567,7 +1595,7 @@ function MapInfoSidebarInner({
                       aria-pressed={active}
                       onClick={() => onVisibilityChange({ stops: option.id })}
                       className={cn(
-                        "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg text-body font-bold transition-colors",
+                        "flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-body font-bold leading-tight transition-colors",
                         active ? "bg-surface text-brand-ink shadow-xs" : "text-mute hover:text-ink",
                       )}
                     >
@@ -1583,7 +1611,7 @@ function MapInfoSidebarInner({
                 onClick={onRefreshBusStops}
                 disabled={busLoading}
                 aria-label="Pobierz przystanki dla bieżącego widoku mapy"
-                className="mt-2.5 flex h-9.5 w-full items-center justify-center gap-2 rounded-xl bg-soft/80 px-3 text-body font-semibold text-ink transition-colors hover:bg-soft disabled:opacity-45"
+                className="mt-2.5 flex min-h-9.5 w-full items-center justify-center gap-2 rounded-xl bg-soft/80 px-3 py-1.5 text-body font-semibold leading-tight text-ink transition-colors hover:bg-soft disabled:opacity-45"
               >
                 {busLoading ? (
                   <Loader2 className="h-4 w-4 animate-spin text-brand-ink" />

@@ -47,9 +47,12 @@ import {
 import { sidebarActions, useSidebarNavigation } from "@/lib/stores/sidebarNavigation";
 import { copyToClipboard } from "@/lib/core/clipboard";
 import { applyTextScaleToDocument, TEXT_SCALE_STORAGE_KEY } from "@/lib/textScale";
+import { recordLiveVehiclesToHistory } from "@/lib/analyticsHistoryStore";
 
 const PlanningPanel = lazy(() => import("./PlanningPanel"));
 const DutyMileageCalculator = lazy(() => import("./DutyMileageCalculator"));
+const AnalyticsPanel = lazy(() => import("./AnalyticsPanel"));
+const TripsHistoryPanel = lazy(() => import("./TripsHistoryPanel"));
 const LineRouteEditorPanel = lazy(() => import("./LineRouteEditorPanel"));
 const KursowkiDialog = lazy(() => import("./KursowkiDialog"));
 const LinesDialog = lazy(() => import("./LinesDialog"));
@@ -543,6 +546,12 @@ function MapPlanerWorkspace() {
         : visibleLiveBuses,
     [favoritesOnlyFleet, visibleLiveBuses, favoriteBusIds],
   );
+
+  // Automatyczne zapisywanie obserwacji kursów GPS do lokalnej historii (IndexedDB, max 90 dni).
+  useEffect(() => {
+    if (liveVehicles.length === 0) return;
+    void recordLiveVehiclesToHistory(liveVehicles);
+  }, [liveVehicles]);
 
   const [routeAuditOpen, setRouteAuditOpen] = useState(false);
   const [customGtfsBuilderOpen, setCustomGtfsBuilderOpen] = useState(false);
@@ -2973,6 +2982,41 @@ function MapPlanerWorkspace() {
                   }
                 >
                   <DutyMileageCalculator onPreviewCourse={handlePreviewCourse} compact />
+                </Suspense>
+              ) : null
+            }
+            analyticsContent={
+              sidebarView === "analytics" ? (
+                <Suspense
+                  fallback={
+                    <div className="flex flex-1 items-center justify-center p-4 text-body text-mute">
+                      Ładowanie analityki…
+                    </div>
+                  }
+                >
+                  <AnalyticsPanel
+                    vehicles={fleetVisibleBuses}
+                    onSelectVehicle={(bus) => {
+                      handleSelectBus(bus);
+                      mapRef.current?.centerOn(bus.lat, bus.lon, 15);
+                    }}
+                  />
+                </Suspense>
+              ) : null
+            }
+            historyContent={
+              sidebarView === "history" ? (
+                <Suspense
+                  fallback={
+                    <div className="flex flex-1 items-center justify-center p-4 text-body text-mute">
+                      Ładowanie historii kursów…
+                    </div>
+                  }
+                >
+                  <TripsHistoryPanel
+                    liveCount={fleetVisibleBuses.length}
+                    onOpenAnalytics={() => sidebarActions.setView("analytics")}
+                  />
                 </Suspense>
               ) : null
             }

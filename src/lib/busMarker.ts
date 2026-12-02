@@ -100,7 +100,11 @@ export function buildBusMarker(
   options: BusLabelOptions,
   selected: boolean,
 ): { html: string; tooltip: string; templateKey: string } {
-  const style = DELAY_STYLES[delayTone(bus.delaySeconds)];
+  const hasBearing = typeof bus.bearing === "number" && Number.isFinite(bus.bearing);
+  // Brak danych o kierunku jazdy (bearing) → neutralny szary zamiast zielonego/czerwonego.
+  const style = hasBearing
+    ? DELAY_STYLES[delayTone(bus.delaySeconds)]
+    : { bg: "#64748b", fg: "#ffffff" };
   // Kierunek z rozkładu jest pewniejszy niż tablica kierunkowa GPS.
   const directionLabel = options.destination || bus.headsign || "";
   const { labelHtml, hasExtra } = buildMarkerLabelHtml(bus, options);
@@ -109,7 +113,6 @@ export function buildBusMarker(
   const delayText = formatDelay(bus.delaySeconds);
   const delayDescription = describeDelay(bus.delaySeconds);
 
-  const hasBearing = typeof bus.bearing === "number" && Number.isFinite(bus.bearing);
   const bearing = hasBearing ? ((bus.bearing! % 360) + 360) % 360 : 0;
   const direction = hasBearing
     ? `<span class="live-bus-arrow" style="transform:rotate(${bearing}deg)" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 1.8L20.8 20.6L12 16L3.2 20.6L12 1.8Z" fill="currentColor" stroke="rgba(255,255,255,0.95)" stroke-width="2.3" stroke-linejoin="round"/></svg></span>`
