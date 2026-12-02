@@ -38,9 +38,9 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
     isDispatcher: role === "dispatcher",
   };
   const mobile = renderToStaticMarkup(<MapInfoSidebar {...props} showRail={false} />);
-  assert.match(mobile, /data-testid="sidebar-welcome"/);
+  assert.match(mobile, /data-testid="sidebar-navigation"[^>]*class="flex flex-col/);
   assert.match(mobile, /data-testid="sidebar-sections"/);
-  assert.match(mobile, /Dokąd chcesz dotrzeć/);
+  assert.doesNotMatch(mobile, /grid-cols-2/);
   assert.match(mobile, /data-testid="sidebar-nav-analytics"/);
   assert.match(mobile, /data-testid="sidebar-nav-history"/);
   assert.match(mobile, /data-testid="sidebar-nav-lines"/);
@@ -59,7 +59,7 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   const desktop = renderToStaticMarkup(<MapInfoSidebar {...props} showRail />);
   assert.match(desktop, /data-testid="rail-analytics"/);
   assert.match(desktop, /data-testid="rail-history"/);
-  assert.doesNotMatch(desktop, /data-testid="sidebar-nav-analytics"/);
+  assert.match(desktop, /data-testid="sidebar-nav-analytics"/);
   if (role === "traveler") assert.doesNotMatch(mobile, /Kalkulator km/);
   for (const [view, label] of [
     ["analytics", "Widok analityki"],
@@ -107,6 +107,23 @@ await act(async () => {
     />,
   );
 });
+const nav = container.querySelector('[data-testid="sidebar-navigation"]')!;
+assert.ok(nav.classList.contains("flex-col"));
+const navButtons = [...nav.querySelectorAll(":scope > button")];
+for (const button of navButtons) {
+  assert.ok(button.firstElementChild?.querySelector("svg"), "ikona po lewej stronie");
+  assert.ok(button.children[1]?.textContent?.trim(), "nazwa obok ikony");
+}
+assert.deepEqual(
+  navButtons.slice(0, 5).map((button) => button.getAttribute("data-testid")),
+  [
+    "sidebar-open-trip-planner",
+    "sidebar-nav-lines",
+    "sidebar-nav-kursowki",
+    "sidebar-nav-analytics",
+    "sidebar-nav-history",
+  ],
+);
 await act(async () => {
   (container.querySelector('[data-testid="sidebar-nav-analytics"]') as HTMLButtonElement).click();
 });
@@ -126,6 +143,12 @@ await act(async () => menuToggle.click());
 assert.equal(lastView, "analytics");
 assert.equal(container.querySelector('[data-testid="sidebar-menu-overlay"]'), null);
 assert.equal(container.contains(originalAnalytics), true, "zamknięcie menu nie resetuje analityki");
+await act(async () => menuToggle.click());
+await act(async () =>
+  dom.window.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape" })),
+);
+assert.equal(lastView, "analytics", "Escape zamyka nakładkę, nie zmienia widoku");
+assert.equal(container.querySelector('[data-testid="sidebar-menu-overlay"]'), null);
 for (const [id, expected] of [
   ["sidebar-nav-history", "history"],
   ["sidebar-nav-lines", "lines"],
