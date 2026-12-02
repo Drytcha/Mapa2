@@ -607,14 +607,6 @@ function MapInfoSidebarInner({
           )}
 
           <RailButton
-            testId="rail-lines"
-            label="Panel: Linie autobusowe"
-            active={open && view === "lines"}
-            onClick={() => handleRailSelect("lines")}
-            icon={<Waypoints className="h-4.5 w-4.5" strokeWidth={2} />}
-          />
-
-          <RailButton
             testId="rail-kursowki"
             label="Panel: Kursówki i brygady"
             active={open && (view === "kursowki" || view === "course")}
@@ -897,19 +889,6 @@ function MapInfoSidebarInner({
                       />
                     )}
 
-                    {onOpenLines && (
-                      <SidebarSummaryRow
-                        ariaLabel="Linie"
-                        icon={<Waypoints className="h-4.5 w-4.5" strokeWidth={2} />}
-                        title="Linie autobusowe"
-                        summary="Przebiegi tras, warianty i podgląd na mapie"
-                        onClick={() => {
-                          onOpenLines();
-                          setView("lines");
-                        }}
-                      />
-                    )}
-
                     {onOpenTripPlanner && (
                       <SidebarSummaryRow
                         testId="sidebar-open-trip-planner"
@@ -959,19 +938,6 @@ function MapInfoSidebarInner({
                       onClick={() => {
                         onOpenTripPlanner();
                         setView("trip");
-                      }}
-                    />
-                  )}
-
-                  {onOpenLines && (
-                    <SidebarSummaryRow
-                      ariaLabel="Linie"
-                      icon={<Waypoints className="h-4.5 w-4.5" strokeWidth={2} />}
-                      title="Linie"
-                      summary="Przebiegi tras i warianty wszystkich linii"
-                      onClick={() => {
-                        onOpenLines();
-                        setView("lines");
                       }}
                     />
                   )}
@@ -1032,16 +998,6 @@ function MapInfoSidebarInner({
                         onClick: () => {
                           onOpenMileage?.();
                           setView("mileage");
-                        },
-                      },
-                      {
-                        id: "lines",
-                        label: "Linie",
-                        icon: Waypoints,
-                        active: linesOpen,
-                        onClick: () => {
-                          onOpenLines?.();
-                          setView("lines");
                         },
                       },
                       {
@@ -1580,7 +1536,6 @@ function MapInfoSidebarInner({
           </div>
         ) : null}
         {view === "trip" && tripContent}
-        {view === "lines" && linesContent}
         {view === "kursowki" && kursowkiContent}
         {view === "stop" && stopContent}
         {busContent ? (
