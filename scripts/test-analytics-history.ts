@@ -51,9 +51,14 @@ assert.equal(live.medianDelayMin, 1);
 
 // 2. Recording + 90-day retention pruning
 const nowMs = new Date("2026-12-02T15:30:00").getTime();
-const oldMs = new Date(`${shiftDateIdDays("2026-12-02", -(MAX_HISTORY_DAYS + 5))}T10:00:00`).getTime();
+const oldMs = new Date(
+  `${shiftDateIdDays("2026-12-02", -(MAX_HISTORY_DAYS + 5))}T10:00:00`,
+).getTime();
 
-await recordLiveVehiclesToHistory([makeBus({ vehicleId: "999", routeName: "8", delaySeconds: 120 })], oldMs);
+await recordLiveVehiclesToHistory(
+  [makeBus({ vehicleId: "999", routeName: "8", delaySeconds: 120 })],
+  oldMs,
+);
 await recordLiveVehiclesToHistory(
   [
     makeBus({ vehicleId: "415", routeName: "2", delaySeconds: 300 }), // +5 min (late)
