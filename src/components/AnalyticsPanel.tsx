@@ -63,6 +63,7 @@ export default function AnalyticsPanel({
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDayFilter>("all");
   const [selectedLine, setSelectedLine] = useState<string>("all");
   const [selectedHistoryVehicle, setSelectedHistoryVehicle] = useState("");
+  const [selectedHour, setSelectedHour] = useState<number | null>(null);
 
   useEffect(() => {
     if (tab !== "history") return;
@@ -87,6 +88,14 @@ export default function AnalyticsPanel({
   const visibleHistoryRecords = useMemo(
     () => (isPlanner ? historyRecords : historyRecords.filter((r) => !isPlannerOnlyLine(r.line))),
     [historyRecords, isPlanner],
+  );
+
+  const hourRecords = useMemo(
+    () =>
+      selectedHour === null
+        ? visibleHistoryRecords
+        : visibleHistoryRecords.filter((record) => record.hour === selectedHour),
+    [visibleHistoryRecords, selectedHour],
   );
 
   const live = useMemo(() => computeLiveAnalytics(visibleVehicles), [visibleVehicles]);
@@ -119,12 +128,12 @@ export default function AnalyticsPanel({
 
   const history = useMemo(
     () =>
-      computeHistoryAnalytics(visibleHistoryRecords, {
+      computeHistoryAnalytics(hourRecords, {
         days: daysRange,
         line: selectedLine,
         timeOfDay,
       }),
-    [visibleHistoryRecords, daysRange, selectedLine, timeOfDay],
+    [hourRecords, daysRange, selectedLine, timeOfDay],
   );
 
   const toggleSort = (col: SortCol) => {
@@ -374,7 +383,10 @@ export default function AnalyticsPanel({
                   <button
                     key={d}
                     type="button"
-                    onClick={() => setDaysRange(d)}
+                    onClick={() => {
+                      setDaysRange(d);
+                      setSelectedHour(null);
+                    }}
                     aria-pressed={daysRange === d}
                     className={cn(
                       "min-h-7 rounded-lg px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
@@ -417,7 +429,10 @@ export default function AnalyticsPanel({
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setTimeOfDay(id)}
+                  onClick={() => {
+                    setTimeOfDay(id);
+                    setSelectedHour(null);
+                  }}
                   aria-pressed={timeOfDay === id}
                   className={cn(
                     "min-h-6 rounded-md px-2 py-0.5 text-tiny font-bold leading-tight transition-colors",
@@ -436,7 +451,10 @@ export default function AnalyticsPanel({
               <span className="text-tiny font-bold text-mute">Wybierz linię:</span>
               <select
                 value={selectedLine}
-                onChange={(e) => setSelectedLine(e.target.value)}
+                onChange={(e) => {
+                  setSelectedLine(e.target.value);
+                  setSelectedHour(null);
+                }}
                 className="min-h-7 rounded-lg border border-line bg-raised px-2 py-1 text-2sm font-bold text-ink outline-none focus:border-brand"
               >
                 <option value="all">Wszystkie linie</option>
@@ -451,7 +469,7 @@ export default function AnalyticsPanel({
 
           {!historyLoading && visibleHistoryRecords.length > 0 && (
             <VehicleHistory
-              records={visibleHistoryRecords}
+              records={hourRecords}
               days={daysRange}
               line={selectedLine}
               timeOfDay={timeOfDay}
@@ -528,6 +546,15 @@ export default function AnalyticsPanel({
                 </div>
               </div>
 
+              {selectedHour !== null && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedHour(null)}
+                  className="min-h-9 rounded-lg border border-brand/40 bg-brand-soft px-3 text-2sm font-bold text-brand-ink"
+                >
+                  Godzina {String(selectedHour).padStart(2, "0")}:00 · pokaż wszystkie godziny
+                </button>
+              )}
               {/* 6 kart KPI historycznych */}
               <div className="grid shrink-0 grid-cols-2 gap-2">
                 <div className="rounded-xl border border-line bg-surface p-2.5">
@@ -549,7 +576,9 @@ export default function AnalyticsPanel({
                   </div>
                 </div>
                 <div className="rounded-xl border border-line bg-surface p-2.5">
-                  <div className="text-tiny font-bold text-mute">Przyrost opóźn. / kurs</div>
+                  <div className="text-tiny font-bold text-mute">
+                    Zmiana opóźnienia w obserwacji
+                  </div>
                   <div className="metric mt-0.5 text-lg2 font-extrabold text-ink">
                     {history.avgDelayGainMin >= 0 ? "+" : ""}
                     {history.avgDelayGainMin} min
@@ -592,23 +621,36 @@ export default function AnalyticsPanel({
                     {Math.round((history.distribution.late10to14 / history.totalTrips) * 100)}%
                   </span>
                   <span>
-                    <b className="text-red-500">●</b> 15+ min:{" "}
-                    {Math.round(
-                      ((history.distribution.late15to24 + history.distribution.late25plus) /
-                        history.totalTrips) *
-                        100,
-                    )}
-                    %
+                    <b className="text-red-500">●</b> 15–24 min:{" "}
+                    {Math.round((history.distribution.late15to24 / history.totalTrips) * 100)}%
+                  </span>
+                  <span>
+                    <b className="text-fuchsia-600">●</b> 25+ min:{" "}
+                    {Math.round((history.distribution.late25plus / history.totalTrips) * 100)}%
                   </span>
                 </div>
               </div>
 
+              <div className="rounded-xl border border-line bg-surface p-3 text-tiny leading-relaxed text-mute">
+                <strong className="text-ink">Analiza przystanków</strong>
+                <p className="mt-1">
+                  Mapa opóźnień według przystanku i godziny oraz faktyczne czasy przejazdu nie są
+                  dostępne: obecna historia zapisuje opóźnienie pojazdu, ale nie zapisuje
+                  potwierdzonych przyjazdów na przystanki. Dane rozkładowe nie są rzeczywistymi
+                  przejazdami.
+                </p>
+              </div>
               <HistoryCharts
                 records={visibleHistoryRecords}
                 days={daysRange}
                 line={selectedLine}
                 timeOfDay={timeOfDay}
-                onSelectLine={setSelectedLine}
+                onSelectLine={(line) => {
+                  setSelectedLine(line);
+                  setSelectedHour(null);
+                }}
+                selectedHour={selectedHour}
+                onSelectHour={setSelectedHour}
               />
             </>
           )}

@@ -8,12 +8,16 @@ export default function HistoryCharts({
   line,
   timeOfDay,
   onSelectLine,
+  selectedHour,
+  onSelectHour,
 }: {
   records: readonly HistoricalTripRecord[];
   days: number;
   line: string;
   timeOfDay: TimeOfDayFilter;
   onSelectLine: (line: string) => void;
+  selectedHour: number | null;
+  onSelectHour: (hour: number | null) => void;
 }) {
   const data = useMemo(() => {
     const filtered = filterHistory(records, days, line, timeOfDay);
@@ -87,6 +91,31 @@ export default function HistoryCharts({
           Godzina pierwszej obserwacji; brakujące godziny nie są interpolowane. Średnie przed czasem
           pokazano na poziomie 0.
         </p>
+        <div className="mt-2 flex flex-wrap gap-1" aria-label="Filtr godzin obserwacji">
+          <button
+            type="button"
+            aria-pressed={selectedHour === null}
+            onClick={() => onSelectHour(null)}
+            className="rounded border border-line bg-raised px-2 py-1 text-tiny font-bold"
+          >
+            Wszystkie
+          </button>
+          {data.hour.map((h) => (
+            <button
+              key={h.hour}
+              type="button"
+              aria-pressed={selectedHour === h.hour}
+              onClick={() => onSelectHour(h.hour)}
+              className={
+                selectedHour === h.hour
+                  ? "rounded bg-brand px-2 py-1 text-tiny font-bold text-on-brand"
+                  : "rounded border border-line bg-raised px-2 py-1 text-tiny font-bold"
+              }
+            >
+              {String(h.hour).padStart(2, "0")}:00
+            </button>
+          ))}
+        </div>
         <svg
           viewBox="0 0 310 170"
           className="mt-2 w-full"
