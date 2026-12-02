@@ -26,7 +26,6 @@ import {
   SlidersHorizontal,
   Sun,
   Truck,
-  Waypoints,
 } from "lucide-react";
 import { useSharedClock } from "@/lib/core/runtimeHub";
 import { formatDistanceCompact } from "@/lib/geo";
@@ -422,7 +421,6 @@ function MapInfoSidebarInner({
   plannerContent,
   mileageContent,
   tripContent,
-  linesContent,
   kursowkiContent,
   stopContent,
   busContent,

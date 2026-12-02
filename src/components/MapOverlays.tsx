@@ -337,8 +337,6 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   isPlanner = false,
   hideSearch = false,
   favoritesOnly = false,
-  busKursowka = false,
-  onToggleBusKursowka,
 }: {
   /** Planista widzi szczegóły dopasowania brygad; podróżny tylko wynik. */
   isPlanner?: boolean;
