@@ -236,3 +236,14 @@ Znane ograniczenia:
 Dane rozkładowe pochodzą z GTFS ZDKiUM Wałbrzych; trasy piesze z OSRM/FOSSGIS;
 geokodowanie z OpenStreetMap/Nominatim. Szanuj limity publicznych API — dlatego
 w aplikacji działa trwały cache.
+
+### Cloudflare Worker: historia GPS
+
+Worker wymaga **osobnej bazy D1**; sam cron nie tworzy bazy ani bindingu.
+
+1. W koncie Cloudflare utwórz (lub wykorzystaj istniejącą) bazę D1 `mapa2-history`.
+2. W `wrangler.toml` skonfigurowano istniejącą bazę produkcyjną `mapa2-history` z bindingiem `DB`. Przy wdrożeniu na inne konto należy wpisać identyfikator bazy z tego konta. Nie zastępuj istniejącej bazy nową, jeśli chcesz zachować dane.
+3. Zbuduj aplikację z aktualną oficjalną paczką `GTFS (full).zip` w `src/assets/walbrzych-gtfs.zip` (jak w workflow Pages), a następnie wdróż Workera i assets przez Wrangler. Lokalny build bez tej paczki korzysta ze źródła awaryjnego i może nie mieć pełnego rozkładu.
+4. Sprawdź `/api/history/health`: `dbConfigured: true` oznacza podpiętą bazę, `count` to liczba zapisanych obserwacji. Po kilku minutach sprawdź logi cronów i wzrost liczby rekordów. Schemat i indeks daty tworzą się automatycznie. Wpisy starsze niż 90 dni są usuwane.
+
+Zbieracz zapisuje obserwacje co 2 minuty niezależnie od otwartych przeglądarek. Źródło pozycji nie gwarantuje identyfikatora kursu: w takim przypadku klucz jest przybliżany na podstawie pojazdu, linii, kierunku i czasu ostatniego nadchodzącego przystanku (albo przedziału czasu). Historia jest więc obserwacją, a nie pełnym rozkładem ani gwarantowanym zapisem każdego kursu. Wcześniejszych brakujących danych nie da się odtworzyć z samej bazy.
