@@ -67,13 +67,20 @@ export interface DutySnapshotFile {
   dutyOperators?: Record<string, "ska" | "mzuk">;
   patterns: DutySnapshotPattern[];
   /**
-   * Ręczne korekty przewoźnika dokonane po wygenerowaniu migawki (np. zgłoszenie
-   * dyspozytora). Informacyjne — aplikacja czyta wyłącznie `dutyOperators`
-   * i `patterns[].duties[].operator`, które korekta zmienia w tej samej edycji.
+   * Korekty przewoźnika nałożone na podział z paczek „1 - SKA” / „2 - MZUK”
+   * (`src/data/duty-operator-overrides.json`, nakłada je
+   * `scripts/build-duty-operators.ts`; np. zgłoszenie dyspozytora). Informacyjne —
+   * aplikacja czyta wyłącznie `dutyOperators` i `patterns[].duties[].operator`,
+   * które korekta zmienia w tej samej edycji.
    */
   manualCorrections?: Array<{
+    /** Kursówka z myślnikiem, np. `15-02`. */
     duty: string;
+    /** Wariant dni (`service_id`) dotknięty korektą, np. `387_RS`. */
+    serviceId?: string;
     operator: "ska" | "mzuk";
+    /** Przewoźnik z paczek przed korektą; `null` = klucza nie było w paczkach. */
+    before?: "ska" | "mzuk" | null;
     /** Dla których wariantów dni obowiązuje, np. „RS (dni robocze)”. */
     dayType?: string;
     at: string;

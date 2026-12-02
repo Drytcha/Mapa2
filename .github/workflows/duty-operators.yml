@@ -1,0 +1,149 @@
+name: Roster przewoźników (1 - SKA & 2 - MZUK)
+
+# Odświeża podział kursówek na firmy (ŚKA / MZUK) „tak, jak na samym początku”:
+# dwie paczki po jednym przewoźniku z gtfs.walbrzych.eu → `service_id|block_id`
+# z `trips.txt` → firma. Regułę odtwarza `scripts/build-duty-operators.ts`
+# (pierwotnie proxy Next.js `/api/transit/gtfs?kind=operators`); sandbox
+# deweloperski nie ma dostępu do gtfs.walbrzych.eu, więc pobranie i zapis
+# robi runner — tak samo jak codzienny `deploy.yml`.
+#
+# Uruchomienie:
+#  - ręczne („Run workflow” na wybranej gałęzi; `dry_run` = tylko raport),
+#  - push zmieniający regułę albo korekty ręczne (`paths` niżej).
+#
+# Wynik: jeśli roster się różni, runner robi commit na **tej samej gałęzi**
+# (`src/data/live-duty-operators.json` + `live-duty-snapshot.json`), po
+# wcześniejszym przejściu testów rostera i typechecku. Po `main` dodatkowo
+# odpala `deploy.yml`, żeby nowy roster od razu pojechał na Pages.
+#
+# Uwaga: testy rostera są „data-driven” (sprawdzają każdy wariant, który jest w
+# rosterze, nie sztywne liczby), bo paczki przewoźników zawierają tylko bieżące
+# wydania rozkładu (po 30.11.2026 zniknęło 387_*). Jeśli generator zmieni
+# przewoźnika istniejącej kursówki, w raporcie pojawi się przypomnienie o
+# podbiciu `DUTY_SCHEMA_VERSION` (`src/lib/engine/gtfsStore.ts`) — bez tego
+# przeglądarki z gotową bazą pokażą stare wartości do 12 h.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Tylko raport — bez zapisu i commita"
+        type: boolean
+        default: false
+  push:
+    paths:
+      - "scripts/lib/dutyOperatorSplit.ts"
+      - "scripts/build-duty-operators.ts"
+      - "src/data/duty-operator-overrides.json"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: duty-operators-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: 22
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        shell: bash
+        run: npm ci
+
+      # gtfs.walbrzych.eu ma certyfikat na `*.stpl.net.pl` (curl 60) — `-k` tylko
+      # dla tej domeny; integralność sprawdzamy `unzip -t` i obecnością trips.txt.
+      - name: Pobierz paczki 1 - SKA, 2 - MZUK (i pełną do kontroli service_id)
+        shell: bash
+        run: |
+          set -euo pipefail
+          fetch() {
+            local label="$1" url="$2" dest="$3" required="$4"
+            for u in "$url" "${url/https:/http:}"; do
+              echo "::group::Próba: $label ← $u"
+              if curl -fsSL -k --retry 3 --retry-delay 5 --connect-timeout 15 --max-time 300 \
+                   -A "Mozilla/5.0 (GitHub Actions; Mapa2)" "$u" -o "$dest" \
+                 && unzip -tq "$dest" > /dev/null 2>&1 \
+                 && unzip -l "$dest" | grep -qE '[[:space:]]trips\.txt$'; then
+                echo "✅ Pobrano: $u ($(stat -c%s "$dest") B)"
+                echo "::endgroup::"
+                return 0
+              fi
+              echo "❌ Nieudane: $u"
+              rm -f "$dest"
+              echo "::endgroup::"
+            done
+            if [ "$required" = "required" ]; then
+              echo "::error title=$label::Nie udało się pobrać paczki z $url"
+              return 1
+            fi
+            echo "::warning title=$label::Brak paczki ($url) — kontrola service_id pominięta"
+            return 0
+          }
+          fetch "1 - SKA"  "https://gtfs.walbrzych.eu/GTFS/ST/1%20-%20SKA/GTFS%20(full).zip"  /tmp/ska.zip  required
+          fetch "2 - MZUK" "https://gtfs.walbrzych.eu/GTFS/ST/2%20-%20MZUK/GTFS%20(full).zip" /tmp/mzuk.zip required
+          fetch "GTFS (full)" "https://gtfs.walbrzych.eu/GTFS/ST/GTFS%20(full).zip" /tmp/full.zip optional || true
+          ls -l /tmp/ska.zip /tmp/mzuk.zip /tmp/full.zip 2>/dev/null || true
+
+      - name: Podziel kursówki na firmy (ta sama reguła, co pierwotne proxy)
+        shell: bash
+        run: |
+          set -euo pipefail
+          extra=""
+          if [ -s /tmp/full.zip ]; then extra="--full /tmp/full.zip"; fi
+          dry=""
+          if [ "${{ inputs.dry_run || false }}" = "true" ]; then dry="--dry-run"; fi
+          {
+            echo '```text'
+            npx tsx scripts/build-duty-operators.ts --ska /tmp/ska.zip --mzuk /tmp/mzuk.zip $extra $dry
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Testy rostera + typecheck
+        run: npm run test:duty-operator-split && npm run test:duty-operators && npm run typecheck
+
+      - name: Czy roster się zmienił?
+        id: changes
+        shell: bash
+        run: |
+          if git diff --quiet -- src/data/live-duty-operators.json src/data/live-duty-snapshot.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Roster bez zmian."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git --no-pager diff --stat -- src/data/
+          fi
+
+      # Commit z GITHUB_TOKEN nie odpala kolejnych workflow (brak pętli).
+      - name: Zapisz roster do repo (ta sama gałąź)
+        if: steps.changes.outputs.changed == 'true' && inputs.dry_run != true
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/data/live-duty-operators.json src/data/live-duty-snapshot.json
+          git commit -m "Roster przewoźników: odświeżony z paczek 1 - SKA & 2 - MZUK" \
+                     -m "Wygenerowano scripts/build-duty-operators.ts (service_id|block_id z trips.txt obu paczek, MZUK nadpisuje ŚKA) + korekty z src/data/duty-operator-overrides.json."
+          git push origin "HEAD:${{ github.ref_name }}"
+
+      - name: Po main — wdróż (deploy.yml nie odpala się z commitów bota)
+        if: github.ref == 'refs/heads/main' && steps.changes.outputs.changed == 'true' && inputs.dry_run != true
+        shell: bash
+        run: gh workflow run deploy.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

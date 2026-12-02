@@ -902,3 +902,63 @@ trasy do danego przystanku — niekoniecznie do końcowego. Widok Użytkownika.�
   Kursówki → brygada → „Przebieg” → panel 300 px → klik przystanku →
   fioletowy odcinek krótszy niż cały kurs i wygaszone tło → klik w kropkę
   na mapie → powrót do całej trasy → telefon (panel startuje zwinięty).
+
+## Kursówka 15/02: MZUK w dni robocze — i roster przewoźników z paczek „1 - SKA” / „2 - MZUK”
+
+**Zgłoszenie dyspozytora (2.12.2026).** „15/02 pokazuje na ŚKA, a jest na MZUK” — doprecyzowanie:
+tylko w dni robocze (wariant `RS`); w soboty, niedziele i święta zostaje przy ŚKA.
+
+**Skąd się brał podział kursówek na firmy.** Roster (`src/data/live-duty-operators.json`,
+`dutyOperators` w `live-duty-snapshot.json`) powstał w erze Next.js z proxy
+`/api/transit/gtfs?kind=operators`: pobierało ono **dwie paczki po jednym przewoźniku**
+z gtfs.walbrzych.eu (`GTFS/ST/1 - SKA/GTFS (full).zip` i `2 - MZUK/…`), czytało z każdej
+`trips.txt` pary `service_id` + `block_id` i budowało mapę `service_id|kursówka → firma`
+(najpierw wiersze ŚKA, potem MZUK — te nadpisują kolizje). Przewoźnik jest więc per
+**typ dnia** (`_RS`, `_SO`, `_NS`, `_NH`), bo tyle jest `service_id` w paczkach; część
+kursówek ma różnych przewoźników w różne dni (15/02, C/03, 5/02…). Po przejściu na Vite
+proxy zniknęło, a roster został „zamrożony” i ręcznie poprawiany.
+
+**Poprawki**
+
+- `scripts/lib/dutyOperatorSplit.ts` + `scripts/build-duty-operators.ts`
+  (`npm run duty:operators`) — **ta sama reguła, co pierwotne proxy**, 1:1 (fflate, CSV
+  z cudzysłowami, BOM/CRLF, `formatDutyCode`), plus strażniki paczek (brak `trips.txt`,
+  za mało kluczy → exit 2), `--dry-run`, `--check` (exit 1, gdy zapisany roster ≠ wyliczony),
+  `--json`, `--full <zip>` do kontroli `service_id` z paczki pełnej. Zapisuje oba pliki
+  (`dutyOperators` + `patterns[].duties[].operator` + `manualCorrections`), bez zmian w
+  pozostałych polach migawki.
+- `src/data/duty-operator-overrides.json` — **jedyne** miejsce ręcznych korekt
+  (na razie: 15/02 → MZUK w `RS`). Nakładane po podziale, per typ dnia, dla każdego
+  wydania w paczkach; `manualCorrections` w migawce powstaje z niej automatycznie
+  (z polem `before` = przewoźnik z paczek).
+- `.github/workflows/duty-operators.yml` — regeneracja na runnerze (sandbox nie ma
+  dostępu do gtfs.walbrzych.eu): pobiera paczki, generuje, **testy + typecheck przed
+  commitem** na tę samą gałąź; po `main` dodatkowo odpala `deploy.yml`. Trigger: push
+  zmieniający regułę/korekty albo ręcznie („Run workflow”, opcja `dry_run`).
+- `src/lib/engine/brigadeVerification.ts` — fallback, gdy roster nie zna `service_id`:
+  najpierw **ten sam typ dnia** z sufiksu (`_SO` → wariant SO z innego wydania), potem
+  `RS`, potem pierwszy klucz. Dzięki temu listopadowe wzorce 387_* i przyszłe wydania
+  (389_*) rozwiązują się poprawnie także w soboty/niedziele.
+- `DUTY_SCHEMA_VERSION` → `…-v5-full` (przewoźnik jest wypiekany w kursy przy parsowaniu;
+  bez podbicia przeglądarka trzyma stare wartości do 12 h).
+
+**Wynik regeneracji 2.12.2026** (commit bota na gałęzi, generator + testy zielone):
+
+| | przed | po |
+| --- | --- | --- |
+| Klucze `service_id\|kursówka` | 352 | **177** |
+| Wydania rozkładu | 387_\*, 388_\* | **388_\*** (387 = listopad, nie ma go już w paczkach) |
+| `388_RS\|15/02` | mzuk (korekta) | **mzuk** — paczki mówią to samo (`before: mzuk`) |
+| `388_RS\|18/02` | mzuk | **ska** — jedyna zmiana wartości z paczek |
+| Pozostałe 388_\* | — | bez zmian (ten sam zbiór kluczy) |
+| Wzorce 387_\* w migawce | — | zostają z dotychczasowymi przewoźnikami (lista) |
+
+**Testy**
+
+- `npm run test:duty-operator-split` (nowy) — syntetyczne paczki: BOM/CRLF/cudzysłowy,
+  różna kolejność kolumn, `15/02` / `15-2` / ` 15/2 `, puste `block_id`; kolejność kluczy
+  i kolizje ŚKA→MZUK; korekty per typ dnia (zmiana, nowy klucz, no-op); zapis migawki;
+  cały CLI (`--dry-run`, `--check`, `--no-overrides`, `--full`, `--json`, strażniki).
+- `npm run test:duty-operators` — spójność obu plików, 15/02 → MZUK w `RS` dla **każdego**
+  wydania w rosterze (test nie zakłada 387/388), `manualCorrections` = korekty z pliku,
+  fallback per typ dnia (`399_NS` → wariant NS), listopad przez wzorce 387_*.
