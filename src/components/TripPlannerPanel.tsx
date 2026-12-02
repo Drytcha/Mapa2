@@ -937,6 +937,7 @@ export default function TripPlannerPanel({
                   <Search className="h-3 w-3 shrink-0 text-mute" strokeWidth={2.4} />
                 )}
                 <input
+                  data-search-field
                   data-testid="trip-origin-input"
                   value={originQuery}
                   onChange={(event) => setOriginQuery(event.target.value)}
@@ -1054,6 +1055,7 @@ export default function TripPlannerPanel({
                   <Search className="h-3 w-3 shrink-0 text-mute" strokeWidth={2.4} />
                 )}
                 <input
+                  data-search-field
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder="Szukaj przystanku docelowego…"

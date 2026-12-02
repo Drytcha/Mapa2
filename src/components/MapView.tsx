@@ -1,5 +1,7 @@
 "use client";
 
+import { stopsVisibleAtZoom } from "@/lib/stopVisibilityZoom";
+
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { coordKey } from "@/lib/core/spatial";
@@ -50,26 +52,6 @@ import { LAYERS } from "@/config/ui";
  * w DOM (plus hit-testowanie przy każdym ruchu myszy) to najdroższa część mapy.
  * `SHOW` to zasięg dodawania, `KEEP` — bufor, żeby markery nie migały na krawędzi.
  */
-/**
- * Kolory kropek przystanków na canvasie.
- *
- * Muszą odpowiadać wariantom ikony DOM (`.bus-stop`, `--on`, `--route`,
- * `--used`), inaczej po zatrzymaniu mapy kropka zmieniałaby kolor. Trzymane
- * tutaj, a nie w CSS, bo canvas nie czyta klas.
- */
-const STOP_CANVAS_COLORS = {
-  /** `.bus-stop` */
-  base: "#075dcc",
-  /** `.bus-stop--on` — `--color-highlight` */
-  on: "#d7f36e",
-  /** `.bus-stop--route` — obwódka `--color-highlight`, tu kolor kropki */
-  route: "#0d9488",
-  /** `.bus-stop--used` — `--color-brand` */
-  used: "#0d4f3b",
-  /** `.bus-stop--osm` */
-  osm: "#64748b",
-} as const;
-
 const STOP_SHOW_PAD = 0.12;
 const STOP_KEEP_PAD = 0.5;
 const STOP_ADD_PER_FRAME = 90;
@@ -401,18 +383,6 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const vehicleCanvasRendererRef = useRef<L.Canvas | null>(null);
-  /**
-   * Przystanki daleko od mapy: wspólny renderer canvas.
-   *
-   * Na pełnym widoku Wałbrzycha w DOM siedzi ~409 przystanków, każdy jako
-   * `L.marker` z `divIcon` (span + SVG + cień). To najdroższa część warstwy
-   * przy przesuwaniu mapy — layout i paint tylu węzłów w każdej klatce.
-   * Podczas ruchu mapy przy małym przybliżeniu przystanki idą więc na canvas
-   * (jak pojazdy), a po zatrzymaniu wracają do DOM z pełną ikoną i etykietą.
-   */
-  const stopCanvasRendererRef = useRef<L.Canvas | null>(null);
-  /** Przystanki narysowane na canvasie (tylko podczas ruchu, przy `far`/`city`). */
-  const stopCanvasDotsRef = useRef<Map<string, L.CircleMarker>>(new Map());
   const tileRef = useRef<L.TileLayer[]>([]);
   const routeGroupRef = useRef<L.LayerGroup | null>(null);
   const kursowkaGroupRef = useRef<L.LayerGroup | null>(null);
@@ -712,10 +682,6 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       // przystanków (540), żeby te pozostały klikalne.
       { name: "courseTarget", z: "520", passive: true },
       { name: "stops", z: "540" },
-      // Kropki przystanków rysowane na canvasie podczas ruchu mapy (patrz
-      // `stopCanvasRendererRef`). Poniżej pełnych ikon DOM, żeby po zatrzymaniu
-      // mapy nic nie „przeskakiwało” nad pinezkami.
-      { name: "stopCanvas", z: "538", passive: true },
       { name: "signals", z: "550" },
       { name: "trip", z: "575" },
       { name: "courseStops", z: "625" },
@@ -741,12 +707,6 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     const vehicleCanvasRenderer = L.canvas({ pane: "vehicleCanvas", padding: 0.35 });
     vehicleCanvasRenderer.addTo(map);
     vehicleCanvasRendererRef.current = vehicleCanvasRenderer;
-    // Osobny renderer, bo przystanki leżą w innym pane (niżej niż pojazdy)
-    // i mają własną kolejność rysowania.
-    const stopCanvasRenderer = L.canvas({ pane: "stopCanvas", padding: 0.25 });
-    stopCanvasRenderer.addTo(map);
-    stopCanvasRendererRef.current = stopCanvasRenderer;
-
     routeGroupRef.current = L.layerGroup().addTo(map);
     kursowkaGroupRef.current = L.layerGroup().addTo(map);
     routeDoneGroupRef.current = L.layerGroup().addTo(map);
@@ -811,8 +771,6 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       liveBusMarkersRef.current.clear();
       liveBusCanvasMarkersRef.current.clear();
       vehicleCanvasRendererRef.current = null;
-      stopCanvasRendererRef.current = null;
-      stopCanvasDotsRef.current.clear();
       liveBusByIdRef.current.clear();
       delete (container as HTMLElement & { __map?: L.Map }).__map;
       map.remove();
@@ -2298,7 +2256,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
 
     const addChunk = () => {
       addFrame = 0;
-      if (cancelled) return;
+      if (cancelled || !stopsVisibleAtZoom(map.getZoom())) return;
       const slice = queue.splice(0, STOP_ADD_PER_FRAME);
       for (const stop of slice) {
         if (stopMarkersRef.current.has(stop.id)) continue;
@@ -2306,71 +2264,6 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       }
       if (queue.length) addFrame = requestAnimationFrame(addChunk);
       else scheduleLabels();
-    };
-
-    /**
-     * Przełącza warstwę przystanków między DOM a canvasem.
-     *
-     * Canvas jest używany tylko wtedy, gdy naprawdę coś daje: podczas ruchu
-     * mapy (`map-busy`) przy małym przybliżeniu (`far`/`city`), gdzie ikona
-     * i tak ma rozmiar kropki. Po zatrzymaniu mapy przystanki wracają do DOM,
-     * bo tam są klikalne, mają `tabindex` i etykiety.
-     *
-     * Kluczowa obserwacja: to nie `L.circleMarker` w kursie jest problemem
-     * (jest ich kilka), a 400+ `L.marker` z `divIcon` rozmieszczonych po całym
-     * mieście. Dlatego to one idą na canvas.
-     */
-    const setStopsOnCanvas = (on: boolean) => {
-      const renderer = stopCanvasRendererRef.current;
-      if (!renderer) return;
-      if (!on) {
-        if (!stopCanvasDotsRef.current.size) return;
-        for (const dot of stopCanvasDotsRef.current.values()) group.removeLayer(dot);
-        stopCanvasDotsRef.current.clear();
-        return;
-      }
-      const bounds = map.getBounds().pad(STOP_SHOW_PAD);
-      const visual = stopVisualRef.current;
-      const drawn = stopCanvasDotsRef.current;
-      // Usuń kropki spoza widoku — bez tego canvas rósłby z każdym ruchem.
-      for (const [id, dot] of [...drawn]) {
-        if (!bounds.contains(dot.getLatLng())) {
-          group.removeLayer(dot);
-          drawn.delete(id);
-        }
-      }
-      for (const stop of byId.values()) {
-        if (drawn.has(stop.id)) continue;
-        if (!bounds.contains(L.latLng(stop.lat, stop.lon))) continue;
-        const state = computeStopVisualState(
-          stop,
-          visual.selectedStopId,
-          visual.nearRouteIds,
-          visual.usedStopKeys,
-        );
-        const fill = state.includes("on")
-          ? STOP_CANVAS_COLORS.on
-          : state.includes("used")
-            ? STOP_CANVAS_COLORS.used
-            : state.includes("route")
-              ? STOP_CANVAS_COLORS.route
-              : state.includes("osm")
-                ? STOP_CANVAS_COLORS.osm
-                : STOP_CANVAS_COLORS.base;
-        const isSelected = stop.id === visual.selectedStopId;
-        const dot = L.circleMarker([stop.lat, stop.lon], {
-          pane: "stopCanvas",
-          renderer,
-          radius: isSelected || state.includes("on") ? 7 : 4.5,
-          weight: isSelected ? 2.5 : 1.5,
-          color: "#ffffff",
-          fillColor: fill,
-          fillOpacity: 1,
-          interactive: false,
-        });
-        dot.addTo(group);
-        drawn.set(stop.id, dot);
-      }
     };
 
     const syncStops = () => {
@@ -2402,40 +2295,20 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       scheduleLabels();
     };
 
-    /**
-     * Decyduje, czy przystanki mają iść na canvas.
-     *
-     * Warunki są celowo wąskie: canvas wygrywa tylko wtedy, gdy kropki są
-     * małe i nikt ich nie klika — czyli podczas ruchu mapy oddalonej lub na
-     * poziomie miasta. Przy `close` ikona ma widoczny glif autobusu, a wtedy
-     * canvas niczego nie oszczędza i wyglądałby gorzej.
-     */
-    const wantsCanvasStops = () => {
-      const busy = map.getContainer().classList.contains("map-busy");
-      if (!busy) return false;
-      const tier = map.getZoom() < 12.5 ? "far" : map.getZoom() < 14.5 ? "city" : "close";
-      return tier !== "close";
-    };
-
+    // Pełne ikony dopiero od 14.5. Poniżej nie tworzymy też niewidocznych
+    // markerów, tooltipów ani punktów przechwytujących dotyk i klawiaturę.
     const renderStops = () => {
-      const onCanvas = wantsCanvasStops();
-      if (onCanvas) {
-        // Ikony DOM chowamy w całości: canvas jest wtedy jedyną warstwą
-        // przystanków. To właśnie usuwa ~400 węzłów z drzewa na czas ruchu.
+      if (!stopsVisibleAtZoom(map.getZoom())) {
+        if (addFrame) cancelAnimationFrame(addFrame);
+        addFrame = 0;
+        queue.length = 0;
         group.clearLayers();
-        // `clearLayers` usuwa warstwy z mapy, ale nie z naszych rejestrów:
-        // bez wyczyszczenia `stopMarkersRef` powrót do DOM nie odtworzyłby
-        // ikon (kod uznałby, że już istnieją), a kropki canvasu zostałyby
-        // uznane za narysowane i nigdy by nie wróciły.
         stopMarkersRef.current.clear();
         stopStateRef.current.clear();
-        stopCanvasDotsRef.current.clear();
         labelled.clear();
         tabbable.clear();
-        setStopsOnCanvas(true);
         return;
       }
-      setStopsOnCanvas(false);
       syncStops();
     };
 
@@ -2448,10 +2321,6 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       });
     };
 
-    map.on("zoomend moveend", scheduleSync);
-    // Przejście DOM ↔ canvas robimy dopiero po zakończeniu ruchu: w trakcie
-    // `movestart` Leaflet i tak przerysowuje widok, a podmiana 400 warstw
-    // w tej samej klatce byłaby droższa niż korzyść.
     map.on("moveend zoomend", scheduleSync);
     renderStops();
 
@@ -2460,12 +2329,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       if (labelFrame) cancelAnimationFrame(labelFrame);
       if (addFrame) cancelAnimationFrame(addFrame);
       if (syncFrame) cancelAnimationFrame(syncFrame);
-      map.off("zoomend moveend", scheduleSync);
       map.off("moveend zoomend", scheduleSync);
-      // Sprzątanie kropek canvasu należy do tego efektu — inaczej po zmianie
-      // danych przystanków stare kropki zostałyby w grupie.
-      for (const dot of stopCanvasDotsRef.current.values()) group.removeLayer(dot);
-      stopCanvasDotsRef.current.clear();
     };
   }, [busStops]);
 

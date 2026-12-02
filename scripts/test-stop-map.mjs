@@ -277,6 +277,12 @@ try {
       return route.abort();
     });
     await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+    // Większość scenariuszy dotyka przystanków, więc wymaga widocznego zoomu.
+    await page.waitForFunction(() => document.querySelector('[role="application"]')?.__map);
+    await page.evaluate(() => {
+      const map = document.querySelector('[role="application"]').__map;
+      map.setZoom(15, { animate: false });
+    });
     return { page, context, errors, requests, releaseArchive, releaseLive, releaseFallback };
   }
 
@@ -380,9 +386,14 @@ try {
       height: getComputedStyle(element).height,
       background: getComputedStyle(element).backgroundColor,
     }));
-    // Zoom-adaptive markers: at initial city zoom (14), stops are clean 12×12 dots;
-    // when zoomed in (>=15) or selected, they expand to full 24×24 icons.
-    assert.deepEqual(style, { width: "12px", height: "12px", background: "rgb(7, 93, 204)" });
+    assert.deepEqual(style, { width: "24px", height: "24px", background: "rgb(7, 93, 204)" });
+    // Oddalenie usuwa także markery z tabulacji, ponowne zbliżenie je odtwarza.
+    await showStop(page, 50.76697, 16.28661, 14);
+    await page.waitForFunction(
+      () => document.querySelectorAll(".leaflet-stops-pane .bus-stop").length === 0,
+    );
+    await showStop(page, 50.76697, 16.28661, 16);
+    await stop.waitFor({ state: "visible" });
     assert.match(await stop.locator("..").getAttribute("aria-label"), /^Przystanek Piłsudskiego/);
     await assertBlueStopActuallyPainted(page, stop);
 

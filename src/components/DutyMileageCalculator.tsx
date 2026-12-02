@@ -456,6 +456,7 @@ export default function DutyMileageCalculator({
               <div className="flex h-8 items-center gap-1.5 rounded-[10px] border border-line bg-raised/70 px-2.5 focus-within:border-brand/60">
                 <Search className="h-3.5 w-3.5 shrink-0 text-mute" />
                 <input
+                  data-search-field
                   value={dutyQuery}
                   onChange={(e) => setDutyQuery(e.target.value)}
                   placeholder="Szukaj kursówki (np. 2/01, A/03, MZUK, ŚKA)…"

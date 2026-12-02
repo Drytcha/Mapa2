@@ -1636,6 +1636,7 @@ export default function CustomGtfsBuilderDialog({
                       <div className="mt-2 flex h-8 items-center gap-1.5 rounded-md border border-line bg-raised px-2 focus-within:border-brand/60">
                         <Search className="h-3.5 w-3.5 shrink-0 text-mute" />
                         <input
+                          data-search-field
                           value={stopQuery}
                           onChange={(e) => setStopQuery(e.target.value)}
                           placeholder="Szukaj przystanku GTFS…"

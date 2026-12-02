@@ -371,6 +371,7 @@ export default function LinesDialog({
               <div className="flex h-9 items-center gap-2 rounded-xl bg-soft/80 px-3 transition-colors focus-within:bg-soft focus-within:ring-2 focus-within:ring-brand/30">
                 <Search className="h-3.5 w-3.5 shrink-0 text-mute" />
                 <input
+                  data-search-field
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder="Szukaj linii lub kierunku…"
