@@ -1,3 +1,4 @@
+import { delayTone } from "@/lib/delayTone";
 import HistoricalTripDetail from "./HistoricalTripDetail";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, BusFront, Calendar, History } from "lucide-react";
@@ -361,12 +362,6 @@ export default function TripsHistoryPanel({
           ) : (
             <div className="flex shrink-0 flex-col gap-2">
               {visibleTrips.map((trip) => {
-                const delayTone =
-                  trip.lastDelayMin <= -2
-                    ? "text-rose-500"
-                    : trip.lastDelayMin <= 3
-                      ? "text-brand-ink"
-                      : "text-warning";
                 return (
                   <div
                     key={trip.id}
@@ -390,7 +385,7 @@ export default function TripsHistoryPanel({
                     <div className="mt-2 text-tiny text-mute">
                       Obserwacje GPS: {formatClock(trip.firstSeenMs)}–{formatClock(trip.lastSeenMs)}{" "}
                       · ostatnie opóźnienie{" "}
-                      <span className={cn("font-bold", delayTone)}>
+                      <span className={cn("font-bold", delayTone(trip.lastDelayMin))}>
                         {trip.lastDelayMin > 0 ? "+" : ""}
                         {trip.lastDelayMin} min
                       </span>

@@ -5,6 +5,14 @@ import HistoryCharts from "../src/components/HistoryCharts";
 import HistoricalTripDetail from "../src/components/HistoricalTripDetail";
 import { formatLocalDateId, type HistoricalTripRecord } from "../src/lib/analyticsHistoryStore";
 import { readFileSync } from "node:fs";
+import { delayTone } from "../src/lib/delayTone";
+
+assert.match(delayTone(-2), /text-green-800/);
+assert.match(delayTone(0), /text-emerald-700/);
+assert.match(delayTone(2), /text-amber-700/);
+assert.match(delayTone(5), /text-orange-700/);
+assert.match(delayTone(15), /text-red-700/);
+assert.match(delayTone(Number.NaN), /text-mute/);
 
 const now = Date.now();
 const record: HistoricalTripRecord = {
@@ -43,6 +51,10 @@ assert.match(chart, /aria-pressed="true"/);
 const stops = renderToStaticMarkup(<HistoricalTripDetail record={record} />);
 assert.match(stops, /Godziny są planowane/);
 assert.match(stops, /nie zawierają potwierdzonych czasów/);
+const analyticsSource = readFileSync("src/components/AnalyticsPanel.tsx", "utf8");
+assert.match(analyticsSource, /delayTone\(live\.highestDelay\.delayMin\)/);
+assert.match(analyticsSource, /delayTone\(live\.lowestDelay\.delayMin\)/);
+assert.match(analyticsSource, /delayTone\(delayMin\)/);
 const tripSource = readFileSync("src/components/TripsHistoryPanel.tsx", "utf8");
 assert.match(tripSource, /<HistoricalTripDetail record=\{selectedTrip\}/);
 assert.match(tripSource, /Obserwacje GPS/);

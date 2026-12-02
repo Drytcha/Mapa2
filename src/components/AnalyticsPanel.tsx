@@ -1,3 +1,4 @@
+import { delayTone } from "@/lib/delayTone";
 import VehicleHistory from "./VehicleHistory";
 import HistoryCharts from "./HistoryCharts";
 import { useEffect, useMemo, useState } from "react";
@@ -25,19 +26,13 @@ type AnalyticsTab = "live" | "history";
 type SortCol = "vehicleId" | "line" | "brigade" | "destination" | "delayMin";
 
 function formatDelayBadge(delayMin: number): { text: string; tone: string } {
-  if (delayMin <= -2) {
-    return { text: `${Math.abs(delayMin)} min przed`, tone: "text-rose-500 dark:text-rose-400" };
-  }
-  if (delayMin <= 0) {
-    return { text: "punktualnie", tone: "text-brand-ink" };
-  }
-  if (delayMin <= 3) {
-    return { text: `+${delayMin} min`, tone: "text-brand-ink" };
-  }
-  if (delayMin <= 9) {
-    return { text: `+${delayMin} min`, tone: "text-warning" };
-  }
-  return { text: `+${delayMin} min`, tone: "text-danger" };
+  const text =
+    delayMin < 0
+      ? `${Math.abs(delayMin)} min przed`
+      : delayMin === 0
+        ? "punktualnie"
+        : `+${delayMin} min`;
+  return { text, tone: delayTone(delayMin) };
 }
 
 function formatDayShort(dateId: string): string {
@@ -191,7 +186,12 @@ export default function AnalyticsPanel({
               </div>
               {live.highestDelay ? (
                 <>
-                  <div className="metric mt-1 text-lg2 font-extrabold text-warning">
+                  <div
+                    className={cn(
+                      "metric mt-1 text-lg2 font-extrabold",
+                      delayTone(live.highestDelay.delayMin),
+                    )}
+                  >
                     {live.highestDelay.delayMin > 0
                       ? `+${live.highestDelay.delayMin} min`
                       : `${live.highestDelay.delayMin} min`}
@@ -214,7 +214,12 @@ export default function AnalyticsPanel({
               </div>
               {live.lowestDelay ? (
                 <>
-                  <div className="metric mt-1 text-lg2 font-extrabold text-danger">
+                  <div
+                    className={cn(
+                      "metric mt-1 text-lg2 font-extrabold",
+                      delayTone(live.lowestDelay.delayMin),
+                    )}
+                  >
                     {live.lowestDelay.delayMin < 0
                       ? `${Math.abs(live.lowestDelay.delayMin)} min przed`
                       : `${live.lowestDelay.delayMin} min`}
@@ -233,14 +238,24 @@ export default function AnalyticsPanel({
               <div className="text-tiny font-bold uppercase tracking-wider text-mute">
                 Średnie opóźnienie
               </div>
-              <div className="metric mt-1 text-lg2 font-extrabold text-brand-ink">
+              <div
+                className={cn(
+                  "metric mt-1 text-lg2 font-extrabold",
+                  live.totalVehicles ? delayTone(live.averageDelayMin) : "text-mute",
+                )}
+              >
                 {live.averageDelayMin} min
               </div>
             </div>
 
             <div className="rounded-xl border border-line bg-surface p-2.5">
               <div className="text-tiny font-bold uppercase tracking-wider text-mute">Mediana</div>
-              <div className="metric mt-1 text-lg2 font-extrabold text-brand-ink">
+              <div
+                className={cn(
+                  "metric mt-1 text-lg2 font-extrabold",
+                  live.totalVehicles ? delayTone(live.medianDelayMin) : "text-mute",
+                )}
+              >
                 {live.medianDelayMin} min
               </div>
             </div>
@@ -249,7 +264,12 @@ export default function AnalyticsPanel({
               <div className="text-tiny font-bold uppercase tracking-wider text-mute">
                 75% w granicach
               </div>
-              <div className="metric mt-1 text-lg2 font-extrabold text-brand-ink">
+              <div
+                className={cn(
+                  "metric mt-1 text-lg2 font-extrabold",
+                  live.totalVehicles ? delayTone(live.p75DelayMin) : "text-mute",
+                )}
+              >
                 {live.p75DelayMin} min
               </div>
             </div>
@@ -258,11 +278,22 @@ export default function AnalyticsPanel({
               <div className="text-tiny font-bold uppercase tracking-wider text-mute">
                 90% w granicach
               </div>
-              <div className="metric mt-1 text-lg2 font-extrabold text-warning">
+              <div
+                className={cn(
+                  "metric mt-1 text-lg2 font-extrabold",
+                  live.totalVehicles ? delayTone(live.p90DelayMin) : "text-mute",
+                )}
+              >
                 {live.p90DelayMin} min
               </div>
             </div>
           </div>
+
+          <p className="text-tiny leading-relaxed text-mute">
+            Kolory: ciemna zieleń — przed czasem, zieleń — zgodnie z rozkładem, żółty i pomarańczowy
+            — mniejsze opóźnienie, czerwony — duże opóźnienie. W statystykach punktualność obejmuje
+            od 1 min przed czasem do 3 min opóźnienia.
+          </p>
 
           {/* Tabela pojazdów */}
           <div className="shrink-0 overflow-hidden rounded-xl border border-line bg-surface">
@@ -559,19 +590,34 @@ export default function AnalyticsPanel({
               <div className="grid shrink-0 grid-cols-2 gap-2">
                 <div className="rounded-xl border border-line bg-surface p-2.5">
                   <div className="text-tiny font-bold text-mute">Średnie opóźnienie</div>
-                  <div className="metric mt-0.5 text-lg2 font-extrabold text-brand-ink">
+                  <div
+                    className={cn(
+                      "metric mt-0.5 text-lg2 font-extrabold",
+                      delayTone(history.averageDelayMin),
+                    )}
+                  >
                     {history.averageDelayMin} min
                   </div>
                 </div>
                 <div className="rounded-xl border border-line bg-surface p-2.5">
                   <div className="text-tiny font-bold text-mute">Mediana</div>
-                  <div className="metric mt-0.5 text-lg2 font-extrabold text-brand-ink">
+                  <div
+                    className={cn(
+                      "metric mt-0.5 text-lg2 font-extrabold",
+                      delayTone(history.medianDelayMin),
+                    )}
+                  >
                     {history.medianDelayMin} min
                   </div>
                 </div>
                 <div className="rounded-xl border border-line bg-surface p-2.5">
                   <div className="text-tiny font-bold text-mute">90% w granicach</div>
-                  <div className="metric mt-0.5 text-lg2 font-extrabold text-warning">
+                  <div
+                    className={cn(
+                      "metric mt-0.5 text-lg2 font-extrabold",
+                      delayTone(history.p90DelayMin),
+                    )}
+                  >
                     {history.p90DelayMin} min
                   </div>
                 </div>
@@ -579,7 +625,12 @@ export default function AnalyticsPanel({
                   <div className="text-tiny font-bold text-mute">
                     Zmiana opóźnienia w obserwacji
                   </div>
-                  <div className="metric mt-0.5 text-lg2 font-extrabold text-ink">
+                  <div
+                    className={cn(
+                      "metric mt-0.5 text-lg2 font-extrabold",
+                      delayTone(history.avgDelayGainMin),
+                    )}
+                  >
                     {history.avgDelayGainMin >= 0 ? "+" : ""}
                     {history.avgDelayGainMin} min
                   </div>
@@ -591,12 +642,12 @@ export default function AnalyticsPanel({
                 <div className="text-2sm font-extrabold text-ink">Rozkład opóźnień</div>
                 <div className="mt-2 flex h-3 w-full overflow-hidden rounded-full bg-raised">
                   {[
-                    { count: history.distribution.early, color: "bg-rose-500" },
+                    { count: history.distribution.early, color: "bg-green-800 dark:bg-green-400" },
                     { count: history.distribution.onTime, color: "bg-emerald-500" },
                     { count: history.distribution.late4to9, color: "bg-amber-400" },
                     { count: history.distribution.late10to14, color: "bg-orange-500" },
                     { count: history.distribution.late15to24, color: "bg-red-500" },
-                    { count: history.distribution.late25plus, color: "bg-fuchsia-600" },
+                    { count: history.distribution.late25plus, color: "bg-red-900 dark:bg-red-400" },
                   ].map((seg, i) => {
                     const pct = (seg.count / history.totalTrips) * 100;
                     if (pct <= 0) return null;
@@ -605,7 +656,7 @@ export default function AnalyticsPanel({
                 </div>
                 <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-tiny text-ink-soft">
                   <span>
-                    <b className="text-rose-500">●</b> Przed czasem:{" "}
+                    <b className="text-green-800 dark:text-green-400">●</b> Przed czasem:{" "}
                     {Math.round((history.distribution.early / history.totalTrips) * 100)}%
                   </span>
                   <span>
@@ -625,7 +676,7 @@ export default function AnalyticsPanel({
                     {Math.round((history.distribution.late15to24 / history.totalTrips) * 100)}%
                   </span>
                   <span>
-                    <b className="text-fuchsia-600">●</b> 25+ min:{" "}
+                    <b className="text-red-900 dark:text-red-400">●</b> 25+ min:{" "}
                     {Math.round((history.distribution.late25plus / history.totalTrips) * 100)}%
                   </span>
                 </div>
