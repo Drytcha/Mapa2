@@ -333,6 +333,14 @@ if (/not_found_handling = "single-page-application"/.test(wrangler)) {
     "przy SPA fallback `/api/*` musi iść najpierw do Workera, inaczej API zwróci index.html",
   );
 }
+// PR preview ma izolowaną bazę; nie może zapisywać historii produkcyjnej.
+const previewD1 = wrangler.match(/\[\[previews\.d1_databases\]\]([\s\S]*?)(?=\n\[|$)/)?.[1] ?? "";
+const productionD1 = wrangler.match(/\[\[d1_databases\]\]([\s\S]*?)(?=\n\[|$)/)?.[1] ?? "";
+assert.match(previewD1, /binding\s*=\s*"DB"/, "preview ma binding DB");
+const previewId = previewD1.match(/database_id\s*=\s*"([^"]+)"/)?.[1];
+const productionId = productionD1.match(/database_id\s*=\s*"([^"]+)"/)?.[1];
+assert.ok(previewId && productionId && previewId !== productionId, "preview ma osobną bazę D1");
+
 const d1Active = /^\[\[d1_databases\]\]/m.test(wrangler);
 if (d1Active) {
   const databaseId = wrangler.match(/^\s*database_id = "([^"]+)"/m)?.[1] ?? "";
