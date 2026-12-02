@@ -2996,6 +2996,7 @@ function MapPlanerWorkspace() {
                 >
                   <AnalyticsPanel
                     vehicles={fleetVisibleBuses}
+                    isPlanner={isPlanner}
                     onSelectVehicle={(bus) => {
                       handleSelectBus(bus);
                       mapRef.current?.centerOn(bus.lat, bus.lon, 15);
@@ -3015,6 +3016,7 @@ function MapPlanerWorkspace() {
                 >
                   <TripsHistoryPanel
                     liveCount={fleetVisibleBuses.length}
+                    isPlanner={isPlanner}
                     onOpenAnalytics={() => sidebarActions.setView("analytics")}
                   />
                 </Suspense>

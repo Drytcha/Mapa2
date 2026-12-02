@@ -357,6 +357,24 @@ function UserLocationFreshnessWarning({
   );
 }
 
+const SIDEBAR_WIDTH_STORAGE_KEY = "mapplaner.sidebarWidth";
+const MIN_SIDEBAR_WIDTH = 320;
+const MAX_SIDEBAR_WIDTH = 960;
+
+function readSavedSidebarWidth(): number | null {
+  try {
+    const raw = window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed < MIN_SIDEBAR_WIDTH || parsed > MAX_SIDEBAR_WIDTH) {
+      return null;
+    }
+    return Math.round(parsed);
+  } catch {
+    return null;
+  }
+}
+
 function MapInfoSidebarInner({
   open,
   onOpenChange,
@@ -474,6 +492,57 @@ function MapInfoSidebarInner({
   };
 
   const asideRef = useRef<HTMLElement | null>(null);
+  const [customWidth, setCustomWidth] = useState<number | null>(() =>
+    typeof window !== "undefined" ? readSavedSidebarWidth() : null,
+  );
+  const [isResizing, setIsResizing] = useState(false);
+
+  const handleResizeStart = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = asideRef.current?.getBoundingClientRect().width ?? (isStaff ? 392 : 360);
+    setIsResizing(true);
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const maxAllowed = Math.min(MAX_SIDEBAR_WIDTH, Math.round(window.innerWidth * 0.82));
+      const nextWidth = Math.round(
+        Math.min(
+          maxAllowed,
+          Math.max(MIN_SIDEBAR_WIDTH, startWidth + (moveEvent.clientX - startX)),
+        ),
+      );
+      setCustomWidth(nextWidth);
+    };
+
+    const onUp = (upEvent: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      setIsResizing(false);
+      const maxAllowed = Math.min(MAX_SIDEBAR_WIDTH, Math.round(window.innerWidth * 0.82));
+      const finalWidth = Math.round(
+        Math.min(maxAllowed, Math.max(MIN_SIDEBAR_WIDTH, startWidth + (upEvent.clientX - startX))),
+      );
+      setCustomWidth(finalWidth);
+      try {
+        window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(finalWidth));
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const handleResizeReset = () => {
+    setCustomWidth(null);
+    try {
+      window.localStorage.removeItem(SIDEBAR_WIDTH_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  };
   const railRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -734,13 +803,36 @@ function MapInfoSidebarInner({
         data-open={open ? "true" : "false"}
         data-view={view}
         inert={!open}
+        style={
+          customWidth !== null
+            ? ({ ["--sidebar-w" as string]: `${customWidth}px` } as React.CSSProperties)
+            : undefined
+        }
         className={cn(
           "pointer-events-auto absolute inset-y-0 flex h-full w-[min(344px,92vw)] flex-col overflow-hidden border-r border-line/55 bg-surface shadow-[8px_0_30px_rgba(15,23,42,0.10)] transition-transform duration-200 ease-out",
-          isStaff ? "sm:w-[392px] 2xl:w-[408px]" : "sm:w-[360px]",
+          customWidth !== null
+            ? "sm:w-[var(--sidebar-w)]"
+            : isStaff
+              ? "sm:w-[392px] 2xl:w-[408px]"
+              : "sm:w-[360px]",
           showRail ? "left-12" : "left-0",
           open ? "translate-x-0" : "pointer-events-none -translate-x-[calc(100%+56px)]",
         )}
       >
+        {/* Uchwyt do płynnego rozszerzania sidebara (tylko komputer: sm+) */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Zmień szerokość panelu bocznego (kliknij dwukrotnie, aby przywrócić domyślną)"
+          title="Przeciągnij, aby zmienić szerokość panelu (podwójny klik resetuje)"
+          data-testid="sidebar-resize-handle"
+          onPointerDown={handleResizeStart}
+          onDoubleClick={handleResizeReset}
+          className={cn(
+            "absolute inset-y-0 right-0 z-30 hidden w-1.5 cursor-col-resize transition-colors sm:block",
+            isResizing ? "bg-brand/60" : "hover:bg-brand/35",
+          )}
+        />
         {/* Górny pasek sidebara */}
         {view === "home" ? (
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line/45 px-4 py-3">

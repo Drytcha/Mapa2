@@ -7,11 +7,13 @@ import {
   shiftDateIdDays,
   type HistoricalTripRecord,
 } from "@/lib/analyticsHistoryStore";
+import { isPlannerOnlyLine } from "@/lib/core/text";
 import { cn } from "@/utils/cn";
 
 export interface TripsHistoryPanelProps {
   /** Liczba aktywnych pojazdów — odświeża widok historii przy nowym zapisie GPS. */
   liveCount?: number;
+  isPlanner?: boolean;
   onOpenAnalytics?: () => void;
 }
 
@@ -35,6 +37,7 @@ function formatDayChip(dateId: string, todayId: string): { title: string; sub: s
 
 export default function TripsHistoryPanel({
   liveCount = 0,
+  isPlanner = false,
   onOpenAnalytics,
 }: TripsHistoryPanelProps) {
   const todayId = useMemo(() => formatLocalDateId(Date.now()), []);
@@ -62,17 +65,22 @@ export default function TripsHistoryPanel({
     };
   }, [liveCount]);
 
+  const visibleRecords = useMemo(
+    () => (isPlanner ? records : records.filter((r) => !isPlannerOnlyLine(r.line))),
+    [records, isPlanner],
+  );
+
   const lines = useMemo(() => {
     const set = new Set<string>();
-    for (const r of records) if (r.line) set.add(r.line);
+    for (const r of visibleRecords) if (r.line) set.add(r.line);
     return Array.from(set).sort((a, b) => a.localeCompare(b, "pl", { numeric: true }));
-  }, [records]);
+  }, [visibleRecords]);
 
   const vehicles = useMemo(() => {
     const set = new Set<string>();
-    for (const r of records) if (r.vehicleId) set.add(r.vehicleId);
+    for (const r of visibleRecords) if (r.vehicleId) set.add(r.vehicleId);
     return Array.from(set).sort((a, b) => a.localeCompare(b, "pl", { numeric: true }));
-  }, [records]);
+  }, [visibleRecords]);
 
   const quickDays = useMemo(
     () => [0, -1, -2, -3].map((delta) => shiftDateIdDays(todayId, delta)),
@@ -81,7 +89,7 @@ export default function TripsHistoryPanel({
 
   const tripsForSelection = useMemo(() => {
     if (!selectedKey) return [];
-    return records
+    return visibleRecords
       .filter((r) => {
         if (r.dateId !== selectedDate) return false;
         if (mode === "line" && r.line !== selectedKey) return false;
@@ -149,7 +157,7 @@ export default function TripsHistoryPanel({
             </button>
           </div>
 
-          {records.length === 0 ? (
+          {visibleRecords.length === 0 ? (
             <div className="rounded-xl border border-line bg-surface p-5 text-center">
               <History className="mx-auto h-7 w-7 text-mute/60" />
               <p className="mt-2 text-2sm font-bold text-ink">Brak zapisanej historii kursów</p>
