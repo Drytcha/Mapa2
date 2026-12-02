@@ -1,0 +1,540 @@
+/**
+ * Trwały magazyn danych historycznych GPS (IndexedDB, retencja do 90 dni / 3 miesięcy)
+ * oraz funkcje analityczne na żywo i historyczne (punktualność, opóźnienia, historia kursów).
+ */
+import type { LiveBusVehicle } from "@/lib/types";
+
+export const MAX_HISTORY_DAYS = 90;
+const DB_NAME = "mapplaner_history_v1";
+const DB_VERSION = 1;
+const STORE_TRIPS = "trip_observations";
+
+export interface HistoricalTripRecord {
+  /** Klucz unikalny: `${dateId}|${vehicleId}|${tripKey}` */
+  id: string;
+  /** Data w formacie YYYY-MM-DD (czas lokalny). */
+  dateId: string;
+  /** Godzina rozpoczęcia/obserwacji (0–23) do filtrowania pór dnia. */
+  hour: number;
+  line: string;
+  brigade: string;
+  vehicleId: string;
+  destination: string;
+  firstStop: string;
+  lastStop: string;
+  scheduledStartMs: number | null;
+  actualStartMs: number | null;
+  scheduledEndMs: number | null;
+  actualEndMs: number | null;
+  /** Opóźnienie w minutach (+ = spóźniony, - = przed czasem) na początku obserwacji. */
+  firstDelayMin: number;
+  /** Ostatnie zaobserwowane opóźnienie w minutach. */
+  lastDelayMin: number;
+  /** Największe opóźnienie zaobserwowane podczas kursu (w minutach). */
+  maxDelayMin: number;
+  firstSeenMs: number;
+  lastSeenMs: number;
+}
+
+export type TimeOfDayFilter = "all" | "morning_rush" | "daytime" | "evening_rush" | "evening";
+
+export interface LiveVehicleAnalyticsRow {
+  vehicleId: string;
+  line: string;
+  brigade: string;
+  destination: string;
+  delayMin: number;
+  vehicle: LiveBusVehicle;
+}
+
+export interface LiveAnalyticsSummary {
+  totalVehicles: number;
+  highestDelay: LiveVehicleAnalyticsRow | null;
+  lowestDelay: LiveVehicleAnalyticsRow | null;
+  averageDelayMin: number;
+  medianDelayMin: number;
+  p75DelayMin: number;
+  p90DelayMin: number;
+  rows: LiveVehicleAnalyticsRow[];
+}
+
+export interface DelayDistributionBuckets {
+  early: number; // <= -2 min
+  onTime: number; // -1..3 min
+  late4to9: number; // 4..9 min
+  late10to14: number; // 10..14 min
+  late15to24: number; // 15..24 min
+  late25plus: number; // >= 25 min
+}
+
+export interface DayPunctualityStat {
+  dateId: string;
+  trips: number;
+  onTimePct: number;
+  avgDelayMin: number;
+}
+
+export interface HourPunctualityStat {
+  hour: number;
+  trips: number;
+  onTimePct: number;
+}
+
+export interface HistoryAnalyticsSummary {
+  totalTrips: number;
+  onTimePct: number;
+  latePct: number;
+  earlyPct: number;
+  averageDelayMin: number;
+  medianDelayMin: number;
+  p90DelayMin: number;
+  avgDelayGainMin: number;
+  worstHour: HourPunctualityStat | null;
+  worstDay: DayPunctualityStat | null;
+  distribution: DelayDistributionBuckets;
+  byDay: DayPunctualityStat[];
+  byHour: HourPunctualityStat[];
+}
+
+export function formatLocalDateId(ms: number): string {
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function shiftDateIdDays(dateId: string, deltaDays: number): string {
+  const [y, m, d] = dateId.split("-").map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
+  dt.setDate(dt.getDate() + deltaDays);
+  return formatLocalDateId(dt.getTime());
+}
+
+/**
+ * Konwertuje opóźnienie z modelu `LiveBusVehicle` (w sekundach, dodatnie = spóźnienie)
+ * na zaokrąglone minuty.
+ */
+export function vehicleDelayMinutes(bus: LiveBusVehicle): number {
+  const sec =
+    typeof bus.delaySeconds === "number" && Number.isFinite(bus.delaySeconds)
+      ? bus.delaySeconds
+      : 0;
+  return Math.round(sec / 60);
+}
+
+function percentile(sortedAsc: number[], p: number): number {
+  if (sortedAsc.length === 0) return 0;
+  const idx = Math.min(
+    sortedAsc.length - 1,
+    Math.max(0, Math.ceil((p / 100) * sortedAsc.length) - 1),
+  );
+  return sortedAsc[idx] ?? 0;
+}
+
+export function computeLiveAnalytics(vehicles: readonly LiveBusVehicle[]): LiveAnalyticsSummary {
+  const rows: LiveVehicleAnalyticsRow[] = vehicles
+    .filter((v) => Boolean(v.vehicleId))
+    .map((v) => ({
+      vehicleId: v.vehicleId,
+      line: v.routeName || "—",
+      brigade: v.kursowka || v.dutyCode || v.brigade || "—",
+      destination: v.headsign || v.upcomingStops?.[v.upcomingStops.length - 1]?.name || "—",
+      delayMin: vehicleDelayMinutes(v),
+      vehicle: v,
+    }));
+
+  if (rows.length === 0) {
+    return {
+      totalVehicles: 0,
+      highestDelay: null,
+      lowestDelay: null,
+      averageDelayMin: 0,
+      medianDelayMin: 0,
+      p75DelayMin: 0,
+      p90DelayMin: 0,
+      rows: [],
+    };
+  }
+
+  let highest = rows[0];
+  let lowest = rows[0];
+  let sum = 0;
+  const delays: number[] = [];
+
+  for (const row of rows) {
+    sum += row.delayMin;
+    delays.push(row.delayMin);
+    if (row.delayMin > highest.delayMin) highest = row;
+    if (row.delayMin < lowest.delayMin) lowest = row;
+  }
+
+  delays.sort((a, b) => a - b);
+  const absDelays = delays.map((d) => Math.max(0, d)).sort((a, b) => a - b);
+
+  return {
+    totalVehicles: rows.length,
+    highestDelay: highest,
+    lowestDelay: lowest,
+    averageDelayMin: Math.round((sum / rows.length) * 10) / 10,
+    medianDelayMin: percentile(delays, 50),
+    p75DelayMin: percentile(absDelays, 75),
+    p90DelayMin: percentile(absDelays, 90),
+    rows: rows.sort((a, b) => b.delayMin - a.delayMin || a.line.localeCompare(b.line, "pl")),
+  };
+}
+
+export function matchesTimeOfDay(hour: number, filter: TimeOfDayFilter): boolean {
+  switch (filter) {
+    case "morning_rush":
+      return hour >= 6 && hour < 9;
+    case "daytime":
+      return hour >= 9 && hour < 15;
+    case "evening_rush":
+      return hour >= 15 && hour < 18;
+    case "evening":
+      return hour >= 18 && hour <= 23;
+    default:
+      return true;
+  }
+}
+
+export function computeHistoryAnalytics(
+  records: readonly HistoricalTripRecord[],
+  options?: {
+    days?: number;
+    line?: string;
+    timeOfDay?: TimeOfDayFilter;
+    referenceDateId?: string;
+  },
+): HistoryAnalyticsSummary {
+  const days = Math.min(MAX_HISTORY_DAYS, Math.max(1, options?.days ?? 7));
+  const refDateId = options?.referenceDateId ?? formatLocalDateId(Date.now());
+  const minDateId = shiftDateIdDays(refDateId, -(days - 1));
+  const lineFilter = options?.line && options.line !== "all" ? options.line : null;
+  const timeFilter = options?.timeOfDay ?? "all";
+
+  const filtered = records.filter((r) => {
+    if (r.dateId < minDateId || r.dateId > refDateId) return false;
+    if (lineFilter && r.line !== lineFilter) return false;
+    if (!matchesTimeOfDay(r.hour, timeFilter)) return false;
+    return true;
+  });
+
+  const emptyDist: DelayDistributionBuckets = {
+    early: 0,
+    onTime: 0,
+    late4to9: 0,
+    late10to14: 0,
+    late15to24: 0,
+    late25plus: 0,
+  };
+
+  if (filtered.length === 0) {
+    return {
+      totalTrips: 0,
+      onTimePct: 0,
+      latePct: 0,
+      earlyPct: 0,
+      averageDelayMin: 0,
+      medianDelayMin: 0,
+      p90DelayMin: 0,
+      avgDelayGainMin: 0,
+      worstHour: null,
+      worstDay: null,
+      distribution: emptyDist,
+      byDay: [],
+      byHour: [],
+    };
+  }
+
+  let delaySum = 0;
+  let gainSum = 0;
+  let onTimeCount = 0;
+  let lateCount = 0;
+  let earlyCount = 0;
+  const delays: number[] = [];
+  const absDelays: number[] = [];
+  const dist: DelayDistributionBuckets = { ...emptyDist };
+
+  const dayMap = new Map<string, { trips: number; onTime: number; delaySum: number }>();
+  const hourMap = new Map<number, { trips: number; onTime: number }>();
+
+  for (const r of filtered) {
+    const d = r.lastDelayMin;
+    delaySum += d;
+    gainSum += r.lastDelayMin - r.firstDelayMin;
+    delays.push(d);
+    absDelays.push(Math.max(0, d));
+
+    const isEarly = d <= -2;
+    const isOnTime = d >= -1 && d <= 3;
+    if (isEarly) {
+      earlyCount += 1;
+      dist.early += 1;
+    } else if (isOnTime) {
+      onTimeCount += 1;
+      dist.onTime += 1;
+    } else {
+      lateCount += 1;
+      if (d <= 9) dist.late4to9 += 1;
+      else if (d <= 14) dist.late10to14 += 1;
+      else if (d <= 24) dist.late15to24 += 1;
+      else dist.late25plus += 1;
+    }
+
+    const dayAcc = dayMap.get(r.dateId) ?? { trips: 0, onTime: 0, delaySum: 0 };
+    dayAcc.trips += 1;
+    if (isOnTime) dayAcc.onTime += 1;
+    dayAcc.delaySum += d;
+    dayMap.set(r.dateId, dayAcc);
+
+    const hourAcc = hourMap.get(r.hour) ?? { trips: 0, onTime: 0 };
+    hourAcc.trips += 1;
+    if (isOnTime) hourAcc.onTime += 1;
+    hourMap.set(r.hour, hourAcc);
+  }
+
+  delays.sort((a, b) => a - b);
+  absDelays.sort((a, b) => a - b);
+
+  const byDay: DayPunctualityStat[] = Array.from(dayMap.entries())
+    .map(([dateId, acc]) => ({
+      dateId,
+      trips: acc.trips,
+      onTimePct: Math.round((acc.onTime / acc.trips) * 100),
+      avgDelayMin: Math.round((acc.delaySum / acc.trips) * 10) / 10,
+    }))
+    .sort((a, b) => b.dateId.localeCompare(a.dateId));
+
+  const byHour: HourPunctualityStat[] = Array.from(hourMap.entries())
+    .map(([hour, acc]) => ({
+      hour,
+      trips: acc.trips,
+      onTimePct: Math.round((acc.onTime / acc.trips) * 100),
+    }))
+    .sort((a, b) => a.hour - b.hour);
+
+  const worstHour =
+    byHour.length > 0
+      ? byHour.reduce((worst, cur) => (cur.onTimePct < worst.onTimePct ? cur : worst), byHour[0])
+      : null;
+
+  const worstDay =
+    byDay.length > 0
+      ? byDay.reduce((worst, cur) => (cur.onTimePct < worst.onTimePct ? cur : worst), byDay[0])
+      : null;
+
+  const total = filtered.length;
+  return {
+    totalTrips: total,
+    onTimePct: Math.round((onTimeCount / total) * 100),
+    latePct: Math.round((lateCount / total) * 100),
+    earlyPct: Math.round((earlyCount / total) * 100),
+    averageDelayMin: Math.round((delaySum / total) * 10) / 10,
+    medianDelayMin: percentile(delays, 50),
+    p90DelayMin: percentile(absDelays, 90),
+    avgDelayGainMin: Math.round((gainSum / total) * 10) / 10,
+    worstHour,
+    worstDay,
+    distribution: dist,
+    byDay,
+    byHour,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  IndexedDB (z fallbackiem w pamięci dla środowisk testowych / SSR)         */
+/* -------------------------------------------------------------------------- */
+
+let memoryFallback: Map<string, HistoricalTripRecord> | null = null;
+let dbPromise: Promise<IDBDatabase | null> | null = null;
+
+function openHistoryDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === "undefined") return Promise.resolve(null);
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_TRIPS)) {
+          const store = db.createObjectStore(STORE_TRIPS, { keyPath: "id" });
+          store.createIndex("by_date", "dateId", { unique: false });
+          store.createIndex("by_line", "line", { unique: false });
+          store.createIndex("by_vehicle", "vehicleId", { unique: false });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  return dbPromise;
+}
+
+function buildTripKey(bus: LiveBusVehicle, nowMs: number): string {
+  if (bus.tripId) return bus.tripId;
+  const firstUpcoming = bus.upcomingStops?.[0];
+  const slot = firstUpcoming?.scheduledDeparture
+    ? Math.floor(firstUpcoming.scheduledDeparture / (30 * 60_000))
+    : Math.floor(nowMs / (45 * 60_000));
+  return `${bus.routeName || "X"}_${bus.headsign || "dest"}_${slot}`;
+}
+
+/**
+ * Zapisuje lub aktualizuje obserwacje kursów z bieżącej paczki GPS
+ * i automatycznie usuwa wpisy starsze niż 90 dni (3 miesiące).
+ */
+export async function recordLiveVehiclesToHistory(
+  vehicles: readonly LiveBusVehicle[],
+  nowMs = Date.now(),
+): Promise<number> {
+  if (vehicles.length === 0) return 0;
+  const dateId = formatLocalDateId(nowMs);
+  const hour = new Date(nowMs).getHours();
+  const cutoffDateId = shiftDateIdDays(dateId, -(MAX_HISTORY_DAYS - 1));
+
+  const db = await openHistoryDb();
+  if (!db) {
+    if (!memoryFallback) memoryFallback = new Map();
+    let count = 0;
+    for (const bus of vehicles) {
+      if (!bus.vehicleId || !bus.routeName) continue;
+      const id = `${dateId}|${bus.vehicleId}|${buildTripKey(bus, nowMs)}`;
+      const delayMin = vehicleDelayMinutes(bus);
+      const prev = memoryFallback.get(id);
+      const firstStop = bus.upcomingStops?.[0]?.name || "—";
+      const lastStop =
+        bus.upcomingStops?.[bus.upcomingStops.length - 1]?.name || bus.headsign || "—";
+      const scheduledStartMs =
+        bus.upcomingStops?.[0]?.scheduledDeparture ?? prev?.scheduledStartMs ?? null;
+      memoryFallback.set(id, {
+        id,
+        dateId,
+        hour: prev?.hour ?? hour,
+        line: bus.routeName,
+        brigade: bus.kursowka || bus.dutyCode || bus.brigade || prev?.brigade || "—",
+        vehicleId: bus.vehicleId,
+        destination: bus.headsign || prev?.destination || "—",
+        firstStop: prev?.firstStop || firstStop,
+        lastStop,
+        scheduledStartMs,
+        actualStartMs: prev?.actualStartMs ?? nowMs,
+        scheduledEndMs:
+          bus.upcomingStops?.[bus.upcomingStops.length - 1]?.scheduledDeparture ??
+          prev?.scheduledEndMs ??
+          null,
+        actualEndMs: nowMs,
+        firstDelayMin: prev?.firstDelayMin ?? delayMin,
+        lastDelayMin: delayMin,
+        maxDelayMin: prev ? Math.max(prev.maxDelayMin, delayMin) : delayMin,
+        firstSeenMs: prev?.firstSeenMs ?? nowMs,
+        lastSeenMs: nowMs,
+      });
+      count += 1;
+    }
+    for (const [k, rec] of memoryFallback) {
+      if (rec.dateId < cutoffDateId) memoryFallback.delete(k);
+    }
+    return count;
+  }
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_TRIPS, "readwrite");
+      const store = tx.objectStore(STORE_TRIPS);
+      let written = 0;
+
+      for (const bus of vehicles) {
+        if (!bus.vehicleId || !bus.routeName) continue;
+        const id = `${dateId}|${bus.vehicleId}|${buildTripKey(bus, nowMs)}`;
+        const delayMin = vehicleDelayMinutes(bus);
+        const firstStop = bus.upcomingStops?.[0]?.name || "—";
+        const lastStop =
+          bus.upcomingStops?.[bus.upcomingStops.length - 1]?.name || bus.headsign || "—";
+        const scheduledStartMs = bus.upcomingStops?.[0]?.scheduledDeparture ?? null;
+        const scheduledEndMs =
+          bus.upcomingStops?.[bus.upcomingStops.length - 1]?.scheduledDeparture ?? null;
+
+        const getReq = store.get(id);
+        getReq.onsuccess = () => {
+          const prev = getReq.result as HistoricalTripRecord | undefined;
+          const next: HistoricalTripRecord = {
+            id,
+            dateId,
+            hour: prev?.hour ?? hour,
+            line: bus.routeName,
+            brigade: bus.kursowka || bus.dutyCode || bus.brigade || prev?.brigade || "—",
+            vehicleId: bus.vehicleId,
+            destination: bus.headsign || prev?.destination || "—",
+            firstStop: prev?.firstStop || firstStop,
+            lastStop,
+            scheduledStartMs: prev?.scheduledStartMs ?? scheduledStartMs,
+            actualStartMs: prev?.actualStartMs ?? nowMs,
+            scheduledEndMs: scheduledEndMs ?? prev?.scheduledEndMs ?? null,
+            actualEndMs: nowMs,
+            firstDelayMin: prev?.firstDelayMin ?? delayMin,
+            lastDelayMin: delayMin,
+            maxDelayMin: prev ? Math.max(prev.maxDelayMin, delayMin) : delayMin,
+            firstSeenMs: prev?.firstSeenMs ?? nowMs,
+            lastSeenMs: nowMs,
+          };
+          store.put(next);
+          written += 1;
+        };
+      }
+
+      // Automatyczne czyszczenie rekordów starszych niż 90 dni
+      const dateIdx = store.index("by_date");
+      const range = IDBKeyRange.upperBound(cutoffDateId, true);
+      const cursorReq = dateIdx.openKeyCursor(range);
+      cursorReq.onsuccess = () => {
+        const cursor = cursorReq.result;
+        if (cursor) {
+          store.delete(cursor.primaryKey);
+          cursor.continue();
+        }
+      };
+
+      tx.oncomplete = () => resolve(written);
+      tx.onerror = () => resolve(written);
+    } catch {
+      resolve(0);
+    }
+  });
+}
+
+export async function loadAllHistoryRecords(): Promise<HistoricalTripRecord[]> {
+  const db = await openHistoryDb();
+  if (!db) {
+    return memoryFallback ? Array.from(memoryFallback.values()) : [];
+  }
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_TRIPS, "readonly");
+      const req = tx.objectStore(STORE_TRIPS).getAll();
+      req.onsuccess = () => resolve((req.result as HistoricalTripRecord[]) ?? []);
+      req.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
+    }
+  });
+}
+
+export async function clearAllHistoryRecords(): Promise<void> {
+  memoryFallback?.clear();
+  const db = await openHistoryDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_TRIPS, "readwrite");
+      tx.objectStore(STORE_TRIPS).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}

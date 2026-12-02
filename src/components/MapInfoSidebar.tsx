@@ -26,6 +26,8 @@ import {
   SlidersHorizontal,
   Sun,
   Truck,
+  BarChart3,
+  History,
 } from "lucide-react";
 import { useSharedClock } from "@/lib/core/runtimeHub";
 import { formatDistanceCompact } from "@/lib/geo";
@@ -70,6 +72,8 @@ export type SidebarView =
   | "trip"
   | "lines"
   | "kursowki"
+  | "analytics"
+  | "history"
   | "stop"
   | "bus"
   | "course"
@@ -89,6 +93,8 @@ const VIEW_TITLES: Record<Exclude<SidebarView, "home">, string> = {
   trip: "Wyznacz dojazd",
   lines: "Linie autobusowe",
   kursowki: "Kursówki i brygady",
+  analytics: "Analityka",
+  history: "Historia kursów",
   stop: "Przystanek",
   bus: "Autobus na żywo",
   course: "Przebieg kursu",
@@ -326,6 +332,8 @@ export interface MapInfoSidebarProps {
   tripContent?: ReactNode;
   linesContent?: ReactNode;
   kursowkiContent?: ReactNode;
+  analyticsContent?: ReactNode;
+  historyContent?: ReactNode;
   stopContent?: ReactNode;
   busContent?: ReactNode;
   courseContent?: ReactNode;
@@ -422,6 +430,8 @@ function MapInfoSidebarInner({
   mileageContent,
   tripContent,
   kursowkiContent,
+  analyticsContent,
+  historyContent,
   stopContent,
   busContent,
   courseContent,
@@ -610,6 +620,22 @@ function MapInfoSidebarInner({
             active={open && (view === "kursowki" || view === "course")}
             onClick={() => handleRailSelect("kursowki")}
             icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
+          />
+
+          <RailButton
+            testId="rail-analytics"
+            label="Panel: Analityka (na żywo i historia)"
+            active={open && view === "analytics"}
+            onClick={() => handleRailSelect("analytics")}
+            icon={<BarChart3 className="h-4.5 w-4.5" strokeWidth={2} />}
+          />
+
+          <RailButton
+            testId="rail-history"
+            label="Panel: Historia kursów (do 90 dni)"
+            active={open && view === "history"}
+            onClick={() => handleRailSelect("history")}
+            icon={<History className="h-4.5 w-4.5" strokeWidth={2} />}
           />
 
           <RailButton
@@ -1535,6 +1561,8 @@ function MapInfoSidebarInner({
         ) : null}
         {view === "trip" && tripContent}
         {view === "kursowki" && kursowkiContent}
+        {view === "analytics" && analyticsContent}
+        {view === "history" && historyContent}
         {view === "stop" && stopContent}
         {busContent ? (
           <div

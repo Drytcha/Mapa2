@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import {
+  MAX_HISTORY_DAYS,
+  clearAllHistoryRecords,
+  computeHistoryAnalytics,
+  computeLiveAnalytics,
+  loadAllHistoryRecords,
+  recordLiveVehiclesToHistory,
+  shiftDateIdDays,
+} from "../src/lib/analyticsHistoryStore";
+import type { LiveBusVehicle } from "../src/lib/types";
+
+function makeBus(overrides: Partial<LiveBusVehicle>): LiveBusVehicle {
+  return {
+    vehicleId: "415",
+    model: null,
+    operatorKey: "ska",
+    operatorName: "ŚKA",
+    operatorSource: "auto",
+    routeName: "2",
+    routeColor: "#0d4f3b",
+    brigade: "2/03",
+    kursowka: "2/03",
+    tripId: null,
+    headsign: "Piaskowa Góra",
+    lat: 50.77,
+    lon: 16.28,
+    delaySeconds: 300,
+    bearing: 0,
+    speedKmh: 30,
+    timestamp: Date.now(),
+    upcomingStops: [],
+    ...overrides,
+  };
+}
+
+await clearAllHistoryRecords();
+
+// 1. Live analytics
+const live = computeLiveAnalytics([
+  makeBus({ vehicleId: "415", routeName: "2", delaySeconds: 300 }), // +5 min
+  makeBus({ vehicleId: "307", routeName: "EX", delaySeconds: -120 }), // -2 min
+  makeBus({ vehicleId: "350", routeName: "C", delaySeconds: 60 }), // +1 min
+]);
+assert.equal(live.totalVehicles, 3);
+assert.equal(live.highestDelay?.vehicleId, "415");
+assert.equal(live.highestDelay?.delayMin, 5);
+assert.equal(live.lowestDelay?.vehicleId, "307");
+assert.equal(live.lowestDelay?.delayMin, -2);
+assert.equal(live.medianDelayMin, 1);
+
+// 2. Recording + 90-day retention pruning
+const nowMs = new Date("2026-12-02T15:30:00").getTime();
+const oldMs = new Date(`${shiftDateIdDays("2026-12-02", -(MAX_HISTORY_DAYS + 5))}T10:00:00`).getTime();
+
+await recordLiveVehiclesToHistory([makeBus({ vehicleId: "999", routeName: "8", delaySeconds: 120 })], oldMs);
+await recordLiveVehiclesToHistory(
+  [
+    makeBus({ vehicleId: "415", routeName: "2", delaySeconds: 300 }), // +5 min (late)
+    makeBus({ vehicleId: "350", routeName: "C", delaySeconds: 60 }), // +1 min (on time)
+    makeBus({ vehicleId: "307", routeName: "EX", delaySeconds: -120 }), // -2 min (early)
+  ],
+  nowMs,
+);
+
+const stored = await loadAllHistoryRecords();
+assert.equal(stored.length, 3, "Rekordy starsze niż 90 dni powinny zostać automatycznie usunięte");
+assert.ok(
+  stored.every((r) => r.vehicleId !== "999"),
+  "Stary rekord sprzed > 90 dni został usunięty",
+);
+
+// 3. History analytics
+const hist = computeHistoryAnalytics(stored, {
+  days: 7,
+  line: "all",
+  timeOfDay: "all",
+  referenceDateId: "2026-12-02",
+});
+assert.equal(hist.totalTrips, 3);
+assert.equal(hist.onTimePct, 33);
+assert.equal(hist.latePct, 33);
+assert.equal(hist.earlyPct, 33);
+assert.equal(hist.distribution.early, 1);
+assert.equal(hist.distribution.onTime, 1);
+assert.equal(hist.distribution.late4to9, 1);
+
+await clearAllHistoryRecords();
+console.log("OK: analityka na żywo, historia kursów i retencja 90 dni (IndexedDB/fallback)");
