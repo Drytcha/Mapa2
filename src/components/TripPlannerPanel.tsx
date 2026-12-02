@@ -430,6 +430,59 @@ function JourneyCard({
 }
 
 /* -------------------------------------------------------------------------- */
+/*  Grupowanie przystanków o tej samej nazwie (wspólne słupki / perony)       */
+/* -------------------------------------------------------------------------- */
+
+interface GroupedSearchStop {
+  key: string;
+  name: string;
+  agency: string;
+  lat: number;
+  lon: number;
+  stopIds: string[];
+}
+
+function groupSearchStopsByName(stops: GtfsStopRecord[], limit = 6): GroupedSearchStop[] {
+  const byName = new Map<
+    string,
+    { name: string; agency: string; latSum: number; lonSum: number; stopIds: string[] }
+  >();
+  for (const stop of stops) {
+    const key = stop.normalizedName || stop.name.trim().toLowerCase();
+    const existing = byName.get(key);
+    if (existing) {
+      if (!existing.stopIds.includes(stop.id)) {
+        existing.stopIds.push(stop.id);
+        existing.latSum += stop.lat;
+        existing.lonSum += stop.lon;
+      }
+    } else {
+      byName.set(key, {
+        name: stop.name,
+        agency: stop.agency,
+        latSum: stop.lat,
+        lonSum: stop.lon,
+        stopIds: [stop.id],
+      });
+    }
+  }
+  const grouped: GroupedSearchStop[] = [];
+  for (const [key, entry] of byName) {
+    const count = entry.stopIds.length;
+    grouped.push({
+      key,
+      name: entry.name,
+      agency: entry.agency,
+      lat: entry.latSum / count,
+      lon: entry.lonSum / count,
+      stopIds: entry.stopIds,
+    });
+    if (grouped.length >= limit) break;
+  }
+  return grouped;
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Panel                                                                     */
 /* -------------------------------------------------------------------------- */
 
@@ -456,8 +509,11 @@ export default function TripPlannerPanel({
   embedded = false,
 }: TripPlannerPanelProps) {
   const [savedOpen, setSavedOpen] = useState(false);
+  const [originQuery, setOriginQuery] = useState("");
+  const [originResults, setOriginResults] = useState<GroupedSearchStop[]>([]);
+  const [originSearching, setOriginSearching] = useState(false);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<GtfsStopRecord[]>([]);
+  const [results, setResults] = useState<GroupedSearchStop[]>([]);
   const [searching, setSearching] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
@@ -502,7 +558,33 @@ export default function TripPlannerPanel({
     setPreference("nearest");
   }, [origin?.lat, origin?.lon, destination?.lat, destination?.lon]);
 
-  /* Wyszukiwarka celu po nazwie przystanku GTFS. */
+  /* Wyszukiwarka startu po nazwie przystanku GTFS (grupowanie po nazwie). */
+  useEffect(() => {
+    const q = originQuery.trim();
+    if (q.length < 2) {
+      setOriginResults([]);
+      setOriginSearching(false);
+      return;
+    }
+    let cancelled = false;
+    setOriginSearching(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const found = await searchGtfsStops(q, 30);
+        if (!cancelled) setOriginResults(groupSearchStopsByName(found, 6));
+      } catch {
+        if (!cancelled) setOriginResults([]);
+      } finally {
+        if (!cancelled) setOriginSearching(false);
+      }
+    }, 220);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [originQuery]);
+
+  /* Wyszukiwarka celu po nazwie przystanku GTFS (grupowanie po nazwie). */
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) {
@@ -514,8 +596,8 @@ export default function TripPlannerPanel({
     setSearching(true);
     const timer = window.setTimeout(async () => {
       try {
-        const found = await searchGtfsStops(q, 6);
-        if (!cancelled) setResults(found);
+        const found = await searchGtfsStops(q, 30);
+        if (!cancelled) setResults(groupSearchStopsByName(found, 6));
       } catch {
         if (!cancelled) setResults([]);
       } finally {
@@ -798,7 +880,10 @@ export default function TripPlannerPanel({
             <button
               type="button"
               onClick={() => {
+                setOriginQuery("");
+                setOriginResults([]);
                 setQuery("");
+                setResults([]);
                 onClearAll();
               }}
               className="flex items-center gap-0.5 rounded px-1 py-0.5 text-tiny font-bold text-mute transition-colors hover:bg-raised hover:text-danger"
@@ -809,48 +894,120 @@ export default function TripPlannerPanel({
             </button>
           )}
         </div>
-        <div className="mt-1 flex items-center gap-1.5">
-          <span
-            data-testid="trip-origin-value"
-            title={
-              origin
-                ? `${origin.label} (${origin.lat.toFixed(5)}, ${origin.lon.toFixed(5)})`
-                : undefined
-            }
-            className={cn(
-              "min-w-0 flex-1 truncate rounded-lg border px-2 py-1.5 text-2sm font-bold",
-              origin
-                ? "border-line bg-raised text-ink"
-                : "border-dashed border-line-strong bg-transparent text-mute",
-            )}
-          >
-            {origin ? origin.label : "nie ustawiono"}
-          </span>
-          <button
-            type="button"
-            onClick={locateMe}
-            disabled={locating}
-            className="flex shrink-0 items-center gap-1 rounded-lg border border-line px-2 py-1.5 text-tiny font-extrabold text-ink-soft transition-colors hover:bg-raised hover:text-ink disabled:opacity-60"
-          >
-            {locating ? (
-              <Loader2 className="h-3 w-3 animate-spin" strokeWidth={2.4} />
-            ) : (
-              <LocateFixed className="h-3 w-3" strokeWidth={2.4} />
-            )}
-            Lokalizacja
-          </button>
-          {pickButton("origin")}
-          {origin && (
+        {origin ? (
+          <div className="mt-1 flex items-center gap-1.5">
+            <span
+              data-testid="trip-origin-value"
+              title={`${origin.label} (${origin.lat.toFixed(5)}, ${origin.lon.toFixed(5)})`}
+              className="min-w-0 flex-1 truncate rounded-lg border border-line bg-raised px-2 py-1.5 text-2sm font-bold text-ink"
+            >
+              {origin.label}
+            </span>
             <button
               type="button"
-              onClick={() => onOriginChange(null)}
+              onClick={locateMe}
+              disabled={locating}
+              className="flex shrink-0 items-center gap-1 rounded-lg border border-line px-2 py-1.5 text-tiny font-extrabold text-ink-soft transition-colors hover:bg-raised hover:text-ink disabled:opacity-60"
+            >
+              {locating ? (
+                <Loader2 className="h-3 w-3 animate-spin" strokeWidth={2.4} />
+              ) : (
+                <LocateFixed className="h-3 w-3" strokeWidth={2.4} />
+              )}
+              Lokalizacja
+            </button>
+            {pickButton("origin")}
+            <button
+              type="button"
+              onClick={() => {
+                setOriginQuery("");
+                setOriginResults([]);
+                onOriginChange(null);
+              }}
               aria-label="Wyczyść punkt startowy"
               className="grid h-6 w-6 shrink-0 place-items-center rounded-lg text-mute transition-colors hover:bg-raised hover:text-ink"
             >
               <X className="h-3 w-3" strokeWidth={2.4} />
             </button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="relative mt-1">
+            <div className="flex items-center gap-1.5">
+              <span className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-line bg-surface px-2 py-1.5 focus-within:border-brand/60">
+                {originSearching ? (
+                  <Loader2 className="h-3 w-3 shrink-0 animate-spin text-mute" strokeWidth={2.4} />
+                ) : (
+                  <Search className="h-3 w-3 shrink-0 text-mute" strokeWidth={2.4} />
+                )}
+                <input
+                  data-testid="trip-origin-input"
+                  value={originQuery}
+                  onChange={(event) => setOriginQuery(event.target.value)}
+                  placeholder="Szukaj przystanku startowego…"
+                  className="w-full min-w-0 bg-transparent text-2sm font-bold text-ink outline-none placeholder:font-semibold placeholder:text-mute"
+                />
+                {originQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOriginQuery("");
+                      setOriginResults([]);
+                    }}
+                    aria-label="Wyczyść wyszukiwanie startu"
+                    className="grid h-4 w-4 shrink-0 place-items-center rounded text-mute hover:text-ink"
+                  >
+                    <X className="h-2.5 w-2.5" strokeWidth={2.6} />
+                  </button>
+                )}
+              </span>
+              <button
+                type="button"
+                onClick={locateMe}
+                disabled={locating}
+                className="flex shrink-0 items-center gap-1 rounded-lg border border-line px-2 py-1.5 text-tiny font-extrabold text-ink-soft transition-colors hover:bg-raised hover:text-ink disabled:opacity-60"
+              >
+                {locating ? (
+                  <Loader2 className="h-3 w-3 animate-spin" strokeWidth={2.4} />
+                ) : (
+                  <LocateFixed className="h-3 w-3" strokeWidth={2.4} />
+                )}
+                Lokalizacja
+              </button>
+              {pickButton("origin")}
+            </div>
+            {originResults.length > 0 && (
+              <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-lg border border-line bg-surface shadow-[0_12px_32px_rgba(9,35,23,0.2)]">
+                {originResults.map((stop) => (
+                  <button
+                    key={stop.key}
+                    type="button"
+                    onClick={() => {
+                      onOriginChange({
+                        lat: stop.lat,
+                        lon: stop.lon,
+                        label: stop.name,
+                        stopId: stop.stopIds.length === 1 ? stop.stopIds[0] : undefined,
+                        stopIds: stop.stopIds,
+                      });
+                      onPickTargetChange(null);
+                      setOriginQuery("");
+                      setOriginResults([]);
+                    }}
+                    className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left transition-colors hover:bg-brand-soft/70"
+                  >
+                    <MapPin className="h-2.5 w-2.5 shrink-0 text-brand-ink" strokeWidth={2.4} />
+                    <span className="min-w-0 flex-1 truncate text-mini font-bold text-ink">
+                      {stop.name}
+                    </span>
+                    <span className="shrink-0 text-2xs font-bold uppercase text-mute">
+                      {stop.agency}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {locateError && <p className="mt-1 text-tiny font-semibold text-warning">{locateError}</p>}
 
         {/* Dokąd */}
@@ -925,14 +1082,15 @@ export default function TripPlannerPanel({
               <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-lg border border-line bg-surface shadow-[0_12px_32px_rgba(9,35,23,0.2)]">
                 {results.map((stop) => (
                   <button
-                    key={stop.id}
+                    key={stop.key}
                     type="button"
                     onClick={() => {
                       onDestinationChange({
                         lat: stop.lat,
                         lon: stop.lon,
                         label: stop.name,
-                        stopId: stop.id,
+                        stopId: stop.stopIds.length === 1 ? stop.stopIds[0] : undefined,
+                        stopIds: stop.stopIds,
                       });
                       onPickTargetChange(null);
                       setQuery("");
