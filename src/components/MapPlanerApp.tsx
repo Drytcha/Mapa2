@@ -260,8 +260,12 @@ function MapPlanerWorkspace() {
       ? boot.vehicle
       : (fleet[0]?.id ?? "");
 
-  const [isRailViewport, setIsRailViewport] = useState(() => true);
-  const isRailViewportRef = useRef(true);
+  const [isRailViewport, setIsRailViewport] = useState(() =>
+    typeof window === "undefined" || typeof window.matchMedia !== "function"
+      ? true
+      : window.matchMedia("(min-width: 768px)").matches,
+  );
+  const isRailViewportRef = useRef(isRailViewport);
   /** Stała faza próbkowania dziennika ulubionych (patrz `recordFavoriteBusSightings`). */
   const sightingPhaseRef = useRef(Math.floor(Math.random() * SIGHTING_MIN_GAP_MS));
   isRailViewportRef.current = isRailViewport;
