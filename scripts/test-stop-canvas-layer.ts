@@ -15,5 +15,6 @@ assert.match(map, /group\.clearLayers\(\);\s*stopMarkersRef\.current\.clear\(\)/
 assert.match(map, /map\.on\("moveend zoomend", scheduleSync\)/);
 assert.match(css, /\[data-zoom-tier="city"\] \.leaflet-stops-pane,[\s\S]*?visibility: hidden/);
 assert.match(css, /input\[data-search-field\]/);
-assert.match(css, /\.live-bus-chip,\s*\.live-bus-op\s*\{\s*box-shadow: none/);
+const markerCss = css.slice(css.indexOf(".live-bus-wrap {"), css.indexOf("/* Numer przystanku"));
+assert.doesNotMatch(markerCss, /box-shadow|drop-shadow|animation:/);
 console.log("OK: przystanki znikają przy oddaleniu i wracają od zoom 14.5, bez kropek canvasu");

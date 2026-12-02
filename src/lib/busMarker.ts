@@ -1,15 +1,8 @@
 import { escapeHtml, formatDutyCode, isSameDutyLine, parseDutyPair } from "./core/text";
-import {
-  DELAY_STYLES,
-  delayTone,
-  describeDelay,
-  formatDelay,
-  formatSpeed,
-  formatVehicleNumber,
-} from "./delay";
+import { DELAY_STYLES, delayTone, describeDelay, formatSpeed, formatVehicleNumber } from "./delay";
 import type { LiveBusVehicle } from "./types";
 
-/** Direction, line, vehicle number, speed and delay stay visible; extra duty is optional. */
+/** Compact map label; speed and punctuality details remain in the tooltip and vehicle card. */
 export interface BusLabelOptions {
   kursowka: boolean;
   vehicleNumber: boolean;
@@ -110,31 +103,19 @@ export function buildBusMarker(
   const { labelHtml, hasExtra } = buildMarkerLabelHtml(bus, options);
   const compact = !hasExtra;
   const speedText = formatSpeed(bus.speedKmh);
-  const delayText = formatDelay(bus.delaySeconds);
   const delayDescription = describeDelay(bus.delaySeconds);
 
   const bearing = hasBearing ? ((bus.bearing! % 360) + 360) % 360 : 0;
   const direction = hasBearing
-    ? `<span class="live-bus-arrow" style="transform:rotate(${bearing}deg)" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 1.8L20.8 20.6L12 16L3.2 20.6L12 1.8Z" fill="currentColor" stroke="rgba(255,255,255,0.95)" stroke-width="2.3" stroke-linejoin="round"/></svg></span>`
+    ? `<span class="live-bus-arrow" style="transform:rotate(${bearing}deg)" aria-hidden="true"></span>`
     : '<span class="live-bus-dot" title="Brak danych o kierunku jazdy" aria-hidden="true"></span>';
-
-  const opLetter = bus.operatorKey === "mzuk" ? "M" : bus.operatorKey === "ska" ? "Ś" : "?";
-  const operatorBadge = compact
-    ? ""
-    : `<span class="live-bus-op live-bus-op--${bus.operatorKey}">${opLetter}</span>`;
-  // Serduszko na pigułce: ulubione autobusy od razu widać na mapie.
   const favoriteBadge = options.favorite
-    ? `<span class="live-bus-favorite" data-testid="live-bus-favorite-badge" title="Ulubiony autobus" aria-label="Ulubiony autobus"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.3-9A5.6 5.6 0 0 1 12 6.4 5.6 5.6 0 0 1 21.3 12C19.5 16.4 12 21 12 21z"/></svg></span>`
+    ? '<span class="live-bus-favorite" data-testid="live-bus-favorite-badge" title="Ulubiony autobus" aria-label="Ulubiony autobus">♥</span>'
     : "";
-  const pill = `${operatorBadge}${direction}${favoriteBadge}<span class="live-bus-label">${labelHtml}</span>`;
-
   const html = [
-    `<div class="live-bus-wrap${selected ? " live-bus-wrap--selected" : ""}${options.favorite ? " live-bus-wrap--favorite" : ""}" data-vehicle-id="${escapeHtml(bus.vehicleId)}" style="--delay-bg:${style.bg};--delay-fg:${style.fg};">`,
-    `<div class="live-bus${compact ? " live-bus--compact" : " live-bus--with-op"}${selected ? " live-bus--selected" : ""}" style="--route-color:${escapeHtml(bus.routeColor || "#0d4f3b")}">`,
-    pill,
-    `</div>`,
-    `<div class="live-bus-chip"><span>${escapeHtml(speedText)}</span><span class="live-bus-sep">|</span>`,
-    `<span class="live-bus-delay" title="${escapeHtml(delayDescription)}">${escapeHtml(delayText)}</span></div></div>`,
+    `<div class="live-bus-wrap${selected ? " live-bus-wrap--selected" : ""}${options.favorite ? " live-bus-wrap--favorite" : ""}" data-vehicle-id="${escapeHtml(bus.vehicleId)}" style="--delay-bg:${style.bg};--delay-fg:${style.fg};--route-color:${escapeHtml(bus.routeColor || "#0d4f3b")}">`,
+    `<div class="live-bus${compact ? " live-bus--compact" : ""}${selected ? " live-bus--selected" : ""}">`,
+    `${direction}${favoriteBadge}<span class="live-bus-label">${labelHtml}</span></div></div>`,
   ].join("");
 
   const line = normalizeBusLine(bus.routeName);
@@ -159,10 +140,9 @@ export function buildBusMarker(
     ),
   ].join("");
 
-  const directionTemplate = hasBearing
-    ? `<span class="live-bus-arrow" style="transform:rotate(0deg)" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 1.8L20.8 20.6L12 16L3.2 20.6L12 1.8Z" fill="currentColor" stroke="rgba(255,255,255,0.95)" stroke-width="2.3" stroke-linejoin="round"/></svg></span>`
-    : direction;
-  const templateKey = `${selected ? 1 : 0}|${options.favorite ? 1 : 0}|${style.bg}|${style.fg}|${bus.routeColor || "#0d4f3b"}|${operatorBadge}|${directionTemplate}|${labelHtml}|${speedText}|${delayText}|${delayDescription}`;
+  // Wskaźnik kierunku obracamy osobno. Prędkość i opóźnienie są w tooltipie;
+  // ich zmiana nie wymaga tworzenia całej ikony na nowo.
+  const templateKey = `${selected ? 1 : 0}|${options.favorite ? 1 : 0}|${style.bg}|${style.fg}|${bus.routeColor || "#0d4f3b"}|${hasBearing ? 1 : 0}|${labelHtml}`;
 
   return { html, tooltip, templateKey };
 }

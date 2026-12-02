@@ -130,6 +130,31 @@ for (const [seconds, tone] of [
   );
   assert.ok(html.includes("--delay-bg:#64748b"));
 }
+// Marker jest płaski i lekki; zmiana prędkości / kąta bez zmiany tonu nie przebudowuje DOM.
+{
+  const options = { kursowka: true, vehicleNumber: true, favorite: true };
+  const a = buildBusMarker({ ...bus, bearing: 90, speedKmh: 20, delaySeconds: 30 }, options, false);
+  const b = buildBusMarker(
+    { ...bus, bearing: 120, speedKmh: 45, delaySeconds: 60 },
+    options,
+    false,
+  );
+  assert.equal(a.templateKey, b.templateKey);
+  assert.notEqual(a.tooltip, b.tooltip, "dymek nadal odświeża prędkość i opóźnienie");
+  assert.match(a.html, /live-bus-arrow/);
+  assert.match(a.html, /live-bus-line/);
+  assert.match(a.html, /live-bus-favorite-badge/);
+  assert.doesNotMatch(a.html, /<svg|live-bus-chip|live-bus-op/);
+  assert.notEqual(
+    a.templateKey,
+    buildBusMarker({ ...bus, bearing: 90, delaySeconds: 300 }, options, false).templateKey,
+    "zmiana koloru opóźnienia odświeża ikonę",
+  );
+  assert.notEqual(
+    a.templateKey,
+    buildBusMarker({ ...bus, bearing: null, delaySeconds: 30 }, options, false).templateKey,
+  );
+}
 const snapshot = {
   vehicles: [bus],
   traffic: { recommendedPeakPercent: 0 },

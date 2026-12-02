@@ -717,260 +717,74 @@ path.course-stop--tappable:hover {
 
 .live-bus-wrap {
   display: flex;
-  flex-direction: column;
+  justify-content: center;
   align-items: center;
-  gap: 4px;
-  width: 224px;
+  width: 160px;
   pointer-events: none;
-  transform-origin: center 15px;
-  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.live-bus-wrap:hover {
-  transform: scale(1.08);
-}
-.live-bus-wrap--selected {
-  transform: scale(1.14);
 }
 .live-bus-wrap > * {
   pointer-events: auto;
 }
 .live-bus {
-  position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 4px;
-  min-width: 0;
-  width: max-content;
-  white-space: nowrap;
-  height: 29px;
-  padding: 0 10px 0 7px;
-  border-radius: 999px;
+  min-height: 26px;
+  padding: 0 7px;
+  border: 1.5px solid #fff;
+  border-radius: 7px;
   background: var(--delay-bg, #cbd5e1);
   color: var(--delay-fg, #0f172a);
-  border: 2.5px solid #ffffff;
   font-family: var(--font-mono);
-  font-size: calc(11.6px * var(--text-scale));
+  font-size: calc(11px * var(--text-scale));
   font-weight: 800;
-  line-height: 1;
-  box-shadow:
-    0 0 0 2px rgba(9, 14, 22, 0.86),
-    0 6px 16px rgb(0 0 0 / 50%);
-  transition:
-    box-shadow 0.16s ease,
-    transform 0.16s ease;
-}
-.dark .live-bus {
-  box-shadow:
-    0 0 0 2px rgba(2, 6, 12, 0.94),
-    0 0 16px rgba(255, 255, 255, 0.14),
-    0 8px 20px rgb(0 0 0 / 68%);
-}
-[data-zoom-tier="close"] .live-bus--with-op,
-.live-bus-wrap:hover .live-bus--with-op,
-.live-bus-wrap--selected .live-bus--with-op {
-  padding-left: 11px;
-}
-.leaflet-vehicles-pane .live-bus,
-.leaflet-vehicles-pane .live-bus-chip {
+  white-space: nowrap;
   cursor: pointer;
 }
 .live-bus:hover {
-  z-index: 5;
-  box-shadow:
-    0 0 0 3px rgba(255, 255, 255, 0.98),
-    0 0 0 5px rgba(15, 23, 42, 0.72),
-    0 10px 26px rgb(0 0 0 / 62%);
+  outline: 2px solid #0f172a;
 }
 .live-bus--selected {
-  border-color: #ffffff;
-  box-shadow:
-    0 0 0 3.5px #d7f36e,
-    0 0 0 6px rgba(9, 25, 18, 0.88),
-    0 10px 30px rgba(0, 0, 0, 0.72);
+  outline: 3px solid #d7f36e;
+  outline-offset: 1px;
 }
-/* Adaptacyjny wygląd autobusów zależny od zoomu:
-   - Na każdym zoomie widoczna wyraźna, kontrastowa pigułka „▲ Linia | #Wóz” (albo sam „▲ #Wóz” gdy brak linii).
-   - Dodatkowy dymek „km/h | opóźnienie” i opcjonalna kursówka (/brygada) dopiero z bliska (>= 14.5) albo po zaznaczeniu. */
-[data-zoom-tier="city"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-chip,
-[data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-chip,
-[data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-extra,
-[data-zoom-tier="city"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-op,
-[data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-op {
-  display: none;
-}
-[data-zoom-tier="city"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus {
-  height: 26px;
-  padding: 0 8.5px 0 6px;
-  font-size: calc(10.7px * var(--text-scale));
-  border-width: 2.25px;
-}
-[data-zoom-tier="city"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-line,
-[data-zoom-tier="city"]
-  .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
-  .live-bus-veh--solo {
-  font-size: calc(12px * var(--text-scale));
-}
-[data-zoom-tier="city"]
-  .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
-  .live-bus-veh:not(.live-bus-veh--solo) {
-  font-size: calc(10.2px * var(--text-scale));
-}
-[data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus {
-  height: 23px;
-  padding: 0 7.5px 0 5px;
-  font-size: calc(9.8px * var(--text-scale));
-  border-width: 2px;
-}
-[data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-line,
-[data-zoom-tier="far"]
-  .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
-  .live-bus-veh--solo {
-  font-size: calc(10.7px * var(--text-scale));
-}
-[data-zoom-tier="far"]
-  .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
-  .live-bus-veh:not(.live-bus-veh--solo) {
-  font-size: calc(9.4px * var(--text-scale));
-}
-[data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-arrow {
-  width: 17px;
-  height: 17px;
-}
-[data-zoom-tier="far"]
-  .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected)
-  .live-bus-arrow
-  svg {
-  width: 15px;
-  height: 15px;
-}
-/* Telefon: wyraźne, łatwe do trafienia palcem pigułki autobusów. */
-@media (max-width: 640px) {
-  .leaflet-vehicles-pane .live-bus {
-    height: 25px;
-    min-width: 0;
-    padding: 0 8px 0 5.5px;
-    font-size: calc(10.7px * var(--text-scale));
-    border-width: 2px;
-  }
-  [data-zoom-tier="close"] .leaflet-vehicles-pane .live-bus--with-op,
-  .leaflet-vehicles-pane .live-bus-wrap:hover .live-bus--with-op,
-  .leaflet-vehicles-pane .live-bus-wrap--selected .live-bus--with-op {
-    padding-left: 10px;
-  }
-  .leaflet-vehicles-pane .live-bus-op {
-    width: calc(15px * var(--text-scale));
-    height: calc(15px * var(--text-scale));
-    font-size: calc(8px * var(--text-scale));
-  }
-  .leaflet-vehicles-pane .live-bus-chip {
-    font-size: calc(8.5px * var(--text-scale));
-  }
-  .leaflet-vehicles-pane .live-bus-arrow {
-    width: 18px;
-    height: 18px;
-  }
-  .leaflet-vehicles-pane .live-bus-arrow svg {
-    width: 15.5px;
-    height: 15.5px;
-  }
-}
-.live-bus-op {
-  position: absolute;
-  left: -6px;
-  top: -6px;
-  display: grid;
-  place-items: center;
-  width: calc(18px * var(--text-scale));
-  height: calc(18px * var(--text-scale));
-  border-radius: 50%;
-  border: 1.75px solid #ffffff;
-  font-family: var(--font-sans);
-  font-size: calc(8.9px * var(--text-scale));
-  font-weight: 900;
-  box-shadow:
-    0 0 0 1px rgba(15, 23, 42, 0.72),
-    0 2px 5px rgb(0 0 0 / 48%);
-}
-.live-bus-op {
-  background: var(--delay-bg, #cbd5e1);
-  color: var(--delay-fg, #0f172a);
+.live-bus-wrap--favorite:not(.live-bus-wrap--selected) .live-bus {
+  border-color: #e11d48;
 }
 .live-bus-arrow {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  filter: drop-shadow(0 1px 2.5px rgba(0, 0, 0, 0.52));
+  width: 0;
+  height: 0;
+  flex: none;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 9px solid currentColor;
 }
-.live-bus-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 3.5px;
-  letter-spacing: -0.015em;
+.live-bus-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
 }
-.live-bus-primary {
-  display: inline-flex;
-  align-items: baseline;
-}
+.live-bus-label,
 .live-bus-veh-group,
 .live-bus-extra {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
 }
-.live-bus-line {
-  font-size: calc(12.9px * var(--text-scale));
-  font-weight: 900;
-}
-.live-bus-veh {
-  font-size: calc(10.7px * var(--text-scale));
-  font-weight: 800;
-  opacity: 0.96;
-}
-.live-bus-veh--solo {
-  font-size: calc(12.4px * var(--text-scale));
-  font-weight: 900;
-  opacity: 1;
+.live-bus-primary {
+  display: inline-flex;
 }
 .live-bus-sep {
-  opacity: 0.6;
-  font-weight: 700;
+  opacity: 0.65;
 }
-/* Keep the direction and line readable without a wide default hitbox. */
-.live-bus--compact {
-  min-width: 0;
-  padding: 0 8.5px 0 6px;
-  gap: 3.5px;
-}
-
-/* Serduszko na pigułce ulubionego autobusu — widoczne na każdym zoomie. */
 .live-bus-favorite {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 12px;
-  height: 12px;
-  flex: 0 0 auto;
-  color: #e11d48;
-  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.95));
+  color: #be123c;
+  font-family: sans-serif;
+  font-size: calc(12px * var(--text-scale));
 }
-.live-bus-favorite svg {
-  width: 11px;
-  height: 11px;
-}
-[data-zoom-tier="far"] .live-bus-wrap:not(.live-bus-wrap--selected) .live-bus-favorite svg {
-  width: 9.5px;
-  height: 9.5px;
-}
-/* Ulubione nie znikają w tłumie — wyraźna różowa obwódka odróżnia je na mapie. */
-.live-bus-wrap--favorite:not(.live-bus-wrap--selected) .live-bus {
-  border-color: #f43f5e;
-  box-shadow:
-    0 0 0 2px rgba(225, 29, 72, 0.72),
-    0 6px 16px rgb(0 0 0 / 50%);
+[data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-extra {
+  display: none;
 }
 
 /* Numer przystanku (1, 2, 3…) wewnątrz kółka na wybranej trasie kursu / linii */
@@ -998,37 +812,6 @@ path.course-stop--tappable:hover {
 [data-zoom-tier="far"] .course-stop-num {
   font-size: calc(8px * var(--text-scale));
 }
-.live-bus-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: currentColor;
-  border: 1.5px solid rgba(255, 255, 255, 0.85);
-  opacity: 0.95;
-}
-.live-bus-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 19px;
-  padding: 0 8.5px;
-  border-radius: 9px;
-  border: 1.5px solid rgb(255 255 255 / 95%);
-  background: var(--delay-bg, #475569);
-  color: var(--delay-fg, #ffffff);
-  font-family: var(--font-mono);
-  font-size: calc(9.8px * var(--text-scale));
-  font-weight: 800;
-  line-height: 1;
-  white-space: nowrap;
-  box-shadow:
-    0 0 0 1px rgba(15, 23, 42, 0.75),
-    0 3px 10px rgb(0 0 0 / 48%);
-}
-.live-bus-delay {
-  font-weight: 900;
-}
-
 /* ------------------------ Trip Planner Overlay --------------------------- */
 
 .trip-marker-wrap {
@@ -1577,25 +1360,6 @@ input[type="range"] {
 }
 .user-location--heading .user-location-heading {
   display: block;
-}
-
-/* Płaskie znaczniki pojazdów: obwódki zachowują czytelność, bez rzucanych cieni. */
-.live-bus,
-.dark .live-bus,
-.live-bus:hover,
-.live-bus--selected,
-.live-bus-wrap--favorite:not(.live-bus-wrap--selected) .live-bus,
-.live-bus-chip,
-.live-bus-op {
-  box-shadow: none;
-}
-.live-bus--selected {
-  outline: 3px solid #d7f36e;
-  outline-offset: 1px;
-}
-.live-bus-arrow,
-.live-bus-favorite {
-  filter: none;
 }
 
 /* Wyszukiwarki pozostają skalowalne ustawieniem rozmiaru tekstu. */
