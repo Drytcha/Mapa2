@@ -611,8 +611,8 @@ function MapInfoSidebarInner({
   // so we give them a clean slim navigation strip at top ("← Menu" + "Zwiń").
   const isCustomCardView =
     view === "planner" || view === "stop" || view === "bus" || view === "course";
-  // Menu pozostaje wąską szufladą, ale narzędzia na telefonie mają cały ekran.
-  const mobileFullView = !showRail && view !== "home";
+  // Na telefonie zarówno menu, jak i jego widoki zajmują cały dostępny ekran.
+  const mobileFullView = !showRail;
 
   return (
     <div
@@ -795,16 +795,6 @@ function MapInfoSidebarInner({
         </nav>
       )}
 
-      {/* Tło zamykające szufladę wyłącznie na telefonie (<md) */}
-      {open && !showRail && !mobileFullView && (
-        <button
-          type="button"
-          aria-label="Zwiń panel boczny i pokaż mapę"
-          onClick={onClose}
-          className="pointer-events-auto absolute inset-0 bg-black/15 transition-opacity md:hidden"
-        />
-      )}
-
       {/* Główny rozwijany panel boczny */}
       <aside
         ref={asideRef}
@@ -821,9 +811,12 @@ function MapInfoSidebarInner({
             : undefined
         }
         className={cn(
-          "pointer-events-auto absolute inset-y-0 flex h-full w-[min(320px,86vw)] flex-col overflow-hidden border-r border-line/55 bg-surface shadow-[8px_0_30px_rgba(15,23,42,0.10)] transition-transform duration-200 ease-out",
+          "pointer-events-auto flex flex-col overflow-hidden border-r border-line/55 bg-surface shadow-[8px_0_30px_rgba(15,23,42,0.10)] transition-transform duration-200 ease-out",
           mobileFullView
-            ? "w-full"
+            ? "fixed inset-0 h-[100dvh] w-screen"
+            : "absolute inset-y-0 h-full w-[min(320px,86vw)]",
+          mobileFullView
+            ? ""
             : showRail && customWidth !== null
               ? "sm:w-[var(--sidebar-w)]"
               : showRail && isStaff
