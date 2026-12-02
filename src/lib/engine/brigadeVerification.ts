@@ -82,13 +82,40 @@ const dynamicDutyOperators = new Map<string, "ska" | "mzuk">(
   Object.entries(dutyOperatorsJson as Record<string, "ska" | "mzuk">),
 );
 
+/**
+ * Przewoźnik „domyślny” dla kodu kursówki — używany, gdy nie znamy typu dnia
+ * (brak identyfikatora rozkładu albo paczka GTFS ma `service_id`, których nie
+ * ma w rosterze, np. po zmianie wydania). Część kursówek ma **różnych**
+ * przewoźników w zależności od typu dnia (15/02: MZUK w dni robocze, ŚKA w
+ * soboty, niedziele i święta; podobnie C/03, 5/02, 18/02…), więc wcześniejsza
+ * reguła „pierwszy klucz w kolejności pliku” dawała wynik zależny od układu
+ * JSON-a. Przyjmujemy wariant `RS` (dni robocze — 5 z 7 dni); gdy go nie ma,
+ * pierwszy wpis dla kodu.
+ */
+const WEEKDAY_SERVICE_SUFFIX = "_RS";
 const defaultOperatorByDuty = new Map<string, "ska" | "mzuk">();
-for (const [key, op] of dynamicDutyOperators) {
-  const code = key.split("|")[1];
-  if (code && !defaultOperatorByDuty.has(code)) {
-    defaultOperatorByDuty.set(code, op);
+
+function pickDefaultOperator(code: string): "ska" | "mzuk" | undefined {
+  let first: "ska" | "mzuk" | undefined;
+  for (const [key, op] of dynamicDutyOperators) {
+    const sep = key.indexOf("|");
+    if (key.slice(sep + 1) !== code) continue;
+    if (key.slice(0, sep).endsWith(WEEKDAY_SERVICE_SUFFIX)) return op;
+    first ??= op;
+  }
+  return first;
+}
+
+function rebuildDefaultOperators(): void {
+  defaultOperatorByDuty.clear();
+  for (const key of dynamicDutyOperators.keys()) {
+    const code = key.slice(key.indexOf("|") + 1);
+    if (!code || defaultOperatorByDuty.has(code)) continue;
+    const op = pickDefaultOperator(code);
+    if (op) defaultOperatorByDuty.set(code, op);
   }
 }
+rebuildDefaultOperators();
 
 export function updateDynamicDutyOperators(
   incoming: Record<string, "ska" | "mzuk"> | null | undefined,
@@ -99,12 +126,11 @@ export function updateDynamicDutyOperators(
     if (op !== "ska" && op !== "mzuk") continue;
     if (dynamicDutyOperators.get(key) !== op) {
       dynamicDutyOperators.set(key, op);
-      const code = key.split("|")[1];
-      if (code) defaultOperatorByDuty.set(code, op);
       changed = true;
     }
   }
   if (changed) {
+    rebuildDefaultOperators();
     rosterRevision += 1;
     snapshotRosters.clear();
   }

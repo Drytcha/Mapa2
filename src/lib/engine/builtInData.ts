@@ -66,6 +66,19 @@ export interface DutySnapshotFile {
   routes: string[];
   dutyOperators?: Record<string, "ska" | "mzuk">;
   patterns: DutySnapshotPattern[];
+  /**
+   * Ręczne korekty przewoźnika dokonane po wygenerowaniu migawki (np. zgłoszenie
+   * dyspozytora). Informacyjne — aplikacja czyta wyłącznie `dutyOperators`
+   * i `patterns[].duties[].operator`, które korekta zmienia w tej samej edycji.
+   */
+  manualCorrections?: Array<{
+    duty: string;
+    operator: "ska" | "mzuk";
+    /** Dla których wariantów dni obowiązuje, np. „RS (dni robocze)”. */
+    dayType?: string;
+    at: string;
+    reason: string;
+  }>;
 }
 
 /* -------------------------------------------------------------------------- */
