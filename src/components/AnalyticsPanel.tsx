@@ -1,3 +1,4 @@
+import VehicleHistory from "./VehicleHistory";
 import HistoryCharts from "./HistoryCharts";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, BarChart3, Clock, History, Radio, Search, Trash2 } from "lucide-react";
@@ -61,6 +62,7 @@ export default function AnalyticsPanel({
   const [daysRange, setDaysRange] = useState<7 | 30 | 90>(7);
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDayFilter>("all");
   const [selectedLine, setSelectedLine] = useState<string>("all");
+  const [selectedHistoryVehicle, setSelectedHistoryVehicle] = useState("");
 
   useEffect(() => {
     if (tab !== "history") return;
@@ -321,7 +323,18 @@ export default function AnalyticsPanel({
                           className="cursor-pointer transition-colors hover:bg-brand-soft/40"
                         >
                           <td className="metric whitespace-nowrap px-2 py-1.5 font-bold text-ink">
-                            #{row.vehicleId}
+                            <button
+                              type="button"
+                              className="underline decoration-brand/50 underline-offset-2"
+                              title="Historia tego pojazdu"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setSelectedHistoryVehicle(row.vehicleId);
+                                setTab("history");
+                              }}
+                            >
+                              #{row.vehicleId}
+                            </button>
                           </td>
                           <td className="px-2 py-1.5">
                             <span className="metric inline-flex min-h-5 items-center rounded bg-brand px-1.5 py-0.5 text-tiny font-extrabold text-on-brand">
@@ -436,6 +449,16 @@ export default function AnalyticsPanel({
             </div>
           </div>
 
+          {!historyLoading && visibleHistoryRecords.length > 0 && (
+            <VehicleHistory
+              records={visibleHistoryRecords}
+              days={daysRange}
+              line={selectedLine}
+              timeOfDay={timeOfDay}
+              selectedVehicle={selectedHistoryVehicle}
+              onSelectVehicle={setSelectedHistoryVehicle}
+            />
+          )}
           {historyLoading ? (
             <div className="rounded-xl border border-line bg-surface p-6 text-center text-2sm text-mute">
               Ładowanie historii…

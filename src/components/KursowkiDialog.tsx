@@ -91,7 +91,7 @@ export default function KursowkiDialog({
       const res = await syncWalbrzychGtfs({ forceLive: true });
       await loadLines();
       setSyncNotice(
-        `Zaktualizowano z gtfs.walbrzych.eu: wydanie ${res.version.split("+")[0]} (${res.routes} linii, ${res.trips} kursów).`,
+        `Wczytano rozkład: ${res.source}, wydanie ${res.version.split("+")[0]} (${res.routes} linii, ${res.trips} kursów).`,
       );
     } catch (cause) {
       setLoadError(

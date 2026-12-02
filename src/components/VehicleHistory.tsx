@@ -1,0 +1,193 @@
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import type { HistoricalTripRecord, TimeOfDayFilter } from "@/lib/analyticsHistoryStore";
+import { filterHistory } from "@/lib/historyInsights";
+import {
+  matchHistoricalScheduledStops,
+  type HistoricalScheduledStop,
+} from "@/lib/historyTripStops";
+
+const dateTime = (value: number) =>
+  new Date(value).toLocaleString("pl-PL", {
+    timeZone: "Europe/Warsaw",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+const clock = (value: number) =>
+  new Date(value).toLocaleTimeString("pl-PL", {
+    timeZone: "Europe/Warsaw",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+export default function VehicleHistory({
+  records,
+  days,
+  line,
+  timeOfDay,
+  selectedVehicle,
+  onSelectVehicle,
+}: {
+  records: readonly HistoricalTripRecord[];
+  days: number;
+  line: string;
+  timeOfDay: TimeOfDayFilter;
+  selectedVehicle: string;
+  onSelectVehicle: (id: string) => void;
+}) {
+  const [selectedTrip, setSelectedTrip] = useState<HistoricalTripRecord | null>(null);
+  const [stops, setStops] = useState<HistoricalScheduledStop[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const vehicles = useMemo(
+    () =>
+      [...new Set(records.map((r) => r.vehicleId).filter(Boolean))].sort((a, b) =>
+        a.localeCompare(b, "pl", { numeric: true }),
+      ),
+    [records],
+  );
+  const trips = useMemo(
+    () =>
+      filterHistory(records, days, line, timeOfDay)
+        .filter((r) => r.vehicleId === selectedVehicle)
+        .sort((a, b) => b.firstSeenMs - a.firstSeenMs),
+    [records, days, line, timeOfDay, selectedVehicle],
+  );
+  useEffect(() => {
+    setSelectedTrip(null);
+  }, [selectedVehicle, days, line, timeOfDay]);
+  useEffect(() => {
+    if (!selectedTrip) return;
+    let cancelled = false;
+    setStops(null);
+    setLoading(true);
+    void import("@/lib/engine/gtfsStore")
+      .then(({ ensureGtfsSeeded }) => ensureGtfsSeeded())
+      .then((store) => {
+        if (!cancelled) setStops(matchHistoricalScheduledStops(selectedTrip, store.base));
+      })
+      .catch(() => {
+        if (!cancelled) setStops(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedTrip]);
+  const lines = [...new Set(trips.map((t) => t.line).filter(Boolean))];
+  const duties = [...new Set(trips.map((t) => t.brigade).filter((b) => b && b !== "—"))];
+  return (
+    <section
+      className="shrink-0 rounded-xl border border-line bg-surface p-3"
+      data-testid="vehicle-history"
+    >
+      <h3 className="text-sm font-extrabold text-ink">Historia pojazdu</h3>
+      <label className="mt-2 flex items-center gap-2 text-2sm font-bold text-mute">
+        Pojazd
+        <select
+          aria-label="Wybierz pojazd do analizy"
+          value={selectedVehicle}
+          onChange={(e) => onSelectVehicle(e.target.value)}
+          className="min-w-0 flex-1 rounded-lg border border-line bg-raised px-2 py-1.5 text-ink"
+        >
+          <option value="">Wybierz autobus</option>
+          {vehicles.map((id) => (
+            <option key={id} value={id}>
+              #{id}
+            </option>
+          ))}
+        </select>
+      </label>
+      {selectedVehicle && !selectedTrip && (
+        <div className="mt-3" data-testid="vehicle-history-trips">
+          <p className="text-tiny text-mute">
+            Wybrany okres i filtry analityki · linie: {lines.join(", ") || "—"} · zgłoszone brygady:{" "}
+            {duties.join(", ") || "brak danych"}
+          </p>
+          <p className="mt-1 text-tiny text-mute">
+            Numery brygad pochodzą z obserwacji i mogą nie być potwierdzone.
+          </p>
+          {trips.length ? (
+            <div className="mt-2 max-h-80 overflow-y-auto divide-y divide-line">
+              {trips.map((t) => (
+                <button
+                  type="button"
+                  key={t.id}
+                  onClick={() => setSelectedTrip(t)}
+                  className="flex w-full flex-col gap-1 px-2 py-2 text-left hover:bg-raised"
+                >
+                  <span className="text-2sm font-bold text-ink">
+                    Linia {t.line} · brygada {t.brigade || "—"}
+                  </span>
+                  <span className="text-tiny text-mute">
+                    {dateTime(t.firstSeenMs)} · {t.destination || "—"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 text-2sm text-mute">
+              Brak obserwacji tego pojazdu dla wybranych filtrów.
+            </p>
+          )}
+        </div>
+      )}
+      {selectedTrip && (
+        <div className="mt-3" data-testid="historical-trip-detail">
+          <button
+            type="button"
+            onClick={() => setSelectedTrip(null)}
+            className="flex items-center gap-1 text-2sm font-bold text-brand-ink"
+          >
+            <ArrowLeft className="h-4 w-4" /> Wróć do kursów
+          </button>
+          <h4 className="mt-2 text-2sm font-extrabold">
+            Linia {selectedTrip.line} · {selectedTrip.destination}
+          </h4>
+          <p className="mt-1 text-tiny text-mute">
+            Obserwacja: {dateTime(selectedTrip.firstSeenMs)} – {dateTime(selectedTrip.lastSeenMs)} ·
+            brygada {selectedTrip.brigade || "—"}
+          </p>
+          {loading ? (
+            <p className="mt-2 text-2sm text-mute">Wyszukiwanie w rozkładzie…</p>
+          ) : stops ? (
+            <>
+              <p className="mt-2 text-tiny text-mute">
+                Przystanki planowane według aktualnie wczytanego GTFS. Nie są zapisem faktycznych
+                przejazdów ani opóźnień na przystankach.
+              </p>
+              <ol className="mt-2 border-l-2 border-brand/40 pl-3">
+                {stops.map((s, i) => (
+                  <li key={`${s.id}-${s.sequence}-${i}`} className="py-1 text-2sm">
+                    <span className="metric mr-2 font-bold text-brand-ink">
+                      {clock(s.departureMs)}
+                    </span>
+                    {s.name}
+                  </li>
+                ))}
+              </ol>
+            </>
+          ) : (
+            <div className="mt-2 text-2sm text-mute">
+              <p>
+                Nie udało się jednoznacznie dopasować kursu do dostępnego rozkładu. Pełna lista
+                przystanków jest niedostępna.
+              </p>
+              <p className="mt-1">
+                Zapisane nazwy przystanków z obserwacji: {selectedTrip.firstStop || "—"} →{" "}
+                {selectedTrip.lastStop || "—"}.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+      <p className="mt-3 text-tiny text-mute">
+        Dostępne są wyłącznie zapisane obserwacje (API zwraca najwyżej 20 000 najnowszych rekordów);
+        mogą być niepełne lub podzielone.
+      </p>
+    </section>
+  );
+}

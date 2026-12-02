@@ -90,4 +90,5 @@ if [ "${feed_end:-0}" -ge 20261201 ] 2>/dev/null && [ "${blocks_30:-0}" -eq 0 ];
   exit 1
 fi
 
+npx --no-install tsx scripts/validate-deployed-gtfs.ts "$DEST" || exit 1
 echo "GTFS gotowy: $DEST"
