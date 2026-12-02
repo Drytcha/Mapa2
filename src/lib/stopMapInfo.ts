@@ -13,7 +13,7 @@ export function stopSourceIds(stop: BusStop): string[] {
   return [...new Set(source.map(String).filter(Boolean))];
 }
 export function stopMapLabel(stop: BusStop): string {
-  return `${stop.name} · ID: ${stopSourceIds(stop).join(", ")}`;
+  return `${stop.name} (${stopSourceIds(stop).join(", ")})`;
 }
 /** OSM direction: bearing in degrees clockwise from north or a cardinal direction. */
 export function explicitStopBearing(value?: string): number | null {

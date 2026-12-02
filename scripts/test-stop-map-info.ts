@@ -19,12 +19,12 @@ const stop: BusStop = {
   lines: [],
   shelter: false,
 };
-assert.equal(stopMapLabel(stop), "Rynek · ID: 123");
+assert.equal(stopMapLabel(stop), "Rynek (123)");
 assert.deepEqual(stopSourceIds({ ...stop, gtfsIds: ["123", "124", "123"] }), ["123", "124"]);
-assert.equal(stopMapLabel({ ...stop, gtfsId: undefined, snapshotIds: ["42"] }), "Rynek · ID: 42");
+assert.equal(stopMapLabel({ ...stop, gtfsId: undefined, snapshotIds: ["42"] }), "Rynek (42)");
 assert.equal(
   stopMapLabel({ ...stop, gtfsId: undefined, id: "node/777", source: "osm" }),
-  "Rynek · ID: node/777",
+  "Rynek (node/777)",
 );
 assert.equal(explicitStopBearing("SW"), 225);
 assert.equal(explicitStopBearing("90°"), 90);

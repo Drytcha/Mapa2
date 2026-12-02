@@ -434,6 +434,16 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   onToggleBusKursowka?: () => void;
 }) {
   const [legendExpanded, setLegendExpanded] = useState(false);
+  const [fleetExpanded, setFleetExpanded] = useState(false);
+  const fleetRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!fleetExpanded) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!fleetRef.current?.contains(event.target as Node)) setFleetExpanded(false);
+    };
+    document.addEventListener("pointerdown", closeOutside, true);
+    return () => document.removeEventListener("pointerdown", closeOutside, true);
+  }, [fleetExpanded]);
   const [runtimeLoading, setRuntimeLoading] = useState(false);
   useEffect(() => {
     if (propLiveLoading !== undefined) return;
@@ -456,125 +466,162 @@ export const LiveFleetControl = memo(function LiveFleetControl({
       className="pointer-events-none flex flex-wrap items-center gap-1.5 select-none"
     >
       <div
-        className={cn(
-          MAP_HUD_SURFACE,
-          "flex w-fit flex-wrap items-center gap-1 bg-surface/96 px-2 py-1",
-        )}
+        ref={fleetRef}
+        className="relative pointer-events-auto"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && fleetExpanded) {
+            event.stopPropagation();
+            setFleetExpanded(false);
+          }
+        }}
       >
         <button
           type="button"
-          data-testid="live-gps-toggle"
-          aria-pressed={showLiveBuses}
-          onClick={onToggleLiveBuses}
-          className={cn(
-            "flex min-h-7 items-center gap-1 rounded-[10px] px-2.5 py-1 text-2sm font-extrabold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-            showLiveBuses ? "bg-brand text-on-brand" : "bg-soft text-mute hover:text-ink",
-          )}
-        >
-          <Radio className={cn("h-3 w-3", showLiveBuses && "animate-pulse")} />
-          GPS ({liveVehicles.length})
-        </button>
-
-        {showLiveBuses && (
-          <div className="flex flex-wrap items-center gap-0.5">
-            {(
-              [
-                { id: "all", label: `Wszystkie (${liveVehicles.length})` },
-                { id: "mzuk", label: `MZUK (${counts.mzuk})` },
-                { id: "ska", label: `ŚKA (${counts.ska})` },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={activeOp === item.id}
-                onClick={() => onOperatorFilter(item.id)}
-                className={cn(
-                  "min-h-7 rounded-[10px] px-2 py-1 text-2sm font-bold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-                  activeOp === item.id
-                    ? "bg-brand-soft text-brand-ink"
-                    : "text-mute hover:bg-soft hover:text-ink",
-                )}
-              >
-                <span className="flex items-center gap-1">{item.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={onRefreshLive}
-          disabled={liveLoading}
-          title="Odśwież pozycje GPS autobusów"
-          aria-label="Odśwież pozycje GPS autobusów"
-          className="grid h-7 w-7 place-items-center rounded-[10px] text-mute transition-colors hover:bg-soft hover:text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-40"
-        >
-          <RefreshCw className={cn("h-3.5 w-3.5", liveLoading && "animate-spin")} />
-        </button>
-      </div>
-
-      {!hideSearch && (
-        <div className="pointer-events-auto w-[272px] max-w-full sm:w-[300px]">
-          <BusSearch
-            vehicles={liveVehicles}
-            stops={busStops}
-            onSelectVehicle={onSelectBus}
-            onSelectStop={onSelectStop}
-            compact
-            showDutyStatus={isPlanner}
-            isPlanner={isPlanner}
-          />
-        </div>
-      )}
-
-      {isPlanner && showLiveBuses && dutyStats.eligible > 0 && (
-        <div
-          className="pointer-events-auto flex w-[225px] max-w-full items-start gap-1.5 rounded-lg border border-brand/25 bg-surface/93 px-2 py-1.5 text-tiny leading-snug text-ink-soft shadow-[0_4px_14px_rgba(13,42,28,0.08)] sm:w-[248px]"
-          title="Każdy wóz jest dopasowany do rozkładu brygad po swoim kursie (GTFS-RT). Linia 19 może jechać w brygadzie 9/01 — nigdy w wymyślonej 19/01."
-          data-testid="duty-stats"
-        >
-          <Check className="mt-px h-2.5 w-2.5 shrink-0 text-brand-ink" />
-          <span>
-            <strong className="font-extrabold text-ink">
-              Brygady: {dutyStats.assigned}/{dutyStats.eligible} wozów
-            </strong>{" "}
-            dopasowanych po kursie do rozkładu brygad. Prefiks to linia brygady, nie aktualna linia
-            (np. linia 19 → 9/01).
-          </span>
-        </div>
-      )}
-
-      {showLiveBuses && (
-        <button
-          type="button"
-          onClick={() => setLegendExpanded((v) => !v)}
-          title="Pokaż / ukryj legendę punktualności GPS"
-          aria-expanded={legendExpanded}
+          data-testid="fleet-controls-toggle"
+          aria-label="Widoczność autobusów i ustawienia GPS"
+          aria-expanded={fleetExpanded}
+          title="Widoczność autobusów i ustawienia GPS"
+          onClick={() => setFleetExpanded((value) => !value)}
           className={cn(
             MAP_HUD_SURFACE,
-            "flex min-h-8.5 w-fit flex-wrap items-center gap-1.5 bg-surface/96 px-2.5 py-1 text-2sm font-bold text-mute transition-colors hover:text-ink",
+            "grid h-10 w-10 place-items-center",
+            showLiveBuses ? "text-brand-ink" : "text-mute",
           )}
         >
-          {(
-            [
-              ["late-high", "− opóźnienie > 3 min"],
-              ["late", "− do 3 min"],
-              ["early-small", "+ do 1 min / planowo"],
-              ["early-big", "+ przyspieszenie > 1 min"],
-            ] as Array<[DelayTone, string]>
-          ).map(([tone, text]) => (
-            <span key={tone} className="flex items-center gap-1" title={text}>
-              <span
-                className="h-2 w-2 rounded-full ring-1 ring-black/10"
-                style={{ backgroundColor: DELAY_STYLES[tone].bg }}
-              />
-              {legendExpanded && <span>{text}</span>}
-            </span>
-          ))}
-          {!legendExpanded && <span>Legenda</span>}
+          <BusFront className="h-5 w-5" />
+          <span
+            className={cn(
+              "absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-1 ring-surface",
+              showLiveBuses ? "bg-emerald-500" : "bg-slate-400",
+            )}
+            aria-hidden="true"
+          />
         </button>
-      )}
+        {fleetExpanded && (
+          <div
+            className={cn(
+              MAP_HUD_SURFACE,
+              "absolute left-0 top-full z-30 mt-1 flex w-max max-w-[calc(100vw-72px)] flex-col items-start gap-1.5 bg-surface/96 p-2",
+            )}
+          >
+            <div className="flex max-w-full flex-wrap items-center gap-1">
+              <button
+                type="button"
+                data-testid="live-gps-toggle"
+                aria-pressed={showLiveBuses}
+                onClick={onToggleLiveBuses}
+                className={cn(
+                  "flex min-h-7 items-center gap-1 rounded-[10px] px-2.5 py-1 text-2sm font-extrabold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                  showLiveBuses ? "bg-brand text-on-brand" : "bg-soft text-mute hover:text-ink",
+                )}
+              >
+                <Radio className={cn("h-3 w-3", showLiveBuses && "animate-pulse")} />
+                GPS ({liveVehicles.length})
+              </button>
+
+              {showLiveBuses && (
+                <div className="flex flex-wrap items-center gap-0.5">
+                  {(
+                    [
+                      { id: "all", label: `Wszystkie (${liveVehicles.length})` },
+                      { id: "mzuk", label: `MZUK (${counts.mzuk})` },
+                      { id: "ska", label: `ŚKA (${counts.ska})` },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={activeOp === item.id}
+                      onClick={() => onOperatorFilter(item.id)}
+                      className={cn(
+                        "min-h-7 rounded-[10px] px-2 py-1 text-2sm font-bold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                        activeOp === item.id
+                          ? "bg-brand-soft text-brand-ink"
+                          : "text-mute hover:bg-soft hover:text-ink",
+                      )}
+                    >
+                      <span className="flex items-center gap-1">{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={onRefreshLive}
+                disabled={liveLoading}
+                title="Odśwież pozycje GPS autobusów"
+                aria-label="Odśwież pozycje GPS autobusów"
+                className="grid h-7 w-7 place-items-center rounded-[10px] text-mute transition-colors hover:bg-soft hover:text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-40"
+              >
+                <RefreshCw className={cn("h-3.5 w-3.5", liveLoading && "animate-spin")} />
+              </button>
+            </div>
+
+            {!hideSearch && (
+              <div className="pointer-events-auto w-[272px] max-w-full sm:w-[300px]">
+                <BusSearch
+                  vehicles={liveVehicles}
+                  stops={busStops}
+                  onSelectVehicle={onSelectBus}
+                  onSelectStop={onSelectStop}
+                  compact
+                  showDutyStatus={isPlanner}
+                  isPlanner={isPlanner}
+                />
+              </div>
+            )}
+
+            {isPlanner && showLiveBuses && dutyStats.eligible > 0 && (
+              <div
+                className="pointer-events-auto flex w-[225px] max-w-full items-start gap-1.5 rounded-lg border border-brand/25 bg-surface/93 px-2 py-1.5 text-tiny leading-snug text-ink-soft shadow-[0_4px_14px_rgba(13,42,28,0.08)] sm:w-[248px]"
+                title="Każdy wóz jest dopasowany do rozkładu brygad po swoim kursie (GTFS-RT). Linia 19 może jechać w brygadzie 9/01 — nigdy w wymyślonej 19/01."
+                data-testid="duty-stats"
+              >
+                <Check className="mt-px h-2.5 w-2.5 shrink-0 text-brand-ink" />
+                <span>
+                  <strong className="font-extrabold text-ink">
+                    Brygady: {dutyStats.assigned}/{dutyStats.eligible} wozów
+                  </strong>{" "}
+                  dopasowanych po kursie do rozkładu brygad. Prefiks to linia brygady, nie aktualna
+                  linia (np. linia 19 → 9/01).
+                </span>
+              </div>
+            )}
+
+            {showLiveBuses && (
+              <button
+                type="button"
+                onClick={() => setLegendExpanded((v) => !v)}
+                title="Pokaż / ukryj legendę punktualności GPS"
+                aria-expanded={legendExpanded}
+                className={cn(
+                  MAP_HUD_SURFACE,
+                  "flex min-h-8.5 w-fit flex-wrap items-center gap-1.5 bg-surface/96 px-2.5 py-1 text-2sm font-bold text-mute transition-colors hover:text-ink",
+                )}
+              >
+                {(
+                  [
+                    ["late-high", "− opóźnienie > 3 min"],
+                    ["late", "− do 3 min"],
+                    ["early-small", "+ do 1 min / planowo"],
+                    ["early-big", "+ przyspieszenie > 1 min"],
+                  ] as Array<[DelayTone, string]>
+                ).map(([tone, text]) => (
+                  <span key={tone} className="flex items-center gap-1" title={text}>
+                    <span
+                      className="h-2 w-2 rounded-full ring-1 ring-black/10"
+                      style={{ backgroundColor: DELAY_STYLES[tone].bg }}
+                    />
+                    {legendExpanded && <span>{text}</span>}
+                  </span>
+                ))}
+                {!legendExpanded && <span>Legenda</span>}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
       {signalCount > 0 && (
         <button
