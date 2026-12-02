@@ -1,3 +1,4 @@
+import HistoricalTripDetail from "./HistoricalTripDetail";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, BusFront, Calendar, History } from "lucide-react";
 import {
@@ -49,6 +50,7 @@ export default function TripsHistoryPanel({
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(todayId);
   const [selectedBrigade, setSelectedBrigade] = useState<string>("all");
+  const [selectedTrip, setSelectedTrip] = useState<HistoricalTripRecord | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,7 +99,7 @@ export default function TripsHistoryPanel({
         return true;
       })
       .sort((a, b) => a.firstSeenMs - b.firstSeenMs);
-  }, [records, selectedKey, selectedDate, mode]);
+  }, [visibleRecords, selectedKey, selectedDate, mode]);
 
   const brigades = useMemo(() => {
     const set = new Set<string>();
@@ -125,7 +127,33 @@ export default function TripsHistoryPanel({
       data-testid="trips-history-panel"
       className="scroll-area flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3"
     >
-      {!selectedKey ? (
+      {selectedTrip ? (
+        <>
+          <button
+            type="button"
+            onClick={() => setSelectedTrip(null)}
+            className="flex min-h-9 items-center gap-1 text-2sm font-bold text-brand-ink"
+          >
+            <ArrowLeft className="h-4 w-4" /> Wróć do listy kursów
+          </button>
+          <div className="rounded-xl border border-line bg-surface p-3 text-2sm">
+            <strong>
+              Linia {selectedTrip.line} · {selectedTrip.destination}
+            </strong>
+            <p className="mt-1 text-tiny text-mute">
+              Pojazd #{selectedTrip.vehicleId} · brygada {selectedTrip.brigade || "—"} ·{" "}
+              {selectedTrip.dateId}
+            </p>
+            <p className="mt-1 text-tiny text-mute">
+              Obserwacje GPS: {formatClock(selectedTrip.firstSeenMs)}–
+              {formatClock(selectedTrip.lastSeenMs)} · ostatnie opóźnienie{" "}
+              {selectedTrip.lastDelayMin > 0 ? "+" : ""}
+              {selectedTrip.lastDelayMin} min
+            </p>
+          </div>
+          <HistoricalTripDetail record={selectedTrip} />
+        </>
+      ) : !selectedKey ? (
         <>
           {/* Przełącznik Wg linii / Wg pojazdu */}
           <div className="flex shrink-0 items-center justify-center gap-1 rounded-xl border border-line bg-surface p-1">
@@ -359,30 +387,24 @@ export default function TripsHistoryPanel({
                       </span>
                     </div>
 
-                    <div className="mt-2 space-y-1 border-l-2 border-brand/50 pl-2.5 text-tiny">
-                      <div className="flex items-baseline gap-1.5">
-                        {trip.scheduledStartMs && (
-                          <span className="metric text-mute line-through">
-                            {formatClock(trip.scheduledStartMs)}
-                          </span>
-                        )}
-                        <span className={cn("metric font-extrabold", delayTone)}>
-                          {formatClock(trip.actualStartMs)}
-                        </span>
-                        <span className="truncate text-ink-soft">{trip.firstStop}</span>
-                      </div>
-                      <div className="flex items-baseline gap-1.5">
-                        {trip.scheduledEndMs && (
-                          <span className="metric text-mute line-through">
-                            {formatClock(trip.scheduledEndMs)}
-                          </span>
-                        )}
-                        <span className={cn("metric font-extrabold", delayTone)}>
-                          {formatClock(trip.actualEndMs)}
-                        </span>
-                        <span className="truncate text-ink-soft">{trip.lastStop}</span>
-                      </div>
+                    <div className="mt-2 text-tiny text-mute">
+                      Obserwacje GPS: {formatClock(trip.firstSeenMs)}–{formatClock(trip.lastSeenMs)}{" "}
+                      · ostatnie opóźnienie{" "}
+                      <span className={cn("font-bold", delayTone)}>
+                        {trip.lastDelayMin > 0 ? "+" : ""}
+                        {trip.lastDelayMin} min
+                      </span>
                     </div>
+                    <div className="mt-1 text-tiny text-mute">
+                      Zapisane nazwy: {trip.firstStop} → {trip.lastStop}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTrip(trip)}
+                      className="mt-2 min-h-8 rounded-lg border border-line bg-raised px-2.5 text-tiny font-bold text-brand-ink hover:bg-brand-soft"
+                    >
+                      Szczegóły i przystanki
+                    </button>
                   </div>
                 );
               })}

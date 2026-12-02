@@ -78,15 +78,15 @@ jobs:
       # Paczka GTFS nie jest w repo (gitignore) — bez niej aplikacja traci linię 30
       # i linie planistyczne S1-S4. Ta sama logika co w deploy.yml.
       - name: Pobierz GTFS Wałbrzych
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: bash scripts/fetch-gtfs.sh "$GTFS_DEST" data/fallback/walbrzych-gtfs.zip
 
       - name: Build (base "/", API historii na własnym originie)
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: npm run build:worker
 
       - name: Sprawdź wynik builda
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -99,11 +99,11 @@ jobs:
           ls -lh dist/index.html
 
       - name: Deploy (wrangler)
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: npx --yes wrangler@4 deploy
 
       - name: Podsumowanie wdrożenia
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: |
           npx --yes wrangler@4 deployments list || true
           echo "::notice title=Cloudflare::Sprawdź https://<domena-workera>/api/history/health — dbConfigured:true oznacza podpięte D1, a count>0, że cron zapisuje kursy."
