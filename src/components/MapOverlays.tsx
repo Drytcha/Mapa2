@@ -29,6 +29,8 @@ import {
   Plus,
   Radio,
   RefreshCw,
+  Route,
+  Search,
   Satellite,
   Scale,
   Square,
@@ -246,6 +248,7 @@ export const MapQuickBar = memo(function MapQuickBar({
   onSelectStop,
   isPlanner = false,
   hideToggle = false,
+  onOpenTripPlanner,
 }: {
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
@@ -258,14 +261,33 @@ export const MapQuickBar = memo(function MapQuickBar({
   isPlanner?: boolean;
   /** Gdy obok jest stały pasek ikon (md+), nie dublujemy przycisku otwierania. */
   hideToggle?: boolean;
+  onOpenTripPlanner?: () => void;
 }) {
+  const [searchExpanded, setSearchExpanded] = useState(false);
+  const quickBarRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!searchExpanded) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!quickBarRef.current?.contains(event.target as Node)) setSearchExpanded(false);
+    };
+    document.addEventListener("pointerdown", closeOutside, true);
+    return () => document.removeEventListener("pointerdown", closeOutside, true);
+  }, [searchExpanded]);
   const anyLive = hasLiveBuses ?? Boolean(liveVehicles && liveVehicles.length > 0);
   return (
     <div
       data-testid="map-quick-bar"
+      ref={quickBarRef}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && searchExpanded) {
+          event.stopPropagation();
+          setSearchExpanded(false);
+        }
+      }}
       className={cn(
         MAP_HUD_SURFACE,
-        "flex h-10 max-w-full w-[min(272px,calc(100vw-72px))] items-center gap-1.5 px-2 sm:w-[292px]",
+        "flex h-10 max-w-full items-center gap-1.5 px-1.5",
+        searchExpanded ? "w-[min(330px,calc(100vw-72px))]" : "w-fit",
       )}
     >
       {!hideToggle && (
@@ -296,18 +318,64 @@ export const MapQuickBar = memo(function MapQuickBar({
         </>
       )}
 
-      <div className="min-w-0 flex-1">
-        <BusSearch
-          vehicles={liveVehicles}
-          stops={busStops}
-          onSelectVehicle={onSelectBus}
-          onSelectStop={onSelectStop}
-          compact
-          embedded
-          showDutyStatus={isPlanner}
-          isPlanner={isPlanner}
-        />
-      </div>
+      {searchExpanded ? (
+        <>
+          <div className="min-w-0 flex-1">
+            <BusSearch
+              vehicles={liveVehicles}
+              stops={busStops}
+              onSelectVehicle={(bus) => {
+                setSearchExpanded(false);
+                onSelectBus(bus);
+              }}
+              onSelectStop={(stop) => {
+                setSearchExpanded(false);
+                onSelectStop(stop);
+              }}
+              compact
+              embedded
+              autoFocus
+              showDutyStatus={isPlanner}
+              isPlanner={isPlanner}
+            />
+          </div>
+          <button
+            type="button"
+            aria-label="Zwiń wyszukiwanie"
+            title="Zwiń wyszukiwanie"
+            onClick={() => setSearchExpanded(false)}
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink-soft hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          data-testid="map-search-toggle"
+          aria-label="Otwórz wyszukiwanie przystanku lub autobusu"
+          aria-expanded={false}
+          onClick={() => setSearchExpanded(true)}
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-brand-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+        >
+          <Search className="h-4.5 w-4.5" />
+        </button>
+      )}
+      {onOpenTripPlanner && (
+        <button
+          type="button"
+          data-testid="map-trip-planner"
+          aria-label="Wyznacz dojazd (A → B)"
+          title="Wyznacz dojazd (A → B)"
+          onClick={() => {
+            setSearchExpanded(false);
+            onOpenTripPlanner();
+          }}
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-brand-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+        >
+          <Route className="h-4.5 w-4.5" />
+        </button>
+      )}
     </div>
   );
 });
