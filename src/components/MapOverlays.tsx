@@ -41,6 +41,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
+import type { OperatorSelection } from "@/lib/fleetOperators";
 import type {
   BrigadeInfo,
   BusStop,
@@ -391,7 +392,6 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   onOperatorFilter,
   liveVehicles,
   busStops = [],
-  liveTraffic,
   liveLoading: propLiveLoading,
   onRefreshLive,
   signalCount,
@@ -404,7 +404,6 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   onSelectStop,
   isPlanner = false,
   hideSearch = false,
-  favoritesOnly = false,
 }: {
   /** Planista widzi szczegóły dopasowania brygad; podróżny tylko wynik. */
   isPlanner?: boolean;
@@ -412,8 +411,8 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   hideSearch?: boolean;
   showLiveBuses: boolean;
   onToggleLiveBuses: () => void;
-  operatorFilter: "all" | WalbrzychOperatorKey;
-  onOperatorFilter: (op: "all" | WalbrzychOperatorKey) => void;
+  operatorFilter: OperatorSelection;
+  onOperatorFilter: (op: "mzuk" | "ska") => void;
   liveVehicles: LiveBusVehicle[];
   busStops?: BusStop[];
   liveTraffic: LiveTrafficSummary | null;
@@ -453,17 +452,15 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   const dutyStats = dutyAssignmentStats(liveVehicles);
   // Przy filtrze „tylko ulubione” liczniki muszą opisywać widoczną flotę,
   // a nie cały ruch w mieście.
-  const counts = (favoritesOnly ? null : liveTraffic?.operatorBreakdown) ?? {
+  const counts = {
     mzuk: liveVehicles.filter((v) => v.operatorKey === "mzuk").length,
     ska: liveVehicles.filter((v) => v.operatorKey === "ska").length,
-    other: 0,
   };
-  const activeOp = operatorFilter === "other" ? "all" : operatorFilter;
 
   return (
     <div
       data-testid="live-fleet-bar"
-      className="pointer-events-none flex flex-wrap items-center gap-1.5 select-none"
+      className="pointer-events-none flex flex-col items-end gap-1.5 select-none"
     >
       <div
         ref={fleetRef}
@@ -501,7 +498,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           <div
             className={cn(
               MAP_HUD_SURFACE,
-              "absolute left-0 top-full z-30 mt-1 flex w-max max-w-[calc(100vw-72px)] flex-col items-start gap-1.5 bg-surface/96 p-2",
+              "absolute right-0 top-full z-30 mt-1 flex w-max max-w-[calc(100vw-72px)] flex-col items-start gap-1.5 bg-surface/96 p-2",
             )}
           >
             <div className="flex max-w-full flex-wrap items-center gap-1">
@@ -516,14 +513,14 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                 )}
               >
                 <Radio className={cn("h-3 w-3", showLiveBuses && "animate-pulse")} />
-                GPS ({liveVehicles.length})
+                GPS (
+                {(operatorFilter.mzuk ? counts.mzuk : 0) + (operatorFilter.ska ? counts.ska : 0)})
               </button>
 
               {showLiveBuses && (
                 <div className="flex flex-wrap items-center gap-0.5">
                   {(
                     [
-                      { id: "all", label: `Wszystkie (${liveVehicles.length})` },
                       { id: "mzuk", label: `MZUK (${counts.mzuk})` },
                       { id: "ska", label: `ŚKA (${counts.ska})` },
                     ] as const
@@ -531,11 +528,11 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                     <button
                       key={item.id}
                       type="button"
-                      aria-pressed={activeOp === item.id}
+                      aria-pressed={operatorFilter[item.id]}
                       onClick={() => onOperatorFilter(item.id)}
                       className={cn(
                         "min-h-7 rounded-[10px] px-2 py-1 text-2sm font-bold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-                        activeOp === item.id
+                        operatorFilter[item.id]
                           ? "bg-brand-soft text-brand-ink"
                           : "text-mute hover:bg-soft hover:text-ink",
                       )}

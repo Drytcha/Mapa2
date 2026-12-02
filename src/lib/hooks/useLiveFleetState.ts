@@ -8,7 +8,13 @@ import {
   type LiveFleetSnapshot,
 } from "@/lib/core/runtimeHub";
 import { isPlannerOnlyLine } from "@/lib/core/text";
-import type { LiveBusVehicle, LiveTrafficSummary, WalbrzychOperatorKey } from "@/lib/types";
+import type { LiveBusVehicle, LiveTrafficSummary } from "@/lib/types";
+import { readStorageJson, writeStorageJson } from "@/lib/core/time";
+import {
+  DEFAULT_OPERATORS,
+  isOperatorSelection,
+  type OperatorSelection,
+} from "@/lib/fleetOperators";
 
 function computeTrafficSignature(traffic: LiveTrafficSummary | null): string {
   if (!traffic) return "null";
@@ -41,7 +47,13 @@ export function useLiveFleetState({
 }) {
   const [liveVehicles, setLiveVehicles] = useState<LiveBusVehicle[]>([]);
   const [liveTraffic, setLiveTraffic] = useState<LiveTrafficSummary | null>(null);
-  const [operatorFilter, setOperatorFilter] = useState<"all" | WalbrzychOperatorKey>("all");
+  const [operatorFilter, setOperatorFilter] = useState<OperatorSelection>(() => {
+    const saved = readStorageJson("mapa2.fleet-operators.v1");
+    return isOperatorSelection(saved) ? saved : { ...DEFAULT_OPERATORS };
+  });
+  useEffect(() => {
+    writeStorageJson("mapa2.fleet-operators.v1", operatorFilter);
+  }, [operatorFilter]);
   const [selectedLiveBus, setSelectedLiveBus] = useState<LiveBusVehicle | null>(null);
 
   const fetchLiveBuses = useCallback(async (force = false) => {
@@ -88,14 +100,15 @@ export function useLiveFleetState({
     });
   }, [liveDemandActive, hasSelectedLiveBus]);
 
-  const visibleLiveBuses = useMemo(() => {
-    const base = isPlanner
-      ? liveVehicles
-      : liveVehicles.filter((v) => !isPlannerOnlyLine(v.routeName));
-    return operatorFilter === "all" || operatorFilter === "other"
-      ? base
-      : base.filter((v) => v.operatorKey === operatorFilter);
-  }, [liveVehicles, operatorFilter, isPlanner]);
+  const availableLiveBuses = useMemo(
+    () => (isPlanner ? liveVehicles : liveVehicles.filter((v) => !isPlannerOnlyLine(v.routeName))),
+    [liveVehicles, isPlanner],
+  );
+  const visibleLiveBuses = useMemo(
+    () =>
+      availableLiveBuses.filter((v) => v.operatorKey !== "other" && operatorFilter[v.operatorKey]),
+    [availableLiveBuses, operatorFilter],
+  );
 
   return {
     liveVehicles,
@@ -106,6 +119,7 @@ export function useLiveFleetState({
     setSelectedLiveBus,
     fetchLiveBuses,
     visibleLiveBuses,
+    availableLiveBuses,
     hasLiveBuses: liveVehicles.length > 0,
   };
 }
