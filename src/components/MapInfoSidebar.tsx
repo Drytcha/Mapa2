@@ -1,6 +1,5 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowLeft,
   Bus,
   BusFront,
   ChevronLeft,
@@ -457,9 +456,14 @@ function MapInfoSidebarInner({
 }: MapInfoSidebarProps) {
   const isStaff = isPlanner || isDispatcher;
   const [internalView, setInternalView] = useState<SidebarView>(initialView);
+  const [menuOverlayOpen, setMenuOverlayOpen] = useState(false);
+  useEffect(() => {
+    if (!open || showRail) setMenuOverlayOpen(false);
+  }, [open, showRail]);
   const view = controlledView ?? internalView;
 
   const setView = (next: SidebarView) => {
+    setMenuOverlayOpen(false);
     setInternalView(next);
     onViewChange?.(next);
   };
@@ -614,6 +618,406 @@ function MapInfoSidebarInner({
   // Tylko menu jest wysuwaną szufladą. Pozostałe widoki na telefonie są pełnoekranowe.
   const mobileFullView = !showRail && view !== "home";
 
+  const homeContent = (
+    <>
+      {open && onSelectBus && onSelectStop && (
+        <div className="shrink-0 px-3.5 pb-1 pt-3">
+          <BusSearch
+            vehicles={liveVehicles}
+            stops={busStops}
+            onSelectVehicle={onSelectBus}
+            onSelectStop={onSelectStop}
+            compact
+            showDutyStatus={isStaff}
+            isPlanner={isStaff}
+          />
+        </div>
+      )}
+
+      <div className="scroll-area flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 py-3">
+        {/* Najważniejsze skróty z komputerowej szyny od razu po otwarciu telefonu. */}
+        {!showRail && (
+          <section aria-label="Skróty panelu" className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              data-testid="sidebar-nav-analytics"
+              onClick={() => setView("analytics")}
+              className="flex min-h-11 items-center gap-2 rounded-[10px] bg-brand-soft px-2.5 py-2 text-left text-body font-bold text-brand-ink"
+            >
+              <BarChart3 className="h-4 w-4 shrink-0" /> Analityka
+            </button>
+            <button
+              type="button"
+              data-testid="sidebar-nav-history"
+              onClick={() => setView("history")}
+              className="flex min-h-11 items-center gap-2 rounded-[10px] bg-brand-soft px-2.5 py-2 text-left text-body font-bold text-brand-ink"
+            >
+              <History className="h-4 w-4 shrink-0" /> Historia kursów
+            </button>
+            {onOpenLines && (
+              <button
+                type="button"
+                data-testid="sidebar-nav-lines"
+                onClick={() => {
+                  onOpenLines();
+                  setView("lines");
+                }}
+                className="flex min-h-11 items-center gap-2 rounded-[10px] bg-soft px-2.5 py-2 text-left text-body font-bold text-ink-soft"
+              >
+                <BusFront className="h-4 w-4 shrink-0 text-brand-ink" /> Linie autobusowe
+              </button>
+            )}
+            {onOpenKursowki && (
+              <button
+                type="button"
+                data-testid="sidebar-nav-kursowki"
+                onClick={() => {
+                  onOpenKursowki();
+                  setView("kursowki");
+                }}
+                className="flex min-h-11 items-center gap-2 rounded-[10px] bg-soft px-2.5 py-2 text-left text-body font-bold text-ink-soft"
+              >
+                <BusFront className="h-4 w-4 shrink-0 text-brand-ink" /> Kursówki
+              </button>
+            )}
+          </section>
+        )}
+        {isDispatcher ? (
+          <section className="flex flex-col gap-2 px-1">
+            <div className="flex items-center justify-between px-1.5">
+              <span className="text-sm2 font-semibold text-mute">Narzędzia dyspozytora</span>
+              <span className="text-2sm font-semibold text-brand-ink">MZK · Nadzór ruchu</span>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <SidebarSummaryRow
+                testId="sidebar-open-mileage"
+                icon={<Gauge className="h-4.5 w-4.5" strokeWidth={2} />}
+                title="Kalkulator km kursówki"
+                summary="Wybierz kursówkę oraz godziny od–do i oblicz przejechane km"
+                badge={
+                  <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-mini font-extrabold text-brand-ink">
+                    od–do
+                  </span>
+                }
+                onClick={() => {
+                  onOpenMileage?.();
+                  setView("mileage");
+                }}
+              />
+
+              {onOpenKursowki && (
+                <SidebarSummaryRow
+                  ariaLabel="Kursówki"
+                  icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
+                  title="Kursówki i brygady"
+                  summary="Pełne rozliczenie służb, przewoźników (MZUK / ŚKA) i GPS"
+                  onClick={() => {
+                    onOpenKursowki();
+                    setView("kursowki");
+                  }}
+                />
+              )}
+
+              {onOpenTripPlanner && (
+                <SidebarSummaryRow
+                  testId="sidebar-open-trip-planner"
+                  icon={<RouteIcon className="h-4.5 w-4.5" strokeWidth={2} />}
+                  title="Wyznacz dojazd (A → B)"
+                  summary={
+                    tripOpen
+                      ? "Aktywne wyszukiwanie trasy"
+                      : "Szybkie połączenie pasażerskie z przesiadkami"
+                  }
+                  onClick={() => {
+                    onOpenTripPlanner();
+                    setView("trip");
+                  }}
+                />
+              )}
+            </div>
+          </section>
+        ) : !isPlanner ? (
+          <section className="flex flex-col gap-0.5">
+            <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">Podróż i rozkłady</span>
+
+            {onOpenTripPlanner && (
+              <SidebarSummaryRow
+                testId="sidebar-open-trip-planner"
+                icon={<RouteIcon className="h-4.5 w-4.5" strokeWidth={2} />}
+                title="Wyznacz dojazd (A → B)"
+                summary={
+                  tripOpen
+                    ? "Aktywne wyszukiwanie trasy"
+                    : hasTripOrigin || hasTripDest
+                      ? "Wybrano punkty trasy — kontynuuj"
+                      : "Połączenia z przesiadkami i dojściem pieszym"
+                }
+                badge={
+                  (hasTripOrigin || hasTripDest) && (
+                    <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                      {hasTripOrigin && <span className="h-2 w-2 rounded-full bg-[#0891b2]" />}
+                      {hasTripDest && <span className="h-2 w-2 rounded-full bg-[#e11d48]" />}
+                    </span>
+                  )
+                }
+                onClick={() => {
+                  onOpenTripPlanner();
+                  setView("trip");
+                }}
+              />
+            )}
+
+            {onOpenKursowki && (
+              <SidebarSummaryRow
+                ariaLabel="Kursówki"
+                icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
+                title="Kursówki"
+                summary="Brygady i pełne kursy dzienne GTFS"
+                onClick={() => {
+                  onOpenKursowki();
+                  setView("kursowki");
+                }}
+              />
+            )}
+          </section>
+        ) : (
+          <section className="flex flex-col gap-2 px-1">
+            <div className="flex items-center justify-between px-1.5">
+              <span className="text-sm2 font-semibold text-mute">Moduły planisty</span>
+              {engineLabel && <span className="text-2sm font-medium text-mute">{engineLabel}</span>}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {[
+                {
+                  id: "planner",
+                  label: "Planer",
+                  icon: RouteIcon,
+                  active: !kursowkiOpen && !linesOpen,
+                  onClick: () => {
+                    if (plannerContent) {
+                      onOpenPlanner?.();
+                      setView("planner");
+                    } else {
+                      onClose();
+                      onOpenPlanner?.();
+                    }
+                  },
+                },
+                {
+                  id: "kursowki",
+                  label: "Kursówki",
+                  icon: BusFront,
+                  active: kursowkiOpen,
+                  onClick: () => {
+                    onOpenKursowki?.();
+                    setView("kursowki");
+                  },
+                },
+                {
+                  id: "mileage",
+                  label: "Kalkulator km",
+                  icon: Gauge,
+                  active: false,
+                  onClick: () => {
+                    onOpenMileage?.();
+                    setView("mileage");
+                  },
+                },
+                {
+                  id: "nav",
+                  label: "Nawigacja",
+                  icon: ListOrdered,
+                  active: false,
+                  onClick: () => {
+                    onClose();
+                    onOpenSteps?.();
+                  },
+                },
+                {
+                  id: "fleet",
+                  label: "Flota",
+                  icon: Truck,
+                  active: false,
+                  onClick: () => {
+                    onClose();
+                    onOpenFleet?.();
+                  },
+                },
+                {
+                  id: "report",
+                  label: "Raporty",
+                  icon: FileSpreadsheet,
+                  active: false,
+                  onClick: () => {
+                    onClose();
+                    onOpenReport?.();
+                  },
+                },
+              ].map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-label={item.label}
+                    onClick={item.onClick}
+                    className={cn(
+                      "flex h-10 items-center gap-2 rounded-[10px] px-3 text-body font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                      item.active
+                        ? "bg-brand-soft text-brand-ink"
+                        : "bg-soft/60 text-ink-soft hover:bg-soft hover:text-ink",
+                    )}
+                  >
+                    <Icon className="h-4 w-4 shrink-0 text-brand-ink" strokeWidth={2} />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {onOpenPdf && (
+                <button
+                  type="button"
+                  disabled={pdfDisabled}
+                  aria-label="Eksport trasy do PDF"
+                  onClick={() => {
+                    onClose();
+                    onOpenPdf();
+                  }}
+                  className="flex min-h-9 items-center justify-center gap-1.5 rounded-[10px] bg-brand px-3 py-1.5 text-body font-bold leading-tight text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <FileDown className="h-4 w-4" />
+                  Eksport PDF
+                </button>
+              )}
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  aria-label="Darmowe źródła i informacje"
+                  onClick={() => {
+                    onClose();
+                    onOpenSettings();
+                  }}
+                  className="flex min-h-9 items-center justify-center gap-1.5 rounded-[10px] bg-soft/70 px-3 py-1.5 text-body font-semibold leading-tight text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                >
+                  <Settings2 className="h-4 w-4 text-brand-ink" />
+                  Źródła danych
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+
+        <section className="flex flex-col gap-0.5">
+          <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">Szybki dostęp</span>
+          <SidebarSummaryRow
+            testId="sidebar-favorite-stops"
+            icon={<Heart className="h-4.5 w-4.5" strokeWidth={2} />}
+            title="Ulubione przystanki"
+            summary={
+              favoriteTotal
+                ? `${favoriteStops.length} przystanków · ${favoriteBuses.length} autobusów · ${favoriteLines.length} linii`
+                : "Zapisz przystanki, autobusy i linie"
+            }
+            badge={
+              favoriteTotal > 0 ? (
+                <span className="metric rounded-full bg-brand-soft px-1.5 py-0.5 text-mini font-bold text-brand-ink">
+                  {favoriteTotal}
+                </span>
+              ) : undefined
+            }
+            onClick={() => setView("favorites")}
+          />
+        </section>
+
+        {/* Ustawienia — rozmiar tekstu (A− / A+) i gładka lista skrótów do
+                  pojedynczych widoków. Rozmiar tekstu jest opisany słowami i ma
+                  nazwę stopnia, bo same ikony nie mówią, co się zmieni. */}
+        <section className="flex flex-col gap-0.5">
+          <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">Ustawienia</span>
+
+          {onStepTextScale && <TextSizeControl textScale={textScale} onStep={onStepTextScale} />}
+
+          <SidebarSummaryRow
+            testId="sidebar-nav-visibility"
+            icon={<Eye className="h-4.5 w-4.5" strokeWidth={2} />}
+            title="Widoczność na mapie"
+            summary={stopsSummary}
+            onClick={() => setView("visibility")}
+          />
+
+          <SidebarSummaryRow
+            testId="sidebar-nav-location"
+            icon={<LocateFixed className="h-4.5 w-4.5" strokeWidth={2} />}
+            title="Moja lokalizacja GPS"
+            summary={locationSummary}
+            onClick={() => setView("location")}
+          />
+        </section>
+      </div>
+
+      {!showRail || isStaff ? (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-line/45 px-3.5 py-2.5">
+          <button
+            type="button"
+            onClick={onHome}
+            aria-label="Wróć do widoku Wałbrzycha"
+            className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-soft/75 px-3 py-1.5 text-body font-semibold leading-tight text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          >
+            <Crosshair className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
+            Widok Wałbrzycha
+          </button>
+
+          {/*
+                  Wejście do logowania służbowego dla pasażera.
+
+                  Wcześniej jedyną drogą był adres `?planista=1`. W zainstalowanej
+                  aplikacji (PWA) nie ma paska adresu, więc planista nie miał jak
+                  się zalogować — a to była realna blokada, nie kosmetyka.
+
+                  Świadomie w stopce, jako sama ikona: widok pasażera nie może
+                  reklamować planisty (pilnuje tego `test-dispatcher-mileage`),
+                  a to narzędzie dla służb, nie funkcja dla podróżnego. Ikona ma
+                  `aria-label`, więc czytnik ekranu nazywa ją wprost.
+                */}
+          {!isStaff && onOpenStaffLogin && (
+            <button
+              type="button"
+              data-testid="sidebar-open-staff-login"
+              onClick={onOpenStaffLogin}
+              aria-label="Logowanie służbowe (Planista / Dyspozytor)"
+              title="Logowanie służbowe (Planista / Dyspozytor)"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-soft/75 text-ink-mute transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+            >
+              <LogIn className="h-4 w-4" strokeWidth={2} />
+            </button>
+          )}
+
+          {isStaff && onRoleChange && (
+            <button
+              type="button"
+              data-testid="role-logout-button"
+              onClick={() => {
+                onClose();
+                onRoleChange("traveler");
+              }}
+              title={
+                isDispatcher
+                  ? "Profil Dyspozytor — wyloguj do widoku pasażera"
+                  : "Profil Planista — przełącz na widok użytkownika"
+              }
+              className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-soft/75 px-3 py-1.5 text-body font-semibold leading-tight text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+            >
+              <LogOut className="h-3.5 w-3.5 text-brand-ink" />
+              {isDispatcher ? "Dyspozytor · Wyloguj" : "Planista · Wyloguj"}
+            </button>
+          )}
+        </div>
+      ) : null}
+    </>
+  );
+
   return (
     <div
       data-testid="map-info-sidebar-root"
@@ -624,15 +1028,15 @@ function MapInfoSidebarInner({
         <button
           type="button"
           data-testid="map-sidebar-toggle"
-          aria-label={open && view === "home" ? "Zwiń menu" : "Otwórz menu"}
-          aria-expanded={open && view === "home"}
+          aria-label={open && (view === "home" || menuOverlayOpen) ? "Zwiń menu" : "Otwórz menu"}
+          aria-expanded={open && (view === "home" || menuOverlayOpen)}
           aria-controls="map-info-sidebar"
           onClick={() => {
-            if (open && view === "home") onClose();
-            else {
+            if (!open) {
               setView("home");
               setOpen(true);
-            }
+            } else if (view === "home") onClose();
+            else setMenuOverlayOpen((previous) => !previous);
           }}
           className="pointer-events-auto fixed left-3 top-3 z-50 grid h-10 w-10 place-items-center rounded-xl border border-line bg-surface text-brand-ink shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
@@ -814,6 +1218,35 @@ function MapInfoSidebarInner({
         </nav>
       )}
 
+      {open && !showRail && view !== "home" && menuOverlayOpen && (
+        <>
+          <button
+            type="button"
+            aria-label="Zamknij menu"
+            onClick={() => setMenuOverlayOpen(false)}
+            className="pointer-events-auto fixed inset-0 z-30 bg-black/30"
+          />
+          <aside
+            data-testid="sidebar-menu-overlay"
+            aria-label="Menu"
+            className="pointer-events-auto fixed left-1.5 top-1.5 z-40 flex h-[calc(100dvh-12px)] w-[min(320px,86vw)] flex-col overflow-hidden rounded-2xl border border-line/55 bg-surface shadow-[0_8px_30px_rgba(15,23,42,0.18)]"
+          >
+            <div className="flex min-h-14 shrink-0 items-center justify-between border-b border-line/45 pl-16 pr-3">
+              <span className="text-lg2 font-bold text-ink">Menu</span>
+              <button
+                type="button"
+                aria-label="Zamknij menu"
+                onClick={() => setMenuOverlayOpen(false)}
+                className={PANEL_ICON_BUTTON}
+              >
+                <ChevronLeft className="h-4.5 w-4.5" />
+              </button>
+            </div>
+            {homeContent}
+          </aside>
+        </>
+      )}
+
       {/* Główny rozwijany panel boczny */}
       <aside
         ref={asideRef}
@@ -945,16 +1378,6 @@ function MapInfoSidebarInner({
               !showRail && "pl-16",
             )}
           >
-            <button
-              type="button"
-              data-testid="map-sidebar-back"
-              onClick={() => setView("home")}
-              aria-label="Wróć do głównego panelu"
-              className="flex h-8 shrink-0 items-center gap-1 rounded-[10px] px-2.5 text-body font-bold text-brand-ink transition-colors hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-            >
-              <ArrowLeft className="h-4 w-4" strokeWidth={2.2} />
-              Menu
-            </button>
             <span className="truncate text-body font-semibold text-mute">{VIEW_TITLES[view]}</span>
             <button
               type="button"
@@ -974,16 +1397,6 @@ function MapInfoSidebarInner({
               !showRail && "pl-16",
             )}
           >
-            <button
-              type="button"
-              data-testid="map-sidebar-back"
-              onClick={() => setView("home")}
-              aria-label="Wróć do głównego panelu"
-              className="flex h-8 shrink-0 items-center gap-1 rounded-[10px] px-2.5 text-body font-bold text-brand-ink transition-colors hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-            >
-              <ArrowLeft className="h-4 w-4" strokeWidth={2.2} />
-              Wróć
-            </button>
             <h2 className="min-w-0 flex-1 truncate text-center text-lg2 font-bold text-ink">
               {VIEW_TITLES[view]}
             </h2>
@@ -1003,415 +1416,7 @@ function MapInfoSidebarInner({
         {/* ================================================================ */}
         {/*  VIEW: HOME — gładki, czytelny przegląd z podwidokami            */}
         {/* ================================================================ */}
-        {view === "home" && (
-          <>
-            {open && onSelectBus && onSelectStop && (
-              <div className="shrink-0 px-3.5 pb-1 pt-3">
-                <BusSearch
-                  vehicles={liveVehicles}
-                  stops={busStops}
-                  onSelectVehicle={onSelectBus}
-                  onSelectStop={onSelectStop}
-                  compact
-                  showDutyStatus={isStaff}
-                  isPlanner={isStaff}
-                />
-              </div>
-            )}
-
-            <div className="scroll-area flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 py-3">
-              {/* Najważniejsze skróty z komputerowej szyny od razu po otwarciu telefonu. */}
-              {!showRail && (
-                <section aria-label="Skróty panelu" className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    data-testid="sidebar-nav-analytics"
-                    onClick={() => setView("analytics")}
-                    className="flex min-h-11 items-center gap-2 rounded-[10px] bg-brand-soft px-2.5 py-2 text-left text-body font-bold text-brand-ink"
-                  >
-                    <BarChart3 className="h-4 w-4 shrink-0" /> Analityka
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="sidebar-nav-history"
-                    onClick={() => setView("history")}
-                    className="flex min-h-11 items-center gap-2 rounded-[10px] bg-brand-soft px-2.5 py-2 text-left text-body font-bold text-brand-ink"
-                  >
-                    <History className="h-4 w-4 shrink-0" /> Historia kursów
-                  </button>
-                  {onOpenLines && (
-                    <button
-                      type="button"
-                      data-testid="sidebar-nav-lines"
-                      onClick={() => {
-                        onOpenLines();
-                        setView("lines");
-                      }}
-                      className="flex min-h-11 items-center gap-2 rounded-[10px] bg-soft px-2.5 py-2 text-left text-body font-bold text-ink-soft"
-                    >
-                      <BusFront className="h-4 w-4 shrink-0 text-brand-ink" /> Linie autobusowe
-                    </button>
-                  )}
-                  {onOpenKursowki && (
-                    <button
-                      type="button"
-                      data-testid="sidebar-nav-kursowki"
-                      onClick={() => {
-                        onOpenKursowki();
-                        setView("kursowki");
-                      }}
-                      className="flex min-h-11 items-center gap-2 rounded-[10px] bg-soft px-2.5 py-2 text-left text-body font-bold text-ink-soft"
-                    >
-                      <BusFront className="h-4 w-4 shrink-0 text-brand-ink" /> Kursówki
-                    </button>
-                  )}
-                </section>
-              )}
-              {isDispatcher ? (
-                <section className="flex flex-col gap-2 px-1">
-                  <div className="flex items-center justify-between px-1.5">
-                    <span className="text-sm2 font-semibold text-mute">Narzędzia dyspozytora</span>
-                    <span className="text-2sm font-semibold text-brand-ink">
-                      MZK · Nadzór ruchu
-                    </span>
-                  </div>
-
-                  <div className="flex flex-col gap-1">
-                    <SidebarSummaryRow
-                      testId="sidebar-open-mileage"
-                      icon={<Gauge className="h-4.5 w-4.5" strokeWidth={2} />}
-                      title="Kalkulator km kursówki"
-                      summary="Wybierz kursówkę oraz godziny od–do i oblicz przejechane km"
-                      badge={
-                        <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-mini font-extrabold text-brand-ink">
-                          od–do
-                        </span>
-                      }
-                      onClick={() => {
-                        onOpenMileage?.();
-                        setView("mileage");
-                      }}
-                    />
-
-                    {onOpenKursowki && (
-                      <SidebarSummaryRow
-                        ariaLabel="Kursówki"
-                        icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
-                        title="Kursówki i brygady"
-                        summary="Pełne rozliczenie służb, przewoźników (MZUK / ŚKA) i GPS"
-                        onClick={() => {
-                          onOpenKursowki();
-                          setView("kursowki");
-                        }}
-                      />
-                    )}
-
-                    {onOpenTripPlanner && (
-                      <SidebarSummaryRow
-                        testId="sidebar-open-trip-planner"
-                        icon={<RouteIcon className="h-4.5 w-4.5" strokeWidth={2} />}
-                        title="Wyznacz dojazd (A → B)"
-                        summary={
-                          tripOpen
-                            ? "Aktywne wyszukiwanie trasy"
-                            : "Szybkie połączenie pasażerskie z przesiadkami"
-                        }
-                        onClick={() => {
-                          onOpenTripPlanner();
-                          setView("trip");
-                        }}
-                      />
-                    )}
-                  </div>
-                </section>
-              ) : !isPlanner ? (
-                <section className="flex flex-col gap-0.5">
-                  <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">
-                    Podróż i rozkłady
-                  </span>
-
-                  {onOpenTripPlanner && (
-                    <SidebarSummaryRow
-                      testId="sidebar-open-trip-planner"
-                      icon={<RouteIcon className="h-4.5 w-4.5" strokeWidth={2} />}
-                      title="Wyznacz dojazd (A → B)"
-                      summary={
-                        tripOpen
-                          ? "Aktywne wyszukiwanie trasy"
-                          : hasTripOrigin || hasTripDest
-                            ? "Wybrano punkty trasy — kontynuuj"
-                            : "Połączenia z przesiadkami i dojściem pieszym"
-                      }
-                      badge={
-                        (hasTripOrigin || hasTripDest) && (
-                          <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-                            {hasTripOrigin && (
-                              <span className="h-2 w-2 rounded-full bg-[#0891b2]" />
-                            )}
-                            {hasTripDest && <span className="h-2 w-2 rounded-full bg-[#e11d48]" />}
-                          </span>
-                        )
-                      }
-                      onClick={() => {
-                        onOpenTripPlanner();
-                        setView("trip");
-                      }}
-                    />
-                  )}
-
-                  {onOpenKursowki && (
-                    <SidebarSummaryRow
-                      ariaLabel="Kursówki"
-                      icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
-                      title="Kursówki"
-                      summary="Brygady i pełne kursy dzienne GTFS"
-                      onClick={() => {
-                        onOpenKursowki();
-                        setView("kursowki");
-                      }}
-                    />
-                  )}
-                </section>
-              ) : (
-                <section className="flex flex-col gap-2 px-1">
-                  <div className="flex items-center justify-between px-1.5">
-                    <span className="text-sm2 font-semibold text-mute">Moduły planisty</span>
-                    {engineLabel && (
-                      <span className="text-2sm font-medium text-mute">{engineLabel}</span>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {[
-                      {
-                        id: "planner",
-                        label: "Planer",
-                        icon: RouteIcon,
-                        active: !kursowkiOpen && !linesOpen,
-                        onClick: () => {
-                          if (plannerContent) {
-                            onOpenPlanner?.();
-                            setView("planner");
-                          } else {
-                            onClose();
-                            onOpenPlanner?.();
-                          }
-                        },
-                      },
-                      {
-                        id: "kursowki",
-                        label: "Kursówki",
-                        icon: BusFront,
-                        active: kursowkiOpen,
-                        onClick: () => {
-                          onOpenKursowki?.();
-                          setView("kursowki");
-                        },
-                      },
-                      {
-                        id: "mileage",
-                        label: "Kalkulator km",
-                        icon: Gauge,
-                        active: false,
-                        onClick: () => {
-                          onOpenMileage?.();
-                          setView("mileage");
-                        },
-                      },
-                      {
-                        id: "nav",
-                        label: "Nawigacja",
-                        icon: ListOrdered,
-                        active: false,
-                        onClick: () => {
-                          onClose();
-                          onOpenSteps?.();
-                        },
-                      },
-                      {
-                        id: "fleet",
-                        label: "Flota",
-                        icon: Truck,
-                        active: false,
-                        onClick: () => {
-                          onClose();
-                          onOpenFleet?.();
-                        },
-                      },
-                      {
-                        id: "report",
-                        label: "Raporty",
-                        icon: FileSpreadsheet,
-                        active: false,
-                        onClick: () => {
-                          onClose();
-                          onOpenReport?.();
-                        },
-                      },
-                    ].map((item) => {
-                      const Icon = item.icon;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          aria-label={item.label}
-                          onClick={item.onClick}
-                          className={cn(
-                            "flex h-10 items-center gap-2 rounded-[10px] px-3 text-body font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-                            item.active
-                              ? "bg-brand-soft text-brand-ink"
-                              : "bg-soft/60 text-ink-soft hover:bg-soft hover:text-ink",
-                          )}
-                        >
-                          <Icon className="h-4 w-4 shrink-0 text-brand-ink" strokeWidth={2} />
-                          <span className="truncate">{item.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {onOpenPdf && (
-                      <button
-                        type="button"
-                        disabled={pdfDisabled}
-                        aria-label="Eksport trasy do PDF"
-                        onClick={() => {
-                          onClose();
-                          onOpenPdf();
-                        }}
-                        className="flex min-h-9 items-center justify-center gap-1.5 rounded-[10px] bg-brand px-3 py-1.5 text-body font-bold leading-tight text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <FileDown className="h-4 w-4" />
-                        Eksport PDF
-                      </button>
-                    )}
-                    {onOpenSettings && (
-                      <button
-                        type="button"
-                        aria-label="Darmowe źródła i informacje"
-                        onClick={() => {
-                          onClose();
-                          onOpenSettings();
-                        }}
-                        className="flex min-h-9 items-center justify-center gap-1.5 rounded-[10px] bg-soft/70 px-3 py-1.5 text-body font-semibold leading-tight text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-                      >
-                        <Settings2 className="h-4 w-4 text-brand-ink" />
-                        Źródła danych
-                      </button>
-                    )}
-                  </div>
-                </section>
-              )}
-
-              <section className="flex flex-col gap-0.5">
-                <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">Szybki dostęp</span>
-                <SidebarSummaryRow
-                  testId="sidebar-favorite-stops"
-                  icon={<Heart className="h-4.5 w-4.5" strokeWidth={2} />}
-                  title="Ulubione przystanki"
-                  summary={
-                    favoriteTotal
-                      ? `${favoriteStops.length} przystanków · ${favoriteBuses.length} autobusów · ${favoriteLines.length} linii`
-                      : "Zapisz przystanki, autobusy i linie"
-                  }
-                  badge={
-                    favoriteTotal > 0 ? (
-                      <span className="metric rounded-full bg-brand-soft px-1.5 py-0.5 text-mini font-bold text-brand-ink">
-                        {favoriteTotal}
-                      </span>
-                    ) : undefined
-                  }
-                  onClick={() => setView("favorites")}
-                />
-              </section>
-
-              {/* Ustawienia — rozmiar tekstu (A− / A+) i gładka lista skrótów do
-                  pojedynczych widoków. Rozmiar tekstu jest opisany słowami i ma
-                  nazwę stopnia, bo same ikony nie mówią, co się zmieni. */}
-              <section className="flex flex-col gap-0.5">
-                <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">Ustawienia</span>
-
-                {onStepTextScale && (
-                  <TextSizeControl textScale={textScale} onStep={onStepTextScale} />
-                )}
-
-                <SidebarSummaryRow
-                  testId="sidebar-nav-visibility"
-                  icon={<Eye className="h-4.5 w-4.5" strokeWidth={2} />}
-                  title="Widoczność na mapie"
-                  summary={stopsSummary}
-                  onClick={() => setView("visibility")}
-                />
-
-                <SidebarSummaryRow
-                  testId="sidebar-nav-location"
-                  icon={<LocateFixed className="h-4.5 w-4.5" strokeWidth={2} />}
-                  title="Moja lokalizacja GPS"
-                  summary={locationSummary}
-                  onClick={() => setView("location")}
-                />
-              </section>
-            </div>
-
-            {!showRail || isStaff ? (
-              <div className="flex shrink-0 items-center justify-between gap-2 border-t border-line/45 px-3.5 py-2.5">
-                <button
-                  type="button"
-                  onClick={onHome}
-                  aria-label="Wróć do widoku Wałbrzycha"
-                  className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-soft/75 px-3 py-1.5 text-body font-semibold leading-tight text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-                >
-                  <Crosshair className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
-                  Widok Wałbrzycha
-                </button>
-
-                {/*
-                  Wejście do logowania służbowego dla pasażera.
-
-                  Wcześniej jedyną drogą był adres `?planista=1`. W zainstalowanej
-                  aplikacji (PWA) nie ma paska adresu, więc planista nie miał jak
-                  się zalogować — a to była realna blokada, nie kosmetyka.
-
-                  Świadomie w stopce, jako sama ikona: widok pasażera nie może
-                  reklamować planisty (pilnuje tego `test-dispatcher-mileage`),
-                  a to narzędzie dla służb, nie funkcja dla podróżnego. Ikona ma
-                  `aria-label`, więc czytnik ekranu nazywa ją wprost.
-                */}
-                {!isStaff && onOpenStaffLogin && (
-                  <button
-                    type="button"
-                    data-testid="sidebar-open-staff-login"
-                    onClick={onOpenStaffLogin}
-                    aria-label="Logowanie służbowe (Planista / Dyspozytor)"
-                    title="Logowanie służbowe (Planista / Dyspozytor)"
-                    className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-soft/75 text-ink-mute transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-                  >
-                    <LogIn className="h-4 w-4" strokeWidth={2} />
-                  </button>
-                )}
-
-                {isStaff && onRoleChange && (
-                  <button
-                    type="button"
-                    data-testid="role-logout-button"
-                    onClick={() => {
-                      onClose();
-                      onRoleChange("traveler");
-                    }}
-                    title={
-                      isDispatcher
-                        ? "Profil Dyspozytor — wyloguj do widoku pasażera"
-                        : "Profil Planista — przełącz na widok użytkownika"
-                    }
-                    className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-soft/75 px-3 py-1.5 text-body font-semibold leading-tight text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-                  >
-                    <LogOut className="h-3.5 w-3.5 text-brand-ink" />
-                    {isDispatcher ? "Dyspozytor · Wyloguj" : "Planista · Wyloguj"}
-                  </button>
-                )}
-              </div>
-            ) : null}
-          </>
-        )}
+        {view === "home" && homeContent}
 
         {view === "favorites" && (
           <div
