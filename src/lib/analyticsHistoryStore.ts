@@ -506,21 +506,48 @@ export async function recordLiveVehiclesToHistory(
   });
 }
 
-export async function loadAllHistoryRecords(): Promise<HistoricalTripRecord[]> {
-  const db = await openHistoryDb();
-  if (!db) {
-    return memoryFallback ? Array.from(memoryFallback.values()) : [];
+async function fetchRemoteHistoryRecords(): Promise<HistoricalTripRecord[]> {
+  if (typeof window === "undefined" || typeof fetch === "undefined") return [];
+  try {
+    const res = await fetch("/api/history/trips?days=90", {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { records?: HistoricalTripRecord[] };
+    return Array.isArray(data.records) ? data.records : [];
+  } catch {
+    return [];
   }
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(STORE_TRIPS, "readonly");
-      const req = tx.objectStore(STORE_TRIPS).getAll();
-      req.onsuccess = () => resolve((req.result as HistoricalTripRecord[]) ?? []);
-      req.onerror = () => resolve([]);
-    } catch {
-      resolve([]);
-    }
-  });
+}
+
+export async function loadAllHistoryRecords(): Promise<HistoricalTripRecord[]> {
+  const [remote, local] = await Promise.all([
+    fetchRemoteHistoryRecords(),
+    (async (): Promise<HistoricalTripRecord[]> => {
+      const db = await openHistoryDb();
+      if (!db) {
+        return memoryFallback ? Array.from(memoryFallback.values()) : [];
+      }
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(STORE_TRIPS, "readonly");
+          const req = tx.objectStore(STORE_TRIPS).getAll();
+          req.onsuccess = () => resolve((req.result as HistoricalTripRecord[]) ?? []);
+          req.onerror = () => resolve([]);
+        } catch {
+          resolve([]);
+        }
+      });
+    })(),
+  ]);
+
+  if (remote.length === 0) return local;
+  if (local.length === 0) return remote;
+
+  const merged = new Map<string, HistoricalTripRecord>();
+  for (const r of local) merged.set(r.id, r);
+  for (const r of remote) merged.set(r.id, r);
+  return Array.from(merged.values());
 }
 
 export async function clearAllHistoryRecords(): Promise<void> {
