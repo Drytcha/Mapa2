@@ -43,6 +43,7 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   assert.match(mobile, /data-testid="sidebar-nav-lines"/);
   assert.match(mobile, /data-testid="sidebar-nav-kursowki"/);
   assert.match(mobile, /w-\[min\(320px,86vw\)\]/);
+  assert.match(mobile, /data-mobile-full="false"/);
   assert.ok(
     mobile.indexOf('data-testid="sidebar-nav-analytics"') <
       mobile.indexOf('data-testid="sidebar-favorite-stops"'),
@@ -60,6 +61,12 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
     const detail = renderToStaticMarkup(<MapInfoSidebar {...props} showRail={false} view={view} />);
     assert.match(detail, new RegExp(label));
     assert.match(detail, /data-testid="map-sidebar-back"/);
+    assert.match(detail, /data-mobile-full="true"/);
+    const aside = detail.match(/<aside[^>]+>/)?.[0] ?? "";
+    assert.match(aside, /\bw-full\b/);
+    assert.doesNotMatch(aside, /w-\[min\(320px,86vw\)\]/);
+    const desktopDetail = renderToStaticMarkup(<MapInfoSidebar {...props} showRail view={view} />);
+    assert.match(desktopDetail, /data-mobile-full="false"/);
   }
 }
 console.log("OK: mobilne menu zapewnia dostęp do analityki i historii dla wszystkich ról");
@@ -99,10 +106,12 @@ for (const [id, expected] of [
     (container.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement).click();
   });
   assert.equal(lastView, expected, `${id} otwiera odpowiedni widok`);
+  assert.equal(container.querySelector("aside")?.getAttribute("data-mobile-full"), "true");
   await act(async () => {
     (container.querySelector('[data-testid="map-sidebar-back"]') as HTMLButtonElement).click();
   });
   assert.equal(lastView, "home");
+  assert.equal(container.querySelector("aside")?.getAttribute("data-mobile-full"), "false");
 }
 await act(async () => root.unmount());
 dom.window.close();
