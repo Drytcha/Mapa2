@@ -447,6 +447,7 @@ function MapInfoSidebarInner({
   plannerContent,
   mileageContent,
   tripContent,
+  linesContent,
   kursowkiContent,
   analyticsContent,
   historyContent,
@@ -684,6 +685,14 @@ function MapInfoSidebarInner({
           )}
 
           <RailButton
+            testId="rail-lines"
+            label="Panel: Linie autobusowe"
+            active={open && view === "lines"}
+            onClick={() => handleRailSelect("lines")}
+            icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
+          />
+
+          <RailButton
             testId="rail-kursowki"
             label="Panel: Kursówki i brygady"
             active={open && (view === "kursowki" || view === "course")}
@@ -790,7 +799,7 @@ function MapInfoSidebarInner({
           type="button"
           aria-label="Zwiń panel boczny i pokaż mapę"
           onClick={onClose}
-          className="pointer-events-auto absolute inset-y-0 right-0 w-[calc(100%-min(344px,92vw))] bg-black/15 transition-opacity md:hidden"
+          className="pointer-events-auto absolute inset-0 bg-black/15 transition-opacity md:hidden"
         />
       )}
 
@@ -809,7 +818,7 @@ function MapInfoSidebarInner({
             : undefined
         }
         className={cn(
-          "pointer-events-auto absolute inset-y-0 flex h-full w-[min(344px,92vw)] flex-col overflow-hidden border-r border-line/55 bg-surface shadow-[8px_0_30px_rgba(15,23,42,0.10)] transition-transform duration-200 ease-out",
+          "pointer-events-auto absolute inset-y-0 flex h-full w-[min(320px,86vw)] flex-col overflow-hidden border-r border-line/55 bg-surface shadow-[8px_0_30px_rgba(15,23,42,0.10)] transition-transform duration-200 ease-out",
           customWidth !== null
             ? "sm:w-[var(--sidebar-w)]"
             : isStaff
@@ -966,6 +975,53 @@ function MapInfoSidebarInner({
             )}
 
             <div className="scroll-area flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 py-3">
+              {/* Najważniejsze skróty z komputerowej szyny od razu po otwarciu telefonu. */}
+              {!showRail && (
+                <section aria-label="Skróty panelu" className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="sidebar-nav-analytics"
+                    onClick={() => setView("analytics")}
+                    className="flex min-h-11 items-center gap-2 rounded-[10px] bg-brand-soft px-2.5 py-2 text-left text-body font-bold text-brand-ink"
+                  >
+                    <BarChart3 className="h-4 w-4 shrink-0" /> Analityka
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="sidebar-nav-history"
+                    onClick={() => setView("history")}
+                    className="flex min-h-11 items-center gap-2 rounded-[10px] bg-brand-soft px-2.5 py-2 text-left text-body font-bold text-brand-ink"
+                  >
+                    <History className="h-4 w-4 shrink-0" /> Historia kursów
+                  </button>
+                  {onOpenLines && (
+                    <button
+                      type="button"
+                      data-testid="sidebar-nav-lines"
+                      onClick={() => {
+                        onOpenLines();
+                        setView("lines");
+                      }}
+                      className="flex min-h-11 items-center gap-2 rounded-[10px] bg-soft px-2.5 py-2 text-left text-body font-bold text-ink-soft"
+                    >
+                      <BusFront className="h-4 w-4 shrink-0 text-brand-ink" /> Linie autobusowe
+                    </button>
+                  )}
+                  {onOpenKursowki && (
+                    <button
+                      type="button"
+                      data-testid="sidebar-nav-kursowki"
+                      onClick={() => {
+                        onOpenKursowki();
+                        setView("kursowki");
+                      }}
+                      className="flex min-h-11 items-center gap-2 rounded-[10px] bg-soft px-2.5 py-2 text-left text-body font-bold text-ink-soft"
+                    >
+                      <BusFront className="h-4 w-4 shrink-0 text-brand-ink" /> Kursówki
+                    </button>
+                  )}
+                </section>
+              )}
               {isDispatcher ? (
                 <section className="flex flex-col gap-2 px-1">
                   <div className="flex items-center justify-between px-1.5">
@@ -1198,29 +1254,6 @@ function MapInfoSidebarInner({
                       </button>
                     )}
                   </div>
-                </section>
-              )}
-
-              {/* Na telefonie nie ma szyny ikon: jej widoki muszą mieć wejście w menu. */}
-              {!showRail && (
-                <section className="flex flex-col gap-0.5" aria-label="Analityka i historia">
-                  <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">
-                    Dane i historia
-                  </span>
-                  <SidebarSummaryRow
-                    testId="sidebar-nav-analytics"
-                    icon={<BarChart3 className="h-4.5 w-4.5" strokeWidth={2} />}
-                    title="Analityka"
-                    summary="Dane na żywo i historia pojazdów"
-                    onClick={() => setView("analytics")}
-                  />
-                  <SidebarSummaryRow
-                    testId="sidebar-nav-history"
-                    icon={<History className="h-4.5 w-4.5" strokeWidth={2} />}
-                    title="Historia kursów"
-                    summary="Zapisane kursy z ostatnich 90 dni"
-                    onClick={() => setView("history")}
-                  />
                 </section>
               )}
 
@@ -1675,6 +1708,7 @@ function MapInfoSidebarInner({
           </div>
         ) : null}
         {view === "trip" && tripContent}
+        {view === "lines" && linesContent}
         {view === "kursowki" && kursowkiContent}
         {view === "analytics" && analyticsContent}
         {view === "history" && historyContent}

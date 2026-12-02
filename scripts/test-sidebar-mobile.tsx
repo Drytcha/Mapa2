@@ -23,10 +23,12 @@ const base: MapInfoSidebarProps = {
   onLocate: noop,
   onRetryLocation: noop,
   onOpenKursowki: noop,
+  onOpenLines: noop,
   onOpenTripPlanner: noop,
   onOpenMileage: noop,
   analyticsContent: <div>Widok analityki</div>,
   historyContent: <div>Widok historii</div>,
+  linesContent: <div>Widok linii</div>,
 };
 for (const role of ["traveler", "planner", "dispatcher"] as const) {
   const props = {
@@ -38,6 +40,13 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   const mobile = renderToStaticMarkup(<MapInfoSidebar {...props} showRail={false} />);
   assert.match(mobile, /data-testid="sidebar-nav-analytics"/);
   assert.match(mobile, /data-testid="sidebar-nav-history"/);
+  assert.match(mobile, /data-testid="sidebar-nav-lines"/);
+  assert.match(mobile, /data-testid="sidebar-nav-kursowki"/);
+  assert.match(mobile, /w-\[min\(320px,86vw\)\]/);
+  assert.ok(
+    mobile.indexOf('data-testid="sidebar-nav-analytics"') <
+      mobile.indexOf('data-testid="sidebar-favorite-stops"'),
+  );
   const desktop = renderToStaticMarkup(<MapInfoSidebar {...props} showRail />);
   assert.match(desktop, /data-testid="rail-analytics"/);
   assert.match(desktop, /data-testid="rail-history"/);
@@ -46,6 +55,7 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   for (const [view, label] of [
     ["analytics", "Widok analityki"],
     ["history", "Widok historii"],
+    ["lines", "Widok linii"],
   ] as const) {
     const detail = renderToStaticMarkup(<MapInfoSidebar {...props} showRail={false} view={view} />);
     assert.match(detail, new RegExp(label));
@@ -53,3 +63,46 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   }
 }
 console.log("OK: mobilne menu zapewnia dostęp do analityki i historii dla wszystkich ról");
+
+// Sprawdzenie rzeczywistych kliknięć w telefonicznym menu, nie tylko SSR.
+const { JSDOM } = await import("jsdom");
+const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+  url: "https://example.test/",
+});
+Object.defineProperty(globalThis, "window", { value: dom.window, configurable: true });
+Object.defineProperty(globalThis, "document", { value: dom.window.document, configurable: true });
+Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true });
+Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { value: true, configurable: true });
+const { createRoot } = await import("react-dom/client");
+const { act } = React;
+const container = dom.window.document.getElementById("root")!;
+const root = createRoot(container);
+let lastView = "";
+await act(async () => {
+  root.render(
+    <MapInfoSidebar
+      {...base}
+      showRail={false}
+      onViewChange={(view) => {
+        lastView = view;
+      }}
+    />,
+  );
+});
+for (const [id, expected] of [
+  ["sidebar-nav-analytics", "analytics"],
+  ["sidebar-nav-history", "history"],
+  ["sidebar-nav-lines", "lines"],
+  ["sidebar-nav-kursowki", "kursowki"],
+] as const) {
+  await act(async () => {
+    (container.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement).click();
+  });
+  assert.equal(lastView, expected, `${id} otwiera odpowiedni widok`);
+  await act(async () => {
+    (container.querySelector('[data-testid="map-sidebar-back"]') as HTMLButtonElement).click();
+  });
+  assert.equal(lastView, "home");
+}
+await act(async () => root.unmount());
+dom.window.close();
