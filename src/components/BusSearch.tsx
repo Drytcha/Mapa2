@@ -321,7 +321,7 @@ export default function BusSearch({
                     setActive(0);
                   }}
                   className={cn(
-                    "flex h-6 flex-1 items-center justify-center rounded-md px-1.5 text-tiny font-extrabold transition-colors",
+                    "flex min-h-6 flex-1 items-center justify-center rounded-md px-1.5 py-1 text-center text-tiny font-extrabold leading-tight transition-colors",
                     scope === tab.id
                       ? "bg-surface text-brand-ink shadow-[0_1px_3px_rgba(13,42,28,0.12)]"
                       : "text-mute hover:text-ink",

@@ -174,7 +174,7 @@ function BusRow({
       <div className="min-w-0">
         <div className="flex items-start gap-1.5">
           <span
-            className="metric grid h-5 min-w-[22px] shrink-0 place-items-center rounded-md px-1 text-2sm font-extrabold"
+            className="metric grid min-h-5 min-w-[22px] shrink-0 place-items-center rounded-md px-1 py-0.5 text-2sm font-extrabold leading-tight"
             style={{
               backgroundColor: leg.routeColor,
               color: leg.routeTextColor,
@@ -436,7 +436,6 @@ function JourneyCard({
 interface GroupedSearchStop {
   key: string;
   name: string;
-  agency: string;
   lat: number;
   lon: number;
   stopIds: string[];
@@ -445,7 +444,7 @@ interface GroupedSearchStop {
 function groupSearchStopsByName(stops: GtfsStopRecord[], limit = 6): GroupedSearchStop[] {
   const byName = new Map<
     string,
-    { name: string; agency: string; latSum: number; lonSum: number; stopIds: string[] }
+    { name: string; latSum: number; lonSum: number; stopIds: string[] }
   >();
   for (const stop of stops) {
     const key = stop.normalizedName || stop.name.trim().toLowerCase();
@@ -459,7 +458,6 @@ function groupSearchStopsByName(stops: GtfsStopRecord[], limit = 6): GroupedSear
     } else {
       byName.set(key, {
         name: stop.name,
-        agency: stop.agency,
         latSum: stop.lat,
         lonSum: stop.lon,
         stopIds: [stop.id],
@@ -472,7 +470,6 @@ function groupSearchStopsByName(stops: GtfsStopRecord[], limit = 6): GroupedSear
     grouped.push({
       key,
       name: entry.name,
-      agency: entry.agency,
       lat: entry.latSum / count,
       lon: entry.lonSum / count,
       stopIds: entry.stopIds,
@@ -999,9 +996,6 @@ export default function TripPlannerPanel({
                     <span className="min-w-0 flex-1 truncate text-mini font-bold text-ink">
                       {stop.name}
                     </span>
-                    <span className="shrink-0 text-2xs font-bold uppercase text-mute">
-                      {stop.agency}
-                    </span>
                   </button>
                 ))}
               </div>
@@ -1101,9 +1095,6 @@ export default function TripPlannerPanel({
                     <MapPin className="h-2.5 w-2.5 shrink-0 text-brand-ink" strokeWidth={2.4} />
                     <span className="min-w-0 flex-1 truncate text-mini font-bold text-ink">
                       {stop.name}
-                    </span>
-                    <span className="shrink-0 text-2xs font-bold uppercase text-mute">
-                      {stop.agency}
                     </span>
                   </button>
                 ))}
