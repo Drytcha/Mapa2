@@ -83,27 +83,40 @@ const dynamicDutyOperators = new Map<string, "ska" | "mzuk">(
 );
 
 /**
- * Przewoźnik „domyślny” dla kodu kursówki — używany, gdy nie znamy typu dnia
- * (brak identyfikatora rozkładu albo paczka GTFS ma `service_id`, których nie
- * ma w rosterze, np. po zmianie wydania). Część kursówek ma **różnych**
- * przewoźników w zależności od typu dnia (15/02: MZUK w dni robocze, ŚKA w
- * soboty, niedziele i święta; podobnie C/03, 5/02, 18/02…), więc wcześniejsza
- * reguła „pierwszy klucz w kolejności pliku” dawała wynik zależny od układu
- * JSON-a. Przyjmujemy wariant `RS` (dni robocze — 5 z 7 dni); gdy go nie ma,
- * pierwszy wpis dla kodu.
+ * Przewoźnik „domyślny” dla kodu kursówki — używany, gdy w rosterze nie ma
+ * dokładnego klucza `service_id|kod` (brak identyfikatora rozkładu albo paczka
+ * GTFS ma `service_id` z innego wydania niż roster, np. 387_* po odświeżeniu
+ * rostera z paczek zawierających już tylko 388_*). Część kursówek ma
+ * **różnych** przewoźników w zależności od typu dnia (15/02: MZUK w dni
+ * robocze, ŚKA w soboty, niedziele i święta; podobnie C/03, 5/02…), więc
+ * „pierwszy klucz w kolejności pliku” dawał wynik zależny od układu JSON-a.
+ *
+ * Kolejność: (1) ten sam typ dnia, co w podanym `service_id` (sufiks `_RS`,
+ * `_SO`, `_NS`, `_NH` — wydanie nie ma znaczenia), (2) wariant `RS` (dni
+ * robocze — 5 z 7 dni), (3) pierwszy wpis dla kodu.
  */
 const WEEKDAY_SERVICE_SUFFIX = "_RS";
 const defaultOperatorByDuty = new Map<string, "ska" | "mzuk">();
 
-function pickDefaultOperator(code: string): "ska" | "mzuk" | undefined {
+/** Sufiks typu dnia z identyfikatora rozkładu: `388_SO` → `_SO`; brak → undefined. */
+export function dutyServiceDaySuffix(serviceId: string | null | undefined): string | undefined {
+  if (!serviceId) return undefined;
+  return /_[A-Z]{2}$/.exec(serviceId.toUpperCase())?.[0];
+}
+
+function pickDefaultOperator(code: string, serviceId?: string | null): "ska" | "mzuk" | undefined {
+  const wanted = dutyServiceDaySuffix(serviceId) ?? WEEKDAY_SERVICE_SUFFIX;
+  let weekday: "ska" | "mzuk" | undefined;
   let first: "ska" | "mzuk" | undefined;
   for (const [key, op] of dynamicDutyOperators) {
     const sep = key.indexOf("|");
     if (key.slice(sep + 1) !== code) continue;
-    if (key.slice(0, sep).endsWith(WEEKDAY_SERVICE_SUFFIX)) return op;
+    const suffix = dutyServiceDaySuffix(key.slice(0, sep));
+    if (suffix === wanted) return op;
+    if (suffix === WEEKDAY_SERVICE_SUFFIX) weekday ??= op;
     first ??= op;
   }
-  return first;
+  return weekday ?? first;
 }
 
 function rebuildDefaultOperators(): void {
@@ -150,6 +163,11 @@ export function resolveDutyOperator(
   if (serviceId) {
     const exact = dynamicDutyOperators.get(`${serviceId}|${slashCode}`);
     if (exact) return exact;
+    // Inne wydanie rozkładu, ale typ dnia znany z sufiksu → ten sam typ dnia.
+    if (dutyServiceDaySuffix(serviceId)) {
+      const byDayType = pickDefaultOperator(slashCode, serviceId);
+      if (byDayType) return byDayType;
+    }
   }
   return defaultOperatorByDuty.get(slashCode) ?? "other";
 }
@@ -193,6 +211,13 @@ export async function resolveDutyOperatorForDate(
     const dashCode = formatDutyCode(blockOrCode, "-");
     const patOp = pattern.duties[dashCode]?.operator;
     if (patOp === "ska" || patOp === "mzuk") return patOp;
+  }
+  if (activeServices) {
+    for (const sid of activeServices) {
+      if (!dutyServiceDaySuffix(sid)) continue;
+      const byDayType = pickDefaultOperator(slashCode, sid);
+      if (byDayType) return byDayType;
+    }
   }
   return defaultOperatorByDuty.get(slashCode) ?? "other";
 }

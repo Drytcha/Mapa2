@@ -65,9 +65,10 @@ export type {
  * w v2 mogła tkwić paczka "GTFS.zip" bez linii 30 (brygady 30/01, 30/02 od 1 grudnia)
  * i bez linii S1–S4, która nie była odświeżana przez kolejne 12 godzin.
  *
- * v5 (2026-12-02): korekta przewoźnika brygady 15/02 w dni robocze (RS: ŚKA →
- * MZUK; soboty/niedziele/święta bez zmian) w wbudowanym rosterze
- * (`live-duty-operators.json`, `live-duty-snapshot.json`). Przewoźnik
+ * v5 (2026-12-02): roster przewoźników odświeżony z paczek „1 - SKA” i
+ * „2 - MZUK” (`scripts/build-duty-operators.ts`): 15/02 w dni robocze (RS) →
+ * MZUK (soboty/niedziele/święta bez zmian), 18/02 w RS → ŚKA, wydanie 387_*
+ * (listopad) nie jest już w paczkach. Przewoźnik
  * jest wypiekany w kursy **w czasie parsowania** (`operatorKey` w sparsowanej
  * bazie, `PARSED_KV_KEY`), więc bez zmiany wersji przeglądarka, która ma w
  * IndexedDB gotową bazę z tej samej paczki GTFS, pokazywałaby stare ŚKA nawet

@@ -15,6 +15,13 @@ name: Roster przewoźników (1 - SKA & 2 - MZUK)
 # (`src/data/live-duty-operators.json` + `live-duty-snapshot.json`), po
 # wcześniejszym przejściu testów rostera i typechecku. Po `main` dodatkowo
 # odpala `deploy.yml`, żeby nowy roster od razu pojechał na Pages.
+#
+# Uwaga: testy rostera są „data-driven” (sprawdzają każdy wariant, który jest w
+# rosterze, nie sztywne liczby), bo paczki przewoźników zawierają tylko bieżące
+# wydania rozkładu (po 30.11.2026 zniknęło 387_*). Jeśli generator zmieni
+# przewoźnika istniejącej kursówki, w raporcie pojawi się przypomnienie o
+# podbiciu `DUTY_SCHEMA_VERSION` (`src/lib/engine/gtfsStore.ts`) — bez tego
+# przeglądarki z gotową bazą pokażą stare wartości do 12 h.
 
 on:
   workflow_dispatch:
