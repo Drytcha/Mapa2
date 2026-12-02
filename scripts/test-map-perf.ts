@@ -63,27 +63,27 @@ assert.match(
   "podczas przesuwania markery nie biorą udziału w hit-testach",
 );
 assert.match(css, /map-busy \.nav-vehicle/, "animacje są pauzowane przez klasę map-busy");
-assert.match(
+assert.doesNotMatch(
   mapView,
-  /L\.canvas\(\{ pane: "vehicleCanvas"/,
-  "flota daleko od mapy ma wspólny renderer Canvas",
-);
-// Warunek może być rozpisany na kilka linii (Prettier) — dopuszczamy łamanie.
-assert.match(
-  mapView,
-  /zoomTier === "far"\s*&&\s*mapBusy\s*&&\s*!selected/,
-  "Canvas używany jest tylko podczas ruchu mapy przy dalekim zoomie; w spoczynku zostają podpisy DOM",
+  /vehicleCanvasRendererRef|liveBusCanvasMarkersRef/,
+  "bez przebudowy markerów przy każdym przesunięciu",
 );
 assert.match(
   mapView,
-  /L\.circleMarker\(\[renderLat, renderLon\]/,
-  "autobusy z daleka są rysowane jako ścieżki Canvas",
+  /const visibleBounds = map\.getBounds\(\)\.pad\(0\.25\)/,
+  "renderujemy tylko pojazdy w widoku z buforem",
 );
 assert.match(
   mapView,
-  /liveBusClickRef\.current\?\.\(currentBus\)/,
-  "Canvas zachowuje klikalność autobusów",
+  /!selected &&[\s\S]*?!visibleBounds\.contains\(\[renderLat, renderLon\]\)/,
+  "wybrany autobus nie znika z warstwy",
 );
+assert.match(
+  mapView,
+  /map\.on\("moveend zoomend", onViewport\)/,
+  "po zmianie kadru pojazdy wchodzą i wychodzą z warstwy",
+);
+assert.match(mapView, /existing\.delete\(id\)/, "markery poza widokiem usuwane są z DOM");
 assert.match(
   css,
   /live-bus-tooltip::before \{\s*border-top-color: var\(--color-line\)/,
