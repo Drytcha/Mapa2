@@ -2214,7 +2214,8 @@ export async function getTripLengthMap(): Promise<Map<string, number>> {
     const shape = trip.shapeId ? store.base.shapesById.get(trip.shapeId) : undefined;
     let meters = 0;
     if (shape && shape.length >= 2) {
-      const byShape = polylineMeters(shape);
+      // Liczymy ten sam odcinek co na mapie, nie cały współdzielony shape.
+      const byShape = polylineMeters(shapeForTripStops(shape, firstPoint, lastPoint));
       const byStops = polylineMeters(stopPoints);
       // Kształt bywa dłuższy niż kurs (warianty, pętle) — wybieramy wiarygodniejszy.
       meters = byStops > 0 && byShape > byStops * 2.4 ? byStops : byShape;
