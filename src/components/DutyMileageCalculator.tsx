@@ -318,7 +318,7 @@ export default function DutyMileageCalculator({
     <section
       data-testid="duty-mileage-calculator"
       aria-label={title}
-      className="overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(16,40,27,0.04)]"
+      className="shrink-0 overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(16,40,27,0.04)]"
     >
       {/* Nagłówek */}
       <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2.5">

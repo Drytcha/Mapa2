@@ -156,6 +156,17 @@
   --text-3xl2: calc(24px * var(--text-scale));
   --text-4xl2: calc(32px * var(--text-scale));
 
+  /* Domyślne klasy Tailwinda (text-xs…text-4xl) z zachowaniem bazowych wartości,
+     ale podpięte pod --text-scale, żeby „A−” / „A+” skalowały również je. */
+  --text-xs: calc(0.75rem * var(--text-scale));
+  --text-sm: calc(0.875rem * var(--text-scale));
+  --text-base: calc(1rem * var(--text-scale));
+  --text-lg: calc(1.125rem * var(--text-scale));
+  --text-xl: calc(1.25rem * var(--text-scale));
+  --text-2xl: calc(1.5rem * var(--text-scale));
+  --text-3xl: calc(1.875rem * var(--text-scale));
+  --text-4xl: calc(2.25rem * var(--text-scale));
+
   --color-canvas: #f1f3ee;
   --color-surface: #ffffff;
   --color-raised: #f7f8f4;
@@ -231,6 +242,7 @@ body {
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-size: calc(1rem * var(--text-scale));
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
