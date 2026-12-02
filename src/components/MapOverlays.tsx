@@ -942,7 +942,7 @@ export function LiveBusCard({
                       : undefined
                   }
                   className={cn(
-                    "h-6 rounded-[7px] border text-mini font-extrabold transition-colors",
+                    "min-h-6 rounded-[7px] border px-2 py-1 text-mini font-extrabold leading-tight transition-colors",
                     bus.operatorKey === operator.key
                       ? "border-transparent"
                       : "border-line bg-surface text-ink-soft hover:bg-raised",
