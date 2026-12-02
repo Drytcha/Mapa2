@@ -2490,7 +2490,7 @@ function MapPlanerWorkspace() {
                   ? mapSidebarOpen
                     ? "left-[calc(var(--map-sidebar-width,360px)+60px)]"
                     : "left-[60px]"
-                  : "left-2.5 top-2.5"
+                  : "left-[60px] top-2.5"
               }`}
             >
               {gtfsPreviewStatus.active && (
@@ -2631,7 +2631,7 @@ function MapPlanerWorkspace() {
                         onSelectBus={handleSelectBus}
                         onSelectStop={selectStopFromFinder}
                         isPlanner={isStaff}
-                        hideToggle={isRailViewport}
+                        hideToggle={true}
                       />
                     )}
                     {(isRailViewport || !mapSidebarOpen) && !courseNavRoute && (

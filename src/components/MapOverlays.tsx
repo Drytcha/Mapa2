@@ -265,7 +265,7 @@ export const MapQuickBar = memo(function MapQuickBar({
       data-testid="map-quick-bar"
       className={cn(
         MAP_HUD_SURFACE,
-        "flex h-10 w-[min(272px,calc(100vw-60px))] items-center gap-1.5 px-2 sm:w-[292px]",
+        "flex h-10 max-w-full w-[min(272px,calc(100vw-72px))] items-center gap-1.5 px-2 sm:w-[292px]",
       )}
     >
       {!hideToggle && (

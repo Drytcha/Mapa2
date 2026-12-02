@@ -45,8 +45,10 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   assert.match(mobile, /data-mobile-full="true"/);
   const mobileAside = mobile.match(/<aside[^>]+>/)?.[0] ?? "";
   assert.match(mobileAside, /\bfixed\b/);
-  assert.match(mobileAside, /\bw-screen\b/);
-  assert.match(mobileAside, /h-\[100dvh\]/);
+  assert.match(mobileAside, /w-\[calc\(100vw-12px\)\]/);
+  assert.match(mobileAside, /h-\[calc\(100dvh-12px\)\]/);
+  assert.match(mobileAside, /rounded-2xl/);
+  assert.match(mobile, /data-testid="map-sidebar-toggle"/);
   assert.ok(
     mobile.indexOf('data-testid="sidebar-nav-analytics"') <
       mobile.indexOf('data-testid="sidebar-favorite-stops"'),
@@ -66,8 +68,10 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
     assert.match(detail, /data-testid="map-sidebar-back"/);
     assert.match(detail, /data-mobile-full="true"/);
     const aside = detail.match(/<aside[^>]+>/)?.[0] ?? "";
-    assert.match(aside, /\bw-screen\b/);
-    assert.match(aside, /h-\[100dvh\]/);
+    assert.match(aside, /w-\[calc\(100vw-12px\)\]/);
+    assert.match(aside, /h-\[calc\(100dvh-12px\)\]/);
+    assert.match(aside, /rounded-2xl/);
+    assert.match(detail, /data-testid="map-sidebar-toggle"/);
     assert.doesNotMatch(aside, /w-\[min\(320px,86vw\)\]/);
     const desktopDetail = renderToStaticMarkup(<MapInfoSidebar {...props} showRail view={view} />);
     assert.match(desktopDetail, /data-mobile-full="false"/);
@@ -111,11 +115,48 @@ for (const [id, expected] of [
   });
   assert.equal(lastView, expected, `${id} otwiera odpowiedni widok`);
   assert.equal(container.querySelector("aside")?.getAttribute("data-mobile-full"), "true");
+  assert.ok(container.querySelector('[data-testid="map-sidebar-toggle"]'));
   await act(async () => {
     (container.querySelector('[data-testid="map-sidebar-back"]') as HTMLButtonElement).click();
   });
   assert.equal(lastView, "home");
   assert.equal(container.querySelector("aside")?.getAttribute("data-mobile-full"), "true");
 }
+let opened = false;
+let closed = false;
+await act(async () =>
+  root.render(
+    <MapInfoSidebar
+      {...base}
+      open={false}
+      showRail={false}
+      onOpenChange={(next) => {
+        opened = next;
+      }}
+      onClose={() => {
+        closed = true;
+      }}
+    />,
+  ),
+);
+const toggle = container.querySelector('[data-testid="map-sidebar-toggle"]') as HTMLButtonElement;
+assert.equal(toggle.getAttribute("aria-expanded"), "false");
+await act(async () => toggle.click());
+assert.equal(opened, true);
+await act(async () =>
+  root.render(
+    <MapInfoSidebar
+      {...base}
+      open
+      showRail={false}
+      onClose={() => {
+        closed = true;
+      }}
+    />,
+  ),
+);
+assert.equal(toggle.getAttribute("aria-expanded"), "true");
+await act(async () => toggle.click());
+assert.equal(closed, true);
 await act(async () => root.unmount());
 dom.window.close();

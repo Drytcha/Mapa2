@@ -48,7 +48,7 @@ import {
 } from "@/lib/visibility";
 import { formatWarsawClock, formatWarsawShortDate } from "@/lib/core/time";
 import { cn } from "@/utils/cn";
-import { layerStyle } from "@/config/ui";
+import { LAYERS, layerStyle } from "@/config/ui";
 import { PANEL_ICON_BUTTON } from "./UI";
 import { warsawDayKey } from "@/lib/core/time";
 import {
@@ -618,8 +618,21 @@ function MapInfoSidebarInner({
     <div
       data-testid="map-info-sidebar-root"
       className="pointer-events-none absolute inset-0 overflow-hidden"
-      style={layerStyle("sidebar")}
+      style={{ zIndex: LAYERS.contextMenu + 1 }}
     >
+      {!showRail && (
+        <button
+          type="button"
+          data-testid="map-sidebar-toggle"
+          aria-label={open ? "Zwiń panel boczny mapy" : "Otwórz panel boczny mapy"}
+          aria-expanded={open}
+          aria-controls="map-info-sidebar"
+          onClick={() => setOpen(!open)}
+          className="pointer-events-auto fixed left-3 top-3 z-50 grid h-10 w-10 place-items-center rounded-xl border border-line bg-surface text-brand-ink shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        >
+          <Menu className="h-5 w-5" strokeWidth={2.1} />
+        </button>
+      )}
       {/* Stały wąski pasek ikon przy lewej krawędzi (desktop md+). Po dołożeniu
           „A−” / „A+” na niskim oknie (np. laptop z otwartą konsolą) lista może
           nie zmieścić się na wysokość — wtedy przewija się, zamiast uciąć
@@ -811,10 +824,10 @@ function MapInfoSidebarInner({
             : undefined
         }
         className={cn(
-          "pointer-events-auto flex flex-col overflow-hidden border-r border-line/55 bg-surface shadow-[8px_0_30px_rgba(15,23,42,0.10)] transition-transform duration-200 ease-out",
+          "pointer-events-auto flex flex-col overflow-hidden rounded-2xl border border-line/55 bg-surface shadow-[0_8px_30px_rgba(15,23,42,0.18)] transition-transform duration-200 ease-out",
           mobileFullView
-            ? "fixed inset-0 h-[100dvh] w-screen"
-            : "absolute inset-y-0 h-full w-[min(320px,86vw)]",
+            ? "fixed inset-1.5 h-[calc(100dvh-12px)] w-[calc(100vw-12px)]"
+            : "absolute inset-y-2 h-[calc(100%-16px)] w-[min(320px,86vw)]",
           mobileFullView
             ? ""
             : showRail && customWidth !== null
@@ -824,7 +837,7 @@ function MapInfoSidebarInner({
                 : showRail
                   ? "sm:w-[360px]"
                   : "",
-          showRail ? "left-12" : "left-0",
+          showRail && "left-12",
           open ? "translate-x-0" : "pointer-events-none -translate-x-[calc(100%+56px)]",
         )}
       >
@@ -845,7 +858,12 @@ function MapInfoSidebarInner({
         />
         {/* Górny pasek sidebara */}
         {view === "home" ? (
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line/45 px-4 py-3">
+          <div
+            className={cn(
+              "flex shrink-0 items-center justify-between gap-2 border-b border-line/45 px-4 py-3",
+              !showRail && "pl-16",
+            )}
+          >
             <div className="flex min-w-0 items-center gap-2">
               <Logo showName={isStaff} />
               {isDispatcher && (
@@ -905,7 +923,12 @@ function MapInfoSidebarInner({
             </div>
           </div>
         ) : isCustomCardView ? (
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line/45 px-3 py-2">
+          <div
+            className={cn(
+              "flex shrink-0 items-center justify-between gap-2 border-b border-line/45 px-3 py-2",
+              !showRail && "pl-16",
+            )}
+          >
             <button
               type="button"
               data-testid="map-sidebar-back"
@@ -929,7 +952,12 @@ function MapInfoSidebarInner({
             </button>
           </div>
         ) : (
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line/45 px-3 py-2.5">
+          <div
+            className={cn(
+              "flex shrink-0 items-center justify-between gap-2 border-b border-line/45 px-3 py-2.5",
+              !showRail && "pl-16",
+            )}
+          >
             <button
               type="button"
               data-testid="map-sidebar-back"
