@@ -462,7 +462,7 @@ function MapPlanerWorkspace() {
     handleDeleteSavedPlace,
     handleRestoreLastTrip,
   } = useTravelerJourneyState({
-    isPlanner,
+    isPlanner: isPlanner && sidebarView !== "trip",
     showToast,
     onClearContextMenu: clearContextMenu,
     onClearSelectedStop: clearSelectedStop,
@@ -876,14 +876,14 @@ function MapPlanerWorkspace() {
   // chowamy szufladę, aby odsłonić mapę pod palcem.
   useEffect(() => {
     guardEffect("Map/otwarcie-dojazdu");
-    if (isPlanner || !tripOpen) return;
+    if (!tripOpen) return;
     if (tripPick && !isRailViewport) {
       sidebarActions.setOpen(false);
       return;
     }
     sidebarActions.setView("trip");
     sidebarActions.setOpen(true);
-  }, [isPlanner, tripOpen, tripPick, isRailViewport]);
+  }, [tripOpen, tripPick, isRailViewport]);
 
   // Motyw jest już zapisany przez store; <html> ustawia `themeBoot.ts` przed
   // pierwszym renderem i `toggleTheme` przy przełączeniu. Zostaje synchronizacja
@@ -1389,7 +1389,7 @@ function MapPlanerWorkspace() {
     setTripPick(null);
     setAddMode(false);
 
-    if (!isPlanner) {
+    if (!isPlanner || sidebarView === "trip") {
       const fallbackLabel = `Punkt (${lat.toFixed(5)}, ${lon.toFixed(5)})`;
       const point: TripPoint = stop
         ? {
@@ -2632,6 +2632,12 @@ function MapPlanerWorkspace() {
                         onSelectStop={selectStopFromFinder}
                         isPlanner={isStaff}
                         hideToggle={true}
+                        onOpenTripPlanner={() => {
+                          setTripPick(null);
+                          setTripOpen(true);
+                          sidebarActions.setView("trip");
+                          sidebarActions.setOpen(true);
+                        }}
                       />
                     )}
                     {(isRailViewport || !mapSidebarOpen) && !courseNavRoute && (
@@ -3042,36 +3048,34 @@ function MapPlanerWorkspace() {
               ) : null
             }
             tripContent={
-              !isPlanner ? (
-                <Suspense fallback={null}>
-                  <TripPlannerPanel
-                    embedded
-                    buses={sidebarView === "trip" ? fleetVisibleBuses : EMPTY_LIVE_VEHICLES}
-                    origin={tripOrigin}
-                    destination={tripDest}
-                    onOriginChange={updateTripOrigin}
-                    onDestinationChange={updateTripDest}
-                    onSwap={handleSwapTripPoints}
-                    onClearAll={handleClearTripPoints}
-                    savedPlaces={savedPlaces}
-                    onDeleteSavedPlace={handleDeleteSavedPlace}
-                    lastSavedTrip={lastSavedTrip}
-                    onRestoreLastTrip={handleRestoreLastTrip}
-                    pickTarget={tripPick}
-                    onPickTargetChange={setTripPick}
-                    onSelectBus={handleSelectBus}
-                    onCenter={(lat, lon, zoom = 15) => mapRef.current?.centerOn(lat, lon, zoom)}
-                    onPreview={setTripPreview}
-                    onRefresh={() => setTripNonce((value) => value + 1)}
-                    onClose={() => {
-                      setTripOpen(false);
-                      setTripPick(null);
-                      sidebarActions.setView("home");
-                    }}
-                    refreshNonce={tripNonce}
-                  />
-                </Suspense>
-              ) : null
+              <Suspense fallback={null}>
+                <TripPlannerPanel
+                  embedded
+                  buses={sidebarView === "trip" ? fleetVisibleBuses : EMPTY_LIVE_VEHICLES}
+                  origin={tripOrigin}
+                  destination={tripDest}
+                  onOriginChange={updateTripOrigin}
+                  onDestinationChange={updateTripDest}
+                  onSwap={handleSwapTripPoints}
+                  onClearAll={handleClearTripPoints}
+                  savedPlaces={savedPlaces}
+                  onDeleteSavedPlace={handleDeleteSavedPlace}
+                  lastSavedTrip={lastSavedTrip}
+                  onRestoreLastTrip={handleRestoreLastTrip}
+                  pickTarget={tripPick}
+                  onPickTargetChange={setTripPick}
+                  onSelectBus={handleSelectBus}
+                  onCenter={(lat, lon, zoom = 15) => mapRef.current?.centerOn(lat, lon, zoom)}
+                  onPreview={setTripPreview}
+                  onRefresh={() => setTripNonce((value) => value + 1)}
+                  onClose={() => {
+                    setTripOpen(false);
+                    setTripPick(null);
+                    sidebarActions.setView("home");
+                  }}
+                  refreshNonce={tripNonce}
+                />
+              </Suspense>
             }
             linesContent={
               <Suspense fallback={null}>

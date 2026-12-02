@@ -41,6 +41,8 @@ interface Props {
   /** Planista widzi także linie specjalne (np. S1) na przystankach i wozach. */
   isPlanner?: boolean;
   defaultOpen?: boolean;
+  /** Focus the search input when the enclosing control is expanded. */
+  autoFocus?: boolean;
 }
 
 function stopMatchRank(stop: BusStop, foldedTerm: string): number {
@@ -65,6 +67,7 @@ export default function BusSearch({
   showDutyStatus = false,
   isPlanner = false,
   defaultOpen = false,
+  autoFocus = false,
 }: Props) {
   const id = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -237,6 +240,7 @@ export default function BusSearch({
         <Search className="h-3.5 w-3.5 shrink-0 text-mute" aria-hidden="true" />
         <input
           type="search"
+          autoFocus={autoFocus}
           aria-label={
             hasStopSearch
               ? "Szukaj przystanku lub autobusu"
