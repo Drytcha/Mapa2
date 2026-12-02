@@ -399,7 +399,7 @@ export async function loadBrigades(
       tripLengths,
       toStop,
     );
-    items.push(...fallbackItems);
+    mergeFallbackBrigades(items, fallbackItems);
   }
 
   items.sort(
@@ -418,7 +418,9 @@ export async function loadBrigades(
 
   // Rozkład operatora zna brygady, których nie ma w załadowanej paczce GTFS
   // (np. publiczny GTFS.zip nie zawiera linii 30). Nie ukrywamy tego po cichu.
-  const presentNumbers = new Set(groupedOfficial.keys());
+  const presentNumbers = new Set(
+    items.filter((item) => !item.unassigned).map((item) => item.number),
+  );
   const missingNumbers = expectedDutyNumbersForServices(activeServices)
     .filter((number) => !presentNumbers.has(number))
     .filter((number) => {
@@ -446,6 +448,36 @@ export async function loadBrigades(
   };
 }
 
+/** Łączy rozkładowe i potwierdzone kursy tej samej brygady, zanim policzymy metryki. */
+export function mergeFallbackBrigades(items: BrigadeItem[], fallbackItems: BrigadeItem[]): void {
+  const byNumber = new Map(
+    items
+      .filter((item) => !item.unassigned)
+      .map((item) => [formatDutyCode(item.number, "-"), item]),
+  );
+  for (const fallback of fallbackItems) {
+    const existing = fallback.unassigned
+      ? undefined
+      : byNumber.get(formatDutyCode(fallback.number, "-"));
+    if (!existing) {
+      items.push(fallback);
+      if (!fallback.unassigned) byNumber.set(formatDutyCode(fallback.number, "-"), fallback);
+      continue;
+    }
+    const tripsById = new Map(existing.trips.map((trip) => [trip.id, trip]));
+    for (const trip of fallback.trips) if (!tripsById.has(trip.id)) tripsById.set(trip.id, trip);
+    existing.trips = [...tripsById.values()].sort(
+      (a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id),
+    );
+    existing.times = existing.trips.map((trip) => [trip.startMs, trip.endMs]);
+    existing.tripCount = existing.trips.length;
+    existing.lineIds = dedupeLines(existing.trips.map((trip) => trip.lineId));
+    existing.workSpans = computeWorkSpans(existing.times);
+    existing.metrics = summariseBrigade(existing.trips);
+    existing.vehicleId ??= fallback.vehicleId;
+  }
+}
+
 async function buildFallbackUnnumberedBrigades(
   store: Awaited<ReturnType<typeof ensureGtfsSeeded>>,
   rawSubList: Awaited<ReturnType<typeof ensureGtfsSeeded>>["base"]["rawTrips"],
@@ -454,11 +486,13 @@ async function buildFallbackUnnumberedBrigades(
   tripLengths: Map<string, number>,
   toStop: (id: string, fallbackName: string) => BrigadeStop,
 ): Promise<BrigadeItem[]> {
-  const confirmed = new Map<string, string>();
+  const confirmed = new Map<string, Array<{ code: string; observedAt: number }>>();
   for (const obs of await loadLiveObservations()) {
-    if (obs.tripId && obs.kursowkaCode && obs.verified) {
-      confirmed.set(obs.tripId, obs.kursowkaCode.toUpperCase());
-    }
+    if (!obs.tripId || !obs.kursowkaCode || !obs.verified || !Number.isFinite(obs.observedAt))
+      continue;
+    const entries = confirmed.get(obs.tripId) ?? [];
+    entries.push({ code: obs.kursowkaCode.toUpperCase(), observedAt: obs.observedAt });
+    confirmed.set(obs.tripId, entries);
   }
 
   const stops: Map<string, BuilderStop> = new Map();
@@ -483,7 +517,20 @@ async function buildFallbackUnnumberedBrigades(
       firstStopName: rawTrip.firstStopName,
       lastStopName: rawTrip.lastStopName,
       lengthMeters: tripLengths.get(rawTrip.rawTripId) ?? 0,
-      observedBrigade: confirmed.get(rawTrip.rawTripId),
+      // ID kursu może być użyty ponownie w innym dniu: obserwacja musi należeć
+      // do czasu tego konkretnego kursu, nie do poprzedniego dnia.
+      observedBrigade: (() => {
+        const observations = confirmed.get(rawTrip.rawTripId) ?? [];
+        const start = dayStartMs + rawTrip.startMinutes * 60_000;
+        const end = dayStartMs + rawTrip.endMinutes * 60_000;
+        const matching = observations.filter(
+          (observation) =>
+            observation.observedAt >= start - 30 * 60_000 &&
+            observation.observedAt <= end + 30 * 60_000,
+        );
+        const codes = new Set(matching.map((observation) => observation.code));
+        return codes.size === 1 ? matching[0].code : undefined;
+      })(),
     };
   });
 
