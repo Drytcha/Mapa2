@@ -1,3 +1,4 @@
+import HistoryCharts from "./HistoryCharts";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, BarChart3, Clock, History, Radio, Search, Trash2 } from "lucide-react";
 import {
@@ -579,24 +580,13 @@ export default function AnalyticsPanel({
                 </div>
               </div>
 
-              {/* Punktualność wg dni */}
-              <div className="shrink-0 rounded-xl border border-line bg-surface p-2.5">
-                <div className="text-2sm font-extrabold text-ink">Punktualność wg dni</div>
-                <div className="mt-2 divide-y divide-line/60">
-                  {history.byDay.slice(0, 14).map((day) => (
-                    <div
-                      key={day.dateId}
-                      className="flex items-center justify-between gap-2 py-1.5 text-2sm"
-                    >
-                      <span className="font-bold text-ink">{formatDayShort(day.dateId)}</span>
-                      <span className="text-tiny text-mute">{day.trips} kursów</span>
-                      <span className="metric font-extrabold text-brand-ink">
-                        {day.onTimePct}% punktualnie
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              <HistoryCharts
+                records={visibleHistoryRecords}
+                days={daysRange}
+                line={selectedLine}
+                timeOfDay={timeOfDay}
+                onSelectLine={setSelectedLine}
+              />
             </>
           )}
         </>

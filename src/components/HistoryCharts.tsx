@@ -1,0 +1,217 @@
+import { useMemo } from "react";
+import type { HistoricalTripRecord, TimeOfDayFilter } from "@/lib/analyticsHistoryStore";
+import { filterHistory, summarizeDelay } from "@/lib/historyInsights";
+
+export default function HistoryCharts({
+  records,
+  days,
+  line,
+  timeOfDay,
+  onSelectLine,
+}: {
+  records: readonly HistoricalTripRecord[];
+  days: number;
+  line: string;
+  timeOfDay: TimeOfDayFilter;
+  onSelectLine: (line: string) => void;
+}) {
+  const data = useMemo(() => {
+    const filtered = filterHistory(records, days, line, timeOfDay);
+    const daysMap = new Map<string, HistoricalTripRecord[]>();
+    const hoursMap = new Map<number, HistoricalTripRecord[]>();
+    const linesMap = new Map<string, HistoricalTripRecord[]>();
+    for (const r of filtered) {
+      const add = <K,>(map: Map<K, HistoricalTripRecord[]>, key: K) => {
+        const group = map.get(key) ?? [];
+        group.push(r);
+        map.set(key, group);
+      };
+      add(daysMap, r.dateId);
+      add(hoursMap, r.hour);
+      add(linesMap, r.line);
+    }
+    return {
+      day: [...daysMap]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([date, items]) => ({ date, ...summarizeDelay(items) })),
+      hour: [...hoursMap]
+        .sort(([a], [b]) => a - b)
+        .map(([hour, items]) => ({ hour, ...summarizeDelay(items) })),
+      lines: [...linesMap]
+        .map(([name, items]) => ({ name, ...summarizeDelay(items) }))
+        .sort(
+          (a, b) => a.onTime - b.onTime || a.name.localeCompare(b.name, "pl", { numeric: true }),
+        ),
+    };
+  }, [records, days, line, timeOfDay]);
+  const maxDelay = Math.max(1, ...data.hour.map((h) => Math.max(h.p90, h.average)));
+  const point = (hour: number, value: number) =>
+    `${30 + hour * (260 / 23)},${145 - (Math.max(0, value) / maxDelay) * 125}`;
+  return (
+    <>
+      <section
+        className="shrink-0 rounded-xl border border-line bg-surface p-3"
+        data-testid="history-daily-chart"
+      >
+        <h3 className="text-sm font-extrabold">Punktualność według dni</h3>
+        <p className="mt-1 text-tiny text-mute">
+          Ostatnie opóźnienie zapisane dla każdej obserwacji.
+        </p>
+        <div className="mt-3 flex h-36 items-end gap-1 overflow-x-auto border-b border-line">
+          {data.day.map((d) => (
+            <div
+              key={d.date}
+              className="flex h-full min-w-7 flex-1 flex-col justify-end"
+              title={`${d.date}: ${d.onTime}% punktualnie, ${d.count} obserwacji`}
+            >
+              <div className="w-full bg-amber-400" style={{ height: `${100 - d.onTime}%` }} />
+              <div className="w-full rounded-t bg-emerald-500" style={{ height: `${d.onTime}%` }} />
+            </div>
+          ))}
+        </div>
+        <div className="mt-1 flex justify-between text-tiny text-mute">
+          <span>{data.day[0]?.date}</span>
+          <span>{data.day.at(-1)?.date}</span>
+        </div>
+        <div className="mt-2 text-tiny text-mute">
+          <span className="text-emerald-500">●</span> Punktualnie ·{" "}
+          <span className="text-amber-500">●</span> Poza normą
+        </div>
+      </section>
+      <section
+        className="shrink-0 rounded-xl border border-line bg-surface p-3"
+        data-testid="history-hourly-chart"
+      >
+        <h3 className="text-sm font-extrabold">Opóźnienia według godziny</h3>
+        <p className="mt-1 text-tiny text-mute">
+          Godzina pierwszej obserwacji; brakujące godziny nie są interpolowane. Średnie przed czasem
+          pokazano na poziomie 0.
+        </p>
+        <svg
+          viewBox="0 0 310 170"
+          className="mt-2 w-full"
+          role="img"
+          aria-label="Średnie opóźnienie i 90 percentyl według godziny"
+        >
+          {[0, 0.5, 1].map((f) => (
+            <g key={f}>
+              <line
+                x1="30"
+                x2="290"
+                y1={145 - f * 125}
+                y2={145 - f * 125}
+                stroke="currentColor"
+                opacity="0.2"
+              />
+              <text x="0" y={148 - f * 125} fill="currentColor" fontSize="9">
+                {Math.round(maxDelay * f * 10) / 10}m
+              </text>
+            </g>
+          ))}
+          {data.hour.map((h) => (
+            <g key={h.hour}>
+              <circle
+                cx={30 + h.hour * (260 / 23)}
+                cy={145 - (Math.max(0, h.average) / maxDelay) * 125}
+                r="3"
+                fill="#2563eb"
+              >
+                <title>{`${h.hour}:00 średnia ${h.average} min (${h.count} obserwacji)`}</title>
+              </circle>
+              <circle
+                cx={30 + h.hour * (260 / 23)}
+                cy={145 - (h.p90 / maxDelay) * 125}
+                r="3"
+                fill="#d99400"
+              >
+                <title>{`${h.hour}:00 90%: ${h.p90} min`}</title>
+              </circle>
+            </g>
+          ))}
+          {data.hour.slice(1).map((h, i) => {
+            const prev = data.hour[i];
+            return h.hour === prev.hour + 1 ? (
+              <g key={h.hour}>
+                <line
+                  x1={point(prev.hour, prev.average).split(",")[0]}
+                  y1={point(prev.hour, prev.average).split(",")[1]}
+                  x2={point(h.hour, h.average).split(",")[0]}
+                  y2={point(h.hour, h.average).split(",")[1]}
+                  stroke="#2563eb"
+                  strokeWidth="2"
+                />
+                <line
+                  x1={point(prev.hour, prev.p90).split(",")[0]}
+                  y1={point(prev.hour, prev.p90).split(",")[1]}
+                  x2={point(h.hour, h.p90).split(",")[0]}
+                  y2={point(h.hour, h.p90).split(",")[1]}
+                  stroke="#d99400"
+                  strokeWidth="2"
+                  strokeDasharray="4 3"
+                />
+              </g>
+            ) : null;
+          })}
+          {[0, 6, 12, 18, 23].map((h) => (
+            <text
+              key={h}
+              x={30 + (h * 260) / 23}
+              y="163"
+              textAnchor="middle"
+              fill="currentColor"
+              fontSize="9"
+            >
+              {String(h).padStart(2, "0")}:00
+            </text>
+          ))}
+        </svg>
+        <div className="text-tiny text-mute">
+          <span className="text-blue-500">●</span> Średnia ·{" "}
+          <span className="text-amber-500">●</span> 90% w granicach (min)
+        </div>
+      </section>
+      <section
+        className="shrink-0 overflow-hidden rounded-xl border border-line bg-surface p-3"
+        data-testid="history-lines-table"
+      >
+        <h3 className="text-sm font-extrabold">Linie</h3>
+        <p className="mt-1 text-tiny text-mute">Wybierz linię, aby zawęzić dane.</p>
+        <div className="overflow-x-auto">
+          <table className="mt-2 w-full text-left text-2sm">
+            <thead>
+              <tr className="border-b border-line text-mute">
+                <th>Linia</th>
+                <th>Punkt.</th>
+                <th>Średnia</th>
+                <th>90%</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.lines.map((l) => (
+                <tr key={l.name} className="border-b border-line/60">
+                  <td>
+                    <button
+                      type="button"
+                      onClick={() => onSelectLine(l.name)}
+                      className="py-2 font-extrabold text-brand-ink"
+                    >
+                      {l.name || "—"}
+                    </button>
+                  </td>
+                  <td>{l.onTime}%</td>
+                  <td>{l.average} min</td>
+                  <td>{l.p90} min</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <p className="text-tiny leading-relaxed text-mute">
+        Statystyki opisują zapisane obserwacje GPS, nie pełny rozkład. Punktualnie: od 1 min przed
+        czasem do 3 min opóźnienia. Brak danych nie oznacza braku kursów; API zwraca maksymalnie 20
+        000 najnowszych rekordów.
+      </p>
+    </>
+  );
+}

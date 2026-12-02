@@ -1,3 +1,5 @@
+import { loadAllHistoryRecords, type HistoricalTripRecord } from "@/lib/analyticsHistoryStore";
+import { findOfflineVehicles } from "@/lib/historyInsights";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Bus, BusFront, Search, X } from "lucide-react";
 import type { BusStop, LiveBusVehicle } from "@/lib/types";
@@ -79,6 +81,7 @@ export default function BusSearch({
   const hasStopSearch = Boolean(onSelectStop);
   const trimmedQuery = query.trim();
   const foldedTerm = foldPolish(trimmedQuery);
+  const hasQuery = Boolean(trimmedQuery);
   const needsLiveVehicles = propVehicles === undefined && (open || Boolean(trimmedQuery));
   const [internalVehicles, setInternalVehicles] = useState<LiveBusVehicle[]>(() =>
     propVehicles === undefined ? (getLatestFleetSnapshot()?.vehicles ?? []) : [],
@@ -93,6 +96,31 @@ export default function BusSearch({
   }, [needsLiveVehicles]);
 
   const vehicles = propVehicles ?? internalVehicles;
+  const [historyRecords, setHistoryRecords] = useState<HistoricalTripRecord[]>([]);
+  useEffect(() => {
+    if (!open || !hasQuery || scope === "stops") return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void loadAllHistoryRecords().then((records) => {
+        if (!cancelled) setHistoryRecords(records);
+      });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, hasQuery, scope]);
+  const offlineMatches = useMemo(
+    () =>
+      findOfflineVehicles(
+        historyRecords,
+        new Set(vehicles.map((v) => v.vehicleId)),
+        trimmedQuery,
+        isPlanner,
+      ),
+    [historyRecords, vehicles, trimmedQuery, isPlanner],
+  );
+  const shownOffline = scope === "stops" ? [] : offlineMatches.slice(0, 10);
 
   useEffect(() => {
     if (!open) return;
@@ -297,7 +325,7 @@ export default function BusSearch({
                   {
                     id: "all",
                     label: trimmedQuery
-                      ? `Wszystko (${busMatches.length + stopMatches.length})`
+                      ? `Wszystko (${busMatches.length + offlineMatches.length + stopMatches.length})`
                       : "Wszystko",
                   },
                   {
@@ -306,7 +334,7 @@ export default function BusSearch({
                   },
                   {
                     id: "buses",
-                    label: `Autobusy (${busMatches.length})`,
+                    label: `Autobusy (${busMatches.length + offlineMatches.length})`,
                   },
                 ] as const
               ).map((tab) => (
@@ -415,6 +443,31 @@ export default function BusSearch({
                 </div>
               )}
 
+              {shownOffline.length > 0 && (
+                <div
+                  className="mt-1 border-t border-line/70 pt-1"
+                  data-testid="offline-bus-results"
+                >
+                  <div className="px-2 py-1 text-tiny font-extrabold uppercase tracking-wider text-mute">
+                    Ostatnio widziane · poza aktualnym GPS
+                  </div>
+                  {shownOffline.map((record) => (
+                    <div key={record.vehicleId} className="rounded-lg px-2 py-2 text-sm2 text-ink">
+                      <strong>{formatVehicleNumber(record.vehicleId)}</strong> · ostatnia linia{" "}
+                      {record.line || "—"}
+                      <span className="block text-2sm text-mute">
+                        {new Date(record.lastSeenMs).toLocaleString("pl-PL", {
+                          timeZone: "Europe/Warsaw",
+                        })}{" "}
+                        · {record.destination || "—"}
+                      </span>
+                    </div>
+                  ))}
+                  <p className="px-2 py-1 text-tiny text-mute">
+                    Ostatnia zapisana obserwacja; nie jest pozycją na żywo.
+                  </p>
+                </div>
+              )}
               {shownStops.length > 0 && (
                 <div className={cn(shownBuses.length > 0 && "mt-1 border-t border-line/70 pt-1")}>
                   <div className="px-2 pb-1 pt-1 text-tiny font-extrabold uppercase tracking-[0.14em] text-mute">
@@ -458,7 +511,7 @@ export default function BusSearch({
                 </div>
               )}
 
-              {shownBuses.length === 0 && shownStops.length === 0 && (
+              {shownBuses.length === 0 && shownOffline.length === 0 && shownStops.length === 0 && (
                 <p className="px-2.5 py-3 text-sm2 leading-relaxed text-mute" role="status">
                   {hasStopSearch && scope === "stops"
                     ? "Brak przystanków pasujących do wyszukiwania."
