@@ -74,7 +74,7 @@ export type {
  * IndexedDB gotową bazę z tej samej paczki GTFS, pokazywałaby stare ŚKA nawet
  * po wdrożeniu poprawionego rostera — do 12 h albo do zmiany paczki.
  */
-export const DUTY_SCHEMA_VERSION = "walbrzych-eu-st-387-388-v6-full";
+export const DUTY_SCHEMA_VERSION = "walbrzych-eu-st-387-388-v7-full";
 /** Cache dopasowania kursu z GPS do rozkładu (czyszczone przy nowym feedzie). */
 const tripMatchCache = new Map<string, { tripId: string; dayStartMs: number }>();
 const TRIP_MATCH_CACHE_MAX = 600;
@@ -568,6 +568,21 @@ async function fetchArchiveBytes(
 ): Promise<{ bytes: Uint8Array; source: string }> {
   const sourceOfficial = "gtfs.walbrzych.eu (ST/GTFS full + ŚKA + MZUK)";
 
+  // Static deployments have no transit proxy. Refreshing must not replace the
+  // bundled official archive with the smaller zbiorkom feed (which may omit 30).
+  if (forceLive && getBundledGtfsUrl()) {
+    const res = await fetch(getBundledGtfsUrl()!, {
+      signal: AbortSignal.timeout(12_000),
+      cache: "no-cache",
+    });
+    if (!res.ok)
+      throw new Error(`Nie udało się ponownie wczytać wbudowanego GTFS: HTTP ${res.status}`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (!isZipArchive(bytes))
+      throw new Error("Wbudowany rozkład GTFS nie jest poprawnym archiwum ZIP.");
+    return { bytes, source: sourceOfficial };
+  }
+
   if (forceLive) {
     await refreshOperatorRosterFromServer(true);
     const res = await fetch(
@@ -596,6 +611,7 @@ async function fetchArchiveBytes(
 
   const cached = await idbGetKv<StoredArchive>(ARCHIVE_KV_KEY);
   if (
+    !getBundledGtfsUrl() &&
     cached &&
     cached.version === DUTY_SCHEMA_VERSION &&
     cached.bytes instanceof Uint8Array &&

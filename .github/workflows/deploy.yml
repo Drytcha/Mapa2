@@ -155,6 +155,9 @@ jobs:
             exit 1
           fi
 
+      - name: Sprawdź kursówki w pobranym GTFS
+        run: npx --no-install tsx scripts/validate-deployed-gtfs.ts "$GTFS_DEST"
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 

@@ -19,7 +19,7 @@
     "d1:create": "npx --yes wrangler@4 d1 create mapa2-history",
     "d1:migrate": "npx --yes wrangler@4 d1 execute mapa2-history --remote --file=worker/schema.sql",
     "deploy:worker": "npm run build:worker && npx --yes wrangler@4 deploy",
-    "test:unit": "npm run -s test:optimizations && npm run -s test:geometry && npm run -s test:load && npm run -s test:legend && npm run -s test:arrows && npm run -s test:perf && npm run -s test:board && npm run -s test:stops && npm run -s test:publish-config && npm run -s test:assets-policy && npm run -s test:csp && npm run -s test:pwa && npm run -s test:role-store && npm run -s test:journey-planner && npm run -s test:github-timeout && npm run -s test:error-boundary && npm run -s test:render-loop && npm run -s test:bus && npm run -s test:duty-pdf && npm run -s test:route-editor && npm run -s test:schedule-diff && npm run -s test:route-audit && npm run -s test:gtfs-builder && npm run -s test:dispatcher && npm run -s test:ci-coverage && npm run -s test:fetch-retry && npm run -s test:persistent-cache && npm run -s test:stop-canvas && npm run -s test:type-scale && npm run -s test:text-size && npm run -s test:duty-operator-split && npm run -s test:duty-operators && npm run -s test:mobile-legibility && npm run -s test:worker && tsx scripts/test-gtfs-duty-blocks.ts && npm run -s test:sidebar-hud && npm run -s test:history-insights && npm run -s test:brigade-merge",
+    "test:unit": "npm run -s test:optimizations && npm run -s test:geometry && npm run -s test:load && npm run -s test:legend && npm run -s test:arrows && npm run -s test:perf && npm run -s test:board && npm run -s test:stops && npm run -s test:publish-config && npm run -s test:assets-policy && npm run -s test:csp && npm run -s test:pwa && npm run -s test:role-store && npm run -s test:journey-planner && npm run -s test:github-timeout && npm run -s test:error-boundary && npm run -s test:render-loop && npm run -s test:bus && npm run -s test:duty-pdf && npm run -s test:route-editor && npm run -s test:schedule-diff && npm run -s test:route-audit && npm run -s test:gtfs-builder && npm run -s test:dispatcher && npm run -s test:ci-coverage && npm run -s test:fetch-retry && npm run -s test:persistent-cache && npm run -s test:stop-canvas && npm run -s test:type-scale && npm run -s test:text-size && npm run -s test:duty-operator-split && npm run -s test:duty-operators && npm run -s test:mobile-legibility && npm run -s test:worker && tsx scripts/test-gtfs-duty-blocks.ts && npm run -s test:sidebar-hud && npm run -s test:history-insights && npm run -s test:brigade-merge && npm run -s test:history-trip-stops && npm run -s test:line30-feed",
     "test:worker": "tsx scripts/test-cloudflare-worker.ts",
     "test": "npm run -s typecheck && npm run -s check:env && npm run -s test:unit",
     "test:bus": "tsx scripts/test-live-bus-progress.ts && tsx scripts/test-live-bus-card.tsx && tsx scripts/test-live-bus-route.ts && tsx scripts/test-route-progress.ts",
@@ -71,7 +71,10 @@
     "test:vitest-config": "tsx scripts/test-vitest-config.ts",
     "test:sidebar-hud": "tsx scripts/test-sidebar-hud.ts",
     "test:history-insights": "tsx scripts/test-history-insights.ts",
-    "test:brigade-merge": "tsx scripts/test-brigade-merge.ts"
+    "test:brigade-merge": "tsx scripts/test-brigade-merge.ts",
+    "test:history-trip-stops": "tsx scripts/test-history-trip-stops.ts",
+    "prebuild": "if [ \"${WORKERS_CI:-}\" = \"1\" ]; then bash scripts/fetch-gtfs.sh; fi",
+    "test:line30-feed": "tsx scripts/test-line30-feed.ts"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
