@@ -233,23 +233,22 @@ obu stronach — pilnuje tego `npm run test:worker`.
 
 ### Wdrożenie (jednorazowo)
 
+Istniejąca baza `mapa2-history` jest podpięta jako `DB` w `wrangler.toml`.
+Nie twórz nowej bazy, jeżeli chcesz zachować historię. Przy wdrożeniu na inne
+konto wpisz odpowiedni identyfikator D1. Schemat tworzy się automatycznie.
+
 ```bash
-npm run d1:create          # 1. tworzy bazę "mapa2-history" i drukuje database_id
-#                          # 2. odkomentuj [[d1_databases]] w wrangler.toml i wklej database_id
-npm run d1:migrate         # 3. zakłada schemat z worker/schema.sql
-npm run deploy:worker      # 4. build (base "/") + wrangler deploy
+npm ci
+bash scripts/fetch-gtfs.sh src/assets/walbrzych-gtfs.zip data/fallback/walbrzych-gtfs.zip
+npx wrangler login
+npm run deploy:worker
 ```
 
-Albo w CI: dodaj sekrety repozytorium `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit)
-i `CLOUDFLARE_ACCOUNT_ID`, a `.github/workflows/deploy-cloudflare.yml` wystawi
+Albo w CI: dodaj sekrety repozytorium `CLOUDFLARE_API_TOKEN` i
+`CLOUDFLARE_ACCOUNT_ID`, a `.github/workflows/deploy-cloudflare.yml` wystawi
 Workera przy każdym pushu na `main`. Bez sekretów pipeline tylko testuje.
-
-### Bez D1 Worker nie zapisuje historii
-
-Binding `DB` jest w `wrangler.toml` zakomentowany, dopóki nie powstanie baza —
-Worker działa wtedy normalnie (serwuje aplikację), ale `/api/history/health`
-zwraca `dbConfigured: false`, a frontend zostaje przy `IndexedDB`. To celowy,
-cichy fallback: brak bazy nie może psuć aplikacji.
+Sprawdź, czy krok Deploy faktycznie się wykonał, a następnie sprawdź
+`/api/history/health`: `dbConfigured: true` i rosnący `count`.
 
 ### Frontend na GitHub Pages
 

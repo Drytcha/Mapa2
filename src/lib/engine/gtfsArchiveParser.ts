@@ -2,7 +2,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { DateTime } from "luxon";
 import { CSV_CHUNK_ROWS, yieldToMain } from "../core/cooperative";
 import { createLap, measureSync } from "../core/perfMarks";
-import { foldStopKey, formatDutyCode } from "../core/text";
+import { foldStopKey } from "../core/text";
 import { WARSAW_ZONE } from "../core/time";
 import type { WalbrzychOperatorKey } from "../types";
 import { dutyCodeFromBlock, resolveDutyOperator } from "./brigadeVerification";
@@ -526,10 +526,7 @@ export async function parseArchiveBytesDirect(
     const lastStopName = lastStop?.name ?? stopNamesById.get(last.stopId) ?? last.stopId;
 
     const rawBrigade = (t.block_id || t.brigade || "").trim();
-    const verifiedKursowka =
-      (rawBrigade && rawBrigade !== "0" && rawBrigade !== "1"
-        ? (dutyCodeFromBlock(rawBrigade) ?? formatDutyCode(rawBrigade, "/"))
-        : "") || "";
+    const verifiedKursowka = dutyCodeFromBlock(rawBrigade) ?? "";
     const operatorKey = resolveDutyOperator(t.service_id, verifiedKursowka || rawBrigade);
 
     const detail: RawTripDetail = {

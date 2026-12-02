@@ -74,7 +74,7 @@ export type {
  * IndexedDB gotową bazę z tej samej paczki GTFS, pokazywałaby stare ŚKA nawet
  * po wdrożeniu poprawionego rostera — do 12 h albo do zmiany paczki.
  */
-export const DUTY_SCHEMA_VERSION = "walbrzych-eu-st-387-388-v5-full";
+export const DUTY_SCHEMA_VERSION = "walbrzych-eu-st-387-388-v6-full";
 /** Cache dopasowania kursu z GPS do rozkładu (czyszczone przy nowym feedzie). */
 const tripMatchCache = new Map<string, { tripId: string; dayStartMs: number }>();
 const TRIP_MATCH_CACHE_MAX = 600;

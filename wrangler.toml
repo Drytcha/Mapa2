@@ -26,19 +26,8 @@ not_found_handling = "single-page-application"
 # zamiast puścić żądanie do Workera — API musi iść do Workera ZAWSZE pierwsze.
 run_worker_first = ["/api/*"]
 
-# ---------------------------------------------------------------------------
-# Baza Cloudflare D1 (darmowy plan: 5 GB, 5 mln odczytów i 100 tys. zapisów/dzień).
-#
-# Bez tego bindingu Worker NIE ZAPISUJE historii: cron kończy się wynikiem 0,
-# /api/history/health zwraca dbConfigured:false, a /api/history/trips pustą listę
-# (frontend zostaje wtedy przy lokalnym IndexedDB — to celowy, cichy fallback).
-#
-# Aktywacja (trzy kroki):
-#   1. npm run d1:create                       # tworzy bazę "mapa2-history"
-#   2. wklej poniżej zwrócony database_id i odkomentuj blok [[d1_databases]]
-#   3. npm run d1:migrate && npm run deploy:worker
-# ---------------------------------------------------------------------------
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "mapa2-history"
-# database_id = "WKLEJ_TUTAJ_DATABASE_ID"
+# Istniejąca baza produkcyjna; zachowaj ją przy kolejnych wdrożeniach.
+[[d1_databases]]
+binding = "DB"
+database_name = "mapa2-history"
+database_id = "56275702-ef0b-4bbf-b6c5-eea96557a945"
