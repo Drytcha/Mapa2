@@ -644,6 +644,30 @@ path.course-stop--tappable:hover {
     box-shadow 0.16s ease;
   animation: stopPop 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
+/* Kierunek to przybliżenie do kolejnego przystanku; brak strzałki oznacza brak jednoznacznych danych. */
+.bus-stop-direction {
+  position: absolute;
+  inset: -7px;
+  pointer-events: none;
+  transform: rotate(var(--stop-bearing));
+}
+.bus-stop-direction::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 8px solid #475569;
+  filter: drop-shadow(0 0 1px white) drop-shadow(0 0 1px white);
+}
+[data-zoom-tier="city"] .bus-stop:not(:hover) .bus-stop-direction,
+[data-zoom-tier="far"] .bus-stop:not(:hover) .bus-stop-direction {
+  display: none;
+}
 /* Zoom zależny od skali: przy oddaleniu dyskretne kropki, po przybliżeniu pełne ikony */
 [data-zoom-tier="city"] .bus-stop:not(.bus-stop--on):not(:hover) {
   width: 12px;

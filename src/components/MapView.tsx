@@ -23,7 +23,8 @@ import {
   routeStopAnchors,
   stopSegmentRange,
 } from "@/lib/routeProgress";
-import { stopDisplayName, WALBRZYCH_CENTER, WALBRZYCH_ZOOM } from "@/lib/busStops";
+import { WALBRZYCH_CENTER, WALBRZYCH_ZOOM } from "@/lib/busStops";
+import { cachedStopDirectionIndex, getStopBearing, stopMapLabel } from "@/lib/stopMapInfo";
 import { routeArrowIconHtml, routeArrowIconSize, routeArrowPoints } from "@/lib/routeArrows";
 import { findVerticesInBounds, nearestVertexOnPath } from "@/lib/routeEditorGeometry";
 import type {
@@ -287,14 +288,14 @@ function computeStopVisualState(
   ].join("|");
 }
 
-function createStopDivIcon(id: string, state: string): L.DivIcon {
+function createStopDivIcon(id: string, state: string, bearing: number | null = null): L.DivIcon {
   return L.divIcon({
     className: "pin-wrap",
     html: `<span class="bus-stop${state.includes("on") ? " bus-stop--on" : ""}${
       state.includes("route") ? " bus-stop--route" : ""
     }${state.includes("used") ? " bus-stop--used" : ""}${
       state.includes("osm") ? " bus-stop--osm" : ""
-    }" data-stop-id="${escapeHtml(id)}" aria-hidden="true">${busGlyph}</span>`,
+    }" data-stop-id="${escapeHtml(id)}" aria-hidden="true">${busGlyph}${bearing === null ? "" : `<span class="bus-stop-direction" style="--stop-bearing:${bearing}deg"></span>`}</span>`,
     iconSize: [26, 26],
     iconAnchor: [13, 13],
   });
@@ -442,6 +443,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
   const markerGroupRef = useRef<L.LayerGroup | null>(null);
   const stopGroupRef = useRef<L.LayerGroup | null>(null);
   const stopMarkersRef = useRef<Map<string, L.Marker>>(new Map());
+  const stopBearingsRef = useRef<Map<string, number>>(new Map());
   const stopStateRef = useRef<Map<string, string>>(new Map());
   const navMarkerRef = useRef<L.Marker | null>(null);
   const userMarkerRef = useRef<L.Marker | null>(null);
@@ -2193,6 +2195,34 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     };
 
     let cancelled = false;
+    stopBearingsRef.current = new Map();
+    for (const stop of busStops) {
+      const explicit = getStopBearing(stop, new Map());
+      if (explicit !== null) stopBearingsRef.current.set(stop.id, explicit);
+    }
+    // Geometria kierunku to tylko orientacyjny wektor do następnego przystanku GTFS.
+    // Gdy linie odjeżdżają w różne strony lub nie można bezpiecznie dopasować ID,
+    // nie pokazujemy strzałki zamiast zgadywać.
+    void import("@/lib/engine/gtfsStore")
+      .then(({ ensureGtfsSeeded }) => ensureGtfsSeeded())
+      .then(({ base }) => {
+        if (cancelled) return;
+        const index = cachedStopDirectionIndex(base);
+        if (cancelled) return;
+        for (const stop of busStops) {
+          const angle = getStopBearing(stop, index, base.stopsById);
+          if (angle === null) continue;
+          stopBearingsRef.current.set(stop.id, angle);
+          const marker = stopMarkersRef.current.get(stop.id);
+          if (marker)
+            marker.setIcon(
+              createStopDivIcon(stop.id, stopStateRef.current.get(stop.id) ?? "", angle),
+            );
+        }
+      })
+      .catch(() => {
+        /* brak GTFS — nazwa i identyfikator nadal działają */
+      });
     let labelFrame = 0;
     let addFrame = 0;
     const queue: BusStop[] = [];
@@ -2233,14 +2263,14 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         visual.usedStopKeys,
       );
       const marker = L.marker([stop.lat, stop.lon], {
-        icon: createStopDivIcon(stop.id, state),
+        icon: createStopDivIcon(stop.id, state, stopBearingsRef.current.get(stop.id) ?? null),
         pane: "stops",
-        title: `Przystanek ${stopDisplayName(stop)}`,
+        title: `Przystanek ${stopMapLabel(stop)}`,
         keyboard: true,
         riseOnHover: true,
         zIndexOffset: state.includes("on") ? 900 : state.includes("used") ? 400 : 0,
       });
-      marker.bindTooltip(escapeHtml(stopDisplayName(stop)), {
+      marker.bindTooltip(escapeHtml(stopMapLabel(stop)), {
         direction: "right",
         offset: [14, 0],
         className: "stop-name-label",
@@ -2261,7 +2291,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         dispatchContextMenu(event, stop.lat, stop.lon, stop);
       });
       marker.addTo(group);
-      marker.getElement()?.setAttribute("aria-label", `Przystanek ${stopDisplayName(stop)}`);
+      marker.getElement()?.setAttribute("aria-label", `Przystanek ${stopMapLabel(stop)}`);
       stopMarkersRef.current.set(stop.id, marker);
       stopStateRef.current.set(stop.id, state);
     };
@@ -2447,7 +2477,9 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       const state = computeStopVisualState(stop, selectedStopId, nearRouteIds, usedStopKeys);
       if (stopStateRef.current.get(stop.id) === state) continue;
       stopStateRef.current.set(stop.id, state);
-      marker.setIcon(createStopDivIcon(stop.id, state));
+      marker.setIcon(
+        createStopDivIcon(stop.id, state, stopBearingsRef.current.get(stop.id) ?? null),
+      );
       marker.setZIndexOffset(state.includes("on") ? 900 : state.includes("used") ? 400 : 0);
     }
   }, [selectedStopId, nearRouteIds, usedStopKeys, busStops]);
