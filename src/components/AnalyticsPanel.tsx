@@ -307,6 +307,7 @@ export default function AnalyticsPanel({
               <label className="flex min-h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-2 py-1">
                 <Search className="h-3.5 w-3.5 shrink-0 text-mute" />
                 <input
+                  data-search-field
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Szukaj wozu, linii…"

@@ -165,6 +165,7 @@ function WaypointField({
         >
           <Search className="h-3 w-3 shrink-0 text-mute" strokeWidth={2.2} />
           <input
+            data-search-field
             value={query}
             placeholder={
               isFirst ? "Adres startowy" : isLast ? "Adres docelowy" : "Dodaj punkt pośredni"

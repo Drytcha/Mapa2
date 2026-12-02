@@ -180,6 +180,7 @@ export default function BusStopPanel({
           >
             <Search className="h-3 w-3 shrink-0 text-mute" strokeWidth={2.2} />
             <input
+              data-search-field
               value={query}
               onChange={(event) => onQuery(event.target.value)}
               placeholder="Filtruj: nazwa, numer linii…"

@@ -664,34 +664,11 @@ path.course-stop--tappable:hover {
   border-bottom: 8px solid #475569;
   filter: drop-shadow(0 0 1px white) drop-shadow(0 0 1px white);
 }
-[data-zoom-tier="city"] .bus-stop:not(:hover) .bus-stop-direction,
-[data-zoom-tier="far"] .bus-stop:not(:hover) .bus-stop-direction {
-  display: none;
-}
-/* Zoom zależny od skali: przy oddaleniu dyskretne kropki, po przybliżeniu pełne ikony */
-[data-zoom-tier="city"] .bus-stop:not(.bus-stop--on):not(:hover) {
-  width: 12px;
-  height: 12px;
-  border-radius: 999px;
-  border-width: 2px;
-  box-shadow: 0 1px 4px rgb(15 23 42 / 28%);
-}
-[data-zoom-tier="city"] .bus-stop:not(.bus-stop--on):not(:hover) svg {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-[data-zoom-tier="far"] .bus-stop:not(.bus-stop--on):not(:hover) {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  border-width: 1.5px;
-  box-shadow: 0 1px 3px rgb(15 23 42 / 24%);
-}
-[data-zoom-tier="far"] .bus-stop:not(.bus-stop--on):not(:hover) svg {
-  opacity: 0;
-  width: 0;
-  height: 0;
+/* Bez kropek i nieklikalnych hitboxów na oddalonej mapie. */
+[data-zoom-tier="city"] .leaflet-stops-pane,
+[data-zoom-tier="far"] .leaflet-stops-pane {
+  visibility: hidden;
+  pointer-events: none;
 }
 /* Keep the hitbox tight to the visible icon so map panning is not blocked. */
 .bus-stop:hover {
@@ -1600,4 +1577,29 @@ input[type="range"] {
 }
 .user-location--heading .user-location-heading {
   display: block;
+}
+
+/* Płaskie znaczniki pojazdów: obwódki zachowują czytelność, bez rzucanych cieni. */
+.live-bus,
+.dark .live-bus,
+.live-bus:hover,
+.live-bus--selected,
+.live-bus-wrap--favorite:not(.live-bus-wrap--selected) .live-bus,
+.live-bus-chip,
+.live-bus-op {
+  box-shadow: none;
+}
+.live-bus--selected {
+  outline: 3px solid #d7f36e;
+  outline-offset: 1px;
+}
+.live-bus-arrow,
+.live-bus-favorite {
+  filter: none;
+}
+
+/* Wyszukiwarki pozostają skalowalne ustawieniem rozmiaru tekstu. */
+input[type="search"],
+input[data-search-field] {
+  font-size: calc(0.8125rem * var(--text-scale)) !important;
 }

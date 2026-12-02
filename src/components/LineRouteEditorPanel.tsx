@@ -1384,6 +1384,7 @@ export default function LineRouteEditorPanel({
               <div className="mt-2 flex h-8 items-center gap-1.5 rounded-[10px] border border-line bg-raised/60 px-2.5 focus-within:border-brand/60">
                 <Search className="h-3.5 w-3.5 shrink-0 text-mute" />
                 <input
+                  data-search-field
                   value={lineQuery}
                   onChange={(e) => setLineQuery(e.target.value)}
                   placeholder="Filtruj linię (np. 7, 11, A, S1)…"

@@ -82,6 +82,7 @@ export default function EndpointStopPicker({
           <div className="flex h-9 items-center gap-1.5 rounded-lg border border-line bg-raised px-2 focus-within:border-brand/50">
             <Search className="h-3 w-3 shrink-0 text-mute" />
             <input
+              data-search-field
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);

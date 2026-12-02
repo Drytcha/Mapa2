@@ -164,14 +164,14 @@ function SidebarSummaryRow({
       data-testid={testId}
       aria-label={ariaLabel}
       onClick={onClick}
-      className="group flex w-full items-center gap-3 rounded-[10px] px-2.5 py-2.5 text-left transition-colors hover:bg-soft/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+      className="group flex min-h-16 w-full items-center gap-3 rounded-xl border border-line/50 bg-surface px-3 py-2.5 text-left transition-colors hover:border-brand/40 hover:bg-brand-soft/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
     >
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-soft text-brand-ink transition-colors group-hover:bg-brand-soft">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-ink transition-colors group-hover:bg-brand/15">
         {icon}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
-          <span className="truncate text-md font-bold text-ink">{title}</span>
+          <span className="truncate text-body font-bold text-ink">{title}</span>
           {badge}
         </span>
         <span className="mt-0.5 block truncate text-sm2 text-mute">{summary}</span>
@@ -620,8 +620,17 @@ function MapInfoSidebarInner({
 
   const homeContent = (
     <>
+      <div className="shrink-0 px-4 pt-4 pb-1" data-testid="sidebar-welcome">
+        <p className="text-mini font-extrabold uppercase tracking-[0.15em] text-brand-ink">
+          Wałbrzych · transport
+        </p>
+        <h2 className="mt-1 text-lg2 font-extrabold text-ink">Dokąd chcesz dotrzeć?</h2>
+        <p className="mt-0.5 text-sm2 text-mute">
+          Przystanki, linie i informacje w jednym miejscu.
+        </p>
+      </div>
       {open && onSelectBus && onSelectStop && (
-        <div className="shrink-0 px-3.5 pb-1 pt-3">
+        <div className="shrink-0 px-4 pb-1 pt-2">
           <BusSearch
             vehicles={liveVehicles}
             stops={busStops}
@@ -634,15 +643,18 @@ function MapInfoSidebarInner({
         </div>
       )}
 
-      <div className="scroll-area flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 py-3">
+      <div
+        className="scroll-area flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-3"
+        data-testid="sidebar-sections"
+      >
         {/* Najważniejsze skróty z komputerowej szyny od razu po otwarciu telefonu. */}
         {!showRail && (
-          <section aria-label="Skróty panelu" className="grid grid-cols-2 gap-1.5">
+          <section aria-label="Skróty panelu" className="grid grid-cols-2 gap-2">
             <button
               type="button"
               data-testid="sidebar-nav-analytics"
               onClick={() => setView("analytics")}
-              className="flex min-h-11 items-center gap-2 rounded-[10px] bg-brand-soft px-2.5 py-2 text-left text-body font-bold text-brand-ink"
+              className="flex min-h-16 flex-col items-start justify-center gap-1 rounded-xl border border-brand/20 bg-brand-soft px-3 py-2 text-left text-body font-bold text-brand-ink"
             >
               <BarChart3 className="h-4 w-4 shrink-0" /> Analityka
             </button>
@@ -650,7 +662,7 @@ function MapInfoSidebarInner({
               type="button"
               data-testid="sidebar-nav-history"
               onClick={() => setView("history")}
-              className="flex min-h-11 items-center gap-2 rounded-[10px] bg-brand-soft px-2.5 py-2 text-left text-body font-bold text-brand-ink"
+              className="flex min-h-16 flex-col items-start justify-center gap-1 rounded-xl border border-brand/20 bg-brand-soft px-3 py-2 text-left text-body font-bold text-brand-ink"
             >
               <History className="h-4 w-4 shrink-0" /> Historia kursów
             </button>
@@ -662,7 +674,7 @@ function MapInfoSidebarInner({
                   onOpenLines();
                   setView("lines");
                 }}
-                className="flex min-h-11 items-center gap-2 rounded-[10px] bg-soft px-2.5 py-2 text-left text-body font-bold text-ink-soft"
+                className="flex min-h-16 flex-col items-start justify-center gap-1 rounded-xl border border-line/60 bg-soft/60 px-3 py-2 text-left text-body font-bold text-ink-soft"
               >
                 <BusFront className="h-4 w-4 shrink-0 text-brand-ink" /> Linie autobusowe
               </button>
@@ -675,7 +687,7 @@ function MapInfoSidebarInner({
                   onOpenKursowki();
                   setView("kursowki");
                 }}
-                className="flex min-h-11 items-center gap-2 rounded-[10px] bg-soft px-2.5 py-2 text-left text-body font-bold text-ink-soft"
+                className="flex min-h-16 flex-col items-start justify-center gap-1 rounded-xl border border-line/60 bg-soft/60 px-3 py-2 text-left text-body font-bold text-ink-soft"
               >
                 <BusFront className="h-4 w-4 shrink-0 text-brand-ink" /> Kursówki
               </button>
@@ -738,8 +750,10 @@ function MapInfoSidebarInner({
             </div>
           </section>
         ) : !isPlanner ? (
-          <section className="flex flex-col gap-0.5">
-            <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">Podróż i rozkłady</span>
+          <section className="flex flex-col gap-2">
+            <span className="px-1 pb-0.5 text-mini font-extrabold uppercase tracking-[0.1em] text-mute">
+              Podróż i rozkłady
+            </span>
 
             {onOpenTripPlanner && (
               <SidebarSummaryRow
@@ -909,8 +923,10 @@ function MapInfoSidebarInner({
           </section>
         )}
 
-        <section className="flex flex-col gap-0.5">
-          <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">Szybki dostęp</span>
+        <section className="flex flex-col gap-2">
+          <span className="px-1 pb-0.5 text-mini font-extrabold uppercase tracking-[0.1em] text-mute">
+            Szybki dostęp
+          </span>
           <SidebarSummaryRow
             testId="sidebar-favorite-stops"
             icon={<Heart className="h-4.5 w-4.5" strokeWidth={2} />}
@@ -934,8 +950,10 @@ function MapInfoSidebarInner({
         {/* Ustawienia — rozmiar tekstu (A− / A+) i gładka lista skrótów do
                   pojedynczych widoków. Rozmiar tekstu jest opisany słowami i ma
                   nazwę stopnia, bo same ikony nie mówią, co się zmieni. */}
-        <section className="flex flex-col gap-0.5">
-          <span className="px-2.5 pb-1 text-sm2 font-semibold text-mute">Ustawienia</span>
+        <section className="flex flex-col gap-2">
+          <span className="px-1 pb-0.5 text-mini font-extrabold uppercase tracking-[0.1em] text-mute">
+            Ustawienia
+          </span>
 
           {onStepTextScale && <TextSizeControl textScale={textScale} onStep={onStepTextScale} />}
 
@@ -1053,7 +1071,7 @@ function MapInfoSidebarInner({
           aria-label="Pasek nawigacji mapy"
           data-testid="map-icon-rail"
           style={layerStyle("sidebarRail")}
-          className="no-scrollbar pointer-events-auto absolute inset-y-0 left-0 flex w-12 flex-col items-center gap-1.5 overflow-y-auto border-r border-line/55 bg-surface py-2.5"
+          className="no-scrollbar pointer-events-auto absolute inset-y-0 left-0 flex w-12 flex-col items-center gap-1.5 overflow-y-auto border-r border-line/55 bg-soft/95 py-2.5"
         >
           <RailButton
             testId="map-sidebar-toggle"
@@ -1232,7 +1250,7 @@ function MapInfoSidebarInner({
             className="pointer-events-auto fixed left-1.5 top-1.5 z-40 flex h-[calc(100dvh-12px)] w-[min(320px,86vw)] flex-col overflow-hidden rounded-2xl border border-line/55 bg-surface shadow-[0_8px_30px_rgba(15,23,42,0.18)]"
           >
             <div className="flex min-h-14 shrink-0 items-center justify-between border-b border-line/45 pl-16 pr-3">
-              <span className="text-lg2 font-bold text-ink">Menu</span>
+              <span className="text-lg2 font-extrabold text-ink">Mapa · Menu</span>
               <button
                 type="button"
                 aria-label="Zamknij menu"
@@ -1309,7 +1327,7 @@ function MapInfoSidebarInner({
         {view === "home" ? (
           <div
             className={cn(
-              "flex shrink-0 items-center justify-between gap-2 border-b border-line/45 px-4 py-3",
+              "flex shrink-0 items-center justify-between gap-2 border-b border-brand/15 bg-brand-soft/40 px-4 py-3",
               !showRail && "pl-16",
             )}
           >

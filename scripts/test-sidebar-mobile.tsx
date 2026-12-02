@@ -38,6 +38,9 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
     isDispatcher: role === "dispatcher",
   };
   const mobile = renderToStaticMarkup(<MapInfoSidebar {...props} showRail={false} />);
+  assert.match(mobile, /data-testid="sidebar-welcome"/);
+  assert.match(mobile, /data-testid="sidebar-sections"/);
+  assert.match(mobile, /Dokąd chcesz dotrzeć/);
   assert.match(mobile, /data-testid="sidebar-nav-analytics"/);
   assert.match(mobile, /data-testid="sidebar-nav-history"/);
   assert.match(mobile, /data-testid="sidebar-nav-lines"/);

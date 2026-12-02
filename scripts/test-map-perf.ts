@@ -105,7 +105,7 @@ assert.match(
 );
 assert.match(
   mapView,
-  /map\.on\("zoomend moveend", scheduleSync\)/,
+  /map\.on\("moveend zoomend", scheduleSync\)/,
   "przesunięcie mapy odświeża warstwę",
 );
 assert.match(

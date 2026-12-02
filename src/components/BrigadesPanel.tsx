@@ -834,6 +834,7 @@ export default function BrigadesPanel({
         <div className="flex h-7 min-w-[140px] flex-1 items-center gap-1.5 rounded-md border border-line bg-raised px-2 focus-within:border-brand/60">
           <Search className="h-3 w-3 shrink-0 text-mute" />
           <input
+            data-search-field
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
