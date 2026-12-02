@@ -9,11 +9,13 @@ import {
   type HistoricalTripRecord,
   type TimeOfDayFilter,
 } from "@/lib/analyticsHistoryStore";
+import { isPlannerOnlyLine } from "@/lib/core/text";
 import { cn } from "@/utils/cn";
 import type { LiveBusVehicle } from "@/lib/types";
 
 export interface AnalyticsPanelProps {
   vehicles: readonly LiveBusVehicle[];
+  isPlanner?: boolean;
   onSelectVehicle?: (bus: LiveBusVehicle) => void;
 }
 
@@ -42,7 +44,11 @@ function formatDayShort(dateId: string): string {
   return dt.toLocaleDateString("pl-PL", { weekday: "short", day: "numeric", month: "short" });
 }
 
-export default function AnalyticsPanel({ vehicles, onSelectVehicle }: AnalyticsPanelProps) {
+export default function AnalyticsPanel({
+  vehicles,
+  isPlanner = false,
+  onSelectVehicle,
+}: AnalyticsPanelProps) {
   const [tab, setTab] = useState<AnalyticsTab>("live");
   const [sortCol, setSortCol] = useState<SortCol>("delayMin");
   const [sortAsc, setSortAsc] = useState(false);
@@ -71,7 +77,16 @@ export default function AnalyticsPanel({ vehicles, onSelectVehicle }: AnalyticsP
     };
   }, [tab, vehicles.length]);
 
-  const live = useMemo(() => computeLiveAnalytics(vehicles), [vehicles]);
+  const visibleVehicles = useMemo(
+    () => (isPlanner ? vehicles : vehicles.filter((v) => !isPlannerOnlyLine(v.routeName))),
+    [vehicles, isPlanner],
+  );
+  const visibleHistoryRecords = useMemo(
+    () => (isPlanner ? historyRecords : historyRecords.filter((r) => !isPlannerOnlyLine(r.line))),
+    [historyRecords, isPlanner],
+  );
+
+  const live = useMemo(() => computeLiveAnalytics(visibleVehicles), [visibleVehicles]);
 
   const sortedLiveRows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -95,18 +110,18 @@ export default function AnalyticsPanel({ vehicles, onSelectVehicle }: AnalyticsP
 
   const availableLines = useMemo(() => {
     const set = new Set<string>();
-    for (const r of historyRecords) if (r.line) set.add(r.line);
+    for (const r of visibleHistoryRecords) if (r.line) set.add(r.line);
     return Array.from(set).sort((a, b) => a.localeCompare(b, "pl", { numeric: true }));
-  }, [historyRecords]);
+  }, [visibleHistoryRecords]);
 
   const history = useMemo(
     () =>
-      computeHistoryAnalytics(historyRecords, {
+      computeHistoryAnalytics(visibleHistoryRecords, {
         days: daysRange,
         line: selectedLine,
         timeOfDay,
       }),
-    [historyRecords, daysRange, selectedLine, timeOfDay],
+    [visibleHistoryRecords, daysRange, selectedLine, timeOfDay],
   );
 
   const toggleSort = (col: SortCol) => {
