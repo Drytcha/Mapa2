@@ -34,12 +34,16 @@ jobs:
                   await page.waitForTimeout(5000);
                   ui = { warning: await page.getByText('Nie udało się pobrać pełnej historii z serwera', {exact: false}).count(), panel: (await page.locator('body').innerText()).slice(-2200) };
                 } catch(e) { ui = {error:String(e), text:(await page.locator('body').innerText()).slice(0,1400)}; }
+                const bundles = await page.evaluate(async () => {
+                  const entries = performance.getEntriesByType('resource').map(e=>e.name).filter(url=>url.includes('/assets/') && url.endsWith('.js'));
+                  const out=[]; for(const url of entries){ try { const body=await (await fetch(url)).text(); const i=body.indexOf('VITE_HISTORY_API_URL'); if(i>=0) out.push({url,context:body.slice(Math.max(0,i-120),i+120)}); }catch{} } return out;
+                });
                 const result = await page.evaluate(async () => {
                   const url = 'https://mapa2.xdrytcha.workers.dev/api/history/trips?days=7';
                   try { const res = await fetch(url, {cache:'no-store'}); const body = await res.json(); return {status:res.status, count:body.records?.length, db:body.dbConfigured, limit:body.limit, csp:document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content}; }
                   catch (err) { return {error:String(err), csp:document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content}; }
                 });
-                console.log('::notice title=Site test::' + JSON.stringify({site,result,events,ui}));
+                console.log('::notice title=Site test::' + JSON.stringify({site,result,events,ui,bundles}));
               } catch (err) { console.log('::notice title=Site test error::'+JSON.stringify({site,error:String(err),events})); }
               await context.close();
             }
