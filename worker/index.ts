@@ -1,3 +1,5 @@
+import { stopObservationCandidate } from "./stopObservations";
+
 /**
  * Cloudflare Worker: wspólna historia kursów (D1, retencja 90 dni) + serwowanie aplikacji.
  *
@@ -265,6 +267,32 @@ async function ensureSchema(db: D1Database): Promise<void> {
   schemaReady = true;
 }
 
+// Oddzielny schemat: awaria nowej kolekcji nie może zatrzymać dotychczasowej historii.
+let stopSchemaReady = false;
+async function ensureStopSchema(db: D1Database): Promise<void> {
+  if (stopSchemaReady) return;
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS stop_observations (
+    date_id TEXT NOT NULL, hour INTEGER NOT NULL, line TEXT NOT NULL, vehicle_id TEXT NOT NULL,
+    destination TEXT NOT NULL, stop_name TEXT NOT NULL, stop_sequence INTEGER NOT NULL,
+    scheduled_ms INTEGER NOT NULL, observed_ms INTEGER NOT NULL, delay_min INTEGER NOT NULL,
+    PRIMARY KEY(line, vehicle_id, stop_name, stop_sequence, scheduled_ms)
+  )`,
+    )
+    .run();
+  await db.batch([
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_stop_obs_date ON stop_observations (date_id)"),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_stop_obs_line_date ON stop_observations (line, date_id)",
+    ),
+    db.prepare(
+      "CREATE INDEX IF NOT EXISTS idx_stop_obs_vehicle_date ON stop_observations (vehicle_id, date_id)",
+    ),
+  ]);
+  stopSchemaReady = true;
+}
+
 /* ------------------------------ Zbieracz GPS ------------------------------ */
 
 /** Klucz kursu — identyczny wzór jak `buildTripKey()` w frontendzie. */
@@ -392,6 +420,42 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   for (let i = 0; i < batch.length; i += D1_BATCH_CHUNK) {
     await db.batch(batch.slice(i, i + D1_BATCH_CHUNK));
   }
+  // Zapis najwyżej jednej próbki na pojazd i planowany przystanek. Osobna
+  // transakcja i obsługa błędów chronią istniejące serie przed awarią dodatku.
+  try {
+    await ensureStopSchema(db);
+    const insert = db.prepare(`INSERT INTO stop_observations
+      (date_id, hour, line, vehicle_id, destination, stop_name, stop_sequence, scheduled_ms, observed_ms, delay_min)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`);
+    const stopBatch: D1PreparedStatement[] = [];
+    for (const pos of list) {
+      const sample = stopObservationCandidate(pos, nowMs);
+      if (!sample) continue;
+      const observed = formatWarsawDateId(sample.observedMs);
+      stopBatch.push(
+        insert.bind(
+          observed.dateId,
+          observed.hour,
+          sample.line,
+          sample.vehicleId,
+          sample.destination,
+          sample.stopName,
+          sample.sequence,
+          sample.scheduledMs,
+          sample.observedMs,
+          sample.delayMin,
+        ),
+      );
+    }
+    stopBatch.push(
+      db.prepare("DELETE FROM stop_observations WHERE date_id < ?").bind(cutoffDateId),
+    );
+    for (let i = 0; i < stopBatch.length; i += D1_BATCH_CHUNK)
+      await db.batch(stopBatch.slice(i, i + D1_BATCH_CHUNK));
+    console.log(`cron: próbek przed przystankiem ${stopBatch.length - 1}`);
+  } catch (error) {
+    console.error("cron: zapis obserwacji przed przystankiem nie powiódł się", error);
+  }
   return { saved: Math.max(0, saved), parsed: list.length };
 }
 
@@ -444,6 +508,57 @@ export default {
         );
       } catch (error) {
         console.error("health: zapytanie do D1 nie powiodło się", error);
+        return jsonError(503, "D1 unavailable");
+      }
+    }
+
+    if (url.pathname === "/api/history/stops") {
+      const db = getDb(env);
+      if (!db)
+        return Response.json({ records: [], dbConfigured: false }, { headers: CORS_HEADERS });
+      const line = (url.searchParams.get("line") ?? "").trim();
+      const vehicle = (url.searchParams.get("vehicle") ?? "").trim();
+      if ((!line && !vehicle) || line.length > 100 || vehicle.length > 100)
+        return jsonError(400, "Select line or vehicle");
+      const today = formatWarsawDateId(Date.now()).dateId;
+      const earliest = shiftDateId(today, -(MAX_HISTORY_DAYS - 1));
+      const from = url.searchParams.get("from") ?? earliest;
+      const to = url.searchParams.get("to") ?? today;
+      const validDate = (value: string) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+        Number.isFinite(Date.parse(`${value}T12:00:00Z`)) &&
+        new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value;
+      if (!validDate(from) || !validDate(to) || from > to)
+        return jsonError(400, "Invalid date range");
+      const offsetParam = Number(url.searchParams.get("offset") ?? 0);
+      const offset = Number.isFinite(offsetParam) ? Math.max(0, Math.floor(offsetParam)) : 0;
+      try {
+        await ensureStopSchema(db);
+        const rows = await db
+          .prepare(
+            `SELECT date_id AS dateId, hour, line, vehicle_id AS vehicleId,
+          destination, stop_name AS stopName, stop_sequence AS sequence, scheduled_ms AS scheduledMs,
+          observed_ms AS observedMs, delay_min AS delayMin FROM stop_observations
+          WHERE date_id >= ? AND date_id <= ? AND (? = '' OR line = ?) AND (? = '' OR vehicle_id = ?)
+          ORDER BY date_id DESC, observed_ms DESC, line, vehicle_id, stop_name, stop_sequence, scheduled_ms LIMIT ? OFFSET ?`,
+          )
+          .bind(
+            from > earliest ? from : earliest,
+            to < today ? to : today,
+            line,
+            line,
+            vehicle,
+            vehicle,
+            MAX_ROWS_PER_RESPONSE,
+            offset,
+          )
+          .all();
+        return Response.json(
+          { records: rows.results ?? [], dbConfigured: true, limit: MAX_ROWS_PER_RESPONSE },
+          { headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } },
+        );
+      } catch (error) {
+        console.error("stops: D1 unavailable", error);
         return jsonError(503, "D1 unavailable");
       }
     }

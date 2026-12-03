@@ -62,6 +62,23 @@ try {
   ) {
     throw new Error("Panel analityki zgłasza brak historii");
   }
+  const stopApi = await page.request.get("/api/history/stops?line=5");
+  const stopBody = await stopApi.json();
+  if (!stopApi.ok() || stopBody.dbConfigured !== true || !Array.isArray(stopBody.records))
+    throw new Error("API obserwacji przystanków nie działa");
+  const stopPanel = page.getByTestId("history-stop-observations");
+  await stopPanel.waitFor({ state: "visible", timeout: 30_000 });
+  const lineFilter = page.getByLabel("Wybierz linię");
+  if (await lineFilter.locator('option[value="5"]').count()) {
+    const responsePromise = page.waitForResponse(
+      (r) => r.url().includes("/api/history/stops?") && r.request().method() === "GET",
+      { timeout: 30000 },
+    );
+    await lineFilter.selectOption("5");
+    if (!(await responsePromise).ok())
+      throw new Error("Nie udało się pobrać danych przystanków dla linii");
+    await lineFilter.selectOption("all");
+  }
   const vehicleFilter = page.getByLabel("Filtr autobusu w analityce");
   const vehicleOptions = await vehicleFilter.locator("option").count();
   if (vehicleOptions > 1) {

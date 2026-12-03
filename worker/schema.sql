@@ -34,3 +34,14 @@ CREATE TABLE IF NOT EXISTS hourly_observations (
   observed_ms INTEGER NOT NULL,
   PRIMARY KEY (date_id, hour, line, vehicle_id)
 );
+
+-- Jedna obserwacja przy wskazaniu następnego przystanku, nie przyjazd.
+CREATE TABLE IF NOT EXISTS stop_observations (
+  date_id TEXT NOT NULL, hour INTEGER NOT NULL, line TEXT NOT NULL, vehicle_id TEXT NOT NULL,
+  destination TEXT NOT NULL, stop_name TEXT NOT NULL, stop_sequence INTEGER NOT NULL,
+  scheduled_ms INTEGER NOT NULL, observed_ms INTEGER NOT NULL, delay_min INTEGER NOT NULL,
+  PRIMARY KEY(line, vehicle_id, stop_name, stop_sequence, scheduled_ms)
+);
+CREATE INDEX IF NOT EXISTS idx_stop_obs_date ON stop_observations (date_id);
+CREATE INDEX IF NOT EXISTS idx_stop_obs_line_date ON stop_observations (line, date_id);
+CREATE INDEX IF NOT EXISTS idx_stop_obs_vehicle_date ON stop_observations (vehicle_id, date_id);

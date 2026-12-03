@@ -680,3 +680,61 @@ export async function clearAllHistoryRecords(): Promise<void> {
     }
   });
 }
+
+/** Próbka opóźnienia GPS, gdy wskazany przystanek był następny; nie potwierdza przyjazdu. */
+export interface StopObservation {
+  dateId: string;
+  hour: number;
+  line: string;
+  vehicleId: string;
+  destination: string;
+  stopName: string;
+  sequence: number;
+  scheduledMs: number;
+  observedMs: number;
+  delayMin: number;
+}
+
+export async function loadStopObservations(params: {
+  fromDate: string;
+  toDate: string;
+  line: string;
+  vehicle: string;
+}): Promise<StopObservation[] | null> {
+  const base = historyApiBase();
+  if (!base || typeof window === "undefined" || (!params.line && !params.vehicle)) return null;
+  try {
+    const records: StopObservation[] = [];
+    for (let offset = 0; offset < 1_000_000;) {
+      const query = new URLSearchParams({
+        from: params.fromDate,
+        to: params.toDate,
+        line: params.line,
+        vehicle: params.vehicle,
+        offset: String(offset),
+      });
+      const response = await fetchHistoryPage(`${base}/stops?${query}`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = (await response.json()) as {
+        records?: StopObservation[];
+        dbConfigured?: boolean;
+        limit?: number;
+      };
+      if (
+        data.dbConfigured !== true ||
+        !Array.isArray(data.records) ||
+        !Number.isInteger(data.limit) ||
+        !data.limit ||
+        data.limit < 1
+      )
+        throw new Error("Nieprawidłowa odpowiedź historii przystanków");
+      records.push(...data.records);
+      if (data.records.length < data.limit) return records;
+      offset += data.records.length;
+    }
+    throw new Error("Przekroczono limit pobierania historii przystanków");
+  } catch (error) {
+    reportDiagnostic("warn", "stop-history-api", error, base);
+    return null;
+  }
+}
