@@ -24,7 +24,7 @@ html_handling = "auto-trailing-slash"
 not_found_handling = "single-page-application"
 # Bez tego `not_found_handling` przechwyciłby /api/* i zwrócił index.html (200)
 # zamiast puścić żądanie do Workera — API musi iść do Workera ZAWSZE pierwsze.
-run_worker_first = ["/api/*"]
+run_worker_first = ["/api/*", "/assets/*"]
 
 # Istniejąca baza produkcyjna; zachowaj ją przy kolejnych wdrożeniach.
 [[d1_databases]]

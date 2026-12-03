@@ -111,3 +111,68 @@ import { ErrorBoundary } from "../src/components/ErrorBoundary";
 }
 
 console.log("OK: ErrorBoundary chroni całą aplikację i daje wyjście z awarii");
+
+// Zgłoszony błąd importu: pada podwidok, ale mapa i reszta aplikacji żyją.
+{
+  const { JSDOM } = await import("jsdom");
+  const React = await import("react");
+  const { SidebarViewBoundary } = await import("../src/components/SidebarViewBoundary");
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+    url: "https://example.test/",
+  });
+  Object.defineProperty(globalThis, "window", { value: dom.window, configurable: true });
+  Object.defineProperty(globalThis, "document", { value: dom.window.document, configurable: true });
+  Object.defineProperty(globalThis, "navigator", {
+    value: dom.window.navigator,
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
+    value: true,
+    configurable: true,
+  });
+  const { createRoot } = await import("react-dom/client");
+  const el = dom.window.document.getElementById("root")!;
+  const root = createRoot(el);
+  let closed = false;
+  const Broken = React.lazy(() =>
+    Promise.reject(new TypeError("Failed to fetch dynamically imported module")),
+  );
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    await React.act(async () => {
+      root.render(
+        createElement(
+          "div",
+          null,
+          createElement("div", { "data-testid": "test-map" }, "Mapa działa"),
+          createElement(
+            SidebarViewBoundary,
+            {
+              scope: "history",
+              onClose: () => {
+                closed = true;
+              },
+            },
+            createElement(React.Suspense, { fallback: "Ładowanie" }, createElement(Broken)),
+          ),
+        ),
+      );
+    });
+    assert.equal(el.querySelector('[data-testid="test-map"]')?.textContent, "Mapa działa");
+    const error = el.querySelector('[data-testid="sidebar-view-error"]');
+    assert.ok(error);
+    assert.match(error.textContent ?? "", /połączenie|aktualizacja/);
+    assert.match(error.textContent ?? "", /niezapisane zmiany/);
+    const close = [...error.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("Zamknij"),
+    )!;
+    await React.act(async () => close.click());
+    assert.equal(closed, true);
+    await React.act(async () => root.unmount());
+  } finally {
+    console.error = originalError;
+    dom.window.close();
+  }
+}
+console.log("OK: błędny lazy import nie zamyka mapy ani nie wymusza przeładowania");

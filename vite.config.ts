@@ -95,12 +95,18 @@ function serviceWorkerPlugin(): Plugin {
         .map((file) => file.replace(/^assets\//, ""))
         .join(",");
       const version = createHash("sha256").update(hashes).digest("hex").slice(0, 12);
+      const precacheAssets = Object.keys(bundle)
+        .filter((file) => file.startsWith("assets/") && /\.(?:js|css)$/.test(file))
+        .sort();
       const template = fs.readFileSync(path.resolve(__dirname, "src/app/sw.template.js"), "utf8");
       this.emitFile({
         type: "asset",
         fileName: "sw.js",
         // Podmieniamy wszystkie wystąpienia: słowo jest też w komentarzu szablonu.
-        source: template.split("__SW_VERSION__").join(version),
+        source: template
+          .split("__SW_VERSION__")
+          .join(version)
+          .replace("__PRECACHE_ASSETS__", JSON.stringify(precacheAssets)),
       });
     },
   };

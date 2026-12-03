@@ -63,7 +63,7 @@
     "test:duty-operator-split": "tsx scripts/test-duty-operator-split.ts",
     "test:duty-operators": "tsx scripts/test-duty-operators.ts",
     "test:csp": "tsx scripts/test-csp.ts",
-    "test:pwa": "tsx scripts/test-pwa.ts",
+    "test:pwa": "tsx scripts/test-pwa.ts && tsx scripts/test-sw-runtime.ts",
     "test:role-store": "tsx scripts/test-role-store.ts",
     "test:vitest": "tsx scripts/test-vitest-config.ts && vitest run",
     "test:watch": "vitest",

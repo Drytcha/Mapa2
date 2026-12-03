@@ -156,12 +156,18 @@ z RODO — pilnuje tego `test:assets-policy`.
 z hashem; nawigacja idzie najpierw do sieci, więc po wdrożeniu nie trzeba
 „czyścić cache”. **API i kafle mapy celowo omijają** Service Workera — rozkłady
 i pozycje muszą być świeże, a własną obsługę błędów już mają.
-Rejestracja jest wyłączona w dev-serwerze (`src/app/serviceWorker.ts`).
+Worker w tle pobiera moduły JS/CSS bieżącego wydania i zachowuje trzy ostatnie
+wersje cache, aby otwarte karty mogły nadal wczytać swoje moduły po wdrożeniu.
+Wymaga to dodatkowego transferu i miejsca; offline lub przy braku miejsca
+pobieranie jest pomijane. HTML zwrócony zamiast brakującego pliku JS nie trafia
+do cache. Rejestracja jest wyłączona w dev-serwerze (`src/app/serviceWorker.ts`).
 
 ### Awaria nie może dać białego ekranu
 
 `<App />` jest w `ErrorBoundary`: błąd renderowania pokazuje ekran z akcjami
 (ponów, wczytaj od nowa, wyczyść dane lokalne) i trafia do diagnostyki.
+Błąd podwidoku sidebara jest dodatkowo izolowany: mapa pozostaje otwarta,
+a użytkownik decyduje o odświeżeniu strony (może ono utracić niezapisane zmiany).
 
 ### Sieć: limit czasu i retry
 

@@ -529,3 +529,34 @@ assert.match(
   pagesWorkflow,
   /VITE_HISTORY_API_URL:.*vars\.WORKERS_ORIGIN.*https:\/\/mapa2\.xdrytcha\.workers\.dev/,
 );
+
+assert.match(wrangler, /run_worker_first\s*=\s*\[[^\]]*"\/assets\/\*"/);
+const assetRequest = new Request("https://example.test/assets/old-chunk.js");
+const missingAsset = await workerHandler.fetch(assetRequest, {
+  ASSETS: {
+    async fetch() {
+      return new Response("<html>app</html>", {
+        headers: { "content-type": "text/html; charset=utf-8" },
+      });
+    },
+  },
+});
+assert.equal(missingAsset.status, 404);
+assert.equal(missingAsset.headers.get("cache-control"), "no-store");
+const validAsset = await workerHandler.fetch(assetRequest, {
+  ASSETS: {
+    async fetch() {
+      return new Response("export {}", { headers: { "content-type": "application/javascript" } });
+    },
+  },
+});
+assert.equal(validAsset.status, 200);
+const navigation = await workerHandler.fetch(new Request("https://example.test/"), {
+  ASSETS: {
+    async fetch() {
+      return new Response("<html>app</html>", { headers: { "content-type": "text/html" } });
+    },
+  },
+});
+assert.equal(navigation.status, 200, "SPA fallback działa dla nawigacji");
+console.log("OK: Worker nie zwraca SPA HTML jako brakującego assetu");
