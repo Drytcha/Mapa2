@@ -22,8 +22,8 @@ export default function StopDelayList({ rows }: { rows: readonly StopDelayRow[] 
       <h4 className="text-2sm font-extrabold text-ink">Opóźnienie według przystanków</h4>
       <p className="mt-1 text-tiny leading-relaxed text-mute">
         Średnie opóźnienie z obserwacji, gdy przystanek był wskazany jako następny, a nie w chwili
-        odjazdu. Paski porównują wartości bezwzględne. Lista i kolejność pochodzą z wybranego
-        wariantu aktualnego GTFS; puste pola oznaczają brak obserwacji.
+        odjazdu. Paski porównują wartości bezwzględne. Lista obejmuje wszystkie warianty aktualnego
+        GTFS; kolejność jest orientacyjna, a puste pola oznaczają brak obserwacji.
       </p>
       <ol className="mt-3 space-y-3 border-l-2 border-line pl-3">
         {items.map((item) => {

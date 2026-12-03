@@ -4,7 +4,7 @@ import { matchesHistoryRange, type HistoryRange } from "@/lib/historyRange";
 import { isPlannerOnlyLine } from "@/lib/core/text";
 import StopDelayList from "./StopDelayList";
 import {
-  buildStopRouteRows,
+  buildAllStopRouteRows,
   buildStopRouteVariants,
   type StopRouteBase,
 } from "@/lib/historyStopRoutes";
@@ -24,14 +24,12 @@ export default function StopHistoryPanel({
 }) {
   const [records, setRecords] = useState<StopObservation[]>([]);
   const [status, setStatus] = useState<"loading" | "ok" | "error">("loading");
-  const [direction, setDirection] = useState("");
   const [gtfs, setGtfs] = useState<StopRouteBase | null>(null);
   const [gtfsStatus, setGtfsStatus] = useState<"loading" | "ok" | "error">("loading");
   const [chosenLine, setChosenLine] = useState("");
   const [active, setActive] = useState("");
   const { fromDate, toDate, fromHour, toHour } = range;
   useEffect(() => {
-    setDirection("");
     setActive("");
     setRecords([]);
     if (!enabled || (line === "all" && !vehicle)) return;
@@ -103,10 +101,13 @@ export default function StopHistoryPanel({
     () => (gtfs && selectedLine ? buildStopRouteVariants(gtfs, selectedLine) : []),
     [gtfs, selectedLine],
   );
-  const variant = variants.find((item) => item.key === direction) ?? variants[0];
   const { rows, unassigned } = useMemo(
-    () => (variant ? buildStopRouteRows(variant, variants, filtered) : { rows: [], unassigned: 0 }),
-    [variant, variants, filtered],
+    () =>
+      buildAllStopRouteRows(
+        variants,
+        filtered.filter((sample) => sample.line === selectedLine),
+      ),
+    [variants, filtered, selectedLine],
   );
   return (
     <section
@@ -153,7 +154,6 @@ export default function StopHistoryPanel({
                 value={selectedLine}
                 onChange={(e) => {
                   setChosenLine(e.target.value);
-                  setDirection("");
                   setActive("");
                 }}
                 className="rounded-lg border border-line bg-raised p-2 text-ink"
@@ -166,28 +166,10 @@ export default function StopHistoryPanel({
               </select>
             </label>
           )}
-          <label className="mt-2 flex flex-col gap-1 text-tiny font-bold text-mute">
-            Wariant trasy z GTFS
-            <select
-              aria-label="Kierunek obserwacji przystanków"
-              value={variant?.key}
-              onChange={(e) => {
-                setDirection(e.target.value);
-                setActive("");
-              }}
-              className="rounded-lg border border-line bg-raised p-2 text-ink"
-            >
-              {variants.map((item, index) => (
-                <option key={item.key} value={item.key}>
-                  {item.first} → {item.headsign || "Nieznany kierunek"} · wariant {index + 1} (
-                  {item.stops.length} przystanków)
-                </option>
-              ))}
-            </select>
-          </label>
           <p className="mt-1 text-tiny text-mute">
-            Lista pochodzi z aktualnego rozkładu, który może różnić się od historycznego. Przystanki
-            bez jednoznacznego dopasowania pozostają puste.
+            Wszystkie przystanki linii z aktualnego GTFS, ze wszystkich kierunków i wariantów.
+            Kolejność jest orientacyjna, a rozkład może różnić się od historycznego. Przystanki bez
+            jednoznacznego dopasowania pozostają puste.
             {unassigned > 0 ? ` Nie przypisano ${unassigned} obserwacji.` : ""}
           </p>
           <div className="mt-2 max-h-96 overflow-auto">
