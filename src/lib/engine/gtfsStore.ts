@@ -6,7 +6,7 @@ import {
   runDeduped,
 } from "../core/runtimeHub";
 import { distanceCoords, polylineLengthMeters } from "../core/spatial";
-import { foldStopKey } from "../core/text";
+import { foldStopKey, isPlannerOnlyLine } from "../core/text";
 import { formatWarsawShortDate, minutesToClock, WARSAW_ZONE } from "../core/time";
 import { formatVehicleNumber } from "../delay";
 import { legendCodeForTrip, legendText, lineLegendNeedsStops } from "../lineLegend";
@@ -2730,6 +2730,100 @@ function inferScheduledTrip(
     }
   }
   return matches.size === 1 ? [...matches.values()][0] : null;
+}
+
+export interface ScheduledLayover {
+  atMs: number;
+  line: string;
+  destination: string;
+}
+
+/** Planowy kolejny kurs przy pętli, gdy GPS nie podaje bieżącego kursu. */
+export function inferScheduledLayover(
+  base: ParsedArchiveBase,
+  bus: LiveBusVehicle,
+  nowMs = Date.now(),
+): ScheduledLayover | null {
+  if (
+    bus.dutyStatus !== "confirmed" ||
+    !bus.dutyCode ||
+    bus.tripId ||
+    bus.headsign ||
+    bus.upcomingStops.length ||
+    !Number.isFinite(bus.timestamp) ||
+    bus.timestamp > nowMs + 30_000 ||
+    nowMs - bus.timestamp > 90_000 ||
+    !Number.isFinite(bus.lat) ||
+    !Number.isFinite(bus.lon)
+  )
+    return null;
+  const duty = normalizeDutyCode(bus.dutyCode).toUpperCase();
+  const ref = DateTime.fromMillis(nowMs, { zone: ZONE }).startOf("day");
+  const trips: Array<{ trip: RawTripDetail; start: number; end: number }> = [];
+  for (const day of [ref.minus({ days: 1 }), ref, ref.plus({ days: 1 })]) {
+    const active = base.serviceIdsByDate.get(Number(day.toFormat("yyyyMMdd")));
+    if (!active?.size) continue;
+    for (const trip of base.rawTrips) {
+      if (
+        !trip.kursowkaCode ||
+        normalizeDutyCode(trip.kursowkaCode).toUpperCase() !== duty ||
+        !active.has(trip.serviceId)
+      )
+        continue;
+      const start = day.toMillis() + trip.startMinutes * 60_000;
+      const end = day.toMillis() + trip.endMinutes * 60_000;
+      if (start <= nowMs + 120 * 60_000 && end >= nowMs - 120 * 60_000)
+        trips.push({ trip, start, end });
+    }
+  }
+  if (trips.some((t) => t.start <= nowMs && t.end > nowMs)) return null;
+  const before = trips.filter((t) => t.end <= nowMs).sort((a, b) => b.end - a.end);
+  const after = trips.filter((t) => t.start > nowMs).sort((a, b) => a.start - b.start);
+  const previous = before[0];
+  const next = after[0];
+  if (
+    !previous ||
+    !next ||
+    previous.trip.technicalCode ||
+    next.trip.technicalCode ||
+    isPlannerOnlyLine(next.trip.routeShort) ||
+    before[1]?.end === previous.end ||
+    after[1]?.start === next.start
+  )
+    return null;
+  const lastStop = stopPointFor(base, previous.trip.lastStopId);
+  const firstStop = stopPointFor(base, next.trip.firstStopId);
+  const last = stopPointFor(base, next.trip.lastStopId);
+  if (
+    !lastStop ||
+    !firstStop ||
+    !last?.name ||
+    distanceCoords(lastStop.lat, lastStop.lon, firstStop.lat, firstStop.lon) > 150 ||
+    distanceCoords(bus.lat, bus.lon, firstStop.lat, firstStop.lon) > 150
+  )
+    return null;
+  return { atMs: next.start, line: next.trip.routeShort, destination: last.name };
+}
+
+export async function getScheduledLayovers(
+  buses: readonly LiveBusVehicle[],
+): Promise<Map<string, ScheduledLayover>> {
+  const result = new Map<string, ScheduledLayover>();
+  const eligible = buses.filter(
+    (bus) =>
+      bus.dutyStatus === "confirmed" &&
+      bus.dutyCode &&
+      !bus.tripId &&
+      !bus.headsign &&
+      !bus.upcomingStops.length,
+  );
+  if (!eligible.length) return result;
+  const store = await ensureGtfsSeeded();
+  for (const bus of eligible) {
+    const layover = inferScheduledLayover(store.base, bus);
+    if (layover) result.set(bus.vehicleId, layover);
+  }
+  return result;
 }
 
 /** Następny planowy odjazd po zakończeniu rozpoznanego kursu, nie prognoza GPS. */

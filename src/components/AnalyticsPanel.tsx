@@ -172,6 +172,37 @@ export default function AnalyticsPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, destinationKey]);
 
+  const [layovers, setLayovers] = useState<{
+    key: string;
+    values: Map<string, { atMs: number; line: string; destination: string }>;
+  } | null>(null);
+  const [layoverNow, setLayoverNow] = useState(Date.now());
+  useEffect(() => {
+    if (tab !== "live") return;
+    let cancelled = false;
+    let generation = 0;
+    const refresh = () => {
+      const request = ++generation;
+      setLayoverNow(Date.now());
+      void import("@/lib/engine/gtfsStore")
+        .then(({ getScheduledLayovers }) => getScheduledLayovers(visibleVehicles))
+        .then((values) => {
+          if (!cancelled && request === generation) setLayovers({ key: destinationKey, values });
+        })
+        .catch(() => {
+          if (!cancelled && request === generation) setLayovers(null);
+        });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 15_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+    // destinationKey zawiera dane pojazdu istotne dla dopasowania.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, destinationKey]);
+
   const live = useMemo(
     () =>
       computeLiveAnalytics(
@@ -443,6 +474,16 @@ export default function AnalyticsPanel({
                     </tr>
                   ) : (
                     sortedLiveRows.map((row) => {
+                      const candidate =
+                        layovers?.key === destinationKey
+                          ? layovers.values.get(row.vehicleId)
+                          : undefined;
+                      const layover =
+                        candidate &&
+                        candidate.atMs > layoverNow &&
+                        layoverNow - row.vehicle.timestamp <= 90_000
+                          ? candidate
+                          : undefined;
                       const badge = formatDelayBadge(row.delayMin);
                       return (
                         <tr
@@ -475,20 +516,22 @@ export default function AnalyticsPanel({
                           <td
                             className="max-w-[140px] truncate px-2 py-1.5 text-tiny text-ink-soft"
                             title={
-                              row.destination.startsWith("Plan:")
+                              layover || row.destination.startsWith("Plan:")
                                 ? "Przewidywany kierunek z rozkładu; nie jest potwierdzony przez GPS"
                                 : row.destination
                             }
                           >
-                            {row.destination}
+                            {layover ? `Plan: ${layover.destination}` : row.destination}
                           </td>
                           <td
                             className={cn(
                               "metric whitespace-nowrap px-2 py-1.5 text-right text-tiny font-extrabold",
-                              badge.tone,
+                              layover ? "text-mute" : badge.tone,
                             )}
                           >
-                            {badge.text}
+                            {layover
+                              ? `Plan: ${layover.line} za ${Math.ceil((layover.atMs - layoverNow) / 60_000)} min`
+                              : badge.text}
                           </td>
                         </tr>
                       );
