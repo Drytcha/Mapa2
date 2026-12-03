@@ -43,7 +43,7 @@ jobs:
                   try { const res = await fetch(url, {cache:'no-store'}); const body = await res.json(); return {status:res.status, count:body.records?.length, db:body.dbConfigured, limit:body.limit, csp:document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content}; }
                   catch (err) { return {error:String(err), csp:document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content}; }
                 });
-                console.log('::notice title=Site test::' + JSON.stringify({site,result,events,ui,bundles}));
+                console.log('::notice title=Site bundles::' + JSON.stringify({site,bundles,events,warning:ui.warning}));
               } catch (err) { console.log('::notice title=Site test error::'+JSON.stringify({site,error:String(err),events})); }
               await context.close();
             }
