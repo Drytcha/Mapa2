@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   formatLocalDateId,
   matchesTimeOfDay,
@@ -29,6 +29,17 @@ export default function HistoryCharts({
   onSelectHour: (hour: number | null) => void;
 }) {
   const [activeHour, setActiveHour] = useState<number | null>(null);
+  const chartRef = useRef<HTMLDivElement>(null);
+  const [chartWidth, setChartWidth] = useState(720);
+  useEffect(() => {
+    const element = chartRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setChartWidth(Math.max(720, entry.contentRect.width)),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const data = useMemo(() => {
     const filtered = filterHistory(records, days, line, timeOfDay);
     const daysMap = new Map<string, HistoricalTripRecord[]>();
@@ -85,8 +96,10 @@ export default function HistoryCharts({
     { key: "late10to14", label: "Opóźnienie 10–14 min", color: "#ef4444" },
     { key: "late15plus", label: "Opóźnienie co najmniej 15 min", color: "#991b1b" },
   ] as const;
-  const point = (hour: number, value: number) =>
-    `${30 + hour * (260 / 23)},${145 - (Math.max(0, value) / maxDelay) * 125}`;
+  const plotWidth = chartWidth - 80;
+  const x = (hour: number) => 52 + (hour * plotWidth) / 23;
+  const y = (value: number) => 240 - (Math.max(0, value) / maxDelay) * 210;
+  const point = (hour: number, value: number) => `${x(hour)},${y(value)}`;
   return (
     <>
       <section
@@ -160,52 +173,43 @@ export default function HistoryCharts({
           })}
         </div>
         <div
-          className="mt-2 max-w-[840px] overflow-x-auto"
+          className="mt-2 w-full overflow-x-auto"
           aria-label="Wykres godzinowy, przewijany poziomo"
         >
           <div
+            ref={chartRef}
             className="relative min-w-[720px]"
             onPointerLeave={(event) => {
               if (event.pointerType === "mouse") setActiveHour(null);
             }}
           >
             <svg
-              viewBox="0 0 310 170"
-              className="block w-full"
+              viewBox={`0 0 ${chartWidth} 280`}
+              className="block h-[280px] w-full"
               role="img"
               aria-label="Średnie opóźnienie i 90 percentyl według godziny"
             >
               {[0, 0.5, 1].map((f) => (
                 <g key={f}>
                   <line
-                    x1="30"
-                    x2="290"
-                    y1={145 - f * 125}
-                    y2={145 - f * 125}
+                    x1="52"
+                    x2={chartWidth - 28}
+                    y1={240 - f * 210}
+                    y2={240 - f * 210}
                     stroke="currentColor"
                     opacity="0.2"
                   />
-                  <text x="0" y={148 - f * 125} fill="currentColor" fontSize="9">
+                  <text x="0" y={244 - f * 210} fill="currentColor" fontSize="12">
                     {Math.round(maxDelay * f * 10) / 10}m
                   </text>
                 </g>
               ))}
               {data.hour.map((h) => (
                 <g key={h.hour}>
-                  <circle
-                    cx={30 + h.hour * (260 / 23)}
-                    cy={145 - (Math.max(0, h.average) / maxDelay) * 125}
-                    r="3"
-                    fill="#2563eb"
-                  >
+                  <circle cx={x(h.hour)} cy={y(h.average)} r="3" fill="#2563eb">
                     <title>{`${h.hour}:00 średnia ${h.average} min (${h.count} obserwacji)`}</title>
                   </circle>
-                  <circle
-                    cx={30 + h.hour * (260 / 23)}
-                    cy={145 - (h.p90 / maxDelay) * 125}
-                    r="3"
-                    fill="#d99400"
-                  >
+                  <circle cx={x(h.hour)} cy={y(h.p90)} r="3" fill="#d99400">
                     <title>{`${h.hour}:00 90%: ${h.p90} min`}</title>
                   </circle>
                 </g>
@@ -237,10 +241,10 @@ export default function HistoryCharts({
               {data.hour.map((h) => (
                 <rect
                   key={`hit-${h.hour}`}
-                  x={30 + h.hour * (260 / 23) - 5.5}
-                  y="15"
-                  width="11"
-                  height="135"
+                  x={x(h.hour) - plotWidth / 46}
+                  y="20"
+                  width={plotWidth / 23}
+                  height="230"
                   fill="transparent"
                   tabIndex={0}
                   role="button"
@@ -262,11 +266,11 @@ export default function HistoryCharts({
               {Array.from({ length: 24 }, (_, h) => h).map((h) => (
                 <text
                   key={h}
-                  x={30 + (h * 260) / 23}
-                  y="163"
+                  x={x(h)}
+                  y="262"
                   textAnchor="middle"
                   fill="currentColor"
-                  fontSize="4.5"
+                  fontSize="10"
                 >
                   {String(h).padStart(2, "0")}:00
                 </text>
@@ -278,7 +282,7 @@ export default function HistoryCharts({
                 data-testid="history-hour-details"
                 className="pointer-events-none absolute top-3 z-10 w-48 max-w-[90%] rounded-lg border border-line bg-surface px-3 py-2 text-tiny font-semibold text-ink shadow-lg"
                 style={{
-                  left: `clamp(0px, calc(${((30 + active.hour * (260 / 23)) / 310) * 100}% - 96px), calc(100% - 12rem))`,
+                  left: `clamp(0px, calc(${(x(active.hour) / chartWidth) * 100}% - 96px), calc(100% - 12rem))`,
                 }}
               >
                 <div className="font-extrabold">{String(active.hour).padStart(2, "0")}:00</div>
