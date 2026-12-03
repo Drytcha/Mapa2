@@ -85,6 +85,7 @@ const analyticsSource = readFileSync("src/components/AnalyticsPanel.tsx", "utf8"
 assert.match(analyticsSource, /delayTone\(live\.highestDelay\.delayMin\)/);
 assert.match(analyticsSource, /delayTone\(live\.lowestDelay\.delayMin\)/);
 assert.match(analyticsSource, /delayTone\(delayMin\)/);
+assert.doesNotMatch(analyticsSource, /Mała liczba zapisów — wynik może być niereprezentatywny/);
 const tripSource = readFileSync("src/components/TripsHistoryPanel.tsx", "utf8");
 assert.match(tripSource, /<HistoricalTripDetail record=\{selectedTrip\}/);
 assert.match(tripSource, /Obserwacje GPS/);

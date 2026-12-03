@@ -938,11 +938,6 @@ export default function AnalyticsPanel({
                   {history.totalTrips} zapisów historii GPS
                 </p>
 
-                {history.totalTrips < 10 && (
-                  <p className="mt-1 text-tiny font-bold text-amber-800">
-                    Mała liczba zapisów — wynik może być niereprezentatywny.
-                  </p>
-                )}
                 <div className="mt-2.5 grid grid-cols-2 gap-2">
                   <div className="rounded-lg border border-line/70 bg-surface/80 p-2">
                     <div className="flex items-center gap-1 text-tiny font-bold text-mute">
