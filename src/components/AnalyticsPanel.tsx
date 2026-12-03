@@ -2,6 +2,7 @@ import { delayTone } from "@/lib/delayTone";
 import VehicleHistory from "./VehicleHistory";
 import HistoryCharts from "./HistoryCharts";
 import HistoryHeatmap from "./HistoryHeatmap";
+import StopHistoryPanel from "./StopHistoryPanel";
 import HistoryHourRange from "./HistoryHourRange";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, BarChart3, Clock, History, Radio, Search, Trash2 } from "lucide-react";
@@ -849,6 +850,7 @@ export default function AnalyticsPanel({
             <div className="flex items-center justify-between gap-2 pt-0.5">
               <span className="text-tiny font-bold text-mute">Wybierz linię:</span>
               <select
+                aria-label="Wybierz linię"
                 value={selectedLine}
                 onChange={(e) => {
                   setSelectedLine(e.target.value);
@@ -1086,15 +1088,6 @@ export default function AnalyticsPanel({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-line bg-surface p-3 text-tiny leading-relaxed text-mute">
-                <strong className="text-ink">Analiza przystanków</strong>
-                <p className="mt-1">
-                  Mapa opóźnień według przystanku i godziny oraz faktyczne czasy przejazdu nie są
-                  dostępne: obecna historia zapisuje opóźnienie pojazdu, ale nie zapisuje
-                  potwierdzonych przyjazdów na przystanki. Dane rozkładowe nie są rzeczywistymi
-                  przejazdami.
-                </p>
-              </div>
               <div
                 className="rounded-xl border border-line bg-surface p-3 text-tiny text-mute"
                 data-testid="history-data-quality"
@@ -1155,6 +1148,13 @@ export default function AnalyticsPanel({
               )}
             </>
           )}
+          <StopHistoryPanel
+            line={selectedLine}
+            vehicle={selectedHistoryVehicle}
+            range={range}
+            enabled={rangeValid}
+            isPlanner={isPlanner}
+          />
         </>
       )}
     </div>

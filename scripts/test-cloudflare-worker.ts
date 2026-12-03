@@ -495,7 +495,8 @@ const fakeDb = {
         return statement;
       },
       async all() {
-        if (sql.includes("FROM trip_observations")) selected = values;
+        if (sql.includes("FROM trip_observations") || sql.includes("FROM stop_observations"))
+          selected = values;
         return { results: [] };
       },
       async first() {
@@ -601,7 +602,14 @@ try {
     String(input).includes("/positions/")
       ? Response.json({
           positions: [
-            { vehicle: { id: "1" }, routeName: "5", timestamp: now, delay: 120_000 },
+            {
+              vehicle: { id: "1" },
+              routeName: "5",
+              timestamp: now,
+              delay: 120_000,
+              headsign: "Centrum",
+              upcomingStops: [{ name: "Przystanek", sequence: 4, scheduledDeparture: now }],
+            },
             { vehicle: { id: "2" }, routeName: "5", timestamp: now, delay: null },
             { vehicle: { id: "3" }, routeName: "5", timestamp: now - 180_000, delay: 0 },
           ],
@@ -613,6 +621,59 @@ try {
   assert.equal(hourly[0].values[3], "1");
   assert.equal(hourly[0].values[4], 2);
   assert.ok(writes.some((entry) => entry.sql.includes("DELETE FROM hourly_observations")));
+  const stops = writes.filter((entry) => entry.sql.includes("INSERT INTO stop_observations"));
+  assert.equal(stops.length, 1);
+  assert.equal(stops[0].values[2], "5");
+  assert.equal(stops[0].values[3], "1");
+  assert.equal(stops[0].values[5], "Przystanek");
+  assert.equal(stops[0].values[9], 2);
+  assert.ok(stops[0].sql.includes("ON CONFLICT DO NOTHING"));
+  assert.ok(writes.some((entry) => entry.sql.includes("DELETE FROM stop_observations")));
 } finally {
   globalThis.fetch = savedFetch;
 }
+
+const { stopObservationCandidate } = await import("../worker/stopObservations");
+const t = Date.now();
+const validStop = {
+  vehicle: { id: "1" },
+  routeName: "5",
+  timestamp: t,
+  delay: 120_000,
+  upcomingStops: [{ name: "Przystanek", sequence: 4, scheduledDeparture: t }],
+};
+assert.ok(stopObservationCandidate(validStop, t));
+assert.equal(stopObservationCandidate({ ...validStop, delay: undefined }, t), null);
+assert.equal(stopObservationCandidate({ ...validStop, timestamp: t - 121_000 }, t), null);
+assert.equal(stopObservationCandidate({ ...validStop, upcomingStops: [] }, t), null);
+assert.equal(
+  stopObservationCandidate(
+    {
+      ...validStop,
+      upcomingStops: [{ name: "Przystanek", sequence: 4, scheduledDeparture: t + 60 * 60_000 }],
+    },
+    t,
+  ),
+  null,
+);
+assert.equal(
+  (await workerHandler.fetch(new Request("https://example.test/api/history/stops"), { DB: fakeDb }))
+    .status,
+  400,
+);
+assert.equal(
+  (
+    await workerHandler.fetch(
+      new Request(`https://example.test/api/history/stops?line=5&from=2026-02-30`),
+      { DB: fakeDb },
+    )
+  ).status,
+  400,
+);
+const stopResponse = await workerHandler.fetch(
+  new Request(`https://example.test/api/history/stops?line=5&from=${today}&to=${today}`),
+  { DB: fakeDb },
+);
+assert.equal(stopResponse.status, 200);
+assert.deepEqual(selected, [today, today, "5", "5", "", "", 20_000, 0]);
+console.log("OK: obserwacje najbliższego przystanku i API");
