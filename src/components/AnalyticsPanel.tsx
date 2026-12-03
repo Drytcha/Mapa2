@@ -10,11 +10,13 @@ import {
   computeLiveAnalytics,
   loadHistoryWithStatus,
   loadHourlyObservations,
+  formatLocalDateId,
+  shiftDateIdDays,
   type HourlyObservation,
   type HistoricalTripRecord,
-  type TimeOfDayFilter,
 } from "@/lib/analyticsHistoryStore";
 import { mergeHourlyObservations } from "@/lib/historyInsights";
+import { HISTORY_HOUR_PRESETS, matchesHistoryRange, validHistoryRange } from "@/lib/historyRange";
 import { isPlannerOnlyLine } from "@/lib/core/text";
 import { cn } from "@/utils/cn";
 import type { LiveBusVehicle } from "@/lib/types";
@@ -61,8 +63,21 @@ export default function AnalyticsPanel({
   const [hourlyRemoteAvailable, setHourlyRemoteAvailable] = useState<boolean | null>(null);
   const [hourlyRecords, setHourlyRecords] = useState<HourlyObservation[]>([]);
   const [historyReload, setHistoryReload] = useState(0);
-  const [daysRange, setDaysRange] = useState<7 | 30 | 90>(7);
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDayFilter>("all");
+  const today = formatLocalDateId(Date.now());
+  const minDate = shiftDateIdDays(today, -(MAX_HISTORY_DAYS - 1));
+  const [daysRange, setDaysRange] = useState<7 | 30 | 90 | null>(7);
+  const [fromDate, setFromDate] = useState(() =>
+    shiftDateIdDays(formatLocalDateId(Date.now()), -6),
+  );
+  const [toDate, setToDate] = useState(() => formatLocalDateId(Date.now()));
+  const [fromHour, setFromHour] = useState(0);
+  const [toHour, setToHour] = useState(24);
+  const [hourPreset, setHourPreset] = useState<keyof typeof HISTORY_HOUR_PRESETS | "custom">("all");
+  const range = useMemo(
+    () => ({ fromDate, toDate, fromHour, toHour }),
+    [fromDate, toDate, fromHour, toHour],
+  );
+  const rangeValid = validHistoryRange(range, minDate, today);
   const [selectedLine, setSelectedLine] = useState<string>("all");
   const [selectedHistoryVehicle, setSelectedHistoryVehicle] = useState("");
   const [selectedHour, setSelectedHour] = useState<number | null>(null);
@@ -108,6 +123,14 @@ export default function AnalyticsPanel({
     [historyRecords, isPlanner],
   );
 
+  const scopedRecords = useMemo(
+    () =>
+      rangeValid
+        ? visibleHistoryRecords.filter((record) => matchesHistoryRange(record, range))
+        : [],
+    [visibleHistoryRecords, range, rangeValid],
+  );
+
   const chartHours = useMemo(
     () =>
       mergeHourlyObservations(
@@ -119,12 +142,17 @@ export default function AnalyticsPanel({
     [visibleHistoryRecords, hourlyRecords, isPlanner],
   );
 
+  const scopedHours = useMemo(
+    () => (rangeValid ? chartHours.filter((record) => matchesHistoryRange(record, range)) : []),
+    [chartHours, range, rangeValid],
+  );
+
   const hourRecords = useMemo(
     () =>
       selectedHour === null
-        ? visibleHistoryRecords
-        : visibleHistoryRecords.filter((record) => record.hour === selectedHour),
-    [visibleHistoryRecords, selectedHour],
+        ? scopedRecords
+        : scopedRecords.filter((record) => record.hour === selectedHour),
+    [scopedRecords, selectedHour],
   );
 
   // Wynik jest związany z kompletem danych identyfikujących kurs, a nie samym
@@ -275,11 +303,11 @@ export default function AnalyticsPanel({
   const history = useMemo(
     () =>
       computeHistoryAnalytics(hourRecords, {
-        days: daysRange,
+        days: MAX_HISTORY_DAYS,
         line: selectedLine,
-        timeOfDay,
+        timeOfDay: "all",
       }),
-    [hourRecords, daysRange, selectedLine, timeOfDay],
+    [hourRecords, selectedLine],
   );
 
   const toggleSort = (col: SortCol) => {
@@ -588,6 +616,8 @@ export default function AnalyticsPanel({
                     type="button"
                     onClick={() => {
                       setDaysRange(d);
+                      setFromDate(shiftDateIdDays(today, -(d - 1)));
+                      setToDate(today);
                       setSelectedHour(null);
                     }}
                     aria-pressed={daysRange === d}
@@ -618,36 +648,114 @@ export default function AnalyticsPanel({
               )}
             </div>
 
-            {/* Pora dnia */}
-            <div className="flex flex-wrap gap-1">
-              {(
-                [
-                  ["all", "Cały dzień"],
-                  ["morning_rush", "Szczyt poranny"],
-                  ["daytime", "Dzień"],
-                  ["evening_rush", "Szczyt popołudn."],
-                  ["evening", "Wieczór"],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => {
-                    setTimeOfDay(id);
+            <div className="flex flex-wrap gap-2">
+              <label className="flex min-w-0 flex-1 flex-col gap-1 text-tiny font-bold text-mute">
+                Od daty
+                <input
+                  type="date"
+                  aria-label="Od daty"
+                  min={minDate}
+                  max={today}
+                  value={fromDate}
+                  onChange={(e) => {
+                    setFromDate(e.target.value);
+                    setDaysRange(null);
                     setSelectedHour(null);
                   }}
-                  aria-pressed={timeOfDay === id}
-                  className={cn(
-                    "min-h-6 rounded-md px-2 py-0.5 text-tiny font-bold leading-tight transition-colors",
-                    timeOfDay === id
-                      ? "bg-brand-soft text-brand-ink ring-1 ring-brand/40"
-                      : "bg-raised text-mute hover:text-ink",
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
+                  className="min-w-0 w-full rounded-md border border-line bg-raised px-2 py-1 text-ink"
+                />
+              </label>
+              <label className="flex min-w-0 flex-1 flex-col gap-1 text-tiny font-bold text-mute">
+                Do daty
+                <input
+                  type="date"
+                  aria-label="Do daty"
+                  min={minDate}
+                  max={today}
+                  value={toDate}
+                  onChange={(e) => {
+                    setToDate(e.target.value);
+                    setDaysRange(null);
+                    setSelectedHour(null);
+                  }}
+                  className="min-w-0 w-full rounded-md border border-line bg-raised px-2 py-1 text-ink"
+                />
+              </label>
             </div>
+            <label className="flex flex-col gap-1 text-tiny font-bold text-mute">
+              Propozycje godzin
+              <select
+                aria-label="Propozycje godzin"
+                value={hourPreset}
+                onChange={(e) => {
+                  const key = e.target.value as keyof typeof HISTORY_HOUR_PRESETS | "custom";
+                  setHourPreset(key);
+                  if (key !== "custom") {
+                    setFromHour(HISTORY_HOUR_PRESETS[key].fromHour);
+                    setToHour(HISTORY_HOUR_PRESETS[key].toHour);
+                  }
+                  setSelectedHour(null);
+                }}
+                className="min-w-0 rounded-md border border-line bg-raised px-2 py-1 text-ink"
+              >
+                {Object.entries(HISTORY_HOUR_PRESETS).map(([key, value]) => (
+                  <option key={key} value={key}>
+                    {value.label}
+                  </option>
+                ))}
+                <option value="custom">Własne godziny</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <label className="flex min-w-0 flex-1 flex-col gap-1 text-tiny font-bold text-mute">
+                Od godziny
+                <select
+                  aria-label="Od godziny"
+                  value={fromHour}
+                  onChange={(e) => {
+                    setFromHour(Number(e.target.value));
+                    setHourPreset("custom");
+                    setSelectedHour(null);
+                  }}
+                  className="rounded-md border border-line bg-raised px-2 py-1 text-ink"
+                >
+                  {Array.from({ length: 24 }, (_, hour) => (
+                    <option key={hour} value={hour}>
+                      {String(hour).padStart(2, "0")}:00
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex min-w-0 flex-1 flex-col gap-1 text-tiny font-bold text-mute">
+                Do godziny
+                <select
+                  aria-label="Do godziny"
+                  value={toHour}
+                  onChange={(e) => {
+                    setToHour(Number(e.target.value));
+                    setHourPreset("custom");
+                    setSelectedHour(null);
+                  }}
+                  className="rounded-md border border-line bg-raised px-2 py-1 text-ink"
+                >
+                  {Array.from({ length: 24 }, (_, index) => (
+                    <option key={index + 1} value={index + 1}>
+                      {String(index + 1).padStart(2, "0")}:00
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p className="text-tiny text-mute">
+              Zakres dat jest włącznie; godzina końcowa jest wyłączna. Zakres przechodzący przez
+              północ obejmuje wybrane godziny każdego dnia. Kursy filtrowane są według pierwszej
+              obserwacji.
+            </p>
+            {!rangeValid && (
+              <p role="alert" className="text-tiny font-bold text-danger">
+                Wybierz poprawne daty z ostatnich 90 dni i różne godziny początku i końca.
+              </p>
+            )}
 
             {/* Wybór linii */}
             <div className="flex items-center justify-between gap-2 pt-0.5">
@@ -689,9 +797,9 @@ export default function AnalyticsPanel({
           {!historyLoading && visibleHistoryRecords.length > 0 && (
             <VehicleHistory
               records={hourRecords}
-              days={daysRange}
+              days={MAX_HISTORY_DAYS}
               line={selectedLine}
-              timeOfDay={timeOfDay}
+              timeOfDay="all"
               selectedVehicle={selectedHistoryVehicle}
               onSelectVehicle={setSelectedHistoryVehicle}
             />
@@ -881,11 +989,11 @@ export default function AnalyticsPanel({
                 </p>
               </div>
               <HistoryCharts
-                records={visibleHistoryRecords}
-                hourlyRecords={chartHours}
-                days={daysRange}
+                records={scopedRecords}
+                hourlyRecords={scopedHours}
+                days={MAX_HISTORY_DAYS}
                 line={selectedLine}
-                timeOfDay={timeOfDay}
+                timeOfDay="all"
                 onSelectLine={(line) => {
                   setSelectedLine(line);
                   setSelectedHour(null);
