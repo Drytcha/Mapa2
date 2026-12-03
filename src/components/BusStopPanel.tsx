@@ -1,7 +1,6 @@
 import { useDeferredValue, useMemo } from "react";
 import {
   Bus,
-  Crosshair,
   Layers3,
   Loader2,
   MapPin,
@@ -40,7 +39,6 @@ interface BusStopPanelProps {
   onSelect: (stop: BusStop) => void;
   onAdd: (stop: BusStop) => void;
   onAddNearRoute: () => void;
-  onCenterWałbrzych: () => void;
   onOpenKursowka?: (kursowkaId: string, kursowkaCode: string) => void;
   collapsed: boolean;
   onToggleCollapse: () => void;
@@ -67,7 +65,6 @@ export default function BusStopPanel({
   onSelect,
   onAdd,
   onAddNearRoute,
-  onCenterWałbrzych,
   onOpenKursowka,
   collapsed,
   onToggleCollapse,
@@ -118,15 +115,6 @@ export default function BusStopPanel({
           </span>
         </button>
         <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={onCenterWałbrzych}
-            title="Wróć do Wałbrzycha"
-            aria-label="Wróć do widoku Wałbrzycha"
-            className="grid h-6 w-6 place-items-center rounded-md text-mute transition-colors hover:bg-soft hover:text-brand-ink"
-          >
-            <Crosshair className="h-3 w-3" strokeWidth={2.2} />
-          </button>
           <button
             type="button"
             onClick={onRefresh}

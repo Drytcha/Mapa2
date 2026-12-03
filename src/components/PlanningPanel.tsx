@@ -153,7 +153,6 @@ interface PlanningPanelProps {
   onSelectBusStop: (stop: BusStop) => void;
   onAddBusStop: (stop: BusStop) => void;
   onAddStopsAlongRoute: () => void;
-  onCenterWalbrzych: () => void;
   onOpenKursowka: (kursowkaId: string, kursowkaCode: string) => void;
   onOpenLineEditor?: () => void;
   editedRoutesCount?: number;
@@ -486,7 +485,6 @@ export default function PlanningPanel(props: PlanningPanelProps) {
             onSelect={props.onSelectBusStop}
             onAdd={props.onAddBusStop}
             onAddNearRoute={props.onAddStopsAlongRoute}
-            onCenterWałbrzych={props.onCenterWalbrzych}
             onOpenKursowka={props.onOpenKursowka}
             collapsed={collapsed.stops}
             onToggleCollapse={() => toggleSection("stops")}

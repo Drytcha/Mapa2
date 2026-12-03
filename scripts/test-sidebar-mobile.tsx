@@ -16,7 +16,6 @@ const base: MapInfoSidebarProps = {
   onVisibilityChange: noop,
   signalCount: 0,
   turnaroundCount: 0,
-  onHome: noop,
   onOpenStaffLogin: noop,
   onRoleChange: noop,
   locationStatus: "idle",
@@ -47,6 +46,14 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   assert.match(mobile, /data-testid="sidebar-nav-history"/);
   assert.match(mobile, /data-testid="sidebar-nav-lines"/);
   assert.match(mobile, /data-testid="sidebar-nav-kursowki"/);
+  for (const removed of [
+    "Widoczność na mapie",
+    "Moja lokalizacja GPS",
+    "Źródła danych",
+    "Widok Wałbrzycha",
+  ]) {
+    assert.ok(!mobile.includes(removed), `menu nie zawiera: ${removed}`);
+  }
   assert.match(mobile, /data-mobile-full="false"/);
   const mobileAside = mobile.match(/<aside[^>]+>/)?.[0] ?? "";
   assert.match(mobileAside, /\bfixed\b/);
@@ -61,6 +68,10 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   const desktop = renderToStaticMarkup(<MapInfoSidebar {...props} showRail />);
   assert.match(desktop, /data-testid="rail-analytics"/);
   assert.match(desktop, /data-testid="rail-history"/);
+  assert.doesNotMatch(
+    desktop,
+    /data-testid="rail-home"|data-testid="sidebar-nav-visibility"|data-testid="sidebar-nav-location"|Widok Wałbrzycha|Źródła danych/,
+  );
   assert.match(desktop, /data-testid="sidebar-nav-analytics"/);
   if (role === "traveler") {
     assert.doesNotMatch(mobile, /Kalkulator km/);
@@ -71,10 +82,7 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
       mobile.indexOf('data-testid="sidebar-bottom-actions"') >
         mobile.indexOf('data-testid="sidebar-sections"'),
     );
-    assert.ok(
-      desktop.indexOf('data-testid="rail-staff-login"') >
-        desktop.indexOf('data-testid="rail-home"'),
-    );
+    assert.match(desktop, /data-testid="rail-staff-login"/);
   } else {
     assert.doesNotMatch(mobile, /data-testid="sidebar-open-staff-login"/);
     assert.match(mobile, /data-testid="role-logout-button"/);

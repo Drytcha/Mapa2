@@ -270,7 +270,6 @@ assert.equal(isTextScaleLevel("__proto__"), false);
     onVisibilityChange: noop,
     signalCount: 0,
     turnaroundCount: 0,
-    onHome: noop,
     locationStatus: "idle" as const,
     userLocation: null,
     followingUser: false,

@@ -3,8 +3,6 @@ import {
   Bus,
   BusFront,
   ChevronLeft,
-  Crosshair,
-  Eye,
   EyeOff,
   FileDown,
   FileSpreadsheet,
@@ -20,7 +18,6 @@ import {
   Moon,
   Navigation,
   Route as RouteIcon,
-  Settings2,
   SlidersHorizontal,
   Sun,
   Truck,
@@ -256,7 +253,6 @@ export interface MapInfoSidebarProps {
   onOpenSteps?: () => void;
   onOpenFleet?: () => void;
   onOpenReport?: () => void;
-  onOpenSettings?: () => void;
   onOpenPdf?: () => void;
   pdfDisabled?: boolean;
   isRouting?: boolean;
@@ -299,7 +295,6 @@ export interface MapInfoSidebarProps {
   signalCount: number;
   turnaroundCount: number;
   onMapStyle?: (style: MapStyle) => void;
-  onHome: () => void;
   // User GPS HUD
   locationStatus: LocationStatus;
   userLocation: UserLocation | null;
@@ -388,7 +383,6 @@ function MapInfoSidebarInner({
   onOpenSteps,
   onOpenFleet,
   onOpenReport,
-  onOpenSettings,
   onOpenPdf,
   pdfDisabled = true,
   isRouting = false,
@@ -416,7 +410,6 @@ function MapInfoSidebarInner({
   onVisibilityChange,
   signalCount,
   turnaroundCount,
-  onHome,
   locationStatus,
   userLocation,
   followingUser,
@@ -650,29 +643,6 @@ function MapInfoSidebarInner({
               ) : undefined
             }
           />
-          <SidebarNavItem
-            testId="sidebar-nav-visibility"
-            icon={<Eye className="h-4 w-4" />}
-            title="Widoczność na mapie"
-            onClick={() => setView("visibility")}
-          />
-          <SidebarNavItem
-            testId="sidebar-nav-location"
-            icon={<LocateFixed className="h-4 w-4" />}
-            title="Moja lokalizacja GPS"
-            onClick={() => setView("location")}
-            badge={
-              userLocation ? (
-                <span
-                  className="metric text-mini text-mute"
-                  data-testid={(open || !showRail) && view === "home" ? "user-speed" : undefined}
-                >
-                  {userLocation.speedKmh === null ? "0,0" : formatUserSpeed(userLocation.speedKmh)}{" "}
-                  km/h
-                </span>
-              ) : undefined
-            }
-          />
           {isPlanner && (
             <SidebarNavItem
               icon={<RouteIcon className="h-4 w-4" />}
@@ -735,21 +705,6 @@ function MapInfoSidebarInner({
               }}
             />
           )}
-          {onOpenSettings && (
-            <SidebarNavItem
-              icon={<Settings2 className="h-4 w-4" />}
-              title="Źródła danych"
-              onClick={() => {
-                onClose();
-                onOpenSettings();
-              }}
-            />
-          )}
-          <SidebarNavItem
-            icon={<Crosshair className="h-4 w-4" />}
-            title="Widok Wałbrzycha"
-            onClick={onHome}
-          />
           {isStaff && onRoleChange && (
             <SidebarNavItem
               testId="role-logout-button"
@@ -921,9 +876,7 @@ function MapInfoSidebarInner({
                   )}
                 >
                   <span
-                    data-testid={
-                      !(open && (view === "home" || view === "location")) ? "user-speed" : undefined
-                    }
+                    data-testid={!(open && view === "location") ? "user-speed" : undefined}
                     className="metric text-2sm font-extrabold leading-tight"
                   >
                     {userLocation.speedKmh === null
@@ -969,12 +922,6 @@ function MapInfoSidebarInner({
                   }
                 />
               )}
-              <RailButton
-                testId="rail-home"
-                label="Wróć do widoku Wałbrzycha"
-                onClick={onHome}
-                icon={<Crosshair className="h-4 w-4" strokeWidth={2} />}
-              />
             </div>
           </div>
           {!isStaff && onOpenStaffLogin && (
