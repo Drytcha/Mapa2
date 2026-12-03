@@ -97,7 +97,7 @@ import {
 import { FUTURE_ROUTE_COLOR, pastRouteColor } from "@/lib/routeProgress";
 import { describeLinePeriods, describeSighting, type FavoriteBusSighting } from "@/lib/favorites";
 import { formatWarsawClock, formatWarsawShortDate } from "@/lib/core/time";
-import { tripVariantLabel, vehicleChipLabel, waitingForDeparture } from "@/lib/liveBusProgress";
+import { tripVariantLabel, waitingForDeparture } from "@/lib/liveBusProgress";
 import { journeyClock, journeyDateTime } from "@/lib/schedule";
 
 export function MapRouteCard({
@@ -932,6 +932,7 @@ export function LiveBusCard({
         data-testid="bus-card-vertical"
       >
         <div
+          data-testid="bus-card-header"
           className={cn(
             MAP_PANEL_HEADER,
             "relative flex-col items-start gap-2 px-3.5 py-3 pr-10",
@@ -1061,6 +1062,26 @@ export function LiveBusCard({
               </div>
             </div>
           </div>
+          <div
+            data-testid="bus-card-header-meta"
+            className="flex min-w-0 flex-col items-start gap-1 text-tiny font-bold"
+          >
+            <span
+              className="rounded-full px-1.5 py-0.5"
+              style={{ background: style.bg, color: style.fg }}
+            >
+              {terminalDeparture && terminalDeparture.atMs > departureNow
+                ? `Planowy odjazd ${terminalDeparture.line} za ${Math.ceil((terminalDeparture.atMs - departureNow) / 60_000)} min`
+                : waiting.waiting
+                  ? `Odjazd za ${Math.ceil((waiting.atMs - departureNow) / 60_000)} min`
+                  : describeDelay(bus.delaySeconds)}
+            </span>
+            {bus.model && (
+              <span className="max-w-full break-words rounded-full bg-raised px-1.5 py-0.5 text-ink-soft ring-1 ring-line">
+                {bus.model}
+              </span>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -1086,31 +1107,6 @@ export function LiveBusCard({
               {variant.text}
             </p>
           )}
-          <div className="mt-1 flex flex-col items-start gap-1 text-tiny font-bold">
-            <span
-              className="rounded-full px-1.5 py-0.5"
-              style={{ background: style.bg, color: style.fg }}
-            >
-              {terminalDeparture && terminalDeparture.atMs > departureNow
-                ? `Planowy odjazd ${terminalDeparture.line} za ${Math.ceil((terminalDeparture.atMs - departureNow) / 60_000)} min`
-                : waiting.waiting
-                  ? `Odjazd za ${Math.ceil((waiting.atMs - departureNow) / 60_000)} min`
-                  : describeDelay(bus.delaySeconds)}
-            </span>
-            <span className="rounded-full bg-raised px-1.5 py-0.5 text-ink-soft ring-1 ring-line">
-              {vehicleChipLabel(bus.vehicleId)}
-            </span>
-            {cleanDutyCode && (
-              <span className="rounded-full bg-raised px-1.5 py-0.5 text-ink-soft ring-1 ring-line">
-                Zadanie {cleanDutyCode}
-              </span>
-            )}
-            {bus.model && (
-              <span className="truncate rounded-full bg-raised px-1.5 py-0.5 text-ink-soft ring-1 ring-line">
-                {bus.model}
-              </span>
-            )}
-          </div>
           {/* Przewoźnik: poza zakładkami. Wcześniej siedział w „Szczegółach”,
             więc planista musiał trafić w kartę autobusu *i* przełączyć zakładkę,
             żeby zmienić firmę — a przy pustej liście GPS nie miał żadnej drogi. */}
