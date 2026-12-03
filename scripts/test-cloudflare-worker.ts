@@ -390,9 +390,12 @@ for (const [configured, staticPages, expected] of [
     `resolveHistoryApiBase(${JSON.stringify(configured)}, staticPages=${staticPages})`,
   );
 }
+assert.equal(resolveHistoryApiBase("", true, "mapa2.xdrytcha.workers.dev"), "/api/history");
+assert.equal(resolveHistoryApiBase("off", true, "mapa2.xdrytcha.workers.dev"), null);
+assert.equal(resolveHistoryApiBase("", true, "drytcha.github.io"), null);
 assert.match(
   historyStore,
-  /fetch\(`\$\{base\}\/\$\{endpoint\}\?\$\{query\}`/,
+  /fetchHistoryPage\(`\$\{base\}\/\$\{endpoint\}\?\$\{query\}`/,
   "historia zdalna używa skonfigurowanego adresu (relative `/api/...` na GitHub Pages to 404)",
 );
 assert.doesNotMatch(
@@ -460,7 +463,7 @@ assert.match(
 );
 assert.match(
   pkg.scripts["build:worker"],
-  /VITE_HISTORY_API_URL=\$\{VITE_HISTORY_API_URL:-self\}\s+vite build/,
+  /VITE_HISTORY_API_URL=self\s+vite build/,
   "build Workera domyślnie korzysta z API na własnym originie (`self`)",
 );
 assert.match(

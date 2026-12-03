@@ -91,6 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           test -f dist/index.html || { echo "::error::Brak dist/index.html"; exit 1; }
+          node scripts/check-worker-history-build.mjs
           # Base musi być "/", inaczej assets wskazują nieistniejący katalog /Mapa2/.
           if grep -q 'src="/Mapa2/' dist/index.html; then
             echo "::error::Build ma base /Mapa2/ — na domenie Workera assety zwrócą 404"
@@ -101,6 +102,13 @@ jobs:
       - name: Deploy (wrangler)
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: npx --yes wrangler@4 deploy
+
+      - name: Sprawdź historię w przeglądarce po wdrożeniu
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          node scripts/verify-deployed-history.mjs
 
       - name: Podsumowanie wdrożenia
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''

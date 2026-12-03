@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "build:worker": "NEXT_PUBLIC_BASE_PATH= BASE_PATH= VITE_HISTORY_API_URL=${VITE_HISTORY_API_URL:-self} vite build",
+    "build:worker": "NEXT_PUBLIC_BASE_PATH= BASE_PATH= VITE_HISTORY_API_URL=self vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json",
     "check:env": "tsx scripts/check-env-usage.ts",

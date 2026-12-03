@@ -529,7 +529,11 @@ export async function recordLiveVehiclesToHistory(
  * kończył się 404 przy każdym otwarciu panelu analityki — cicho, bo błąd był
  * połykany przez `catch`.
  */
-export function resolveHistoryApiBase(configured: string, staticPages: boolean): string | null {
+export function resolveHistoryApiBase(
+  configured: string,
+  staticPages: boolean,
+  hostname = "",
+): string | null {
   const value = configured.trim().replace(/\/+$/, "");
   if (value === "off") return null;
   if (value === "self") return "/api/history";
@@ -537,12 +541,42 @@ export function resolveHistoryApiBase(configured: string, staticPages: boolean):
   // Nieznana wartość (np. host bez protokołu) — bezpieczniej wyłączyć niż
   // wysyłać żądania pod zły adres.
   if (value) return null;
+  // Ten Worker serwuje aplikację i API pod tym samym originem. Stary build
+  // mógł omyłkowo uznać go za statyczny i w ogóle nie wysłać zapytania.
+  if (hostname.toLowerCase() === "mapa2.xdrytcha.workers.dev") return "/api/history";
   return staticPages ? null : "/api/history";
 }
 
 /** Adres API historii dla bieżącego builda; `null`, gdy backend nie istnieje. */
 export function historyApiBase(): string | null {
-  return resolveHistoryApiBase(HISTORY_API_URL, STATIC_PAGES);
+  return resolveHistoryApiBase(
+    HISTORY_API_URL,
+    STATIC_PAGES,
+    typeof window === "undefined" ? "" : (window.location?.hostname ?? ""),
+  );
+}
+
+async function fetchHistoryPage(url: string): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    try {
+      const response = await fetch(url, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (response.ok || (response.status < 500 && response.status !== 429)) return response;
+      lastError = new Error(`HTTP ${response.status}`);
+    } catch (error) {
+      lastError = error;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+  }
+  throw lastError;
 }
 
 async function fetchHistoryPages<T>(
@@ -560,10 +594,7 @@ async function fetchHistoryPages<T>(
         query.set("from", range.fromDate);
         query.set("to", range.toDate);
       }
-      const res = await fetch(`${base}/${endpoint}?${query}`, {
-        headers: { Accept: "application/json" },
-        cache: "no-store",
-      });
+      const res = await fetchHistoryPage(`${base}/${endpoint}?${query}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { records?: T[]; dbConfigured?: boolean; limit?: number };
       if (

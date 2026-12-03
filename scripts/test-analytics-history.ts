@@ -125,6 +125,15 @@ try {
   const paged = await loadHistoryWithStatus();
   assert.equal(paged.remoteAvailable, true);
   assert.equal(calls, 2);
+  let attempts = 0;
+  globalThis.fetch = async () => {
+    attempts += 1;
+    return attempts < 3
+      ? new Response("temporary", { status: 503 })
+      : Response.json({ dbConfigured: true, limit: 20, records: [] });
+  };
+  assert.equal((await loadHistoryWithStatus()).remoteAvailable, true);
+  assert.equal(attempts, 3);
   globalThis.fetch = async () => new Response("bad", { status: 503 });
   assert.equal((await loadHistoryWithStatus()).remoteAvailable, false);
   assert.equal(await loadHourlyObservations(), null);
