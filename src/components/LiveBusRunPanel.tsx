@@ -17,6 +17,7 @@ export default function LiveBusRunPanel({
   stops,
   complete,
   loading,
+  estimated = false,
   delaySeconds,
   isRealtime,
   compact = false,
@@ -25,13 +26,14 @@ export default function LiveBusRunPanel({
   stops: Parameters<typeof buildTripProgress>[0];
   complete: boolean;
   loading: boolean;
+  estimated?: boolean;
   delaySeconds: number;
   isRealtime: boolean;
   /** Mniejsza lista w karcie podróżnego, aby zostawić więcej miejsca na mapę. */
   compact?: boolean;
   emptyLabel?: string;
 }) {
-  const rows = buildTripProgress(stops, { delaySeconds, isRealtime, complete });
+  const rows = buildTripProgress(stops, { delaySeconds, isRealtime, complete, estimated });
   if (!rows.length) {
     return (
       <p className="py-2 text-mini text-mute">
@@ -53,6 +55,12 @@ export default function LiveBusRunPanel({
         </span>
         {loading && <Loader2 className="h-3 w-3 animate-spin text-mute" />}
       </div>
+      {estimated && (
+        <p className="mt-1 rounded border border-warning/35 bg-warning-soft/60 px-1.5 py-1 text-tiny leading-snug text-warning">
+          Przypuszczalny kurs z rozkładu na podstawie brygady, czasu i pozycji. GPS nie potwierdza
+          kursu ani przejechanych przystanków.
+        </p>
+      )}
       {!complete && (
         <p className="mt-1 rounded border border-warning/35 bg-warning-soft/60 px-1.5 py-1 text-tiny leading-snug text-warning">
           Nie udało się potwierdzić pełnego kursu — pokazano tylko znane przystanki GPS. Ostatni z

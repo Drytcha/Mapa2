@@ -1883,6 +1883,40 @@ function MapPlanerWorkspace() {
     setKursowkaOverlay(null);
   }, [selectedLiveBus, busOverlay]);
 
+  useEffect(() => {
+    if (!selectedLiveBus || !busOverlayRequestRef.current) return;
+    let cancelled = false;
+    let generation = 0;
+    const selection = busOverlayRequestRef.current;
+    const refresh = () => {
+      const request = ++generation;
+      void getVehicleRouteOverlay(selectedLiveBus)
+        .then((overlay) => {
+          if (cancelled || request !== generation || busOverlayRequestRef.current !== selection)
+            return;
+          setKursowkaOverlay((previous) => {
+            if (previous && previous.liveVehicleId !== selectedLiveBus.vehicleId) return previous;
+            return overlay ? { ...overlay, liveVehicleId: selectedLiveBus.vehicleId } : null;
+          });
+          setBusOverlay(Boolean(overlay));
+        })
+        .catch(() => {
+          if (!cancelled && request === generation && busOverlayRequestRef.current === selection) {
+            setKursowkaOverlay((previous) =>
+              previous?.liveVehicleId === selectedLiveBus.vehicleId ? null : previous,
+            );
+            setBusOverlay(false);
+          }
+        });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [selectedLiveBus]);
+
   /**
    * Trasa do wybranego przystanku. Liczymy ją z tej samej geometrii, którą
    * rysuje mapa (ciągła linia kursu), i wkładamy do overlayu, więc mapa,
@@ -1991,30 +2025,8 @@ function MapPlanerWorkspace() {
       setRouteProgressStatus(null);
       setKursowkiOpen(false);
       mapRef.current?.centerOn(bus.lat, bus.lon, 16);
-      // myBus 3.0: klik w autobus od razu pokazuje, jak jedzie — trasa kursu na
-      // mapie, a w karcie pełna lista przystanków. Kurs bierzemy z tego samego
-      // dopasowania co lista przystanków i nie wymagamy przy tym aktywnej obsługi
-      // w wybranym dniu — autobus jedzie tym kursem właśnie teraz.
-      const request = {};
-      busOverlayRequestRef.current = request;
-      void getVehicleRouteOverlay(bus)
-        .then((overlay) => {
-          if (busOverlayRequestRef.current !== request) return;
-          if (!overlay) {
-            showToast(
-              "Nie udało się narysować trasy tego kursu — nie ma go w rozkładzie. Przystanki w karcie pochodzą z GPS.",
-            );
-            return;
-          }
-          // Trasa tego autobusu: część za pojazdem rysujemy na szaro (patrz MapView).
-          setKursowkaOverlay({ ...overlay, liveVehicleId: bus.vehicleId });
-          setBusOverlay(true);
-        })
-        .catch(() => {
-          if (busOverlayRequestRef.current === request) {
-            showToast("Nie udało się narysować trasy tego kursu.");
-          }
-        });
+      // Efekt poniżej odświeża trasę wraz z pozycją i wygasa nieaktualne szacunki.
+      busOverlayRequestRef.current = {};
     },
     [showToast, favoritesOnlyFleet, favoriteBusIds],
   );
