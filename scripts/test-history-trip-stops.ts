@@ -68,3 +68,81 @@ assert.equal(
   null,
 );
 console.log("OK: przystanki historii tylko po potwierdzonym dopasowaniu GTFS");
+
+const { observationsForBrigadeTrip } = await import("../src/lib/brigadeObservations");
+const planned = {
+  id: trip.rawTripId,
+  lineId: trip.routeShort,
+  destination: trip.headsign,
+  length: 0,
+  startMs: start,
+  endMs: start + (trip.endMinutes - trip.startMinutes) * 60_000,
+  firstStop: { id: trip.firstStopId, name: trip.firstStopName },
+  lastStop: { id: trip.lastStopId, name: trip.lastStopName },
+};
+const dutyBase = { ...base, rawTripsById: new Map(base.rawTripsById) };
+dutyBase.rawTripsById.set(trip.rawTripId, { ...trip, kursowkaCode: "8/02" });
+const row2 = { ...row, id: `2026-12-02|777|${trip.rawTripId}`, vehicleId: "777", lastDelayMin: -3 };
+assert.deepEqual(
+  observationsForBrigadeTrip(planned, [row, row2], dutyBase, "8-02").map((r) => r.vehicleId),
+  ["404", "777"],
+);
+assert.equal(
+  observationsForBrigadeTrip(
+    planned,
+    [{ ...row, id: `2026-12-02|404|${trip.routeShort}_dest_123` }],
+    dutyBase,
+    "8-02",
+  ).length,
+  0,
+);
+assert.equal(
+  observationsForBrigadeTrip(planned, [{ ...row, line: "inna" }], dutyBase, "8-02").length,
+  0,
+);
+assert.equal(
+  observationsForBrigadeTrip(
+    planned,
+    [{ ...row, firstSeenMs: start + 86400000, lastSeenMs: start + 86400000 }],
+    dutyBase,
+    "8-02",
+  ).length,
+  0,
+);
+assert.equal(
+  observationsForBrigadeTrip(
+    { ...planned, startMs: start + 86400000, endMs: planned.endMs + 86400000 },
+    [row],
+    dutyBase,
+    "8-02",
+  ).length,
+  0,
+);
+assert.equal(
+  observationsForBrigadeTrip(
+    { ...planned, endMs: planned.endMs + 10 * 60000 },
+    [row],
+    dutyBase,
+    "8-02",
+  ).length,
+  0,
+);
+assert.equal(
+  observationsForBrigadeTrip(planned, [{ ...row, lastSeenMs: start - 1 }], dutyBase, "8-02").length,
+  0,
+);
+assert.equal(
+  observationsForBrigadeTrip(planned, [row], dutyBase, "8-03").length,
+  0,
+  "innej brygadzie nie przypisujemy wozu",
+);
+const noDutyBase = { ...base, rawTripsById: new Map(base.rawTripsById) };
+noDutyBase.rawTripsById.set(trip.rawTripId, { ...trip, kursowkaCode: "" });
+assert.equal(
+  observationsForBrigadeTrip(planned, [row], noDutyBase, "8-02").length,
+  0,
+  "sam numer z GPS nie potwierdza brygady",
+);
+console.log(
+  "OK: obserwacje przypisywane tylko do tego kursu, dnia, linii i czasu GTFS; możliwa zmiana wozu",
+);

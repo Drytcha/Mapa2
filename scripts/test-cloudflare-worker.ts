@@ -392,7 +392,7 @@ for (const [configured, staticPages, expected] of [
 }
 assert.match(
   historyStore,
-  /fetch\(`\$\{base\}\/trips\?days=/,
+  /fetch\(`\$\{base\}\/trips\?\$\{query\}`/,
   "historia zdalna używa skonfigurowanego adresu (relative `/api/...` na GitHub Pages to 404)",
 );
 assert.doesNotMatch(
@@ -478,4 +478,54 @@ assert.ok(pkg.scripts["test:unit"].includes("test:worker"), "test:worker biega w
 console.log(
   `OK: Worker Cloudflare spójny z frontendem (${sqlColumns.length} kolumn D1, cron ${crons[0]}, ` +
     `${d1Active ? "binding D1 aktywny" : "bez D1 — fallback na IndexedDB"})`,
+);
+
+// Rzeczywisty handler API: zakres dat ogranicza SQL, nawet dla kursów po północy.
+const { default: workerHandler } = await import("../worker/index");
+let selected: unknown[] = [];
+const fakeDb = {
+  prepare(sql: string) {
+    let values: unknown[] = [];
+    const statement = {
+      bind(...args: unknown[]) {
+        values = args;
+        return statement;
+      },
+      async all() {
+        if (sql.includes("FROM trip_observations")) selected = values;
+        return { results: [] };
+      },
+      async first() {
+        return null;
+      },
+      async run() {
+        return {};
+      },
+    };
+    return statement;
+  },
+  async batch() {
+    return [];
+  },
+};
+const today = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Warsaw",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+}).format(new Date());
+const request = (query: string) =>
+  workerHandler.fetch(new Request(`https://example.test/api/history/trips?${query}`), {
+    DB: fakeDb,
+  });
+assert.equal((await request(`from=${today}&to=${today}`)).status, 200);
+assert.deepEqual(selected, [today, today, 20_000]);
+assert.equal((await request("from=2026-02-30")).status, 400);
+assert.equal((await request("to=bogus")).status, 400);
+console.log("OK: API historii filtruje zakres dat i odrzuca niepoprawne daty");
+
+const pagesWorkflow = read(".github/workflows/deploy.yml");
+assert.match(
+  pagesWorkflow,
+  /VITE_HISTORY_API_URL:.*vars\.WORKERS_ORIGIN.*https:\/\/mapa2\.xdrytcha\.workers\.dev/,
 );

@@ -436,7 +436,25 @@ export default {
           Math.max(1, Number.isFinite(limitParam) ? limitParam : MAX_ROWS_PER_RESPONSE),
         );
         const { dateId } = formatWarsawDateId(Date.now());
-        const minDateId = shiftDateId(dateId, -(days - 1));
+        const retentionStart = shiftDateId(dateId, -(MAX_HISTORY_DAYS - 1));
+        const requestedFrom = url.searchParams.get("from");
+        const requestedTo = url.searchParams.get("to");
+        const validDate = (value: string | null): value is string => {
+          if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+          const date = new Date(`${value}T12:00:00Z`);
+          return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+        };
+        if (
+          (requestedFrom && !validDate(requestedFrom)) ||
+          (requestedTo && !validDate(requestedTo))
+        )
+          return jsonError(400, "Invalid date");
+        const minDateId = requestedFrom
+          ? requestedFrom > retentionStart
+            ? requestedFrom
+            : retentionStart
+          : shiftDateId(dateId, -(days - 1));
+        const maxDateId = requestedTo && requestedTo < dateId ? requestedTo : dateId;
 
         const res = await db
           .prepare(
@@ -448,11 +466,11 @@ export default {
               first_delay_min as firstDelayMin, last_delay_min as lastDelayMin,
               max_delay_min as maxDelayMin, first_seen_ms as firstSeenMs, last_seen_ms as lastSeenMs
             FROM trip_observations
-            WHERE date_id >= ?
+            WHERE date_id >= ? AND date_id <= ?
             ORDER BY first_seen_ms DESC
             LIMIT ?`,
           )
-          .bind(minDateId, limit)
+          .bind(minDateId, maxDateId, limit)
           .all();
 
         return Response.json(

@@ -1517,7 +1517,16 @@ function MapPlanerWorkspace() {
       appendMapPoint(lat, lon);
       return;
     }
-    if (!pickTarget) return;
+    if (!pickTarget) {
+      const sidebar = useSidebarNavigation.getState();
+      if (sidebar.open) {
+        sidebarActions.setOpen(false);
+        setKursowkiOpen(false);
+        setLinesOpen(false);
+        if (sidebar.view === "course") setCourseSidebarOpen(false);
+      }
+      return;
+    }
     const stop = nearestStop(lat, lon, 40);
     if (stop) {
       assignStopToPoint(pickTarget, stop);

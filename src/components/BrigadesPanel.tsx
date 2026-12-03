@@ -18,6 +18,10 @@ import {
   X,
 } from "lucide-react";
 import { DateTime } from "luxon";
+import { loadAllHistoryRecords, type HistoricalTripRecord } from "@/lib/analyticsHistoryStore";
+import { observationsForBrigadeTrip } from "@/lib/brigadeObservations";
+import { delayTone } from "@/lib/delayTone";
+import type { ParsedArchiveBase } from "@/lib/engine/gtfsArchiveParser";
 import {
   formatKilometres,
   formatKilometresExact,
@@ -126,6 +130,40 @@ function OperatorBadge({
   );
 }
 
+function CourseObservations({
+  records,
+  ready,
+}: {
+  records: HistoricalTripRecord[];
+  ready: boolean;
+}) {
+  if (!ready)
+    return (
+      <span className="text-tiny text-mute">
+        Wczytywanie obserwacji GPS lub brak dostępu do danych
+      </span>
+    );
+  if (!records.length)
+    return <span className="text-tiny text-mute">Brak dopasowanej obserwacji GPS</span>;
+  return (
+    <div className="flex flex-col gap-1" data-testid="brigade-trip-observations">
+      {records.map((record) => (
+        <span key={record.id} className="text-tiny text-ink-soft">
+          GPS #{record.vehicleId} · {formatBrigadeClock(record.firstSeenMs)}–
+          {formatBrigadeClock(record.lastSeenMs)} · ostatni zapis:{" "}
+          <strong className={delayTone(record.lastDelayMin)}>
+            {record.lastDelayMin > 0
+              ? `opóźnienie ${record.lastDelayMin} min`
+              : record.lastDelayMin < 0
+                ? `przyspieszenie ${Math.abs(record.lastDelayMin)} min`
+                : "0 min lub brak danych"}
+          </strong>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export default function BrigadesPanel({
   routes,
   liveVehicles,
@@ -171,6 +209,39 @@ export default function BrigadesPanel({
   const [mobileView, setMobileView] = useState<"list" | "detail">("list");
   const [listLimit, setListLimit] = useState(100);
   const [reload, setReload] = useState(0);
+  const [historyData, setHistoryData] = useState<{
+    dateId: string;
+    records: HistoricalTripRecord[];
+    base: ParsedArchiveBase;
+  } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const day = DateTime.fromFormat(dateId, "yyyyLLdd", { zone: BRIGADE_ZONE });
+    setHistoryData(null);
+    if (!day.isValid) return;
+    const refresh = () => {
+      void Promise.all([
+        loadAllHistoryRecords({
+          fromDate: day.toFormat("yyyy-LL-dd"),
+          toDate: day.plus({ days: 1 }).toFormat("yyyy-LL-dd"),
+        }),
+        ensureGtfsSeeded(),
+      ])
+        .then(([records, store]) => {
+          if (!cancelled) setHistoryData({ dateId, records, base: store.base });
+        })
+        .catch(() => {
+          if (!cancelled) setHistoryData(null);
+        });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 120_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [dateId, reload]);
+
   const [pdfScope, setPdfScope] = useState<"duty" | "line" | "mzuk" | "ska" | "other">("duty");
   const [pdfDayKind, setPdfDayKind] = useState<"current" | TimetableDayKind>("current");
   const [pdfPickedDate, setPdfPickedDate] = useState("");
@@ -362,6 +433,7 @@ export default function BrigadesPanel({
   const vehicleFor = (item: BrigadeItem) =>
     liveVehicles.find(
       (bus) =>
+        (bus.tripServiceDate || dates[1].id) === dateId &&
         bus.dutyStatus === "confirmed" &&
         Boolean(bus.dutyCode) &&
         brigadeMatchesVehicle(item.number, bus.dutyCode ?? ""),
@@ -448,6 +520,18 @@ export default function BrigadesPanel({
   );
 
   const shownDetail = detail ? detail.slice(0, 140) : [];
+  const historyByTrip = useMemo(() => {
+    const indexed = new Map<string, HistoricalTripRecord[]>();
+    for (const record of historyData?.records ?? []) {
+      const prefix = `${record.dateId}|${record.vehicleId}|`;
+      if (!record.id.startsWith(prefix)) continue;
+      const id = record.id.slice(prefix.length);
+      const values = indexed.get(id) ?? [];
+      values.push(record);
+      indexed.set(id, values);
+    }
+    return indexed;
+  }, [historyData]);
   const selectedMetrics = useMemo(
     () =>
       selected?.metrics && detail === selected.trips
@@ -1720,6 +1804,12 @@ export default function BrigadesPanel({
                 />
               )}
 
+              <p className="mx-2.5 mt-2 text-tiny text-mute">
+                GPS: tylko obserwacje dopasowane po identyfikatorze kursu do brygady w dostępnym
+                GTFS. Czas zapisu i ostatnia wartość nie potwierdzają ukończenia kursu ani
+                punktualności na każdym przystanku. Starsze źródło mogło zapisać brak opóźnienia
+                jako zero. Brak wpisu nie oznacza niewykonania.
+              </p>
               {/* Tabela kursów */}
               {!compact && (
                 <div
@@ -1772,8 +1862,20 @@ export default function BrigadesPanel({
                   const liveBus = vehicleFor(selected);
                   const liveStart = liveBus?.dutyTripStartMs;
                   const liveHere =
-                    typeof liveStart === "number" && Math.abs(trip.startMs - liveStart) <= 90_000;
+                    typeof liveStart === "number" &&
+                    Math.abs(trip.startMs - liveStart) <= 90_000 &&
+                    liveBus?.routeName.trim().toUpperCase() === trip.lineId.trim().toUpperCase() &&
+                    (!liveBus.tripId || liveBus.tripId === trip.id);
                   const technical = isTechnicalLine(trip.lineId);
+                  const observations =
+                    !selected.unassigned && historyData?.dateId === dateId
+                      ? observationsForBrigadeTrip(
+                          trip,
+                          historyByTrip.get(trip.id) ?? [],
+                          historyData.base,
+                          selected.number,
+                        )
+                      : [];
 
                   if (compact) {
                     return (
@@ -1850,6 +1952,10 @@ export default function BrigadesPanel({
                           <span className="font-semibold text-brand-ink">{trip.lastStop.name}</span>
                         </div>
 
+                        <CourseObservations
+                          records={observations}
+                          ready={historyData?.dateId === dateId}
+                        />
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-mini text-mute">
                           <span className="metric font-semibold text-ink-soft">
                             Czas: {minutesLabel(durationMinutes)}
@@ -1998,6 +2104,12 @@ export default function BrigadesPanel({
                           </button>
                         </span>
                       )}
+                      <div className="col-span-full">
+                        <CourseObservations
+                          records={observations}
+                          ready={historyData?.dateId === dateId}
+                        />
+                      </div>
                     </article>
                   );
                 })}

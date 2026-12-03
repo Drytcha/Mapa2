@@ -533,12 +533,20 @@ export function historyApiBase(): string | null {
   return resolveHistoryApiBase(HISTORY_API_URL, STATIC_PAGES);
 }
 
-async function fetchRemoteHistoryRecords(): Promise<HistoricalTripRecord[]> {
+async function fetchRemoteHistoryRecords(range?: {
+  fromDate: string;
+  toDate: string;
+}): Promise<HistoricalTripRecord[]> {
   if (typeof window === "undefined" || typeof fetch === "undefined") return [];
   const base = historyApiBase();
   if (!base) return [];
   try {
-    const res = await fetch(`${base}/trips?days=${MAX_HISTORY_DAYS}`, {
+    const query = new URLSearchParams({ days: String(MAX_HISTORY_DAYS) });
+    if (range) {
+      query.set("from", range.fromDate);
+      query.set("to", range.toDate);
+    }
+    const res = await fetch(`${base}/trips?${query}`, {
       headers: { Accept: "application/json" },
       cache: "no-store",
     });
@@ -555,9 +563,12 @@ async function fetchRemoteHistoryRecords(): Promise<HistoricalTripRecord[]> {
   }
 }
 
-export async function loadAllHistoryRecords(): Promise<HistoricalTripRecord[]> {
-  const [remote, local] = await Promise.all([
-    fetchRemoteHistoryRecords(),
+export async function loadAllHistoryRecords(range?: {
+  fromDate: string;
+  toDate: string;
+}): Promise<HistoricalTripRecord[]> {
+  const [remote, allLocal] = await Promise.all([
+    fetchRemoteHistoryRecords(range),
     (async (): Promise<HistoricalTripRecord[]> => {
       const db = await openHistoryDb();
       if (!db) {
@@ -576,12 +587,18 @@ export async function loadAllHistoryRecords(): Promise<HistoricalTripRecord[]> {
     })(),
   ]);
 
+  const local = range
+    ? allLocal.filter((r) => r.dateId >= range.fromDate && r.dateId <= range.toDate)
+    : allLocal;
   if (remote.length === 0) return local;
   if (local.length === 0) return remote;
 
   const merged = new Map<string, HistoricalTripRecord>();
   for (const r of local) merged.set(r.id, r);
-  for (const r of remote) merged.set(r.id, r);
+  for (const r of remote) {
+    const previous = merged.get(r.id);
+    if (!previous || r.lastSeenMs >= previous.lastSeenMs) merged.set(r.id, r);
+  }
   return Array.from(merged.values());
 }
 
