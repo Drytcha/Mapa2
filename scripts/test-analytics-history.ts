@@ -49,6 +49,21 @@ assert.equal(live.lowestDelay?.vehicleId, "307");
 assert.equal(live.lowestDelay?.delayMin, -2);
 assert.equal(live.medianDelayMin, 1);
 
+const missing = makeBus({
+  headsign: null,
+  upcomingStops: [{ sequence: 1, name: "Następny", scheduledArrival: 1, scheduledDeparture: 1 }],
+});
+assert.equal(computeLiveAnalytics([missing]).rows[0].destination, "—");
+assert.equal(
+  computeLiveAnalytics([missing], new Map([["415", "Końcowy GTFS"]])).rows[0].destination,
+  "Końcowy GTFS",
+);
+assert.equal(
+  computeLiveAnalytics([makeBus({ headsign: "Tablica GPS" })], new Map([["415", "Końcowy GTFS"]]))
+    .rows[0].destination,
+  "Końcowy GTFS",
+);
+
 // 2. Recording + 90-day retention pruning
 const nowMs = new Date("2026-12-02T15:30:00").getTime();
 const oldMs = new Date(

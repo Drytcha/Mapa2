@@ -134,14 +134,17 @@ function percentile(sortedAsc: number[], p: number): number {
   return sortedAsc[idx] ?? 0;
 }
 
-export function computeLiveAnalytics(vehicles: readonly LiveBusVehicle[]): LiveAnalyticsSummary {
+export function computeLiveAnalytics(
+  vehicles: readonly LiveBusVehicle[],
+  destinations: ReadonlyMap<string, string> = new Map(),
+): LiveAnalyticsSummary {
   const rows: LiveVehicleAnalyticsRow[] = vehicles
     .filter((v) => Boolean(v.vehicleId))
     .map((v) => ({
       vehicleId: v.vehicleId,
       line: v.routeName || "—",
       brigade: v.kursowka || v.dutyCode || v.brigade || "—",
-      destination: v.headsign || v.upcomingStops?.[v.upcomingStops.length - 1]?.name || "—",
+      destination: destinations.get(v.vehicleId) || v.headsign || "—",
       delayMin: vehicleDelayMinutes(v),
       vehicle: v,
     }));

@@ -63,6 +63,12 @@ assert.deepEqual(
   ["Wałbrzych Rynek", "Wałbrzych Główna", "Piaskowa Góra"],
 );
 
+const partial = buildTripProgress(stops.slice(3, 6), { complete: false });
+assert.ok(
+  partial.every((row) => row.status !== "final"),
+  "niepełny GPS nie potwierdza końcowego",
+);
+
 // 3. Prognoza GPS = rozkład + opóźnienie, z różnicą w konwencji aplikacji.
 const current = rows[3];
 assert.equal(current.plannedMs, at(10, 22));

@@ -983,7 +983,7 @@ export function LiveBusCard({
                   </dd>
                 </dl>
                 <p className="mt-2 border-t border-line/70 pt-1.5 text-tiny font-semibold text-mute">
-                  Końcowy: {destination || "kurs techniczny"} · {duty.detail}
+                  Końcowy: {destination || "brak danych"} · {duty.detail}
                 </p>
               </div>
             </div>
@@ -1133,7 +1133,7 @@ export function LiveBusCard({
               <div className="flex flex-col items-start gap-1">
                 <span className="shrink-0 font-semibold text-mute">Końcowy:</span>
                 <span className="min-w-0 break-words text-left font-bold text-ink">
-                  {destination || "Kurs techniczny / brak"}
+                  {destination || "Brak danych"}
                 </span>
               </div>
               {isPlanner && (
