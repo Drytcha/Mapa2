@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import { findOfflineVehicles, filterHistory, summarizeDelay } from "../src/lib/historyInsights";
+import {
+  findOfflineVehicles,
+  filterHistory,
+  filterHistoryVehicle,
+  summarizeDelay,
+} from "../src/lib/historyInsights";
 import type { HistoricalTripRecord } from "../src/lib/analyticsHistoryStore";
 const record = (
   vehicleId: string,
@@ -43,6 +48,18 @@ assert.deepEqual(
   ],
 );
 assert.deepEqual(findOfflineVehicles(rows, new Set(), "406", false), []);
+assert.deepEqual(
+  filterHistoryVehicle(rows, "404").map((row) => row.line),
+  ["2", "18"],
+);
+assert.equal(filterHistoryVehicle(rows, "").length, rows.length);
+assert.equal(filterHistoryVehicle(rows, "missing").length, 0);
+const hourlySamples = [
+  { vehicleId: "404", hour: 8 },
+  { vehicleId: "405", hour: 8 },
+];
+assert.deepEqual(filterHistoryVehicle(hourlySamples, "404"), [hourlySamples[0]]);
+
 assert.equal(findOfflineVehicles(rows, new Set(), "406", true).length, 1);
 assert.deepEqual(findOfflineVehicles(rows, new Set(), "", true), []);
 const filtered = filterHistory(rows, 7, "all", "daytime", new Date(2026, 11, 2, 12).getTime());

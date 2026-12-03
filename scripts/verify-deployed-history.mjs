@@ -62,6 +62,17 @@ try {
   ) {
     throw new Error("Panel analityki zgłasza brak historii");
   }
+  const vehicleFilter = page.getByLabel("Filtr autobusu w analityce");
+  const vehicleOptions = await vehicleFilter.locator("option").count();
+  if (vehicleOptions > 1) {
+    const id = await vehicleFilter.locator("option").nth(1).getAttribute("value");
+    await vehicleFilter.selectOption(id);
+    if ((await vehicleFilter.inputValue()) !== id) throw new Error("Nie działa filtr autobusu");
+    const vehicleHistory = page.getByLabel("Wybierz pojazd do analizy");
+    if ((await vehicleHistory.count()) && (await vehicleHistory.inputValue()) !== id)
+      throw new Error("Filtr i historia pojazdu są niespójne");
+    await vehicleFilter.selectOption("");
+  }
   const chartSvg = page.locator('[data-testid="history-hourly-chart"] svg');
   const chartBox = await chartSvg.boundingBox();
   if (!chartBox || chartBox.width < 1100 || chartBox.height > 285)
