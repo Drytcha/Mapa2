@@ -83,7 +83,8 @@ const list = renderToStaticMarkup(
   <StopDelayList
     rows={[
       { name: "11 Listopada – Stara", sequence: 1, hours: new Map([[8, { count: 2, sum: -10 }]]) },
-      { name: "Centrum", sequence: 2, hours: new Map([[9, { count: 2, sum: 6 }]]) },
+      { id: "284", name: "Centrum", sequence: 2, hours: new Map([[9, { count: 2, sum: 6 }]]) },
+      { id: "999", name: "Bez danych", sequence: 3, hours: new Map() },
     ]}
   />,
 );
@@ -91,6 +92,9 @@ assert.match(list, /11 Listopada – Stara/);
 assert.match(list, /-5 min/);
 assert.match(list, /\+3 min/);
 assert.match(list, /2 obserwacji/);
+assert.match(list, /Centrum \(284\)/);
+assert.match(list, /Bez danych \(999\)/);
+assert.match(list, /Brak obserwacji/);
 assert.match(list, /nie w chwili odjazdu/);
 assert.match(list, /bg-green-800/);
 assert.match(list, /bg-amber-400/);
