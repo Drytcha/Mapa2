@@ -51,6 +51,11 @@ const chart = renderToStaticMarkup(
 );
 assert.match(chart, /08:00/);
 assert.match(chart, /23:00/);
+for (let hour = 0; hour < 24; hour++) {
+  assert.match(chart, new RegExp(`>${String(hour).padStart(2, "0")}:00</text>`));
+}
+assert.match(chart, /max-w-\[840px\]/);
+assert.match(chart, /min-w-\[720px\]/);
 assert.match(chart, /Brak zapisanych obserwacji w tej godzinie/);
 assert.match(chart, /aria-pressed="true"/);
 assert.match(

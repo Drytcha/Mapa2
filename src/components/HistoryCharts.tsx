@@ -160,135 +160,140 @@ export default function HistoryCharts({
           })}
         </div>
         <div
-          className="relative"
-          onPointerLeave={(event) => {
-            if (event.pointerType === "mouse") setActiveHour(null);
-          }}
+          className="mt-2 max-w-[840px] overflow-x-auto"
+          aria-label="Wykres godzinowy, przewijany poziomo"
         >
-          <svg
-            viewBox="0 0 310 170"
-            className="mt-2 w-full"
-            role="img"
-            aria-label="Średnie opóźnienie i 90 percentyl według godziny"
+          <div
+            className="relative min-w-[720px]"
+            onPointerLeave={(event) => {
+              if (event.pointerType === "mouse") setActiveHour(null);
+            }}
           >
-            {[0, 0.5, 1].map((f) => (
-              <g key={f}>
-                <line
-                  x1="30"
-                  x2="290"
-                  y1={145 - f * 125}
-                  y2={145 - f * 125}
-                  stroke="currentColor"
-                  opacity="0.2"
-                />
-                <text x="0" y={148 - f * 125} fill="currentColor" fontSize="9">
-                  {Math.round(maxDelay * f * 10) / 10}m
-                </text>
-              </g>
-            ))}
-            {data.hour.map((h) => (
-              <g key={h.hour}>
-                <circle
-                  cx={30 + h.hour * (260 / 23)}
-                  cy={145 - (Math.max(0, h.average) / maxDelay) * 125}
-                  r="3"
-                  fill="#2563eb"
-                >
-                  <title>{`${h.hour}:00 średnia ${h.average} min (${h.count} obserwacji)`}</title>
-                </circle>
-                <circle
-                  cx={30 + h.hour * (260 / 23)}
-                  cy={145 - (h.p90 / maxDelay) * 125}
-                  r="3"
-                  fill="#d99400"
-                >
-                  <title>{`${h.hour}:00 90%: ${h.p90} min`}</title>
-                </circle>
-              </g>
-            ))}
-            {data.hour.slice(1).map((h, i) => {
-              const prev = data.hour[i];
-              return h.hour === prev.hour + 1 ? (
-                <g key={h.hour}>
-                  <line
-                    x1={point(prev.hour, prev.average).split(",")[0]}
-                    y1={point(prev.hour, prev.average).split(",")[1]}
-                    x2={point(h.hour, h.average).split(",")[0]}
-                    y2={point(h.hour, h.average).split(",")[1]}
-                    stroke="#2563eb"
-                    strokeWidth="2"
-                  />
-                  <line
-                    x1={point(prev.hour, prev.p90).split(",")[0]}
-                    y1={point(prev.hour, prev.p90).split(",")[1]}
-                    x2={point(h.hour, h.p90).split(",")[0]}
-                    y2={point(h.hour, h.p90).split(",")[1]}
-                    stroke="#d99400"
-                    strokeWidth="2"
-                    strokeDasharray="4 3"
-                  />
-                </g>
-              ) : null;
-            })}
-            {data.hour.map((h) => (
-              <rect
-                key={`hit-${h.hour}`}
-                x={30 + h.hour * (260 / 23) - 5.5}
-                y="15"
-                width="11"
-                height="135"
-                fill="transparent"
-                tabIndex={0}
-                role="button"
-                aria-label={`${String(h.hour).padStart(2, "0")}:00, średnie opóźnienie ${h.average} min, 90% w granicach ${h.p90} min, punktualnie ${h.onTime}%, ${h.count} obserwacji`}
-                onPointerEnter={(event) => {
-                  if (event.pointerType === "mouse") setActiveHour(h.hour);
-                }}
-                onFocus={() => setActiveHour(h.hour)}
-                onBlur={() => setActiveHour(null)}
-                onClick={() => setActiveHour(h.hour)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    setActiveHour(h.hour);
-                  } else if (event.key === "Escape") setActiveHour(null);
-                }}
-              />
-            ))}
-            {[0, 6, 12, 18, 23].map((h) => (
-              <text
-                key={h}
-                x={30 + (h * 260) / 23}
-                y="163"
-                textAnchor="middle"
-                fill="currentColor"
-                fontSize="9"
-              >
-                {String(h).padStart(2, "0")}:00
-              </text>
-            ))}
-          </svg>
-          {active && (
-            <div
-              role="status"
-              data-testid="history-hour-details"
-              className="pointer-events-none absolute top-3 z-10 w-48 max-w-[90%] rounded-lg border border-line bg-surface px-3 py-2 text-tiny font-semibold text-ink shadow-lg"
-              style={{
-                left: `clamp(0px, calc(${((30 + active.hour * (260 / 23)) / 310) * 100}% - 96px), calc(100% - 12rem))`,
-              }}
+            <svg
+              viewBox="0 0 310 170"
+              className="block w-full"
+              role="img"
+              aria-label="Średnie opóźnienie i 90 percentyl według godziny"
             >
-              <div className="font-extrabold">{String(active.hour).padStart(2, "0")}:00</div>
-              <div>
-                <span className="text-blue-500">●</span> Średnia: {active.average} min
+              {[0, 0.5, 1].map((f) => (
+                <g key={f}>
+                  <line
+                    x1="30"
+                    x2="290"
+                    y1={145 - f * 125}
+                    y2={145 - f * 125}
+                    stroke="currentColor"
+                    opacity="0.2"
+                  />
+                  <text x="0" y={148 - f * 125} fill="currentColor" fontSize="9">
+                    {Math.round(maxDelay * f * 10) / 10}m
+                  </text>
+                </g>
+              ))}
+              {data.hour.map((h) => (
+                <g key={h.hour}>
+                  <circle
+                    cx={30 + h.hour * (260 / 23)}
+                    cy={145 - (Math.max(0, h.average) / maxDelay) * 125}
+                    r="3"
+                    fill="#2563eb"
+                  >
+                    <title>{`${h.hour}:00 średnia ${h.average} min (${h.count} obserwacji)`}</title>
+                  </circle>
+                  <circle
+                    cx={30 + h.hour * (260 / 23)}
+                    cy={145 - (h.p90 / maxDelay) * 125}
+                    r="3"
+                    fill="#d99400"
+                  >
+                    <title>{`${h.hour}:00 90%: ${h.p90} min`}</title>
+                  </circle>
+                </g>
+              ))}
+              {data.hour.slice(1).map((h, i) => {
+                const prev = data.hour[i];
+                return h.hour === prev.hour + 1 ? (
+                  <g key={h.hour}>
+                    <line
+                      x1={point(prev.hour, prev.average).split(",")[0]}
+                      y1={point(prev.hour, prev.average).split(",")[1]}
+                      x2={point(h.hour, h.average).split(",")[0]}
+                      y2={point(h.hour, h.average).split(",")[1]}
+                      stroke="#2563eb"
+                      strokeWidth="2"
+                    />
+                    <line
+                      x1={point(prev.hour, prev.p90).split(",")[0]}
+                      y1={point(prev.hour, prev.p90).split(",")[1]}
+                      x2={point(h.hour, h.p90).split(",")[0]}
+                      y2={point(h.hour, h.p90).split(",")[1]}
+                      stroke="#d99400"
+                      strokeWidth="2"
+                      strokeDasharray="4 3"
+                    />
+                  </g>
+                ) : null;
+              })}
+              {data.hour.map((h) => (
+                <rect
+                  key={`hit-${h.hour}`}
+                  x={30 + h.hour * (260 / 23) - 5.5}
+                  y="15"
+                  width="11"
+                  height="135"
+                  fill="transparent"
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`${String(h.hour).padStart(2, "0")}:00, średnie opóźnienie ${h.average} min, 90% w granicach ${h.p90} min, punktualnie ${h.onTime}%, ${h.count} obserwacji`}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "mouse") setActiveHour(h.hour);
+                  }}
+                  onFocus={() => setActiveHour(h.hour)}
+                  onBlur={() => setActiveHour(null)}
+                  onClick={() => setActiveHour(h.hour)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      setActiveHour(h.hour);
+                    } else if (event.key === "Escape") setActiveHour(null);
+                  }}
+                />
+              ))}
+              {Array.from({ length: 24 }, (_, h) => h).map((h) => (
+                <text
+                  key={h}
+                  x={30 + (h * 260) / 23}
+                  y="163"
+                  textAnchor="middle"
+                  fill="currentColor"
+                  fontSize="4.5"
+                >
+                  {String(h).padStart(2, "0")}:00
+                </text>
+              ))}
+            </svg>
+            {active && (
+              <div
+                role="status"
+                data-testid="history-hour-details"
+                className="pointer-events-none absolute top-3 z-10 w-48 max-w-[90%] rounded-lg border border-line bg-surface px-3 py-2 text-tiny font-semibold text-ink shadow-lg"
+                style={{
+                  left: `clamp(0px, calc(${((30 + active.hour * (260 / 23)) / 310) * 100}% - 96px), calc(100% - 12rem))`,
+                }}
+              >
+                <div className="font-extrabold">{String(active.hour).padStart(2, "0")}:00</div>
+                <div>
+                  <span className="text-blue-500">●</span> Średnia: {active.average} min
+                </div>
+                <div>
+                  <span className="text-amber-500">●</span> 90% w granicach: {active.p90} min
+                </div>
+                <div>
+                  Punktualnie: {active.onTime}% · Obserwacje: {active.count}
+                </div>
               </div>
-              <div>
-                <span className="text-amber-500">●</span> 90% w granicach: {active.p90} min
-              </div>
-              <div>
-                Punktualnie: {active.onTime}% · Obserwacje: {active.count}
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
         <div className="text-tiny text-mute">
           <span className="text-blue-500">●</span> Średnia ·{" "}
