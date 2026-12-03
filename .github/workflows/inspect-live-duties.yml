@@ -32,15 +32,18 @@ jobs:
             if not p: print('::notice title=Vehicle '+vid+'::not present'); continue
             line=p.get('routeName',''); brigade=p.get('brigade',''); lon,lat=p['location']; found=[]
             for t in trips:
-              if routes.get(t['route_id'],'').upper()!=line.upper():continue
+              if t.get('service_id') != '388_RS': continue
+              if vid == '22' and routes.get(t['route_id'],'').upper() != '30': continue
+              if vid == '316' and t.get('block_id') != '20/01': continue
+              if vid in ('352','350') and t.get('block_id') != '5/'+str(brigade).zfill(2):continue
               block=t.get('block_id','')
-              if not block or not block.endswith('/'+str(brigade).zfill(2)):continue
+              if vid == '22' and block and not block.endswith('/02'):continue
               st=sorted(times.get(t['trip_id'],[]),key=lambda x:int(x['stop_sequence']))
               if not st:continue
               def mins(x):
                 h,m,*_=map(int,x.split(':'));return h*60+m
               start=mins(st[0]['departure_time']); end=mins(st[-1]['arrival_time'])
-              if not start-30<=minutes<=end+30: continue
+              if not start-90<=minutes<=end+90: continue
               near=[]
               for x in st:
                 s=stops.get(x['stop_id']);
