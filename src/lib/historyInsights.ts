@@ -120,3 +120,11 @@ export function historyDelayDistribution(records: readonly { lastDelayMin: numbe
   }
   return buckets;
 }
+
+/** Ten sam filtr pojazdu dla zapisów kursów i próbek godzinowych. */
+export function filterHistoryVehicle<T extends { vehicleId: string }>(
+  records: readonly T[],
+  vehicleId: string,
+): T[] {
+  return vehicleId ? records.filter((record) => record.vehicleId === vehicleId) : [...records];
+}

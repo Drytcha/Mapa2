@@ -17,7 +17,7 @@ import {
   type HourlyObservation,
   type HistoricalTripRecord,
 } from "@/lib/analyticsHistoryStore";
-import { mergeHourlyObservations } from "@/lib/historyInsights";
+import { mergeHourlyObservations, filterHistoryVehicle } from "@/lib/historyInsights";
 import { HISTORY_HOUR_PRESETS, matchesHistoryRange, validHistoryRange } from "@/lib/historyRange";
 import { isPlannerOnlyLine } from "@/lib/core/text";
 import { cn } from "@/utils/cn";
@@ -133,12 +133,17 @@ export default function AnalyticsPanel({
     [historyRecords, isPlanner],
   );
 
-  const scopedRecords = useMemo(
+  const scopedRecordsAll = useMemo(
     () =>
       rangeValid
         ? visibleHistoryRecords.filter((record) => matchesHistoryRange(record, range))
         : [],
     [visibleHistoryRecords, range, rangeValid],
+  );
+
+  const scopedRecords = useMemo(
+    () => filterHistoryVehicle(scopedRecordsAll, selectedHistoryVehicle),
+    [scopedRecordsAll, selectedHistoryVehicle],
   );
 
   const chartHours = useMemo(
@@ -159,17 +164,24 @@ export default function AnalyticsPanel({
         record.dateId >= fromDate &&
         record.dateId <= toDate &&
         (selectedLine === "all" || record.line === selectedLine) &&
+        (!selectedHistoryVehicle || record.vehicleId === selectedHistoryVehicle) &&
         record.hour >= 0 &&
         record.hour < 24
       )
         counts[record.hour]++;
     }
     return counts;
-  }, [chartHours, fromDate, toDate, selectedLine]);
+  }, [chartHours, fromDate, toDate, selectedLine, selectedHistoryVehicle]);
 
   const scopedHours = useMemo(
-    () => (rangeValid ? chartHours.filter((record) => matchesHistoryRange(record, range)) : []),
-    [chartHours, range, rangeValid],
+    () =>
+      rangeValid
+        ? filterHistoryVehicle(
+            chartHours.filter((record) => matchesHistoryRange(record, range)),
+            selectedHistoryVehicle,
+          )
+        : [],
+    [chartHours, range, rangeValid, selectedHistoryVehicle],
   );
 
   const hourRecords = useMemo(
@@ -322,8 +334,22 @@ export default function AnalyticsPanel({
   const availableLines = useMemo(() => {
     const set = new Set<string>();
     for (const r of visibleHistoryRecords) if (r.line) set.add(r.line);
+    for (const r of chartHours) if (r.line) set.add(r.line);
     return Array.from(set).sort((a, b) => a.localeCompare(b, "pl", { numeric: true }));
-  }, [visibleHistoryRecords]);
+  }, [visibleHistoryRecords, chartHours]);
+
+  const availableHistoryVehicles = useMemo(
+    () =>
+      [
+        ...new Set(
+          [
+            ...visibleHistoryRecords.map((r) => r.vehicleId),
+            ...chartHours.map((r) => r.vehicleId),
+          ].filter(Boolean),
+        ),
+      ].sort((a, b) => a.localeCompare(b, "pl", { numeric: true })),
+    [visibleHistoryRecords, chartHours],
+  );
 
   const history = useMemo(
     () =>
@@ -838,6 +864,25 @@ export default function AnalyticsPanel({
                 ))}
               </select>
             </div>
+            <label className="flex items-center justify-between gap-2 text-tiny font-bold text-mute">
+              Autobus:
+              <select
+                aria-label="Filtr autobusu w analityce"
+                value={selectedHistoryVehicle}
+                onChange={(e) => {
+                  setSelectedHistoryVehicle(e.target.value);
+                  setSelectedHour(null);
+                }}
+                className="min-h-7 rounded-lg border border-line bg-raised px-2 py-1 text-2sm font-bold text-ink"
+              >
+                <option value="">Wszystkie autobusy</option>
+                {availableHistoryVehicles.map((id) => (
+                  <option key={id} value={id}>
+                    #{id}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           {!historyLoading &&
@@ -870,6 +915,11 @@ export default function AnalyticsPanel({
                 Aplikacja automatycznie zapisuje obserwacje GPS z mapy (retencja do{" "}
                 {MAX_HISTORY_DAYS} dni / 3 miesięcy) podczas korzystania z podglądu na żywo.
               </p>
+              <HistoryHeatmap
+                samples={scopedHours.filter(
+                  (sample) => selectedLine === "all" || sample.line === selectedLine,
+                )}
+              />
             </div>
           ) : (
             <>
@@ -1091,7 +1141,11 @@ export default function AnalyticsPanel({
               />
               {!historyLoading && visibleHistoryRecords.length > 0 && (
                 <VehicleHistory
-                  records={hourRecords}
+                  records={
+                    selectedHour === null
+                      ? scopedRecordsAll
+                      : scopedRecordsAll.filter((record) => record.hour === selectedHour)
+                  }
                   days={MAX_HISTORY_DAYS}
                   line={selectedLine}
                   timeOfDay="all"
