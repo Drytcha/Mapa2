@@ -262,7 +262,6 @@ const baseSidebarProps = {
   onVisibilityChange: noop,
   signalCount: 0,
   turnaroundCount: 0,
-  onHome: noop,
   onFit: noop,
   locationStatus: "idle" as const,
   userLocation: null,

@@ -400,7 +400,7 @@ try {
     // Refreshing the viewport with a timed-out Overpass request must preserve
     // both the visible GTFS stop and the one elsewhere in the city.
     await page.getByTestId("map-sidebar-toggle").click();
-    await page.getByTestId("sidebar-nav-visibility").click();
+    await page.getByTestId("rail-visibility").click();
     await page
       .getByRole("button", { name: "Pobierz przystanki dla bieżącego widoku mapy" })
       .click();
@@ -489,7 +489,7 @@ try {
     const { page, context, errors } = await openPage({ role: "planner", stops: "route" });
     await waitForGtfs(page);
     await page.getByTestId("map-sidebar-toggle").click();
-    await page.getByTestId("sidebar-nav-visibility").click();
+    await page.getByTestId("rail-visibility").click();
     let dialog = page.getByRole("region", { name: "Ustawienia widoczności" });
     assert.equal(
       await dialog
@@ -504,7 +504,7 @@ try {
     await page.waitForFunction(() => document.querySelectorAll(".bus-stop").length === 0);
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByTestId("map-sidebar-toggle").click();
-    await page.getByTestId("sidebar-nav-visibility").click();
+    await page.getByTestId("rail-visibility").click();
     dialog = page.getByRole("region", { name: "Ustawienia widoczności" });
     assert.equal(
       await dialog
@@ -775,7 +775,7 @@ try {
     assert.equal(await page.getByText("Przystanki są ukryte.").count(), 0);
     assert.equal(await page.locator(".bus-stop").count(), 0);
     await page.getByTestId("map-sidebar-toggle").click();
-    await page.getByTestId("sidebar-nav-visibility").click();
+    await page.getByTestId("rail-visibility").click();
     const visibilityDialog = page.getByRole("region", { name: "Ustawienia widoczności" });
     await visibilityDialog.getByRole("button", { name: "Wszystkie", exact: true }).click();
     await page.getByTestId("map-sidebar-close").click();

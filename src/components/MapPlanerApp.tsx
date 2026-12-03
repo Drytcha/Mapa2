@@ -94,7 +94,6 @@ import {
   stopDisplayName,
   WALBRZYCH_BOUNDS,
   WALBRZYCH_CENTER,
-  WALBRZYCH_ZOOM,
   type Bounds,
   type BusStopsCacheInfo,
 } from "@/lib/busStops";
@@ -1275,11 +1274,6 @@ function MapPlanerWorkspace() {
     setCenterUserNonce((value) => value + 1);
   }, [locationStatus, showToast, startLocation, userLocation]);
 
-  const centerWalbrzych = useCallback(() => {
-    mapRef.current?.centerOn(WALBRZYCH_CENTER[0], WALBRZYCH_CENTER[1], WALBRZYCH_ZOOM);
-    void loadBusStops(WALBRZYCH_BOUNDS, "Wałbrzych i okolice");
-  }, [loadBusStops]);
-
   const updateCoordinate = (
     id: string,
     lat: number,
@@ -2249,7 +2243,6 @@ function MapPlanerWorkspace() {
     onSelectBusStop: (stop: BusStop) => selectBusStop(stop, true),
     onAddBusStop: (stop: BusStop) => addBusStop(stop, "via"),
     onAddStopsAlongRoute: addStopsAlongRoute,
-    onCenterWalbrzych: centerWalbrzych,
     onOpenKursowka: handleOpenKursowkaFromItem,
     onOpenLineEditor: () => openLineRouteEditor(null, null),
     editedRoutesCount,
@@ -2922,7 +2915,6 @@ function MapPlanerWorkspace() {
             onOpenSteps={() => setStepsOpen(true)}
             onOpenFleet={() => setFleetOpen(true)}
             onOpenReport={() => setReportOpen(true)}
-            onOpenSettings={openInformation}
             onOpenPdf={openPdf}
             pdfDisabled={!exportReady}
             isRouting={isRouting}
@@ -2961,7 +2953,6 @@ function MapPlanerWorkspace() {
             signalCount={trafficSignals.length}
             turnaroundCount={turnaroundSpots.length}
             onMapStyle={setMapStyle}
-            onHome={centerWalbrzych}
             locationStatus={locationStatus}
             userLocation={userLocation}
             followingUser={followUser}

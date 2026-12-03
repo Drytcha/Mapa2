@@ -57,7 +57,6 @@ const baseSidebarProps = {
   turnaroundCount: 0,
   mapStyle: "dark" as const,
   onMapStyle: noop,
-  onHome: noop,
   onFit: noop,
   locationStatus: "idle" as const,
   userLocation: null,
