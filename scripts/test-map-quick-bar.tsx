@@ -107,6 +107,27 @@ assert.equal(fleetToggle.getAttribute("aria-expanded"), "false");
 assert.equal(rootElement.querySelector('[data-testid="live-gps-toggle"]'), null);
 await act(async () => fleetToggle.click());
 assert.equal(fleetToggle.getAttribute("aria-expanded"), "true");
+const fleetPanel = rootElement.querySelector('[data-testid="fleet-controls-panel"]') as HTMLElement;
+const operatorList = fleetPanel.querySelector('[data-testid="fleet-operator-list"]') as HTMLElement;
+const legend = fleetPanel.querySelector('[data-testid="fleet-legend"]') as HTMLElement;
+assert.match(fleetPanel.className, /w-40/);
+assert.match(fleetPanel.className, /max-h-\[calc\(100dvh-76px\)\]/);
+assert.match(operatorList.className, /flex-col/);
+const panelButtons = [...fleetPanel.querySelectorAll("button")];
+const order = ["GPS", "MZUK", "ŚKA", "Legenda"].map((label) =>
+  panelButtons.findIndex((b) => b.textContent?.includes(label)),
+);
+assert.ok(
+  order.every((index, i) => index >= 0 && (i === 0 || index > order[i - 1])),
+  "GPS, MZUK, ŚKA i legenda są kolejno pod sobą",
+);
+const legendButton = legend.querySelector("button")!;
+await act(async () => legendButton.click());
+assert.equal(legendButton.getAttribute("aria-expanded"), "true");
+assert.match(legend.textContent ?? "", /opóźnienie > 3 min/);
+assert.match(legend.querySelector("div")!.className, /flex-col/);
+await act(async () => legendButton.click());
+assert.equal(legendButton.getAttribute("aria-expanded"), "false");
 await act(async () =>
   (rootElement.querySelector('[data-testid="live-gps-toggle"]') as HTMLButtonElement).click(),
 );

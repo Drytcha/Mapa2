@@ -498,10 +498,11 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           <div
             className={cn(
               MAP_HUD_SURFACE,
-              "absolute right-0 top-full z-30 mt-1 flex w-max max-w-[calc(100vw-72px)] flex-col items-start gap-1.5 bg-surface/96 p-2",
+              "absolute right-0 top-full z-30 mt-1 flex max-h-[calc(100dvh-76px)] w-40 max-w-[calc(100vw-72px)] flex-col gap-1.5 overflow-y-auto bg-surface/96 p-2",
             )}
+            data-testid="fleet-controls-panel"
           >
-            <div className="flex max-w-full flex-wrap items-center gap-1">
+            <div className="flex w-full items-center gap-1">
               <button
                 type="button"
                 data-testid="live-gps-toggle"
@@ -517,32 +518,6 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                 {(operatorFilter.mzuk ? counts.mzuk : 0) + (operatorFilter.ska ? counts.ska : 0)})
               </button>
 
-              {showLiveBuses && (
-                <div className="flex flex-wrap items-center gap-0.5">
-                  {(
-                    [
-                      { id: "mzuk", label: `MZUK (${counts.mzuk})` },
-                      { id: "ska", label: `ŚKA (${counts.ska})` },
-                    ] as const
-                  ).map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-pressed={operatorFilter[item.id]}
-                      onClick={() => onOperatorFilter(item.id)}
-                      className={cn(
-                        "min-h-7 rounded-[10px] px-2 py-1 text-2sm font-bold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-                        operatorFilter[item.id]
-                          ? "bg-brand-soft text-brand-ink"
-                          : "text-mute hover:bg-soft hover:text-ink",
-                      )}
-                    >
-                      <span className="flex items-center gap-1">{item.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
               <button
                 type="button"
                 onClick={onRefreshLive}
@@ -555,8 +530,34 @@ export const LiveFleetControl = memo(function LiveFleetControl({
               </button>
             </div>
 
+            {showLiveBuses && (
+              <div className="flex w-full flex-col gap-1" data-testid="fleet-operator-list">
+                {(
+                  [
+                    { id: "mzuk", label: `MZUK (${counts.mzuk})` },
+                    { id: "ska", label: `ŚKA (${counts.ska})` },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={operatorFilter[item.id]}
+                    onClick={() => onOperatorFilter(item.id)}
+                    className={cn(
+                      "min-h-8 w-full rounded-[10px] px-2 py-1 text-left text-2sm font-bold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                      operatorFilter[item.id]
+                        ? "bg-brand-soft text-brand-ink"
+                        : "text-mute hover:bg-soft hover:text-ink",
+                    )}
+                  >
+                    <span className="flex items-center gap-1">{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
             {!hideSearch && (
-              <div className="pointer-events-auto w-[272px] max-w-full sm:w-[300px]">
+              <div className="pointer-events-auto w-full">
                 <BusSearch
                   vehicles={liveVehicles}
                   stops={busStops}
@@ -571,7 +572,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
 
             {isPlanner && showLiveBuses && dutyStats.eligible > 0 && (
               <div
-                className="pointer-events-auto flex w-[225px] max-w-full items-start gap-1.5 rounded-lg border border-brand/25 bg-surface/93 px-2 py-1.5 text-tiny leading-snug text-ink-soft shadow-[0_4px_14px_rgba(13,42,28,0.08)] sm:w-[248px]"
+                className="pointer-events-auto flex w-full min-w-0 items-start gap-1.5 rounded-lg border border-brand/25 bg-surface/93 px-2 py-1.5 text-tiny leading-snug text-ink-soft shadow-[0_4px_14px_rgba(13,42,28,0.08)]"
                 title="Każdy wóz jest dopasowany do rozkładu brygad po swoim kursie (GTFS-RT). Linia 19 może jechać w brygadzie 9/01 — nigdy w wymyślonej 19/01."
                 data-testid="duty-stats"
               >
@@ -587,34 +588,47 @@ export const LiveFleetControl = memo(function LiveFleetControl({
             )}
 
             {showLiveBuses && (
-              <button
-                type="button"
-                onClick={() => setLegendExpanded((v) => !v)}
-                title="Pokaż / ukryj legendę punktualności GPS"
-                aria-expanded={legendExpanded}
-                className={cn(
-                  MAP_HUD_SURFACE,
-                  "flex min-h-8.5 w-fit flex-wrap items-center gap-1.5 bg-surface/96 px-2.5 py-1 text-2sm font-bold text-mute transition-colors hover:text-ink",
+              <div className="w-full" data-testid="fleet-legend">
+                <button
+                  type="button"
+                  onClick={() => setLegendExpanded((v) => !v)}
+                  title="Pokaż / ukryj legendę punktualności GPS"
+                  aria-expanded={legendExpanded}
+                  className="flex min-h-8 w-full items-center gap-1.5 rounded-[10px] px-2 text-left text-2sm font-bold text-mute transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                >
+                  {(["late-high", "late", "early-small", "early-big"] as DelayTone[]).map(
+                    (tone) => (
+                      <span
+                        key={tone}
+                        aria-hidden="true"
+                        className="h-2 w-2 shrink-0 rounded-full ring-1 ring-black/10"
+                        style={{ backgroundColor: DELAY_STYLES[tone].bg }}
+                      />
+                    ),
+                  )}
+                  <span>Legenda</span>
+                </button>
+                {legendExpanded && (
+                  <div className="flex flex-col gap-1 px-2 pb-1 text-tiny text-ink-soft">
+                    {(
+                      [
+                        ["late-high", "− opóźnienie > 3 min"],
+                        ["late", "− do 3 min"],
+                        ["early-small", "+ do 1 min / planowo"],
+                        ["early-big", "+ przyspieszenie > 1 min"],
+                      ] as Array<[DelayTone, string]>
+                    ).map(([tone, text]) => (
+                      <span key={tone} className="flex items-start gap-1.5">
+                        <span
+                          className="mt-1 h-2 w-2 shrink-0 rounded-full ring-1 ring-black/10"
+                          style={{ backgroundColor: DELAY_STYLES[tone].bg }}
+                        />
+                        <span>{text}</span>
+                      </span>
+                    ))}
+                  </div>
                 )}
-              >
-                {(
-                  [
-                    ["late-high", "− opóźnienie > 3 min"],
-                    ["late", "− do 3 min"],
-                    ["early-small", "+ do 1 min / planowo"],
-                    ["early-big", "+ przyspieszenie > 1 min"],
-                  ] as Array<[DelayTone, string]>
-                ).map(([tone, text]) => (
-                  <span key={tone} className="flex items-center gap-1" title={text}>
-                    <span
-                      className="h-2 w-2 rounded-full ring-1 ring-black/10"
-                      style={{ backgroundColor: DELAY_STYLES[tone].bg }}
-                    />
-                    {legendExpanded && <span>{text}</span>}
-                  </span>
-                ))}
-                {!legendExpanded && <span>Legenda</span>}
-              </button>
+              </div>
             )}
           </div>
         )}
