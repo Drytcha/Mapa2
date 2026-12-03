@@ -46,7 +46,7 @@ jobs:
               def mins(x):
                 h,m,*_=map(int,x.split(':'));return h*60+m
               start=mins(st[0]['departure_time']); end=mins(st[-1]['arrival_time'])
-              if not start-90<=minutes<=end+90: continue
+              if vid != "22" and not start-90<=minutes<=end+90: continue
               near=[]
               for x in st:
                 s=stops.get(x['stop_id']);
