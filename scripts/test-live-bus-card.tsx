@@ -143,8 +143,21 @@ const card = renderToStaticMarkup(
   />,
 );
 assert.match(card, /Kozice/, "kierunek kursu w nagłówku");
-assert.match(card, /Pojazd #1234/);
-assert.match(card, /Zadanie 9\/01/);
+assert.doesNotMatch(card, /Pojazd #1234/);
+assert.doesNotMatch(card, /Zadanie 9\/01/);
+const header = card.slice(
+  card.indexOf('data-testid="bus-card-header"'),
+  card.indexOf('aria-label="Zamknij kartę autobusu"'),
+);
+const headerMeta = header.slice(header.indexOf('data-testid="bus-card-header-meta"'));
+assert.match(header, /Brygada 9\/01/);
+assert.match(header, /#1234/);
+assert.match(headerMeta, /Solaris Urbino 12/);
+assert.match(headerMeta, /2 min/);
+assert.ok(
+  card.indexOf('data-testid="bus-card-header-meta"') <
+    card.indexOf('aria-label="Zamknij kartę autobusu"'),
+);
 assert.match(card, /data-testid="bus-card-vertical"/);
 assert.match(card, /data-testid="bus-card-actions"/);
 assert.match(card, /flex-col items-stretch/);
