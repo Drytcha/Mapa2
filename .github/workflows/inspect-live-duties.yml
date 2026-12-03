@@ -1,0 +1,53 @@
+name: Inspect live duty evidence
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - arena/98d2dc19-mapa2
+    paths:
+      - .github/workflows/inspect-live-duties.yml
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compare GTFS with live vehicles
+        shell: bash
+        run: |
+          set -eu
+          curl -fkL --connect-timeout 20 --max-time 120 'https://gtfs.walbrzych.eu/GTFS/ST/GTFS%20(full).zip' -o /tmp/feed.zip
+          curl -fsSL --connect-timeout 20 --max-time 40 'https://api.zbiorkom.live/api6-open/walbrzych/positions/16.00,50.55,16.60,50.95' -o /tmp/positions.json
+          python3 - <<'PY'
+          import csv, zipfile, json, io, datetime, zoneinfo, math
+          z=zipfile.ZipFile('/tmp/feed.zip')
+          def table(n):
+            return list(csv.DictReader(io.TextIOWrapper(z.open(n), encoding='utf-8-sig', newline='')))
+          routes={r['route_id']:r['route_short_name'] for r in table('routes.txt')}
+          trips=table('trips.txt'); stops={s['stop_id']:s for s in table('stops.txt')}; times={}
+          for s in table('stop_times.txt'): times.setdefault(s['trip_id'],[]).append(s)
+          pos={str(p.get('vehicle',{}).get('id')):p for p in json.load(open('/tmp/positions.json'))['positions']}
+          now=datetime.datetime.now(zoneinfo.ZoneInfo('Europe/Warsaw')); minutes=11*60+37; pos.update({'316': {'routeName':'10','brigade':'01','location':[16.23762,50.79716]}, '22': {'routeName':'30','brigade':'02','location':[16.27586,50.77083]}, '352': {'routeName':'5','brigade':'04','location':[16.33691,50.76122]}, '350': {'routeName':'5','brigade':'06','location':[16.31046,50.76872]}})
+          print('::notice title=GTFS day::'+str(now)+' files '+str(z.namelist()))
+          for vid in ['316','22','352','350']:
+            p=pos.get(vid)
+            if not p: print('::notice title=Vehicle '+vid+'::not present'); continue
+            line=p.get('routeName',''); brigade=p.get('brigade',''); lon,lat=p['location']; found=[]
+            for t in trips:
+              if routes.get(t['route_id'],'').upper()!=line.upper():continue
+              block=t.get('block_id','')
+              if not block or not block.endswith('/'+str(brigade).zfill(2)):continue
+              st=sorted(times.get(t['trip_id'],[]),key=lambda x:int(x['stop_sequence']))
+              if not st:continue
+              def mins(x):
+                h,m,*_=map(int,x.split(':'));return h*60+m
+              start=mins(st[0]['departure_time']); end=mins(st[-1]['arrival_time'])
+              if not start-30<=minutes<=end+30: continue
+              near=[]
+              for x in st:
+                s=stops.get(x['stop_id']);
+                if not s:continue
+                try: dist=math.hypot((float(s['stop_lat'])-lat)*111000,(float(s['stop_lon'])-lon)*71000)
+                except:continue
+                near.append((int(dist),s['stop_name'],x['departure_time']))
+              found.append({'service':t.get('service_id'),'block':block,'start':st[0]['departure_time'],'end':st[-1]['arrival_time'],'last':stops.get(st[-1]['stop_id'],{}).get('stop_name'),'near':sorted(near)[:1]})
+            print('::notice title=Vehicle '+vid+'::'+json.dumps({'line':line,'brigade':brigade,'headsign':p.get('headsign'),'stopCount':len(p.get('upcomingStops') or []),'matches':found[:30]},ensure_ascii=True))
+          PY
