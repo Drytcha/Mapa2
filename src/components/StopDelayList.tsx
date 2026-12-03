@@ -2,20 +2,19 @@ import { delayTone } from "@/lib/delayTone";
 
 export interface StopDelayRow {
   name: string;
+  id?: string;
   sequence: number;
   hours: ReadonlyMap<number, { count: number; sum: number }>;
 }
 
 /** Lista powstaje z obserwacji, a kolejność ze źródłowego numeru sekwencji, nie z geometrii trasy. */
 export default function StopDelayList({ rows }: { rows: readonly StopDelayRow[] }) {
-  const items = rows
-    .map((row) => {
-      const values = [...row.hours.values()];
-      const count = values.reduce((sum, value) => sum + value.count, 0);
-      const total = values.reduce((sum, value) => sum + value.sum, 0);
-      return { ...row, count, average: count ? total / count : 0 };
-    })
-    .filter((item) => item.count > 0);
+  const items = rows.map((row) => {
+    const values = [...row.hours.values()];
+    const count = values.reduce((sum, value) => sum + value.count, 0);
+    const total = values.reduce((sum, value) => sum + value.sum, 0);
+    return { ...row, count, average: count ? total / count : 0 };
+  });
   if (!items.length) return null;
   const max = Math.max(1, ...items.map((item) => Math.abs(item.average)));
   return (
@@ -23,8 +22,8 @@ export default function StopDelayList({ rows }: { rows: readonly StopDelayRow[] 
       <h4 className="text-2sm font-extrabold text-ink">Opóźnienie według przystanków</h4>
       <p className="mt-1 text-tiny leading-relaxed text-mute">
         Średnie opóźnienie z obserwacji, gdy przystanek był wskazany jako następny, a nie w chwili
-        odjazdu. Paski porównują wartości bezwzględne dla widocznych przystanków. Kolejność pochodzi
-        z numerów sekwencji źródła; warianty trasy mogą się różnić.
+        odjazdu. Paski porównują wartości bezwzględne. Lista i kolejność pochodzą z wybranego
+        wariantu aktualnego GTFS; puste pola oznaczają brak obserwacji.
       </p>
       <ol className="mt-3 space-y-3 border-l-2 border-line pl-3">
         {items.map((item) => {
@@ -46,16 +45,20 @@ export default function StopDelayList({ rows }: { rows: readonly StopDelayRow[] 
                 className="absolute -left-[18px] top-1 h-2.5 w-2.5 rounded-full border-2 border-brand bg-surface"
               />
               <div className="flex items-start justify-between gap-2 text-2sm">
-                <span className="min-w-0 font-bold text-ink">{item.name}</span>
+                <span className="min-w-0 font-bold text-ink">
+                  {item.name}
+                  {item.id ? ` (${item.id})` : ""}
+                </span>
                 <span className={`metric shrink-0 font-extrabold ${delayTone(item.average)}`}>
-                  {value > 0 ? "+" : ""}
-                  {value} min
+                  {item.count ? `${value > 0 ? "+" : ""}${value} min` : "—"}
                 </span>
               </div>
               <div
                 className="mt-1 h-2 overflow-hidden rounded-full bg-raised"
                 role="img"
-                aria-label={`Średnio ${value} min, ${item.count} obserwacji`}
+                aria-label={
+                  item.count ? `Średnio ${value} min, ${item.count} obserwacji` : "Brak obserwacji"
+                }
               >
                 <div
                   className={`h-full rounded-full ${color}`}
