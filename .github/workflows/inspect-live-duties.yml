@@ -10,6 +10,11 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
       - name: Compare GTFS with live vehicles
         shell: bash
         run: |
@@ -51,3 +56,5 @@ jobs:
               found.append({'service':t.get('service_id'),'block':block,'start':st[0]['departure_time'],'end':st[-1]['arrival_time'],'last':stops.get(st[-1]['stop_id'],{}).get('stop_name'),'near':sorted(near)[:1]})
             print('::notice title=Vehicle '+vid+'::'+json.dumps({'line':line,'brigade':brigade,'headsign':p.get('headsign'),'stopCount':len(p.get('upcomingStops') or []),'matches':found[:8]},ensure_ascii=True))
           PY
+      - name: Run actual inference against downloaded data
+        run: npx tsx scripts/test-real-schedule-inference.ts /tmp/feed.zip /tmp/positions.json

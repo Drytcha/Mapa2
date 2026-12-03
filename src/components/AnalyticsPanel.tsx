@@ -108,6 +108,11 @@ export default function AnalyticsPanel({
           v.upcomingStops[0]?.sequence,
           v.upcomingStops[0]?.name,
           v.upcomingStops[0]?.scheduledDeparture,
+          v.dutyCode,
+          v.dutyStatus,
+          ...(!v.headsign && !v.upcomingStops.length
+            ? [v.lat, v.lon, v.timestamp, v.delaySeconds]
+            : []),
         ]),
       ),
     [visibleVehicles],
@@ -121,7 +126,15 @@ export default function AnalyticsPanel({
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void import("@/lib/engine/gtfsStore")
-        .then(({ getVehicleDestinations }) => getVehicleDestinations(visibleVehicles))
+        .then(async ({ getVehicleDestinations, getScheduledVehicleDestinations }) => {
+          const [matched, planned] = await Promise.all([
+            getVehicleDestinations(visibleVehicles),
+            getScheduledVehicleDestinations(visibleVehicles),
+          ]);
+          for (const [id, destination] of planned)
+            if (!matched.has(id)) matched.set(id, destination);
+          return matched;
+        })
         .then((values) => {
           if (!cancelled) setResolvedDestinations({ key: destinationKey, values });
         })
@@ -133,7 +146,7 @@ export default function AnalyticsPanel({
       cancelled = true;
       window.clearTimeout(timer);
     };
-    // Pozycja i opóźnienie nie wpływają na dopasowanie kursu.
+    // Pozycja i czas są częścią klucza, gdy kierunek pochodzi z rozkładu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, destinationKey]);
 
@@ -436,7 +449,14 @@ export default function AnalyticsPanel({
                           <td className="metric whitespace-nowrap px-2 py-1.5 text-tiny font-semibold text-ink-soft">
                             {row.brigade}
                           </td>
-                          <td className="max-w-[140px] truncate px-2 py-1.5 text-tiny text-ink-soft">
+                          <td
+                            className="max-w-[140px] truncate px-2 py-1.5 text-tiny text-ink-soft"
+                            title={
+                              row.destination.startsWith("Plan:")
+                                ? "Przewidywany kierunek z rozkładu; nie jest potwierdzony przez GPS"
+                                : row.destination
+                            }
+                          >
                             {row.destination}
                           </td>
                           <td
