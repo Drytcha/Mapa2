@@ -31,6 +31,20 @@ try {
   ) {
     throw new Error("Panel analityki zgłasza brak historii");
   }
+  const hourlyPoint = page
+    .locator('[data-testid="history-hourly-chart"] rect[role="button"]')
+    .first();
+  if (await hourlyPoint.count()) {
+    await hourlyPoint.hover();
+    const detail = page.getByTestId("history-hour-details");
+    await detail.waitFor({ state: "visible", timeout: 10_000 });
+    const text = await detail.innerText();
+    for (const part of ["Średnia:", "90% w granicach:", "Punktualnie:", "Obserwacje:"])
+      if (!text.includes(part)) throw new Error(`Brak danych na wykresie: ${part}`);
+    const bars = page.locator('[data-testid="history-lines-table"] [role="img"]');
+    if (!(await bars.count())) throw new Error("Brak pasków opóźnienia linii");
+    console.log("OK: wykres pokazuje szczegóły godziny i paski opóźnień");
+  }
   console.log("OK: przeglądarka na Cloudflare pobrała historię kursów i godzin bez ostrzeżenia");
 } finally {
   await browser.close();

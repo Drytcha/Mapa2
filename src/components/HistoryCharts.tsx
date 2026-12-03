@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   formatLocalDateId,
   matchesTimeOfDay,
@@ -7,7 +7,7 @@ import {
   type HistoricalTripRecord,
   type TimeOfDayFilter,
 } from "@/lib/analyticsHistoryStore";
-import { filterHistory, summarizeDelay } from "@/lib/historyInsights";
+import { filterHistory, historyDelayDistribution, summarizeDelay } from "@/lib/historyInsights";
 
 export default function HistoryCharts({
   records,
@@ -28,6 +28,7 @@ export default function HistoryCharts({
   selectedHour: number | null;
   onSelectHour: (hour: number | null) => void;
 }) {
+  const [activeHour, setActiveHour] = useState<number | null>(null);
   const data = useMemo(() => {
     const filtered = filterHistory(records, days, line, timeOfDay);
     const daysMap = new Map<string, HistoricalTripRecord[]>();
@@ -64,13 +65,26 @@ export default function HistoryCharts({
         .sort(([a], [b]) => a - b)
         .map(([hour, items]) => ({ hour, ...summarizeDelay(items) })),
       lines: [...linesMap]
-        .map(([name, items]) => ({ name, ...summarizeDelay(items) }))
+        .map(([name, items]) => ({
+          name,
+          ...summarizeDelay(items),
+          distribution: historyDelayDistribution(items),
+        }))
         .sort(
           (a, b) => a.onTime - b.onTime || a.name.localeCompare(b.name, "pl", { numeric: true }),
         ),
     };
   }, [records, hourlyRecords, days, line, timeOfDay]);
   const maxDelay = Math.max(1, ...data.hour.map((h) => Math.max(h.p90, h.average)));
+  const active = data.hour.find((item) => item.hour === activeHour);
+  const buckets = [
+    { key: "early", label: "Przed czasem (co najmniej 2 min)", color: "#15803d" },
+    { key: "onTime", label: "Od 1 min przed czasem do punktualnie", color: "#10b981" },
+    { key: "smallDelay", label: "Opóźnienie 1–3 min (w normie)", color: "#fbbf24" },
+    { key: "late4to9", label: "Opóźnienie 4–9 min", color: "#f97316" },
+    { key: "late10to14", label: "Opóźnienie 10–14 min", color: "#ef4444" },
+    { key: "late15plus", label: "Opóźnienie co najmniej 15 min", color: "#991b1b" },
+  ] as const;
   const point = (hour: number, value: number) =>
     `${30 + hour * (260 / 23)},${145 - (Math.max(0, value) / maxDelay) * 125}`;
   return (
@@ -112,7 +126,8 @@ export default function HistoryCharts({
         <p className="mt-1 text-tiny text-mute">
           Ostatni zapis opóźnienia każdego pojazdu w danej godzinie. Starsze dane zawierają tylko
           pierwszą i ostatnią obserwację kursu; brakujące godziny nie są interpolowane. Średnie
-          przed czasem pokazano na poziomie 0.
+          przed czasem pokazano na poziomie 0. Najedź na wykres lub dotknij go, aby zobaczyć
+          szczegóły godziny.
         </p>
         <div className="mt-2 flex flex-wrap gap-1" aria-label="Filtr godzin obserwacji">
           <button
@@ -144,84 +159,137 @@ export default function HistoryCharts({
             );
           })}
         </div>
-        <svg
-          viewBox="0 0 310 170"
-          className="mt-2 w-full"
-          role="img"
-          aria-label="Średnie opóźnienie i 90 percentyl według godziny"
+        <div
+          className="relative"
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") setActiveHour(null);
+          }}
         >
-          {[0, 0.5, 1].map((f) => (
-            <g key={f}>
-              <line
-                x1="30"
-                x2="290"
-                y1={145 - f * 125}
-                y2={145 - f * 125}
-                stroke="currentColor"
-                opacity="0.2"
-              />
-              <text x="0" y={148 - f * 125} fill="currentColor" fontSize="9">
-                {Math.round(maxDelay * f * 10) / 10}m
-              </text>
-            </g>
-          ))}
-          {data.hour.map((h) => (
-            <g key={h.hour}>
-              <circle
-                cx={30 + h.hour * (260 / 23)}
-                cy={145 - (Math.max(0, h.average) / maxDelay) * 125}
-                r="3"
-                fill="#2563eb"
-              >
-                <title>{`${h.hour}:00 średnia ${h.average} min (${h.count} obserwacji)`}</title>
-              </circle>
-              <circle
-                cx={30 + h.hour * (260 / 23)}
-                cy={145 - (h.p90 / maxDelay) * 125}
-                r="3"
-                fill="#d99400"
-              >
-                <title>{`${h.hour}:00 90%: ${h.p90} min`}</title>
-              </circle>
-            </g>
-          ))}
-          {data.hour.slice(1).map((h, i) => {
-            const prev = data.hour[i];
-            return h.hour === prev.hour + 1 ? (
-              <g key={h.hour}>
+          <svg
+            viewBox="0 0 310 170"
+            className="mt-2 w-full"
+            role="img"
+            aria-label="Średnie opóźnienie i 90 percentyl według godziny"
+          >
+            {[0, 0.5, 1].map((f) => (
+              <g key={f}>
                 <line
-                  x1={point(prev.hour, prev.average).split(",")[0]}
-                  y1={point(prev.hour, prev.average).split(",")[1]}
-                  x2={point(h.hour, h.average).split(",")[0]}
-                  y2={point(h.hour, h.average).split(",")[1]}
-                  stroke="#2563eb"
-                  strokeWidth="2"
+                  x1="30"
+                  x2="290"
+                  y1={145 - f * 125}
+                  y2={145 - f * 125}
+                  stroke="currentColor"
+                  opacity="0.2"
                 />
-                <line
-                  x1={point(prev.hour, prev.p90).split(",")[0]}
-                  y1={point(prev.hour, prev.p90).split(",")[1]}
-                  x2={point(h.hour, h.p90).split(",")[0]}
-                  y2={point(h.hour, h.p90).split(",")[1]}
-                  stroke="#d99400"
-                  strokeWidth="2"
-                  strokeDasharray="4 3"
-                />
+                <text x="0" y={148 - f * 125} fill="currentColor" fontSize="9">
+                  {Math.round(maxDelay * f * 10) / 10}m
+                </text>
               </g>
-            ) : null;
-          })}
-          {[0, 6, 12, 18, 23].map((h) => (
-            <text
-              key={h}
-              x={30 + (h * 260) / 23}
-              y="163"
-              textAnchor="middle"
-              fill="currentColor"
-              fontSize="9"
+            ))}
+            {data.hour.map((h) => (
+              <g key={h.hour}>
+                <circle
+                  cx={30 + h.hour * (260 / 23)}
+                  cy={145 - (Math.max(0, h.average) / maxDelay) * 125}
+                  r="3"
+                  fill="#2563eb"
+                >
+                  <title>{`${h.hour}:00 średnia ${h.average} min (${h.count} obserwacji)`}</title>
+                </circle>
+                <circle
+                  cx={30 + h.hour * (260 / 23)}
+                  cy={145 - (h.p90 / maxDelay) * 125}
+                  r="3"
+                  fill="#d99400"
+                >
+                  <title>{`${h.hour}:00 90%: ${h.p90} min`}</title>
+                </circle>
+              </g>
+            ))}
+            {data.hour.slice(1).map((h, i) => {
+              const prev = data.hour[i];
+              return h.hour === prev.hour + 1 ? (
+                <g key={h.hour}>
+                  <line
+                    x1={point(prev.hour, prev.average).split(",")[0]}
+                    y1={point(prev.hour, prev.average).split(",")[1]}
+                    x2={point(h.hour, h.average).split(",")[0]}
+                    y2={point(h.hour, h.average).split(",")[1]}
+                    stroke="#2563eb"
+                    strokeWidth="2"
+                  />
+                  <line
+                    x1={point(prev.hour, prev.p90).split(",")[0]}
+                    y1={point(prev.hour, prev.p90).split(",")[1]}
+                    x2={point(h.hour, h.p90).split(",")[0]}
+                    y2={point(h.hour, h.p90).split(",")[1]}
+                    stroke="#d99400"
+                    strokeWidth="2"
+                    strokeDasharray="4 3"
+                  />
+                </g>
+              ) : null;
+            })}
+            {data.hour.map((h) => (
+              <rect
+                key={`hit-${h.hour}`}
+                x={30 + h.hour * (260 / 23) - 5.5}
+                y="15"
+                width="11"
+                height="135"
+                fill="transparent"
+                tabIndex={0}
+                role="button"
+                aria-label={`${String(h.hour).padStart(2, "0")}:00, średnie opóźnienie ${h.average} min, 90% w granicach ${h.p90} min, punktualnie ${h.onTime}%, ${h.count} obserwacji`}
+                onPointerEnter={(event) => {
+                  if (event.pointerType === "mouse") setActiveHour(h.hour);
+                }}
+                onFocus={() => setActiveHour(h.hour)}
+                onBlur={() => setActiveHour(null)}
+                onClick={() => setActiveHour(h.hour)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setActiveHour(h.hour);
+                  } else if (event.key === "Escape") setActiveHour(null);
+                }}
+              />
+            ))}
+            {[0, 6, 12, 18, 23].map((h) => (
+              <text
+                key={h}
+                x={30 + (h * 260) / 23}
+                y="163"
+                textAnchor="middle"
+                fill="currentColor"
+                fontSize="9"
+              >
+                {String(h).padStart(2, "0")}:00
+              </text>
+            ))}
+          </svg>
+          {active && (
+            <div
+              role="status"
+              data-testid="history-hour-details"
+              className="pointer-events-none absolute top-3 z-10 w-48 max-w-[90%] rounded-lg border border-line bg-surface px-3 py-2 text-tiny font-semibold text-ink shadow-lg"
+              style={{
+                left: `clamp(0px, calc(${((30 + active.hour * (260 / 23)) / 310) * 100}% - 96px), calc(100% - 12rem))`,
+              }}
             >
-              {String(h).padStart(2, "0")}:00
-            </text>
-          ))}
-        </svg>
+              <div className="font-extrabold">{String(active.hour).padStart(2, "0")}:00</div>
+              <div>
+                <span className="text-blue-500">●</span> Średnia: {active.average} min
+              </div>
+              <div>
+                <span className="text-amber-500">●</span> 90% w granicach: {active.p90} min
+              </div>
+              <div>
+                Punktualnie: {active.onTime}% · Obserwacje: {active.count}
+              </div>
+            </div>
+          )}
+        </div>
         <div className="text-tiny text-mute">
           <span className="text-blue-500">●</span> Średnia ·{" "}
           <span className="text-amber-500">●</span> 90% w granicach (min)
@@ -232,7 +300,16 @@ export default function HistoryCharts({
         data-testid="history-lines-table"
       >
         <h3 className="text-2sm font-extrabold">Linie</h3>
-        <p className="mt-1 text-tiny text-mute">Wybierz linię, aby zawęzić dane.</p>
+        <p className="mt-1 text-tiny text-mute">
+          Wybierz linię, aby zawęzić dane. Paski pokazują rozkład ostatnich zapisanych opóźnień.
+        </p>
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-tiny text-mute">
+          {buckets.map((bucket) => (
+            <span key={bucket.key}>
+              <span style={{ color: bucket.color }}>●</span> {bucket.label}
+            </span>
+          ))}
+        </div>
         <div className="overflow-x-auto">
           <table className="mt-2 w-full text-left text-2sm">
             <thead>
@@ -255,7 +332,31 @@ export default function HistoryCharts({
                       {l.name || "—"}
                     </button>
                   </td>
-                  <td>{l.onTime}%</td>
+                  <td className="min-w-36 py-2 pr-3">
+                    <div className="flex items-center gap-2">
+                      <div
+                        role="img"
+                        aria-label={buckets
+                          .map(
+                            (bucket) => `${bucket.label}: ${l.distribution[bucket.key]} obserwacji`,
+                          )
+                          .join(", ")}
+                        className="flex h-3 min-w-16 flex-1 overflow-hidden rounded-full bg-raised"
+                      >
+                        {buckets.map((bucket) => (
+                          <span
+                            key={bucket.key}
+                            title={`${bucket.label}: ${l.distribution[bucket.key]} obserwacji`}
+                            style={{
+                              backgroundColor: bucket.color,
+                              width: `${l.count ? (l.distribution[bucket.key] / l.count) * 100 : 0}%`,
+                            }}
+                          />
+                        ))}
+                      </div>
+                      <span className="metric shrink-0">{l.onTime}%</span>
+                    </div>
+                  </td>
                   <td>{l.average} min</td>
                   <td>{l.p90} min</td>
                 </tr>
@@ -266,8 +367,7 @@ export default function HistoryCharts({
       </section>
       <p className="text-tiny leading-relaxed text-mute">
         Statystyki opisują zapisane obserwacje GPS, nie pełny rozkład. Punktualnie: od 1 min przed
-        czasem do 3 min opóźnienia. Brak danych nie oznacza braku kursów; API zwraca maksymalnie 20
-        000 najnowszych rekordów.
+        czasem do 3 min opóźnienia. Brak danych nie oznacza braku kursów.
       </p>
     </>
   );

@@ -53,6 +53,13 @@ assert.match(chart, /08:00/);
 assert.match(chart, /23:00/);
 assert.match(chart, /Brak zapisanych obserwacji w tej godzinie/);
 assert.match(chart, /aria-pressed="true"/);
+assert.match(
+  chart,
+  /średnie opóźnienie 5 min, 90% w granicach 5 min, punktualnie 0%, 1 obserwacji/,
+);
+assert.match(chart, /Opóźnienie 4–9 min: 1 obserwacji/);
+assert.match(chart, /Opóźnienie 1–3 min \(w normie\)/);
+assert.match(chart, /role="button"/);
 const stops = renderToStaticMarkup(<HistoricalTripDetail record={record} />);
 assert.match(stops, /Godziny są planowane/);
 assert.match(stops, /nie zawierają potwierdzonych czasów/);
