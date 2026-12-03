@@ -185,8 +185,7 @@ export default function VehicleHistory({
         </div>
       )}
       <p className="mt-3 text-tiny text-mute">
-        Dostępne są wyłącznie zapisane obserwacje (API zwraca najwyżej 20 000 najnowszych rekordów);
-        mogą być niepełne lub podzielone.
+        Dostępne są wyłącznie zapisane obserwacje; mogą być niepełne lub podzielone.
       </p>
     </section>
   );

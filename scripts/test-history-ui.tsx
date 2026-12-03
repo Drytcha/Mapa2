@@ -38,6 +38,9 @@ const record: HistoricalTripRecord = {
 const chart = renderToStaticMarkup(
   <HistoryCharts
     records={[record]}
+    hourlyRecords={[
+      { dateId: record.dateId, hour: 8, line: "7", vehicleId: "10", delayMin: 5, observedMs: now },
+    ]}
     days={7}
     line="7"
     timeOfDay="all"
@@ -47,6 +50,8 @@ const chart = renderToStaticMarkup(
   />,
 );
 assert.match(chart, /08:00/);
+assert.match(chart, /23:00/);
+assert.match(chart, /Brak zapisanych obserwacji w tej godzinie/);
 assert.match(chart, /aria-pressed="true"/);
 const stops = renderToStaticMarkup(<HistoricalTripDetail record={record} />);
 assert.match(stops, /Godziny są planowane/);

@@ -107,3 +107,28 @@ assert.equal(hist.distribution.late4to9, 1);
 
 await clearAllHistoryRecords();
 console.log("OK: analityka na żywo, historia kursów i retencja 90 dni (IndexedDB/fallback)");
+
+// Zdalna historia jest stronicowana; błąd pobrania nie udaje pełnego sukcesu.
+const { loadHistoryWithStatus, loadHourlyObservations } =
+  await import("../src/lib/analyticsHistoryStore");
+const originalFetch = globalThis.fetch;
+Object.defineProperty(globalThis, "window", { value: {}, configurable: true });
+try {
+  let calls = 0;
+  globalThis.fetch = async (input) => {
+    calls++;
+    const url = String(input);
+    const offset = Number(new URL(url, "https://example.test").searchParams.get("offset"));
+    const data = offset === 0 ? [stored[0], stored[0]] : [stored[0]];
+    return Response.json({ dbConfigured: true, limit: 2, records: data });
+  };
+  const paged = await loadHistoryWithStatus();
+  assert.equal(paged.remoteAvailable, true);
+  assert.equal(calls, 2);
+  globalThis.fetch = async () => new Response("bad", { status: 503 });
+  assert.equal((await loadHistoryWithStatus()).remoteAvailable, false);
+  assert.equal(await loadHourlyObservations(), null);
+} finally {
+  globalThis.fetch = originalFetch;
+  Reflect.deleteProperty(globalThis, "window");
+}

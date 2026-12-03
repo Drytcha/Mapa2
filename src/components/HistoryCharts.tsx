@@ -1,9 +1,17 @@
 import { useMemo } from "react";
-import type { HistoricalTripRecord, TimeOfDayFilter } from "@/lib/analyticsHistoryStore";
+import {
+  formatLocalDateId,
+  matchesTimeOfDay,
+  shiftDateIdDays,
+  type HourlyObservation,
+  type HistoricalTripRecord,
+  type TimeOfDayFilter,
+} from "@/lib/analyticsHistoryStore";
 import { filterHistory, summarizeDelay } from "@/lib/historyInsights";
 
 export default function HistoryCharts({
   records,
+  hourlyRecords = [],
   days,
   line,
   timeOfDay,
@@ -12,6 +20,7 @@ export default function HistoryCharts({
   onSelectHour,
 }: {
   records: readonly HistoricalTripRecord[];
+  hourlyRecords?: readonly HourlyObservation[];
   days: number;
   line: string;
   timeOfDay: TimeOfDayFilter;
@@ -22,7 +31,7 @@ export default function HistoryCharts({
   const data = useMemo(() => {
     const filtered = filterHistory(records, days, line, timeOfDay);
     const daysMap = new Map<string, HistoricalTripRecord[]>();
-    const hoursMap = new Map<number, HistoricalTripRecord[]>();
+    const hoursMap = new Map<number, Array<{ lastDelayMin: number }>>();
     const linesMap = new Map<string, HistoricalTripRecord[]>();
     for (const r of filtered) {
       const add = <K,>(map: Map<K, HistoricalTripRecord[]>, key: K) => {
@@ -31,8 +40,21 @@ export default function HistoryCharts({
         map.set(key, group);
       };
       add(daysMap, r.dateId);
-      add(hoursMap, r.hour);
       add(linesMap, r.line);
+    }
+    const end = formatLocalDateId(Date.now());
+    const start = shiftDateIdDays(end, -(days - 1));
+    for (const sample of hourlyRecords) {
+      if (
+        sample.dateId < start ||
+        sample.dateId > end ||
+        (line !== "all" && sample.line !== line) ||
+        !matchesTimeOfDay(sample.hour, timeOfDay)
+      )
+        continue;
+      const group = hoursMap.get(sample.hour) ?? [];
+      group.push({ lastDelayMin: sample.delayMin });
+      hoursMap.set(sample.hour, group);
     }
     return {
       day: [...daysMap]
@@ -47,7 +69,7 @@ export default function HistoryCharts({
           (a, b) => a.onTime - b.onTime || a.name.localeCompare(b.name, "pl", { numeric: true }),
         ),
     };
-  }, [records, days, line, timeOfDay]);
+  }, [records, hourlyRecords, days, line, timeOfDay]);
   const maxDelay = Math.max(1, ...data.hour.map((h) => Math.max(h.p90, h.average)));
   const point = (hour: number, value: number) =>
     `${30 + hour * (260 / 23)},${145 - (Math.max(0, value) / maxDelay) * 125}`;
@@ -88,8 +110,9 @@ export default function HistoryCharts({
       >
         <h3 className="text-2sm font-extrabold">Opóźnienia według godziny</h3>
         <p className="mt-1 text-tiny text-mute">
-          Godzina pierwszej obserwacji; brakujące godziny nie są interpolowane. Średnie przed czasem
-          pokazano na poziomie 0.
+          Ostatni zapis opóźnienia każdego pojazdu w danej godzinie. Starsze dane zawierają tylko
+          pierwszą i ostatnią obserwację kursu; brakujące godziny nie są interpolowane. Średnie
+          przed czasem pokazano na poziomie 0.
         </p>
         <div className="mt-2 flex flex-wrap gap-1" aria-label="Filtr godzin obserwacji">
           <button
@@ -100,21 +123,26 @@ export default function HistoryCharts({
           >
             Wszystkie
           </button>
-          {data.hour.map((h) => (
-            <button
-              key={h.hour}
-              type="button"
-              aria-pressed={selectedHour === h.hour}
-              onClick={() => onSelectHour(h.hour)}
-              className={
-                selectedHour === h.hour
-                  ? "rounded bg-brand px-2 py-1 text-tiny font-bold text-on-brand"
-                  : "rounded border border-line bg-raised px-2 py-1 text-tiny font-bold"
-              }
-            >
-              {String(h.hour).padStart(2, "0")}:00
-            </button>
-          ))}
+          {Array.from({ length: 24 }, (_, hour) => {
+            const h = data.hour.find((item) => item.hour === hour);
+            return (
+              <button
+                key={hour}
+                disabled={!h}
+                title={!h ? "Brak zapisanych obserwacji w tej godzinie" : undefined}
+                type="button"
+                aria-pressed={selectedHour === hour}
+                onClick={() => onSelectHour(hour)}
+                className={
+                  selectedHour === hour
+                    ? "rounded bg-brand px-2 py-1 text-tiny font-bold text-on-brand"
+                    : "rounded border border-line bg-raised px-2 py-1 text-tiny font-bold disabled:opacity-40"
+                }
+              >
+                {String(hour).padStart(2, "0")}:00
+              </button>
+            );
+          })}
         </div>
         <svg
           viewBox="0 0 310 170"

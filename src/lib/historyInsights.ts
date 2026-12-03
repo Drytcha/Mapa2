@@ -3,6 +3,7 @@ import {
   matchesTimeOfDay,
   shiftDateIdDays,
   type HistoricalTripRecord,
+  type HourlyObservation,
   type TimeOfDayFilter,
 } from "./analyticsHistoryStore";
 import { foldPolish, isPlannerOnlyLine } from "./core/text";
@@ -47,7 +48,7 @@ export function filterHistory(
   );
 }
 
-export function summarizeDelay(records: readonly HistoricalTripRecord[]) {
+export function summarizeDelay(records: readonly { lastDelayMin: number }[]) {
   const delays = records
     .map((r) => r.lastDelayMin)
     .filter(Number.isFinite)
@@ -59,4 +60,48 @@ export function summarizeDelay(records: readonly HistoricalTripRecord[]) {
     average: Math.round((10 * delays.reduce((a, b) => a + b, 0)) / delays.length) / 10,
     p90: Math.max(0, delays[Math.ceil(delays.length * 0.9) - 1]),
   };
+}
+
+/** Odtwarzamy wyłącznie znane punkty pierwszej/ostatniej obserwacji, bez interpolacji. */
+export function mergeHourlyObservations(
+  records: readonly HistoricalTripRecord[],
+  hourly: readonly HourlyObservation[],
+): HourlyObservation[] {
+  const samples = new Map<string, HourlyObservation>();
+  const parts = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Europe/Warsaw",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+  });
+  const put = (sample: HourlyObservation) => {
+    if (!Number.isFinite(sample.observedMs) || !Number.isFinite(sample.delayMin)) return;
+    const key = JSON.stringify([sample.dateId, sample.hour, sample.line, sample.vehicleId]);
+    if (!samples.has(key) || samples.get(key)!.observedMs < sample.observedMs)
+      samples.set(key, sample);
+  };
+  for (const record of records) {
+    for (const [ms, delay] of [
+      [record.firstSeenMs, record.firstDelayMin],
+      [record.lastSeenMs, record.lastDelayMin],
+    ]) {
+      if (!Number.isFinite(ms) || !Number.isFinite(delay) || ms <= 0) continue;
+      const values = parts.formatToParts(new Date(ms));
+      const get = (type: string) => values.find((value) => value.type === type)?.value ?? "";
+      const dateId = `${get("year")}-${get("month")}-${get("day")}`;
+      if (dateId !== record.dateId) continue;
+      put({
+        dateId,
+        hour: Number(get("hour")),
+        line: record.line,
+        vehicleId: record.vehicleId,
+        delayMin: delay,
+        observedMs: ms,
+      });
+    }
+  }
+  for (const sample of hourly) put(sample);
+  return [...samples.values()];
 }

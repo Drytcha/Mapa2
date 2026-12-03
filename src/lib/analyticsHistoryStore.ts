@@ -38,6 +38,15 @@ export interface HistoricalTripRecord {
   lastSeenMs: number;
 }
 
+export interface HourlyObservation {
+  dateId: string;
+  hour: number;
+  line: string;
+  vehicleId: string;
+  delayMin: number;
+  observedMs: number;
+}
+
 export type TimeOfDayFilter = "all" | "morning_rush" | "daytime" | "evening_rush" | "evening";
 
 export interface LiveVehicleAnalyticsRow {
@@ -536,47 +545,59 @@ export function historyApiBase(): string | null {
   return resolveHistoryApiBase(HISTORY_API_URL, STATIC_PAGES);
 }
 
-async function fetchRemoteHistoryRecords(range?: {
-  fromDate: string;
-  toDate: string;
-}): Promise<HistoricalTripRecord[]> {
-  if (typeof window === "undefined" || typeof fetch === "undefined") return [];
+async function fetchHistoryPages<T>(
+  endpoint: "trips" | "hours",
+  range?: { fromDate: string; toDate: string },
+): Promise<T[] | null> {
+  if (typeof window === "undefined" || typeof fetch === "undefined") return null;
   const base = historyApiBase();
-  if (!base) return [];
+  if (!base) return null;
   try {
-    const query = new URLSearchParams({ days: String(MAX_HISTORY_DAYS) });
-    if (range) {
-      query.set("from", range.fromDate);
-      query.set("to", range.toDate);
+    const all: T[] = [];
+    for (let offset = 0; ;) {
+      const query = new URLSearchParams({ days: String(MAX_HISTORY_DAYS), offset: String(offset) });
+      if (range) {
+        query.set("from", range.fromDate);
+        query.set("to", range.toDate);
+      }
+      const res = await fetch(`${base}/${endpoint}?${query}`, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { records?: T[]; dbConfigured?: boolean; limit?: number };
+      if (
+        data.dbConfigured !== true ||
+        !Array.isArray(data.records) ||
+        !Number.isFinite(data.limit) ||
+        !data.limit ||
+        data.limit < 1
+      )
+        throw new Error("Nieprawidłowa odpowiedź historii");
+      all.push(...data.records);
+      if (data.records.length < data.limit) return all;
+      offset += data.records.length;
+      if (offset >= 1_000_000) throw new Error("Przekroczono limit pobierania historii");
     }
-    const res = await fetch(`${base}/trips?${query}`, {
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-    });
-    if (!res.ok) {
-      // Widoczne w `window.__mappaperf.diagnostics()` — awaria API nie znika bez śladu.
-      reportDiagnostic("warn", "history-api", `HTTP ${res.status}`, base);
-      return [];
-    }
-    const data = (await res.json()) as { records?: HistoricalTripRecord[] };
-    return Array.isArray(data.records) ? data.records : [];
   } catch (error) {
     reportDiagnostic("warn", "history-api", error, base);
-    return [];
+    return null;
   }
 }
 
-export async function loadAllHistoryRecords(range?: {
+export async function loadHourlyObservations(): Promise<HourlyObservation[] | null> {
+  return fetchHistoryPages<HourlyObservation>("hours");
+}
+
+export async function loadHistoryWithStatus(range?: {
   fromDate: string;
   toDate: string;
-}): Promise<HistoricalTripRecord[]> {
-  const [remote, allLocal] = await Promise.all([
-    fetchRemoteHistoryRecords(range),
+}): Promise<{ records: HistoricalTripRecord[]; remoteAvailable: boolean }> {
+  const [remoteResult, allLocal] = await Promise.all([
+    fetchHistoryPages<HistoricalTripRecord>("trips", range),
     (async (): Promise<HistoricalTripRecord[]> => {
       const db = await openHistoryDb();
-      if (!db) {
-        return memoryFallback ? Array.from(memoryFallback.values()) : [];
-      }
+      if (!db) return memoryFallback ? Array.from(memoryFallback.values()) : [];
       return new Promise((resolve) => {
         try {
           const tx = db.transaction(STORE_TRIPS, "readonly");
@@ -589,12 +610,13 @@ export async function loadAllHistoryRecords(range?: {
       });
     })(),
   ]);
-
+  const remoteAvailable = remoteResult !== null;
+  const remote = remoteResult ?? [];
   const local = range
     ? allLocal.filter((r) => r.dateId >= range.fromDate && r.dateId <= range.toDate)
     : allLocal;
-  if (remote.length === 0) return local;
-  if (local.length === 0) return remote;
+  if (remote.length === 0) return { records: local, remoteAvailable };
+  if (local.length === 0) return { records: remote, remoteAvailable };
 
   const merged = new Map<string, HistoricalTripRecord>();
   for (const r of local) merged.set(r.id, r);
@@ -602,7 +624,14 @@ export async function loadAllHistoryRecords(range?: {
     const previous = merged.get(r.id);
     if (!previous || r.lastSeenMs >= previous.lastSeenMs) merged.set(r.id, r);
   }
-  return Array.from(merged.values());
+  return { records: Array.from(merged.values()), remoteAvailable };
+}
+
+export async function loadAllHistoryRecords(range?: {
+  fromDate: string;
+  toDate: string;
+}): Promise<HistoricalTripRecord[]> {
+  return (await loadHistoryWithStatus(range)).records;
 }
 
 export async function clearAllHistoryRecords(): Promise<void> {

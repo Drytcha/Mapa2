@@ -23,3 +23,14 @@ CREATE TABLE IF NOT EXISTS trip_observations (
 CREATE INDEX IF NOT EXISTS idx_trip_obs_date ON trip_observations (date_id);
 CREATE INDEX IF NOT EXISTS idx_trip_obs_line ON trip_observations (line, date_id);
 CREATE INDEX IF NOT EXISTS idx_trip_obs_vehicle ON trip_observations (vehicle_id, date_id);
+
+-- Ostatnia wiarygodna próbka pojazdu w każdej godzinie (nie rekord kursu).
+CREATE TABLE IF NOT EXISTS hourly_observations (
+  date_id TEXT NOT NULL,
+  hour INTEGER NOT NULL,
+  line TEXT NOT NULL,
+  vehicle_id TEXT NOT NULL,
+  delay_min INTEGER NOT NULL,
+  observed_ms INTEGER NOT NULL,
+  PRIMARY KEY (date_id, hour, line, vehicle_id)
+);
