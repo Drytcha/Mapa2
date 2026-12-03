@@ -92,9 +92,17 @@ export default function AnalyticsPanel({
       void Promise.all([loadHistoryWithStatus(), loadHourlyObservations()])
         .then(([history, hourly]) => {
           if (cancelled || current !== sequence) return;
-          setHistoryRecords(history.records);
+          setHistoryRecords((previous) => {
+            if (history.remoteAvailable) return history.records;
+            const merged = new Map(previous.map((record) => [record.id, record]));
+            for (const record of history.records) {
+              const old = merged.get(record.id);
+              if (!old || record.lastSeenMs >= old.lastSeenMs) merged.set(record.id, record);
+            }
+            return [...merged.values()];
+          });
           setHistoryRemoteAvailable(history.remoteAvailable);
-          setHourlyRecords(hourly ?? []);
+          if (hourly !== null) setHourlyRecords(hourly);
           setHourlyRemoteAvailable(hourly !== null);
           setHistoryLoading(false);
         })
