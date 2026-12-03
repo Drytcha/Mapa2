@@ -45,6 +45,14 @@ try {
   ) {
     throw new Error("Panel analityki zgłasza brak historii");
   }
+  const chartSvg = page.locator('[data-testid="history-hourly-chart"] svg');
+  const chartBox = await chartSvg.boundingBox();
+  if (!chartBox || chartBox.width < 1100 || chartBox.height > 285)
+    throw new Error(`Nieprawidłowy rozmiar wykresu: ${JSON.stringify(chartBox)}`);
+  const hourLabels = await chartSvg.locator("text").allTextContents();
+  for (let hour = 0; hour < 24; hour++)
+    if (!hourLabels.includes(`${String(hour).padStart(2, "0")}:00`))
+      throw new Error(`Brak etykiety godziny ${hour}`);
   const hourlyPoint = page
     .locator('[data-testid="history-hourly-chart"] rect[role="button"]')
     .first();
