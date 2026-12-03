@@ -75,8 +75,15 @@ try {
       { timeout: 30000 },
     );
     await lineFilter.selectOption("5");
-    if (!(await responsePromise).ok())
-      throw new Error("Nie udało się pobrać danych przystanków dla linii");
+    const lineResponse = await responsePromise;
+    if (!lineResponse.ok()) throw new Error("Nie udało się pobrać danych przystanków dla linii");
+    const lineData = await lineResponse.json();
+    if (lineData.records?.length) {
+      const stopList = page.getByTestId("history-stop-delay-list");
+      await stopList.waitFor({ state: "visible", timeout: 30000 });
+      if (!(await stopList.locator("li").count()))
+        throw new Error("Brak przystanków w liście obserwacji");
+    }
     await lineFilter.selectOption("all");
   }
   const vehicleFilter = page.getByLabel("Filtr autobusu w analityce");

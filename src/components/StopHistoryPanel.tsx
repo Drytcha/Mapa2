@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { loadStopObservations, type StopObservation } from "@/lib/analyticsHistoryStore";
 import { matchesHistoryRange, type HistoryRange } from "@/lib/historyRange";
 import { isPlannerOnlyLine } from "@/lib/core/text";
+import StopDelayList from "./StopDelayList";
 
 export default function StopHistoryPanel({
   line,
@@ -198,6 +199,7 @@ export default function StopHistoryPanel({
             Zieleń: przed czasem / punktualnie · żółty: 1–3 min · pomarańczowy: 4–9 min · czerwony:
             10+ min. Puste pole: brak danych.
           </p>
+          <StopDelayList rows={rows} />
         </>
       )}
     </section>
