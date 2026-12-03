@@ -84,6 +84,49 @@ try {
     if (!(await bars.count())) throw new Error("Brak pasków opóźnienia linii");
     console.log("OK: wykres pokazuje szczegóły godziny i paski opóźnień");
   }
+  const mobile = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  await mobile.goto("https://mapa2.xdrytcha.workers.dev/", {
+    waitUntil: "domcontentloaded",
+    timeout: 60_000,
+  });
+  await mobile.getByTestId("map-sidebar-toggle").click();
+  await mobile.getByTestId("sidebar-nav-analytics").click();
+  await mobile.getByRole("button", { name: /Historia \(do 90 dni\)/ }).click();
+  await mobile
+    .getByTestId("history-hour-range")
+    .getByRole("button", { name: /Szczyt poranny/ })
+    .click();
+  if (
+    (await mobile
+      .getByRole("slider", { name: "Początek zakresu godzin" })
+      .getAttribute("aria-valuenow")) !== "6"
+  )
+    throw new Error("Mobilny wybór godzin nie działa");
+  await mobile
+    .getByTestId("history-hour-range")
+    .getByRole("button", { name: "Cały dzień" })
+    .click();
+  await mobile.waitForFunction(
+    () => !document.body.innerText.includes("Ładowanie historii…"),
+    undefined,
+    { timeout: 60_000 },
+  );
+  const historyPanel = mobile.getByTestId("analytics-panel");
+  if (!(await historyPanel.evaluate((el) => el.classList.contains("analytics-history"))))
+    throw new Error("Brak stylu historii");
+  const heatmap = mobile.getByTestId("history-observation-heatmap");
+  if (await heatmap.count()) {
+    const cell = heatmap.getByRole("button").first();
+    const label = await cell.getAttribute("aria-label");
+    await cell.click();
+    if ((await heatmap.getByRole("status").innerText()) !== label)
+      throw new Error("Szczegóły pola nie działają na telefonie");
+  }
+  await mobile.close();
   console.log("OK: przeglądarka na Cloudflare pobrała historię kursów i godzin bez ostrzeżenia");
 } finally {
   await browser.close();

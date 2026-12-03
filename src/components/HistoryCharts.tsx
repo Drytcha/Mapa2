@@ -142,36 +142,41 @@ export default function HistoryCharts({
           przed czasem pokazano na poziomie 0. Najedź na wykres lub dotknij go, aby zobaczyć
           szczegóły godziny.
         </p>
-        <div className="mt-2 flex flex-wrap gap-1" aria-label="Filtr godzin obserwacji">
-          <button
-            type="button"
-            aria-pressed={selectedHour === null}
-            onClick={() => onSelectHour(null)}
-            className="rounded border border-line bg-raised px-2 py-1 text-tiny font-bold"
-          >
-            Wszystkie
-          </button>
-          {Array.from({ length: 24 }, (_, hour) => {
-            const h = data.hour.find((item) => item.hour === hour);
-            return (
-              <button
-                key={hour}
-                disabled={!h}
-                title={!h ? "Brak zapisanych obserwacji w tej godzinie" : undefined}
-                type="button"
-                aria-pressed={selectedHour === hour}
-                onClick={() => onSelectHour(hour)}
-                className={
-                  selectedHour === hour
-                    ? "rounded bg-brand px-2 py-1 text-tiny font-bold text-on-brand"
-                    : "rounded border border-line bg-raised px-2 py-1 text-tiny font-bold disabled:opacity-40"
-                }
-              >
-                {String(hour).padStart(2, "0")}:00
-              </button>
-            );
-          })}
-        </div>
+        <details className="mt-2" open={selectedHour !== null}>
+          <summary className="cursor-pointer text-tiny font-bold text-brand-ink">
+            Filtr pojedynczej godziny
+          </summary>
+          <div className="mt-2 flex flex-wrap gap-1" aria-label="Filtr godzin obserwacji">
+            <button
+              type="button"
+              aria-pressed={selectedHour === null}
+              onClick={() => onSelectHour(null)}
+              className="rounded border border-line bg-raised px-2 py-1 text-tiny font-bold"
+            >
+              Wszystkie
+            </button>
+            {Array.from({ length: 24 }, (_, hour) => {
+              const h = data.hour.find((item) => item.hour === hour);
+              return (
+                <button
+                  key={hour}
+                  disabled={!h}
+                  title={!h ? "Brak zapisanych obserwacji w tej godzinie" : undefined}
+                  type="button"
+                  aria-pressed={selectedHour === hour}
+                  onClick={() => onSelectHour(hour)}
+                  className={
+                    selectedHour === hour
+                      ? "rounded bg-brand px-2 py-1 text-tiny font-bold text-on-brand"
+                      : "rounded border border-line bg-raised px-2 py-1 text-tiny font-bold disabled:opacity-40"
+                  }
+                >
+                  {String(hour).padStart(2, "0")}:00
+                </button>
+              );
+            })}
+          </div>
+        </details>
         <div
           className="mt-2 w-full overflow-x-auto"
           aria-label="Wykres godzinowy, przewijany poziomo"

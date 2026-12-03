@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import HistoryCharts from "../src/components/HistoryCharts";
+import HistoryHeatmap from "../src/components/HistoryHeatmap";
 import HistoricalTripDetail from "../src/components/HistoricalTripDetail";
 import { formatLocalDateId, type HistoricalTripRecord } from "../src/lib/analyticsHistoryStore";
 import { readFileSync } from "node:fs";
@@ -65,6 +66,18 @@ assert.match(
 assert.match(chart, /Opóźnienie 4–9 min: 1 obserwacji/);
 assert.match(chart, /Opóźnienie 1–3 min \(w normie\)/);
 assert.match(chart, /role="button"/);
+const heatmap = renderToStaticMarkup(
+  <HistoryHeatmap
+    samples={[
+      { dateId: record.dateId, hour: 8, line: "7", vehicleId: "10", delayMin: 5, observedMs: now },
+      { dateId: record.dateId, hour: 8, line: "7", vehicleId: "11", delayMin: 1, observedMs: now },
+    ]}
+  />,
+);
+assert.match(heatmap, /średnio 3.0 min, 2 obserwacji/);
+assert.match(heatmap, /brak danych/);
+assert.match(heatmap, /Dotknij pola/);
+assert.equal(renderToStaticMarkup(<HistoryHeatmap samples={[]} />), "");
 const stops = renderToStaticMarkup(<HistoricalTripDetail record={record} />);
 assert.match(stops, /Godziny są planowane/);
 assert.match(stops, /nie zawierają potwierdzonych czasów/);

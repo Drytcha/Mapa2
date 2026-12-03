@@ -150,6 +150,7 @@ export default function HistoryHourRange({ from, to, counts, onChange }: Props) 
         {Object.entries(HISTORY_HOUR_PRESETS).map(([id, preset]) => (
           <button
             key={id}
+            title={preset.label}
             type="button"
             aria-pressed={from === preset.fromHour && to === preset.toHour}
             onClick={() => onChange(preset.fromHour, preset.toHour)}
@@ -160,7 +161,17 @@ export default function HistoryHourRange({ from, to, counts, onChange }: Props) 
                 : "bg-raised text-ink hover:bg-soft",
             )}
           >
-            {preset.label}
+            {
+              (
+                {
+                  all: "Cały dzień",
+                  morning: "Szczyt poranny",
+                  daytime: "Dzień",
+                  afternoon: "Szczyt popołudniowy",
+                  evening: "Wieczór",
+                } as Record<string, string>
+              )[id]
+            }
           </button>
         ))}
       </div>
