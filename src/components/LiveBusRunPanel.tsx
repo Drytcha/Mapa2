@@ -31,7 +31,7 @@ export default function LiveBusRunPanel({
   compact?: boolean;
   emptyLabel?: string;
 }) {
-  const rows = buildTripProgress(stops, { delaySeconds, isRealtime });
+  const rows = buildTripProgress(stops, { delaySeconds, isRealtime, complete });
   if (!rows.length) {
     return (
       <p className="py-2 text-mini text-mute">
@@ -55,8 +55,8 @@ export default function LiveBusRunPanel({
       </div>
       {!complete && (
         <p className="mt-1 rounded border border-warning/35 bg-warning-soft/60 px-1.5 py-1 text-tiny leading-snug text-warning">
-          Kursu nie ma w paczce rozkładu — pokazano tylko przystanki z GPS. Wcześniejszych nie
-          znamy.
+          Nie udało się potwierdzić pełnego kursu — pokazano tylko znane przystanki GPS. Ostatni z
+          nich nie musi być końcowy.
         </p>
       )}
       <ul

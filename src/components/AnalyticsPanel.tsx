@@ -93,7 +93,58 @@ export default function AnalyticsPanel({
     [visibleHistoryRecords, selectedHour],
   );
 
-  const live = useMemo(() => computeLiveAnalytics(visibleVehicles), [visibleVehicles]);
+  // Wynik jest związany z kompletem danych identyfikujących kurs, a nie samym
+  // numerem wozu: po zmianie kursu nie pokazujemy starego kierunku.
+  const destinationKey = useMemo(
+    () =>
+      JSON.stringify(
+        visibleVehicles.map((v) => [
+          v.vehicleId,
+          v.routeName,
+          v.tripId,
+          v.tripServiceDate,
+          v.tripStartMs,
+          v.headsign,
+          v.upcomingStops[0]?.sequence,
+          v.upcomingStops[0]?.name,
+          v.upcomingStops[0]?.scheduledDeparture,
+        ]),
+      ),
+    [visibleVehicles],
+  );
+  const [resolvedDestinations, setResolvedDestinations] = useState<{
+    key: string;
+    values: Map<string, string>;
+  } | null>(null);
+  useEffect(() => {
+    if (tab !== "live" || !visibleVehicles.length) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void import("@/lib/engine/gtfsStore")
+        .then(({ getVehicleDestinations }) => getVehicleDestinations(visibleVehicles))
+        .then((values) => {
+          if (!cancelled) setResolvedDestinations({ key: destinationKey, values });
+        })
+        .catch(() => {
+          if (!cancelled) setResolvedDestinations(null);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // Pozycja i opóźnienie nie wpływają na dopasowanie kursu.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, destinationKey]);
+
+  const live = useMemo(
+    () =>
+      computeLiveAnalytics(
+        visibleVehicles,
+        resolvedDestinations?.key === destinationKey ? resolvedDestinations.values : undefined,
+      ),
+    [visibleVehicles, destinationKey, resolvedDestinations],
+  );
 
   const sortedLiveRows = useMemo(() => {
     const q = search.trim().toLowerCase();

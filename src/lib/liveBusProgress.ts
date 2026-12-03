@@ -40,6 +40,8 @@ export interface TripProgressOptions {
   delaySeconds?: number;
   /** Czy pojazd w ogóle nadaje GPS (inaczej pokazujemy tylko rozkład). */
   isRealtime?: boolean;
+  /** Czy ostatni przystanek jest potwierdzonym końcem kursu. */
+  complete?: boolean;
 }
 
 /** Indeks przystanku, na którym autobus jest teraz (pierwszy nieprzebyty). */
@@ -58,7 +60,7 @@ export function buildTripProgress(
   options: TripProgressOptions = {},
 ): TripStopRow[] {
   if (!stops.length) return [];
-  const { delaySeconds = 0, isRealtime = false } = options;
+  const { delaySeconds = 0, isRealtime = false, complete = true } = options;
   const currentIndex = currentStopIndex(stops);
   const lastIndex = stops.length - 1;
   return stops.map((stop, index) => {
@@ -66,7 +68,7 @@ export function buildTripProgress(
     const deltaSeconds = isRealtime ? delaySeconds : null;
     let status: TripStopStatus;
     if (stop.passed) status = "passed";
-    else if (index === lastIndex) status = "final";
+    else if (complete && index === lastIndex) status = "final";
     else if (index === currentIndex) status = "current";
     else if (index === currentIndex + 1) status = "next";
     else status = "upcoming";

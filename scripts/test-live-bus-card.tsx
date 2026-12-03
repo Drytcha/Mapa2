@@ -77,7 +77,8 @@ const partial = renderToStaticMarkup(
     isRealtime={false}
   />,
 );
-assert.match(partial, /pokazano tylko przystanki z GPS/);
+assert.match(partial, /pokazano tylko znane przystanki GPS/);
+assert.doesNotMatch(partial, /data-status="final"/);
 assert.ok(!partial.includes('data-status="passed"'));
 
 // 7. Puste dane: komunikat zamiast pustej listy.

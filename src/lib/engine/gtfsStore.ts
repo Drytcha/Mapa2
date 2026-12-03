@@ -2438,9 +2438,13 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
     const wantedRoute = bus.routeName.trim().toUpperCase();
     const wantedStopNorm = normalizeStopName(firstLive.name);
     const wantedHeadsignNorm = bus.headsign ? normalizeStopName(bus.headsign) : "";
-    cacheKey = `${wantedRoute}|${wantedStopNorm}|${firstLive.sequence}|${Math.round(
-      (firstLive.scheduledDeparture - candidateDays[0].toMillis()) / 60_000,
-    )}`;
+    cacheKey = JSON.stringify([
+      wantedRoute,
+      wantedStopNorm,
+      firstLive.sequence,
+      firstLive.scheduledDeparture,
+      wantedHeadsignNorm,
+    ]);
     cachedMatch = tripMatchCache.get(cacheKey);
     if (tripMatchCache.size > TRIP_MATCH_CACHE_MAX) tripMatchCache.clear();
     if (cachedMatch) {
@@ -2449,6 +2453,7 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
     }
 
     let bestScore = -1;
+    let ambiguous = false;
     for (const day of candidateDays) {
       if (cachedMatch) break;
       const dateKey = Number(day.toFormat("yyyyMMdd"));
@@ -2486,12 +2491,19 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
           bestScore = score;
           matchedTripId = trip.rawTripId;
           matchedDayStartMs = dayStartMs;
+          ambiguous = false;
+        } else if (
+          score === bestScore &&
+          (matchedTripId !== trip.rawTripId || matchedDayStartMs !== dayStartMs)
+        ) {
+          ambiguous = true;
         }
       }
     }
+    if (ambiguous) matchedTripId = null;
   }
 
-  if (matchedTripId && !cachedMatch) {
+  if (matchedTripId && !cachedMatch && cacheKey) {
     tripMatchCache.set(cacheKey, {
       tripId: matchedTripId,
       dayStartMs: matchedDayStartMs,
@@ -2613,7 +2625,7 @@ export async function getVehicleRemainingStops(
  * każdy widok pokazuje kierunek z rozkładu, gdy kurs da się dopasować.
  */
 export async function getVehicleDestinations(
-  buses: LiveBusVehicle[],
+  buses: readonly LiveBusVehicle[],
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (!buses.length) return out;
@@ -2662,8 +2674,8 @@ export async function getVehicleTripStops(bus: LiveBusVehicle): Promise<{
         scheduledDeparture: item.scheduledDeparture,
         passed: false,
       })),
-      // Kurs nierozpoznany w rozkładzie: zostaje to, co podaje GPS.
-      destination: fallback.length ? fallback[fallback.length - 1].name : null,
+      // Niepełna lista GPS nie potwierdza końcowego przystanku.
+      destination: null,
     };
   }
   const stops: VehicleTripStop[] = [];

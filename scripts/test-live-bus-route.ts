@@ -4,6 +4,7 @@ import {
   ensureGtfsSeeded,
   getCoursePreview,
   getVehicleRouteOverlay,
+  getVehicleDestinations,
   getVehicleTripStops,
 } from "../src/lib/engine/gtfsStore";
 import { buildBusMarker } from "../src/lib/busMarker";
@@ -27,10 +28,13 @@ const files: Record<string, string> = {
     "a,Wałbrzych Rynek,50.780,16.280",
     "b,Piaskowa Góra,50.790,16.290",
     "c,Kozice,50.800,16.300",
+    "d,Inny koniec,50.810,16.310",
   ].join("\n"),
   "trips.txt": [
     "route_id,service_id,trip_id,trip_headsign,block_id,shape_id",
     "r9,RS,t-bus,Kozice,9/01,",
+    "r9,RS,t-amb-a,Kozice,9/01,",
+    "r9,RS,t-amb-b,Inny koniec,9/02,",
   ].join("\n"),
   // Celowo BEZ dnia kursu: trasa autobusu nie może zależeć od kalendarza.
   "calendar_dates.txt": "service_id,date,exception_type\nRS,20261201,1\n",
@@ -39,6 +43,10 @@ const files: Record<string, string> = {
     "t-bus,10:00:00,10:00:00,a,1,0,0",
     "t-bus,10:10:00,10:10:00,b,2,0,0",
     "t-bus,10:20:00,10:20:00,c,3,0,0",
+    "t-amb-a,11:00:00,11:00:00,b,1,0,0",
+    "t-amb-a,11:10:00,11:10:00,c,2,0,0",
+    "t-amb-b,11:00:00,11:00:00,b,1,0,0",
+    "t-amb-b,11:10:00,11:10:00,d,2,0,0",
   ].join("\n"),
 };
 
@@ -100,6 +108,37 @@ const bus: LiveBusVehicle = {
     },
   ],
 };
+
+// Kierunek z potwierdzonego ID kursu, także przy pustych przystankach GPS.
+const directBus = { ...bus, tripId: "t-bus", upcomingStops: [], headsign: null };
+assert.equal((await getVehicleDestinations([directBus])).get(bus.vehicleId), "Kozice");
+const unknownBus = { ...bus, routeName: "30", headsign: null };
+assert.equal((await getVehicleDestinations([unknownBus])).size, 0);
+assert.equal(
+  (await getVehicleTripStops(unknownBus)).destination,
+  null,
+  "ostatni z kilku przystanków GPS nie jest dowodem końcowego",
+);
+const ambTime = Date.parse("2026-11-20T11:00:00+01:00");
+const ambiguous = {
+  ...bus,
+  headsign: null,
+  upcomingStops: [
+    { sequence: 1, name: "Piaskowa Góra", scheduledArrival: ambTime, scheduledDeparture: ambTime },
+  ],
+};
+assert.equal(
+  (await getVehicleDestinations([ambiguous])).size,
+  0,
+  "nie zgadujemy między równoważnymi kursami",
+);
+const withHeadsign = { ...ambiguous, headsign: "Inny koniec" };
+assert.equal((await getVehicleDestinations([withHeadsign])).get(bus.vehicleId), "Inny koniec");
+assert.equal(
+  (await getVehicleDestinations([ambiguous])).size,
+  0,
+  "wynik z inną tablicą kierunkową nie może zatruć cache",
+);
 
 // Cztery kolory, włącznie z granicami, niezależnie od przewoźnika.
 for (const [seconds, tone] of [
