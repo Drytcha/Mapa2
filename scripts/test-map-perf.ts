@@ -95,6 +95,14 @@ assert.match(
   "ogon dymka autobusu ma osobne wypełnienie wnętrza",
 );
 
+// Autobusy pozostają płaskie, niskie i bez białej obwódki.
+const busMarkerStyle = css.match(/^\.live-bus \{([^}]*)\}/m)?.[1] ?? "";
+assert.match(busMarkerStyle, /min-height: 24px;/);
+assert.match(busMarkerStyle, /border: 0;/);
+assert.doesNotMatch(busMarkerStyle, /box-shadow/);
+assert.match(css, /\.live-bus--selected \{[\s\S]*?outline:/);
+assert.match(read("src/lib/busMarker.ts"), /live-bus-favorite-badge/);
+
 // 2b. Przystanki rysowane tylko wokół widoku (mniej DOM = płynniejsze przesuwanie).
 assert.match(mapView, /const STOP_SHOW_PAD = 0\.\d+/, "zasięg dodawania markerów");
 assert.match(mapView, /const STOP_KEEP_PAD = 0\.\d+/, "bufor, zanim marker znika");

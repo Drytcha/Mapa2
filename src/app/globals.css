@@ -380,9 +380,10 @@ button {
   display: block;
   width: 9px;
   min-width: 9px;
+  min-height: 9px;
   height: 9px;
   padding: 0;
-  border: 1px solid #fff;
+  border: 0;
   border-radius: 50%;
   background: var(--route-color, #0d4f3b);
   box-shadow: none;
@@ -729,10 +730,10 @@ path.course-stop--tappable:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 28px;
+  min-height: 24px;
   padding: 0 8px;
-  border: 2px solid #fff;
-  border-radius: 14px;
+  border: 0;
+  border-radius: 12px;
   background: var(--delay-bg, #cbd5e1);
   color: var(--delay-fg, #0f172a);
   font-family: var(--font-mono);
@@ -747,9 +748,6 @@ path.course-stop--tappable:hover {
 .live-bus--selected {
   outline: 3px solid #d7f36e;
   outline-offset: 1px;
-}
-.live-bus-wrap--favorite:not(.live-bus-wrap--selected) .live-bus {
-  border-color: #e11d48;
 }
 .live-bus-arrow {
   width: 0;
