@@ -245,6 +245,15 @@ async function ensureSchema(db: D1Database): Promise<void> {
       )`,
     )
     .run();
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS hourly_observations (
+    date_id TEXT NOT NULL, hour INTEGER NOT NULL, line TEXT NOT NULL, vehicle_id TEXT NOT NULL,
+    delay_min INTEGER NOT NULL, observed_ms INTEGER NOT NULL,
+    PRIMARY KEY (date_id, hour, line, vehicle_id)
+  )`,
+    )
+    .run();
   // Indeksy z `worker/schema.sql` — bez nich filtrowanie po dacie/linii to full scan.
   await db.batch([
     db.prepare("CREATE INDEX IF NOT EXISTS idx_trip_obs_date ON trip_observations (date_id)"),
@@ -309,6 +318,11 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
       last_seen_ms = excluded.last_seen_ms`,
   );
 
+  const hourlyStmt =
+    db.prepare(`INSERT INTO hourly_observations (date_id, hour, line, vehicle_id, delay_min, observed_ms)
+    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(date_id, hour, line, vehicle_id) DO UPDATE SET
+    delay_min = excluded.delay_min, observed_ms = excluded.observed_ms
+    WHERE excluded.observed_ms > hourly_observations.observed_ms`);
   const batch: D1PreparedStatement[] = [];
   for (const pos of list) {
     const vehicleId = String(pos.vehicle?.id ?? "").trim();
@@ -329,6 +343,21 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
 
     const tripKey = buildTripKey(pos, tripIds.get(vehicleId) ?? "", nowMs);
     const id = `${dateId}|${vehicleId}|${tripKey}`;
+
+    // Zapis godzinowy tylko dla świeżego sygnału z rzeczywistą wartością opóźnienia.
+    const observedMs = Number(pos.timestamp);
+    if (
+      typeof pos.delay === "number" &&
+      Number.isFinite(pos.delay) &&
+      Number.isFinite(observedMs) &&
+      observedMs <= nowMs + 30_000 &&
+      observedMs >= nowMs - 120_000
+    ) {
+      const observed = formatWarsawDateId(observedMs);
+      batch.push(
+        hourlyStmt.bind(observed.dateId, observed.hour, line, vehicleId, delayMin, observedMs),
+      );
+    }
 
     batch.push(
       stmt.bind(
@@ -357,8 +386,9 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   // Retencja: usuń rekordy starsze niż 90 dni (porównanie tekstowe YYYY-MM-DD jest
   // poprawne leksykalnie i korzysta z indeksu idx_trip_obs_date).
   batch.push(db.prepare("DELETE FROM trip_observations WHERE date_id < ?").bind(cutoffDateId));
+  batch.push(db.prepare("DELETE FROM hourly_observations WHERE date_id < ?").bind(cutoffDateId));
 
-  const saved = batch.length - 1;
+  const saved = list.length;
   for (let i = 0; i < batch.length; i += D1_BATCH_CHUNK) {
     await db.batch(batch.slice(i, i + D1_BATCH_CHUNK));
   }
@@ -418,6 +448,38 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/history/hours") {
+      const db = getDb(env);
+      if (!db)
+        return Response.json({ records: [], dbConfigured: false }, { headers: CORS_HEADERS });
+      try {
+        await ensureSchema(db);
+        const daysParam = Number(url.searchParams.get("days") ?? MAX_HISTORY_DAYS);
+        const days = Math.min(
+          MAX_HISTORY_DAYS,
+          Math.max(1, Number.isFinite(daysParam) ? Math.floor(daysParam) : MAX_HISTORY_DAYS),
+        );
+        const offsetParam = Number(url.searchParams.get("offset") ?? 0);
+        const offset = Number.isFinite(offsetParam) ? Math.max(0, Math.floor(offsetParam)) : 0;
+        const date = shiftDateId(formatWarsawDateId(Date.now()).dateId, -(days - 1));
+        const result = await db
+          .prepare(
+            `SELECT date_id as dateId, hour, line, vehicle_id as vehicleId,
+          delay_min as delayMin, observed_ms as observedMs FROM hourly_observations
+          WHERE date_id >= ? ORDER BY date_id DESC, hour DESC, line, vehicle_id LIMIT ? OFFSET ?`,
+          )
+          .bind(date, MAX_ROWS_PER_RESPONSE, offset)
+          .all();
+        return Response.json(
+          { records: result.results ?? [], dbConfigured: true, limit: MAX_ROWS_PER_RESPONSE },
+          { headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } },
+        );
+      } catch (error) {
+        console.error("hours: D1 unavailable", error);
+        return jsonError(503, "D1 unavailable");
+      }
+    }
+
     if (url.pathname === "/api/history/trips") {
       const db = getDb(env);
       if (!db) {
@@ -435,6 +497,8 @@ export default {
           MAX_ROWS_PER_RESPONSE,
           Math.max(1, Number.isFinite(limitParam) ? limitParam : MAX_ROWS_PER_RESPONSE),
         );
+        const offsetParam = Number(url.searchParams.get("offset") ?? 0);
+        const offset = Number.isFinite(offsetParam) ? Math.max(0, Math.floor(offsetParam)) : 0;
         const { dateId } = formatWarsawDateId(Date.now());
         const retentionStart = shiftDateId(dateId, -(MAX_HISTORY_DAYS - 1));
         const requestedFrom = url.searchParams.get("from");
@@ -467,10 +531,10 @@ export default {
               max_delay_min as maxDelayMin, first_seen_ms as firstSeenMs, last_seen_ms as lastSeenMs
             FROM trip_observations
             WHERE date_id >= ? AND date_id <= ?
-            ORDER BY first_seen_ms DESC
-            LIMIT ?`,
+            ORDER BY first_seen_ms DESC, id DESC
+            LIMIT ? OFFSET ?`,
           )
-          .bind(minDateId, maxDateId, limit)
+          .bind(minDateId, maxDateId, limit, offset)
           .all();
 
         return Response.json(

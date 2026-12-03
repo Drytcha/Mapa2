@@ -59,3 +59,37 @@ assert.deepEqual(summarizeDelay([rows[0], rows[1], rows[2]]), {
 });
 assert.deepEqual(summarizeDelay([]), { count: 0, onTime: 0, average: 0, p90: 0 });
 console.log("OK: historia wozów offline i statystyki GPS");
+
+// Stare rekordy dają tylko rzeczywiste pierwsze/ostatnie próbki, bez dopisywania godzin pośrednich.
+const { mergeHourlyObservations } = await import("../src/lib/historyInsights");
+const first = Date.parse("2026-12-03T06:59:00+01:00");
+const last = Date.parse("2026-12-03T09:01:00+01:00");
+const legacy = {
+  ...record("10", "5", last, 4, "2026-12-03", 6),
+  firstSeenMs: first,
+  firstDelayMin: 1,
+};
+const result = mergeHourlyObservations([legacy], []);
+assert.deepEqual(
+  result.map((sample) => [sample.hour, sample.delayMin]),
+  [
+    [6, 1],
+    [9, 4],
+  ],
+);
+assert.equal(
+  mergeHourlyObservations(
+    [legacy],
+    [
+      {
+        dateId: "2026-12-03",
+        hour: 7,
+        line: "5",
+        vehicleId: "10",
+        delayMin: 2,
+        observedMs: first + 120_000,
+      },
+    ],
+  ).length,
+  3,
+);

@@ -253,7 +253,7 @@ assert.equal(
   `stmt.bind(...) ma mieć ${sqlColumns.length} argumentów (jest ${bindArgs.length})`,
 );
 
-const selectList = worker.match(/`SELECT\s+([\s\S]*?)FROM trip_observations\s+WHERE date_id >= \?/);
+const selectList = worker.match(/`SELECT\s+([^`]*?)FROM trip_observations\s+WHERE date_id >= \?/);
 assert.ok(selectList, "API /trips ma zapytanie SELECT z filtrem po dacie");
 const selectFields = sorted(
   (selectList[1] as string)
@@ -392,7 +392,7 @@ for (const [configured, staticPages, expected] of [
 }
 assert.match(
   historyStore,
-  /fetch\(`\$\{base\}\/trips\?\$\{query\}`/,
+  /fetch\(`\$\{base\}\/\$\{endpoint\}\?\$\{query\}`/,
   "historia zdalna używa skonfigurowanego adresu (relative `/api/...` na GitHub Pages to 404)",
 );
 assert.doesNotMatch(
@@ -519,7 +519,7 @@ const request = (query: string) =>
     DB: fakeDb,
   });
 assert.equal((await request(`from=${today}&to=${today}`)).status, 200);
-assert.deepEqual(selected, [today, today, 20_000]);
+assert.deepEqual(selected, [today, today, 20_000, 0]);
 assert.equal((await request("from=2026-02-30")).status, 400);
 assert.equal((await request("to=bogus")).status, 400);
 console.log("OK: API historii filtruje zakres dat i odrzuca niepoprawne daty");
@@ -560,3 +560,56 @@ const navigation = await workerHandler.fetch(new Request("https://example.test/"
 });
 assert.equal(navigation.status, 200, "SPA fallback działa dla nawigacji");
 console.log("OK: Worker nie zwraca SPA HTML jako brakującego assetu");
+
+// Cron zapisuje rzeczywiste, świeże próbki do ich własnej godziny, bez pustego delay.
+const writes: Array<{ sql: string; values: unknown[] }> = [];
+const cronDb = {
+  prepare(sql: string) {
+    let values: unknown[] = [];
+    const stmt = {
+      bind(...args: unknown[]) {
+        values = args;
+        return stmt;
+      },
+      async all() {
+        return { results: [] };
+      },
+      async first() {
+        return null;
+      },
+      async run() {
+        return {};
+      },
+      snapshot() {
+        return { sql, values };
+      },
+    };
+    return stmt;
+  },
+  async batch(statements: Array<{ snapshot(): { sql: string; values: unknown[] } }>) {
+    writes.push(...statements.map((statement) => statement.snapshot()));
+    return [];
+  },
+};
+const savedFetch = globalThis.fetch;
+try {
+  const now = Date.now();
+  globalThis.fetch = async (input) =>
+    String(input).includes("/positions/")
+      ? Response.json({
+          positions: [
+            { vehicle: { id: "1" }, routeName: "5", timestamp: now, delay: 120_000 },
+            { vehicle: { id: "2" }, routeName: "5", timestamp: now, delay: null },
+            { vehicle: { id: "3" }, routeName: "5", timestamp: now - 180_000, delay: 0 },
+          ],
+        })
+      : new Response("", { status: 503 });
+  await workerHandler.scheduled({}, { DB: cronDb });
+  const hourly = writes.filter((entry) => entry.sql.includes("INSERT INTO hourly_observations"));
+  assert.equal(hourly.length, 1);
+  assert.equal(hourly[0].values[3], "1");
+  assert.equal(hourly[0].values[4], 2);
+  assert.ok(writes.some((entry) => entry.sql.includes("DELETE FROM hourly_observations")));
+} finally {
+  globalThis.fetch = savedFetch;
+}

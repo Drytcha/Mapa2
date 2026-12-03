@@ -8,10 +8,13 @@ import {
   clearAllHistoryRecords,
   computeHistoryAnalytics,
   computeLiveAnalytics,
-  loadAllHistoryRecords,
+  loadHistoryWithStatus,
+  loadHourlyObservations,
+  type HourlyObservation,
   type HistoricalTripRecord,
   type TimeOfDayFilter,
 } from "@/lib/analyticsHistoryStore";
+import { mergeHourlyObservations } from "@/lib/historyInsights";
 import { isPlannerOnlyLine } from "@/lib/core/text";
 import { cn } from "@/utils/cn";
 import type { LiveBusVehicle } from "@/lib/types";
@@ -54,6 +57,10 @@ export default function AnalyticsPanel({
   // Historia (max 90 dni / 3 miesiące)
   const [historyRecords, setHistoryRecords] = useState<HistoricalTripRecord[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyRemoteAvailable, setHistoryRemoteAvailable] = useState<boolean | null>(null);
+  const [hourlyRemoteAvailable, setHourlyRemoteAvailable] = useState<boolean | null>(null);
+  const [hourlyRecords, setHourlyRecords] = useState<HourlyObservation[]>([]);
+  const [historyReload, setHistoryReload] = useState(0);
   const [daysRange, setDaysRange] = useState<7 | 30 | 90>(7);
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDayFilter>("all");
   const [selectedLine, setSelectedLine] = useState<string>("all");
@@ -63,18 +70,34 @@ export default function AnalyticsPanel({
   useEffect(() => {
     if (tab !== "history") return;
     let cancelled = false;
+    let sequence = 0;
     setHistoryLoading(true);
-    loadAllHistoryRecords()
-      .then((records) => {
-        if (!cancelled) setHistoryRecords(records);
-      })
-      .finally(() => {
-        if (!cancelled) setHistoryLoading(false);
-      });
+    const refresh = () => {
+      const current = ++sequence;
+      void Promise.all([loadHistoryWithStatus(), loadHourlyObservations()])
+        .then(([history, hourly]) => {
+          if (cancelled || current !== sequence) return;
+          setHistoryRecords(history.records);
+          setHistoryRemoteAvailable(history.remoteAvailable);
+          setHourlyRecords(hourly ?? []);
+          setHourlyRemoteAvailable(hourly !== null);
+          setHistoryLoading(false);
+        })
+        .catch(() => {
+          if (!cancelled && current === sequence) {
+            setHistoryRemoteAvailable(false);
+            setHourlyRemoteAvailable(false);
+            setHistoryLoading(false);
+          }
+        });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
-  }, [tab, vehicles.length]);
+  }, [tab, historyReload]);
 
   const visibleVehicles = useMemo(
     () => (isPlanner ? vehicles : vehicles.filter((v) => !isPlannerOnlyLine(v.routeName))),
@@ -83,6 +106,17 @@ export default function AnalyticsPanel({
   const visibleHistoryRecords = useMemo(
     () => (isPlanner ? historyRecords : historyRecords.filter((r) => !isPlannerOnlyLine(r.line))),
     [historyRecords, isPlanner],
+  );
+
+  const chartHours = useMemo(
+    () =>
+      mergeHourlyObservations(
+        visibleHistoryRecords,
+        isPlanner
+          ? hourlyRecords
+          : hourlyRecords.filter((record) => !isPlannerOnlyLine(record.line)),
+      ),
+    [visibleHistoryRecords, hourlyRecords, isPlanner],
   );
 
   const hourRecords = useMemo(
@@ -636,6 +670,22 @@ export default function AnalyticsPanel({
             </div>
           </div>
 
+          {!historyLoading &&
+            (historyRemoteAvailable === false || hourlyRemoteAvailable === false) && (
+              <div
+                role="alert"
+                className="rounded-lg border border-amber-500 bg-surface p-3 text-tiny text-ink"
+              >
+                Nie udało się pobrać pełnej historii z serwera. Widoczne dane mogą być niepełne.
+                <button
+                  type="button"
+                  className="ml-2 underline"
+                  onClick={() => setHistoryReload((value) => value + 1)}
+                >
+                  Spróbuj ponownie
+                </button>
+              </div>
+            )}
           {!historyLoading && visibleHistoryRecords.length > 0 && (
             <VehicleHistory
               records={hourRecords}
@@ -680,7 +730,7 @@ export default function AnalyticsPanel({
                   <div className="rounded-lg border border-line/70 bg-surface/80 p-2">
                     <div className="flex items-center gap-1 text-tiny font-bold text-mute">
                       <Clock className="h-3 w-3" />
-                      Najgorsza godzina
+                      Najgorsza godzina pierwszej obserwacji
                     </div>
                     {history.worstHour ? (
                       <>
@@ -721,7 +771,8 @@ export default function AnalyticsPanel({
                   onClick={() => setSelectedHour(null)}
                   className="min-h-9 rounded-lg border border-brand/40 bg-brand-soft px-3 text-2sm font-bold text-brand-ink"
                 >
-                  Godzina {String(selectedHour).padStart(2, "0")}:00 · pokaż wszystkie godziny
+                  Pierwsza obserwacja {String(selectedHour).padStart(2, "0")}:00 · pokaż wszystkie
+                  godziny
                 </button>
               )}
               {/* 6 kart KPI historycznych */}
@@ -831,6 +882,7 @@ export default function AnalyticsPanel({
               </div>
               <HistoryCharts
                 records={visibleHistoryRecords}
+                hourlyRecords={chartHours}
                 days={daysRange}
                 line={selectedLine}
                 timeOfDay={timeOfDay}
