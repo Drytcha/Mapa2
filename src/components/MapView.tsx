@@ -129,6 +129,8 @@ export interface KursowkaShapeOverlay {
    * pojazdem rysujemy na szaro (już przejechana), a część przed nim na zielono.
    */
   liveVehicleId?: string | null;
+  /** Kurs wywnioskowany z rozkładu, bez potwierdzenia GPS. */
+  estimated?: boolean;
   /** Różnica numeracji GPS i rozkładu dla wybranego kursu. */
   liveSequenceOffset?: number;
 }
@@ -1291,12 +1293,13 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       nearIndex: routeDoneIndexRef.current.get(vehicleId) ?? null,
       ...(range ?? {}),
     };
-    const gpsSplit = bus ? splitRouteAtBus(path, bus, options) : null;
-    const stopSplit = gpsSplit
-      ? null
-      : splitRouteAtLastPassedStop(path, overlay.stops, adjustedSequence, {
-          nearIndex: range?.minIndex ?? options.nearIndex,
-        });
+    const gpsSplit = bus && !overlay.estimated ? splitRouteAtBus(path, bus, options) : null;
+    const stopSplit =
+      gpsSplit || overlay.estimated
+        ? null
+        : splitRouteAtLastPassedStop(path, overlay.stops, adjustedSequence, {
+            nearIndex: range?.minIndex ?? options.nearIndex,
+          });
     const split = gpsSplit ?? stopSplit;
     onRouteProgressStatusChange?.(gpsSplit ? "gps" : stopSplit ? "stops" : "unknown");
     if (gpsSplit) routeDoneIndexRef.current.set(vehicleId, gpsSplit.index);
@@ -1604,12 +1607,31 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
   const tripDestinationKey = useMemo(
     () =>
       liveBuses
-        .map((bus) => `${bus.vehicleId}:${bus.tripId ?? ""}`)
+        .map((bus) =>
+          JSON.stringify([
+            bus.vehicleId,
+            bus.routeName,
+            bus.tripId,
+            bus.dutyCode,
+            bus.dutyStatus,
+            bus.headsign,
+            bus.upcomingStops[0]?.sequence,
+            bus.upcomingStops[0]?.scheduledDeparture,
+            ...(!bus.headsign && !bus.upcomingStops.length
+              ? [bus.lat, bus.lon, bus.timestamp, bus.delaySeconds]
+              : []),
+          ]),
+        )
         .sort()
         .join(","),
     [liveBuses],
   );
   const [tripDestinations, setTripDestinations] = useState<Map<string, string>>(new Map());
+  const [destinationTick, setDestinationTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setDestinationTick((tick) => tick + 1), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
   useEffect(() => {
     if (!showLiveBuses || !liveBuses.length) {
       setTripDestinations((prev) => (prev.size ? new Map() : prev));
@@ -1628,9 +1650,9 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       cancelled = true;
       window.clearTimeout(timer);
     };
-    // Zależymy wyłącznie od sygnatury kursów — kolejne pozycje GPS nie zmieniają kierunku.
+    // Pozycja jest uwzględniona tylko, gdy kurs może być szacowany z rozkładu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tripDestinationKey, showLiveBuses]);
+  }, [tripDestinationKey, showLiveBuses, destinationTick]);
 
   /* Wspólna, ograniczona do 30 kl./s pętla ruchu widocznych autobusów GPS */
   useEffect(() => {

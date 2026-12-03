@@ -766,6 +766,7 @@ export function LiveBusCard({
 
   const [tripStops, setTripStops] = useState<Awaited<ReturnType<typeof getVehicleTripStops>>>({
     complete: false,
+    estimated: false,
     stops: [],
     destination: null,
   });
@@ -782,11 +783,16 @@ export function LiveBusCard({
 
   const firstSeq = bus.upcomingStops[0]?.sequence ?? -1;
   const firstDep = bus.upcomingStops[0]?.scheduledDeparture ?? 0;
+  const estimateLat = !bus.headsign && firstSeq === -1 ? bus.lat : 0;
+  const estimateLon = !bus.headsign && firstSeq === -1 ? bus.lon : 0;
+  const estimateTime = !bus.headsign && firstSeq === -1 ? bus.timestamp : 0;
+  const estimateDelay = !bus.headsign && firstSeq === -1 ? bus.delaySeconds : 0;
 
   useEffect(() => {
     // Najpierw to, co wie GPS, żeby karta nigdy nie była pusta.
     setTripStops({
       complete: false,
+      estimated: false,
       stops: bus.upcomingStops.map((item) => ({ ...item, passed: false })),
       destination: bus.headsign ?? null,
     });
@@ -803,7 +809,33 @@ export function LiveBusCard({
     return () => {
       cancelled = true;
     };
-  }, [bus.vehicleId, bus.tripId, bus.routeName, bus.headsign, firstSeq, firstDep]);
+  }, [
+    bus.vehicleId,
+    bus.tripId,
+    bus.routeName,
+    bus.headsign,
+    firstSeq,
+    firstDep,
+    bus.dutyCode,
+    bus.dutyStatus,
+    estimateLat,
+    estimateLon,
+    estimateTime,
+    estimateDelay,
+  ]);
+
+  useEffect(() => {
+    if (!tripStops.estimated) return;
+    const remaining = Math.max(0, bus.timestamp + 90_000 - Date.now());
+    const timer = window.setTimeout(() => {
+      setTripStops((current) =>
+        current.estimated
+          ? { complete: false, estimated: false, stops: [], destination: null }
+          : current,
+      );
+    }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [tripStops.estimated, bus.timestamp]);
 
   const vehNum = formatVehicleNumber(bus.vehicleId);
   const duty = dutyLabel(bus);
@@ -811,10 +843,12 @@ export function LiveBusCard({
   const sameLineDuty = isSameDutyLine(bus.routeName, cleanDutyCode);
   // Kierunek z rozkładu ma pierwszeństwo nad tablicą kierunkową GPS (ta bywa
   // nieaktualna i pokazuje np. „Nowy Julianów” dla linii 11 jadącej do Kozic).
-  const destination = tripStops.destination || bus.headsign || "";
+  const destination = tripStops.destination
+    ? `${tripStops.estimated ? "Plan: " : ""}${tripStops.destination}`
+    : bus.headsign || "";
 
   const variant = tripVariantLabel(bus.routeName, tripStops.stops, destination);
-  const waiting = waitingForDeparture(tripStops.stops, {
+  const waiting = waitingForDeparture(tripStops.estimated ? [] : tripStops.stops, {
     delaySeconds: bus.delaySeconds,
     isRealtime: true,
     nowMs: bus.timestamp || Date.now(),
@@ -1123,6 +1157,7 @@ export function LiveBusCard({
             <LiveBusRunPanel
               stops={tripStops.stops}
               complete={tripStops.complete}
+              estimated={tripStops.estimated}
               loading={stopsLoading}
               delaySeconds={bus.delaySeconds}
               isRealtime

@@ -81,6 +81,20 @@ assert.match(partial, /pokazano tylko znane przystanki GPS/);
 assert.doesNotMatch(partial, /data-status="final"/);
 assert.ok(!partial.includes('data-status="passed"'));
 
+const estimate = renderToStaticMarkup(
+  <LiveBusRunPanel
+    stops={stops.filter((item) => !item.passed)}
+    complete
+    estimated
+    loading={false}
+    delaySeconds={0}
+    isRealtime
+  />,
+);
+assert.match(estimate, /Przypuszczalny kurs z rozkładu/);
+assert.doesNotMatch(estimate, /data-status="current"|data-status="next"|data-status="passed"/);
+assert.doesNotMatch(estimate, /Prognoza GPS:/);
+
 // 7. Puste dane: komunikat zamiast pustej listy.
 const empty = renderToStaticMarkup(
   <LiveBusRunPanel stops={[]} complete={false} loading delaySeconds={0} isRealtime={false} />,

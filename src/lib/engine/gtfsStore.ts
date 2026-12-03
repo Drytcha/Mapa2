@@ -2384,6 +2384,8 @@ export async function searchGtfsStops(query: string, limit = 8): Promise<GtfsSto
 }
 
 interface VehicleTripMatch {
+  /** Dopasowanie na podstawie rozkładu i położenia, nie potwierdzenie GPS. */
+  estimated?: boolean;
   tripId: string;
   /** Początek dnia obsługi kursu (ms); obsługuje kursy po północy (>24:00). */
   dayStartMs: number;
@@ -2510,7 +2512,21 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
     });
   }
 
-  if (!matchedTripId) return null;
+  if (!matchedTripId) {
+    const estimate = inferScheduledTrip(store.base, bus);
+    if (!estimate) return null;
+    const stops = store.base.rawStopTimesByTrip.get(estimate.tripId);
+    if (!stops?.length) return null;
+    return {
+      tripId: estimate.tripId,
+      dayStartMs: estimate.dayStartMs,
+      estimated: true,
+      seqOffset: 0,
+      minSeq: stops[0].stopSequence,
+      stops,
+      liveBySeq: new Map(),
+    };
+  }
 
   const stops = store.base.rawStopTimesByTrip.get(matchedTripId);
   if (!stops || !stops.length) return null;
@@ -2570,6 +2586,7 @@ export async function getVehicleRouteOverlay(bus: LiveBusVehicle): Promise<{
   stops: Array<{ name: string; lat: number; lon: number; sequence: number }>;
   /** Różnica między numeracją GPS a stop_sequence w tym kursie. */
   liveSequenceOffset: number;
+  estimated: boolean;
 } | null> {
   const store = await seededWithShapes();
   const match = await resolveVehicleTrip(bus);
@@ -2600,11 +2617,12 @@ export async function getVehicleRouteOverlay(bus: LiveBusVehicle): Promise<{
   const polylines = repaired.polylines.length > 0 ? repaired.polylines : [path];
   const route = store.base.routesById.get(trip.routeId);
   return {
-    title: `Trasa linii ${bus.routeName || trip.routeShort}`,
+    title: `Trasa linii ${bus.routeName || trip.routeShort}${match?.estimated ? " (przypuszczalny kurs z rozkładu)" : ""}`,
     color: route?.color || bus.routeColor || "#0d4f3b",
     polylines,
     stops,
     liveSequenceOffset: match?.seqOffset ?? 0,
+    estimated: Boolean(match?.estimated),
   };
 }
 
@@ -2635,7 +2653,7 @@ export async function getVehicleDestinations(
     const stops = match?.stops;
     if (!stops?.length) continue;
     const last = stopPointFor(store.base, stops[stops.length - 1].stopId);
-    if (last?.name) out.set(bus.vehicleId, last.name);
+    if (last?.name) out.set(bus.vehicleId, match?.estimated ? `Plan: ${last.name}` : last.name);
   }
   return out;
 }
@@ -2647,11 +2665,11 @@ export async function getVehicleDestinations(
  */
 const scheduleDutyIndex = new WeakMap<ParsedArchiveBase, Map<string, RawTripDetail[]>>();
 
-export function inferScheduledDestination(
+function inferScheduledTrip(
   base: ParsedArchiveBase,
   bus: LiveBusVehicle,
   nowMs: number = Date.now(),
-): string | null {
+): { tripId: string; dayStartMs: number; destination: string } | null {
   if (bus.dutyStatus !== "confirmed" || !bus.dutyCode || bus.headsign || bus.upcomingStops.length)
     return null;
   if (!Number.isFinite(bus.lat) || !Number.isFinite(bus.lon) || !Number.isFinite(bus.timestamp))
@@ -2678,7 +2696,7 @@ export function inferScheduledDestination(
     ? Math.max(-1200, Math.min(1200, bus.delaySeconds))
     : 0;
   const plannedMs = bus.timestamp - delay * 1000;
-  const destinations = new Map<string, string>();
+  const matches = new Map<string, { tripId: string; dayStartMs: number; destination: string }>();
   for (const day of [ref.startOf("day"), ref.minus({ days: 1 }).startOf("day")]) {
     const services = base.serviceIdsByDate.get(Number(day.toFormat("yyyyMMdd")));
     if (!services?.size) continue;
@@ -2703,10 +2721,23 @@ export function inferScheduledDestination(
       if (!close || !stops.length) continue;
       const last = stopPointFor(base, stops[stops.length - 1].stopId);
       const name = last?.name?.trim();
-      if (name) destinations.set(normalizeStopName(name), name);
+      if (name)
+        matches.set(`${trip.rawTripId}|${start}`, {
+          tripId: trip.rawTripId,
+          dayStartMs: start,
+          destination: name,
+        });
     }
   }
-  return destinations.size === 1 ? [...destinations.values()][0] : null;
+  return matches.size === 1 ? [...matches.values()][0] : null;
+}
+
+export function inferScheduledDestination(
+  base: ParsedArchiveBase,
+  bus: LiveBusVehicle,
+  nowMs: number = Date.now(),
+): string | null {
+  return inferScheduledTrip(base, bus, nowMs)?.destination ?? null;
 }
 
 export async function getScheduledVehicleDestinations(
@@ -2744,6 +2775,7 @@ export interface VehicleTripStop {
  */
 export async function getVehicleTripStops(bus: LiveBusVehicle): Promise<{
   complete: boolean;
+  estimated: boolean;
   stops: VehicleTripStop[];
   /** Ostatni przystanek kursu z rozkładu (kierunek pewniejszy niż tablica GPS). */
   destination: string | null;
@@ -2754,6 +2786,7 @@ export async function getVehicleTripStops(bus: LiveBusVehicle): Promise<{
   if (!match) {
     return {
       complete: false,
+      estimated: false,
       stops: fallback.map((item) => ({
         sequence: item.sequence,
         name: item.name,
@@ -2783,7 +2816,12 @@ export async function getVehicleTripStops(bus: LiveBusVehicle): Promise<{
   // kierunkowej GPS: ta potrafi pokazywać nieaktualny kierunek (np. linię 11
   // „do Nowego Julianowa”, choć kurs kończy na pętli Kozice).
   const destination = stops.length ? stops[stops.length - 1].name : null;
-  return { complete: stops.length >= fallback.length, stops, destination };
+  return {
+    complete: stops.length >= fallback.length,
+    estimated: Boolean(match.estimated),
+    stops,
+    destination,
+  };
 }
 
 /** Zwraca uporządkowaną listę przystanków pojedynczego kursu do wczytania w Planerze tras. */

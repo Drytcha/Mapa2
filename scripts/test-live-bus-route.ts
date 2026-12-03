@@ -200,6 +200,22 @@ assert.equal(
   null,
   "niejednoznaczny koniec",
 );
+// Ten sam przypuszczalny kurs trafia do kierunku, karty i trasy, z jawnym oznaczeniem.
+const originalNow = Date.now;
+Date.now = () => stopB;
+try {
+  assert.equal((await getVehicleDestinations([scheduleBus])).get(bus.vehicleId), "Plan: Kozice");
+  const estimatedRun = await getVehicleTripStops(scheduleBus);
+  assert.equal(estimatedRun.estimated, true);
+  assert.equal(estimatedRun.destination, "Kozice");
+  assert.equal(estimatedRun.stops.length, 3);
+  assert.ok(estimatedRun.stops.every((s) => !s.passed));
+  const estimatedRoute = await getVehicleRouteOverlay(scheduleBus);
+  assert.equal(estimatedRoute?.estimated, true);
+  assert.match(estimatedRoute?.title ?? "", /przypuszczalny/);
+} finally {
+  Date.now = originalNow;
+}
 baseForInference.serviceIdsByDate.delete(20261120);
 assert.equal(
   inferScheduledDestination(baseForInference, scheduleBus, stopB),
