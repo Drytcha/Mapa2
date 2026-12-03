@@ -89,7 +89,7 @@ import type { StopDisplayMode } from "@/lib/visibility";
 export type { StopDisplayMode };
 import GtfsSchedule from "./GtfsSchedule";
 import LiveBusRunPanel from "./LiveBusRunPanel";
-import { getVehicleTripStops } from "@/lib/engine/gtfsStore";
+import { getTerminalDeparture, getVehicleTripStops } from "@/lib/engine/gtfsStore";
 import { FUTURE_ROUTE_COLOR, pastRouteColor } from "@/lib/routeProgress";
 import { describeLinePeriods, describeSighting, type FavoriteBusSighting } from "@/lib/favorites";
 import { formatWarsawClock, formatWarsawShortDate } from "@/lib/core/time";
@@ -837,6 +837,31 @@ export function LiveBusCard({
     return () => window.clearTimeout(timer);
   }, [tripStops.estimated, bus.timestamp]);
 
+  const [terminalDeparture, setTerminalDeparture] = useState<{ atMs: number; line: string } | null>(
+    null,
+  );
+  const [departureNow, setDepartureNow] = useState(Date.now());
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = () => {
+      setDepartureNow(Date.now());
+      void getTerminalDeparture(bus)
+        .then((departure) => {
+          if (!cancelled) setTerminalDeparture(departure);
+        })
+        .catch(() => {
+          if (!cancelled) setTerminalDeparture(null);
+        });
+    };
+    setTerminalDeparture(null);
+    refresh();
+    const timer = window.setInterval(refresh, 10_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [bus]);
+
   const vehNum = formatVehicleNumber(bus.vehicleId);
   const duty = dutyLabel(bus);
   const cleanDutyCode = duty.code ? formatDutyCode(duty.code, "/") : null;
@@ -848,11 +873,16 @@ export function LiveBusCard({
     : bus.headsign || "";
 
   const variant = tripVariantLabel(bus.routeName, tripStops.stops, destination);
-  const waiting = waitingForDeparture(tripStops.estimated ? [] : tripStops.stops, {
-    delaySeconds: bus.delaySeconds,
-    isRealtime: true,
-    nowMs: bus.timestamp || Date.now(),
-  });
+  const waiting = waitingForDeparture(
+    tripStops.estimated || !tripStops.complete || departureNow - bus.timestamp > 90_000
+      ? []
+      : tripStops.stops,
+    {
+      delaySeconds: bus.delaySeconds,
+      isRealtime: true,
+      nowMs: departureNow,
+    },
+  );
 
   return (
     <div
@@ -1052,7 +1082,11 @@ export function LiveBusCard({
               className="rounded-full px-1.5 py-0.5"
               style={{ background: style.bg, color: style.fg }}
             >
-              {waiting.waiting ? waiting.label : describeDelay(bus.delaySeconds)}
+              {terminalDeparture && terminalDeparture.atMs > departureNow
+                ? `Planowy odjazd ${terminalDeparture.line} za ${Math.ceil((terminalDeparture.atMs - departureNow) / 60_000)} min`
+                : waiting.waiting
+                  ? `Odjazd za ${Math.ceil((waiting.atMs - departureNow) / 60_000)} min`
+                  : describeDelay(bus.delaySeconds)}
             </span>
             <span className="rounded-full bg-raised px-1.5 py-0.5 text-ink-soft ring-1 ring-line">
               {vehicleChipLabel(bus.vehicleId)}

@@ -7,6 +7,7 @@ import {
   getVehicleDestinations,
   inferScheduledDestination,
   getVehicleTripStops,
+  findTerminalDeparture,
 } from "../src/lib/engine/gtfsStore";
 import { buildBusMarker } from "../src/lib/busMarker";
 import { DELAY_STYLES, delayTone } from "../src/lib/delay";
@@ -216,6 +217,59 @@ try {
 } finally {
   Date.now = originalNow;
 }
+// Przerwa: tylko następny kurs tej samej brygady, po dojeździe do końcowego.
+const currentTrip = baseForInference.rawTripsById.get("t-bus")!;
+const following = {
+  ...currentTrip,
+  rawTripId: "next",
+  startMinutes: 10 * 60 + 30,
+  endMinutes: 10 * 60 + 50,
+  firstStopId: currentTrip.lastStopId,
+};
+const terminalBase = { ...baseForInference, rawTrips: [currentTrip, following] };
+const terminalNow = stopB + 11 * 60_000;
+const terminalBus = { ...scheduleBus, lat: 50.8, lon: 16.3, timestamp: terminalNow };
+const current = { tripId: "t-bus", dayStartMs: stopB - 610 * 60_000 };
+assert.deepEqual(findTerminalDeparture(terminalBase, terminalBus, current, terminalNow), {
+  atMs: stopB + 20 * 60_000,
+  line: "9",
+});
+assert.equal(
+  findTerminalDeparture(terminalBase, { ...terminalBus, lat: 50.79 }, current, terminalNow),
+  null,
+);
+assert.equal(
+  findTerminalDeparture(
+    terminalBase,
+    { ...terminalBus, dutyStatus: "unresolved" },
+    current,
+    terminalNow,
+  ),
+  null,
+);
+assert.equal(
+  findTerminalDeparture(terminalBase, terminalBus, { ...current, estimated: true }, terminalNow),
+  null,
+);
+assert.equal(findTerminalDeparture(terminalBase, terminalBus, current, terminalNow + 91_000), null);
+assert.equal(
+  findTerminalDeparture(
+    { ...terminalBase, rawTrips: [currentTrip, following, { ...following, rawTripId: "other" }] },
+    terminalBus,
+    current,
+    terminalNow,
+  ),
+  null,
+);
+assert.equal(
+  findTerminalDeparture(
+    { ...terminalBase, rawTrips: [currentTrip, { ...following, firstStopId: "a" }] },
+    terminalBus,
+    current,
+    terminalNow,
+  ),
+  null,
+);
 baseForInference.serviceIdsByDate.delete(20261120);
 assert.equal(
   inferScheduledDestination(baseForInference, scheduleBus, stopB),

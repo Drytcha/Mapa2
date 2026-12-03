@@ -2732,6 +2732,86 @@ function inferScheduledTrip(
   return matches.size === 1 ? [...matches.values()][0] : null;
 }
 
+/** Następny planowy odjazd po zakończeniu rozpoznanego kursu, nie prognoza GPS. */
+export function findTerminalDeparture(
+  base: ParsedArchiveBase,
+  bus: LiveBusVehicle,
+  current: { tripId: string; dayStartMs: number; estimated?: boolean },
+  nowMs = Date.now(),
+): { atMs: number; line: string } | null {
+  if (
+    bus.dutyStatus !== "confirmed" ||
+    !bus.dutyCode ||
+    current.estimated ||
+    !Number.isFinite(bus.timestamp) ||
+    bus.timestamp > nowMs + 30_000 ||
+    nowMs - bus.timestamp > 90_000 ||
+    !Number.isFinite(bus.lat) ||
+    !Number.isFinite(bus.lon)
+  )
+    return null;
+  const trip = base.rawTripsById.get(current.tripId);
+  if (
+    !trip ||
+    normalizeDutyCode(trip.kursowkaCode).toUpperCase() !==
+      normalizeDutyCode(bus.dutyCode).toUpperCase()
+  )
+    return null;
+  const serviceDate = DateTime.fromMillis(current.dayStartMs, { zone: ZONE });
+  if (!base.serviceIdsByDate.get(Number(serviceDate.toFormat("yyyyMMdd")))?.has(trip.serviceId))
+    return null;
+  const terminal = stopPointFor(base, trip.lastStopId);
+  if (
+    !terminal ||
+    distanceCoords(bus.lat, bus.lon, terminal.lat, terminal.lon) > 150 ||
+    nowMs < current.dayStartMs + trip.endMinutes * 60_000 - 120_000
+  )
+    return null;
+  const ref = DateTime.fromMillis(nowMs, { zone: ZONE }).startOf("day");
+  const candidates: Array<{ atMs: number; line: string; tripId: string; stopId: string }> = [];
+  for (const day of [ref.minus({ days: 1 }), ref, ref.plus({ days: 1 })]) {
+    const services = base.serviceIdsByDate.get(Number(day.toFormat("yyyyMMdd")));
+    if (!services?.size) continue;
+    for (const next of base.rawTrips) {
+      if (
+        next.technicalCode ||
+        !services.has(next.serviceId) ||
+        normalizeDutyCode(next.kursowkaCode).toUpperCase() !==
+          normalizeDutyCode(bus.dutyCode).toUpperCase()
+      )
+        continue;
+      const atMs = day.toMillis() + next.startMinutes * 60_000;
+      if (atMs <= nowMs || atMs > nowMs + 120 * 60_000) continue;
+      candidates.push({
+        atMs,
+        line: next.routeShort,
+        tripId: next.rawTripId,
+        stopId: next.firstStopId,
+      });
+    }
+  }
+  candidates.sort((a, b) => a.atMs - b.atMs);
+  const next = candidates[0];
+  if (!next || (candidates[1] && candidates[1].atMs === next.atMs)) return null;
+  const first = stopPointFor(base, next.stopId);
+  if (
+    !first ||
+    distanceCoords(terminal.lat, terminal.lon, first.lat, first.lon) > 150 ||
+    distanceCoords(bus.lat, bus.lon, first.lat, first.lon) > 150
+  )
+    return null;
+  return { atMs: next.atMs, line: next.line };
+}
+
+export async function getTerminalDeparture(
+  bus: LiveBusVehicle,
+): Promise<{ atMs: number; line: string } | null> {
+  const match = await resolveVehicleTrip(bus);
+  if (!match) return null;
+  const store = await ensureGtfsSeeded();
+  return findTerminalDeparture(store.base, bus, match);
+}
+
 export function inferScheduledDestination(
   base: ParsedArchiveBase,
   bus: LiveBusVehicle,
