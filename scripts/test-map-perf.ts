@@ -97,7 +97,7 @@ assert.match(
 
 // Autobusy pozostają płaskie, niskie i bez białej obwódki.
 const busMarkerStyle = css.match(/^\.live-bus \{([^}]*)\}/m)?.[1] ?? "";
-assert.match(busMarkerStyle, /min-height: 24px;/);
+assert.match(busMarkerStyle, /min-height: 22px;/);
 assert.match(busMarkerStyle, /border: 0;/);
 assert.doesNotMatch(busMarkerStyle, /box-shadow/);
 assert.match(css, /\.live-bus--selected \{[\s\S]*?outline:/);
