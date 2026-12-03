@@ -2640,6 +2640,93 @@ export async function getVehicleDestinations(
   return out;
 }
 
+/**
+ * Kierunek wyłącznie przewidywany z rozkładu, jeśli GPS nie podaje kursu.
+ * Potwierdzona brygada, aktywny serwis, linia, czas i bliskość właściwego
+ * przystanku muszą pasować jednocześnie. To nie dowód wykonania kursu.
+ */
+const scheduleDutyIndex = new WeakMap<ParsedArchiveBase, Map<string, RawTripDetail[]>>();
+
+export function inferScheduledDestination(
+  base: ParsedArchiveBase,
+  bus: LiveBusVehicle,
+  nowMs: number = Date.now(),
+): string | null {
+  if (bus.dutyStatus !== "confirmed" || !bus.dutyCode || bus.headsign || bus.upcomingStops.length)
+    return null;
+  if (!Number.isFinite(bus.lat) || !Number.isFinite(bus.lon) || !Number.isFinite(bus.timestamp))
+    return null;
+  if (bus.timestamp > nowMs + 30_000 || nowMs - bus.timestamp > 90_000) return null;
+  const line = bus.routeName.trim().toUpperCase();
+  const duty = normalizeDutyCode(bus.dutyCode).toUpperCase();
+  if (!line || !duty) return null;
+  let index = scheduleDutyIndex.get(base);
+  if (!index) {
+    index = new Map();
+    for (const trip of base.rawTrips) {
+      if (!trip.kursowkaCode || trip.technicalCode) continue;
+      const key = `${normalizeDutyCode(trip.kursowkaCode).toUpperCase()}|${trip.routeShort.trim().toUpperCase()}`;
+      const entries = index.get(key) ?? [];
+      entries.push(trip);
+      index.set(key, entries);
+    }
+    scheduleDutyIndex.set(base, index);
+  }
+  const candidates = index.get(`${duty}|${line}`) ?? [];
+  const ref = DateTime.fromMillis(bus.timestamp, { zone: ZONE });
+  const delay = Number.isFinite(bus.delaySeconds)
+    ? Math.max(-1200, Math.min(1200, bus.delaySeconds))
+    : 0;
+  const plannedMs = bus.timestamp - delay * 1000;
+  const destinations = new Map<string, string>();
+  for (const day of [ref.startOf("day"), ref.minus({ days: 1 }).startOf("day")]) {
+    const services = base.serviceIdsByDate.get(Number(day.toFormat("yyyyMMdd")));
+    if (!services?.size) continue;
+    const start = day.toMillis();
+    for (const trip of candidates) {
+      if (!services.has(trip.serviceId)) continue;
+      // Niewielki margines obejmuje dojazd i odjazd z pętli, nie cały postój.
+      if (
+        plannedMs < start + trip.startMinutes * 60_000 - 120_000 ||
+        plannedMs > start + trip.endMinutes * 60_000 + 120_000
+      )
+        continue;
+      const stops = base.rawStopTimesByTrip.get(trip.rawTripId) ?? [];
+      const close = stops.some((st) => {
+        const stop = stopPointFor(base, st.stopId);
+        return (
+          stop &&
+          Math.abs(plannedMs - (start + st.departureMinutes * 60_000)) <= 300_000 &&
+          distanceCoords(bus.lat, bus.lon, stop.lat, stop.lon) <= 350
+        );
+      });
+      if (!close || !stops.length) continue;
+      const last = stopPointFor(base, stops[stops.length - 1].stopId);
+      const name = last?.name?.trim();
+      if (name) destinations.set(normalizeStopName(name), name);
+    }
+  }
+  return destinations.size === 1 ? [...destinations.values()][0] : null;
+}
+
+export async function getScheduledVehicleDestinations(
+  buses: readonly LiveBusVehicle[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const candidates = buses.filter(
+    (bus) =>
+      bus.dutyStatus === "confirmed" && bus.dutyCode && !bus.headsign && !bus.upcomingStops.length,
+  );
+  if (!candidates.length) return out;
+  const store = await ensureGtfsSeeded();
+  const now = Date.now();
+  for (const bus of candidates) {
+    const destination = inferScheduledDestination(store.base, bus, now);
+    if (destination) out.set(bus.vehicleId, `Plan: ${destination}`);
+  }
+  return out;
+}
+
 export interface VehicleTripStop {
   sequence: number;
   name: string;

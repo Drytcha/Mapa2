@@ -5,6 +5,7 @@ import {
   getCoursePreview,
   getVehicleRouteOverlay,
   getVehicleDestinations,
+  inferScheduledDestination,
   getVehicleTripStops,
 } from "../src/lib/engine/gtfsStore";
 import { buildBusMarker } from "../src/lib/busMarker";
@@ -138,6 +139,72 @@ assert.equal(
   (await getVehicleDestinations([ambiguous])).size,
   0,
   "wynik z inną tablicą kierunkową nie może zatruć cache",
+);
+
+// Rozkładowy kierunek jest tylko oszacowaniem z potwierdzonej brygady,
+// aktywnego dnia, aktualnego GPS, linii oraz zgodnych miejsca i czasu.
+const storeForInference = await ensureGtfsSeeded();
+const baseForInference = storeForInference.base;
+baseForInference.serviceIdsByDate.set(20261120, new Set(["RS"]));
+const scheduleBus = {
+  ...bus,
+  timestamp: stopB,
+  headsign: null,
+  upcomingStops: [],
+  dutyStatus: "confirmed" as const,
+  dutyCode: "9/01",
+};
+assert.equal(inferScheduledDestination(baseForInference, scheduleBus, stopB), "Kozice");
+assert.equal(
+  inferScheduledDestination(baseForInference, { ...scheduleBus, dutyStatus: "unresolved" }, stopB),
+  null,
+);
+assert.equal(
+  inferScheduledDestination(baseForInference, { ...scheduleBus, dutyCode: "9/02" }, stopB),
+  null,
+);
+assert.equal(
+  inferScheduledDestination(baseForInference, { ...scheduleBus, lat: 50.2 }, stopB),
+  null,
+);
+assert.equal(inferScheduledDestination(baseForInference, scheduleBus, stopB + 91_000), null);
+assert.equal(
+  inferScheduledDestination(
+    baseForInference,
+    { ...scheduleBus, timestamp: stopB + 9 * 60_000 },
+    stopB + 9 * 60_000,
+  ),
+  null,
+);
+const competing = baseForInference.rawTripsById.get("t-amb-b")!;
+const conflictBase = {
+  ...baseForInference,
+  rawTrips: [
+    ...baseForInference.rawTrips,
+    {
+      ...competing,
+      rawTripId: "competing",
+      kursowkaCode: "9/01",
+      startMinutes: 10 * 60,
+      endMinutes: 10 * 60 + 20,
+    },
+  ],
+  rawStopTimesByTrip: new Map(baseForInference.rawStopTimesByTrip),
+};
+conflictBase.rawStopTimesByTrip.set("competing", [
+  { ...baseForInference.rawStopTimesByTrip.get("t-bus")![1], tripId: "competing" },
+  { ...baseForInference.rawStopTimesByTrip.get("t-amb-b")![1], tripId: "competing" },
+]);
+assert.equal(
+  inferScheduledDestination(conflictBase, scheduleBus, stopB),
+  null,
+  "niejednoznaczny koniec",
+);
+baseForInference.serviceIdsByDate.delete(20261120);
+assert.equal(
+  inferScheduledDestination(baseForInference, scheduleBus, stopB),
+  null,
+  "brak aktywnej usługi",
 );
 
 // Cztery kolory, włącznie z granicami, niezależnie od przewoźnika.
