@@ -395,6 +395,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
   const turnaroundGroupRef = useRef<L.LayerGroup | null>(null);
   const vehicleGroupRef = useRef<L.LayerGroup | null>(null);
   const liveBusMarkersRef = useRef<Map<string, LiveBusMarkerEntry>>(new Map());
+  const busTooltipRef = useRef<{ id: string; tooltip: L.Tooltip } | null>(null);
   const liveBusByIdRef = useRef<Map<string, LiveBusVehicle>>(new Map());
   const busInterpolatorRef = useRef<BusMotionInterpolator>(new BusMotionInterpolator());
   const busAnimRafRef = useRef<number>(0);
@@ -1648,6 +1649,10 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     ) => {
       if (Math.abs(entry.lastLat - lat) > 1e-7 || Math.abs(entry.lastLon - lon) > 1e-7) {
         entry.marker.setLatLng([lat, lon]);
+        const openTooltip = busTooltipRef.current;
+        if (openTooltip && liveBusMarkersRef.current.get(openTooltip.id) === entry) {
+          openTooltip.tooltip.setLatLng([lat, lon]);
+        }
         entry.lastLat = lat;
         entry.lastLon = lon;
       }
@@ -1775,6 +1780,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         busAnimRafRef.current = 0;
       }
       interpolator.clear();
+      if (busTooltipRef.current) map.closeTooltip(busTooltipRef.current.tooltip);
+      busTooltipRef.current = null;
       group.clearLayers();
       existing.clear();
       liveBusByIdRef.current.clear();
@@ -1853,8 +1860,9 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           prev.selected = selected;
         }
         if (prev.tooltip !== tooltip) {
-          prev.marker.setTooltipContent(tooltip);
           prev.tooltip = tooltip;
+          if (busTooltipRef.current?.id === bus.vehicleId)
+            busTooltipRef.current.tooltip.setContent(tooltip);
         }
       } else {
         const icon = L.divIcon({
@@ -1867,13 +1875,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           icon,
           pane: "vehicles",
           zIndexOffset: selected ? 2500 : 900,
-          riseOnHover: true,
-        });
-        marker.bindTooltip(tooltip, {
-          direction: "top",
-          offset: [0, -12],
-          className: "waypoint-tooltip live-bus-tooltip",
-          pane: "vehicleTooltips",
+          riseOnHover: false,
         });
         marker.addTo(group);
         existing.set(bus.vehicleId, {
@@ -1891,6 +1893,10 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
 
     for (const [id, entry] of existing) {
       if (!activeIds.has(id)) {
+        if (busTooltipRef.current?.id === id) {
+          map.closeTooltip(busTooltipRef.current.tooltip);
+          busTooltipRef.current = null;
+        }
         group.removeLayer(entry.marker);
         existing.delete(id);
       }
@@ -1930,8 +1936,45 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       event.preventDefault();
       liveBusClickRef.current?.(bus);
     };
+    // Jeden dymek dla całej floty, zamiast osobnych listenerów i obiektów na każdym markerze.
+    const tooltip = L.tooltip({
+      direction: "top",
+      offset: [0, -12],
+      className: "waypoint-tooltip live-bus-tooltip",
+      pane: "vehicleTooltips",
+    });
+    let hoveredId: string | null = null;
+    const onHover = (event: MouseEvent) => {
+      const holder = (event.target as HTMLElement | null)?.closest?.(
+        "[data-vehicle-id]",
+      ) as HTMLElement | null;
+      const id = holder?.dataset.vehicleId;
+      if (!id || (id === hoveredId && busTooltipRef.current?.id === id)) return;
+      const entry = liveBusMarkersRef.current.get(id);
+      if (!entry) return;
+      hoveredId = id;
+      busTooltipRef.current = { id, tooltip };
+      tooltip.setLatLng(entry.marker.getLatLng()).setContent(entry.tooltip).addTo(map);
+    };
+    const onOut = (event: MouseEvent) => {
+      const next = (event.relatedTarget as HTMLElement | null)?.closest?.(
+        "[data-vehicle-id]",
+      ) as HTMLElement | null;
+      if (next?.dataset.vehicleId === hoveredId) return;
+      hoveredId = null;
+      busTooltipRef.current = null;
+      map.closeTooltip(tooltip);
+    };
     pane.addEventListener("click", onPaneClick);
-    return () => pane.removeEventListener("click", onPaneClick);
+    pane.addEventListener("mouseover", onHover);
+    pane.addEventListener("mouseout", onOut);
+    return () => {
+      pane.removeEventListener("click", onPaneClick);
+      pane.removeEventListener("mouseover", onHover);
+      pane.removeEventListener("mouseout", onOut);
+      map.closeTooltip(tooltip);
+      busTooltipRef.current = null;
+    };
   }, []);
 
   /* Draggable waypoint pins */

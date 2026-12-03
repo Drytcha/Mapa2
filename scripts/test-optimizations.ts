@@ -69,7 +69,11 @@ async function main() {
   interp.syncFleet([busT1], 4_000);
   assert.equal(interp.hasActiveAnimations(4_100), true);
   assert.deepEqual(interp.activeVehicleIds(4_100), ["340"]);
-  assert.deepEqual(interp.activeVehicleIds(8_000), []);
+  assert.deepEqual(
+    interp.activeVehicleIds(8_000),
+    ["340"],
+    "ostatnia klatka musi zostać odczytana",
+  );
 
   // 30 fps/map-busy throttling pauses the interpolation clock without a jump on resume.
   const pauseInterp = new BusMotionInterpolator();
@@ -88,6 +92,7 @@ async function main() {
   );
 
   const sDone = interp.sample("340", 7_500);
+  assert.deepEqual(interp.activeVehicleIds(8_000), [], "odczyt końcowej pozycji kończy animację");
   assert.ok(sDone && sDone.settled);
   assert.ok(Math.abs(sDone.lat - 50.76655) < 1e-6);
 
