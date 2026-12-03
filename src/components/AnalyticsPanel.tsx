@@ -124,6 +124,7 @@ export default function AnalyticsPanel({
   useEffect(() => {
     if (tab !== "live" || !visibleVehicles.length) return;
     let cancelled = false;
+    const expiryTimers: number[] = [];
     const timer = window.setTimeout(() => {
       void import("@/lib/engine/gtfsStore")
         .then(async ({ getVehicleDestinations, getScheduledVehicleDestinations }) => {
@@ -136,7 +137,27 @@ export default function AnalyticsPanel({
           return matched;
         })
         .then((values) => {
-          if (!cancelled) setResolvedDestinations({ key: destinationKey, values });
+          if (cancelled) return;
+          setResolvedDestinations({ key: destinationKey, values });
+          for (const bus of visibleVehicles) {
+            if (!values.get(bus.vehicleId)?.startsWith("Plan:")) continue;
+            const expiresIn = Math.max(0, bus.timestamp + 90_000 - Date.now());
+            expiryTimers.push(
+              window.setTimeout(() => {
+                setResolvedDestinations((prev) => {
+                  if (
+                    !prev ||
+                    prev.key !== destinationKey ||
+                    !prev.values.get(bus.vehicleId)?.startsWith("Plan:")
+                  )
+                    return prev;
+                  const next = new Map(prev.values);
+                  next.delete(bus.vehicleId);
+                  return { ...prev, values: next };
+                });
+              }, expiresIn),
+            );
+          }
         })
         .catch(() => {
           if (!cancelled) setResolvedDestinations(null);
@@ -145,6 +166,7 @@ export default function AnalyticsPanel({
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      expiryTimers.forEach((id) => window.clearTimeout(id));
     };
     // Pozycja i czas są częścią klucza, gdy kierunek pochodzi z rozkładu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -365,7 +387,8 @@ export default function AnalyticsPanel({
               <div>
                 <h3 className="text-2sm font-extrabold text-ink">Pojazdy na trasie</h3>
                 <p className="text-tiny text-mute">
-                  Kliknij nagłówek, aby posortować, lub pojazd, aby go otworzyć na mapie.
+                  Kliknij nagłówek, aby posortować, lub pojazd, aby go otworzyć na mapie. „Plan”
+                  oznacza kierunek przewidywany z rozkładu, niepotwierdzony przez GPS.
                 </p>
               </div>
               <label className="flex min-h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-2 py-1">

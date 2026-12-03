@@ -2697,7 +2697,7 @@ export function inferScheduledDestination(
         return (
           stop &&
           Math.abs(plannedMs - (start + st.departureMinutes * 60_000)) <= 300_000 &&
-          distanceCoords(bus.lat, bus.lon, stop.lat, stop.lon) <= 250
+          distanceCoords(bus.lat, bus.lon, stop.lat, stop.lon) <= 350
         );
       });
       if (!close || !stops.length) continue;
