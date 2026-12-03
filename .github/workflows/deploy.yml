@@ -187,10 +187,10 @@ jobs:
           GITHUB_PAGES: "true"
           # Origin Workera Cloudflare z API wspólnej historii kursów (zmienna
           # repozytorium `WORKERS_ORIGIN`, np. https://mapa2.<konto>.workers.dev).
-          # Pusta wartość = build bez wspólnej historii (frontend zostaje przy
-          # IndexedDB i nie wysyła żądania, które na Pages skończyłoby się 404).
-          # Ustawiony host trafia do `connect-src` (scripts/vite-plugin-history-csp.ts).
-          VITE_HISTORY_API_URL: ${{ vars.WORKERS_ORIGIN }}
+          # Domyślnie używamy istniejącego Workera tej aplikacji; zmienna może
+          # wskazać inny host albo wartość "off", aby wyłączyć wspólną historię.
+          # Host trafia do connect-src (scripts/vite-plugin-history-csp.ts).
+          VITE_HISTORY_API_URL: ${{ vars.WORKERS_ORIGIN || 'https://mapa2.xdrytcha.workers.dev' }}
         run: npm run build
 
       - name: Sprawdź wynik builda

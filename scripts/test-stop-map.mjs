@@ -397,6 +397,15 @@ try {
     assert.match(await stop.locator("..").getAttribute("aria-label"), /^Przystanek Piłsudskiego/);
     await assertBlueStopActuallyPainted(page, stop);
 
+    // Kliknięcie pustej mapy zwija panel, bez resetowania jego widoku.
+    await page.getByTestId("map-sidebar-toggle").click();
+    await page.locator('[role="application"]').click({ position: { x: 1050, y: 600 } });
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-testid="map-info-sidebar"]')?.getAttribute("data-open") ===
+        "false",
+    );
+
     // Refreshing the viewport with a timed-out Overpass request must preserve
     // both the visible GTFS stop and the one elsewhere in the city.
     await page.getByTestId("map-sidebar-toggle").click();

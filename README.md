@@ -252,12 +252,10 @@ Sprawdź, czy krok Deploy faktycznie się wykonał, a następnie sprawdź
 
 ### Frontend na GitHub Pages
 
-Pages nie ma backendu, więc bez konfiguracji aplikacja **nie wysyła** żądania do
-`/api/history/*` (skończyłoby się 404 przy każdym otwarciu analityki). Żeby
-skorzystać ze wspólnej historii, ustaw zmienną repozytorium `WORKERS_ORIGIN`
-(np. `https://mapa2.<konto>.workers.dev`) — `deploy.yml` przekaże ją jako
-`VITE_HISTORY_API_URL`, a wtyczka `scripts/vite-plugin-history-csp.ts` dopisze
-ten host do `connect-src` w CSP (bez tego przeglądarka zablokuje fetch).
+Pages nie ma własnego backendu. Pipeline domyślnie korzysta ze wspólnej historii
+na `https://mapa2.xdrytcha.workers.dev`. Zmienna repozytorium `WORKERS_ORIGIN`
+może wskazać inny host albo `off` wyłączające wspólną historię. Wtyczka
+`scripts/vite-plugin-history-csp.ts` dopisuje wybrany host do `connect-src` w CSP.
 
 Budżet darmowego planu: cron `*/2` to 720 wywołań/dzień z 1000 dozwolonych,
 a zapisy D1 to ~`liczba_pojazdów × 720`/dzień (przy 50 wozach ~36 tys. ze
