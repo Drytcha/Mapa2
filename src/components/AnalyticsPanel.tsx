@@ -1,6 +1,7 @@
 import { delayTone } from "@/lib/delayTone";
 import VehicleHistory from "./VehicleHistory";
 import HistoryCharts from "./HistoryCharts";
+import HistoryHeatmap from "./HistoryHeatmap";
 import HistoryHourRange from "./HistoryHourRange";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, BarChart3, Clock, History, Radio, Search, Trash2 } from "lucide-react";
@@ -345,7 +346,10 @@ export default function AnalyticsPanel({
   return (
     <div
       data-testid="analytics-panel"
-      className="scroll-area flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3"
+      className={cn(
+        "scroll-area flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3",
+        tab === "history" && "analytics-history text-ink",
+      )}
     >
       {/* Przełącznik Na żywo / Historia */}
       <div className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-line bg-surface p-1">
@@ -735,75 +739,80 @@ export default function AnalyticsPanel({
                 setSelectedHour(null);
               }}
             />
-            <label className="flex flex-col gap-1 text-tiny font-bold text-mute">
-              Propozycje godzin
-              <select
-                aria-label="Propozycje godzin"
-                value={hourPreset}
-                onChange={(e) => {
-                  const key = e.target.value as keyof typeof HISTORY_HOUR_PRESETS | "custom";
-                  setHourPreset(key);
-                  if (key !== "custom") {
-                    setFromHour(HISTORY_HOUR_PRESETS[key].fromHour);
-                    setToHour(HISTORY_HOUR_PRESETS[key].toHour);
-                  }
-                  setSelectedHour(null);
-                }}
-                className="min-w-0 rounded-md border border-line bg-raised px-2 py-1 text-ink"
-              >
-                {Object.entries(HISTORY_HOUR_PRESETS).map(([key, value]) => (
-                  <option key={key} value={key}>
-                    {value.label}
-                  </option>
-                ))}
-                <option value="custom">Własne godziny</option>
-              </select>
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <label className="flex min-w-0 flex-1 flex-col gap-1 text-tiny font-bold text-mute">
-                Od godziny
+            <details className="text-tiny text-mute">
+              <summary className="cursor-pointer py-1 font-bold text-brand-ink">
+                Dokładny wybór godzin
+              </summary>
+              <label className="flex flex-col gap-1 text-tiny font-bold text-mute">
+                Propozycje godzin
                 <select
-                  aria-label="Od godziny"
-                  value={fromHour}
+                  aria-label="Propozycje godzin"
+                  value={hourPreset}
                   onChange={(e) => {
-                    setFromHour(Number(e.target.value));
-                    setHourPreset("custom");
+                    const key = e.target.value as keyof typeof HISTORY_HOUR_PRESETS | "custom";
+                    setHourPreset(key);
+                    if (key !== "custom") {
+                      setFromHour(HISTORY_HOUR_PRESETS[key].fromHour);
+                      setToHour(HISTORY_HOUR_PRESETS[key].toHour);
+                    }
                     setSelectedHour(null);
                   }}
-                  className="rounded-md border border-line bg-raised px-2 py-1 text-ink"
+                  className="min-w-0 rounded-md border border-line bg-raised px-2 py-1 text-ink"
                 >
-                  {Array.from({ length: 24 }, (_, hour) => (
-                    <option key={hour} value={hour}>
-                      {String(hour).padStart(2, "0")}:00
+                  {Object.entries(HISTORY_HOUR_PRESETS).map(([key, value]) => (
+                    <option key={key} value={key}>
+                      {value.label}
                     </option>
                   ))}
+                  <option value="custom">Własne godziny</option>
                 </select>
               </label>
-              <label className="flex min-w-0 flex-1 flex-col gap-1 text-tiny font-bold text-mute">
-                Do godziny
-                <select
-                  aria-label="Do godziny"
-                  value={toHour}
-                  onChange={(e) => {
-                    setToHour(Number(e.target.value));
-                    setHourPreset("custom");
-                    setSelectedHour(null);
-                  }}
-                  className="rounded-md border border-line bg-raised px-2 py-1 text-ink"
-                >
-                  {Array.from({ length: 24 }, (_, index) => (
-                    <option key={index + 1} value={index + 1}>
-                      {String(index + 1).padStart(2, "0")}:00
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <p className="text-tiny text-mute">
-              Zakres dat jest włącznie; godzina końcowa jest wyłączna. Zakres przechodzący przez
-              północ obejmuje wybrane godziny każdego dnia. Kursy filtrowane są według pierwszej
-              obserwacji.
-            </p>
+              <div className="flex flex-wrap gap-2">
+                <label className="flex min-w-0 flex-1 flex-col gap-1 text-tiny font-bold text-mute">
+                  Od godziny
+                  <select
+                    aria-label="Od godziny"
+                    value={fromHour}
+                    onChange={(e) => {
+                      setFromHour(Number(e.target.value));
+                      setHourPreset("custom");
+                      setSelectedHour(null);
+                    }}
+                    className="rounded-md border border-line bg-raised px-2 py-1 text-ink"
+                  >
+                    {Array.from({ length: 24 }, (_, hour) => (
+                      <option key={hour} value={hour}>
+                        {String(hour).padStart(2, "0")}:00
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex min-w-0 flex-1 flex-col gap-1 text-tiny font-bold text-mute">
+                  Do godziny
+                  <select
+                    aria-label="Do godziny"
+                    value={toHour}
+                    onChange={(e) => {
+                      setToHour(Number(e.target.value));
+                      setHourPreset("custom");
+                      setSelectedHour(null);
+                    }}
+                    className="rounded-md border border-line bg-raised px-2 py-1 text-ink"
+                  >
+                    {Array.from({ length: 24 }, (_, index) => (
+                      <option key={index + 1} value={index + 1}>
+                        {String(index + 1).padStart(2, "0")}:00
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <p className="text-tiny text-mute">
+                Zakres dat jest włącznie; godzina końcowa jest wyłączna. Zakres przechodzący przez
+                północ obejmuje wybrane godziny każdego dnia. Kursy filtrowane są według pierwszej
+                obserwacji.
+              </p>
+            </details>
             {!rangeValid && (
               <p role="alert" className="text-tiny font-bold text-danger">
                 Wybierz poprawne daty z ostatnich 90 dni i różne godziny początku i końca.
@@ -847,16 +856,6 @@ export default function AnalyticsPanel({
                 </button>
               </div>
             )}
-          {!historyLoading && visibleHistoryRecords.length > 0 && (
-            <VehicleHistory
-              records={hourRecords}
-              days={MAX_HISTORY_DAYS}
-              line={selectedLine}
-              timeOfDay="all"
-              selectedVehicle={selectedHistoryVehicle}
-              onSelectVehicle={setSelectedHistoryVehicle}
-            />
-          )}
           {historyLoading ? (
             <div className="rounded-xl border border-line bg-surface p-6 text-center text-2sm text-mute">
               Ładowanie historii…
@@ -865,7 +864,7 @@ export default function AnalyticsPanel({
             <div className="rounded-xl border border-line bg-surface p-5 text-center">
               <BarChart3 className="mx-auto h-7 w-7 text-mute/60" />
               <p className="mt-2 text-2sm font-bold text-ink">
-                Brak zapisanych kursów w wybranym okresie
+                Brak zapisów historii w wybranym okresie
               </p>
               <p className="mt-1 text-tiny text-mute">
                 Aplikacja automatycznie zapisuje obserwacje GPS z mapy (retencja do{" "}
@@ -884,9 +883,14 @@ export default function AnalyticsPanel({
                 </div>
                 <p className="mt-0.5 text-tiny font-semibold text-ink-soft">
                   {history.latePct}% spóźnionych · {history.earlyPct}% przed czasem ·{" "}
-                  {history.totalTrips} zarejestrowanych kursów
+                  {history.totalTrips} zapisów historii GPS
                 </p>
 
+                {history.totalTrips < 10 && (
+                  <p className="mt-1 text-tiny font-bold text-amber-800">
+                    Mała liczba zapisów — wynik może być niereprezentatywny.
+                  </p>
+                )}
                 <div className="mt-2.5 grid grid-cols-2 gap-2">
                   <div className="rounded-lg border border-line/70 bg-surface/80 p-2">
                     <div className="flex items-center gap-1 text-tiny font-bold text-mute">
@@ -1041,6 +1045,32 @@ export default function AnalyticsPanel({
                   przejazdami.
                 </p>
               </div>
+              <div
+                className="rounded-xl border border-line bg-surface p-3 text-tiny text-mute"
+                data-testid="history-data-quality"
+              >
+                <strong className="text-ink">Dostępność danych</strong>
+                <p className="mt-1">
+                  {
+                    scopedHours.filter(
+                      (sample) => selectedLine === "all" || sample.line === selectedLine,
+                    ).length
+                  }{" "}
+                  obserwacji godzinowych ·{" "}
+                  {
+                    new Set(
+                      scopedHours
+                        .filter((sample) => selectedLine === "all" || sample.line === selectedLine)
+                        .map((sample) => `${sample.dateId}|${sample.hour}`),
+                    ).size
+                  }{" "}
+                  przedziałów dnia i godziny z danymi.
+                </p>
+                <p>
+                  Brak pomiaru nie oznacza braku kursów. Starsze zapisy mogą zawierać tylko pierwszą
+                  i ostatnią obserwację.
+                </p>
+              </div>
               <HistoryCharts
                 records={scopedRecords}
                 hourlyRecords={scopedHours}
@@ -1054,6 +1084,21 @@ export default function AnalyticsPanel({
                 selectedHour={selectedHour}
                 onSelectHour={setSelectedHour}
               />
+              <HistoryHeatmap
+                samples={scopedHours.filter(
+                  (sample) => selectedLine === "all" || sample.line === selectedLine,
+                )}
+              />
+              {!historyLoading && visibleHistoryRecords.length > 0 && (
+                <VehicleHistory
+                  records={hourRecords}
+                  days={MAX_HISTORY_DAYS}
+                  line={selectedLine}
+                  timeOfDay="all"
+                  selectedVehicle={selectedHistoryVehicle}
+                  onSelectVehicle={setSelectedHistoryVehicle}
+                />
+              )}
             </>
           )}
         </>
