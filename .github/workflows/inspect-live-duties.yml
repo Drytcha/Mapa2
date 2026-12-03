@@ -25,6 +25,9 @@ jobs:
           trips=table('trips.txt'); stops={s['stop_id']:s for s in table('stops.txt')}; times={}
           for s in table('stop_times.txt'): times.setdefault(s['trip_id'],[]).append(s)
           pos={str(p.get('vehicle',{}).get('id')):p for p in json.load(open('/tmp/positions.json'))['positions']}
+          from collections import Counter
+          print('::notice title=Line 30 counts::'+json.dumps(Counter((t.get('service_id'),t.get('block_id')) for t in [])))
+          print('::notice title=Line 30 summary::'+json.dumps([{'service':t.get('service_id'),'block':t.get('block_id')} for t in trips if routes.get(t['route_id'])=='30'][:30]))
           now=datetime.datetime.now(zoneinfo.ZoneInfo('Europe/Warsaw')); minutes=11*60+37; pos.update({'316': {'routeName':'10','brigade':'01','location':[16.23762,50.79716]}, '22': {'routeName':'30','brigade':'02','location':[16.27586,50.77083]}, '352': {'routeName':'5','brigade':'04','location':[16.33691,50.76122]}, '350': {'routeName':'5','brigade':'06','location':[16.31046,50.76872]}})
           print('::notice title=GTFS day::'+str(now)+' files '+str(z.namelist()))
           for vid in ['316','22','352','350']:
