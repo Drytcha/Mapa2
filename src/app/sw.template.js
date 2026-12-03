@@ -15,6 +15,59 @@
 const VERSION = "__SW_VERSION__";
 const SHELL_CACHE = `mapplaner-shell-${VERSION}`;
 const ASSET_CACHE = `mapplaner-assets-${VERSION}`;
+// Lista wydawanych modułów, generowana przez Vite (także dla /Mapa2/).
+// eslint-disable-next-line no-undef -- placeholder replaced by Vite during build
+const PRECACHE_ASSETS = __PRECACHE_ASSETS__;
+const ASSET_CACHE_PREFIX = "mapplaner-assets-";
+const SHELL_CACHE_PREFIX = "mapplaner-shell-";
+const KEEP_ASSET_VERSIONS = 3;
+
+function validAsset(response, url) {
+  if (!response || !response.ok) return false;
+  const type = response.headers.get("content-type") || "";
+  if (/\.js$/i.test(url.pathname)) return /(?:java|ecma)script/i.test(type);
+  if (/\.css$/i.test(url.pathname)) return /text\/css/i.test(type);
+  return !/text\/html/i.test(type);
+}
+
+async function findCachedAsset(request) {
+  const url = new URL(request.url);
+  try {
+    const names = (await caches.keys())
+      .filter((key) => key.startsWith(ASSET_CACHE_PREFIX))
+      .reverse();
+    for (const name of names) {
+      const cache = await caches.open(name);
+      const hit = await cache.match(request);
+      if (validAsset(hit, url)) return hit;
+      if (hit) await cache.delete(request);
+    }
+  } catch {
+    // Zablokowane cache nie powinno blokować sieci.
+  }
+  return null;
+}
+
+async function precacheAssets() {
+  const cache = await caches.open(ASSET_CACHE);
+  let index = 0;
+  // Nie rozpoczynamy kilkudziesięciu pobrań równocześnie na telefonie.
+  async function fetchNext() {
+    while (index < PRECACHE_ASSETS.length) {
+      const file = PRECACHE_ASSETS[index++];
+      const url = new URL(file, self.registration.scope);
+      const request = new Request(url.href);
+      try {
+        const existing = await findCachedAsset(request);
+        const response = existing || (await fetch(request));
+        if (validAsset(response, url)) await cache.put(request, response.clone());
+      } catch {
+        // Offline / brak miejsca: instalacja nadal możliwa, a UI pokaże pomoc.
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 4 }, fetchNext));
+}
 
 /** Powłoka offline. Ścieżki względne → działają też pod /Mapa2/ na Pages. */
 const SHELL_URLS = [".", "manifest.webmanifest", "icon.svg"];
@@ -34,6 +87,7 @@ self.addEventListener("install", (event) => {
           }
         }),
       );
+      await precacheAssets();
       await self.skipWaiting();
     })(),
   );
@@ -43,9 +97,17 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
+      const assetKeys = keys.filter(
+        (key) => key.startsWith(ASSET_CACHE_PREFIX) && key !== ASSET_CACHE,
+      );
+      const keep = new Set([...assetKeys.slice(-(KEEP_ASSET_VERSIONS - 1)), ASSET_CACHE]);
       await Promise.all(
         keys
-          .filter((key) => key !== SHELL_CACHE && key !== ASSET_CACHE)
+          .filter(
+            (key) =>
+              (key.startsWith(ASSET_CACHE_PREFIX) && !keep.has(key)) ||
+              (key.startsWith(SHELL_CACHE_PREFIX) && key !== SHELL_CACHE),
+          )
           .map((key) => caches.delete(key)),
       );
       await self.clients.claim();
@@ -66,11 +128,19 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.includes("/assets/")) {
     event.respondWith(
       (async () => {
-        const cache = await caches.open(ASSET_CACHE);
-        const hit = await cache.match(request);
+        const hit = await findCachedAsset(request);
         if (hit) return hit;
         const response = await fetch(request);
-        if (response.ok) await cache.put(request, response.clone());
+        if (!validAsset(response, url)) {
+          // SPA fallback nie jest modułem JS/CSS, nawet jeśli zwraca HTTP 200.
+          return response.ok ? new Response("Asset unavailable", { status: 404 }) : response;
+        }
+        try {
+          const cache = await caches.open(ASSET_CACHE);
+          await cache.put(request, response.clone());
+        } catch {
+          // Brak miejsca w cache nie może zablokować poprawnej odpowiedzi.
+        }
         return response;
       })(),
     );

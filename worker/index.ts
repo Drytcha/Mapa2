@@ -484,7 +484,20 @@ export default {
     }
 
     if (env.ASSETS) {
-      return env.ASSETS.fetch(request);
+      const response = await env.ASSETS.fetch(request);
+      // SPA fallback potrafi zwrócić index.html (200) dla usuniętego chunka.
+      // Nie wolno udawać, że HTML jest plikiem skryptu lub stylu.
+      if (
+        url.pathname.startsWith("/assets/") &&
+        response.ok &&
+        /text\/html/i.test(response.headers.get("content-type") ?? "")
+      ) {
+        return new Response("Asset unavailable", {
+          status: 404,
+          headers: { "Cache-Control": "no-store" },
+        });
+      }
+      return response;
     }
     return new Response("Not Found", { status: 404 });
   },

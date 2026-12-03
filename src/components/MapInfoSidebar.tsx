@@ -54,6 +54,7 @@ import {
   type FavoriteLineItem,
 } from "@/lib/favorites";
 import { Logo } from "./UI";
+import { SidebarViewBoundary } from "./SidebarViewBoundary";
 import { TextSizeControl, TextSizeGlyph, TextSizeStepButton } from "./TextSizeControls";
 import type { TextSizeStepDirection } from "./TextSizeControls";
 import { TEXT_SCALE_LABELS, canStepTextScale, type TextScaleLevel } from "@/lib/textScale";
@@ -1469,7 +1470,9 @@ function MapInfoSidebarInner({
                 : "hidden"
             }
           >
-            {plannerContent}
+            <SidebarViewBoundary scope="planner" onClose={() => setView("home")}>
+              {plannerContent}
+            </SidebarViewBoundary>
           </div>
         ) : null}
         {mileageContent ? (
@@ -1480,14 +1483,36 @@ function MapInfoSidebarInner({
                 : "hidden"
             }
           >
-            {mileageContent}
+            <SidebarViewBoundary scope="mileage" onClose={() => setView("home")}>
+              {mileageContent}
+            </SidebarViewBoundary>
           </div>
         ) : null}
-        {view === "trip" && tripContent}
-        {view === "lines" && linesContent}
-        {view === "kursowki" && kursowkiContent}
-        {view === "analytics" && analyticsContent}
-        {view === "history" && historyContent}
+        {view === "trip" && tripContent && (
+          <SidebarViewBoundary scope="trip" onClose={() => setView("home")}>
+            {tripContent}
+          </SidebarViewBoundary>
+        )}
+        {view === "lines" && linesContent && (
+          <SidebarViewBoundary scope="lines" onClose={() => setView("home")}>
+            {linesContent}
+          </SidebarViewBoundary>
+        )}
+        {view === "kursowki" && kursowkiContent && (
+          <SidebarViewBoundary scope="kursowki" onClose={() => setView("home")}>
+            {kursowkiContent}
+          </SidebarViewBoundary>
+        )}
+        {view === "analytics" && analyticsContent && (
+          <SidebarViewBoundary scope="analytics" onClose={() => setView("home")}>
+            {analyticsContent}
+          </SidebarViewBoundary>
+        )}
+        {view === "history" && historyContent && (
+          <SidebarViewBoundary scope="history" onClose={() => setView("home")}>
+            {historyContent}
+          </SidebarViewBoundary>
+        )}
         {view === "stop" && stopContent}
         {busContent ? (
           <div
@@ -1496,7 +1521,11 @@ function MapInfoSidebarInner({
             {busContent}
           </div>
         ) : null}
-        {view === "course" && courseContent}
+        {view === "course" && courseContent && (
+          <SidebarViewBoundary scope="course" onClose={() => setView("home")}>
+            {courseContent}
+          </SidebarViewBoundary>
+        )}
 
         {/* ================================================================ */}
         {/*  FOCUSED SETTING 1: WIDOCZNOŚĆ NA MAPIE                          */}
