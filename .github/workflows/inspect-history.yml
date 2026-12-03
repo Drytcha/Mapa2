@@ -1,0 +1,23 @@
+name: Inspect history coverage
+on:
+  push:
+    branches: [arena/98d2dc19-mapa2]
+    paths: [.github/workflows/inspect-history.yml]
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect aggregate history
+        run: |
+          curl -fsS 'https://mapa2.xdrytcha.workers.dev/api/history/trips?days=7' > /tmp/history.json
+          python3 - <<'PY'
+          import json,collections,datetime,zoneinfo
+          data=json.load(open('/tmp/history.json')); rs=data['records']; zone=zoneinfo.ZoneInfo('Europe/Warsaw')
+          for date in sorted(set(r['dateId'] for r in rs)):
+              rows=[r for r in rs if r['dateId']==date]
+              starts=collections.Counter(r['hour'] for r in rows)
+              lasts=collections.Counter(datetime.datetime.fromtimestamp(r['lastSeenMs']/1000,zone).hour for r in rows)
+              first=min(r['firstSeenMs'] for r in rows); last=max(r['lastSeenMs'] for r in rows)
+              print('::notice title=Date '+date+'::'+json.dumps({'records':len(rows),'first_hours':dict(sorted(starts.items())),'last_hours':dict(sorted(lasts.items())),'earliest':datetime.datetime.fromtimestamp(first/1000,zone).isoformat(),'latest':datetime.datetime.fromtimestamp(last/1000,zone).isoformat()}))
+          print('::notice title=Total::'+json.dumps({'count':len(rs),'limit':data.get('limit'),'db':data.get('dbConfigured')}))
+          PY
