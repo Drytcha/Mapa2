@@ -16,7 +16,21 @@ try {
     timeout: 60_000,
   });
   await page.getByTestId("rail-analytics").click({ timeout: 30_000 });
+  const sidebar = await page.getByTestId("map-info-sidebar").boundingBox();
+  if (!sidebar || sidebar.width < 1200) throw new Error("Analityka nie zajmuje ekranu komputera");
   await page.getByRole("button", { name: /Historia \(do 90 dni\)/ }).click({ timeout: 30_000 });
+  const slider = page.getByRole("slider", { name: "Początek zakresu godzin" });
+  await page
+    .getByTestId("history-hour-range")
+    .getByRole("button", { name: /Szczyt poranny/ })
+    .click();
+  if ((await slider.getAttribute("aria-valuenow")) !== "6")
+    throw new Error("Przycisk szczytu nie ustawił godzin");
+  await slider.focus();
+  await page.keyboard.press("ArrowRight");
+  if ((await slider.getAttribute("aria-valuenow")) !== "7")
+    throw new Error("Suwak nie reaguje na klawiaturę");
+  await page.getByTestId("history-hour-range").getByRole("button", { name: "Cały dzień" }).click();
   await page.waitForFunction(
     () => !document.body.innerText.includes("Ładowanie historii…"),
     undefined,

@@ -1,6 +1,7 @@
 import { delayTone } from "@/lib/delayTone";
 import VehicleHistory from "./VehicleHistory";
 import HistoryCharts from "./HistoryCharts";
+import HistoryHourRange from "./HistoryHourRange";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, BarChart3, Clock, History, Radio, Search, Trash2 } from "lucide-react";
 import {
@@ -149,6 +150,21 @@ export default function AnalyticsPanel({
       ),
     [visibleHistoryRecords, hourlyRecords, isPlanner],
   );
+
+  const hourCounts = useMemo(() => {
+    const counts = Array<number>(24).fill(0);
+    for (const record of chartHours) {
+      if (
+        record.dateId >= fromDate &&
+        record.dateId <= toDate &&
+        (selectedLine === "all" || record.line === selectedLine) &&
+        record.hour >= 0 &&
+        record.hour < 24
+      )
+        counts[record.hour]++;
+    }
+    return counts;
+  }, [chartHours, fromDate, toDate, selectedLine]);
 
   const scopedHours = useMemo(
     () => (rangeValid ? chartHours.filter((record) => matchesHistoryRange(record, range)) : []),
@@ -690,6 +706,17 @@ export default function AnalyticsPanel({
                 />
               </label>
             </div>
+            <HistoryHourRange
+              from={fromHour}
+              to={toHour}
+              counts={hourCounts}
+              onChange={(from, to) => {
+                setFromHour(from);
+                setToHour(to);
+                setHourPreset("custom");
+                setSelectedHour(null);
+              }}
+            />
             <label className="flex flex-col gap-1 text-tiny font-bold text-mute">
               Propozycje godzin
               <select
