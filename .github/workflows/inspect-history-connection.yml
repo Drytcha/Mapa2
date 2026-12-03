@@ -36,7 +36,7 @@ jobs:
                 } catch(e) { ui = {error:String(e), text:(await page.locator('body').innerText()).slice(0,1400)}; }
                 const bundles = await page.evaluate(async () => {
                   const entries = performance.getEntriesByType('resource').map(e=>e.name).filter(url=>url.includes('/assets/') && url.endsWith('.js'));
-                  const out=[]; for(const url of entries){ try { const body=await (await fetch(url)).text(); const i=body.indexOf('VITE_HISTORY_API_URL'); if(i>=0) out.push({url,context:body.slice(Math.max(0,i-120),i+120)}); }catch{} } return out;
+                  const out=[]; for(const url of entries){ try { const body=await (await fetch(url)).text(); const i=body.indexOf('BASE_URL:'); if(i>=0) out.push({url,context:body.slice(i,i+220)}); }catch{} } return out;
                 });
                 const result = await page.evaluate(async () => {
                   const url = 'https://mapa2.xdrytcha.workers.dev/api/history/trips?days=7';
