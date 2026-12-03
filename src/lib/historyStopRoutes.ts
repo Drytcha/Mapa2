@@ -53,53 +53,47 @@ export function buildStopRouteVariants(base: StopRouteBase, line: string): StopR
   );
 }
 
-/** Źródło GPS nie podaje numeru przystanku ani tripId. Bezpiecznie przypisujemy
- * obserwację tylko wtedy, gdy nazwa występuje pod jednym ID we wszystkich wariantach
- * linii o tym samym kierunku; przy nieznanym kierunku lub pętli nie zgadujemy. */
-export function buildStopRouteRows(
-  variant: StopRouteVariant,
+/** Wszystkie przystanki linii, bez duplikowania numeru. Kolejność jest orientacyjna,
+ * bo przeciwne kierunki i warianty nie tworzą jednej trasy. */
+export function buildAllStopRouteRows(
   variants: readonly StopRouteVariant[],
   observations: readonly StopObservation[],
 ) {
-  const rows: StopRouteRow[] = variant.stops.map((stop, i) => ({
-    ...stop,
-    sequence: i,
-    hours: new Map(),
-  }));
-  const directional = variants.filter(
-    (v) => v.line === variant.line && foldStopKey(v.headsign) === foldStopKey(variant.headsign),
-  );
-  const idsByName = new Map<string, Set<string>>();
-  for (const v of directional)
-    for (const stop of v.stops) {
-      const key = foldStopKey(stop.name);
-      const ids = idsByName.get(key) ?? new Set<string>();
+  const rowsById = new Map<string, StopRouteRow>();
+  const idsByDirectionAndName = new Map<string, Set<string>>();
+  for (const variant of variants)
+    for (const stop of variant.stops) {
+      if (!rowsById.has(stop.id))
+        rowsById.set(stop.id, { ...stop, sequence: rowsById.size, hours: new Map() });
+      const key = JSON.stringify([foldStopKey(variant.headsign), foldStopKey(stop.name)]);
+      const ids = idsByDirectionAndName.get(key) ?? new Set<string>();
       ids.add(stop.id);
-      idsByName.set(key, ids);
+      idsByDirectionAndName.set(key, ids);
     }
   let unassigned = 0;
   for (const sample of observations) {
     if (
-      sample.line !== variant.line ||
-      !sample.destination ||
-      foldStopKey(sample.destination) !== foldStopKey(variant.headsign) ||
       !Number.isFinite(sample.delayMin) ||
       !Number.isInteger(sample.hour) ||
       sample.hour < 0 ||
       sample.hour > 23
     )
       continue;
-    const name = foldStopKey(sample.stopName);
-    const ids = idsByName.get(name);
-    const matches = rows.filter((r) => foldStopKey(r.name) === name);
-    if (ids?.size !== 1 || matches.length !== 1) {
+    const key = JSON.stringify([foldStopKey(sample.destination), foldStopKey(sample.stopName)]);
+    const ids = sample.destination ? idsByDirectionAndName.get(key) : undefined;
+    if (!ids || ids.size !== 1) {
       unassigned++;
       continue;
     }
-    const cell = matches[0].hours.get(sample.hour) ?? { count: 0, sum: 0 };
+    const row = rowsById.get([...ids][0]);
+    if (!row) {
+      unassigned++;
+      continue;
+    }
+    const cell = row.hours.get(sample.hour) ?? { count: 0, sum: 0 };
     cell.count++;
     cell.sum += sample.delayMin;
-    matches[0].hours.set(sample.hour, cell);
+    row.hours.set(sample.hour, cell);
   }
-  return { rows, unassigned };
+  return { rows: [...rowsById.values()], unassigned };
 }

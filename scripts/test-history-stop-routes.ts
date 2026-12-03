@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {
-  buildStopRouteRows,
+  buildAllStopRouteRows,
   buildStopRouteVariants,
   type StopRouteBase,
 } from "../src/lib/historyStopRoutes";
@@ -71,10 +71,10 @@ const sample = (name: string): StopObservation => ({
   observedMs: 1,
   delayMin: 4,
 });
-const result = buildStopRouteRows(variants[0], variants, [sample("Plac"), sample("Rynek")]);
+const result = buildAllStopRouteRows(variants, [sample("Plac"), sample("Rynek")]);
 assert.deepEqual(
   result.rows.map((r) => r.id),
-  ["284", "409", "20"],
+  ["284", "409", "20", "410"],
 );
 assert.equal(result.rows[0].hours.get(8)?.sum, 4);
 assert.equal(result.rows[1].hours.size, 0, "niejednoznacznego numeru nie wolno zgadywać");
@@ -82,3 +82,23 @@ assert.equal(result.rows[2].hours.size, 0, "przystanek bez obserwacji pozostaje 
 assert.equal(result.unassigned, 1);
 assert.equal(buildStopRouteVariants(base, "30").length, 0);
 console.log("OK: pełne warianty GTFS i ostrożne przypisanie obserwacji do numerów przystanków");
+
+const reverse = {
+  ...variants[0],
+  key: "reverse",
+  headsign: "Plac",
+  stops: [
+    { id: "30", name: "Druga strona" },
+    { id: "284", name: "Plac" },
+  ],
+};
+const all = buildAllStopRouteRows(
+  [...variants, reverse],
+  [sample("Plac"), { ...sample("Druga strona"), destination: "Plac" }],
+);
+assert.deepEqual(
+  all.rows.map((r) => r.id),
+  ["284", "409", "20", "410", "30"],
+);
+assert.equal(all.rows.find((row) => row.id === "30")?.hours.get(8)?.count, 1);
+assert.equal(all.rows.filter((row) => row.id === "284").length, 1);
