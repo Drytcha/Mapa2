@@ -728,11 +728,11 @@ path.course-stop--tappable:hover {
 .live-bus {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-height: 26px;
-  padding: 0 7px;
-  border: 1.5px solid #fff;
-  border-radius: 7px;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 2px solid #fff;
+  border-radius: 14px;
   background: var(--delay-bg, #cbd5e1);
   color: var(--delay-fg, #0f172a);
   font-family: var(--font-mono);

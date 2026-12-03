@@ -509,10 +509,10 @@ export class BusMotionInterpolator {
     return this.evaluateTrack(track, nowMs);
   }
 
-  activeVehicleIds(nowMs: number): string[] {
+  activeVehicleIds(_nowMs: number): string[] {
     const active: string[] = [];
     for (const [id, track] of this.tracks) {
-      if (!track.settled && nowMs - track.startedAtMs < track.durationMs) {
+      if (!track.settled) {
         active.push(id);
       }
     }
