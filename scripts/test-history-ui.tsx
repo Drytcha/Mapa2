@@ -3,6 +3,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import HistoryCharts from "../src/components/HistoryCharts";
 import HistoryHeatmap from "../src/components/HistoryHeatmap";
+import StopDelayList from "../src/components/StopDelayList";
 import HistoricalTripDetail from "../src/components/HistoricalTripDetail";
 import { formatLocalDateId, type HistoricalTripRecord } from "../src/lib/analyticsHistoryStore";
 import { readFileSync } from "node:fs";
@@ -78,6 +79,22 @@ assert.match(heatmap, /średnio 3.0 min, 2 obserwacji/);
 assert.match(heatmap, /brak danych/);
 assert.match(heatmap, /Dotknij pola/);
 assert.equal(renderToStaticMarkup(<HistoryHeatmap samples={[]} />), "");
+const list = renderToStaticMarkup(
+  <StopDelayList
+    rows={[
+      { name: "11 Listopada – Stara", sequence: 1, hours: new Map([[8, { count: 2, sum: -10 }]]) },
+      { name: "Centrum", sequence: 2, hours: new Map([[9, { count: 2, sum: 6 }]]) },
+    ]}
+  />,
+);
+assert.match(list, /11 Listopada – Stara/);
+assert.match(list, /-5 min/);
+assert.match(list, /\+3 min/);
+assert.match(list, /2 obserwacji/);
+assert.match(list, /nie w chwili odjazdu/);
+assert.match(list, /bg-green-800/);
+assert.match(list, /bg-amber-400/);
+assert.equal(renderToStaticMarkup(<StopDelayList rows={[]} />), "");
 const stops = renderToStaticMarkup(<HistoricalTripDetail record={record} />);
 assert.match(stops, /Godziny są planowane/);
 assert.match(stops, /nie zawierają potwierdzonych czasów/);
