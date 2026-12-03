@@ -89,7 +89,11 @@ import type { StopDisplayMode } from "@/lib/visibility";
 export type { StopDisplayMode };
 import GtfsSchedule from "./GtfsSchedule";
 import LiveBusRunPanel from "./LiveBusRunPanel";
-import { getTerminalDeparture, getVehicleTripStops } from "@/lib/engine/gtfsStore";
+import {
+  getScheduledLayovers,
+  getTerminalDeparture,
+  getVehicleTripStops,
+} from "@/lib/engine/gtfsStore";
 import { FUTURE_ROUTE_COLOR, pastRouteColor } from "@/lib/routeProgress";
 import { describeLinePeriods, describeSighting, type FavoriteBusSighting } from "@/lib/favorites";
 import { formatWarsawClock, formatWarsawShortDate } from "@/lib/core/time";
@@ -837,16 +841,19 @@ export function LiveBusCard({
     return () => window.clearTimeout(timer);
   }, [tripStops.estimated, bus.timestamp]);
 
-  const [terminalDeparture, setTerminalDeparture] = useState<{ atMs: number; line: string } | null>(
-    null,
-  );
+  const [terminalDeparture, setTerminalDeparture] = useState<{
+    atMs: number;
+    line: string;
+    destination?: string;
+  } | null>(null);
   const [departureNow, setDepartureNow] = useState(Date.now());
   useEffect(() => {
     let cancelled = false;
     const refresh = () => {
       setDepartureNow(Date.now());
-      void getTerminalDeparture(bus)
-        .then((departure) => {
+      void Promise.all([getTerminalDeparture(bus), getScheduledLayovers([bus])])
+        .then(([matched, planned]) => {
+          const departure = matched ?? planned.get(bus.vehicleId) ?? null;
           if (!cancelled) setTerminalDeparture(departure);
         })
         .catch(() => {
@@ -870,7 +877,9 @@ export function LiveBusCard({
   // nieaktualna i pokazuje np. „Nowy Julianów” dla linii 11 jadącej do Kozic).
   const destination = tripStops.destination
     ? `${tripStops.estimated ? "Plan: " : ""}${tripStops.destination}`
-    : bus.headsign || "";
+    : terminalDeparture?.destination && terminalDeparture.atMs > departureNow
+      ? `Plan: ${terminalDeparture.destination}`
+      : bus.headsign || "";
 
   const variant = tripVariantLabel(bus.routeName, tripStops.stops, destination);
   const waiting = waitingForDeparture(

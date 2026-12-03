@@ -8,6 +8,7 @@ import {
   inferScheduledDestination,
   getVehicleTripStops,
   findTerminalDeparture,
+  inferScheduledLayover,
 } from "../src/lib/engine/gtfsStore";
 import { buildBusMarker } from "../src/lib/busMarker";
 import { DELAY_STYLES, delayTone } from "../src/lib/delay";
@@ -266,6 +267,55 @@ assert.equal(
     { ...terminalBase, rawTrips: [currentTrip, { ...following, firstStopId: "a" }] },
     terminalBus,
     current,
+    terminalNow,
+  ),
+  null,
+);
+assert.deepEqual(inferScheduledLayover(terminalBase, terminalBus, terminalNow), {
+  atMs: stopB + 20 * 60_000,
+  line: "9",
+  destination: "Kozice",
+});
+assert.equal(
+  inferScheduledLayover(terminalBase, { ...terminalBus, dutyStatus: "unresolved" }, terminalNow),
+  null,
+);
+assert.equal(
+  inferScheduledLayover(terminalBase, { ...terminalBus, lat: 50.79 }, terminalNow),
+  null,
+);
+assert.equal(
+  inferScheduledLayover(terminalBase, { ...terminalBus, tripId: "t-bus" }, terminalNow),
+  null,
+);
+assert.equal(inferScheduledLayover(terminalBase, terminalBus, terminalNow + 91_000), null);
+assert.equal(
+  inferScheduledLayover(
+    {
+      ...terminalBase,
+      rawTrips: [currentTrip, following, { ...following, rawTripId: "ambiguous" }],
+    },
+    terminalBus,
+    terminalNow,
+  ),
+  null,
+);
+assert.equal(
+  inferScheduledLayover(
+    {
+      ...terminalBase,
+      rawTrips: [
+        currentTrip,
+        following,
+        {
+          ...following,
+          rawTripId: "ongoing",
+          startMinutes: 10 * 60 + 19,
+          endMinutes: 10 * 60 + 25,
+        },
+      ],
+    },
+    terminalBus,
     terminalNow,
   ),
   null,
