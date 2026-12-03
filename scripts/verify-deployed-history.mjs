@@ -19,6 +19,23 @@ try {
   const sidebar = await page.getByTestId("map-info-sidebar").boundingBox();
   if (!sidebar || sidebar.width < 1200) throw new Error("Analityka nie zajmuje ekranu komputera");
   await page.getByRole("button", { name: /Historia \(do 90 dni\)/ }).click({ timeout: 30_000 });
+  for (const days of [7, 30, 90]) {
+    await page.getByRole("button", { name: `${days} dni`, exact: true }).click();
+    if (await page.getByLabel("Od daty").count())
+      throw new Error("Daty widoczne poza własnym zakresem");
+    await page.getByRole("button", { name: "Własny zakres" }).click();
+    const from = await page.getByLabel("Od daty").inputValue();
+    const to = await page.getByLabel("Do daty").inputValue();
+    const span = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000 + 1;
+    if (span !== days) throw new Error(`Zakres ${days} dni obejmuje ${span} dni`);
+  }
+  await page.getByLabel("Od daty").fill(await page.getByLabel("Do daty").inputValue());
+  if (
+    (await page.getByLabel("Od daty").inputValue()) !==
+    (await page.getByLabel("Do daty").inputValue())
+  )
+    throw new Error("Nie można wybrać własnej daty");
+  await page.getByRole("button", { name: "7 dni", exact: true }).click();
   const slider = page.getByRole("slider", { name: "Początek zakresu godzin" });
   await page
     .getByTestId("history-hour-range")
