@@ -105,3 +105,18 @@ export function mergeHourlyObservations(
   for (const sample of hourly) put(sample);
   return [...samples.values()];
 }
+
+/** Udziały ostatnich zapisanych opóźnień; dodatnie wartości oznaczają opóźnienie. */
+export function historyDelayDistribution(records: readonly { lastDelayMin: number }[]) {
+  const buckets = { early: 0, onTime: 0, smallDelay: 0, late4to9: 0, late10to14: 0, late15plus: 0 };
+  for (const { lastDelayMin: delay } of records) {
+    if (!Number.isFinite(delay)) continue;
+    if (delay <= -2) buckets.early++;
+    else if (delay <= 0) buckets.onTime++;
+    else if (delay <= 3) buckets.smallDelay++;
+    else if (delay <= 9) buckets.late4to9++;
+    else if (delay <= 14) buckets.late10to14++;
+    else buckets.late15plus++;
+  }
+  return buckets;
+}

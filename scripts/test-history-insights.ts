@@ -121,3 +121,18 @@ assert.equal(matchesHistoryRange({ dateId: "2026-12-03", hour: 5 }, overnight), 
 assert.equal(matchesHistoryRange({ dateId: "2026-12-03", hour: 6 }, overnight), false);
 assert.equal(HISTORY_HOUR_PRESETS.morning.fromHour, 6);
 assert.equal(HISTORY_HOUR_PRESETS.afternoon.toHour, 18);
+
+const { historyDelayDistribution } = await import("../src/lib/historyInsights");
+assert.deepEqual(
+  historyDelayDistribution(
+    [-2, -1, 0, 1, 3, 4, 9, 10, 14, 15, Number.NaN].map((lastDelayMin) => ({ lastDelayMin })),
+  ),
+  {
+    early: 1,
+    onTime: 2,
+    smallDelay: 2,
+    late4to9: 2,
+    late10to14: 2,
+    late15plus: 1,
+  },
+);
