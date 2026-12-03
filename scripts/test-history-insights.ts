@@ -93,3 +93,31 @@ assert.equal(
   ).length,
   3,
 );
+
+const { HISTORY_HOUR_PRESETS, matchesHistoryRange, validHistoryRange } =
+  await import("../src/lib/historyRange");
+const interval = { fromDate: "2026-12-01", toDate: "2026-12-03", fromHour: 6, toHour: 9 };
+assert.equal(validHistoryRange(interval, "2026-09-05", "2026-12-03"), true);
+assert.equal(matchesHistoryRange({ dateId: "2026-12-01", hour: 6 }, interval), true);
+assert.equal(matchesHistoryRange({ dateId: "2026-12-03", hour: 8 }, interval), true);
+assert.equal(matchesHistoryRange({ dateId: "2026-12-03", hour: 9 }, interval), false);
+assert.equal(matchesHistoryRange({ dateId: "2026-12-04", hour: 6 }, interval), false);
+assert.equal(
+  validHistoryRange({ ...interval, fromDate: "2026-12-04" }, "2026-09-05", "2026-12-03"),
+  false,
+);
+assert.equal(
+  validHistoryRange({ ...interval, fromDate: "2026-02-30" }, "2026-01-01", "2026-12-03"),
+  false,
+);
+assert.equal(
+  validHistoryRange({ ...interval, fromHour: 6, toHour: 6 }, "2026-09-05", "2026-12-03"),
+  false,
+);
+const overnight = { ...interval, fromHour: 22, toHour: 6 };
+assert.equal(validHistoryRange(overnight, "2026-09-05", "2026-12-03"), true);
+assert.equal(matchesHistoryRange({ dateId: "2026-12-02", hour: 23 }, overnight), true);
+assert.equal(matchesHistoryRange({ dateId: "2026-12-03", hour: 5 }, overnight), true);
+assert.equal(matchesHistoryRange({ dateId: "2026-12-03", hour: 6 }, overnight), false);
+assert.equal(HISTORY_HOUR_PRESETS.morning.fromHour, 6);
+assert.equal(HISTORY_HOUR_PRESETS.afternoon.toHour, 18);

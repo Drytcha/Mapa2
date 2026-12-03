@@ -58,6 +58,9 @@ export default function VehicleHistory({
     setSelectedTrip(null);
   }, [selectedVehicle, days, line, timeOfDay]);
   useEffect(() => {
+    if (selectedTrip && !trips.some((trip) => trip.id === selectedTrip.id)) setSelectedTrip(null);
+  }, [selectedTrip, trips]);
+  useEffect(() => {
     if (!selectedTrip) return;
     let cancelled = false;
     setStops(null);
