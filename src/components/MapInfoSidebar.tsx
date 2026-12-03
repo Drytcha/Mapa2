@@ -572,6 +572,7 @@ function MapInfoSidebarInner({
     view === "planner" || view === "stop" || view === "bus" || view === "course";
   // Tylko menu jest wysuwaną szufladą. Pozostałe widoki na telefonie są pełnoekranowe.
   const mobileFullView = !showRail && view !== "home";
+  const analyticsFullView = showRail && view === "analytics";
 
   const homeContent = (
     <>
@@ -984,12 +985,14 @@ function MapInfoSidebarInner({
           "pointer-events-auto flex flex-col overflow-hidden bg-surface",
           view === "home" &&
             "rounded-2xl border border-line/55 shadow-[0_8px_30px_rgba(15,23,42,0.18)] transition-transform duration-200 ease-out",
-          mobileFullView
-            ? "fixed inset-0 h-[100dvh] w-screen"
-            : showRail
-              ? "absolute inset-y-2 h-[calc(100%-16px)] w-[min(320px,86vw)]"
-              : "fixed left-1.5 top-1.5 h-[calc(100dvh-12px)] w-[min(320px,86vw)]",
-          mobileFullView
+          analyticsFullView
+            ? "absolute inset-y-0 left-12 h-full w-[calc(100%-3rem)]"
+            : mobileFullView
+              ? "fixed inset-0 h-[100dvh] w-screen"
+              : showRail
+                ? "absolute inset-y-2 h-[calc(100%-16px)] w-[min(320px,86vw)]"
+                : "fixed left-1.5 top-1.5 h-[calc(100dvh-12px)] w-[min(320px,86vw)]",
+          mobileFullView || analyticsFullView
             ? ""
             : showRail && customWidth !== null
               ? "sm:w-[var(--sidebar-w)]"
@@ -1019,7 +1022,7 @@ function MapInfoSidebarInner({
           onDoubleClick={handleResizeReset}
           className={cn(
             "absolute inset-y-0 right-0 z-30 hidden w-1.5 cursor-col-resize transition-colors",
-            showRail && "sm:block",
+            showRail && !analyticsFullView && "sm:block",
             isResizing ? "bg-brand/60" : "hover:bg-brand/35",
           )}
         />
