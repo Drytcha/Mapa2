@@ -652,9 +652,25 @@ export default function AnalyticsPanel({
                         : "bg-raised text-ink-soft hover:bg-soft hover:text-ink",
                     )}
                   >
-                    {d === 90 ? "3 mies. (90 dni)" : `${d} dni`}
+                    {`${d} dni`}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDaysRange(null);
+                    setSelectedHour(null);
+                  }}
+                  aria-pressed={daysRange === null}
+                  className={cn(
+                    "min-h-7 rounded-lg px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
+                    daysRange === null
+                      ? "bg-brand text-on-brand"
+                      : "bg-raised text-ink-soft hover:bg-soft hover:text-ink",
+                  )}
+                >
+                  Własny zakres
+                </button>
               </div>
               {historyRecords.length > 0 && (
                 <button
@@ -672,40 +688,42 @@ export default function AnalyticsPanel({
               )}
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <label className="flex min-w-0 flex-1 flex-col gap-1 text-tiny font-bold text-mute">
-                Od daty
-                <input
-                  type="date"
-                  aria-label="Od daty"
-                  min={minDate}
-                  max={today}
-                  value={fromDate}
-                  onChange={(e) => {
-                    setFromDate(e.target.value);
-                    setDaysRange(null);
-                    setSelectedHour(null);
-                  }}
-                  className="min-w-0 w-full rounded-md border border-line bg-raised px-2 py-1 text-ink"
-                />
-              </label>
-              <label className="flex min-w-0 flex-1 flex-col gap-1 text-tiny font-bold text-mute">
-                Do daty
-                <input
-                  type="date"
-                  aria-label="Do daty"
-                  min={minDate}
-                  max={today}
-                  value={toDate}
-                  onChange={(e) => {
-                    setToDate(e.target.value);
-                    setDaysRange(null);
-                    setSelectedHour(null);
-                  }}
-                  className="min-w-0 w-full rounded-md border border-line bg-raised px-2 py-1 text-ink"
-                />
-              </label>
-            </div>
+            {daysRange === null && (
+              <div className="flex flex-wrap gap-2">
+                <label className="flex min-w-0 flex-1 flex-col gap-1 text-tiny font-bold text-mute">
+                  Od daty
+                  <input
+                    type="date"
+                    aria-label="Od daty"
+                    min={minDate}
+                    max={today}
+                    value={fromDate}
+                    onChange={(e) => {
+                      setFromDate(e.target.value);
+                      setDaysRange(null);
+                      setSelectedHour(null);
+                    }}
+                    className="min-w-0 w-full rounded-md border border-line bg-raised px-2 py-1 text-ink"
+                  />
+                </label>
+                <label className="flex min-w-0 flex-1 flex-col gap-1 text-tiny font-bold text-mute">
+                  Do daty
+                  <input
+                    type="date"
+                    aria-label="Do daty"
+                    min={minDate}
+                    max={today}
+                    value={toDate}
+                    onChange={(e) => {
+                      setToDate(e.target.value);
+                      setDaysRange(null);
+                      setSelectedHour(null);
+                    }}
+                    className="min-w-0 w-full rounded-md border border-line bg-raised px-2 py-1 text-ink"
+                  />
+                </label>
+              </div>
+            )}
             <HistoryHourRange
               from={fromHour}
               to={toHour}
