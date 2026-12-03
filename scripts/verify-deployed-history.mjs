@@ -62,7 +62,7 @@ try {
   ) {
     throw new Error("Panel analityki zgłasza brak historii");
   }
-  const stopApi = await page.request.get("/api/history/stops?line=5");
+  const stopApi = await page.request.get(new URL("/api/history/stops?line=5", page.url()).href);
   const stopBody = await stopApi.json();
   if (!stopApi.ok() || stopBody.dbConfigured !== true || !Array.isArray(stopBody.records))
     throw new Error("API obserwacji przystanków nie działa");
@@ -156,6 +156,11 @@ try {
   }
   await mobile.close();
   console.log("OK: przeglądarka na Cloudflare pobrała historię kursów i godzin bez ostrzeżenia");
+} catch (error) {
+  console.error(
+    `::error::Test analityki: ${error instanceof Error ? error.message.replace(/\n/g, " ").slice(0, 1500) : String(error)}`,
+  );
+  throw error;
 } finally {
   await browser.close();
 }
