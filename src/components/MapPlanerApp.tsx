@@ -1,5 +1,7 @@
 "use client";
 
+import { analyticsUrl, isAnalyticsPath } from "@/lib/analyticsNavigation";
+
 import {
   lazy,
   Suspense,
@@ -326,6 +328,41 @@ function MapPlanerWorkspace() {
   const mapSidebarOpen = useSidebarNavigation((state) => state.open);
   const sidebarView = useSidebarNavigation((state) => state.view);
   const [plannerLoginOpen, setPlannerLoginOpen] = useState(false);
+
+  // Synchronize the analytics view with browser navigation without changing the
+  // menu overlay state. A direct URL must open the panel on mobile and desktop.
+  useEffect(() => {
+    const base = import.meta.env.BASE_URL;
+    let restoring = false;
+    const restore = () => {
+      restoring = true;
+      if (isAnalyticsPath(window.location.pathname, base)) {
+        sidebarActions.openView("analytics");
+      } else if (useSidebarNavigation.getState().view === "analytics") {
+        sidebarActions.setView("home");
+        sidebarActions.setOpen(false);
+      }
+      restoring = false;
+    };
+    restore();
+    const unsubscribe = useSidebarNavigation.subscribe((state, previous) => {
+      if (restoring || state.view === previous.view) return;
+      const onAnalytics = isAnalyticsPath(window.location.pathname, base);
+      if ((state.view === "analytics") === onAnalytics) return;
+      // Only own the analytics route; do not rewrite unrelated deep links.
+      if (state.view !== "analytics" && !onAnalytics) return;
+      window.history.pushState(
+        window.history.state,
+        "",
+        analyticsUrl(window.location.href, base, state.view === "analytics"),
+      );
+    });
+    window.addEventListener("popstate", restore);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("popstate", restore);
+    };
+  }, []);
 
   // Bezpośredni link ?planista=1 lub ?dyspozytor=1 / ?dyspo=1 otwiera logowanie służbowe bez eksponowania go w UI pasażera.
   useEffect(() => {

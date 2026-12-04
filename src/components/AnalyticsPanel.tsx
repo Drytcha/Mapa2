@@ -1,3 +1,8 @@
+import {
+  analyticsStorage,
+  readAnalyticsPreferences,
+  saveAnalyticsPreferences,
+} from "@/lib/analyticsPreferences";
 import { delayTone } from "@/lib/delayTone";
 import VehicleHistory from "./VehicleHistory";
 import HistoryCharts from "./HistoryCharts";
@@ -59,7 +64,10 @@ export default function AnalyticsPanel({
   onOpenHistory,
 }: AnalyticsPanelProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [tab, setTab] = useState<AnalyticsTab>(initialHistoryLine ? "history" : "live");
+  const [saved] = useState(() => readAnalyticsPreferences(analyticsStorage()));
+  const [tab, setTab] = useState<AnalyticsTab>(
+    initialHistoryLine ? "history" : (saved?.tab ?? "live"),
+  );
   const [sortCol, setSortCol] = useState<SortCol>("delayMin");
   const [sortAsc, setSortAsc] = useState(false);
   const [search, setSearch] = useState("");
@@ -73,22 +81,58 @@ export default function AnalyticsPanel({
   const [historyReload, setHistoryReload] = useState(0);
   const today = formatLocalDateId(Date.now());
   const minDate = shiftDateIdDays(today, -(MAX_HISTORY_DAYS - 1));
-  const [daysRange, setDaysRange] = useState<7 | 30 | 90 | null>(7);
-  const [fromDate, setFromDate] = useState(() =>
-    shiftDateIdDays(formatLocalDateId(Date.now()), -6),
+  const [daysRange, setDaysRange] = useState<7 | 30 | 90 | null>(
+    saved?.daysRange === undefined ? 7 : saved.daysRange,
   );
-  const [toDate, setToDate] = useState(() => formatLocalDateId(Date.now()));
-  const [fromHour, setFromHour] = useState(0);
-  const [toHour, setToHour] = useState(24);
-  const [hourPreset, setHourPreset] = useState<keyof typeof HISTORY_HOUR_PRESETS | "custom">("all");
+  const [fromDate, setFromDate] = useState(
+    () => saved?.fromDate ?? shiftDateIdDays(formatLocalDateId(Date.now()), -6),
+  );
+  const [toDate, setToDate] = useState(() => saved?.toDate ?? formatLocalDateId(Date.now()));
+  const [fromHour, setFromHour] = useState(saved?.fromHour ?? 0);
+  const [toHour, setToHour] = useState(saved?.toHour ?? 24);
+  const [hourPreset, setHourPreset] = useState<keyof typeof HISTORY_HOUR_PRESETS | "custom">(
+    saved?.hourPreset ?? "all",
+  );
   const range = useMemo(
     () => ({ fromDate, toDate, fromHour, toHour }),
     [fromDate, toDate, fromHour, toHour],
   );
   const rangeValid = validHistoryRange(range, minDate, today);
-  const [selectedLine, setSelectedLine] = useState<string>(initialHistoryLine ?? "all");
-  const [selectedHistoryVehicle, setSelectedHistoryVehicle] = useState("");
-  const [selectedHour, setSelectedHour] = useState<number | null>(null);
+  const [selectedLine, setSelectedLine] = useState<string>(
+    initialHistoryLine ?? saved?.selectedLine ?? "all",
+  );
+  const [selectedHistoryVehicle, setSelectedHistoryVehicle] = useState(
+    saved?.selectedHistoryVehicle ?? "",
+  );
+  const [selectedHour, setSelectedHour] = useState<number | null>(saved?.selectedHour ?? null);
+
+  useEffect(() => {
+    if (!rangeValid) return;
+    saveAnalyticsPreferences(analyticsStorage(), {
+      tab,
+      daysRange,
+      fromDate,
+      toDate,
+      fromHour,
+      toHour,
+      hourPreset,
+      selectedLine,
+      selectedHistoryVehicle,
+      selectedHour,
+    });
+  }, [
+    tab,
+    daysRange,
+    fromDate,
+    toDate,
+    fromHour,
+    toHour,
+    hourPreset,
+    selectedLine,
+    selectedHistoryVehicle,
+    selectedHour,
+    rangeValid,
+  ]);
 
   useEffect(() => {
     if (tab !== "history") return;

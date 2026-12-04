@@ -211,6 +211,9 @@ jobs:
           # więc nie ma osobnego dist/data/walbrzych-gtfs.zip - nie kopiujemy go.
           # .nojekyll zostawione na wypadek assetów z podkreśleniem w nazwie.
           touch "$BUILD_DIR/.nojekyll"
+          # GitHub Pages nie zapewnia SPA fallback dla bezpośrednich linków.
+          mkdir -p "$BUILD_DIR/analitycs"
+          cp "$BUILD_DIR/index.html" "$BUILD_DIR/analitycs/index.html"
 
           echo "Rozmiar $BUILD_DIR/index.html:"
           ls -lh "$BUILD_DIR/index.html"
