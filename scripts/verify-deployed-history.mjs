@@ -161,6 +161,24 @@ try {
     if ((await heatmap.getByRole("status").innerText()) !== label)
       throw new Error("Szczegóły pola nie działają na telefonie");
   }
+  await mobile.getByRole("button", { name: "30 dni", exact: true }).click();
+  if (new URL(mobile.url()).pathname.replace(/\/$/, "") !== "/analitycs")
+    throw new Error("Brak adresu /analitycs po wejściu do analityki");
+  await mobile.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
+  await mobile.getByTestId("analytics-panel").waitFor({ state: "visible", timeout: 30_000 });
+  if (
+    (await mobile
+      .getByRole("button", { name: "30 dni", exact: true })
+      .getAttribute("aria-pressed")) !== "true"
+  )
+    throw new Error("Odświeżenie nie przywróciło zakładki i zakresu analityki");
+  const direct = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
+  await direct.goto("https://mapa2.xdrytcha.workers.dev/analitycs", {
+    waitUntil: "domcontentloaded",
+    timeout: 60_000,
+  });
+  await direct.getByTestId("analytics-panel").waitFor({ state: "visible", timeout: 30_000 });
+  await direct.close();
   await mobile.close();
   console.log("OK: przeglądarka na Cloudflare pobrała historię kursów i godzin bez ostrzeżenia");
 } catch (error) {
