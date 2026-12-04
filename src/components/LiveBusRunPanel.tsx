@@ -70,42 +70,55 @@ export default function LiveBusRunPanel({
       <ul
         className={cn(
           "scroll-area mt-1.5 overflow-y-auto pr-1",
-          compact ? "max-h-[130px]" : "max-h-[260px]",
+          compact ? "!overflow-visible" : "max-h-[260px]",
         )}
         aria-label="Przebieg kursu — wszystkie przystanki"
       >
         {rows.map((row) => (
-          <TripRow key={row.key} row={row} isLast={row === rows[rows.length - 1]} />
+          <TripRow
+            key={row.key}
+            row={row}
+            isLast={row === rows[rows.length - 1]}
+            compact={compact}
+          />
         ))}
       </ul>
-      <div
-        className="mt-2 flex flex-col items-start gap-1 border-t border-line/70 pt-1.5 text-tiny text-mute"
-        aria-label="Legenda punktualności"
-      >
-        {TRIP_LEGEND.map((entry) => (
-          <span key={entry.label} className="flex items-center gap-1">
-            <span
-              aria-hidden="true"
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ background: entry.style.bg }}
-            />
-            {entry.label}
+      <details className="mt-2 border-t border-line/70 pt-1.5 text-tiny text-mute" open={!compact}>
+        <summary className="cursor-pointer font-semibold">Legenda i informacje</summary>
+        <div className="mt-1 flex flex-col items-start gap-1" aria-label="Legenda punktualności">
+          {TRIP_LEGEND.map((entry) => (
+            <span key={entry.label} className="flex items-center gap-1">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ background: entry.style.bg }}
+              />
+              {entry.label}
+            </span>
+          ))}
+          <span className="flex items-center gap-1">
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full ring-1 ring-mute" />
+            Brak GPS
           </span>
-        ))}
-        <span className="flex items-center gap-1">
-          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full ring-1 ring-mute" />
-          Brak GPS
-        </span>
-      </div>
-      <p className="mt-1 text-2xs leading-snug text-mute">
-        Rozkład i kolorowa prognoza GPS są pod nazwą przystanku. Przebyte przystanki są wyszarzone.
-        Czas polski.
-      </p>
+        </div>
+        <p className="mt-1 text-2xs leading-snug text-mute">
+          Czas szacowany to godzina rozkładowa skorygowana o bieżące opóźnienie pojazdu, nie
+          potwierdzony odjazd. Przebyte przystanki są wyszarzone. Czas polski.
+        </p>
+      </details>
     </div>
   );
 }
 
-function TripRow({ row, isLast }: { row: TripStopRow; isLast: boolean }) {
+function TripRow({
+  row,
+  isLast,
+  compact,
+}: {
+  row: TripStopRow;
+  isLast: boolean;
+  compact: boolean;
+}) {
   const passed = row.status === "passed";
   const isCurrent = row.status === "current";
   const isFinal = row.status === "final";
@@ -151,9 +164,10 @@ function TripRow({ row, isLast }: { row: TripStopRow; isLast: boolean }) {
           title={row.name}
         >
           {row.name}
+          {row.stopId && <span className="ml-1 font-normal text-mute">({row.stopId})</span>}
           {isCurrent && (
             <span className="ml-1 rounded bg-brand px-1 py-[1px] text-3xs font-extrabold uppercase tracking-wide text-on-brand">
-              tu jest
+              następny
             </span>
           )}
           {isFinal && (
@@ -162,25 +176,27 @@ function TripRow({ row, isLast }: { row: TripStopRow; isLast: boolean }) {
             </span>
           )}
         </span>
-        <span
-          className={cn(
-            "font-mono text-tiny font-bold tabular-nums",
-            passed ? "text-mute" : "text-ink-soft",
-          )}
-        >
-          Rozkład: {formatWarsawClock(row.plannedMs)}
-        </span>
-        {row.predictedMs !== null && !passed && (
+        <span className={cn(compact && "flex flex-wrap items-center gap-x-2")}>
           <span
-            className="metric shrink-0 rounded px-1 font-mono text-tiny font-extrabold tabular-nums"
-            style={{ background: row.toneStyle.bg, color: row.toneStyle.fg }}
-            title={`Prognoza GPS: ${formatWarsawClock(row.predictedMs)} (${describeStopDelta(
-              row.deltaSeconds,
-            )})`}
+            className={cn(
+              "font-mono text-tiny font-bold tabular-nums",
+              passed ? "text-mute" : "text-ink-soft",
+            )}
           >
-            GPS: {formatWarsawClock(row.predictedMs)}
+            Rozkład: {formatWarsawClock(row.plannedMs)}
           </span>
-        )}
+          {row.predictedMs !== null && !passed && (
+            <span
+              className="metric shrink-0 rounded px-1 font-mono text-tiny font-extrabold tabular-nums"
+              style={{ background: row.toneStyle.bg, color: row.toneStyle.fg }}
+              title={`Szacunek z bieżącego opóźnienia GPS: ${formatWarsawClock(row.predictedMs)} (${describeStopDelta(
+                row.deltaSeconds,
+              )})`}
+            >
+              Szac. wg GPS: {formatWarsawClock(row.predictedMs)}
+            </span>
+          )}
+        </span>
       </span>
     </li>
   );

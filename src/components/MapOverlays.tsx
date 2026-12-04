@@ -903,8 +903,8 @@ export function LiveBusCard({
               "animate-rise-in flex flex-col !shadow-none",
               "max-sm:fixed max-sm:inset-x-2 max-sm:w-auto max-sm:max-w-none max-sm:rounded-2xl",
               isPlanner
-                ? "max-h-[calc(100dvh-140px)] w-[324px] max-w-[calc(100vw-24px)] max-sm:max-h-[70dvh]"
-                : "max-h-[calc(100dvh-190px)] w-[300px] max-w-[calc(100vw-24px)] max-sm:max-h-[70dvh]",
+                ? "max-h-[calc(100dvh-140px)] w-[324px] max-w-[calc(100vw-24px)] max-sm:max-h-[50dvh]"
+                : "max-h-[calc(100dvh-190px)] w-[300px] max-w-[calc(100vw-24px)] max-sm:max-h-[50dvh]",
               // Telefon: karta staje się dolną szufladą nad mapą. Dolna krawędź
               // musi omijać pasek gestów — `env()` jest bezpiecznikiem, ale
               // jeśli przeglądarka go nie zna, zostaje zwykłe `bottom-2`.
@@ -935,7 +935,7 @@ export function LiveBusCard({
           data-testid="bus-card-header"
           className={cn(
             MAP_PANEL_HEADER,
-            "relative flex-col items-start gap-2 px-3.5 py-3 pr-10",
+            "relative flex-col items-start gap-2 px-3.5 py-3 pr-10 max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2 max-sm:gap-y-1 max-sm:px-3 max-sm:py-2 max-sm:pr-10",
             !embedded && "bg-brand-soft/80",
           )}
         >
@@ -949,7 +949,7 @@ export function LiveBusCard({
             {normalizeBusLine(bus.routeName) || vehNum || "?"}
           </span>
           <div className="min-w-0 flex-1">
-            <span className="block text-tiny font-extrabold uppercase tracking-[0.15em] text-brand-ink/80">
+            <span className="block text-tiny font-extrabold uppercase tracking-[0.15em] text-brand-ink/80 max-sm:hidden">
               GPS na żywo · {bus.operatorName}
             </span>
             <div
@@ -968,13 +968,13 @@ export function LiveBusCard({
                 aria-expanded={identityHelp}
                 aria-describedby={`bus-identity-help-${bus.vehicleId}`}
                 aria-label="Oznaczenie autobusu — naciśnij, aby zobaczyć objaśnienie linii, brygady i numeru taborowego"
-                className="flex max-w-full flex-col items-start gap-1 rounded-[7px] text-left text-md font-extrabold leading-tight tracking-[-0.02em] text-ink outline-none transition-colors hover:bg-surface/50 focus-visible:ring-2 focus-visible:ring-brand/35"
+                className="flex max-w-full flex-col items-start gap-1 rounded-[7px] text-left text-md font-extrabold leading-tight tracking-[-0.02em] text-ink outline-none transition-colors hover:bg-surface/50 focus-visible:ring-2 focus-visible:ring-brand/35 max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2 max-sm:text-2sm"
               >
                 {cleanDutyCode && sameLineDuty ? (
                   <span className="text-brand-ink">Brygada {cleanDutyCode}</span>
                 ) : (
                   <>
-                    <span>Linia {bus.routeName || "—"}</span>
+                    <span className="max-sm:hidden">Linia {bus.routeName || "—"}</span>
                     {cleanDutyCode ? (
                       <>
                         <span className="text-brand-ink">{cleanDutyCode}</span>
@@ -1064,7 +1064,7 @@ export function LiveBusCard({
           </div>
           <div
             data-testid="bus-card-header-meta"
-            className="flex min-w-0 flex-col items-start gap-1 text-tiny font-bold"
+            className="flex min-w-0 flex-col items-start gap-1 text-tiny font-bold max-sm:w-full max-sm:flex-row max-sm:flex-wrap max-sm:items-center"
           >
             <span
               className="rounded-full px-1.5 py-0.5"
@@ -1158,7 +1158,7 @@ export function LiveBusCard({
 
           <div
             className={cn(
-              "mt-1.5 flex flex-col items-stretch gap-1 text-tiny font-bold",
+              "mt-1.5 flex flex-col items-stretch gap-1 text-tiny font-bold max-sm:mt-1 max-sm:flex-row",
               sheetCollapsed && "max-sm:hidden",
             )}
           >
@@ -1168,7 +1168,7 @@ export function LiveBusCard({
               data-testid="bus-pane-odjazdy"
               onClick={() => setPane("odjazdy")}
               className={cn(
-                "rounded-lg border-l-2 px-2 py-1 text-left",
+                "rounded-lg border-l-2 px-2 py-1 text-left max-sm:border-l-0 max-sm:border-b-2",
                 pane === "odjazdy" ? "border-brand text-brand-ink" : "border-transparent text-mute",
               )}
             >
@@ -1180,7 +1180,7 @@ export function LiveBusCard({
               data-testid="bus-pane-szczegoly"
               onClick={() => setPane("szczegoly")}
               className={cn(
-                "rounded-lg border-l-2 px-2 py-1 text-left",
+                "rounded-lg border-l-2 px-2 py-1 text-left max-sm:border-l-0 max-sm:border-b-2",
                 pane === "szczegoly"
                   ? "border-brand text-brand-ink"
                   : "border-transparent text-mute",
@@ -1191,7 +1191,7 @@ export function LiveBusCard({
           </div>
         </div>
 
-        <div className={cn("px-3 py-2.5 text-2sm", sheetCollapsed && "max-sm:hidden")}>
+        <div className={cn("px-3 py-2.5 text-2sm max-sm:py-1", sheetCollapsed && "max-sm:hidden")}>
           {pane === "odjazdy" ? (
             <LiveBusRunPanel
               stops={tripStops.stops}

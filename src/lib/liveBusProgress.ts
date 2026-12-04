@@ -23,6 +23,7 @@ export interface TripStopRow {
   key: string;
   /** Numer przystanku w kursie (GTFS stop_sequence). */
   sequence: number;
+  stopId?: string;
   name: string;
   /** Godzina z rozkładu (ms). */
   plannedMs: number;
@@ -79,6 +80,7 @@ export function buildTripProgress(
     return {
       key: `${stop.sequence}-${stop.name}`,
       sequence: stop.sequence,
+      stopId: stop.stopId,
       name: stop.name,
       plannedMs: stop.scheduledDeparture,
       predictedMs,
