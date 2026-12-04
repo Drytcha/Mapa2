@@ -2933,6 +2933,7 @@ export async function getScheduledVehicleDestinations(
 }
 
 export interface VehicleTripStop {
+  stopId?: string;
   sequence: number;
   name: string;
   scheduledArrival: number;
@@ -2978,6 +2979,7 @@ export async function getVehicleTripStops(bus: LiveBusVehicle): Promise<{
     // Kurs może kończyć się na węźle (pętla) — nazwa musi się rozwiązać także wtedy.
     const stopRec = stopPointFor(store.base, st.stopId);
     stops.push({
+      stopId: st.stopId,
       sequence: st.stopSequence,
       name: liveItem?.name ?? stopRec?.name ?? st.stopId,
       scheduledArrival: liveItem?.scheduledArrival ?? match.dayStartMs + st.arrivalMinutes * 60_000,

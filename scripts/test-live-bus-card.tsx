@@ -51,13 +51,13 @@ assert.match(passedRow, /Wałbrzych Rynek/);
 assert.match(passedRow, /line-through/);
 
 // 3. Autobus jest zaznaczony na osi, końcowy podpisany.
-assert.match(html, /tu jest/);
+assert.match(html, /następny/);
 assert.match(html, /końcowy/);
 
 // 4. Godzina planowa i prognoza GPS (10:22 planowo → 10:24 z +2 min opóźnienia).
 assert.match(html, /11:22/);
 assert.match(html, /11:24/);
-const predictedChip = html.match(/background:#fca5a5[^>]*>GPS: 11:24</);
+const predictedChip = html.match(/background:#fca5a5[^>]*>Szac. wg GPS: 11:24</);
 assert.ok(predictedChip, "prognoza powinna dostać kolor punktualności");
 
 // 5. Legenda kolorów pod listą, razem ze stanem „czeka na odjazd”.
@@ -65,7 +65,7 @@ assert.match(html, /Legenda punktualności/);
 assert.match(html, /Czeka na odjazd/);
 assert.match(html, /Opóźnienie powyżej 3 min/);
 assert.match(html, /Brak GPS/);
-assert.match(html, /Rozkład i kolorowa prognoza GPS są pod nazwą przystanku/);
+assert.match(html, /nie potwierdzony odjazd/);
 
 // 6. Gdy kursu nie ma w paczce, karta mówi o tym wprost — nie zmyśla przebytych.
 const partial = renderToStaticMarkup(
@@ -93,7 +93,7 @@ const estimate = renderToStaticMarkup(
 );
 assert.match(estimate, /Przypuszczalny kurs z rozkładu/);
 assert.doesNotMatch(estimate, /data-status="current"|data-status="next"|data-status="passed"/);
-assert.doesNotMatch(estimate, /Prognoza GPS:/);
+assert.doesNotMatch(estimate, /Szac\. wg GPS:/);
 
 // 7. Puste dane: komunikat zamiast pustej listy.
 const empty = renderToStaticMarkup(
@@ -159,23 +159,32 @@ assert.ok(
     card.indexOf('aria-label="Zamknij kartę autobusu"'),
 );
 assert.match(card, /data-testid="bus-card-vertical"/);
+assert.match(card, /max-sm:flex-row/);
+assert.match(card, /max-sm:gap-y-1/);
 assert.match(card, /data-testid="bus-card-actions"/);
 assert.match(card, /flex-col items-stretch/);
 assert.match(card, /data-testid="bus-pane-odjazdy"/);
 assert.match(card, /data-testid="bus-pane-szczegoly"/);
 assert.match(
   card,
-  /max-sm:max-h-\[70dvh\]/,
+  /max-sm:max-h-\[50dvh\]/,
   "pionowa karta mieści się na telefonie i jest przewijana",
 );
+const numbered = renderToStaticMarkup(
+  <LiveBusRunPanel
+    stops={[{ ...stops[0], stopId: "474" }]}
+    complete
+    loading={false}
+    delaySeconds={0}
+    isRealtime
+    compact
+  />,
+);
+assert.match(numbered, /\(474\)/);
 const compactRun = renderToStaticMarkup(
   <LiveBusRunPanel stops={stops} complete loading={false} delaySeconds={120} isRealtime compact />,
 );
-assert.match(
-  compactRun,
-  /max-h-\[130px\]/,
-  "lista kursu w widoku podróżnego jest bardziej kompaktowa",
-);
+assert.match(compactRun, /!overflow-visible/, "lista kursu nie tworzy zagnieżdżonego przewijania");
 // Domyślnie otwarta jest lista „Odjazdy” (myBus 3.0), a nie szczegóły.
 assert.match(
   card,
