@@ -72,7 +72,8 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
     desktop,
     /data-testid="rail-home"|data-testid="sidebar-nav-visibility"|data-testid="sidebar-nav-location"|Widok Wałbrzycha|Źródła danych/,
   );
-  assert.match(desktop, /data-testid="sidebar-nav-analytics"/);
+  assert.match(desktop, /data-testid="rail-favorites"/);
+  assert.doesNotMatch(desktop, /data-testid="sidebar-navigation"|data-testid="map-info-sidebar"/);
   if (role === "traveler") {
     assert.doesNotMatch(mobile, /Kalkulator km/);
     assert.match(mobile, /data-mobile-menu="true"/);
@@ -248,5 +249,32 @@ for (const showRail of [false, true]) {
   await act(async () => login.click());
 }
 assert.equal(loginClicks, 2);
+// Desktop: one set of icons expands into labeled buttons without changing the view.
 await act(async () => root.unmount());
+const desktopRoot = createRoot(container);
+let changes = 0;
+await act(async () =>
+  desktopRoot.render(
+    <MapInfoSidebar {...base} view="history" showRail onViewChange={() => changes++} />,
+  ),
+);
+const railToggle = container.querySelector(
+  '[data-testid="map-sidebar-toggle"]',
+) as HTMLButtonElement;
+const historyButton = container.querySelector('[data-testid="rail-history"]') as HTMLButtonElement;
+assert.equal(historyButton.textContent, "");
+await act(async () => railToggle.click());
+assert.match(historyButton.textContent ?? "", /Historia kursów/);
+assert.equal(container.querySelectorAll('[data-testid="rail-history"]').length, 1);
+assert.match(container.textContent ?? "", /Widok historii/);
+assert.equal(changes, 0);
+await act(async () => railToggle.click());
+assert.equal(historyButton.textContent, "");
+await act(async () => railToggle.click());
+await act(async () =>
+  (container.querySelector('[data-testid="rail-lines"]') as HTMLButtonElement).click(),
+);
+assert.equal(changes, 1);
+assert.equal(historyButton.textContent, "");
+await act(async () => desktopRoot.unmount());
 dom.window.close();
