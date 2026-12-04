@@ -102,6 +102,12 @@ assert.equal(renderToStaticMarkup(<StopDelayList rows={[]} />), "");
 const stops = renderToStaticMarkup(<HistoricalTripDetail record={record} />);
 assert.match(stops, /Godziny są planowane/);
 assert.match(stops, /nie zawierają potwierdzonych czasów/);
+const stopHistorySource = readFileSync("src/components/StopHistoryPanel.tsx", "utf8");
+assert.match(
+  stopHistorySource,
+  /className="mt-2 overflow-x-auto" data-testid="stop-observations-table-scroll"/,
+);
+assert.match(stopHistorySource, /min-w-\[720px\]/);
 const analyticsSource = readFileSync("src/components/AnalyticsPanel.tsx", "utf8");
 assert.match(analyticsSource, /delayTone\(live\.highestDelay\.delayMin\)/);
 assert.match(analyticsSource, /delayTone\(live\.lowestDelay\.delayMin\)/);
