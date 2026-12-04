@@ -1,0 +1,56 @@
+name: Diagnose trip matching
+on:
+  push:
+    branches: ['arena/98d2dc19-mapa2']
+jobs:
+  inspect:
+    if: github.actor != 'github-actions[bot]'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: bash scripts/fetch-gtfs.sh /tmp/route-gtfs.zip data/fallback/walbrzych-gtfs.zip
+      - name: Diagnose GTFS
+        run: |
+          python3 - <<'PY'
+          import csv, zipfile, collections, json, urllib.request
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          with zipfile.ZipFile('/tmp/route-gtfs.zip') as z:
+              def rows(n): return list(csv.DictReader(z.read(n).decode('utf-8-sig').splitlines()))
+              routes={r['route_id'] for r in rows('routes.txt') if r.get('route_short_name')=='2'}
+              trips=[t for t in rows('trips.txt') if t['route_id'] in routes]
+              target='3a4fd461bc808bf9'
+              data=json.load(urllib.request.urlopen('https://mapa2.xdrytcha.workers.dev/api/history/stops?line=2&vehicle=16&from=2026-12-04&to=2026-12-04'))['records']
+              data=[s for s in data if s.get('tripId')==target]
+              ids={t['trip_id'] for t in trips}
+              st=collections.defaultdict(list)
+              for r in rows('stop_times.txt'):
+                  if r['trip_id'] in ids: st[r['trip_id']].append(r)
+              stops={s['stop_id']:s['stop_name'] for s in rows('stops.txt')}
+              lines=['GPS observations '+str(len(data)), 'exact trip_id in GTFS: '+str([t for t in trips if t['trip_id']==target])]
+              for s in sorted(data,key=lambda s:s['scheduledMs']):
+                  d=datetime.fromtimestamp(s['scheduledMs']/1000,ZoneInfo('Europe/Warsaw'))
+                  lines.append('GPS '+d.strftime('%H:%M')+' '+s['stopName']+' seq='+str(s['sequence']))
+              wanted={datetime.fromtimestamp(s['scheduledMs']/1000,ZoneInfo('Europe/Warsaw')).strftime('%H:%M:%S') for s in data}
+              score=[]
+              for t in trips:
+                  times=st[t['trip_id']]
+                  count=sum(r.get('departure_time') in wanted for r in times)
+                  if count>=3:
+                      score.append((count,t,times))
+              for count,t,times in sorted(score,key=lambda x:-x[0])[:8]:
+                  lines.append('CANDIDATE '+str(count)+' '+str(t))
+                  lines.extend(f"{r['departure_time']} {stops.get(r['stop_id'])} ({r['stop_id']}) seq={r['stop_sequence']}" for r in sorted(times,key=lambda r:int(r['stop_sequence'])))
+              open('gtfs-16-diagnostic-temp.txt','w').write('\n'.join(lines))
+          PY
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add gtfs-16-diagnostic-temp.txt
+          git commit -m 'Diagnose GTFS matching for bus 16'
+          git push origin HEAD:arena/98d2dc19-mapa2
