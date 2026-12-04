@@ -68,22 +68,27 @@ export function buildAllStopRouteRows(
   observations: readonly StopObservation[],
   matchedStopIds: readonly (string | null)[] = [],
 ) {
-  // Liczymy zaplanowane trip_id w danym kierunku, nie obserwacje GPS ani dni kursowania.
-  // Przystanek jest główny, jeśli występuje w co najmniej połowie kursów któregokolwiek kierunku.
-  const totals = new Map<number, number>();
-  const stopCounts = new Map<number, Map<string, number>>();
-  for (const variant of variants) {
-    const weight = variant.tripIds.length;
-    totals.set(variant.directionId, (totals.get(variant.directionId) ?? 0) + weight);
-    const counts = stopCounts.get(variant.directionId) ?? new Map<string, number>();
+  // Preferujemy kompletny rzeczywisty wariant obejmujący najczęstsze przystanki.
+  // Za przystanek pojawiający się w mniej niż połowie kursów wynik maleje,
+  // więc wydłużony, rzadki wariant nie zastąpi głównego przebiegu.
+  const totalTrips = variants.reduce((sum, variant) => sum + variant.tripIds.length, 0);
+  const frequency = new Map<string, number>();
+  for (const variant of variants)
     for (const id of new Set(variant.stops.map((stop) => stop.id)))
-      counts.set(id, (counts.get(id) ?? 0) + weight);
-    stopCounts.set(variant.directionId, counts);
-  }
-  const mainStops = new Set<string>();
-  for (const [direction, counts] of stopCounts)
-    for (const [id, count] of counts)
-      if (count > 0 && count * 2 >= (totals.get(direction) ?? Infinity)) mainStops.add(id);
+      frequency.set(id, (frequency.get(id) ?? 0) + variant.tripIds.length);
+  const score = (variant: StopRouteVariant) =>
+    [...new Set(variant.stops.map((stop) => stop.id))].reduce(
+      (sum, id) => sum + 2 * (frequency.get(id) ?? 0) - totalTrips,
+      0,
+    );
+  const orderedVariants = [...variants].sort(
+    (a, b) =>
+      score(b) - score(a) ||
+      b.tripIds.length - a.tripIds.length ||
+      b.stops.length - a.stops.length ||
+      a.key.localeCompare(b.key),
+  );
+  const mainStops = new Set(orderedVariants[0]?.stops.map((stop) => stop.id) ?? []);
 
   const rowsById = new Map<string, StopRouteRow>();
   const idsByDirectionAndName = new Map<string, Set<string>>();
@@ -104,7 +109,7 @@ export function buildAllStopRouteRows(
   // Wstawiaj dodatkowe przystanki między znane sąsiadujące punkty wariantu,
   // o ile nie przeczy to już ustalonej kolejności. Inne pozostają na końcu.
   const orderedIds: string[] = [];
-  for (const variant of variants) {
+  for (const variant of orderedVariants) {
     const ids = [...new Set(variant.stops.map((stop) => stop.id))];
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i];
@@ -117,6 +122,8 @@ export function buildAllStopRouteRows(
       const beforeIndex = before === undefined ? -1 : orderedIds.indexOf(before);
       const afterIndex = after === undefined ? -1 : orderedIds.indexOf(after);
       if (beforeIndex >= 0 && afterIndex > beforeIndex) orderedIds.splice(afterIndex, 0, id);
+      else if (beforeIndex < 0 && afterIndex >= 0) orderedIds.splice(afterIndex, 0, id);
+      else if (beforeIndex >= 0 && afterIndex < 0) orderedIds.splice(beforeIndex + 1, 0, id);
       else orderedIds.push(id);
     }
   }
