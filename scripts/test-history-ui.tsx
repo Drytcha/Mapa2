@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import HistoryCharts from "../src/components/HistoryCharts";
 import HistoryHeatmap from "../src/components/HistoryHeatmap";
 import StopDelayList from "../src/components/StopDelayList";
+import TripStopTimeline, { pairTripStops } from "../src/components/TripStopTimeline";
+import type { StopObservation } from "../src/lib/analyticsHistoryStore";
 import HistoricalTripDetail from "../src/components/HistoricalTripDetail";
 import { formatLocalDateId, type HistoricalTripRecord } from "../src/lib/analyticsHistoryStore";
 import { readFileSync } from "node:fs";
@@ -114,7 +116,48 @@ assert.match(stopHistorySource, /min-w-\[720px\]/);
 const vehicleHistorySource = readFileSync("src/components/VehicleHistory.tsx", "utf8");
 assert.match(vehicleHistorySource, /matchObservedTrip\(store\.base, matching\)/);
 assert.match(vehicleHistorySource, /sample\.tripId === sourceTripId/);
-assert.match(vehicleHistorySource, /nie oznacza\s+chwili odjazdu/);
+assert.match(
+  vehicleHistorySource,
+  /<TripStopTimeline stops=\{stops\} observations=\{observations\} \/>/,
+);
+const plan = [
+  { id: "742", name: "Plac", departureMs: now, sequence: 1 },
+  { id: "744", name: "Centrum", departureMs: now + 60000, sequence: 2 },
+];
+const sample: StopObservation = {
+  dateId: record.dateId,
+  hour: 8,
+  line: "2",
+  vehicleId: "16",
+  destination: "Koniec",
+  stopName: "Plac",
+  sequence: 0,
+  scheduledMs: now,
+  observedMs: now - 30000,
+  delayMin: -1,
+  delayMs: -61000,
+};
+const unknown = { ...sample, stopName: "Nieznany" };
+const paired = pairTripStops(plan, [sample, unknown]);
+assert.equal(paired.byIndex.get(0), sample);
+assert.deepEqual(paired.unmatched, [unknown]);
+assert.equal(pairTripStops([plan[0], { ...plan[0], id: "inne" }], [sample]).byIndex.size, 0);
+const timeline = renderToStaticMarkup(
+  <TripStopTimeline stops={plan} observations={[sample, unknown]} />,
+);
+assert.match(timeline, /Plac.*742/);
+assert.match(timeline, /Centrum.*744/);
+assert.match(timeline, /GPS: przyspieszenie 1 min 1 s/);
+assert.match(timeline, /Brak obserwacji GPS/);
+assert.match(timeline, /Nieprzypisane obserwacje/);
+assert.match(timeline, /nie jest potwierdzeniem odjazdu/);
+assert.doesNotMatch(timeline, /faktyczny odjazd|punktualnie/);
+const fallback = renderToStaticMarkup(<TripStopTimeline stops={null} observations={[sample]} />);
+assert.match(fallback, /Zapisane obserwacje GPS/);
+assert.match(
+  renderToStaticMarkup(<TripStopTimeline stops={plan} observations={null} />),
+  /Nie udało się pobrać obserwacji/,
+);
 assert.match(vehicleHistorySource, /Szacunkowo dopasowany kurs rozkładowy/);
 const analyticsSource = readFileSync("src/components/AnalyticsPanel.tsx", "utf8");
 assert.match(analyticsSource, /delayTone\(live\.highestDelay\.delayMin\)/);
