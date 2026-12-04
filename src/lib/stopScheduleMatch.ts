@@ -1,0 +1,66 @@
+import { DateTime } from "luxon";
+import { foldStopKey } from "./core/text";
+import type { ParsedArchiveBase } from "./engine/gtfsArchiveParser";
+import type { StopObservation } from "./analyticsHistoryStore";
+
+type Base = Pick<
+  ParsedArchiveBase,
+  "rawTrips" | "rawStopTimesByTrip" | "stopsById" | "serviceIdsByDate"
+>;
+export interface StopScheduleMatch {
+  stopId: string;
+  tripIds: string[];
+  method: "gtfs-rt" | "schedule";
+}
+/** Exact scheduled timestamp, active service and line/name. Midnight and GTFS >24h handled.
+ * Multiple courses can identify a stop, but are never presented as a single confirmed trip. */
+export function matchStopSchedules(
+  base: Base,
+  samples: readonly StopObservation[],
+): Array<StopScheduleMatch | null> {
+  const index = new Map<string, Array<{ stopId: string; tripId: string }>>();
+  const dates = new Set<string>();
+  for (const sample of samples) {
+    if (!Number.isFinite(sample.scheduledMs)) continue;
+    const day = DateTime.fromMillis(sample.scheduledMs, { zone: "Europe/Warsaw" }).startOf("day");
+    if (!day.isValid) continue;
+    dates.add(day.toISODate()!);
+    dates.add(day.minus({ days: 1 }).toISODate()!);
+  }
+  const lines = new Set(samples.map((s) => s.line.trim().toUpperCase()));
+  for (const date of dates) {
+    const day = DateTime.fromISO(date, { zone: "Europe/Warsaw" }).startOf("day");
+    const active = base.serviceIdsByDate.get(Number(day.toFormat("yyyyLLdd")));
+    if (!active) continue;
+    for (const trip of base.rawTrips) {
+      const line = trip.routeShort.trim().toUpperCase();
+      if (!lines.has(line) || !active.has(trip.serviceId)) continue;
+      for (const stop of base.rawStopTimesByTrip.get(trip.rawTripId) ?? []) {
+        const name = base.stopsById.get(stop.stopId)?.name;
+        if (!name || !Number.isFinite(stop.departureMinutes)) continue;
+        const scheduled = day.plus({ minutes: stop.departureMinutes }).toMillis();
+        const key = JSON.stringify([line, foldStopKey(name), scheduled]);
+        const list = index.get(key) ?? [];
+        list.push({ stopId: stop.stopId, tripId: trip.rawTripId });
+        index.set(key, list);
+      }
+    }
+  }
+  return samples.map((sample) => {
+    const key = JSON.stringify([
+      sample.line.trim().toUpperCase(),
+      foldStopKey(sample.stopName),
+      sample.scheduledMs,
+    ]);
+    let candidates = index.get(key) ?? [];
+    if (sample.tripId)
+      candidates = candidates.filter((candidate) => candidate.tripId === sample.tripId);
+    const stopIds = [...new Set(candidates.map((candidate) => candidate.stopId))];
+    if (stopIds.length !== 1) return null;
+    return {
+      stopId: stopIds[0],
+      tripIds: [...new Set(candidates.map((candidate) => candidate.tripId))],
+      method: sample.tripId ? ("gtfs-rt" as const) : ("schedule" as const),
+    };
+  });
+}

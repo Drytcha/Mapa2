@@ -3,11 +3,8 @@ import { loadStopObservations, type StopObservation } from "@/lib/analyticsHisto
 import { matchesHistoryRange, type HistoryRange } from "@/lib/historyRange";
 import { isPlannerOnlyLine } from "@/lib/core/text";
 import StopDelayList from "./StopDelayList";
-import {
-  buildAllStopRouteRows,
-  buildStopRouteVariants,
-  type StopRouteBase,
-} from "@/lib/historyStopRoutes";
+import { matchStopSchedules } from "@/lib/stopScheduleMatch";
+import { buildAllStopRouteRows, buildStopRouteVariants } from "@/lib/historyStopRoutes";
 
 export default function StopHistoryPanel({
   line,
@@ -24,7 +21,9 @@ export default function StopHistoryPanel({
 }) {
   const [records, setRecords] = useState<StopObservation[]>([]);
   const [status, setStatus] = useState<"loading" | "ok" | "error">("loading");
-  const [gtfs, setGtfs] = useState<StopRouteBase | null>(null);
+  const [gtfs, setGtfs] = useState<
+    import("@/lib/engine/gtfsArchiveParser").ParsedArchiveBase | null
+  >(null);
   const [gtfsStatus, setGtfsStatus] = useState<"loading" | "ok" | "error">("loading");
   const [chosenLine, setChosenLine] = useState("");
   const [active, setActive] = useState("");
@@ -101,13 +100,22 @@ export default function StopHistoryPanel({
     () => (gtfs && selectedLine ? buildStopRouteVariants(gtfs, selectedLine) : []),
     [gtfs, selectedLine],
   );
+  const selectedSamples = useMemo(
+    () => filtered.filter((sample) => sample.line === selectedLine),
+    [filtered, selectedLine],
+  );
+  const matches = useMemo(
+    () => (gtfs ? matchStopSchedules(gtfs, selectedSamples) : []),
+    [gtfs, selectedSamples],
+  );
   const { rows, unassigned } = useMemo(
     () =>
       buildAllStopRouteRows(
         variants,
-        filtered.filter((sample) => sample.line === selectedLine),
+        selectedSamples,
+        matches.map((match) => match?.stopId ?? null),
       ),
-    [variants, filtered, selectedLine],
+    [variants, selectedSamples, matches],
   );
   return (
     <section
@@ -238,6 +246,52 @@ export default function StopHistoryPanel({
             10+ min. Puste pole: brak danych.
           </p>
           <StopDelayList rows={rows} />
+          <details className="mt-4 border-t border-line pt-3" data-testid="stop-trip-observations">
+            <summary className="cursor-pointer text-2sm font-extrabold text-ink">
+              Poszczególne obserwacje kursów ({selectedSamples.length})
+            </summary>
+            <p className="mt-1 text-tiny text-mute">
+              Identyfikator z GTFS-RT jest podawany przez źródło, nie potwierdza odjazdu.
+              Dopasowanie rozkładowe jest szacunkowe; gdy pasuje kilka kursów, nie wybieramy
+              jednego. Czas to moment obserwacji GPS, nie odjazdu. Pokazano 200 najnowszych.
+            </p>
+            <div className="mt-2 max-h-96 overflow-auto divide-y divide-line">
+              {selectedSamples.slice(0, 200).map((sample, index) => {
+                const match = matches[index];
+                const exact =
+                  typeof sample.delayMs === "number"
+                    ? `${Math.round(sample.delayMs / 1000)} s`
+                    : `${sample.delayMin} min`;
+                return (
+                  <div
+                    key={`${sample.vehicleId}|${sample.scheduledMs}|${sample.stopName}|${sample.sequence}`}
+                    className="py-2 text-tiny text-ink"
+                  >
+                    <strong>
+                      Linia {sample.line} · #{sample.vehicleId} · {sample.stopName}
+                      {match ? ` (${match.stopId})` : " (numer nieustalony)"}
+                    </strong>
+                    <p>
+                      {new Date(sample.observedMs).toLocaleString("pl-PL", {
+                        timeZone: "Europe/Warsaw",
+                      })}{" "}
+                      · opóźnienie GPS {exact}
+                    </p>
+                    <p className="text-mute">
+                      {sample.tripId
+                        ? `GTFS-RT: ${sample.tripId}`
+                        : match?.tripIds.length === 1
+                          ? `Kandydat z rozkładu: ${match.tripIds[0]}`
+                          : match
+                            ? `${match.tripIds.length} pasujących kursów`
+                            : "Kurs nieustalony"}
+                      {sample.brigade ? ` · brygada ${sample.brigade}` : ""}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </details>
         </>
       )}
     </section>

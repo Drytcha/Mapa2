@@ -693,6 +693,11 @@ export interface StopObservation {
   scheduledMs: number;
   observedMs: number;
   delayMin: number;
+  tripId?: string | null;
+  brigade?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  delayMs?: number | null;
 }
 
 export async function loadStopObservations(params: {

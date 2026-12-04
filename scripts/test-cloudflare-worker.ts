@@ -629,6 +629,13 @@ try {
   assert.equal(stops[0].values[9], 2);
   assert.ok(stops[0].sql.includes("ON CONFLICT DO NOTHING"));
   assert.ok(writes.some((entry) => entry.sql.includes("DELETE FROM stop_observations")));
+  const details = writes.filter((entry) =>
+    entry.sql.includes("INSERT INTO stop_observation_details"),
+  );
+  assert.equal(details.length, 1);
+  assert.equal(details[0].values[1], "1");
+  assert.equal(details[0].values[10], 120000);
+  assert.ok(writes.some((entry) => entry.sql.includes("DELETE FROM stop_observation_details")));
 } finally {
   globalThis.fetch = savedFetch;
 }
