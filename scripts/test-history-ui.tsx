@@ -51,9 +51,11 @@ const chart = renderToStaticMarkup(
     selectedHour={8}
     onSelectHour={() => {}}
     onSelectLine={() => {}}
+    onSelectDay={() => {}}
   />,
 );
 assert.match(chart, /08:00/);
+assert.match(chart, new RegExp(`${record.dateId}: 0% punktualnie, 1 obserwacji`));
 assert.match(chart, /23:00/);
 for (let hour = 0; hour < 24; hour++) {
   assert.match(chart, new RegExp(`>${String(hour).padStart(2, "0")}:00</text>`));
@@ -164,7 +166,15 @@ assert.match(analyticsSource, /delayTone\(live\.highestDelay\.delayMin\)/);
 assert.match(analyticsSource, /delayTone\(live\.lowestDelay\.delayMin\)/);
 assert.match(analyticsSource, /delayTone\(delayMin\)/);
 assert.doesNotMatch(analyticsSource, /Mała liczba zapisów — wynik może być niereprezentatywny/);
+const detailSource = readFileSync("src/components/HistoricalTripDetail.tsx", "utf8");
+assert.match(detailSource, /sample\.tripId === sourceTripId/);
+assert.match(detailSource, /matchObservedTrip\(base, matching\)/);
+assert.match(detailSource, /<TripStopTimeline stops=\{stops\} observations=\{observations\}/);
 const tripSource = readFileSync("src/components/TripsHistoryPanel.tsx", "utf8");
+assert.match(tripSource, /history-selection-summary/);
+assert.match(tripSource, /history-trip-card/);
+assert.match(tripSource, /Poprzedni kurs/);
+assert.match(tripSource, /potwierdzenie\s+odjazdów/);
 assert.match(tripSource, /<HistoricalTripDetail record=\{selectedTrip\}/);
 assert.match(tripSource, /Obserwacje GPS/);
 assert.doesNotMatch(tripSource, /line-through/);

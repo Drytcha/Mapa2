@@ -18,6 +18,7 @@ export default function HistoryCharts({
   onSelectLine,
   selectedHour,
   onSelectHour,
+  onSelectDay,
 }: {
   records: readonly HistoricalTripRecord[];
   hourlyRecords?: readonly HourlyObservation[];
@@ -27,6 +28,7 @@ export default function HistoryCharts({
   onSelectLine: (line: string) => void;
   selectedHour: number | null;
   onSelectHour: (hour: number | null) => void;
+  onSelectDay?: (date: string) => void;
 }) {
   const [activeHour, setActiveHour] = useState<number | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
@@ -71,7 +73,11 @@ export default function HistoryCharts({
     return {
       day: [...daysMap]
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([date, items]) => ({ date, ...summarizeDelay(items) })),
+        .map(([date, items]) => ({
+          date,
+          ...summarizeDelay(items),
+          distribution: historyDelayDistribution(items),
+        })),
       hour: [...hoursMap]
         .sort(([a], [b]) => a - b)
         .map(([hour, items]) => ({ hour, ...summarizeDelay(items) })),
@@ -112,14 +118,26 @@ export default function HistoryCharts({
         </p>
         <div className="mt-3 flex h-36 items-end gap-1 overflow-x-auto border-b border-line">
           {data.day.map((d) => (
-            <div
+            <button
+              type="button"
               key={d.date}
-              className="flex h-full min-w-7 flex-1 flex-col justify-end"
+              onClick={() => onSelectDay?.(d.date)}
+              disabled={!onSelectDay}
+              className="flex h-full min-w-7 flex-1 flex-col-reverse justify-start overflow-hidden rounded-t focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+              aria-label={`${d.date}: ${d.onTime}% punktualnie, ${d.count} obserwacji`}
               title={`${d.date}: ${d.onTime}% punktualnie, ${d.count} obserwacji`}
             >
-              <div className="w-full bg-amber-400" style={{ height: `${100 - d.onTime}%` }} />
-              <div className="w-full rounded-t bg-emerald-500" style={{ height: `${d.onTime}%` }} />
-            </div>
+              {buckets.map((bucket) => (
+                <span
+                  key={bucket.key}
+                  style={{
+                    height: `${d.count ? (d.distribution[bucket.key] / d.count) * 100 : 0}%`,
+                    backgroundColor: bucket.color,
+                  }}
+                  className="w-full"
+                />
+              ))}
+            </button>
           ))}
         </div>
         <div className="mt-1 flex justify-between text-tiny text-mute">
@@ -127,8 +145,11 @@ export default function HistoryCharts({
           <span>{data.day.at(-1)?.date}</span>
         </div>
         <div className="mt-2 text-tiny text-mute">
-          <span className="text-emerald-500">●</span> Punktualnie ·{" "}
-          <span className="text-amber-500">●</span> Poza normą
+          {buckets.map((bucket) => (
+            <span key={bucket.key} className="mr-3">
+              <span style={{ color: bucket.color }}>●</span> {bucket.label}
+            </span>
+          ))}
         </div>
       </section>
       <section

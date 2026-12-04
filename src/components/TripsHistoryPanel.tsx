@@ -1,7 +1,7 @@
 import { delayTone } from "@/lib/delayTone";
 import HistoricalTripDetail from "./HistoricalTripDetail";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, BusFront, Calendar, History } from "lucide-react";
+import { ArrowLeft, BusFront, Calendar, ChevronLeft, ChevronRight, History } from "lucide-react";
 import {
   MAX_HISTORY_DAYS,
   formatLocalDateId,
@@ -16,15 +16,19 @@ export interface TripsHistoryPanelProps {
   /** Liczba aktywnych pojazdów — odświeża widok historii przy nowym zapisie GPS. */
   liveCount?: number;
   isPlanner?: boolean;
-  onOpenAnalytics?: () => void;
+  onOpenAnalytics?: (line?: string) => void;
+  initialLine?: string;
 }
 
 type HistoryMode = "line" | "vehicle";
 
 function formatClock(ms: number | null): string {
   if (!ms || !Number.isFinite(ms)) return "--:--";
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return new Date(ms).toLocaleTimeString("pl-PL", {
+    timeZone: "Europe/Warsaw",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function formatDayChip(dateId: string, todayId: string): { title: string; sub: string } {
@@ -41,6 +45,7 @@ export default function TripsHistoryPanel({
   liveCount = 0,
   isPlanner = false,
   onOpenAnalytics,
+  initialLine,
 }: TripsHistoryPanelProps) {
   const todayId = useMemo(() => formatLocalDateId(Date.now()), []);
   const minDateId = useMemo(() => shiftDateIdDays(todayId, -(MAX_HISTORY_DAYS - 1)), [todayId]);
@@ -48,7 +53,7 @@ export default function TripsHistoryPanel({
   const [records, setRecords] = useState<HistoricalTripRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState<HistoryMode>("line");
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(initialLine ?? null);
   const [selectedDate, setSelectedDate] = useState<string>(todayId);
   const [selectedBrigade, setSelectedBrigade] = useState<string>("all");
   const [selectedTrip, setSelectedTrip] = useState<HistoricalTripRecord | null>(null);
@@ -130,13 +135,47 @@ export default function TripsHistoryPanel({
     >
       {selectedTrip ? (
         <>
-          <button
-            type="button"
-            onClick={() => setSelectedTrip(null)}
-            className="flex min-h-9 items-center gap-1 text-2sm font-bold text-brand-ink"
-          >
-            <ArrowLeft className="h-4 w-4" /> Wróć do listy kursów
-          </button>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedTrip(null)}
+              aria-label="Lista kursów"
+              className="flex min-h-9 items-center gap-1 text-2sm font-bold text-brand-ink"
+            >
+              <ArrowLeft className="h-4 w-4" /> Lista kursów
+            </button>
+            <div className="flex gap-1">
+              <button
+                type="button"
+                aria-label="Poprzedni kurs"
+                disabled={visibleTrips.findIndex((trip) => trip.id === selectedTrip.id) <= 0}
+                onClick={() => {
+                  const index = visibleTrips.findIndex((trip) => trip.id === selectedTrip.id);
+                  if (index > 0) setSelectedTrip(visibleTrips[index - 1]);
+                }}
+                className="rounded-lg bg-raised p-2 text-ink disabled:opacity-30"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Następny kurs"
+                disabled={
+                  visibleTrips.findIndex((trip) => trip.id === selectedTrip.id) < 0 ||
+                  visibleTrips.findIndex((trip) => trip.id === selectedTrip.id) >=
+                    visibleTrips.length - 1
+                }
+                onClick={() => {
+                  const index = visibleTrips.findIndex((trip) => trip.id === selectedTrip.id);
+                  if (index >= 0 && index + 1 < visibleTrips.length)
+                    setSelectedTrip(visibleTrips[index + 1]);
+                }}
+                className="rounded-lg bg-raised p-2 text-ink disabled:opacity-30"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
           <div className="rounded-xl border border-line bg-surface p-3 text-2sm">
             <strong>
               Linia {selectedTrip.line} · {selectedTrip.destination}
@@ -264,7 +303,7 @@ export default function TripsHistoryPanel({
             {onOpenAnalytics && (
               <button
                 type="button"
-                onClick={onOpenAnalytics}
+                onClick={() => onOpenAnalytics(mode === "line" ? selectedKey : undefined)}
                 className="min-h-8 rounded-lg border border-line px-2.5 py-1 text-tiny font-extrabold text-brand-ink hover:bg-brand-soft/50"
               >
                 Analityka
@@ -321,13 +360,13 @@ export default function TripsHistoryPanel({
 
           {/* Filtr brygad */}
           {brigades.length > 0 && (
-            <div className="flex shrink-0 flex-wrap gap-1">
+            <div className="no-scrollbar flex shrink-0 gap-1 overflow-x-auto">
               <button
                 type="button"
                 onClick={() => setSelectedBrigade("all")}
                 aria-pressed={selectedBrigade === "all"}
                 className={cn(
-                  "min-h-7 rounded-full px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
+                  "min-h-7 shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
                   selectedBrigade === "all"
                     ? "bg-brand text-on-brand"
                     : "border border-line bg-surface text-ink-soft hover:bg-raised",
@@ -342,7 +381,7 @@ export default function TripsHistoryPanel({
                   onClick={() => setSelectedBrigade(b)}
                   aria-pressed={selectedBrigade === b}
                   className={cn(
-                    "metric min-h-7 rounded-full px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
+                    "metric min-h-7 shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
                     selectedBrigade === b
                       ? "bg-brand text-on-brand"
                       : "border border-line bg-surface text-ink-soft hover:bg-raised",
@@ -354,6 +393,23 @@ export default function TripsHistoryPanel({
             </div>
           )}
 
+          {tripsForSelection.length > 0 && (
+            <div
+              className="rounded-xl border border-line bg-surface p-3 text-2sm text-mute"
+              data-testid="history-selection-summary"
+            >
+              {visibleTrips.length} zapisów ·{" "}
+              {new Set(visibleTrips.map((trip) => trip.vehicleId).filter(Boolean)).size} pojazdów ·{" "}
+              {
+                new Set(
+                  visibleTrips.map((trip) => trip.brigade).filter((duty) => duty && duty !== "—"),
+                ).size
+              }{" "}
+              zgłoszonych brygad
+              <p className="mt-1 text-tiny">To obserwacje GPS, nie pełna ewidencja kursów.</p>
+            </div>
+          )}
+
           {/* Lista kursów */}
           {visibleTrips.length === 0 ? (
             <div className="rounded-xl border border-line bg-surface p-5 text-center text-2sm text-mute">
@@ -361,48 +417,57 @@ export default function TripsHistoryPanel({
             </div>
           ) : (
             <div className="flex shrink-0 flex-col gap-2">
-              {visibleTrips.map((trip) => {
-                return (
-                  <div
-                    key={trip.id}
-                    className="rounded-xl border border-line bg-surface p-2.5 shadow-2xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="metric inline-flex min-h-6 shrink-0 items-center rounded-md bg-brand px-1.5 py-0.5 text-tiny font-extrabold text-on-brand">
-                          {trip.line}
-                          {trip.brigade !== "—" ? `/${trip.brigade}` : ""}
-                        </span>
-                        <span className="truncate text-2sm font-extrabold text-ink">
-                          {trip.destination}
-                        </span>
-                      </div>
-                      <span className="metric shrink-0 rounded-full border border-line bg-raised px-2 py-0.5 text-tiny font-extrabold text-ink-soft">
-                        #{trip.vehicleId}
-                      </span>
-                    </div>
-
-                    <div className="mt-2 text-tiny text-mute">
-                      Obserwacje GPS: {formatClock(trip.firstSeenMs)}–{formatClock(trip.lastSeenMs)}{" "}
-                      · ostatnie opóźnienie{" "}
-                      <span className={cn("font-bold", delayTone(trip.lastDelayMin))}>
-                        {trip.lastDelayMin > 0 ? "+" : ""}
-                        {trip.lastDelayMin} min
-                      </span>
-                    </div>
-                    <div className="mt-1 text-tiny text-mute">
-                      Zapisane nazwy: {trip.firstStop} → {trip.lastStop}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTrip(trip)}
-                      className="mt-2 min-h-8 rounded-lg border border-line bg-raised px-2.5 text-tiny font-bold text-brand-ink hover:bg-brand-soft"
-                    >
-                      Szczegóły i przystanki
-                    </button>
+              {visibleTrips.map((trip) => (
+                <button
+                  type="button"
+                  key={trip.id}
+                  onClick={() => setSelectedTrip(trip)}
+                  className="w-full rounded-xl border border-line bg-surface p-3 text-left hover:bg-soft"
+                  data-testid="history-trip-card"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand">
+                      <BusFront className="h-4 w-4" />
+                    </span>
+                    <span className="metric shrink-0 rounded-md bg-brand px-2 py-1 text-tiny font-extrabold text-on-brand">
+                      {trip.line}
+                      {trip.brigade && trip.brigade !== "—" ? ` · ${trip.brigade}` : ""}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-2sm font-extrabold text-ink">
+                      {trip.destination || "—"}
+                    </span>
+                    <span className="metric shrink-0 rounded-full bg-raised px-2 py-1 text-tiny font-bold text-ink-soft">
+                      #{trip.vehicleId}
+                    </span>
                   </div>
-                );
-              })}
+                  <div className="ml-4 mt-3 border-l-2 border-brand pl-4 text-tiny text-ink-soft">
+                    <p className="relative py-1">
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-[22px] top-2 h-2.5 w-2.5 rounded-full border-2 border-brand bg-surface"
+                      />
+                      <span className="metric mr-2 font-bold">{formatClock(trip.firstSeenMs)}</span>
+                      {trip.firstStop || "—"}
+                    </p>
+                    <p className="relative py-1">
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-[22px] top-2 h-2.5 w-2.5 rounded-full border-2 border-brand bg-surface"
+                      />
+                      <span className="metric mr-2 font-bold">{formatClock(trip.lastSeenMs)}</span>
+                      {trip.lastStop || "—"}
+                    </p>
+                  </div>
+                  <p className="mt-2 text-tiny text-mute">
+                    Godziny odczytów GPS; nazwy wskazanych następnych przystanków, nie potwierdzenie
+                    odjazdów · ostatnie opóźnienie{" "}
+                    <span className={cn("font-bold", delayTone(trip.lastDelayMin))}>
+                      {trip.lastDelayMin > 0 ? "+" : ""}
+                      {trip.lastDelayMin} min
+                    </span>
+                  </p>
+                </button>
+              ))}
             </div>
           )}
         </>

@@ -4,7 +4,7 @@ import HistoryCharts from "./HistoryCharts";
 import HistoryHeatmap from "./HistoryHeatmap";
 import StopHistoryPanel from "./StopHistoryPanel";
 import HistoryHourRange from "./HistoryHourRange";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, BarChart3, Clock, History, Radio, Search, Trash2 } from "lucide-react";
 import {
   MAX_HISTORY_DAYS,
@@ -28,6 +28,8 @@ export interface AnalyticsPanelProps {
   vehicles: readonly LiveBusVehicle[];
   isPlanner?: boolean;
   onSelectVehicle?: (bus: LiveBusVehicle) => void;
+  initialHistoryLine?: string;
+  onOpenHistory?: (line: string) => void;
 }
 
 type AnalyticsTab = "live" | "history";
@@ -53,8 +55,11 @@ export default function AnalyticsPanel({
   vehicles,
   isPlanner = false,
   onSelectVehicle,
+  initialHistoryLine,
+  onOpenHistory,
 }: AnalyticsPanelProps) {
-  const [tab, setTab] = useState<AnalyticsTab>("live");
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [tab, setTab] = useState<AnalyticsTab>(initialHistoryLine ? "history" : "live");
   const [sortCol, setSortCol] = useState<SortCol>("delayMin");
   const [sortAsc, setSortAsc] = useState(false);
   const [search, setSearch] = useState("");
@@ -81,7 +86,7 @@ export default function AnalyticsPanel({
     [fromDate, toDate, fromHour, toHour],
   );
   const rangeValid = validHistoryRange(range, minDate, today);
-  const [selectedLine, setSelectedLine] = useState<string>("all");
+  const [selectedLine, setSelectedLine] = useState<string>(initialHistoryLine ?? "all");
   const [selectedHistoryVehicle, setSelectedHistoryVehicle] = useState("");
   const [selectedHour, setSelectedHour] = useState<number | null>(null);
 
@@ -372,6 +377,7 @@ export default function AnalyticsPanel({
 
   return (
     <div
+      ref={scrollRef}
       data-testid="analytics-panel"
       className={cn(
         "scroll-area flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3",
@@ -379,16 +385,19 @@ export default function AnalyticsPanel({
       )}
     >
       {/* Przełącznik Na żywo / Historia */}
-      <div className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-line bg-surface p-1">
+      <div
+        className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-2 border-b border-line bg-canvas p-1"
+        data-testid="analytics-tabs"
+      >
         <button
           type="button"
           onClick={() => setTab("live")}
           aria-pressed={tab === "live"}
           className={cn(
-            "flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-2sm font-extrabold leading-tight transition-colors",
+            "flex min-h-10 flex-1 items-center justify-center gap-1.5 border-b-2 px-2.5 py-1 text-2sm font-extrabold leading-tight transition-colors",
             tab === "live"
-              ? "bg-brand text-on-brand shadow-xs"
-              : "text-mute hover:bg-soft hover:text-ink",
+              ? "border-brand text-brand-ink"
+              : "border-transparent text-mute hover:bg-soft hover:text-ink",
           )}
         >
           <Radio className="h-3.5 w-3.5 shrink-0" />
@@ -399,10 +408,10 @@ export default function AnalyticsPanel({
           onClick={() => setTab("history")}
           aria-pressed={tab === "history"}
           className={cn(
-            "flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-2sm font-extrabold leading-tight transition-colors",
+            "flex min-h-10 flex-1 items-center justify-center gap-1.5 border-b-2 px-2.5 py-1 text-2sm font-extrabold leading-tight transition-colors",
             tab === "history"
-              ? "bg-brand text-on-brand shadow-xs"
-              : "text-mute hover:bg-soft hover:text-ink",
+              ? "border-brand text-brand-ink"
+              : "border-transparent text-mute hover:bg-soft hover:text-ink",
           )}
         >
           <History className="h-3.5 w-3.5 shrink-0" />
@@ -866,6 +875,16 @@ export default function AnalyticsPanel({
                 ))}
               </select>
             </div>
+            {selectedLine !== "all" && onOpenHistory && (
+              <button
+                type="button"
+                onClick={() => onOpenHistory(selectedLine)}
+                className="min-h-9 rounded-lg border border-line bg-raised px-3 text-2sm font-bold text-brand-ink hover:bg-soft"
+                data-testid="analytics-open-line-history"
+              >
+                Historia kursów linii {selectedLine}
+              </button>
+            )}
             <label className="flex items-center justify-between gap-2 text-tiny font-bold text-mute">
               Autobus:
               <select
@@ -1118,6 +1137,14 @@ export default function AnalyticsPanel({
                 onSelectLine={(line) => {
                   setSelectedLine(line);
                   setSelectedHour(null);
+                  scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                onSelectDay={(date) => {
+                  setDaysRange(null);
+                  setFromDate(date);
+                  setToDate(date);
+                  setSelectedHour(null);
+                  scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
                 }}
                 selectedHour={selectedHour}
                 onSelectHour={setSelectedHour}
