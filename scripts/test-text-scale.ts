@@ -299,13 +299,10 @@ assert.equal(isTextScaleLevel("__proto__"), false);
     /aria-label="Powiększ rozmiar tekstu \(teraz: Największy\)"/,
     "etykieta nazywa bieżący stopień",
   );
-  assert.match(
-    railMax,
-    /data-testid="text-size-level"[^>]*>Największy</,
-    "wiersz w panelu pokazuje nazwę stopnia",
-  );
-  assert.ok(isDisabled(buttonTag(railMax, "text-size-up")), "w panelu: A+ wyłączony na maksa");
-  assert.ok(!isDisabled(buttonTag(railMax, "text-size-down")), "w panelu: A− działa");
+  const mobileMax = render({ showRail: false, textScale: "xxlarge", onStepTextScale: noop });
+  assert.match(mobileMax, /data-testid="text-size-level"[^>]*>Największy</);
+  assert.ok(isDisabled(buttonTag(mobileMax, "text-size-up")));
+  assert.ok(!isDisabled(buttonTag(mobileMax, "text-size-down")));
 
   const mobileMin = render({ showRail: false, textScale: "compact", onStepTextScale: noop });
   assert.ok(
