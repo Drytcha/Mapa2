@@ -68,11 +68,7 @@ export default function HistoricalTripDetail({ record }: { record: HistoricalTri
     };
   }, [record]);
   return (
-    <section
-      data-testid="historical-trip-stops"
-      className="rounded-xl border border-line bg-surface p-3"
-    >
-      <h3 className="text-2sm font-extrabold text-ink">Przystanki kursu</h3>
+    <section data-testid="historical-trip-stops" className="min-w-0">
       <p className="mt-1 text-tiny leading-relaxed text-mute">
         Godziny są planowane według aktualnie dostępnego GTFS. Dane GPS nie zawierają potwierdzonych
         czasów ani opóźnień na poszczególnych przystankach.

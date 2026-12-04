@@ -1,6 +1,6 @@
 import { delayTone } from "@/lib/delayTone";
 import HistoricalTripDetail from "./HistoricalTripDetail";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BusFront, Calendar, ChevronLeft, ChevronRight, History } from "lucide-react";
 import {
   MAX_HISTORY_DAYS,
@@ -56,6 +56,7 @@ export default function TripsHistoryPanel({
   const [selectedKey, setSelectedKey] = useState<string | null>(initialLine ?? null);
   const [selectedDate, setSelectedDate] = useState<string>(todayId);
   const [selectedBrigade, setSelectedBrigade] = useState<string>("all");
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [selectedTrip, setSelectedTrip] = useState<HistoricalTripRecord | null>(null);
 
   useEffect(() => {
@@ -72,6 +73,10 @@ export default function TripsHistoryPanel({
       cancelled = true;
     };
   }, [liveCount]);
+
+  useEffect(() => {
+    if (selectedTrip && scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [selectedTrip]);
 
   const visibleRecords = useMemo(
     () => (isPlanner ? records : records.filter((r) => !isPlannerOnlyLine(r.line))),
@@ -130,65 +135,71 @@ export default function TripsHistoryPanel({
 
   return (
     <div
+      ref={scrollRef}
       data-testid="trips-history-panel"
       className="scroll-area flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3"
     >
       {selectedTrip ? (
         <>
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setSelectedTrip(null)}
-              aria-label="Lista kursów"
-              className="flex min-h-9 items-center gap-1 text-2sm font-bold text-brand-ink"
-            >
-              <ArrowLeft className="h-4 w-4" /> Lista kursów
-            </button>
-            <div className="flex gap-1">
+          <div
+            className="sticky -top-3 z-10 -mx-3 -mt-3 shrink-0 bg-canvas px-3 pb-3 pt-3"
+            data-testid="history-trip-header"
+          >
+            <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                aria-label="Poprzedni kurs"
-                disabled={visibleTrips.findIndex((trip) => trip.id === selectedTrip.id) <= 0}
-                onClick={() => {
-                  const index = visibleTrips.findIndex((trip) => trip.id === selectedTrip.id);
-                  if (index > 0) setSelectedTrip(visibleTrips[index - 1]);
-                }}
-                className="rounded-lg bg-raised p-2 text-ink disabled:opacity-30"
+                onClick={() => setSelectedTrip(null)}
+                aria-label="Lista kursów"
+                className="flex min-h-9 items-center gap-1 text-2sm font-bold text-brand-ink"
               >
-                <ChevronLeft className="h-4 w-4" />
+                <ArrowLeft className="h-4 w-4" /> Historia kursów
               </button>
-              <button
-                type="button"
-                aria-label="Następny kurs"
-                disabled={
-                  visibleTrips.findIndex((trip) => trip.id === selectedTrip.id) < 0 ||
-                  visibleTrips.findIndex((trip) => trip.id === selectedTrip.id) >=
-                    visibleTrips.length - 1
-                }
-                onClick={() => {
-                  const index = visibleTrips.findIndex((trip) => trip.id === selectedTrip.id);
-                  if (index >= 0 && index + 1 < visibleTrips.length)
-                    setSelectedTrip(visibleTrips[index + 1]);
-                }}
-                className="rounded-lg bg-raised p-2 text-ink disabled:opacity-30"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  aria-label="Poprzedni kurs"
+                  disabled={visibleTrips.findIndex((trip) => trip.id === selectedTrip.id) <= 0}
+                  onClick={() => {
+                    const index = visibleTrips.findIndex((trip) => trip.id === selectedTrip.id);
+                    if (index > 0) setSelectedTrip(visibleTrips[index - 1]);
+                  }}
+                  className="rounded-lg bg-raised p-2 text-ink disabled:opacity-30"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Następny kurs"
+                  disabled={
+                    visibleTrips.findIndex((trip) => trip.id === selectedTrip.id) < 0 ||
+                    visibleTrips.findIndex((trip) => trip.id === selectedTrip.id) >=
+                      visibleTrips.length - 1
+                  }
+                  onClick={() => {
+                    const index = visibleTrips.findIndex((trip) => trip.id === selectedTrip.id);
+                    if (index >= 0 && index + 1 < visibleTrips.length)
+                      setSelectedTrip(visibleTrips[index + 1]);
+                  }}
+                  className="rounded-lg bg-raised p-2 text-ink disabled:opacity-30"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
             </div>
-          </div>
-          <div className="rounded-xl border border-line bg-surface p-3 text-2sm">
-            <strong>
-              Linia {selectedTrip.line} · {selectedTrip.destination}
-            </strong>
-            <p className="mt-1 text-tiny text-mute">
-              Pojazd #{selectedTrip.vehicleId} · brygada {selectedTrip.brigade || "—"} ·{" "}
-              {selectedTrip.dateId}
-            </p>
-            <p className="mt-1 text-tiny text-mute">
-              Obserwacje GPS: {formatClock(selectedTrip.firstSeenMs)}–
-              {formatClock(selectedTrip.lastSeenMs)} · ostatnie opóźnienie{" "}
-              {selectedTrip.lastDelayMin > 0 ? "+" : ""}
-              {selectedTrip.lastDelayMin} min
+            <div className="mt-3 flex items-center gap-2 text-2sm text-ink">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand">
+                <BusFront className="h-4 w-4" />
+              </span>
+              <span className="metric shrink-0 rounded-md bg-brand px-2 py-1 font-extrabold text-on-brand">
+                {selectedTrip.line}
+                {selectedTrip.brigade && selectedTrip.brigade !== "—"
+                  ? ` / ${selectedTrip.brigade}`
+                  : ""}
+              </span>
+              <strong className="min-w-0">{selectedTrip.destination || "—"}</strong>
+            </div>
+            <p className="mt-2 text-tiny text-mute">
+              Pojazd #{selectedTrip.vehicleId} · {selectedTrip.dateId}
             </p>
           </div>
           <HistoricalTripDetail record={selectedTrip} />
