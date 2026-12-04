@@ -174,3 +174,31 @@ assert.deepEqual(
   rows11.map((row) => row.id),
   ["485", "356", "225", "395", "122", "565", "753", "756", "123", "755"],
 );
+
+const forward = {
+  ...route11("forward", ["a", "b", "c"], 10),
+  stops: [
+    { id: "a", name: "A", lat: 50.77, lon: 16.28 },
+    { id: "b", name: "B", lat: 50.78, lon: 16.28 },
+    { id: "c", name: "C", lat: 50.79, lon: 16.28 },
+  ],
+};
+const backwards = {
+  ...route11("backwards", ["cc", "bb", "aa"], 8),
+  directionId: 1,
+  stops: [
+    { id: "cc", name: "C powrót", lat: 50.7901, lon: 16.28 },
+    { id: "bb", name: "B powrót", lat: 50.7801, lon: 16.28 },
+    { id: "aa", name: "A powrót", lat: 50.7701, lon: 16.28 },
+  ],
+};
+const combined = buildAllStopRouteRows([backwards, forward], []).rows;
+assert.deepEqual(
+  combined.map((row) => row.id),
+  ["a", "aa", "b", "bb", "c", "cc"],
+);
+assert.deepEqual(
+  combined.filter((row) => row.isMain).map((row) => row.id),
+  ["a", "b", "c"],
+);
+assert.equal(new Set(combined.map((row) => row.id)).size, 6);
