@@ -410,7 +410,7 @@ function dutySignature(vehicles: LiveBusVehicle[]): string {
       }~${bus.upcomingStops[0]?.scheduledDeparture ?? 0}~${bus.tripServiceDate ?? "-"}`,
     );
   }
-  return `${getDutyRosterRevision()}|${parts.sort().join("|")}`;
+  return `${getDutyRosterRevision()}|${Math.floor(Date.now() / 60_000)}|${parts.sort().join("|")}`;
 }
 
 async function resolveFleetDutiesMemo(
