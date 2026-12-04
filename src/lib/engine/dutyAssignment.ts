@@ -174,3 +174,52 @@ export function assignDuties(
   }
   return result;
 }
+/**
+ * Accept a candidate only if it is the unique best choice for both the bus and
+ * the duty. A bus that loses its best choice must not silently receive its
+ * second-best duty merely because that duty happens to be free. Close scores
+ * are also ambiguous: small changes in data must not flip the assignment.
+ */
+export function unambiguousDutyAssignments<T>(
+  pairs: T[],
+  busKey: (pair: T) => string,
+  dutyKey: (pair: T) => string,
+  score: (pair: T) => number,
+): T[] {
+  const minimumMargin = 15;
+  const best = (items: T[]): T | null => {
+    let runnerUp = -Infinity;
+    let winner: T | null = null;
+    let bestScore = -Infinity;
+    let tied = false;
+    for (const item of items) {
+      const value = score(item);
+      if (value > bestScore) {
+        runnerUp = bestScore;
+        winner = item;
+        bestScore = value;
+        tied = false;
+      } else {
+        runnerUp = Math.max(runnerUp, value);
+        if (value === bestScore) tied = true;
+      }
+    }
+    return tied || bestScore - runnerUp < minimumMargin ? null : winner;
+  };
+  const buses = new Map<string, T[]>();
+  const duties = new Map<string, T[]>();
+  for (const pair of pairs) {
+    const b = busKey(pair);
+    const d = dutyKey(pair);
+    buses.set(b, [...(buses.get(b) ?? []), pair]);
+    duties.set(d, [...(duties.get(d) ?? []), pair]);
+  }
+  const result: T[] = [];
+  for (const candidates of buses.values()) {
+    const candidate = best(candidates);
+    if (candidate && best(duties.get(dutyKey(candidate)) ?? []) === candidate) {
+      result.push(candidate);
+    }
+  }
+  return result;
+}

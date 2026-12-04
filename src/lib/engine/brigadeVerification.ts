@@ -22,6 +22,7 @@
  */
 
 import { DateTime } from "luxon";
+import { unambiguousDutyAssignments } from "./dutyAssignment";
 import knownLinesJson from "@/data/live-duty-lines.json";
 import dutyOperatorsJson from "@/data/live-duty-operators.json";
 import { formatDutyCode, TECHNICAL_ROUTE_CODES } from "../core/text";
@@ -237,9 +238,9 @@ const WINDOW_MARGIN_MS = 5 * MINUTE;
 const NEAR_SCHEDULE_MINUTES = 25;
 const NETWORK_TTL_MS = 12 * 60 * MINUTE;
 const NETWORK_RETRY_MS = 3 * MINUTE;
-const MEMORY_MAX_AGE_MS = 4 * 60 * MINUTE;
+const MEMORY_MAX_AGE_MS = 30 * MINUTE;
 const GAP_MAX_MINUTES = 75;
-const MEMORY_STORAGE_KEY = "mapplaner.dutyMemory.v1";
+const MEMORY_STORAGE_KEY = "mapplaner.dutyMemory.v2";
 /** Wzorzec jest podejrzany, gdy mniej niż połowa kursów GTFS-RT ma w nim odpowiednik. */
 const SNAPSHOT_MIN_EXACT_SHARE = 0.5;
 const SNAPSHOT_MIN_SAMPLE = 6;
@@ -591,7 +592,7 @@ function rememberDuties(entries: Array<[string, MemoryEntry]>): void {
 
 function rememberedDuty(vehicleId: string, dateId: string, now: number): string | null {
   const entry = memory().get(vehicleId);
-  return entry && entry.dateId === dateId && now - entry.at <= MEMORY_MAX_AGE_MS
+  return entry && entry.dateId === dateId && now >= entry.at && now - entry.at <= MEMORY_MAX_AGE_MS
     ? entry.code
     : null;
 }
@@ -870,7 +871,14 @@ function unassignedResolution(
     return {
       ...base,
       status: "unresolved",
-      reason: `Brygada ${blocker.duty.display} jest przypisana do wozu #${blocker.bus.vehicleId}, który jedzie jej kursem. Ten wóz najpewniej zjeżdża lub jest w rezerwie.`,
+      reason: `Brygada ${blocker.duty.display} jest przypisana do wozu #${blocker.bus.vehicleId}; dla tego pojazdu brak jednoznacznego przydziału.`,
+    };
+  }
+  if (candidates.length > 0) {
+    return {
+      ...base,
+      status: "unresolved",
+      reason: "Dostępne dane nie pozwalają jednoznacznie przypisać brygady do tego wozu.",
     };
   }
   if (!suffix) {
@@ -975,33 +983,45 @@ export async function resolveFleetDuties(
       byBus.set(bus.vehicleId, list);
       pairs.push(...list);
     }
-    pairs.sort(
-      (a, b) =>
-        b.score - a.score ||
-        a.duty.code.localeCompare(b.duty.code) ||
-        a.bus.vehicleId.localeCompare(b.bus.vehicleId),
-    );
-
     const busTaken = new Map<string, Pair>();
     const dutyTaken = new Map<string, Pair>();
-    for (const pair of pairs) {
-      if (busTaken.has(pair.bus.vehicleId) || dutyTaken.has(pair.duty.code)) continue;
+    const assignments = unambiguousDutyAssignments(
+      pairs,
+      (pair) => pair.bus.vehicleId,
+      (pair) => pair.duty.code,
+      (pair) => pair.score,
+    );
+    for (const pair of assignments) {
       busTaken.set(pair.bus.vehicleId, pair);
       dutyTaken.set(pair.duty.code, pair);
     }
 
+    const leftovers: Pair[] = [];
     for (const bus of buses) {
-      if (busTaken.has(bus.vehicleId)) continue;
+      if (busTaken.has(bus.vehicleId) || (byBus.get(bus.vehicleId)?.length ?? 0) > 0) continue;
       const pair = leftoverPair(bus, roster, dutyTaken, dateId, now);
-      if (pair) {
-        busTaken.set(bus.vehicleId, pair);
-        dutyTaken.set(pair.duty.code, pair);
-      }
+      if (pair) leftovers.push(pair);
+    }
+    for (const pair of unambiguousDutyAssignments(
+      leftovers,
+      (candidate) => candidate.bus.vehicleId,
+      (candidate) => candidate.duty.code,
+      (candidate) => candidate.score,
+    )) {
+      busTaken.set(pair.bus.vehicleId, pair);
+      dutyTaken.set(pair.duty.code, pair);
     }
 
     rememberDuties(
       [...busTaken.values()]
-        .filter((pair) => pair.evidence === "trip")
+        .filter(
+          (pair) =>
+            pair.evidence === "trip" &&
+            pair.suffixMatch &&
+            pair.windowStart !== null &&
+            typeof pair.bus.tripStartMs === "number" &&
+            Math.abs(pair.windowStart - pair.bus.tripStartMs) <= 15_000,
+        )
         .map((pair) => [pair.bus.vehicleId, { dateId, code: pair.duty.code, at: now }]),
     );
 
