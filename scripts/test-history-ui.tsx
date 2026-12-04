@@ -84,7 +84,7 @@ const list = renderToStaticMarkup(
     rows={[
       { name: "11 Listopada – Stara", sequence: 1, hours: new Map([[8, { count: 2, sum: -10 }]]) },
       { id: "284", name: "Centrum", sequence: 2, hours: new Map([[9, { count: 2, sum: 6 }]]) },
-      { id: "999", name: "Bez danych", sequence: 3, hours: new Map() },
+      { id: "999", name: "Bez danych", sequence: 3, isMain: false, hours: new Map() },
     ]}
   />,
 );
@@ -94,6 +94,9 @@ assert.match(list, /\+3 min/);
 assert.match(list, /2 obserwacji/);
 assert.match(list, /Centrum \(284\)/);
 assert.match(list, /Bez danych \(999\)/);
+assert.match(list, /data-stop-kind="variant"/);
+assert.match(list, /ml-6 border-l-2/);
+assert.match(list, /data-stop-kind="main"/);
 assert.match(list, /Brak obserwacji/);
 assert.match(list, /nie w chwili odjazdu/);
 assert.match(list, /bg-green-800/);
