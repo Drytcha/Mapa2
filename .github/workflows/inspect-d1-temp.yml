@@ -1,0 +1,53 @@
+name: Inspect history database usage
+on:
+  push:
+    branches: ['arena/98d2dc19-mapa2']
+jobs:
+  inspect:
+    if: github.actor != 'github-actions[bot]'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check usage and plan without logging credentials
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, urllib.error, os, datetime
+          token=os.getenv('CF_TOKEN',''); account=os.getenv('CF_ACCOUNT','')
+          lines=[]
+          def query(url, data=None):
+              request=urllib.request.Request(url, headers={'Authorization':'Bearer '+token, 'Content-Type':'application/json'}, data=json.dumps(data).encode() if data else None)
+              try:
+                  with urllib.request.urlopen(request,timeout=25) as r: return json.load(r)
+              except urllib.error.HTTPError as e: return {'http_error':e.code}
+              except Exception as e: return {'error_type':type(e).__name__}
+          if not token or not account:
+              lines.append('credentials not available')
+          else:
+              plan=query('https://api.cloudflare.com/client/v4/accounts/'+account+'/workers/subscriptions')
+              result=plan.get('result')
+              lines.append('subscription_http_status='+str(plan.get('http_error','ok' if plan.get('success') else 'error')))
+              if isinstance(result, list):
+                  for item in result:
+                      lines.append('subscription_name='+str(item.get('name',''))+' plan='+str((item.get('rate_plan') or {}).get('public_name','')))
+              elif isinstance(result, dict):
+                  lines.append('subscription_name='+str(result.get('name',''))+' plan='+str((result.get('rate_plan') or {}).get('public_name','')))
+              today=datetime.datetime.now(datetime.timezone.utc).date()
+              data={'query':'query Q($account: String!, $start: Date!, $end: Date!) { viewer { accounts(filter: {accountTag: $account}) { d1AnalyticsAdaptiveGroups(limit: 100, filter: {date_geq: $start, date_leq: $end}, orderBy: [date_DESC]) { dimensions { date } sum { rowsRead rowsWritten } } } } }', 'variables':{'account':account,'start':str(today-datetime.timedelta(days=3)),'end':str(today)}}
+              answer=query('https://api.cloudflare.com/client/v4/graphql',data)
+              if answer.get('data'):
+                  accounts=answer['data'].get('viewer',{}).get('accounts',[])
+                  for a in accounts:
+                      for row in a.get('d1AnalyticsAdaptiveGroups',[]): lines.append('usage '+str(row['dimensions']['date'])+' '+json.dumps(row['sum']))
+              else: lines.append('analytics_unavailable='+str(answer.get('http_error', 'graphql_error')))
+          open('d1-usage-diagnostic-temp.txt','w').write('\n'.join(lines)+'\n')
+          PY
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add d1-usage-diagnostic-temp.txt
+          git commit -m 'Temporary D1 usage diagnostic'
+          git push origin HEAD:arena/98d2dc19-mapa2
