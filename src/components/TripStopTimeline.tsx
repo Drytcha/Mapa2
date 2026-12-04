@@ -82,33 +82,40 @@ export default function TripStopTimeline({
         <p className="mt-2 text-tiny text-mute">Nie udało się pobrać obserwacji przystanków.</p>
       )}
       {stops && (
-        <ol className="ml-2 mt-3 border-l-2 border-brand pl-4">
+        <ol className="ml-2 mt-4 border-l-[3px] border-brand pl-5">
           {stops.map((stop, index) => {
             const sample = byIndex.get(index);
             return (
               <li
                 key={`${stop.id}-${stop.sequence}-${index}`}
-                className="relative pb-4"
+                className="relative min-h-[70px] pb-5 last:pb-0"
                 data-testid="trip-stop-row"
               >
                 <span
                   aria-hidden="true"
-                  className="absolute -left-[23px] top-1 h-3 w-3 rounded-full border-2 border-brand bg-surface"
+                  className={`absolute -left-[29px] top-1 h-4 w-4 rounded-full border-[3px] border-brand ${index === 0 || index === stops.length - 1 ? "bg-brand" : "bg-canvas"}`}
                 />
-                <div className={`text-2sm font-bold ${sample ? "text-ink" : "text-mute"}`}>
+                <div className="text-2sm font-semibold text-ink">
                   {stop.name} <span className="font-normal text-mute">({stop.id})</span>
                 </div>
                 <p className="mt-1 text-tiny text-mute">
-                  Plan:{" "}
-                  <span className="metric font-semibold text-ink">{clock(stop.departureMs)}</span>
+                  {sample ? (
+                    <strong className={delayTone(gpsDelay(sample).minutes)}>
+                      {gpsDelay(sample).text}
+                    </strong>
+                  ) : observations === null ? (
+                    "Brak danych o obserwacjach"
+                  ) : (
+                    "Brak obserwacji GPS"
+                  )}
+                  {" · "}Plan: <span className="metric">{clock(stop.departureMs)}</span>
+                  {sample && (
+                    <>
+                      {" "}
+                      {" · "}odczyt {clock(sample.observedMs)}
+                    </>
+                  )}
                 </p>
-                {sample ? (
-                  <SampleStatus sample={sample} />
-                ) : (
-                  <p className="mt-1 text-tiny text-mute">
-                    {observations === null ? "Brak danych o obserwacjach" : "Brak obserwacji GPS"}
-                  </p>
-                )}
               </li>
             );
           })}
