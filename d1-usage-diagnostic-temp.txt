@@ -1,0 +1,4 @@
+subscription_http_status=404
+usage 2026-12-04 {"rowsRead": 1576082, "rowsWritten": 76164}
+usage 2026-12-03 {"rowsRead": 513906, "rowsWritten": 58122}
+usage 2026-12-02 {"rowsRead": 6256, "rowsWritten": 5638}
