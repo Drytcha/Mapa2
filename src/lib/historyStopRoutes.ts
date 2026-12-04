@@ -12,7 +12,7 @@ export interface StopRouteVariant {
   headsign: string;
   directionId: number;
   first: string;
-  stops: Array<{ id: string; name: string; lat?: number; lon?: number }>;
+  stops: Array<{ id: string; name: string }>;
   tripIds: string[];
 }
 export interface StopRouteRow {
@@ -32,7 +32,7 @@ export function buildStopRouteVariants(base: StopRouteBase, line: string): StopR
     const stops = times
       .map((t) => base.stopsById.get(t.stopId))
       .filter((s) => s !== undefined)
-      .map((s) => ({ id: s.id, name: s.name, lat: s.lat, lon: s.lon }));
+      .map((s) => ({ id: s.id, name: s.name }));
     if (!stops.length || stops.length !== times.length) continue;
     const key = JSON.stringify([
       trip.routeShort,
@@ -68,38 +68,22 @@ export function buildAllStopRouteRows(
   observations: readonly StopObservation[],
   matchedStopIds: readonly (string | null)[] = [],
 ) {
-  // Preferujemy kompletny rzeczywisty wariant obejmujący najczęstsze przystanki.
-  // Za przystanek pojawiający się w mniej niż połowie kursów wynik maleje,
-  // więc wydłużony, rzadki wariant nie zastąpi głównego przebiegu.
-  const directionTotals = new Map<number, number>();
-  for (const variant of variants)
-    directionTotals.set(
-      variant.directionId,
-      (directionTotals.get(variant.directionId) ?? 0) + variant.tripIds.length,
-    );
-  const mainDirection = [...directionTotals.entries()].sort(
-    (a, b) => b[1] - a[1] || a[0] - b[0],
-  )[0]?.[0];
-  const directionVariants = variants.filter((variant) => variant.directionId === mainDirection);
-  const totalTrips = directionVariants.reduce((sum, variant) => sum + variant.tripIds.length, 0);
-  const frequency = new Map<string, number>();
-  for (const variant of directionVariants)
+  // Liczymy zaplanowane trip_id w danym kierunku, nie obserwacje GPS ani dni kursowania.
+  // Przystanek jest główny, jeśli występuje w co najmniej połowie kursów któregokolwiek kierunku.
+  const totals = new Map<number, number>();
+  const stopCounts = new Map<number, Map<string, number>>();
+  for (const variant of variants) {
+    const weight = variant.tripIds.length;
+    totals.set(variant.directionId, (totals.get(variant.directionId) ?? 0) + weight);
+    const counts = stopCounts.get(variant.directionId) ?? new Map<string, number>();
     for (const id of new Set(variant.stops.map((stop) => stop.id)))
-      frequency.set(id, (frequency.get(id) ?? 0) + variant.tripIds.length);
-  const score = (variant: StopRouteVariant) =>
-    [...new Set(variant.stops.map((stop) => stop.id))].reduce(
-      (sum, id) => sum + 2 * (frequency.get(id) ?? 0) - totalTrips,
-      0,
-    );
-  const orderedVariants = [...variants].sort(
-    (a, b) =>
-      Number(b.directionId === mainDirection) - Number(a.directionId === mainDirection) ||
-      score(b) - score(a) ||
-      b.tripIds.length - a.tripIds.length ||
-      b.stops.length - a.stops.length ||
-      a.key.localeCompare(b.key),
-  );
-  const mainStops = new Set(orderedVariants[0]?.stops.map((stop) => stop.id) ?? []);
+      counts.set(id, (counts.get(id) ?? 0) + weight);
+    stopCounts.set(variant.directionId, counts);
+  }
+  const mainStops = new Set<string>();
+  for (const [direction, counts] of stopCounts)
+    for (const [id, count] of counts)
+      if (count > 0 && count * 2 >= (totals.get(direction) ?? Infinity)) mainStops.add(id);
 
   const rowsById = new Map<string, StopRouteRow>();
   const idsByDirectionAndName = new Map<string, Set<string>>();
@@ -120,7 +104,7 @@ export function buildAllStopRouteRows(
   // Wstawiaj dodatkowe przystanki między znane sąsiadujące punkty wariantu,
   // o ile nie przeczy to już ustalonej kolejności. Inne pozostają na końcu.
   const orderedIds: string[] = [];
-  for (const variant of orderedVariants) {
+  for (const variant of variants) {
     const ids = [...new Set(variant.stops.map((stop) => stop.id))];
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i];
@@ -133,58 +117,8 @@ export function buildAllStopRouteRows(
       const beforeIndex = before === undefined ? -1 : orderedIds.indexOf(before);
       const afterIndex = after === undefined ? -1 : orderedIds.indexOf(after);
       if (beforeIndex >= 0 && afterIndex > beforeIndex) orderedIds.splice(afterIndex, 0, id);
-      else if (beforeIndex < 0 && afterIndex >= 0) orderedIds.splice(afterIndex, 0, id);
-      else if (beforeIndex >= 0 && afterIndex < 0) orderedIds.splice(beforeIndex + 1, 0, id);
       else orderedIds.push(id);
     }
-  }
-  // Dla przeciwnego kierunku numery słupków często są inne. Umieść je obok
-  // najbliższego przystanku osi tylko przy bliskich, poprawnych współrzędnych.
-  // Nie przenosi to obserwacji pomiędzy numerami i nie potwierdza geometrii trasy.
-  const mainVariant = orderedVariants[0];
-  const coordinates = new Map(
-    variants.flatMap((variant) => variant.stops.map((stop) => [stop.id, stop] as const)),
-  );
-  if (mainVariant) {
-    const oppositeIds = new Set(
-      variants
-        .filter((v) => v.directionId !== mainDirection)
-        .flatMap((v) => v.stops.map((stop) => stop.id)),
-    );
-    const anchored = new Map<string, string[]>();
-    for (const id of orderedIds) {
-      if (mainStops.has(id) || !oppositeIds.has(id)) continue;
-      const stop = coordinates.get(id);
-      if (
-        !stop ||
-        !Number.isFinite(stop.lat) ||
-        !Number.isFinite(stop.lon) ||
-        !stop.lat ||
-        !stop.lon
-      )
-        continue;
-      let nearest: string | undefined;
-      let minDistance = 125;
-      for (const candidate of mainVariant.stops) {
-        if (!candidate.lat || !candidate.lon) continue;
-        const dy = (stop.lat! - candidate.lat) * 111_320;
-        const dx =
-          (stop.lon! - candidate.lon) * 111_320 * Math.cos((candidate.lat * Math.PI) / 180);
-        const distance = Math.hypot(dx, dy);
-        if (distance < minDistance) {
-          minDistance = distance;
-          nearest = candidate.id;
-        }
-      }
-      if (nearest) anchored.set(nearest, [...(anchored.get(nearest) ?? []), id]);
-    }
-    const moved = new Set([...anchored.values()].flat());
-    const kept = orderedIds.filter((id) => !moved.has(id));
-    orderedIds.splice(
-      0,
-      orderedIds.length,
-      ...kept.flatMap((id) => [id, ...(anchored.get(id) ?? [])]),
-    );
   }
   orderedIds.forEach((id, index) => {
     rowsById.get(id)!.sequence = index;

@@ -101,7 +101,7 @@ const all = buildAllStopRouteRows(
 );
 assert.deepEqual(
   all.rows.map((r) => r.id),
-  ["30", "284", "409", "410", "20"],
+  ["284", "409", "410", "20", "30"],
 );
 assert.equal(all.rows.find((row) => row.id === "30")?.hours.get(8)?.count, 1);
 assert.equal(all.rows.filter((row) => row.id === "284").length, 1);
@@ -133,7 +133,7 @@ assert.equal(
 const mapped = buildAllStopRouteRows(variants, [scheduledSample], [rt!.stopId]);
 assert.equal(mapped.rows.find((r) => r.id === "409")?.hours.get(8)?.count, 1);
 
-// Główny przebieg to rzeczywista sekwencja kursu, nie suma częstych przystanków.
+// Częstość liczona osobno dla kierunków i ważona liczbą trip_id, nie liczbą wariantów.
 const common = { ...variants[0], tripIds: ["a", "b", "c", "d"] };
 const rare = { ...variants[1], tripIds: ["e"] };
 const reverseOnly = { ...reverse, tripIds: ["f"] };
@@ -141,64 +141,8 @@ const frequency = buildAllStopRouteRows([common, rare, reverseOnly], []);
 assert.equal(frequency.rows.find((row) => row.id === "284")?.isMain, true);
 assert.equal(frequency.rows.find((row) => row.id === "409")?.isMain, true);
 assert.equal(frequency.rows.find((row) => row.id === "410")?.isMain, false);
-assert.equal(frequency.rows.find((row) => row.id === "30")?.isMain, false);
+assert.equal(frequency.rows.find((row) => row.id === "30")?.isMain, true);
 assert.deepEqual(
   frequency.rows.map((row) => row.id),
-  ["30", "284", "409", "410", "20"],
+  ["284", "409", "410", "20", "30"],
 );
-
-// Linia 11: powszechny pełny kurs od Kozic do Poniatowa pozostaje osią,
-// mimo krótszych kursów i rzadszego objazdu przez Jachimowicza.
-const route11 = (key: string, ids: string[], weight: number) => ({
-  key,
-  line: "11",
-  headsign: "PONIATÓW",
-  directionId: 0,
-  first: ids[0],
-  stops: ids.map((id) => ({ id, name: id })),
-  tripIds: Array.from({ length: weight }, (_, i) => `${key}-${i}`),
-});
-const main11 = route11("main", ["485", "356", "225", "395", "122", "123", "755"], 57);
-const branch11 = route11(
-  "branch",
-  ["485", "356", "225", "395", "122", "565", "753", "756", "123", "755"],
-  6,
-);
-const short11 = route11("short", ["225", "395", "122", "123", "755"], 20);
-const rows11 = buildAllStopRouteRows([short11, branch11, main11], []).rows;
-assert.deepEqual(
-  rows11.filter((row) => row.isMain).map((row) => row.id),
-  main11.stops.map((stop) => stop.id),
-);
-assert.deepEqual(
-  rows11.map((row) => row.id),
-  ["485", "356", "225", "395", "122", "565", "753", "756", "123", "755"],
-);
-
-const forward = {
-  ...route11("forward", ["a", "b", "c"], 10),
-  stops: [
-    { id: "a", name: "A", lat: 50.77, lon: 16.28 },
-    { id: "b", name: "B", lat: 50.78, lon: 16.28 },
-    { id: "c", name: "C", lat: 50.79, lon: 16.28 },
-  ],
-};
-const backwards = {
-  ...route11("backwards", ["cc", "bb", "aa"], 8),
-  directionId: 1,
-  stops: [
-    { id: "cc", name: "C powrót", lat: 50.7901, lon: 16.28 },
-    { id: "bb", name: "B powrót", lat: 50.7801, lon: 16.28 },
-    { id: "aa", name: "A powrót", lat: 50.7701, lon: 16.28 },
-  ],
-};
-const combined = buildAllStopRouteRows([backwards, forward], []).rows;
-assert.deepEqual(
-  combined.map((row) => row.id),
-  ["a", "aa", "b", "bb", "c", "cc"],
-);
-assert.deepEqual(
-  combined.filter((row) => row.isMain).map((row) => row.id),
-  ["a", "b", "c"],
-);
-assert.equal(new Set(combined.map((row) => row.id)).size, 6);
