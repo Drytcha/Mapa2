@@ -17,7 +17,7 @@ jobs:
       - run: bash scripts/fetch-gtfs.sh /tmp/route-gtfs.zip data/fallback/walbrzych-gtfs.zip
       - name: Diagnose GTFS
         run: |
-          python3 - <<'PY'
+          python3 - <<'PY' > /tmp/gtfs-error.log 2>&1 || true
           import csv, zipfile, collections, json, urllib.request
           from datetime import datetime
           from zoneinfo import ZoneInfo
@@ -26,8 +26,7 @@ jobs:
               routes={r['route_id'] for r in rows('routes.txt') if r.get('route_short_name')=='2'}
               trips=[t for t in rows('trips.txt') if t['route_id'] in routes]
               target='3a4fd461bc808bf9'
-              data=json.load(urllib.request.urlopen('https://mapa2.xdrytcha.workers.dev/api/history/stops?line=2&vehicle=16&from=2026-12-04&to=2026-12-04'))['records']
-              data=[s for s in data if s.get('tripId')==target]
+              data=[]
               ids={t['trip_id'] for t in trips}
               st=collections.defaultdict(list)
               for r in rows('stop_times.txt'):
@@ -37,7 +36,7 @@ jobs:
               for s in sorted(data,key=lambda s:s['scheduledMs']):
                   d=datetime.fromtimestamp(s['scheduledMs']/1000,ZoneInfo('Europe/Warsaw'))
                   lines.append('GPS '+d.strftime('%H:%M')+' '+s['stopName']+' seq='+str(s['sequence']))
-              wanted={datetime.fromtimestamp(s['scheduledMs']/1000,ZoneInfo('Europe/Warsaw')).strftime('%H:%M:%S') for s in data}
+              wanted=set('07:48:00 07:45:00 07:44:00 07:43:00 07:42:00 07:40:00 07:36:00 07:35:00 07:33:00 07:30:00 07:29:00 07:27:00 07:25:00 07:22:00 07:17:00'.split())
               score=[]
               for t in trips:
                   times=st[t['trip_id']]
@@ -49,6 +48,7 @@ jobs:
                   lines.extend(f"{r['departure_time']} {stops.get(r['stop_id'])} ({r['stop_id']}) seq={r['stop_sequence']}" for r in sorted(times,key=lambda r:int(r['stop_sequence'])))
               open('gtfs-16-diagnostic-temp.txt','w').write('\n'.join(lines))
           PY
+          if [ ! -f gtfs-16-diagnostic-temp.txt ]; then cp /tmp/gtfs-error.log gtfs-16-diagnostic-temp.txt; fi
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
           git add gtfs-16-diagnostic-temp.txt
