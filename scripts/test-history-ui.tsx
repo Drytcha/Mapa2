@@ -95,8 +95,21 @@ assert.match(list, /2 obserwacji/);
 assert.match(list, /Centrum \(284\)/);
 assert.match(list, /Bez danych \(999\)/);
 assert.match(list, /data-stop-kind="variant"/);
-assert.match(list, /ml-6 border-l-2/);
+assert.match(list, /ml-6 pl-3/);
 assert.match(list, /data-stop-kind="main"/);
+assert.match(list, /data-testid="stop-branch-connector"/);
+const branchList = renderToStaticMarkup(
+  <StopDelayList
+    rows={[
+      { name: "A", sequence: 0, isMain: true, hours: new Map() },
+      { name: "B", sequence: 1, isMain: false, hours: new Map() },
+      { name: "C", sequence: 2, isMain: false, hours: new Map() },
+      { name: "D", sequence: 3, isMain: true, hours: new Map() },
+    ]}
+  />,
+);
+assert.match(branchList, /M 0 0 C 0 14 37 14 37 30 L 37 70 L 37 100/);
+assert.match(branchList, /M 37 0 L 37 30 L 37 70 C 37 86 0 86 0 100/);
 assert.match(list, /Brak obserwacji/);
 assert.match(list, /nie w chwili odjazdu/);
 assert.match(list, /bg-green-800/);
