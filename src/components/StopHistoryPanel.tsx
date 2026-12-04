@@ -180,7 +180,7 @@ export default function StopHistoryPanel({
             jednoznacznego dopasowania pozostają puste.
             {unassigned > 0 ? ` Nie przypisano ${unassigned} obserwacji.` : ""}
           </p>
-          <div className="mt-2 max-h-96 overflow-auto">
+          <div className="mt-2 overflow-x-auto" data-testid="stop-observations-table-scroll">
             <table className="w-full min-w-[720px] border-separate border-spacing-1 text-center text-tiny">
               <thead>
                 <tr>
