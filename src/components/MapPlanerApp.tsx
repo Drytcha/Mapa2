@@ -252,6 +252,8 @@ function MapPlanerWorkspace() {
   // Every visit starts with an empty route. The saved snapshot still fills fleet,
   // speeds, schedule and brigade, but route points and geometry are never restored.
   const [boot] = useState<LastRouteSnapshot | null>(() => loadLastRoute());
+  const [analyticsHistoryLine, setAnalyticsHistoryLine] = useState<string | undefined>();
+  const [tripsHistoryLine, setTripsHistoryLine] = useState<string | undefined>();
   const initialWaypoints = createInitialWaypoints();
   const [fleet, setFleet] = useState<VehicleProfile[]>(() => replaceFleet(boot?.fleet));
   const initialVehicle =
@@ -3042,6 +3044,11 @@ function MapPlanerWorkspace() {
                   <AnalyticsPanel
                     vehicles={fleetVisibleBuses}
                     isPlanner={isPlanner}
+                    initialHistoryLine={analyticsHistoryLine}
+                    onOpenHistory={(line) => {
+                      setTripsHistoryLine(line);
+                      sidebarActions.setView("history");
+                    }}
                     onSelectVehicle={(bus) => {
                       handleSelectBus(bus);
                       mapRef.current?.centerOn(bus.lat, bus.lon, 15);
@@ -3062,7 +3069,11 @@ function MapPlanerWorkspace() {
                   <TripsHistoryPanel
                     liveCount={fleetVisibleBuses.length}
                     isPlanner={isPlanner}
-                    onOpenAnalytics={() => sidebarActions.setView("analytics")}
+                    initialLine={tripsHistoryLine}
+                    onOpenAnalytics={(line) => {
+                      setAnalyticsHistoryLine(line);
+                      sidebarActions.setView("analytics");
+                    }}
                   />
                 </Suspense>
               ) : null

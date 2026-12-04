@@ -1,21 +1,61 @@
 import { useEffect, useState } from "react";
-import type { HistoricalTripRecord } from "@/lib/analyticsHistoryStore";
+import {
+  loadStopObservations,
+  type HistoricalTripRecord,
+  type StopObservation,
+} from "@/lib/analyticsHistoryStore";
+import { matchObservedTrip } from "@/lib/observedTripMatch";
 import {
   matchHistoricalScheduledStops,
   type HistoricalScheduledStop,
 } from "@/lib/historyTripStops";
+import TripStopTimeline from "./TripStopTimeline";
 
 export default function HistoricalTripDetail({ record }: { record: HistoricalTripRecord }) {
   const [stops, setStops] = useState<HistoricalScheduledStop[] | null>(null);
+  const [observations, setObservations] = useState<StopObservation[] | null>(null);
+  const [estimated, setEstimated] = useState(false);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setStops(null);
-    void import("@/lib/engine/gtfsStore")
-      .then(({ ensureGtfsSeeded }) => ensureGtfsSeeded())
-      .then((store) => {
-        if (!cancelled) setStops(matchHistoricalScheduledStops(record, store.base));
+    setObservations(null);
+    setEstimated(false);
+    const prefix = `${record.dateId}|${record.vehicleId}|`;
+    const sourceTripId = record.id.startsWith(prefix) ? record.id.slice(prefix.length) : "";
+    void Promise.allSettled([
+      import("@/lib/engine/gtfsStore").then(({ ensureGtfsSeeded }) => ensureGtfsSeeded()),
+      loadStopObservations({
+        fromDate: record.dateId,
+        toDate: record.dateId,
+        line: record.line,
+        vehicle: record.vehicleId,
+      }),
+    ])
+      .then(([storeResult, samplesResult]) => {
+        if (cancelled) return;
+        const samples = samplesResult.status === "fulfilled" ? samplesResult.value : null;
+        const matching =
+          samples?.filter((sample) => sourceTripId && sample.tripId === sourceTripId) ?? [];
+        setObservations(
+          samples === null ? null : matching.sort((a, b) => a.scheduledMs - b.scheduledMs),
+        );
+        if (storeResult.status !== "fulfilled") return;
+        const base = storeResult.value.base;
+        const direct = matchHistoricalScheduledStops(record, base);
+        if (direct) {
+          setStops(direct);
+          return;
+        }
+        const candidate = matchObservedTrip(base, matching);
+        if (!candidate) return;
+        const planned = matchHistoricalScheduledStops(
+          { ...record, id: `${prefix}${candidate}` },
+          base,
+        );
+        setStops(planned);
+        setEstimated(Boolean(planned));
       })
       .catch(() => {
         if (!cancelled) setStops(null);
@@ -39,30 +79,22 @@ export default function HistoricalTripDetail({ record }: { record: HistoricalTri
       </p>
       {loading ? (
         <p className="mt-2 text-2sm text-mute">Wyszukiwanie w rozkładzie…</p>
-      ) : stops ? (
-        <ol className="mt-3 border-l-2 border-brand/50 pl-3">
-          {stops.map((stop, i) => (
-            <li
-              key={`${stop.id}-${stop.sequence}-${i}`}
-              className="relative py-2 text-2sm text-ink"
-            >
-              <span className="absolute -left-[19px] top-3 h-2.5 w-2.5 rounded-full border-2 border-brand bg-surface" />
-              <span className="metric mr-2 font-bold text-brand-ink">
-                {new Date(stop.departureMs).toLocaleTimeString("pl-PL", {
-                  timeZone: "Europe/Warsaw",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </span>
-              {stop.name}
-            </li>
-          ))}
-        </ol>
       ) : (
-        <p className="mt-2 text-2sm text-mute">
-          Nie udało się jednoznacznie dopasować kursu do dostępnego GTFS. Lista przystanków jest
-          niedostępna.
-        </p>
+        <>
+          {estimated && (
+            <p className="mt-2 text-tiny text-mute">
+              Kurs rozkładowy dopasowany szacunkowo na podstawie co najmniej trzech zgodnych
+              obserwacji.
+            </p>
+          )}
+          {!stops && (
+            <p className="mt-2 text-2sm text-mute">
+              Nie udało się jednoznacznie dopasować kursu do dostępnego GTFS. Pełna lista
+              przystanków jest niedostępna.
+            </p>
+          )}
+          <TripStopTimeline stops={stops} observations={observations} />
+        </>
       )}
     </section>
   );
