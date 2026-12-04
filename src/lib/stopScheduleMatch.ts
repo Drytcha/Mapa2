@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { matchObservedTrips, observationTripKey } from "./observedTripMatch";
 import { foldStopKey } from "./core/text";
 import type { ParsedArchiveBase } from "./engine/gtfsArchiveParser";
 import type { StopObservation } from "./analyticsHistoryStore";
@@ -46,6 +47,7 @@ export function matchStopSchedules(
       }
     }
   }
+  const mappedTrips = matchObservedTrips(base, samples);
   return samples.map((sample) => {
     const key = JSON.stringify([
       sample.line.trim().toUpperCase(),
@@ -53,14 +55,15 @@ export function matchStopSchedules(
       sample.scheduledMs,
     ]);
     let candidates = index.get(key) ?? [];
+    const mapped = mappedTrips.get(observationTripKey(sample));
     if (sample.tripId)
-      candidates = candidates.filter((candidate) => candidate.tripId === sample.tripId);
+      candidates = candidates.filter((candidate) => candidate.tripId === (mapped ?? sample.tripId));
     const stopIds = [...new Set(candidates.map((candidate) => candidate.stopId))];
     if (stopIds.length !== 1) return null;
     return {
       stopId: stopIds[0],
       tripIds: [...new Set(candidates.map((candidate) => candidate.tripId))],
-      method: sample.tripId ? ("gtfs-rt" as const) : ("schedule" as const),
+      method: sample.tripId && !mapped ? ("gtfs-rt" as const) : ("schedule" as const),
     };
   });
 }

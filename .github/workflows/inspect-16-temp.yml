@@ -15,42 +15,11 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: bash scripts/fetch-gtfs.sh /tmp/route-gtfs.zip data/fallback/walbrzych-gtfs.zip
-      - name: Diagnose GTFS
+      - name: Test real GTFS
         run: |
-          python3 - <<'PY' > /tmp/gtfs-error.log 2>&1 || true
-          import csv, zipfile, collections, json, urllib.request
-          from datetime import datetime
-          from zoneinfo import ZoneInfo
-          with zipfile.ZipFile('/tmp/route-gtfs.zip') as z:
-              def rows(n): return list(csv.DictReader(z.read(n).decode('utf-8-sig').splitlines()))
-              routes={r['route_id'] for r in rows('routes.txt') if r.get('route_short_name')=='2'}
-              trips=[t for t in rows('trips.txt') if t['route_id'] in routes]
-              target='3a4fd461bc808bf9'
-              data=[]
-              ids={t['trip_id'] for t in trips}
-              st=collections.defaultdict(list)
-              for r in rows('stop_times.txt'):
-                  if r['trip_id'] in ids: st[r['trip_id']].append(r)
-              stops={s['stop_id']:s['stop_name'] for s in rows('stops.txt')}
-              lines=['GPS observations '+str(len(data)), 'exact trip_id in GTFS: '+str([t for t in trips if t['trip_id']==target])]
-              for s in sorted(data,key=lambda s:s['scheduledMs']):
-                  d=datetime.fromtimestamp(s['scheduledMs']/1000,ZoneInfo('Europe/Warsaw'))
-                  lines.append('GPS '+d.strftime('%H:%M')+' '+s['stopName']+' seq='+str(s['sequence']))
-              wanted=set('07:48:00 07:45:00 07:44:00 07:43:00 07:42:00 07:40:00 07:36:00 07:35:00 07:33:00 07:30:00 07:29:00 07:27:00 07:25:00 07:22:00 07:17:00'.split())
-              score=[]
-              for t in trips:
-                  times=st[t['trip_id']]
-                  count=sum(r.get('departure_time') in wanted for r in times)
-                  if count>=3:
-                      score.append((count,t,times))
-              for count,t,times in sorted(score,key=lambda x:-x[0])[:8]:
-                  lines.append('CANDIDATE '+str(count)+' '+str(t))
-                  lines.extend(f"{r['departure_time']} {stops.get(r['stop_id'])} ({r['stop_id']}) seq={r['stop_sequence']}" for r in sorted(times,key=lambda r:int(r['stop_sequence'])))
-              open('gtfs-16-diagnostic-temp.txt','w').write('\n'.join(lines))
-          PY
-          if [ ! -f gtfs-16-diagnostic-temp.txt ]; then cp /tmp/gtfs-error.log gtfs-16-diagnostic-temp.txt; fi
+          npx tsx scripts/inspect-16-temp.ts > gtfs-16-test-temp.txt 2>&1 || true
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git add gtfs-16-diagnostic-temp.txt
-          git commit -m 'Diagnose GTFS matching for bus 16'
+          git add gtfs-16-test-temp.txt
+          git commit -m 'Verify trip matching on real GTFS'
           git push origin HEAD:arena/98d2dc19-mapa2

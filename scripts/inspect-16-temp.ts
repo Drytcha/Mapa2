@@ -1,0 +1,12 @@
+import { readFileSync } from "node:fs";
+import { DateTime } from "luxon";
+import { parseArchiveBytesDirect } from "../src/lib/engine/gtfsArchiveParser";
+import { matchObservedTrip } from "../src/lib/observedTripMatch";
+import { matchStopSchedules } from "../src/lib/stopScheduleMatch";
+import type { StopObservation } from "../src/lib/analyticsHistoryStore";
+const base = await parseArchiveBytesDirect(readFileSync("/tmp/route-gtfs.zip"), "diagnostic", { cooperative: false });
+const t = DateTime.fromISO("2026-12-04", { zone: "Europe/Warsaw" }).startOf("day");
+const vals: Array<[number, number, string]> = [[0,437,"Boguszów-Gorce - Pętla"],[2,442,"Boguszów-Gorce -Kamieniogórska"],[3,445,"Boguszów-Gorce -Główna"],[4,447,"Boguszów-Gorce -Wałbrzyska"],[5,449,"Boguszów-Gorce -Osiedle Krakowskie"],[6,450,"Boguszów-Gorce - Krakowska"],[7,453,"Barbusse'a - Karkonoska"],[9,455,"1 Maja - Kresowa"],[10,456,"1 Maja - Krasickiego"],[12,460,"1 Maja - Szymanowskiego"],[13,462,"1 Maja -św. Barbary"],[14,463,"1 Maja - Sikorskiego"],[15,464,"1 Maja - Przemysłowa"],[16,465,"Plac Solidarności -Muzeum"],[18,468,"Wysockiego - Końcowy"]];
+const samples: StopObservation[] = vals.map(([sequence, minutes, stopName]) => ({ dateId:"2026-12-04", hour:7, line:"2", vehicleId:"16", brigade:"08", destination:"Wysockiego - Końcowy", tripId:"3a4fd461bc808bf9", stopName, sequence, scheduledMs:t.plus({minutes}).toMillis(), observedMs:t.plus({minutes}).toMillis(), delayMin:0 }));
+console.log("candidate:", matchObservedTrip(base,samples));
+console.log("stop ids:", JSON.stringify(matchStopSchedules(base,samples).map((s)=>s?.stopId ?? null)));
