@@ -10,6 +10,7 @@ export interface StopRouteVariant {
   key: string;
   line: string;
   headsign: string;
+  directionId: number;
   first: string;
   stops: Array<{ id: string; name: string }>;
   tripIds: string[];
@@ -18,6 +19,7 @@ export interface StopRouteRow {
   id: string;
   name: string;
   sequence: number;
+  isMain: boolean;
   hours: Map<number, { count: number; sum: number }>;
 }
 
@@ -32,7 +34,12 @@ export function buildStopRouteVariants(base: StopRouteBase, line: string): StopR
       .filter((s) => s !== undefined)
       .map((s) => ({ id: s.id, name: s.name }));
     if (!stops.length || stops.length !== times.length) continue;
-    const key = JSON.stringify([trip.routeShort, trip.headsign, stops.map((s) => s.id)]);
+    const key = JSON.stringify([
+      trip.routeShort,
+      trip.directionId,
+      trip.headsign,
+      stops.map((s) => s.id),
+    ]);
     const existing = variants.get(key);
     if (existing) existing.tripIds.push(trip.rawTripId);
     else
@@ -40,6 +47,7 @@ export function buildStopRouteVariants(base: StopRouteBase, line: string): StopR
         key,
         line: trip.routeShort,
         headsign: trip.headsign,
+        directionId: trip.directionId,
         first: stops[0].name,
         stops,
         tripIds: [trip.rawTripId],
@@ -60,17 +68,61 @@ export function buildAllStopRouteRows(
   observations: readonly StopObservation[],
   matchedStopIds: readonly (string | null)[] = [],
 ) {
+  // Liczymy zaplanowane trip_id w danym kierunku, nie obserwacje GPS ani dni kursowania.
+  // Przystanek jest główny, jeśli występuje w co najmniej połowie kursów któregokolwiek kierunku.
+  const totals = new Map<number, number>();
+  const stopCounts = new Map<number, Map<string, number>>();
+  for (const variant of variants) {
+    const weight = variant.tripIds.length;
+    totals.set(variant.directionId, (totals.get(variant.directionId) ?? 0) + weight);
+    const counts = stopCounts.get(variant.directionId) ?? new Map<string, number>();
+    for (const id of new Set(variant.stops.map((stop) => stop.id)))
+      counts.set(id, (counts.get(id) ?? 0) + weight);
+    stopCounts.set(variant.directionId, counts);
+  }
+  const mainStops = new Set<string>();
+  for (const [direction, counts] of stopCounts)
+    for (const [id, count] of counts)
+      if (count > 0 && count * 2 >= (totals.get(direction) ?? Infinity)) mainStops.add(id);
+
   const rowsById = new Map<string, StopRouteRow>();
   const idsByDirectionAndName = new Map<string, Set<string>>();
   for (const variant of variants)
     for (const stop of variant.stops) {
       if (!rowsById.has(stop.id))
-        rowsById.set(stop.id, { ...stop, sequence: rowsById.size, hours: new Map() });
+        rowsById.set(stop.id, {
+          ...stop,
+          sequence: rowsById.size,
+          isMain: mainStops.has(stop.id),
+          hours: new Map(),
+        });
       const key = JSON.stringify([foldStopKey(variant.headsign), foldStopKey(stop.name)]);
       const ids = idsByDirectionAndName.get(key) ?? new Set<string>();
       ids.add(stop.id);
       idsByDirectionAndName.set(key, ids);
     }
+  // Wstawiaj dodatkowe przystanki między znane sąsiadujące punkty wariantu,
+  // o ile nie przeczy to już ustalonej kolejności. Inne pozostają na końcu.
+  const orderedIds: string[] = [];
+  for (const variant of variants) {
+    const ids = [...new Set(variant.stops.map((stop) => stop.id))];
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      if (orderedIds.includes(id)) continue;
+      const before = ids
+        .slice(0, i)
+        .reverse()
+        .find((candidate) => orderedIds.includes(candidate));
+      const after = ids.slice(i + 1).find((candidate) => orderedIds.includes(candidate));
+      const beforeIndex = before === undefined ? -1 : orderedIds.indexOf(before);
+      const afterIndex = after === undefined ? -1 : orderedIds.indexOf(after);
+      if (beforeIndex >= 0 && afterIndex > beforeIndex) orderedIds.splice(afterIndex, 0, id);
+      else orderedIds.push(id);
+    }
+  }
+  orderedIds.forEach((id, index) => {
+    rowsById.get(id)!.sequence = index;
+  });
   let unassigned = 0;
   for (const [index, sample] of observations.entries()) {
     if (
@@ -105,5 +157,5 @@ export function buildAllStopRouteRows(
     cell.sum += sample.delayMin;
     row.hours.set(sample.hour, cell);
   }
-  return { rows: [...rowsById.values()], unassigned };
+  return { rows: orderedIds.map((id) => rowsById.get(id)!), unassigned };
 }

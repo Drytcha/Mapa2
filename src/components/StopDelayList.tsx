@@ -4,6 +4,7 @@ export interface StopDelayRow {
   name: string;
   id?: string;
   sequence: number;
+  isMain?: boolean;
   hours: ReadonlyMap<number, { count: number; sum: number }>;
 }
 
@@ -23,7 +24,9 @@ export default function StopDelayList({ rows }: { rows: readonly StopDelayRow[] 
       <p className="mt-1 text-tiny leading-relaxed text-mute">
         Średnie opóźnienie z obserwacji, gdy przystanek był wskazany jako następny, a nie w chwili
         odjazdu. Paski porównują wartości bezwzględne. Lista obejmuje wszystkie warianty aktualnego
-        GTFS; kolejność jest orientacyjna, a puste pola oznaczają brak obserwacji.
+        GTFS; kolejność jest orientacyjna, a puste pola oznaczają brak obserwacji. Wcięto przystanki
+        występujące w mniej niż połowie rozkładowych kursów każdego kierunku. To orientacyjny
+        podział, nie schemat rzeczywistych rozgałęzień.
       </p>
       <ol className="mt-3 space-y-3 border-l-2 border-line pl-3">
         {items.map((item) => {
@@ -39,10 +42,14 @@ export default function StopDelayList({ rows }: { rows: readonly StopDelayRow[] 
                     ? "bg-orange-500"
                     : "bg-red-600";
           return (
-            <li key={JSON.stringify([item.sequence, item.name])} className="relative">
+            <li
+              key={JSON.stringify([item.sequence, item.name])}
+              className={`relative ${item.isMain === false ? "ml-6 border-l-2 border-brand pl-3" : ""}`}
+              data-stop-kind={item.isMain === false ? "variant" : "main"}
+            >
               <span
                 aria-hidden="true"
-                className="absolute -left-[18px] top-1 h-2.5 w-2.5 rounded-full border-2 border-brand bg-surface"
+                className={`absolute top-1 h-2.5 w-2.5 rounded-full border-2 border-brand bg-surface ${item.isMain === false ? "-left-[6px]" : "-left-[18px]"}`}
               />
               <div className="flex items-start justify-between gap-2 text-2sm">
                 <span className="min-w-0 font-bold text-ink">

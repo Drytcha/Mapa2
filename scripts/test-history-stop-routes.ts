@@ -76,7 +76,7 @@ const sample = (name: string): StopObservation => ({
 const result = buildAllStopRouteRows(variants, [sample("Plac"), sample("Rynek")]);
 assert.deepEqual(
   result.rows.map((r) => r.id),
-  ["284", "409", "20", "410"],
+  ["284", "409", "410", "20"],
 );
 assert.equal(result.rows[0].hours.get(8)?.sum, 4);
 assert.equal(result.rows[1].hours.size, 0, "niejednoznacznego numeru nie wolno zgadywać");
@@ -89,6 +89,7 @@ const reverse = {
   ...variants[0],
   key: "reverse",
   headsign: "Plac",
+  directionId: 1,
   stops: [
     { id: "30", name: "Druga strona" },
     { id: "284", name: "Plac" },
@@ -100,7 +101,7 @@ const all = buildAllStopRouteRows(
 );
 assert.deepEqual(
   all.rows.map((r) => r.id),
-  ["284", "409", "20", "410", "30"],
+  ["284", "409", "410", "20", "30"],
 );
 assert.equal(all.rows.find((row) => row.id === "30")?.hours.get(8)?.count, 1);
 assert.equal(all.rows.filter((row) => row.id === "284").length, 1);
@@ -131,3 +132,17 @@ assert.equal(
 );
 const mapped = buildAllStopRouteRows(variants, [scheduledSample], [rt!.stopId]);
 assert.equal(mapped.rows.find((r) => r.id === "409")?.hours.get(8)?.count, 1);
+
+// Częstość liczona osobno dla kierunków i ważona liczbą trip_id, nie liczbą wariantów.
+const common = { ...variants[0], tripIds: ["a", "b", "c", "d"] };
+const rare = { ...variants[1], tripIds: ["e"] };
+const reverseOnly = { ...reverse, tripIds: ["f"] };
+const frequency = buildAllStopRouteRows([common, rare, reverseOnly], []);
+assert.equal(frequency.rows.find((row) => row.id === "284")?.isMain, true);
+assert.equal(frequency.rows.find((row) => row.id === "409")?.isMain, true);
+assert.equal(frequency.rows.find((row) => row.id === "410")?.isMain, false);
+assert.equal(frequency.rows.find((row) => row.id === "30")?.isMain, true);
+assert.deepEqual(
+  frequency.rows.map((row) => row.id),
+  ["284", "409", "410", "20", "30"],
+);
