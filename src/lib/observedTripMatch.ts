@@ -25,6 +25,9 @@ export function matchObservedTrip(base: Base, samples: readonly StopObservation[
     )
   )
     return null;
+  const reportedBrigades = new Set(samples.map((sample) => sample.brigade?.trim()).filter(Boolean));
+  if (reportedBrigades.size > 1) return null;
+  const reportedBrigade = [...reportedBrigades][0];
   const day = DateTime.fromISO(first.dateId, { zone: "Europe/Warsaw" }).startOf("day");
   if (!day.isValid) return null;
   const found = new Set<string>();
@@ -38,7 +41,7 @@ export function matchObservedTrip(base: Base, samples: readonly StopObservation[
       )
         continue;
       const duty = parseDutyPair(trip.kursowkaCode || trip.rawBrigade);
-      const brigade = first.brigade?.trim();
+      const brigade = reportedBrigade;
       if (duty && brigade && /^\d+$/.test(brigade) && duty.suffix !== brigade.padStart(2, "0"))
         continue;
       const times = base.rawStopTimesByTrip.get(trip.rawTripId) ?? [];

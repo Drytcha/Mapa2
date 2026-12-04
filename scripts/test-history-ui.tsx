@@ -111,6 +111,11 @@ assert.match(
   /className="mt-2 overflow-x-auto" data-testid="stop-observations-table-scroll"/,
 );
 assert.match(stopHistorySource, /min-w-\[720px\]/);
+const vehicleHistorySource = readFileSync("src/components/VehicleHistory.tsx", "utf8");
+assert.match(vehicleHistorySource, /matchObservedTrip\(store\.base, matching\)/);
+assert.match(vehicleHistorySource, /sample\.tripId === sourceTripId/);
+assert.match(vehicleHistorySource, /nie oznacza\s+chwili odjazdu/);
+assert.match(vehicleHistorySource, /Szacunkowo dopasowany kurs rozkładowy/);
 const analyticsSource = readFileSync("src/components/AnalyticsPanel.tsx", "utf8");
 assert.match(analyticsSource, /delayTone\(live\.highestDelay\.delayMin\)/);
 assert.match(analyticsSource, /delayTone\(live\.lowestDelay\.delayMin\)/);

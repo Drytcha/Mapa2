@@ -85,17 +85,20 @@ export default function VehicleHistory({
       line: selectedTrip.line,
       vehicle: selectedTrip.vehicleId,
     });
-    void Promise.all([
+    void Promise.allSettled([
       import("@/lib/engine/gtfsStore").then(({ ensureGtfsSeeded }) => ensureGtfsSeeded()),
       observationRequest,
     ])
-      .then(([store, samples]) => {
+      .then(([storeResult, samplesResult]) => {
         if (cancelled) return;
+        const samples = samplesResult.status === "fulfilled" ? samplesResult.value : null;
         const matching =
           samples?.filter((sample) => sourceTripId && sample.tripId === sourceTripId) ?? [];
         setObservations(
           samples === null ? null : matching.sort((a, b) => a.scheduledMs - b.scheduledMs),
         );
+        if (storeResult.status !== "fulfilled") return;
+        const store = storeResult.value;
         const direct = matchHistoricalScheduledStops(selectedTrip, store.base);
         if (direct) {
           setStops(direct);
