@@ -224,7 +224,7 @@ function RailButton({
       )}
       <span className="grid h-9 w-9 shrink-0 place-items-center">{icon}</span>
       {expanded && (
-        <span className="pr-2 text-sm font-semibold">{label.replace(/^Panel: /, "")}</span>
+        <span className="pr-2 text-sm2 font-semibold">{label.replace(/^Panel: /, "")}</span>
       )}
       {dotColor && (
         <span
@@ -988,7 +988,7 @@ function MapInfoSidebarInner({
                       </span>
                     </span>
                     {railExpanded && (
-                      <span className="text-sm font-semibold">Moja lokalizacja GPS</span>
+                      <span className="text-sm2 font-semibold">Moja lokalizacja GPS</span>
                     )}
                   </button>
                 )}
