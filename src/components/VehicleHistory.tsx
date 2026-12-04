@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, BusFront } from "lucide-react";
+import TripStopTimeline from "./TripStopTimeline";
 import {
   loadStopObservations,
   type HistoricalTripRecord,
@@ -18,12 +19,6 @@ const dateTime = (value: number) =>
     timeZone: "Europe/Warsaw",
     day: "numeric",
     month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-const clock = (value: number) =>
-  new Date(value).toLocaleTimeString("pl-PL", {
-    timeZone: "Europe/Warsaw",
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -152,23 +147,49 @@ export default function VehicleHistory({
             {duties.join(", ") || "brak danych"}
           </p>
           <p className="mt-1 text-tiny text-mute">
-            Numery brygad pochodzą z obserwacji i mogą nie być potwierdzone.
+            Numery brygad i nazwy przystanków pochodzą z obserwacji. Nie potwierdzają miejsca ani
+            czasu rozpoczęcia i zakończenia kursu.
           </p>
           {trips.length ? (
-            <div className="mt-2 max-h-80 overflow-y-auto divide-y divide-line">
+            <div className="mt-2 flex flex-col gap-2">
               {trips.map((t) => (
                 <button
                   type="button"
                   key={t.id}
                   onClick={() => setSelectedTrip(t)}
-                  className="flex w-full flex-col gap-1 px-2 py-2 text-left hover:bg-raised"
+                  className="w-full rounded-xl border border-line bg-raised p-3 text-left hover:bg-soft"
                 >
-                  <span className="text-2sm font-bold text-ink">
-                    Linia {t.line} · brygada {t.brigade || "—"}
-                  </span>
-                  <span className="text-tiny text-mute">
-                    {dateTime(t.firstSeenMs)} · {t.destination || "—"}
-                  </span>
+                  <div className="flex items-center gap-2 text-2sm font-extrabold text-ink">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand">
+                      <BusFront className="h-4 w-4" />
+                    </span>
+                    <span className="rounded-md bg-brand px-2 py-1 text-on-brand">
+                      {t.line}/{t.brigade || "—"}
+                    </span>
+                    <span className="min-w-0 flex-1 break-words">{t.destination || "—"}</span>
+                    <span className="shrink-0 rounded-full bg-surface px-2 py-1 text-tiny">
+                      #{t.vehicleId}
+                    </span>
+                  </div>
+                  <div className="ml-4 mt-2 border-l-2 border-brand pl-4 text-tiny text-ink-soft">
+                    <p className="relative py-1">
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-[22px] top-2 h-2.5 w-2.5 rounded-full border-2 border-brand bg-raised"
+                      />
+                      {t.firstStop || "—"}
+                    </p>
+                    <p className="relative py-1">
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-[22px] top-2 h-2.5 w-2.5 rounded-full border-2 border-brand bg-raised"
+                      />
+                      {t.lastStop || "—"}
+                    </p>
+                  </div>
+                  <p className="mt-1 text-tiny text-mute">
+                    Obserwacje GPS: {dateTime(t.firstSeenMs)} – {dateTime(t.lastSeenMs)}
+                  </p>
                 </button>
               ))}
             </div>
@@ -205,16 +226,6 @@ export default function VehicleHistory({
                   : "Kurs dopasowany według identyfikatora. "}
                 Godziny są planowane według aktualnego GTFS, nie są potwierdzonymi odjazdami.
               </p>
-              <ol className="mt-2 border-l-2 border-brand/40 pl-3">
-                {stops.map((s, i) => (
-                  <li key={`${s.id}-${s.sequence}-${i}`} className="py-1 text-2sm">
-                    <span className="metric mr-2 font-bold text-brand-ink">
-                      {clock(s.departureMs)}
-                    </span>
-                    {s.name}
-                  </li>
-                ))}
-              </ol>
             </>
           ) : (
             <div className="mt-2 text-2sm text-mute">
@@ -228,39 +239,7 @@ export default function VehicleHistory({
               </p>
             </div>
           )}
-          {!loading && observations !== null && (
-            <div className="mt-3" data-testid="vehicle-trip-stop-observations">
-              <h5 className="text-2sm font-bold text-ink">
-                Zapisane obserwacje przed przystankami ({observations.length})
-              </h5>
-              <p className="mt-1 text-tiny text-mute">
-                Godzina obserwacji to czas odczytu GPS, gdy przystanek był następny; nie oznacza
-                chwili odjazdu. Plan pochodzi ze źródła GPS. Nie wszystkie przystanki musiały zostać
-                zapisane.
-              </p>
-              {observations.length > 0 ? (
-                <ol className="mt-2 space-y-1">
-                  {observations.map((sample) => (
-                    <li
-                      key={`${sample.sequence}|${sample.scheduledMs}`}
-                      className="text-2sm text-ink"
-                    >
-                      {sample.stopName} · plan {clock(sample.scheduledMs)} · obserwacja{" "}
-                      {clock(sample.observedMs)} · opóźnienie GPS {sample.delayMin > 0 ? "+" : ""}
-                      {sample.delayMin} min
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="mt-1 text-tiny text-mute">
-                  Brak próbek powiązanych z identyfikatorem tego kursu.
-                </p>
-              )}
-            </div>
-          )}
-          {!loading && observations === null && (
-            <p className="mt-2 text-tiny text-mute">Nie udało się pobrać obserwacji przystanków.</p>
-          )}
+          {!loading && <TripStopTimeline stops={stops} observations={observations} />}
         </div>
       )}
       <p className="mt-3 text-tiny text-mute">
