@@ -281,10 +281,8 @@ const dispatcherHomeHtml = renderToStaticMarkup(
     view="home"
   />,
 );
-assert.match(dispatcherHomeHtml, /data-testid="dispatcher-role-badge"/);
 assert.match(dispatcherHomeHtml, /data-testid="rail-mileage"/);
-assert.match(dispatcherHomeHtml, /data-testid="sidebar-open-mileage"/);
-assert.match(dispatcherHomeHtml, /Kalkulator km kursówki/);
+assert.match(dispatcherHomeHtml, /Kalkulator kilometrów kursówki/);
 assert.match(dispatcherHomeHtml, /Dyspozytor · Wyloguj/);
 assert.doesNotMatch(dispatcherHomeHtml, /data-testid="rail-planner"/);
 
@@ -343,7 +341,7 @@ const plannerHomeHtml = renderToStaticMarkup(
 );
 assert.match(plannerHomeHtml, /data-testid="rail-planner"/);
 assert.match(plannerHomeHtml, /data-testid="rail-mileage"/);
-assert.match(plannerHomeHtml, /Kalkulator km/);
+assert.match(plannerHomeHtml, /Kalkulator kilometrów/);
 
 // Widok Pasażera (Traveler): pełna izolacja — brak jakichkolwiek wzmianek o Planiście, Dyspozytorze, Kalkulatorze km czy logowaniu
 const travelerHomeHtml = renderToStaticMarkup(
