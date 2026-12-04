@@ -28,14 +28,14 @@ jobs:
           if not token or not account:
               lines.append('credentials not available')
           else:
-              plan=query('https://api.cloudflare.com/client/v4/accounts/'+account+'/workers/subscriptions')
+              plan=query('https://api.cloudflare.com/client/v4/accounts/'+account+'/subscriptions')
               result=plan.get('result')
               lines.append('subscription_http_status='+str(plan.get('http_error','ok' if plan.get('success') else 'error')))
               if isinstance(result, list):
                   for item in result:
-                      lines.append('subscription_name='+str(item.get('name',''))+' plan='+str((item.get('rate_plan') or {}).get('public_name','')))
+                      lines.append('workers_paid='+str(str((item.get('rate_plan') or {}).get('id','')).lower()=='workers_paid'))
               elif isinstance(result, dict):
-                  lines.append('subscription_name='+str(result.get('name',''))+' plan='+str((result.get('rate_plan') or {}).get('public_name','')))
+                  lines.append('workers_paid='+str(str((result.get('rate_plan') or {}).get('id','')).lower()=='workers_paid'))
               today=datetime.datetime.now(datetime.timezone.utc).date()
               data={'query':'query Q($account: String!, $start: Date!, $end: Date!) { viewer { accounts(filter: {accountTag: $account}) { d1AnalyticsAdaptiveGroups(limit: 100, filter: {date_geq: $start, date_leq: $end}, orderBy: [date_DESC]) { dimensions { date } sum { rowsRead rowsWritten } } } } }', 'variables':{'account':account,'start':str(today-datetime.timedelta(days=3)),'end':str(today)}}
               answer=query('https://api.cloudflare.com/client/v4/graphql',data)
