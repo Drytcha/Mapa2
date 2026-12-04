@@ -1,0 +1,16 @@
+name: Inspect GTFS route temporarily
+on:
+  push:
+    branches: ['arena/98d2dc19-mapa2']
+  workflow_dispatch:
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash scripts/fetch-gtfs.sh /tmp/route-gtfs.zip data/fallback/walbrzych-gtfs.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gtfs-inspection
+          path: /tmp/route-gtfs.zip
+          retention-days: 1
