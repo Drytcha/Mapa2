@@ -45,3 +45,12 @@ CREATE TABLE IF NOT EXISTS stop_observations (
 CREATE INDEX IF NOT EXISTS idx_stop_obs_date ON stop_observations (date_id);
 CREATE INDEX IF NOT EXISTS idx_stop_obs_line_date ON stop_observations (line, date_id);
 CREATE INDEX IF NOT EXISTS idx_stop_obs_vehicle_date ON stop_observations (vehicle_id, date_id);
+
+-- Dodatkowe dane pobrane jednocześnie z pierwszą obserwacją przystanku.
+CREATE TABLE IF NOT EXISTS stop_observation_details (
+  line TEXT NOT NULL, vehicle_id TEXT NOT NULL, stop_name TEXT NOT NULL, stop_sequence INTEGER NOT NULL,
+  scheduled_ms INTEGER NOT NULL, date_id TEXT NOT NULL, trip_id TEXT, brigade TEXT,
+  latitude REAL, longitude REAL, delay_ms INTEGER, observed_ms INTEGER NOT NULL,
+  PRIMARY KEY(line, vehicle_id, stop_name, stop_sequence, scheduled_ms)
+);
+CREATE INDEX IF NOT EXISTS idx_stop_detail_date ON stop_observation_details (date_id);

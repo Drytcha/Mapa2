@@ -1,3 +1,5 @@
+import { matchStopSchedules } from "../src/lib/stopScheduleMatch";
+import { DateTime } from "luxon";
 import assert from "node:assert/strict";
 import {
   buildAllStopRouteRows,
@@ -102,3 +104,30 @@ assert.deepEqual(
 );
 assert.equal(all.rows.find((row) => row.id === "30")?.hours.get(8)?.count, 1);
 assert.equal(all.rows.filter((row) => row.id === "284").length, 1);
+
+const scheduleDay = DateTime.fromISO("2026-12-03", { zone: "Europe/Warsaw" }).startOf("day");
+const scheduleBase = { ...base, serviceIdsByDate: new Map([[20261203, new Set(["s"])]]) };
+const scheduledSample = { ...sample("Rynek"), scheduledMs: scheduleDay.toMillis() };
+assert.equal(
+  matchStopSchedules(scheduleBase, [scheduledSample])[0],
+  null,
+  "dwa możliwe numery przystanków",
+);
+const rt = matchStopSchedules(scheduleBase, [{ ...scheduledSample, tripId: "a" }])[0];
+assert.equal(rt?.stopId, "409");
+assert.equal(rt?.method, "gtfs-rt");
+const schedule = matchStopSchedules(scheduleBase, [
+  { ...sample("Plac"), scheduledMs: scheduleDay.toMillis() },
+])[0];
+assert.equal(schedule?.stopId, "284");
+assert.equal(schedule?.tripIds.length, 2);
+assert.equal(
+  matchStopSchedules(scheduleBase, [{ ...scheduledSample, tripId: "missing" }])[0],
+  null,
+);
+assert.equal(
+  matchStopSchedules({ ...scheduleBase, serviceIdsByDate: new Map() }, [scheduledSample])[0],
+  null,
+);
+const mapped = buildAllStopRouteRows(variants, [scheduledSample], [rt!.stopId]);
+assert.equal(mapped.rows.find((r) => r.id === "409")?.hours.get(8)?.count, 1);

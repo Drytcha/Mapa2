@@ -290,6 +290,21 @@ async function ensureStopSchema(db: D1Database): Promise<void> {
       "CREATE INDEX IF NOT EXISTS idx_stop_obs_vehicle_date ON stop_observations (vehicle_id, date_id)",
     ),
   ]);
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS stop_observation_details (
+    line TEXT NOT NULL, vehicle_id TEXT NOT NULL, stop_name TEXT NOT NULL, stop_sequence INTEGER NOT NULL,
+    scheduled_ms INTEGER NOT NULL, date_id TEXT NOT NULL, trip_id TEXT, brigade TEXT,
+    latitude REAL, longitude REAL, delay_ms INTEGER, observed_ms INTEGER NOT NULL,
+    PRIMARY KEY(line, vehicle_id, stop_name, stop_sequence, scheduled_ms)
+  )`,
+    )
+    .run();
+  await db
+    .prepare(
+      "CREATE INDEX IF NOT EXISTS idx_stop_detail_date ON stop_observation_details (date_id)",
+    )
+    .run();
   stopSchemaReady = true;
 }
 
@@ -427,11 +442,16 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
     const insert = db.prepare(`INSERT INTO stop_observations
       (date_id, hour, line, vehicle_id, destination, stop_name, stop_sequence, scheduled_ms, observed_ms, delay_min)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`);
+    const details = db.prepare(`INSERT INTO stop_observation_details
+      (line, vehicle_id, stop_name, stop_sequence, scheduled_ms, date_id, trip_id, brigade, latitude, longitude, delay_ms, observed_ms)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`);
     const stopBatch: D1PreparedStatement[] = [];
+    let stopCount = 0;
     for (const pos of list) {
       const sample = stopObservationCandidate(pos, nowMs);
       if (!sample) continue;
       const observed = formatWarsawDateId(sample.observedMs);
+      stopCount++;
       stopBatch.push(
         insert.bind(
           observed.dateId,
@@ -446,13 +466,42 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
           sample.delayMin,
         ),
       );
+      const location = Array.isArray(pos.location) ? pos.location : [];
+      const lat = Number(location[1]),
+        lon = Number(location[0]);
+      const validLocation =
+        Number.isFinite(lat) &&
+        Number.isFinite(lon) &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lon >= -180 &&
+        lon <= 180;
+      stopBatch.push(
+        details.bind(
+          sample.line,
+          sample.vehicleId,
+          sample.stopName,
+          sample.sequence,
+          sample.scheduledMs,
+          observed.dateId,
+          tripIds.get(sample.vehicleId) ?? null,
+          String(pos.brigade ?? "").trim() || null,
+          validLocation ? lat : null,
+          validLocation ? lon : null,
+          typeof pos.delay === "number" && Number.isFinite(pos.delay) ? pos.delay : null,
+          sample.observedMs,
+        ),
+      );
     }
     stopBatch.push(
       db.prepare("DELETE FROM stop_observations WHERE date_id < ?").bind(cutoffDateId),
     );
+    stopBatch.push(
+      db.prepare("DELETE FROM stop_observation_details WHERE date_id < ?").bind(cutoffDateId),
+    );
     for (let i = 0; i < stopBatch.length; i += D1_BATCH_CHUNK)
       await db.batch(stopBatch.slice(i, i + D1_BATCH_CHUNK));
-    console.log(`cron: próbek przed przystankiem ${stopBatch.length - 1}`);
+    console.log(`cron: próbek przed przystankiem ${stopCount}`);
   } catch (error) {
     console.error("cron: zapis obserwacji przed przystankiem nie powiódł się", error);
   }
@@ -536,11 +585,14 @@ export default {
         await ensureStopSchema(db);
         const rows = await db
           .prepare(
-            `SELECT date_id AS dateId, hour, line, vehicle_id AS vehicleId,
-          destination, stop_name AS stopName, stop_sequence AS sequence, scheduled_ms AS scheduledMs,
-          observed_ms AS observedMs, delay_min AS delayMin FROM stop_observations
-          WHERE date_id >= ? AND date_id <= ? AND (? = '' OR line = ?) AND (? = '' OR vehicle_id = ?)
-          ORDER BY date_id DESC, observed_ms DESC, line, vehicle_id, stop_name, stop_sequence, scheduled_ms LIMIT ? OFFSET ?`,
+            `SELECT s.date_id AS dateId, s.hour, s.line, s.vehicle_id AS vehicleId,
+          s.destination, s.stop_name AS stopName, s.stop_sequence AS sequence, s.scheduled_ms AS scheduledMs,
+          s.observed_ms AS observedMs, s.delay_min AS delayMin, d.trip_id AS tripId,
+          d.brigade, d.latitude, d.longitude, d.delay_ms AS delayMs FROM stop_observations s
+          LEFT JOIN stop_observation_details d ON s.line=d.line AND s.vehicle_id=d.vehicle_id AND s.stop_name=d.stop_name
+            AND s.stop_sequence=d.stop_sequence AND s.scheduled_ms=d.scheduled_ms AND s.observed_ms=d.observed_ms
+          WHERE s.date_id >= ? AND s.date_id <= ? AND (? = '' OR s.line = ?) AND (? = '' OR s.vehicle_id = ?)
+          ORDER BY s.date_id DESC, s.observed_ms DESC, s.line, s.vehicle_id, s.stop_name, s.stop_sequence, s.scheduled_ms LIMIT ? OFFSET ?`,
           )
           .bind(
             from > earliest ? from : earliest,

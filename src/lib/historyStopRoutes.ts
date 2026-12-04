@@ -58,6 +58,7 @@ export function buildStopRouteVariants(base: StopRouteBase, line: string): StopR
 export function buildAllStopRouteRows(
   variants: readonly StopRouteVariant[],
   observations: readonly StopObservation[],
+  matchedStopIds: readonly (string | null)[] = [],
 ) {
   const rowsById = new Map<string, StopRouteRow>();
   const idsByDirectionAndName = new Map<string, Set<string>>();
@@ -71,7 +72,7 @@ export function buildAllStopRouteRows(
       idsByDirectionAndName.set(key, ids);
     }
   let unassigned = 0;
-  for (const sample of observations) {
+  for (const [index, sample] of observations.entries()) {
     if (
       !Number.isFinite(sample.delayMin) ||
       !Number.isInteger(sample.hour) ||
@@ -79,6 +80,15 @@ export function buildAllStopRouteRows(
       sample.hour > 23
     )
       continue;
+    const matched = matchedStopIds[index];
+    if (matched && rowsById.has(matched)) {
+      const row = rowsById.get(matched)!;
+      const cell = row.hours.get(sample.hour) ?? { count: 0, sum: 0 };
+      cell.count++;
+      cell.sum += sample.delayMin;
+      row.hours.set(sample.hour, cell);
+      continue;
+    }
     const key = JSON.stringify([foldStopKey(sample.destination), foldStopKey(sample.stopName)]);
     const ids = sample.destination ? idsByDirectionAndName.get(key) : undefined;
     if (!ids || ids.size !== 1) {
