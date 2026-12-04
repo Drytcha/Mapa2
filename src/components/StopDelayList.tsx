@@ -9,7 +9,13 @@ export interface StopDelayRow {
 }
 
 /** Lista powstaje z obserwacji, a kolejność ze źródłowego numeru sekwencji, nie z geometrii trasy. */
-export default function StopDelayList({ rows }: { rows: readonly StopDelayRow[] }) {
+export default function StopDelayList({
+  rows,
+  routeLabel,
+}: {
+  rows: readonly StopDelayRow[];
+  routeLabel?: string;
+}) {
   const items = rows.map((row) => {
     const values = [...row.hours.values()];
     const count = values.reduce((sum, value) => sum + value.count, 0);
@@ -20,13 +26,16 @@ export default function StopDelayList({ rows }: { rows: readonly StopDelayRow[] 
   const max = Math.max(1, ...items.map((item) => Math.abs(item.average)));
   return (
     <section className="mt-4 border-t border-line pt-3" data-testid="history-stop-delay-list">
-      <h4 className="text-2sm font-extrabold text-ink">Opóźnienie według przystanków</h4>
+      <h4 className="text-2sm font-extrabold text-ink">
+        Opóźnienie według przystanków{routeLabel ? ` — ${routeLabel}` : ""}
+      </h4>
       <p className="mt-1 text-tiny leading-relaxed text-mute">
         Średnie opóźnienie z obserwacji, gdy przystanek był wskazany jako następny, a nie w chwili
         odjazdu. Paski porównują wartości bezwzględne. Lista obejmuje wszystkie warianty aktualnego
-        GTFS; kolejność jest orientacyjna, a puste pola oznaczają brak obserwacji. Wcięto przystanki
-        występujące w mniej niż połowie rozkładowych kursów każdego kierunku. To orientacyjny
-        podział, nie schemat rzeczywistych rozgałęzień.
+        GTFS; główna linia opiera się na jednym z częstych przebiegów kursu w aktualnym rozkładzie.
+        Pozostałe przystanki są wcięte. Kolejność i połączenia wariantów są orientacyjne. Te same
+        przystanki mogą występować w kilku przebiegach; pokazane dane dotyczą numeru przystanku,
+        niekoniecznie wyłącznie danego kierunku. Puste pola oznaczają brak obserwacji.
       </p>
       <ol className="mt-3 border-l-2 border-brand pl-3">
         {items.map((item, index) => {

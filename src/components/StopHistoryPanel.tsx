@@ -117,6 +117,27 @@ export default function StopHistoryPanel({
       ),
     [variants, selectedSamples, matches],
   );
+  const routeGroups = useMemo(() => {
+    const byDirection = new Map<number, typeof variants>();
+    for (const variant of variants) {
+      const group = byDirection.get(variant.directionId) ?? [];
+      group.push(variant);
+      byDirection.set(variant.directionId, group);
+    }
+    const allRowsById = new Map(rows.map((row) => [row.id, row]));
+    return [...byDirection.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([direction, group]) => {
+        const routeRows = buildAllStopRouteRows(group, []).rows;
+        return {
+          direction,
+          rows: routeRows.map((row) => ({
+            ...row,
+            hours: allRowsById.get(row.id)?.hours ?? row.hours,
+          })),
+        };
+      });
+  }, [variants, rows]);
   return (
     <section
       className="shrink-0 rounded-xl border border-line bg-surface p-3"
@@ -245,7 +266,13 @@ export default function StopHistoryPanel({
             Zieleń: przed czasem / punktualnie · żółty: 1–3 min · pomarańczowy: 4–9 min · czerwony:
             10+ min. Puste pole: brak danych.
           </p>
-          <StopDelayList rows={rows} />
+          {routeGroups.map((group, index) => (
+            <StopDelayList
+              key={group.direction}
+              rows={group.rows}
+              routeLabel={routeGroups.length > 1 ? `Przebieg ${index + 1}` : undefined}
+            />
+          ))}
           <details className="mt-4 border-t border-line pt-3" data-testid="stop-trip-observations">
             <summary className="cursor-pointer text-2sm font-extrabold text-ink">
               Poszczególne obserwacje kursów ({selectedSamples.length})
