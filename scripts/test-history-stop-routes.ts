@@ -146,3 +146,75 @@ assert.deepEqual(
   frequency.rows.map((row) => row.id),
   ["284", "409", "410", "20", "30"],
 );
+
+// Wałbrzych: GTFS-RT i statyczny GTFS używają różnych identyfikatorów kursu.
+const { matchObservedTrip } = await import("../src/lib/observedTripMatch");
+const trip16 = {
+  ...trip("388_2466", "WAŁBRZYCH Plac Grunwaldzki"),
+  rawBrigade: "2/08",
+  kursowkaCode: "2/08",
+};
+const stops16 = [
+  stop("742", "Boguszów-Gorce - pętla"),
+  stop("743", "Boguszów-Gorce -Traugutta"),
+  stop("744", "Boguszów-Gorce -Kamieniogórska (nż)"),
+  stop("745", "Boguszów-Gorce -Główna"),
+];
+const serviceStart = DateTime.fromISO("2026-12-04", { zone: "Europe/Warsaw" }).startOf("day");
+const minutes16 = [437, 439, 442, 445];
+const base16: StopRouteBase & { serviceIdsByDate: Map<number, Set<string>> } = {
+  rawTrips: [trip16],
+  stopsById: new Map(stops16.map((item) => [item.id, item])),
+  rawStopTimesByTrip: new Map([
+    [
+      trip16.rawTripId,
+      stops16.map((item, index) => ({
+        ...st(trip16.rawTripId, item.id, index + 1),
+        departureMinutes: minutes16[index],
+      })),
+    ],
+  ]),
+  serviceIdsByDate: new Map([[20261204, new Set(["s"])]]),
+};
+const samples16: StopObservation[] = [0, 2, 3].map((index) => ({
+  ...sample(stops16[index].name.replace(" (nż)", "")),
+  dateId: "2026-12-04",
+  vehicleId: "16",
+  brigade: "08",
+  tripId: "3a4fd461bc808bf9",
+  sequence: index,
+  scheduledMs: serviceStart.plus({ minutes: minutes16[index] }).toMillis(),
+}));
+assert.equal(matchObservedTrip(base16, samples16), "388_2466");
+assert.deepEqual(
+  matchStopSchedules(base16, samples16).map((item) => item?.stopId),
+  ["742", "744", "745"],
+);
+assert.equal(matchObservedTrip(base16, samples16.slice(0, 2)), null);
+assert.equal(
+  matchObservedTrip(
+    base16,
+    samples16.map((item) => ({ ...item, brigade: "09" })),
+  ),
+  null,
+);
+assert.equal(
+  matchObservedTrip(
+    base16,
+    samples16.map((item) => ({ ...item, scheduledMs: item.scheduledMs + 60000 })),
+  ),
+  null,
+);
+const ambiguous16 = {
+  ...base16,
+  rawTrips: [trip16, { ...trip16, rawTripId: "duplicate" }],
+  rawStopTimesByTrip: new Map([
+    ...base16.rawStopTimesByTrip,
+    ["duplicate", base16.rawStopTimesByTrip.get(trip16.rawTripId)!],
+  ]),
+};
+assert.equal(
+  matchObservedTrip(ambiguous16, samples16),
+  null,
+  "nie wybieramy jednego z wielu kandydatów",
+);

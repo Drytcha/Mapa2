@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import type { HistoricalTripRecord, TimeOfDayFilter } from "@/lib/analyticsHistoryStore";
+import {
+  loadStopObservations,
+  type HistoricalTripRecord,
+  type StopObservation,
+  type TimeOfDayFilter,
+} from "@/lib/analyticsHistoryStore";
+import { matchObservedTrip } from "@/lib/observedTripMatch";
 import { filterHistory } from "@/lib/historyInsights";
 import {
   matchHistoricalScheduledStops,
@@ -40,6 +46,8 @@ export default function VehicleHistory({
   const [selectedTrip, setSelectedTrip] = useState<HistoricalTripRecord | null>(null);
   const [stops, setStops] = useState<HistoricalScheduledStop[] | null>(null);
   const [loading, setLoading] = useState(false);
+  const [observations, setObservations] = useState<StopObservation[] | null>(null);
+  const [scheduleEstimated, setScheduleEstimated] = useState(false);
   const vehicles = useMemo(
     () =>
       [...new Set(records.map((r) => r.vehicleId).filter(Boolean))].sort((a, b) =>
@@ -64,11 +72,44 @@ export default function VehicleHistory({
     if (!selectedTrip) return;
     let cancelled = false;
     setStops(null);
+    setObservations(null);
+    setScheduleEstimated(false);
     setLoading(true);
-    void import("@/lib/engine/gtfsStore")
-      .then(({ ensureGtfsSeeded }) => ensureGtfsSeeded())
-      .then((store) => {
-        if (!cancelled) setStops(matchHistoricalScheduledStops(selectedTrip, store.base));
+    const prefix = `${selectedTrip.dateId}|${selectedTrip.vehicleId}|`;
+    const sourceTripId = selectedTrip.id.startsWith(prefix)
+      ? selectedTrip.id.slice(prefix.length)
+      : "";
+    const observationRequest = loadStopObservations({
+      fromDate: selectedTrip.dateId,
+      toDate: selectedTrip.dateId,
+      line: selectedTrip.line,
+      vehicle: selectedTrip.vehicleId,
+    });
+    void Promise.allSettled([
+      import("@/lib/engine/gtfsStore").then(({ ensureGtfsSeeded }) => ensureGtfsSeeded()),
+      observationRequest,
+    ])
+      .then(([storeResult, samplesResult]) => {
+        if (cancelled) return;
+        const samples = samplesResult.status === "fulfilled" ? samplesResult.value : null;
+        const matching =
+          samples?.filter((sample) => sourceTripId && sample.tripId === sourceTripId) ?? [];
+        setObservations(
+          samples === null ? null : matching.sort((a, b) => a.scheduledMs - b.scheduledMs),
+        );
+        if (storeResult.status !== "fulfilled") return;
+        const store = storeResult.value;
+        const direct = matchHistoricalScheduledStops(selectedTrip, store.base);
+        if (direct) {
+          setStops(direct);
+          return;
+        }
+        const candidate = matchObservedTrip(store.base, matching);
+        if (!candidate) return;
+        const candidateRecord = { ...selectedTrip, id: `${prefix}${candidate}` };
+        const planned = matchHistoricalScheduledStops(candidateRecord, store.base);
+        setStops(planned);
+        setScheduleEstimated(Boolean(planned));
       })
       .catch(() => {
         if (!cancelled) setStops(null);
@@ -159,8 +200,10 @@ export default function VehicleHistory({
           ) : stops ? (
             <>
               <p className="mt-2 text-tiny text-mute">
-                Przystanki planowane według aktualnie wczytanego GTFS. Nie są zapisem faktycznych
-                przejazdów ani opóźnień na przystankach.
+                {scheduleEstimated
+                  ? "Szacunkowo dopasowany kurs rozkładowy na podstawie co najmniej trzech zgodnych obserwacji. "
+                  : "Kurs dopasowany według identyfikatora. "}
+                Godziny są planowane według aktualnego GTFS, nie są potwierdzonymi odjazdami.
               </p>
               <ol className="mt-2 border-l-2 border-brand/40 pl-3">
                 {stops.map((s, i) => (
@@ -184,6 +227,39 @@ export default function VehicleHistory({
                 {selectedTrip.lastStop || "—"}.
               </p>
             </div>
+          )}
+          {!loading && observations !== null && (
+            <div className="mt-3" data-testid="vehicle-trip-stop-observations">
+              <h5 className="text-2sm font-bold text-ink">
+                Zapisane obserwacje przed przystankami ({observations.length})
+              </h5>
+              <p className="mt-1 text-tiny text-mute">
+                Godzina obserwacji to czas odczytu GPS, gdy przystanek był następny; nie oznacza
+                chwili odjazdu. Plan pochodzi ze źródła GPS. Nie wszystkie przystanki musiały zostać
+                zapisane.
+              </p>
+              {observations.length > 0 ? (
+                <ol className="mt-2 space-y-1">
+                  {observations.map((sample) => (
+                    <li
+                      key={`${sample.sequence}|${sample.scheduledMs}`}
+                      className="text-2sm text-ink"
+                    >
+                      {sample.stopName} · plan {clock(sample.scheduledMs)} · obserwacja{" "}
+                      {clock(sample.observedMs)} · opóźnienie GPS {sample.delayMin > 0 ? "+" : ""}
+                      {sample.delayMin} min
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="mt-1 text-tiny text-mute">
+                  Brak próbek powiązanych z identyfikatorem tego kursu.
+                </p>
+              )}
+            </div>
+          )}
+          {!loading && observations === null && (
+            <p className="mt-2 text-tiny text-mute">Nie udało się pobrać obserwacji przystanków.</p>
           )}
         </div>
       )}
