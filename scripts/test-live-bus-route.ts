@@ -360,7 +360,7 @@ for (const [seconds, tone] of [
   );
   assert.ok(html.includes("--delay-bg:#64748b"));
 }
-// Marker jest płaski i lekki; zmiana prędkości / kąta bez zmiany tonu nie przebudowuje DOM.
+// Odczyt opóźnienia musi odświeżyć ikonę, a sama prędkość tylko gdy jest widoczna.
 {
   const options = { kursowka: true, vehicleNumber: true, favorite: true };
   const a = buildBusMarker({ ...bus, bearing: 90, speedKmh: 20, delaySeconds: 30 }, options, false);
@@ -369,7 +369,37 @@ for (const [seconds, tone] of [
     options,
     false,
   );
-  assert.equal(a.templateKey, b.templateKey);
+  assert.notEqual(a.templateKey, b.templateKey, "zmiana widocznego opóźnienia odświeża ikonę");
+  const c = buildBusMarker(
+    { ...bus, bearing: 120, speedKmh: 45, delaySeconds: 30 },
+    options,
+    false,
+  );
+  assert.equal(a.templateKey, c.templateKey, "ukryta prędkość i obrót nie zmieniają szablonu");
+  const speedOn = buildBusMarker(
+    { ...bus, bearing: 90, speedKmh: 20, delaySeconds: 30 },
+    { ...options, speed: true },
+    false,
+  );
+  assert.match(speedOn.html, /20 km\/h/);
+  assert.notEqual(speedOn.templateKey, a.templateKey);
+  assert.match(a.html, /live-bus-delay/);
+  const noDelay = buildBusMarker({ ...bus, delayKnown: false }, options, false);
+  assert.match(noDelay.html, /Opóźnienie —/, "brak odczytu nie udaje punktualności");
+  const noLine = buildBusMarker(
+    { ...bus, routeName: "", vehicleId: "340" },
+    { kursowka: false, vehicleNumber: false },
+    false,
+  );
+  assert.doesNotMatch(noLine.html, /#340/, "wyłączony numer wozu nie jest ujawniany na markerze");
+  const rawDuty = buildBusMarker(
+    { ...bus, kursowka: "03" },
+    { kursowka: true, vehicleNumber: false },
+    false,
+  );
+  assert.doesNotMatch(rawDuty.html, /live-bus-extra/, "sam numer GPS nie jest pełną brygadą");
+
+  assert.doesNotMatch(a.html, /live-bus-speed/);
   assert.notEqual(a.tooltip, b.tooltip, "dymek nadal odświeża prędkość i opóźnienie");
   assert.match(a.html, /live-bus-arrow/);
   assert.match(a.html, /live-bus-line/);

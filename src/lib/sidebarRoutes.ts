@@ -10,6 +10,7 @@ export const SIDEBAR_PATHS = {
   kursowki: "kursowki",
   analytics: "analitycs", // Preserve existing links.
   history: "historia",
+  settings: "ustawienia",
   visibility: "widocznosc",
   location: "lokalizacja",
 } as const satisfies Partial<Record<SidebarView, string>>;

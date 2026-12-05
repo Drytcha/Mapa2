@@ -11,6 +11,7 @@ Object.defineProperty(globalThis, "localStorage", {
 });
 assert.equal(loadVisibility().stops, "all");
 assert.equal(loadVisibility().busVehicleNumber, true);
+assert.equal(loadVisibility().busSpeed, false);
 data.set(
   "mapplaner.visibility.v1",
   JSON.stringify({ stops: "off", liveBuses: false, busVehicleNumber: false }),
@@ -32,7 +33,8 @@ assert.equal(
   true,
   "migracja v2 włącza domyślnie numer pojazdu na mapie",
 );
-saveVisibility({ ...DEFAULT_VISIBILITY, stops: "off", busVehicleNumber: false });
+saveVisibility({ ...DEFAULT_VISIBILITY, stops: "off", busVehicleNumber: false, busSpeed: true });
+assert.equal(loadVisibility().busSpeed, true, "prędkość pozostaje włączona po odświeżeniu");
 assert.equal(loadVisibility().stops, "off");
 assert.equal(
   loadVisibility().busVehicleNumber,

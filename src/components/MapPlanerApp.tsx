@@ -319,7 +319,7 @@ function MapPlanerWorkspace() {
   const [stopScope, setStopScope] = useState<"all" | "near" | "used">("all");
   const [busScope, setBusScope] = useState("Wałbrzych i okolice");
   const [busSeconds, setBusSeconds] = useState(0);
-  // Visibility preferences never hide the mandatory line, direction, speed or delay.
+  // Visibility preferences never hide the line or observed delay.
   // Widoczność warstw: store zapisuje wybór od razu, więc zniknął `useEffect`
   // wołający `saveVisibility` po każdej zmianie.
   const visibility = useRolePreferences((state) => state.visibility);
@@ -2431,6 +2431,7 @@ function MapPlanerWorkspace() {
               showLiveBuses={showLiveBuses}
               busLabelKursowka={visibility.busKursowka}
               busLabelVehicleNumber={visibility.busVehicleNumber}
+              busLabelSpeed={visibility.busSpeed}
               favoriteBusIds={favoriteBusIds}
               selectedLiveBusId={selectedLiveBus?.vehicleId ?? null}
               onLiveBusClick={(bus) => {

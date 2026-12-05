@@ -5,9 +5,10 @@ export interface VisibilitySettings {
   /** Bus stops are shown by default and can be hidden by the user. */
   stops: StopDisplayMode;
   liveBuses: boolean;
-  /** Optional identifiers; direction, line, speed and delay are always shown. */
+  /** Optional details on the bus marker; line and delay remain visible. */
   busKursowka: boolean;
   busVehicleNumber: boolean;
+  busSpeed: boolean;
   trafficSignals: boolean;
   turnarounds: boolean;
 }
@@ -23,6 +24,7 @@ export const DEFAULT_VISIBILITY: VisibilitySettings = {
   liveBuses: true,
   busKursowka: false,
   busVehicleNumber: true,
+  busSpeed: false,
   trafficSignals: true,
   turnarounds: true,
 };
@@ -41,6 +43,7 @@ export function restoreVisibility(value: unknown): VisibilitySettings {
     liveBuses: flag("liveBuses"),
     busKursowka: flag("busKursowka"),
     busVehicleNumber: flag("busVehicleNumber"),
+    busSpeed: flag("busSpeed"),
     trafficSignals: flag("trafficSignals"),
     turnarounds: flag("turnarounds"),
   };
