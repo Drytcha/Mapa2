@@ -26,7 +26,10 @@ const source = await readFile(
 const memoStart = source.indexOf("const visibleItems = useMemo(");
 assert.ok(memoStart > 0, "`visibleItems` nadal jest liczony w useMemo");
 
-const memoEnd = source.indexOf("}, [result, showTechnicalNotes, canLoadToPlanner]);", memoStart);
+const memoEnd = source.indexOf(
+  "}, [plannerItems, showTechnicalNotes, canLoadToPlanner]);",
+  memoStart,
+);
 assert.ok(memoEnd > memoStart, "znaleziono koniec useMemo (lista zależności)");
 const memoBody = source.slice(memoStart, memoEnd);
 
@@ -78,3 +81,9 @@ assert.match(
   "nieprzypisane tylko dla planisty",
 );
 assert.match(memoBody, /!item\.unassigned/, "podróżny nie widzi nieprzypisanych");
+
+assert.match(
+  source,
+  /\}, \[result, manualAssignments, lineId, showTechnicalNotes\]\);/,
+  "edytowana lista również ma stabilne zależności",
+);

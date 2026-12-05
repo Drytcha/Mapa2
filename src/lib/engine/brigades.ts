@@ -40,6 +40,8 @@ export interface BrigadeStop {
 }
 
 export interface BrigadeTripView {
+  /** Ręczny szkic planisty, a nie potwierdzenie z GTFS ani GPS. */
+  manualAssignment?: boolean;
   id: string;
   lineId: string;
   destination: string;
