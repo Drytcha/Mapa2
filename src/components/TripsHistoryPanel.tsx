@@ -51,14 +51,31 @@ export default function TripsHistoryPanel({
   const todayId = useMemo(() => formatLocalDateId(Date.now()), []);
   const minDateId = useMemo(() => shiftDateIdDays(todayId, -(MAX_HISTORY_DAYS - 1)), [todayId]);
 
+  const [initialHistory] = useState(() => {
+    const params =
+      typeof window === "undefined"
+        ? new URLSearchParams()
+        : new URL(window.location.href).searchParams;
+    const mode: HistoryMode = params.get("historyMode") === "vehicle" ? "vehicle" : "line";
+    const date = params.get("historyDate") || "";
+    return {
+      mode,
+      key: initialLine ?? (params.get("historyKey") || null),
+      date:
+        /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= minDateId && date <= todayId ? date : todayId,
+      brigade: params.get("historyBrigade") || "all",
+      tripId: params.get("historyTrip") || null,
+    };
+  });
   const [records, setRecords] = useState<HistoricalTripRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [mode, setMode] = useState<HistoryMode>("line");
-  const [selectedKey, setSelectedKey] = useState<string | null>(initialLine ?? null);
-  const [selectedDate, setSelectedDate] = useState<string>(todayId);
-  const [selectedBrigade, setSelectedBrigade] = useState<string>("all");
+  const [mode, setMode] = useState<HistoryMode>(initialHistory.mode);
+  const [selectedKey, setSelectedKey] = useState<string | null>(initialHistory.key);
+  const [selectedDate, setSelectedDate] = useState<string>(initialHistory.date);
+  const [selectedBrigade, setSelectedBrigade] = useState<string>(initialHistory.brigade);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [selectedTrip, setSelectedTrip] = useState<HistoricalTripRecord | null>(null);
+  const pendingTripId = useRef(initialHistory.tripId);
 
   useEffect(() => {
     let cancelled = false;
@@ -126,6 +143,43 @@ export default function TripsHistoryPanel({
     if (selectedBrigade === "all") return tripsForSelection;
     return tripsForSelection.filter((t) => t.brigade === selectedBrigade);
   }, [tripsForSelection, selectedBrigade]);
+
+  // Resolve a saved detail only after records have loaded. Missing or filtered
+  // records fall back to the list without inventing a trip.
+  useEffect(() => {
+    const id = pendingTripId.current;
+    if (!id || loading) return;
+    const match = visibleTrips.find((trip) => trip.id === id);
+    if (match && selectedTrip?.id !== id) {
+      setSelectedTrip(match);
+      return;
+    }
+    pendingTripId.current = null;
+  }, [loading, visibleTrips, selectedTrip]);
+
+  useEffect(() => {
+    if (pendingTripId.current) return;
+    const url = new URL(window.location.href);
+    if (selectedKey) {
+      url.searchParams.set("historyMode", mode);
+      url.searchParams.set("historyKey", selectedKey);
+      url.searchParams.set("historyDate", selectedDate);
+      if (selectedBrigade !== "all") url.searchParams.set("historyBrigade", selectedBrigade);
+      else url.searchParams.delete("historyBrigade");
+      if (selectedTrip) url.searchParams.set("historyTrip", selectedTrip.id);
+      else url.searchParams.delete("historyTrip");
+    } else {
+      for (const key of [
+        "historyMode",
+        "historyKey",
+        "historyDate",
+        "historyBrigade",
+        "historyTrip",
+      ])
+        url.searchParams.delete(key);
+    }
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, [mode, selectedKey, selectedDate, selectedBrigade, selectedTrip, loading, visibleTrips]);
 
   if (loading) {
     return (
