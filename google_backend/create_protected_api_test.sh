@@ -21,6 +21,17 @@ for service in compute.googleapis.com run.googleapis.com cloudbuild.googleapis.c
     echo "Brak włączonego API: $service. Niczego nie utworzono." >&2; exit 1
   fi
 done
+# Free-trial projects can have zero Cloud Armor quota. Stop before creating
+# any resources when either policies or rules cannot be provisioned.
+gcloud compute project-info describe --project="$PROJECT" --format=json | python3 -c '
+import json,sys
+quotas={q["metric"]:q for q in json.load(sys.stdin).get("quotas", [])}
+for metric, needed in [("SECURITY_POLICIES", 1), ("SECURITY_POLICY_RULES", 2), ("SECURITY_POLICY_CEVAL_RULES", 1)]:
+    q=quotas.get(metric)
+    if not q or q["limit"] - q.get("usage", 0) < needed:
+        print("Brak wystarczającego limitu Cloud Armor: " + metric + ". Niczego nie utworzono.", file=sys.stderr)
+        sys.exit(1)
+'
 echo "NAZWA ZASOBÓW: $NAME"
 echo "PUSTY PREFIKS TESTOWY: $PREFIX"
 echo 'UWAGA: od teraz mogą powstawać płatne zasoby. Nie uruchamiaj ponownie w razie błędu.'
