@@ -102,6 +102,10 @@ assert.match(busMarkerStyle, /border: 0;/);
 assert.doesNotMatch(busMarkerStyle, /box-shadow/);
 assert.match(css, /\.live-bus--selected \{[\s\S]*?outline:/);
 assert.match(read("src/lib/busMarker.ts"), /live-bus-favorite-badge/);
+// Strzałka obraca cały obwód wokół środka autobusu, nie w rogu markera.
+assert.match(css, /\.live-bus-arrow \{[^}]*inset: 0;[^}]*transform-origin: center;/);
+assert.match(css, /\.live-bus-arrow::before \{[^}]*top: -5px;[^}]*left: 50%;/);
+assert.match(mapView, /arrow\.style\.transform = `rotate\(\$\{bearingDeg\.toFixed\(1\)\}deg\)`/);
 
 // 2b. Przystanki rysowane tylko wokół widoku (mniej DOM = płynniejsze przesuwanie).
 assert.match(mapView, /const STOP_SHOW_PAD = 0\.\d+/, "zasięg dodawania markerów");
