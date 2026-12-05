@@ -1,0 +1,14 @@
+name: Tymczasowa weryfikacja sobotniego GTFS
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Pobierz oficjalny GTFS
+        run: curl -fkL --retry 2 --max-time 180 'https://gtfs.walbrzych.eu/GTFS/ST/GTFS%20(full).zip' -o /tmp/saturday-gtfs.zip
+      - name: Sprawdź sobotę
+        run: python3 scripts/inspect-saturday-temp.py
