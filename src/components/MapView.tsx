@@ -184,9 +184,10 @@ interface MapViewProps {
   onBusStopClick?: (stop: BusStop) => void;
   liveBuses?: LiveBusVehicle[];
   showLiveBuses?: boolean;
-  /** Opt-in identifiers; direction, line, speed and delay are always shown. */
+  /** Optional marker details; line and delay remain visible. */
   busLabelKursowka?: boolean;
   busLabelVehicleNumber?: boolean;
+  busLabelSpeed?: boolean;
   /** Identyfikatory ulubionych autobusów — ich pigułka dostaje serduszko. */
   favoriteBusIds?: ReadonlySet<string>;
   selectedLiveBusId?: string | null;
@@ -314,6 +315,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     showLiveBuses = true,
     busLabelKursowka = false,
     busLabelVehicleNumber = false,
+    busLabelSpeed = false,
     favoriteBusIds,
     selectedLiveBusId = null,
     onLiveBusClick,
@@ -1839,6 +1841,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         {
           kursowka: busLabelKursowka,
           vehicleNumber: busLabelVehicleNumber,
+          speed: busLabelSpeed,
           destination: tripDestinations.get(bus.vehicleId) ?? null,
           favorite: favoriteBusIds?.has(bus.vehicleId) ?? false,
         },
@@ -1932,6 +1935,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     selectedLiveBusId,
     busLabelKursowka,
     busLabelVehicleNumber,
+    busLabelSpeed,
     favoriteBusIds,
     tripDestinations,
     indexedLiveRoutes,

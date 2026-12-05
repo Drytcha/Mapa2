@@ -44,6 +44,12 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   assert.doesNotMatch(mobile, /grid-cols-2/);
   if (role !== "planner") assert.doesNotMatch(mobile, /data-testid="sidebar-nav-analytics"/);
   else assert.match(mobile, /data-testid="sidebar-nav-analytics"/);
+  assert.match(mobile, /data-testid="sidebar-settings"/);
+  const settings = renderToStaticMarkup(
+    <MapInfoSidebar {...props} showRail={false} view="settings" />,
+  );
+  assert.match(settings, /data-testid="bus-marker-settings"/);
+  for (const label of ["Brygada", "Numer wozu", "Prędkość"]) assert.ok(settings.includes(label));
   assert.match(mobile, /data-testid="sidebar-nav-history"/);
   assert.match(mobile, /data-testid="sidebar-nav-lines"/);
   assert.match(mobile, /data-testid="sidebar-nav-kursowki"/);
@@ -71,6 +77,7 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   const desktop = renderToStaticMarkup(<MapInfoSidebar {...props} showRail />);
   if (role !== "planner") assert.doesNotMatch(desktop, /data-testid="rail-analytics"/);
   else assert.match(desktop, /data-testid="rail-analytics"/);
+  assert.match(desktop, /data-testid="rail-settings"/);
   assert.match(desktop, /data-testid="rail-history"/);
   assert.doesNotMatch(
     desktop,
@@ -259,6 +266,25 @@ for (const showRail of [false, true]) {
   await act(async () => login.click());
 }
 assert.equal(loginClicks, 2);
+let visibilityPatch: Partial<typeof DEFAULT_VISIBILITY> | null = null;
+await act(async () =>
+  root.render(
+    <MapInfoSidebar
+      {...base}
+      showRail={false}
+      view="settings"
+      onVisibilityChange={(patch) => {
+        visibilityPatch = patch;
+      }}
+    />,
+  ),
+);
+const settingsPanel = container.querySelector('[data-testid="bus-marker-settings"]')!;
+const switches = [...settingsPanel.querySelectorAll('[role="switch"]')];
+assert.equal(switches.length, 3);
+await act(async () => (switches[2] as HTMLButtonElement).click());
+assert.deepEqual(visibilityPatch, { busSpeed: true });
+
 // Desktop: one set of icons expands into labeled buttons without changing the view.
 await act(async () => root.unmount());
 const desktopRoot = createRoot(container);

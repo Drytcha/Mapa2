@@ -17,9 +17,7 @@ import {
  * (patrz `@theme` w `globals.css`), a te przyciski pozwalają dopasować
  * rozmiar do wzroku: jeden stopień w dół, trzy w górę.
  *
- * Umieszczenie jest podwójne, bo grupa docelowa nie będzie szukać ustawienia
- * w menu: przyciski są zawsze pod ręką (szyna / górny pasek panelu) **i** jako
- * opisany wiersz „Rozmiar tekstu” w panelu głównym, z nazwą stopnia.
+ * Przyciski znajdują się w dolnej części menu lub szyny.
  *
  * Znak „A+” / „A−” to zwykły tekst, nie ikona SVG: to utrwalony symbol
  * (serwisy publiczne, czytniki), a przy `font-black` jest czytelny bez

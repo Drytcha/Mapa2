@@ -218,11 +218,7 @@ assert.equal(isTextScaleLevel("__proto__"), false);
   assert.match(sidebar, /testId="rail-text-size-up"/, "szyna: „A+”");
   assert.match(sidebar, /testId="sidebar-text-size-down"/, "pasek telefonu: „A−”");
   assert.match(sidebar, /testId="sidebar-text-size-up"/, "pasek telefonu: „A+”");
-  assert.match(
-    sidebar,
-    /<TextSizeControl textScale=\{textScale\} onStep=\{onStepTextScale\}/,
-    "panel główny: wiersz „Rozmiar tekstu”",
-  );
+  assert.doesNotMatch(sidebar, /<TextSizeControl textScale=/, "bez zdublowanej kontroli w menu");
   assert.match(
     sidebar,
     /disabled=\{!canStepTextScale\(textScale, -1\)\}/,
@@ -300,9 +296,8 @@ assert.equal(isTextScaleLevel("__proto__"), false);
     "etykieta nazywa bieżący stopień",
   );
   const mobileMax = render({ showRail: false, textScale: "xxlarge", onStepTextScale: noop });
-  assert.match(mobileMax, /data-testid="text-size-level"[^>]*>Największy</);
-  assert.ok(isDisabled(buttonTag(mobileMax, "text-size-up")));
-  assert.ok(!isDisabled(buttonTag(mobileMax, "text-size-down")));
+  assert.ok(isDisabled(buttonTag(mobileMax, "sidebar-text-size-up")));
+  assert.ok(!isDisabled(buttonTag(mobileMax, "sidebar-text-size-down")));
 
   const mobileMin = render({ showRail: false, textScale: "compact", onStepTextScale: noop });
   assert.ok(

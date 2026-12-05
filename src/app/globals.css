@@ -781,9 +781,6 @@ path.course-stop--tappable:hover {
   font-family: sans-serif;
   font-size: calc(12px * var(--text-scale));
 }
-[data-zoom-tier="far"] .live-bus-wrap:not(:hover):not(.live-bus-wrap--selected) .live-bus-extra {
-  display: none;
-}
 
 /* Numer przystanku (1, 2, 3…) wewnątrz kółka na wybranej trasie kursu / linii */
 .course-stop-num-wrap {

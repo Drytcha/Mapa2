@@ -1,11 +1,20 @@
+import { fullDutyCode } from "./core/dutyCode";
 import { escapeHtml, formatDutyCode, isSameDutyLine, parseDutyPair } from "./core/text";
-import { DELAY_STYLES, delayTone, describeDelay, formatSpeed, formatVehicleNumber } from "./delay";
+import {
+  DELAY_STYLES,
+  delayTone,
+  describeDelay,
+  formatDelay,
+  formatSpeed,
+  formatVehicleNumber,
+} from "./delay";
 import type { LiveBusVehicle } from "./types";
 
-/** Compact map label; speed and punctuality details remain in the tooltip and vehicle card. */
+/** Optional details on the marker; line and observed delay are always shown. */
 export interface BusLabelOptions {
   kursowka: boolean;
   vehicleNumber: boolean;
+  speed?: boolean;
   /**
    * Kierunek z rozkładu (ostatni przystanek kursu). Ma pierwszeństwo nad
    * tablicą kierunkową GPS, która bywa nieaktualna — np. linia 11 pokazywała
@@ -24,13 +33,7 @@ export function normalizeBusLine(routeName: string | null | undefined): string {
   return cleaned;
 }
 
-/**
- * Builds deduplicated label HTML for a live bus marker:
- * - No selected line (`routeName` empty / `"?"`): renders ONLY the vehicle number (`#340`), never `?`.
- * - With line (`routeName = "15"`, `vehicleId = "340"`): renders `15 | #340` visible at all zoom levels
- *   (including zoomed-out city/far map views) when `options.vehicleNumber` is enabled.
- * - Optional duty (`options.kursowka`): `/03` or `| 9/01` stays `.live-bus-extra` (shown up close / selected).
- */
+/** Render only full duty codes; never manufacture one from a GPS suffix. */
 function buildMarkerLabelHtml(
   bus: Pick<LiveBusVehicle, "kursowka" | "routeName" | "vehicleId">,
   options: BusLabelOptions,
@@ -38,12 +41,12 @@ function buildMarkerLabelHtml(
   const line = normalizeBusLine(bus.routeName);
   const vehicle = formatVehicleNumber(bus.vehicleId);
   const rawDuty = options.kursowka ? bus.kursowka.trim() : "";
-  const canonicalDuty = rawDuty ? formatDutyCode(rawDuty, "/") : "";
+  const canonicalDuty = rawDuty ? (fullDutyCode(formatDutyCode(rawDuty, "/")) ?? "") : "";
   const parsedDuty = canonicalDuty ? parseDutyPair(canonicalDuty) : null;
 
-  // Gdy autobus nie ma wybranej linii — pokazujemy wyłącznie sam numer autobusu.
+  // Brak linii nie wymusza wyświetlania wyłączonego numeru pojazdu.
   if (!line) {
-    const soloLabel = vehicle || "?";
+    const soloLabel = options.vehicleNumber && vehicle ? vehicle : "—";
     const parts = [`<span class="live-bus-veh live-bus-veh--solo">${escapeHtml(soloLabel)}</span>`];
     let hasExtra = false;
     if (canonicalDuty) {
@@ -102,8 +105,16 @@ export function buildBusMarker(
   // Kierunek z rozkładu jest pewniejszy niż tablica kierunkowa GPS.
   const directionLabel = options.destination || bus.headsign || "";
   const { labelHtml, hasExtra } = buildMarkerLabelHtml(bus, options);
-  const compact = !hasExtra;
+  const compact = !hasExtra && !options.speed;
   const speedText = formatSpeed(bus.speedKmh);
+  const delayText =
+    bus.delayKnown === false || !Number.isFinite(bus.delaySeconds)
+      ? "—"
+      : formatDelay(bus.delaySeconds);
+  const delayBadge = `<span class="live-bus-delay" aria-label="Opóźnienie ${escapeHtml(delayText)}"><span class="live-bus-sep">|</span>${escapeHtml(delayText)}</span>`;
+  const speedBadge = options.speed
+    ? `<span class="live-bus-speed"><span class="live-bus-sep">|</span>${escapeHtml(speedText)}</span>`
+    : "";
   const delayDescription =
     bus.delayKnown === false ? "Brak danych o opóźnieniu" : describeDelay(bus.delaySeconds);
 
@@ -117,18 +128,20 @@ export function buildBusMarker(
   const html = [
     `<div class="live-bus-wrap${selected ? " live-bus-wrap--selected" : ""}${options.favorite ? " live-bus-wrap--favorite" : ""}" data-vehicle-id="${escapeHtml(bus.vehicleId)}" style="--delay-bg:${style.bg};--delay-fg:${style.fg};--route-color:${escapeHtml(bus.routeColor || "#0d4f3b")}">`,
     `<div class="live-bus${compact ? " live-bus--compact" : ""}${selected ? " live-bus--selected" : ""}">`,
-    `${direction}${favoriteBadge}<span class="live-bus-label">${labelHtml}</span></div></div>`,
+    `${direction}${favoriteBadge}<span class="live-bus-label">${labelHtml}${delayBadge}${speedBadge}</span></div></div>`,
   ].join("");
 
   const line = normalizeBusLine(bus.routeName);
-  const canonicalDuty = bus.kursowka.trim() ? formatDutyCode(bus.kursowka.trim(), "/") : "";
+  const canonicalDuty = bus.kursowka.trim()
+    ? (fullDutyCode(formatDutyCode(bus.kursowka.trim(), "/")) ?? "")
+    : "";
   const vehicleNumber = formatVehicleNumber(bus.vehicleId);
   const tooltipRows = [
     { key: "Linia", value: line || "brak wybranej linii" },
     ...(options.kursowka && canonicalDuty && canonicalDuty.toUpperCase() !== line.toUpperCase()
       ? [{ key: "Brygada / kursówka", value: canonicalDuty }]
       : []),
-    ...((options.vehicleNumber || !line) && vehicleNumber
+    ...(options.vehicleNumber && vehicleNumber
       ? [{ key: "Numer taborowy wozu", value: vehicleNumber }]
       : []),
     ...(directionLabel ? [{ key: "Kierunek", value: directionLabel }] : []),
@@ -142,9 +155,8 @@ export function buildBusMarker(
     ),
   ].join("");
 
-  // Wskaźnik kierunku obracamy osobno. Prędkość i opóźnienie są w tooltipie;
-  // ich zmiana nie wymaga tworzenia całej ikony na nowo.
-  const templateKey = `${selected ? 1 : 0}|${options.favorite ? 1 : 0}|${style.bg}|${style.fg}|${bus.routeColor || "#0d4f3b"}|${hasBearing ? 1 : 0}|${labelHtml}`;
+  // Ruch strzałki jest osobny, ale widoczne wartości w etykiecie muszą odświeżać ikonę.
+  const templateKey = `${selected ? 1 : 0}|${options.favorite ? 1 : 0}|${style.bg}|${style.fg}|${bus.routeColor || "#0d4f3b"}|${hasBearing ? 1 : 0}|${labelHtml}|${delayText}|${options.speed ? speedText : ""}`;
 
   return { html, tooltip, templateKey };
 }

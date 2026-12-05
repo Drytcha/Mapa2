@@ -31,6 +31,7 @@ import {
   Truck,
   BarChart3,
   History,
+  Settings,
 } from "lucide-react";
 import { useSharedClock } from "@/lib/core/runtimeHub";
 import { formatDistanceCompact } from "@/lib/geo";
@@ -63,7 +64,7 @@ import {
 } from "@/lib/favorites";
 import { Logo } from "./UI";
 import { SidebarViewBoundary } from "./SidebarViewBoundary";
-import { TextSizeControl, TextSizeGlyph, TextSizeStepButton } from "./TextSizeControls";
+import { TextSizeGlyph, TextSizeStepButton } from "./TextSizeControls";
 import type { TextSizeStepDirection } from "./TextSizeControls";
 import { TEXT_SCALE_LABELS, canStepTextScale, type TextScaleLevel } from "@/lib/textScale";
 
@@ -80,6 +81,7 @@ export type SidebarView =
   | "stop"
   | "bus"
   | "course"
+  | "settings"
   | "visibility"
   | "location";
 
@@ -101,6 +103,7 @@ const VIEW_TITLES: Record<Exclude<SidebarView, "home">, string> = {
   stop: "Przystanek",
   bus: "Autobus na żywo",
   course: "Przebieg kursu",
+  settings: "Ustawienia",
   visibility: "Widoczność na mapie",
   location: "Moja lokalizacja GPS",
 };
@@ -740,27 +743,61 @@ function MapInfoSidebarInner({
             />
           )}
         </nav>
-        {onStepTextScale && (
-          <div className="mt-3 border-t border-line/60 pt-3">
-            <TextSizeControl textScale={textScale} onStep={onStepTextScale} />
-          </div>
-        )}
       </div>
-      {!showRail && !isStaff && onOpenStaffLogin && (
+      {!showRail && (
         <div
-          className="flex shrink-0 items-center border-t border-line/60 bg-surface px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+          className="flex shrink-0 items-center gap-1 border-t border-line/60 bg-surface px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
           data-testid="sidebar-bottom-actions"
         >
+          {onStepTextScale && (
+            <>
+              <TextSizeStepButton
+                direction={-1}
+                textScale={textScale}
+                onStep={onStepTextScale}
+                testId="sidebar-text-size-down"
+              />
+              <TextSizeStepButton
+                direction={1}
+                textScale={textScale}
+                onStep={onStepTextScale}
+                testId="sidebar-text-size-up"
+              />
+            </>
+          )}
+          {onToggleTheme && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={theme === "light" ? "Włącz ciemny motyw" : "Włącz jasny motyw"}
+              className={PANEL_ICON_BUTTON}
+            >
+              {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            </button>
+          )}
+          <span className="flex-1" />
           <button
             type="button"
-            data-testid="sidebar-open-staff-login"
-            onClick={onOpenStaffLogin}
-            aria-label="Logowanie służbowe (Planista / Dyspozytor)"
-            title="Logowanie służbowe"
-            className="grid h-11 w-11 place-items-center rounded-xl text-ink-soft hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+            data-testid="sidebar-settings"
+            onClick={() => setView("settings")}
+            aria-label="Ustawienia"
+            title="Ustawienia"
+            className="grid h-11 w-11 place-items-center rounded-xl text-ink-soft hover:bg-soft"
           >
-            <UserRound className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+            <Settings className="h-5 w-5" />
           </button>
+          {!isStaff && onOpenStaffLogin && (
+            <button
+              type="button"
+              data-testid="sidebar-open-staff-login"
+              onClick={onOpenStaffLogin}
+              aria-label="Logowanie służbowe (Planista / Dyspozytor)"
+              title="Logowanie służbowe"
+              className="grid h-11 w-11 place-items-center rounded-xl text-ink-soft hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+            >
+              <UserRound className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
     </>
@@ -1032,6 +1069,14 @@ function MapInfoSidebarInner({
                 )}
               </div>
             </div>
+            <div className="w-full px-1.5">
+              <RailButton
+                testId="rail-settings"
+                label="Ustawienia"
+                onClick={() => handleRailSelect("settings")}
+                icon={<Settings className="h-5 w-5" />}
+              />
+            </div>
             {!isStaff && onOpenStaffLogin && (
               <div className="w-full px-1.5">
                 <RailButton
@@ -1167,40 +1212,6 @@ function MapInfoSidebarInner({
                 )}
               </div>
               <div className="flex items-center gap-1">
-                {/* Na telefonie nie ma szyny, więc „A−” / „A+” trafiają do paska. */}
-                {!showRail && onStepTextScale && (
-                  <>
-                    <TextSizeStepButton
-                      direction={-1}
-                      size="sm"
-                      textScale={textScale}
-                      onStep={onStepTextScale}
-                      testId="sidebar-text-size-down"
-                    />
-                    <TextSizeStepButton
-                      direction={1}
-                      size="sm"
-                      textScale={textScale}
-                      onStep={onStepTextScale}
-                      testId="sidebar-text-size-up"
-                    />
-                  </>
-                )}
-                {!showRail && onToggleTheme && (
-                  <button
-                    type="button"
-                    onClick={onToggleTheme}
-                    aria-label={theme === "light" ? "Włącz ciemny motyw" : "Włącz jasny motyw"}
-                    title={theme === "light" ? "Włącz ciemny motyw" : "Włącz jasny motyw"}
-                    className={PANEL_ICON_BUTTON}
-                  >
-                    {theme === "light" ? (
-                      <Moon className="h-4 w-4" strokeWidth={2} />
-                    ) : (
-                      <Sun className="h-4 w-4" strokeWidth={2} />
-                    )}
-                  </button>
-                )}
                 <button
                   type="button"
                   data-testid="map-sidebar-close"
@@ -1643,6 +1654,38 @@ function MapInfoSidebarInner({
             <SidebarViewBoundary scope="course" onClose={() => setView("home")}>
               {courseContent}
             </SidebarViewBoundary>
+          )}
+
+          {view === "settings" && (
+            <div
+              role="region"
+              aria-label="Ustawienia"
+              data-testid="bus-marker-settings"
+              className="scroll-area flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3.5"
+            >
+              <h3 className="text-md font-extrabold text-ink">Oznaczenia autobusów na mapie</h3>
+              <p className="text-tiny text-mute">
+                Linia i opóźnienie są zawsze widoczne. Pozostałe informacje możesz włączyć poniżej.
+              </p>
+              <SidebarSwitch
+                label="Brygada"
+                hint="Pełna brygada po dopasowaniu do rozkładu"
+                checked={visibility.busKursowka}
+                onChange={(next) => onVisibilityChange({ busKursowka: next })}
+              />
+              <SidebarSwitch
+                label="Numer wozu"
+                hint="Numer taborowy pojazdu"
+                checked={visibility.busVehicleNumber}
+                onChange={(next) => onVisibilityChange({ busVehicleNumber: next })}
+              />
+              <SidebarSwitch
+                label="Prędkość"
+                hint="Prędkość pojazdu w km/h"
+                checked={visibility.busSpeed}
+                onChange={(next) => onVisibilityChange({ busSpeed: next })}
+              />
+            </div>
           )}
 
           {/* ================================================================ */}
