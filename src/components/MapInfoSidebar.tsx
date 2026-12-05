@@ -641,12 +641,14 @@ function MapInfoSidebarInner({
               }}
             />
           )}
-          <SidebarNavItem
-            testId="sidebar-nav-analytics"
-            icon={<BarChart3 className="h-4 w-4" />}
-            title="Analityka"
-            onClick={() => setView("analytics")}
-          />
+          {isPlanner && (
+            <SidebarNavItem
+              testId="sidebar-nav-analytics"
+              icon={<BarChart3 className="h-4 w-4" />}
+              title="Analityka"
+              onClick={() => setView("analytics")}
+            />
+          )}
           <SidebarNavItem
             testId="sidebar-nav-history"
             icon={<History className="h-4 w-4" />}
@@ -864,13 +866,15 @@ function MapInfoSidebarInner({
                 icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
               />
 
-              <RailButton
-                testId="rail-analytics"
-                label="Panel: Analityka (na żywo i historia)"
-                active={open && view === "analytics"}
-                onClick={() => handleRailSelect("analytics")}
-                icon={<BarChart3 className="h-4.5 w-4.5" strokeWidth={2} />}
-              />
+              {isPlanner && (
+                <RailButton
+                  testId="rail-analytics"
+                  label="Panel: Analityka (na żywo i historia)"
+                  active={open && view === "analytics"}
+                  onClick={() => handleRailSelect("analytics")}
+                  icon={<BarChart3 className="h-4.5 w-4.5" strokeWidth={2} />}
+                />
+              )}
 
               <RailButton
                 testId="rail-history"
@@ -1617,7 +1621,7 @@ function MapInfoSidebarInner({
               {kursowkiContent}
             </SidebarViewBoundary>
           )}
-          {view === "analytics" && analyticsContent && (
+          {isPlanner && view === "analytics" && analyticsContent && (
             <SidebarViewBoundary scope="analytics" onClose={() => setView("home")}>
               {analyticsContent}
             </SidebarViewBoundary>

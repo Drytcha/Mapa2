@@ -260,3 +260,27 @@ assert.match(plannerCard, /mt-1 flex flex-col gap-1/, "przyciski przewoźnika s�
 assert.doesNotMatch(plannerCard, /grid-cols-3 gap-1/);
 
 console.log("OK: karta przebiegu kursu — wszystkie przystanki, oś, GPS, legenda, zakładki");
+
+const unknownCard = renderToStaticMarkup(
+  <LiveBusCard
+    bus={{
+      ...bus,
+      routeName: "8",
+      brigade: "04",
+      kursowka: "",
+      dutyCode: null,
+      dutyStatus: "unresolved",
+      headsign: null,
+      upcomingStops: [],
+      delaySeconds: 0,
+      delayKnown: false,
+    }}
+    onClose={() => undefined}
+    onOpenKursowka={() => undefined}
+    onCenter={() => undefined}
+    onSetOperator={() => undefined}
+  />,
+);
+assert.match(unknownCard, /Brak danych o kierunku/);
+assert.match(unknownCard, /Brak danych o opóźnieniu/);
+assert.doesNotMatch(unknownCard, /Kurs techniczny|Planowo \(na czas\)/);

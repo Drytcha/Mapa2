@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { dutyLabel } from "../src/lib/engine/brigadeVerification";
 import { unambiguousDutyAssignments } from "../src/lib/engine/dutyAssignment";
 
 type Candidate = { bus: string; duty: string; score: number };
@@ -40,3 +41,10 @@ assert.deepEqual(
   "kolejność danych nie rozstrzyga remisu",
 );
 console.log("OK: niejednoznaczne brygady i konflikty wozów nie dostają losowego przydziału");
+
+assert.equal(dutyLabel({ dutyStatus: "confirmed", dutyCode: "03", brigade: "03" }).code, null);
+assert.equal(
+  dutyLabel({ dutyStatus: "confirmed", dutyCode: "18/03", brigade: "03" }).code,
+  "18/03",
+);
+assert.equal(dutyLabel({ dutyStatus: "unresolved", dutyCode: "8/02", brigade: "02" }).code, null);

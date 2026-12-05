@@ -1,3 +1,4 @@
+import { fullDutyCode } from "@/lib/core/dutyCode";
 import { isExcludedHistoryRoute } from "@/lib/core/historyRoutes";
 /**
  * Trwały magazyn danych historycznych GPS (IndexedDB, retencja do 90 dni / 3 miesięcy)
@@ -56,11 +57,13 @@ export interface LiveVehicleAnalyticsRow {
   brigade: string;
   destination: string;
   delayMin: number;
+  delayKnown: boolean;
   vehicle: LiveBusVehicle;
 }
 
 export interface LiveAnalyticsSummary {
   totalVehicles: number;
+  measuredVehicles: number;
   highestDelay: LiveVehicleAnalyticsRow | null;
   lowestDelay: LiveVehicleAnalyticsRow | null;
   averageDelayMin: number;
@@ -153,49 +156,41 @@ export function computeLiveAnalytics(
     .map((v) => ({
       vehicleId: v.vehicleId,
       line: v.routeName || "—",
-      brigade: v.kursowka || v.dutyCode || v.brigade || "—",
+      brigade: (v.dutyStatus === "confirmed" ? fullDutyCode(v.dutyCode) : null) || "—",
       destination: destinations.get(v.vehicleId) || v.headsign || "—",
       delayMin: vehicleDelayMinutes(v),
+      delayKnown: v.delayKnown !== false,
       vehicle: v,
     }));
 
-  if (rows.length === 0) {
-    return {
-      totalVehicles: 0,
-      highestDelay: null,
-      lowestDelay: null,
-      averageDelayMin: 0,
-      medianDelayMin: 0,
-      p75DelayMin: 0,
-      p90DelayMin: 0,
-      rows: [],
-    };
-  }
-
-  let highest = rows[0];
-  let lowest = rows[0];
-  let sum = 0;
-  const delays: number[] = [];
-
-  for (const row of rows) {
-    sum += row.delayMin;
-    delays.push(row.delayMin);
-    if (row.delayMin > highest.delayMin) highest = row;
-    if (row.delayMin < lowest.delayMin) lowest = row;
-  }
-
-  delays.sort((a, b) => a - b);
+  const measured = rows.filter((row) => row.delayKnown);
+  const delays = measured.map((row) => row.delayMin).sort((a, b) => a - b);
   const absDelays = delays.map((d) => Math.max(0, d)).sort((a, b) => a - b);
-
+  const highest = measured.reduce<LiveVehicleAnalyticsRow | null>(
+    (best, row) => (!best || row.delayMin > best.delayMin ? row : best),
+    null,
+  );
+  const lowest = measured.reduce<LiveVehicleAnalyticsRow | null>(
+    (best, row) => (!best || row.delayMin < best.delayMin ? row : best),
+    null,
+  );
   return {
     totalVehicles: rows.length,
+    measuredVehicles: measured.length,
     highestDelay: highest,
     lowestDelay: lowest,
-    averageDelayMin: Math.round((sum / rows.length) * 10) / 10,
+    averageDelayMin: measured.length
+      ? Math.round((delays.reduce((a, b) => a + b, 0) / measured.length) * 10) / 10
+      : 0,
     medianDelayMin: percentile(delays, 50),
     p75DelayMin: percentile(absDelays, 75),
     p90DelayMin: percentile(absDelays, 90),
-    rows: rows.sort((a, b) => b.delayMin - a.delayMin || a.line.localeCompare(b.line, "pl")),
+    rows: rows.sort(
+      (a, b) =>
+        Number(b.delayKnown) - Number(a.delayKnown) ||
+        b.delayMin - a.delayMin ||
+        a.line.localeCompare(b.line, "pl"),
+    ),
   };
 }
 
@@ -416,7 +411,13 @@ export async function recordLiveVehiclesToHistory(
     if (!memoryFallback) memoryFallback = new Map();
     let count = 0;
     for (const bus of vehicles) {
-      if (!bus.vehicleId || !bus.routeName || isExcludedHistoryRoute(bus.routeName)) continue;
+      if (
+        !bus.vehicleId ||
+        !bus.routeName ||
+        isExcludedHistoryRoute(bus.routeName) ||
+        bus.delayKnown === false
+      )
+        continue;
       const id = `${dateId}|${bus.vehicleId}|${buildTripKey(bus, nowMs)}`;
       const delayMin = vehicleDelayMinutes(bus);
       const prev = memoryFallback.get(id);
@@ -430,7 +431,10 @@ export async function recordLiveVehiclesToHistory(
         dateId,
         hour: prev?.hour ?? hour,
         line: bus.routeName,
-        brigade: bus.kursowka || bus.dutyCode || bus.brigade || prev?.brigade || "—",
+        brigade:
+          (bus.dutyStatus === "confirmed" ? fullDutyCode(bus.dutyCode) : null) ||
+          fullDutyCode(prev?.brigade) ||
+          "—",
         vehicleId: bus.vehicleId,
         destination: bus.headsign || prev?.destination || "—",
         firstStop: prev?.firstStop || firstStop,
@@ -463,7 +467,13 @@ export async function recordLiveVehiclesToHistory(
       let written = 0;
 
       for (const bus of vehicles) {
-        if (!bus.vehicleId || !bus.routeName || isExcludedHistoryRoute(bus.routeName)) continue;
+        if (
+          !bus.vehicleId ||
+          !bus.routeName ||
+          isExcludedHistoryRoute(bus.routeName) ||
+          bus.delayKnown === false
+        )
+          continue;
         const id = `${dateId}|${bus.vehicleId}|${buildTripKey(bus, nowMs)}`;
         const delayMin = vehicleDelayMinutes(bus);
         const firstStop = bus.upcomingStops?.[0]?.name || "—";
@@ -481,7 +491,10 @@ export async function recordLiveVehiclesToHistory(
             dateId,
             hour: prev?.hour ?? hour,
             line: bus.routeName,
-            brigade: bus.kursowka || bus.dutyCode || bus.brigade || prev?.brigade || "—",
+            brigade:
+              (bus.dutyStatus === "confirmed" ? fullDutyCode(bus.dutyCode) : null) ||
+              fullDutyCode(prev?.brigade) ||
+              "—",
             vehicleId: bus.vehicleId,
             destination: bus.headsign || prev?.destination || "—",
             firstStop: prev?.firstStop || firstStop,
@@ -558,17 +571,19 @@ export function historyApiBase(): string | null {
 }
 
 async function fetchHistoryPage(url: string): Promise<Response> {
+  const headers = { Accept: "application/json" };
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);
     try {
       const response = await fetch(url, {
-        headers: { Accept: "application/json" },
+        headers,
         cache: "no-store",
         signal: controller.signal,
       });
-      if (response.ok || (response.status < 500 && response.status !== 429)) return response;
+      // A quota 429 is not fixed by immediately retrying and should not amplify load.
+      if (response.ok || response.status < 500) return response;
       lastError = new Error(`HTTP ${response.status}`);
     } catch (error) {
       lastError = error;
@@ -589,15 +604,24 @@ async function fetchHistoryPages<T>(
   if (!base) return null;
   try {
     const all: T[] = [];
+    let cursor: string | null = null;
+    const seenCursors = new Set<string>();
     for (let offset = 0; ;) {
-      const query = new URLSearchParams({ days: String(MAX_HISTORY_DAYS), offset: String(offset) });
+      const query = new URLSearchParams({ days: String(MAX_HISTORY_DAYS) });
+      if (cursor) query.set("cursor", cursor);
+      else query.set("offset", String(offset));
       if (range) {
         query.set("from", range.fromDate);
         query.set("to", range.toDate);
       }
       const res = await fetchHistoryPage(`${base}/${endpoint}?${query}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { records?: T[]; dbConfigured?: boolean; limit?: number };
+      const data = (await res.json()) as {
+        records?: T[];
+        dbConfigured?: boolean;
+        limit?: number;
+        nextCursor?: unknown;
+      };
       if (
         data.dbConfigured !== true ||
         !Array.isArray(data.records) ||
@@ -608,6 +632,18 @@ async function fetchHistoryPages<T>(
         throw new Error("Nieprawidłowa odpowiedź historii");
       all.push(...data.records);
       if (data.records.length < data.limit) return all;
+      if (data.nextCursor != null) {
+        if (
+          typeof data.nextCursor !== "string" ||
+          !data.nextCursor ||
+          seenCursors.has(data.nextCursor)
+        )
+          throw new Error("Nieprawidłowy kursor historii");
+        cursor = data.nextCursor;
+        seenCursors.add(cursor);
+      } else if (cursor) {
+        throw new Error("Brak kursora następnej strony historii");
+      }
       offset += data.records.length;
       if (offset >= 1_000_000) throw new Error("Przekroczono limit pobierania historii");
     }
@@ -644,12 +680,16 @@ export async function loadHistoryWithStatus(range?: {
     })(),
   ]);
   const remoteAvailable = remoteResult !== null;
-  const remote = (remoteResult ?? []).filter((r) => !isExcludedHistoryRoute(r.line));
-  const local = allLocal.filter(
-    (r) =>
-      !isExcludedHistoryRoute(r.line) &&
-      (!range || (r.dateId >= range.fromDate && r.dateId <= range.toDate)),
-  );
+  const remote = (remoteResult ?? [])
+    .filter((r) => !isExcludedHistoryRoute(r.line))
+    .map((r) => ({ ...r, brigade: fullDutyCode(r.brigade) || "—" }));
+  const local = allLocal
+    .filter(
+      (r) =>
+        !isExcludedHistoryRoute(r.line) &&
+        (!range || (r.dateId >= range.fromDate && r.dateId <= range.toDate)),
+    )
+    .map((r) => ({ ...r, brigade: fullDutyCode(r.brigade) || "—" }));
   if (remote.length === 0) return { records: local, remoteAvailable };
   if (local.length === 0) return { records: remote, remoteAvailable };
 
@@ -657,7 +697,12 @@ export async function loadHistoryWithStatus(range?: {
   for (const r of local) merged.set(r.id, r);
   for (const r of remote) {
     const previous = merged.get(r.id);
-    if (!previous || r.lastSeenMs >= previous.lastSeenMs) merged.set(r.id, r);
+    if (!previous || r.lastSeenMs >= previous.lastSeenMs) {
+      merged.set(r.id, {
+        ...r,
+        brigade: fullDutyCode(r.brigade) || fullDutyCode(previous?.brigade) || "—",
+      });
+    }
   }
   return { records: Array.from(merged.values()), remoteAvailable };
 }
@@ -714,20 +759,24 @@ export async function loadStopObservations(params: {
   if (!base || typeof window === "undefined" || (!params.line && !params.vehicle)) return null;
   try {
     const records: StopObservation[] = [];
+    let cursor: string | null = null;
+    const seenCursors = new Set<string>();
     for (let offset = 0; offset < 1_000_000;) {
       const query = new URLSearchParams({
         from: params.fromDate,
         to: params.toDate,
         line: params.line,
         vehicle: params.vehicle,
-        offset: String(offset),
       });
+      if (cursor) query.set("cursor", cursor);
+      else query.set("offset", String(offset));
       const response = await fetchHistoryPage(`${base}/stops?${query}`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as {
         records?: StopObservation[];
         dbConfigured?: boolean;
         limit?: number;
+        nextCursor?: unknown;
       };
       if (
         data.dbConfigured !== true ||
@@ -740,6 +789,18 @@ export async function loadStopObservations(params: {
       records.push(...data.records);
       if (data.records.length < data.limit)
         return records.filter((record) => !isExcludedHistoryRoute(record.line));
+      if (data.nextCursor != null) {
+        if (
+          typeof data.nextCursor !== "string" ||
+          !data.nextCursor ||
+          seenCursors.has(data.nextCursor)
+        )
+          throw new Error("Nieprawidłowy kursor przystanków");
+        cursor = data.nextCursor;
+        seenCursors.add(cursor);
+      } else if (cursor) {
+        throw new Error("Brak kursora następnej strony przystanków");
+      }
       offset += data.records.length;
     }
     throw new Error("Przekroczono limit pobierania historii przystanków");

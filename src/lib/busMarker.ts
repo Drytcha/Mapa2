@@ -95,15 +95,17 @@ export function buildBusMarker(
 ): { html: string; tooltip: string; templateKey: string } {
   const hasBearing = typeof bus.bearing === "number" && Number.isFinite(bus.bearing);
   // Brak danych o kierunku jazdy (bearing) → neutralny szary zamiast zielonego/czerwonego.
-  const style = hasBearing
-    ? DELAY_STYLES[delayTone(bus.delaySeconds)]
-    : { bg: "#64748b", fg: "#ffffff" };
+  const style =
+    hasBearing && bus.delayKnown !== false
+      ? DELAY_STYLES[delayTone(bus.delaySeconds)]
+      : { bg: "#64748b", fg: "#ffffff" };
   // Kierunek z rozkładu jest pewniejszy niż tablica kierunkowa GPS.
   const directionLabel = options.destination || bus.headsign || "";
   const { labelHtml, hasExtra } = buildMarkerLabelHtml(bus, options);
   const compact = !hasExtra;
   const speedText = formatSpeed(bus.speedKmh);
-  const delayDescription = describeDelay(bus.delaySeconds);
+  const delayDescription =
+    bus.delayKnown === false ? "Brak danych o opóźnieniu" : describeDelay(bus.delaySeconds);
 
   const bearing = hasBearing ? ((bus.bearing! % 360) + 360) % 360 : 0;
   const direction = hasBearing

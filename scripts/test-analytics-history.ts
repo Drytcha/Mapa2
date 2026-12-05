@@ -1,3 +1,4 @@
+import { fullDutyCode } from "../src/lib/core/dutyCode";
 import assert from "node:assert/strict";
 import {
   MAX_HISTORY_DAYS,
@@ -21,6 +22,8 @@ function makeBus(overrides: Partial<LiveBusVehicle>): LiveBusVehicle {
     routeColor: "#0d4f3b",
     brigade: "2/03",
     kursowka: "2/03",
+    dutyCode: "2/03",
+    dutyStatus: "confirmed",
     tripId: null,
     headsign: "Piaskowa Góra",
     lat: 50.77,
@@ -34,6 +37,12 @@ function makeBus(overrides: Partial<LiveBusVehicle>): LiveBusVehicle {
   };
 }
 
+assert.equal(fullDutyCode("03"), null);
+assert.equal(fullDutyCode("3"), null);
+assert.equal(fullDutyCode("18/03"), "18/03");
+assert.equal(fullDutyCode("8/02"), "8/02");
+assert.equal(fullDutyCode("WY/04"), null);
+
 await clearAllHistoryRecords();
 
 // Wyłączenie technicznych kodów także z lokalnego zapisu i analityki live.
@@ -43,6 +52,36 @@ const excluded = [" PRZ ", "wy", "Zj"].map((routeName, i) =>
 assert.equal(await recordLiveVehiclesToHistory(excluded), 0);
 assert.equal((await loadAllHistoryRecords()).length, 0);
 assert.equal(computeLiveAnalytics([...excluded, makeBus({ routeName: "S1" })]).totalVehicles, 1);
+
+// #352: numer linii nie jest numerem brygady, a zero bez danych nie oznacza punktualności.
+const uncertain = makeBus({
+  vehicleId: "352",
+  routeName: "8",
+  brigade: "04",
+  kursowka: "",
+  dutyCode: null,
+  dutyStatus: "unresolved",
+  headsign: null,
+  upcomingStops: [],
+  delaySeconds: 0,
+  delayKnown: false,
+});
+const unknownAnalytics = computeLiveAnalytics([uncertain]);
+assert.equal(unknownAnalytics.rows[0].brigade, "—");
+assert.equal(unknownAnalytics.rows[0].delayKnown, false);
+assert.equal(unknownAnalytics.measuredVehicles, 0);
+assert.equal(unknownAnalytics.highestDelay, null);
+assert.equal(await recordLiveVehiclesToHistory([uncertain]), 0);
+const crossLine = computeLiveAnalytics([
+  makeBus({ routeName: "8", brigade: "04", kursowka: "18/04", dutyCode: "18/04" }),
+]);
+assert.equal(crossLine.rows[0].line, "8");
+assert.equal(crossLine.rows[0].brigade, "18/04");
+const { hasUsableDelay } = await import("../src/lib/core/delayQuality");
+assert.equal(hasUsableDelay({ delay: 0, headsign: null, upcomingStops: [] }), false);
+assert.equal(hasUsableDelay({ delay: null, headsign: "Cel" }), false);
+assert.equal(hasUsableDelay({ delay: 0, headsign: "Cel" }), true);
+assert.equal(hasUsableDelay({ delay: 30000, headsign: null }), true);
 
 // 1. Live analytics
 const live = computeLiveAnalytics([
@@ -117,7 +156,7 @@ await clearAllHistoryRecords();
 console.log("OK: analityka na żywo, historia kursów i retencja 90 dni (IndexedDB/fallback)");
 
 // Zdalna historia jest stronicowana; błąd pobrania nie udaje pełnego sukcesu.
-const { loadHistoryWithStatus, loadHourlyObservations } =
+const { loadHistoryWithStatus, loadHourlyObservations, loadStopObservations } =
   await import("../src/lib/analyticsHistoryStore");
 const originalFetch = globalThis.fetch;
 Object.defineProperty(globalThis, "window", { value: {}, configurable: true });
@@ -133,6 +172,51 @@ try {
   const paged = await loadHistoryWithStatus();
   assert.equal(paged.remoteAvailable, true);
   assert.equal(calls, 2);
+  globalThis.fetch = async () =>
+    Response.json({ dbConfigured: true, limit: 2, records: [{ ...stored[0], brigade: "03" }] });
+  assert.equal(
+    (await loadHistoryWithStatus()).records[0].brigade,
+    "—",
+    "stara historia nie pokazuje numeru jako brygady",
+  );
+  const cursorQueries: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input), "https://example.test");
+    const cursor = url.searchParams.get("cursor");
+    cursorQueries.push(cursor ?? "first");
+    assert.equal(
+      cursor ? url.searchParams.has("offset") : url.searchParams.get("offset"),
+      cursor ? false : "0",
+    );
+    return cursor
+      ? Response.json({ dbConfigured: true, limit: 2, records: [stored[0]], nextCursor: null })
+      : Response.json({
+          dbConfigured: true,
+          limit: 2,
+          records: [stored[0], stored[0]],
+          nextCursor: "next-page",
+        });
+  };
+  assert.equal((await loadHistoryWithStatus()).remoteAvailable, true);
+  assert.deepEqual(cursorQueries, ["first", "next-page"]);
+  const stopQueries: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input), "https://example.test");
+    const cursor = url.searchParams.get("cursor");
+    stopQueries.push(cursor ?? "first");
+    const row = { line: "S1" };
+    return cursor
+      ? Response.json({ dbConfigured: true, limit: 1, records: [], nextCursor: null })
+      : Response.json({ dbConfigured: true, limit: 1, records: [row], nextCursor: "stop-next" });
+  };
+  const stopRecords = await loadStopObservations({
+    fromDate: "2026-12-01",
+    toDate: "2026-12-05",
+    line: "S1",
+    vehicle: "",
+  });
+  assert.equal(stopRecords?.length, 1);
+  assert.deepEqual(stopQueries, ["first", "stop-next"]);
   let attempts = 0;
   globalThis.fetch = async () => {
     attempts += 1;

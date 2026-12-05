@@ -1,3 +1,4 @@
+import { hasUsableDelay } from "@/lib/core/delayQuality";
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import { isPlannerOnlyLine } from "@/lib/core/text";
@@ -85,6 +86,14 @@ export default function VehiclePositionReplay({
     return () => window.clearTimeout(timer);
   }, [playing, records, index]);
   const point = records?.[index];
+  let pointDelayKnown = false;
+  if (point) {
+    try {
+      pointDelayKnown = hasUsableDelay(JSON.parse(point.rawJson));
+    } catch {
+      /* Brak wiarygodnej próbki. */
+    }
+  }
   return (
     <section
       className="mt-3 rounded-xl border border-line bg-raised p-3"
@@ -119,8 +128,10 @@ export default function VehiclePositionReplay({
           </p>
           <p className="text-tiny text-mute">
             GPS: {point.latitude.toFixed(5)}, {point.longitude.toFixed(5)} · opóźnienie źródła:{" "}
-            {point.delayMs == null ? "brak danych" : `${Math.round(point.delayMs / 60000)} min`} ·
-            brygada źródła: {point.brigade || "brak danych"}
+            {!pointDelayKnown || point.delayMs == null
+              ? "brak danych"
+              : `${Math.round(point.delayMs / 60000)} min`}{" "}
+            · numer z wozu: {point.brigade || "brak danych"} (niepełna brygada)
           </p>
           <input
             aria-label="Wybierz próbkę GPS"

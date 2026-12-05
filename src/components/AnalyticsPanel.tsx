@@ -380,8 +380,10 @@ export default function AnalyticsPanel({
 
     return [...filtered].sort((a, b) => {
       let cmp = 0;
-      if (sortCol === "delayMin") cmp = a.delayMin - b.delayMin;
-      else cmp = a[sortCol].localeCompare(b[sortCol], "pl", { numeric: true });
+      if (sortCol === "delayMin") {
+        if (a.delayKnown !== b.delayKnown) return a.delayKnown ? -1 : 1;
+        cmp = a.delayMin - b.delayMin;
+      } else cmp = a[sortCol].localeCompare(b[sortCol], "pl", { numeric: true });
       return sortAsc ? cmp : -cmp;
     });
   }, [live.rows, search, sortCol, sortAsc]);
@@ -533,10 +535,10 @@ export default function AnalyticsPanel({
               <div
                 className={cn(
                   "metric mt-1 text-lg2 font-extrabold",
-                  live.totalVehicles ? delayTone(live.averageDelayMin) : "text-mute",
+                  live.measuredVehicles ? delayTone(live.averageDelayMin) : "text-mute",
                 )}
               >
-                {live.averageDelayMin} min
+                {live.measuredVehicles ? `${live.averageDelayMin} min` : "Brak danych"}
               </div>
             </div>
 
@@ -545,10 +547,10 @@ export default function AnalyticsPanel({
               <div
                 className={cn(
                   "metric mt-1 text-lg2 font-extrabold",
-                  live.totalVehicles ? delayTone(live.medianDelayMin) : "text-mute",
+                  live.measuredVehicles ? delayTone(live.medianDelayMin) : "text-mute",
                 )}
               >
-                {live.medianDelayMin} min
+                {live.measuredVehicles ? `${live.medianDelayMin} min` : "Brak danych"}
               </div>
             </div>
 
@@ -559,10 +561,10 @@ export default function AnalyticsPanel({
               <div
                 className={cn(
                   "metric mt-1 text-lg2 font-extrabold",
-                  live.totalVehicles ? delayTone(live.p75DelayMin) : "text-mute",
+                  live.measuredVehicles ? delayTone(live.p75DelayMin) : "text-mute",
                 )}
               >
-                {live.p75DelayMin} min
+                {live.measuredVehicles ? `${live.p75DelayMin} min` : "Brak danych"}
               </div>
             </div>
 
@@ -573,18 +575,19 @@ export default function AnalyticsPanel({
               <div
                 className={cn(
                   "metric mt-1 text-lg2 font-extrabold",
-                  live.totalVehicles ? delayTone(live.p90DelayMin) : "text-mute",
+                  live.measuredVehicles ? delayTone(live.p90DelayMin) : "text-mute",
                 )}
               >
-                {live.p90DelayMin} min
+                {live.measuredVehicles ? `${live.p90DelayMin} min` : "Brak danych"}
               </div>
             </div>
           </div>
 
           <p className="text-tiny leading-relaxed text-mute">
-            Kolory: ciemna zieleń — przed czasem, zieleń — zgodnie z rozkładem, żółty i pomarańczowy
-            — mniejsze opóźnienie, czerwony — duże opóźnienie. W statystykach punktualność obejmuje
-            od 1 min przed czasem do 3 min opóźnienia.
+            Opóźnienie dostępne dla {live.measuredVehicles} z {live.totalVehicles} pojazdów. Kolory:
+            ciemna zieleń — przed czasem, zieleń — zgodnie z rozkładem, żółty i pomarańczowy —
+            mniejsze opóźnienie, czerwony — duże opóźnienie. W statystykach punktualność obejmuje od
+            1 min przed czasem do 3 min opóźnienia.
           </p>
 
           {/* Tabela pojazdów */}
@@ -659,7 +662,9 @@ export default function AnalyticsPanel({
                         layoverNow - row.vehicle.timestamp <= 90_000
                           ? candidate
                           : undefined;
-                      const badge = formatDelayBadge(row.delayMin);
+                      const badge = row.delayKnown
+                        ? formatDelayBadge(row.delayMin)
+                        : { text: "brak danych", tone: "text-mute" };
                       return (
                         <tr
                           key={row.vehicleId}
@@ -1203,9 +1208,10 @@ export default function AnalyticsPanel({
                   (sample) => selectedLine === "all" || sample.line === selectedLine,
                 )}
               />
-              {!historyLoading && visibleHistoryRecords.length > 0 && (
+              {!historyLoading && (
                 <VehicleHistory
                   isPlanner={isPlanner}
+                  liveVehicleIds={visibleVehicles.map((bus) => bus.vehicleId)}
                   records={
                     selectedHour === null
                       ? scopedRecordsAll

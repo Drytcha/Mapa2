@@ -762,7 +762,12 @@ export function LiveBusCard({
   /** Dziennik ulubionego wozu: kiedy widziany i na jakich liniach. */
   favoriteLog?: FavoriteBusSighting[];
 }) {
-  const style = DELAY_STYLES[delayTone(bus.delaySeconds)];
+  const style =
+    bus.delayKnown === false
+      ? { bg: "transparent", fg: "inherit" }
+      : DELAY_STYLES[delayTone(bus.delaySeconds)];
+  const delayDescription =
+    bus.delayKnown === false ? "Brak danych o opóźnieniu" : describeDelay(bus.delaySeconds);
   const operators: Array<{ key: WalbrzychOperatorKey; label: string }> = [
     { key: "mzuk", label: "MZUK" },
     { key: "ska", label: "ŚKA" },
@@ -822,6 +827,8 @@ export function LiveBusCard({
     firstDep,
     bus.dutyCode,
     bus.dutyStatus,
+    bus.gpsDutyEstimate?.tripId,
+    bus.gpsDutyEstimate?.dayStartMs,
     estimateLat,
     estimateLon,
     estimateTime,
@@ -888,7 +895,7 @@ export function LiveBusCard({
       : tripStops.stops,
     {
       delaySeconds: bus.delaySeconds,
-      isRealtime: true,
+      isRealtime: bus.delayKnown !== false,
       nowMs: departureNow,
     },
   );
@@ -1074,7 +1081,7 @@ export function LiveBusCard({
                 ? `Planowy odjazd ${terminalDeparture.line} za ${Math.ceil((terminalDeparture.atMs - departureNow) / 60_000)} min`
                 : waiting.waiting
                   ? `Odjazd za ${Math.ceil((waiting.atMs - departureNow) / 60_000)} min`
-                  : describeDelay(bus.delaySeconds)}
+                  : delayDescription}
             </span>
             {bus.model && (
               <span className="max-w-full break-words rounded-full bg-raised px-1.5 py-0.5 text-ink-soft ring-1 ring-line">
@@ -1095,13 +1102,20 @@ export function LiveBusCard({
         {/* myBus 3.0: kierunek, stan pojazdu, zadanie i zakładki Odjazdy/Szczegóły */}
         <div className="shrink-0 border-b border-line/70 px-3 pb-1.5 pt-1.5">
           <p className="flex min-w-0 flex-col items-start gap-1 text-sm2 font-extrabold leading-snug text-ink">
-            <span className="min-w-0 break-words">{destination || "Kurs techniczny"}</span>
+            <span className="min-w-0 break-words">{destination || "Brak danych o kierunku"}</span>
             {variant.code && (
               <span className="metric shrink-0 rounded bg-brand-soft px-1 text-tiny font-extrabold text-brand-ink ring-1 ring-brand/25">
                 {variant.code}
               </span>
             )}
           </p>
+          {bus.gpsDutyEstimate && (
+            <p className="mt-1 text-tiny text-mute">
+              Przypuszczalna brygada {bus.gpsDutyEstimate.code} · dopasowanie GPS i rozkładu (
+              {bus.gpsDutyEstimate.matchedStops} punktów przy przystankach). Nie potwierdza postoju
+              ani odjazdu.
+            </p>
+          )}
           {variant.text && (
             <p className="mt-0.5 break-words text-tiny leading-snug text-mute" title={variant.text}>
               {variant.text}
@@ -1199,7 +1213,7 @@ export function LiveBusCard({
               estimated={tripStops.estimated}
               loading={stopsLoading}
               delaySeconds={bus.delaySeconds}
-              isRealtime
+              isRealtime={bus.delayKnown !== false}
               compact={!isPlanner}
             />
           ) : (
@@ -1257,15 +1271,17 @@ export function LiveBusCard({
                 <span
                   className="metric inline-flex flex-col items-start gap-1 rounded-[7px] px-2 py-0.5 font-extrabold"
                   style={{ backgroundColor: style.bg, color: style.fg }}
-                  title={`${formatSpeed(bus.speedKmh)} | ${describeDelay(bus.delaySeconds)}`}
+                  title={`${formatSpeed(bus.speedKmh)} | ${delayDescription}`}
                 >
                   <span>{formatSpeed(bus.speedKmh)}</span>
 
-                  <span>{formatDelay(bus.delaySeconds)}</span>
+                  <span>
+                    {bus.delayKnown === false ? "Brak danych" : formatDelay(bus.delaySeconds)}
+                  </span>
                 </span>
               </div>
               <div className="mt-0.5 text-left text-tiny font-semibold text-mute">
-                {describeDelay(bus.delaySeconds)}
+                {delayDescription}
               </div>
             </>
           )}

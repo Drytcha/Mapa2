@@ -12,7 +12,11 @@ import {
 } from "../src/lib/engine/gtfsStore";
 import { buildBusMarker } from "../src/lib/busMarker";
 import { DELAY_STYLES, delayTone } from "../src/lib/delay";
-import { computeFleetSignature, type LiveFleetSnapshot } from "../src/lib/core/runtimeHub";
+import {
+  computeFleetSignature,
+  isSameFleetVehicles,
+  type LiveFleetSnapshot,
+} from "../src/lib/core/runtimeHub";
 import { liveBusTap } from "../src/lib/liveBusProgress";
 import type { LiveBusVehicle } from "../src/lib/types";
 
@@ -394,6 +398,32 @@ assert.notEqual(
   computeFleetSignature(snapshot),
   computeFleetSignature(nextSnapshot),
   "sam postęp przystanku wywołuje aktualizację floty",
+);
+
+const estimatedBus = {
+  ...bus,
+  delayKnown: false,
+  gpsDutyEstimate: {
+    code: "18/04",
+    tripId: "388_13958",
+    dayStartMs: 1,
+    destination: "Lubiechów",
+    matchedStops: 8,
+    latestMs: 2,
+  },
+};
+assert.notEqual(
+  computeFleetSignature(snapshot),
+  computeFleetSignature({ ...snapshot, vehicles: [estimatedBus] }),
+);
+assert.equal(
+  isSameFleetVehicles([bus], [estimatedBus]),
+  false,
+  "dopasowanie musi odświeżyć widok nawet bez ruchu GPS",
+);
+assert.equal(
+  isSameFleetVehicles([{ ...bus, delayKnown: false }], [{ ...bus, delayKnown: true }]),
+  false,
 );
 
 // 1. Trasa do narysowania powstaje bez pytania kalendarza o dzień obsługi.

@@ -26,6 +26,7 @@ import { unambiguousDutyAssignments } from "./dutyAssignment";
 import knownLinesJson from "@/data/live-duty-lines.json";
 import dutyOperatorsJson from "@/data/live-duty-operators.json";
 import { formatDutyCode, TECHNICAL_ROUTE_CODES } from "../core/text";
+import { fullDutyCode } from "../core/dutyCode";
 import { WARSAW_ZONE } from "../core/time";
 import type { LiveBusVehicle, WalbrzychOperatorKey } from "../types";
 import { LINE_SEVEN_DUTY } from "./lineSevenDuty";
@@ -1168,10 +1169,11 @@ export function dutyLabel(
   evidence: string;
 } {
   const evidence = EVIDENCE_LABEL[bus.dutySource ?? "none"];
-  if (bus.dutyStatus === "confirmed" && bus.dutyCode) {
+  const code = bus.dutyStatus === "confirmed" ? fullDutyCode(bus.dutyCode) : null;
+  if (code) {
     return {
-      code: bus.dutyCode,
-      short: bus.dutyCode,
+      code,
+      short: code,
       tone: "confirmed",
       detail: bus.dutyNote || "Brygada przypisana z rozkładu operatora.",
       evidence,

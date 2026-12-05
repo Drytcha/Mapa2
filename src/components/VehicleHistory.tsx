@@ -4,6 +4,7 @@ import TripStopTimeline from "./TripStopTimeline";
 import VehiclePositionReplay from "./VehiclePositionReplay";
 import {
   loadStopObservations,
+  formatLocalDateId,
   type HistoricalTripRecord,
   type StopObservation,
   type TimeOfDayFilter,
@@ -32,6 +33,7 @@ export default function VehicleHistory({
   selectedVehicle,
   onSelectVehicle,
   isPlanner = false,
+  liveVehicleIds = [],
 }: {
   records: readonly HistoricalTripRecord[];
   days: number;
@@ -40,7 +42,10 @@ export default function VehicleHistory({
   selectedVehicle: string;
   onSelectVehicle: (id: string) => void;
   isPlanner?: boolean;
+  liveVehicleIds?: readonly string[];
 }) {
+  const [replayDate, setReplayDate] = useState(() => formatLocalDateId(Date.now()));
+  const [showReplay, setShowReplay] = useState(false);
   const [selectedTrip, setSelectedTrip] = useState<HistoricalTripRecord | null>(null);
   const [stops, setStops] = useState<HistoricalScheduledStop[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -48,10 +53,10 @@ export default function VehicleHistory({
   const [scheduleEstimated, setScheduleEstimated] = useState(false);
   const vehicles = useMemo(
     () =>
-      [...new Set(records.map((r) => r.vehicleId).filter(Boolean))].sort((a, b) =>
-        a.localeCompare(b, "pl", { numeric: true }),
+      [...new Set([...records.map((r) => r.vehicleId), ...liveVehicleIds].filter(Boolean))].sort(
+        (a, b) => a.localeCompare(b, "pl", { numeric: true }),
       ),
-    [records],
+    [records, liveVehicleIds],
   );
   const trips = useMemo(
     () =>
@@ -144,6 +149,38 @@ export default function VehicleHistory({
         </select>
       </label>
       {selectedVehicle && !selectedTrip && (
+        <div className="mt-3 rounded-lg border border-line p-2">
+          <label className="flex items-center gap-2 text-2sm">
+            Data GPS
+            <input
+              aria-label="Data odtwarzania GPS"
+              type="date"
+              className="rounded border border-line bg-raised px-2 py-1"
+              value={replayDate}
+              max={formatLocalDateId(Date.now())}
+              onChange={(event) => {
+                setReplayDate(event.target.value);
+                setShowReplay(false);
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            className="mt-2 rounded-lg border border-line px-3 py-1 text-2sm"
+            onClick={() => setShowReplay(!showReplay)}
+          >
+            {showReplay ? "Ukryj mapę GPS" : "Odtwórz dzień na mapie"}
+          </button>
+          {showReplay && replayDate && (
+            <VehiclePositionReplay
+              vehicle={selectedVehicle}
+              date={replayDate}
+              isPlanner={isPlanner}
+            />
+          )}
+        </div>
+      )}
+      {selectedVehicle && !selectedTrip && (
         <div className="mt-3" data-testid="vehicle-history-trips">
           <p className="text-tiny text-mute">
             Wybrany okres i filtry analityki · linie: {lines.join(", ") || "—"} · zgłoszone brygady:{" "}
@@ -167,7 +204,7 @@ export default function VehicleHistory({
                       <BusFront className="h-4 w-4" />
                     </span>
                     <span className="rounded-md bg-brand px-2 py-1 text-on-brand">
-                      {t.line}/{t.brigade || "—"}
+                      Linia {t.line} · brygada {t.brigade || "—"}
                     </span>
                     <span className="min-w-0 flex-1 break-words">{t.destination || "—"}</span>
                     <span className="shrink-0 rounded-full bg-surface px-2 py-1 text-tiny">

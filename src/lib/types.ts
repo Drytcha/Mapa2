@@ -197,6 +197,15 @@ export interface LiveBusVehicle {
   /** How the duty was matched: GTFS-RT trip, schedule time, or the vehicle's signal alone. */
   dutySource?: "trip" | "schedule" | "signal" | "memory" | "none";
   dutyNote?: string;
+  /** Probable assignment based on GPS history and GTFS, not a confirmed duty. */
+  gpsDutyEstimate?: {
+    code: string;
+    tripId: string;
+    dayStartMs: number;
+    destination: string;
+    matchedStops: number;
+    latestMs: number;
+  } | null;
   /** Start (ms) of the roster trip the bus is matched to — used to highlight it. */
   dutyTripStartMs?: number | null;
   /** GTFS-RT TripDescriptor of the current trip: start (ms), service day, route. */
@@ -213,6 +222,8 @@ export interface LiveBusVehicle {
   lon: number;
   bearing: number | null;
   delaySeconds: number;
+  /** False when the feed does not provide a usable delay; zero can be a placeholder. */
+  delayKnown?: boolean;
   /** Speed derived from consecutive GPS fixes; null until two fixes are known. */
   speedKmh: number | null;
   headsign: string | null;
