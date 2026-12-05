@@ -1,3 +1,4 @@
+import { hasHistoryTripDetails, hasHistoryTripText } from "../src/lib/historyTripQuality";
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -39,6 +40,23 @@ const record: HistoricalTripRecord = {
   firstSeenMs: now,
   lastSeenMs: now,
 };
+assert.equal(
+  hasHistoryTripDetails({ ...record, destination: "—", firstStop: "—", lastStop: "—" }),
+  false,
+);
+assert.equal(
+  hasHistoryTripDetails({ ...record, destination: "  ", firstStop: "-", lastStop: "brak danych" }),
+  false,
+);
+assert.equal(
+  hasHistoryTripDetails({ ...record, destination: "Kozice", firstStop: "—", lastStop: "—" }),
+  true,
+);
+assert.equal(
+  hasHistoryTripDetails({ ...record, destination: "—", firstStop: "Centrum", lastStop: "—" }),
+  true,
+);
+assert.equal(hasHistoryTripText(null), false);
 const chart = renderToStaticMarkup(
   <HistoryCharts
     records={[record]}
@@ -171,6 +189,7 @@ assert.match(detailSource, /sample\.tripId === sourceTripId/);
 assert.match(detailSource, /matchObservedTrip\(base, matching\)/);
 assert.match(detailSource, /<TripStopTimeline stops=\{stops\} observations=\{observations\}/);
 const tripSource = readFileSync("src/components/TripsHistoryPanel.tsx", "utf8");
+assert.match(tripSource, /records\.filter\([\s\S]*hasHistoryTripDetails\(r\)/);
 assert.match(tripSource, /history-selection-summary/);
 assert.match(tripSource, /history-trip-card/);
 assert.match(tripSource, /Poprzedni kurs/);
