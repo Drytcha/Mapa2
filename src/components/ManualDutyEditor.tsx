@@ -1,10 +1,33 @@
 import { useMemo, useState } from "react";
+import { suggestDutyWindows, type DutyConnection } from "@/lib/engine/dutySuggestions";
 import { formatBrigadeClock, type BrigadeItem, type BrigadeTripView } from "@/lib/engine/brigades";
 import {
   applyManualAssignments,
   manualAssignment,
   type ManualDutyAssignment,
 } from "@/lib/engine/manualDutyAssignments";
+
+function ConnectionDetail({
+  connection: c,
+  side,
+}: {
+  connection: DutyConnection;
+  side: "Przed" | "Po";
+}) {
+  const minutes = Math.floor(c.gapMs / 60_000);
+  const location = c.sameStop
+    ? "ten sam przystanek"
+    : `${c.from.id && c.to.id ? "różne przystanki" : "nieustalona zgodność przystanków"}: ${c.from.name}${c.from.id ? ` (${c.from.id})` : ""} → ${c.to.name}${c.to.id ? ` (${c.to.id})` : ""}`;
+  return (
+    <p className="text-tiny text-mute">
+      {side}: {c.neighbor.lineId} {formatBrigadeClock(c.neighbor.startMs)}–
+      {formatBrigadeClock(c.neighbor.endMs)} · przerwa {minutes} min · {location}
+      {!c.sameStop && c.distanceMeters !== null
+        ? ` (~${(c.distanceMeters / 1000).toFixed(1)} km w linii prostej)`
+        : ""}
+    </p>
+  );
+}
 
 export default function ManualDutyEditor({
   items,
@@ -19,8 +42,9 @@ export default function ManualDutyEditor({
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [suggestedTripKey, setSuggestedTripKey] = useState("");
   const resolved = useMemo(() => applyManualAssignments(items, assignments), [items, assignments]);
-  const duties = resolved.items.filter((item) => !item.unassigned);
+  const duties = useMemo(() => resolved.items.filter((item) => !item.unassigned), [resolved]);
   const target = duties.find((item) => item.number === targetNumber);
   const loose = resolved.items
     .flatMap((item) => (item.unassigned ? item.trips : []))
@@ -29,6 +53,12 @@ export default function ManualDutyEditor({
         .toLocaleLowerCase("pl")
         .includes(query.toLocaleLowerCase("pl").trim()),
     );
+
+  const suggestedTrip = loose.find((trip) => `${trip.id}|${trip.startMs}` === suggestedTripKey);
+  const suggestions = useMemo(
+    () => (suggestedTrip ? suggestDutyWindows(suggestedTrip, duties) : []),
+    [suggestedTrip, duties],
+  );
 
   const assign = (trip: BrigadeTripView, dutyNumber: string) => {
     if (!dutyNumber) {
@@ -89,6 +119,7 @@ export default function ManualDutyEditor({
                 key={`${trip.id}|${trip.startMs}`}
                 draggable
                 onDragStart={(event) => {
+                  setSuggestedTripKey(`${trip.id}|${trip.startMs}`);
                   event.dataTransfer.setData("text/plain", trip.id);
                   event.dataTransfer.effectAllowed = "move";
                 }}
@@ -106,6 +137,17 @@ export default function ManualDutyEditor({
                 </span>
                 <button
                   type="button"
+                  onClick={() => {
+                    setSuggestedTripKey(`${trip.id}|${trip.startMs}`);
+                    setError("");
+                  }}
+                  aria-pressed={suggestedTripKey === `${trip.id}|${trip.startMs}`}
+                  className="rounded border border-brand/30 bg-brand-soft px-2 py-1 font-bold text-brand-ink"
+                >
+                  Podpowiedzi
+                </button>
+                <button
+                  type="button"
                   onClick={() => assign(trip, targetNumber)}
                   className="rounded bg-brand px-2 py-1 font-bold text-on-brand"
                   aria-label={`Przypisz kurs ${trip.lineId} ${formatBrigadeClock(trip.startMs)} do wybranej brygady`}
@@ -117,6 +159,68 @@ export default function ManualDutyEditor({
           </div>
         </div>
         <div className="min-w-0">
+          {suggestedTrip && (
+            <div
+              className="mb-3 rounded border border-brand/30 bg-brand-soft/30 p-2"
+              data-testid="duty-suggestions"
+            >
+              <h4 className="font-extrabold text-ink">
+                Możliwe okna: {suggestedTrip.lineId} · {formatBrigadeClock(suggestedTrip.startMs)}–
+                {formatBrigadeClock(suggestedTrip.endMs)}
+              </h4>
+              <p className="mt-1 text-tiny text-mute">
+                Tylko brak nakładania się w czasie, nie potwierdzenie brygady. Kolejność: okno
+                między kursami, zgodne przystanki, krótsze przerwy. Sprawdź dojazd, postoje i
+                przewoźnika — odległość nie jest czasem przejazdu.
+              </p>
+              <div className="mt-2 max-h-60 overflow-y-auto">
+                {suggestions.length === 0 && (
+                  <p className="text-tiny text-mute">Brak możliwego okna w dostępnych brygadach.</p>
+                )}
+                {suggestions.map((suggestion) => (
+                  <div key={suggestion.duty.blockId} className="border-t border-line py-2">
+                    <div className="flex items-center gap-2">
+                      <strong className="flex-1 text-ink">
+                        {suggestion.duty.number.replace("-", "/")} · {suggestion.duty.operatorLabel}{" "}
+                        ·{" "}
+                        {suggestion.before && suggestion.after
+                          ? "między kursami"
+                          : suggestion.before
+                            ? "po ostatnim kursie"
+                            : "przed pierwszym kursem"}
+                      </strong>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTargetNumber(suggestion.duty.number);
+                          setError("");
+                        }}
+                        className="rounded border border-brand/30 px-2 py-1 text-tiny font-bold text-brand-ink"
+                      >
+                        Wybierz
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTargetNumber(suggestion.duty.number);
+                          assign(suggestedTrip, suggestion.duty.number);
+                        }}
+                        className="rounded bg-brand px-2 py-1 text-tiny font-bold text-on-brand"
+                      >
+                        Przypisz
+                      </button>
+                    </div>
+                    {suggestion.before && (
+                      <ConnectionDetail connection={suggestion.before} side="Przed" />
+                    )}
+                    {suggestion.after && (
+                      <ConnectionDetail connection={suggestion.after} side="Po" />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <label className="block font-bold text-ink" htmlFor="manual-duty-target">
             Brygada docelowa
           </label>
