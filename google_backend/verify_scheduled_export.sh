@@ -14,8 +14,15 @@ if [ "$STATE" != PAUSED ]; then
   echo "Scheduler is not paused ($STATE); refusing export." >&2; exit 1
 fi
 # Disable the isolated service too, to avoid starting another write during export.
-gcloud run services update "$NAME" --project="$PROJECT" --region="$REGION" \
-  --update-env-vars=COLLECTOR_ENABLED=false --quiet
+COLLECTOR="$(gcloud run services describe "$NAME" --project="$PROJECT" --region="$REGION" --format=json | python3 -c '
+import json,sys
+s=json.load(sys.stdin)
+env=s["spec"]["template"]["spec"]["containers"][0].get("env", [])
+print(next((e.get("value", "") for e in env if e["name"]=="COLLECTOR_ENABLED"), ""))')"
+if [ "$COLLECTOR" != false ]; then
+  gcloud run services update "$NAME" --project="$PROJECT" --region="$REGION" \
+    --update-env-vars=COLLECTOR_ENABLED=false --quiet
+fi
 PREFIX="$(gcloud run services describe "$NAME" --project="$PROJECT" --region="$REGION" --format=json | python3 -c '
 import json,sys
 s=json.load(sys.stdin)
