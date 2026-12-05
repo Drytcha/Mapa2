@@ -1,5 +1,6 @@
 import { hasHistoryTripDetails, hasHistoryTripText } from "@/lib/historyTripQuality";
 import { delayTone } from "@/lib/delayTone";
+import { fullDutyCode } from "@/lib/core/dutyCode";
 import HistoricalTripDetail from "./HistoricalTripDetail";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BusFront, Calendar, ChevronLeft, ChevronRight, History } from "lucide-react";
@@ -143,6 +144,24 @@ export default function TripsHistoryPanel({
     if (selectedBrigade === "all") return tripsForSelection;
     return tripsForSelection.filter((t) => t.brigade === selectedBrigade);
   }, [tripsForSelection, selectedBrigade]);
+
+  const brigadeVehicles = useMemo(() => {
+    const groups = new Map<string, Set<string>>();
+    for (const trip of visibleTrips) {
+      const duty = fullDutyCode(trip.brigade);
+      const vehicle = trip.vehicleId.trim();
+      if (!duty || !hasHistoryTripText(vehicle)) continue;
+      if (!groups.has(duty)) groups.set(duty, new Set());
+      groups.get(duty)!.add(vehicle);
+    }
+    const compare = (a: string, b: string) => a.localeCompare(b, "pl", { numeric: true });
+    return [...groups]
+      .sort(([a], [b]) => compare(a, b))
+      .map(([duty, vehicles]) => ({
+        duty,
+        vehicles: [...vehicles].sort(compare),
+      }));
+  }, [visibleTrips]);
 
   // Resolve a saved detail only after records have loaded. Missing or filtered
   // records fall back to the list without inventing a trip.
@@ -472,7 +491,32 @@ export default function TripsHistoryPanel({
                 ).size
               }{" "}
               zgłoszonych brygad
-              <p className="mt-1 text-tiny">To obserwacje GPS, nie pełna ewidencja kursów.</p>
+              {brigadeVehicles.length > 0 && (
+                <div
+                  className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2"
+                  data-testid="history-brigade-vehicles"
+                >
+                  {brigadeVehicles.map(({ duty, vehicles }) => (
+                    <div
+                      key={duty}
+                      className="flex min-w-0 flex-wrap items-center gap-1.5"
+                      data-testid="history-brigade-vehicle-group"
+                    >
+                      <span className="metric text-body font-bold text-ink-soft">{duty}</span>
+                      {vehicles.map((vehicle) => (
+                        <span
+                          key={vehicle}
+                          className="metric inline-flex items-center gap-1 rounded-full bg-raised px-2 py-1 text-sm2 font-bold text-ink"
+                        >
+                          <BusFront aria-hidden="true" className="h-3.5 w-3.5" />
+                          {vehicle}
+                        </span>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="mt-2 text-tiny">Godziny to odczyty GPS, nie potwierdzenie odjazdów.</p>
             </div>
           )}
 
@@ -507,36 +551,42 @@ export default function TripsHistoryPanel({
                     </span>
                   </div>
                   {(hasHistoryTripText(trip.firstStop) || hasHistoryTripText(trip.lastStop)) && (
-                    <div className="ml-4 mt-3 border-l-2 border-brand pl-4 text-tiny text-ink-soft">
-                      {hasHistoryTripText(trip.firstStop) && (
-                        <p className="relative py-1">
-                          <span
-                            aria-hidden="true"
-                            className="absolute -left-[22px] top-2 h-2.5 w-2.5 rounded-full border-2 border-brand bg-surface"
-                          />
-                          <span className="metric mr-2 font-bold">
-                            {formatClock(trip.firstSeenMs)}
-                          </span>
-                          {trip.firstStop}
-                        </p>
-                      )}
-                      {hasHistoryTripText(trip.lastStop) && (
-                        <p className="relative py-1">
-                          <span
-                            aria-hidden="true"
-                            className="absolute -left-[22px] top-2 h-2.5 w-2.5 rounded-full border-2 border-brand bg-surface"
-                          />
-                          <span className="metric mr-2 font-bold">
-                            {formatClock(trip.lastSeenMs)}
-                          </span>
-                          {trip.lastStop}
-                        </p>
-                      )}
+                    <div
+                      className="relative ml-2 mt-2 text-sm2 text-ink-soft"
+                      data-testid="history-trip-route"
+                    >
+                      {[
+                        { name: trip.firstStop, time: trip.firstSeenMs, key: "first" },
+                        { name: trip.lastStop, time: trip.lastSeenMs, key: "last" },
+                      ]
+                        .filter((stop) => hasHistoryTripText(stop.name))
+                        .map((stop) => (
+                          <div key={stop.key} className="relative flex min-h-6 items-center gap-2">
+                            {hasHistoryTripText(trip.firstStop) &&
+                              hasHistoryTripText(trip.lastStop) && (
+                                <span
+                                  aria-hidden="true"
+                                  data-testid="history-trip-connector"
+                                  className={cn(
+                                    "absolute left-[5px] w-0.5 bg-brand",
+                                    stop.key === "first" ? "top-1/2 bottom-0" : "top-0 bottom-1/2",
+                                  )}
+                                />
+                              )}
+                            <span
+                              aria-hidden="true"
+                              className="relative z-10 h-3 w-3 shrink-0 rounded-full border-2 border-brand bg-surface"
+                            />
+                            <span className="metric shrink-0 font-bold">
+                              {formatClock(stop.time)}
+                            </span>
+                            <span className="min-w-0">{stop.name}</span>
+                          </div>
+                        ))}
                     </div>
                   )}
                   <p className="mt-2 text-tiny text-mute">
-                    Godziny odczytów GPS; nazwy wskazanych następnych przystanków, nie potwierdzenie
-                    odjazdów · ostatnie opóźnienie{" "}
+                    Ostatni odczyt:{" "}
                     <span className={cn("font-bold", delayTone(trip.lastDelayMin))}>
                       {trip.lastDelayMin > 0 ? "+" : ""}
                       {trip.lastDelayMin} min
