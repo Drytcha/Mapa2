@@ -4,6 +4,11 @@ import { chromium } from "playwright";
 const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  // Analytics is planner-only; seed the same role that a logged-in planner uses.
+  const usePlannerRole = () => {
+    if (!localStorage.getItem("mapplaner.role")) localStorage.setItem("mapplaner.role", "planner");
+  };
+  await page.addInitScript(usePlannerRole);
   const responses = new Map();
   page.on("response", (response) => {
     const url = new URL(response.url());
@@ -124,6 +129,7 @@ try {
     isMobile: true,
     hasTouch: true,
   });
+  await mobile.addInitScript(usePlannerRole);
   await mobile.goto("https://mapa2.xdrytcha.workers.dev/", {
     waitUntil: "domcontentloaded",
     timeout: 60_000,
@@ -173,6 +179,7 @@ try {
   )
     throw new Error("Odświeżenie nie przywróciło zakładki i zakresu analityki");
   const direct = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
+  await direct.addInitScript(usePlannerRole);
   await direct.goto("https://mapa2.xdrytcha.workers.dev/analitycs", {
     waitUntil: "domcontentloaded",
     timeout: 60_000,
