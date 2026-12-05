@@ -81,6 +81,12 @@ def trips(params, store, now_ms):
     start, end, days = bounds(params, now_ms, mode="trips")
     offset = integer_parameter(params.get("offset"), maximum=MAX_OFFSET)
     limit = min(LIMIT, max(1, integer_parameter(params.get("limit"), default=LIMIT)))
+    if hasattr(store, "ordered_day"):
+        from paged_history import PAGE_LIMIT, page
+        limit = min(limit, PAGE_LIMIT)
+        rows, cursor = page(store, "trip_observations", start, end, params, limit=limit)
+        return {"records": [mapped(r, TRIP_FIELDS) for r in rows], "dbConfigured": True,
+                "days": days, "limit": limit, "nextCursor": cursor}
     rows = [r for r in limited_rows(store, "trip_observations", start, end) if eligible(r)]
     rows.sort(key=lambda r: (r["first_seen_ms"], r["id"]), reverse=True)
     return {"records": [mapped(r, TRIP_FIELDS) for r in rows[offset:offset + limit]],
@@ -91,6 +97,11 @@ def hours(params, store, now_ms):
     today = today_at(now_ms)
     start = (today - timedelta(days=positive_days(params.get("days")) - 1)).isoformat()
     offset = integer_parameter(params.get("offset"), maximum=MAX_OFFSET)
+    if hasattr(store, "ordered_day"):
+        from paged_history import PAGE_LIMIT, page
+        rows, cursor = page(store, "hourly_observations", start, today.isoformat(), params)
+        return {"records": [mapped(r, HOUR_FIELDS) for r in rows], "dbConfigured": True,
+                "limit": PAGE_LIMIT, "nextCursor": cursor}
     # D1 hours has a lower date bound but no upper bound.
     rows = [r for r in limited_rows(store, "hourly_observations", start, "9999-12-31") if eligible(r)]
     rows.sort(key=lambda r: (r["line"], r["vehicle_id"]))
@@ -105,17 +116,26 @@ def stops(params, store, now_ms):
         raise BadRequest("Select line or vehicle")
     start, end, _ = bounds(params, now_ms, mode="stops")
     offset = integer_parameter(params.get("offset"), maximum=MAX_OFFSET)
-    rows = [r for r in limited_rows(store, "stop_observations", start, end, line, vehicle) if eligible(r)]
-    rows.sort(key=lambda r: (r["line"], r["vehicle_id"], r["stop_name"], r["stop_sequence"], r["scheduled_ms"]))
-    rows.sort(key=lambda r: (r["date_id"], r["observed_ms"]), reverse=True)
-    rows = rows[offset:offset + LIMIT]
+    if hasattr(store, "ordered_day"):
+        from paged_history import PAGE_LIMIT, page
+        rows, cursor = page(store, "stop_observations", start, end, params, line, vehicle)
+        response_limit = PAGE_LIMIT
+    else:
+        rows = [r for r in limited_rows(store, "stop_observations", start, end, line, vehicle) if eligible(r)]
+        rows.sort(key=lambda r: (r["line"], r["vehicle_id"], r["stop_name"], r["stop_sequence"], r["scheduled_ms"]))
+        rows.sort(key=lambda r: (r["date_id"], r["observed_ms"]), reverse=True)
+        rows = rows[offset:offset + LIMIT]
+        cursor, response_limit = None, LIMIT
     # Fetch details by primary key, then also compare observed_ms as in the D1 LEFT JOIN.
     details = store.stop_details(rows)
     result = []
     for row in rows:
         detail = details.get(tuple(row[k] for k in STOP_KEY), {})
         result.append({**mapped(row, STOP_FIELDS), **{v: detail.get(k) for k, v in DETAIL_FIELDS.items()}})
-    return {"records": result, "dbConfigured": True, "limit": LIMIT}
+    response = {"records": result, "dbConfigured": True, "limit": response_limit}
+    if hasattr(store, "ordered_day"):
+        response["nextCursor"] = cursor
+    return response
 
 
 class FirestoreHistoryStore:
@@ -138,6 +158,23 @@ class FirestoreHistoryStore:
             query = query.where(filter=FieldFilter("vehicle_id", "==", vehicle))
         for item in query.limit(limit).stream():
             yield item.to_dict()
+
+    def ordered_day(self, table, day, line, vehicle, after, limit):
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        from paged_history import SORTS
+        if table not in SORTS:
+            raise ValueError("Invalid table")
+        query = self.client.collection(f"{self.prefix}_{table}")
+        query = query.where(filter=FieldFilter("date_id", "==", day))
+        if line:
+            query = query.where(filter=FieldFilter("line", "==", line))
+        if vehicle:
+            query = query.where(filter=FieldFilter("vehicle_id", "==", vehicle))
+        for field, direction in SORTS[table]:
+            query = query.order_by(field, direction=direction)
+        if after:
+            query = query.start_after(after)
+        return [snapshot.to_dict() for snapshot in query.limit(limit).stream()]
 
     def stop_details(self, rows):
         # The importer hashes the original SQL primary key, not observed_ms.

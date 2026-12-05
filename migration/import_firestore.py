@@ -70,6 +70,16 @@ def scan(db, schemas, writer=None):
     for table in TABLES:
         count = 0
         for row in db.execute(f'SELECT * FROM "{table}"'):
+            if table == "trip_observations":
+                from datetime import datetime, timezone
+                from zoneinfo import ZoneInfo
+                try:
+                    day = datetime.fromtimestamp(row["first_seen_ms"] / 1000, timezone.utc).astimezone(
+                        ZoneInfo("Europe/Warsaw")).date().isoformat()
+                except (ValueError, TypeError, OverflowError, OSError) as exc:
+                    raise ValueError("Invalid trip first_seen_ms") from exc
+                if row["date_id"] != day:
+                    raise ValueError("Trip date_id does not match first_seen_ms in Warsaw; investigate before import")
             doc_id, data = document(row, schemas[table]["pk"])
             if writer:
                 writer(table, doc_id, data)

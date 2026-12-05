@@ -146,7 +146,7 @@ await clearAllHistoryRecords();
 console.log("OK: analityka na żywo, historia kursów i retencja 90 dni (IndexedDB/fallback)");
 
 // Zdalna historia jest stronicowana; błąd pobrania nie udaje pełnego sukcesu.
-const { loadHistoryWithStatus, loadHourlyObservations } =
+const { loadHistoryWithStatus, loadHourlyObservations, loadStopObservations } =
   await import("../src/lib/analyticsHistoryStore");
 const originalFetch = globalThis.fetch;
 Object.defineProperty(globalThis, "window", { value: {}, configurable: true });
@@ -162,6 +162,44 @@ try {
   const paged = await loadHistoryWithStatus();
   assert.equal(paged.remoteAvailable, true);
   assert.equal(calls, 2);
+  const cursorQueries: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input), "https://example.test");
+    const cursor = url.searchParams.get("cursor");
+    cursorQueries.push(cursor ?? "first");
+    assert.equal(
+      cursor ? url.searchParams.has("offset") : url.searchParams.get("offset"),
+      cursor ? false : "0",
+    );
+    return cursor
+      ? Response.json({ dbConfigured: true, limit: 2, records: [stored[0]], nextCursor: null })
+      : Response.json({
+          dbConfigured: true,
+          limit: 2,
+          records: [stored[0], stored[0]],
+          nextCursor: "next-page",
+        });
+  };
+  assert.equal((await loadHistoryWithStatus()).remoteAvailable, true);
+  assert.deepEqual(cursorQueries, ["first", "next-page"]);
+  const stopQueries: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input), "https://example.test");
+    const cursor = url.searchParams.get("cursor");
+    stopQueries.push(cursor ?? "first");
+    const row = { line: "S1" };
+    return cursor
+      ? Response.json({ dbConfigured: true, limit: 1, records: [], nextCursor: null })
+      : Response.json({ dbConfigured: true, limit: 1, records: [row], nextCursor: "stop-next" });
+  };
+  const stopRecords = await loadStopObservations({
+    fromDate: "2026-12-01",
+    toDate: "2026-12-05",
+    line: "S1",
+    vehicle: "",
+  });
+  assert.equal(stopRecords?.length, 1);
+  assert.deepEqual(stopQueries, ["first", "stop-next"]);
   let attempts = 0;
   globalThis.fetch = async () => {
     attempts += 1;

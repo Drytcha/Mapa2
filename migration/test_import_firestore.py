@@ -89,6 +89,16 @@ class MigrationTest(unittest.TestCase):
         result = migrate.run(self.path, "example", "staging1", client_factory=factory, verify=True)
         self.assertEqual(result["vehicle_position_observations"]["missing"], 1)
 
+    def test_mismatched_trip_date_stops_before_writes(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute("INSERT INTO trip_observations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                ("x", "2026-12-05", 1, "8", "02", "9", "end", "start", "end",
+                 None, None, None, None, 0, 0, 0, 1, 1))
+        client = FakeClient("example")
+        with self.assertRaisesRegex(ValueError, "date_id"):
+            migrate.run(self.path, "example", "staging1", True, lambda **kwargs: client)
+        self.assertEqual(client.commits, 0)
+
     def test_missing_table_fails_before_write(self):
         with sqlite3.connect(self.path) as db:
             db.execute("DROP TABLE stop_observations")

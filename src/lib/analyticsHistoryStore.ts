@@ -602,15 +602,24 @@ async function fetchHistoryPages<T>(
   if (!base) return null;
   try {
     const all: T[] = [];
+    let cursor: string | null = null;
+    const seenCursors = new Set<string>();
     for (let offset = 0; ;) {
-      const query = new URLSearchParams({ days: String(MAX_HISTORY_DAYS), offset: String(offset) });
+      const query = new URLSearchParams({ days: String(MAX_HISTORY_DAYS) });
+      if (cursor) query.set("cursor", cursor);
+      else query.set("offset", String(offset));
       if (range) {
         query.set("from", range.fromDate);
         query.set("to", range.toDate);
       }
       const res = await fetchHistoryPage(`${base}/${endpoint}?${query}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { records?: T[]; dbConfigured?: boolean; limit?: number };
+      const data = (await res.json()) as {
+        records?: T[];
+        dbConfigured?: boolean;
+        limit?: number;
+        nextCursor?: unknown;
+      };
       if (
         data.dbConfigured !== true ||
         !Array.isArray(data.records) ||
@@ -621,6 +630,18 @@ async function fetchHistoryPages<T>(
         throw new Error("Nieprawidłowa odpowiedź historii");
       all.push(...data.records);
       if (data.records.length < data.limit) return all;
+      if (data.nextCursor != null) {
+        if (
+          typeof data.nextCursor !== "string" ||
+          !data.nextCursor ||
+          seenCursors.has(data.nextCursor)
+        )
+          throw new Error("Nieprawidłowy kursor historii");
+        cursor = data.nextCursor;
+        seenCursors.add(cursor);
+      } else if (cursor) {
+        throw new Error("Brak kursora następnej strony historii");
+      }
       offset += data.records.length;
       if (offset >= 1_000_000) throw new Error("Przekroczono limit pobierania historii");
     }
@@ -727,20 +748,24 @@ export async function loadStopObservations(params: {
   if (!base || typeof window === "undefined" || (!params.line && !params.vehicle)) return null;
   try {
     const records: StopObservation[] = [];
+    let cursor: string | null = null;
+    const seenCursors = new Set<string>();
     for (let offset = 0; offset < 1_000_000;) {
       const query = new URLSearchParams({
         from: params.fromDate,
         to: params.toDate,
         line: params.line,
         vehicle: params.vehicle,
-        offset: String(offset),
       });
+      if (cursor) query.set("cursor", cursor);
+      else query.set("offset", String(offset));
       const response = await fetchHistoryPage(`${base}/stops?${query}`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as {
         records?: StopObservation[];
         dbConfigured?: boolean;
         limit?: number;
+        nextCursor?: unknown;
       };
       if (
         data.dbConfigured !== true ||
@@ -753,6 +778,18 @@ export async function loadStopObservations(params: {
       records.push(...data.records);
       if (data.records.length < data.limit)
         return records.filter((record) => !isExcludedHistoryRoute(record.line));
+      if (data.nextCursor != null) {
+        if (
+          typeof data.nextCursor !== "string" ||
+          !data.nextCursor ||
+          seenCursors.has(data.nextCursor)
+        )
+          throw new Error("Nieprawidłowy kursor przystanków");
+        cursor = data.nextCursor;
+        seenCursors.add(cursor);
+      } else if (cursor) {
+        throw new Error("Brak kursora następnej strony przystanków");
+      }
       offset += data.records.length;
     }
     throw new Error("Przekroczono limit pobierania historii przystanków");

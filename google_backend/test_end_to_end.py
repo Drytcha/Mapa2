@@ -21,15 +21,18 @@ class Reference:
         self.store, self.collection, self.id = store, collection, doc_id
     def get(self, transaction=None):
         return Snapshot(self, self.store.get((self.collection, self.id)))
+    def delete(self):
+        self.store.pop((self.collection, self.id), None)
 
 class Query:
     def __init__(self, store, name):
-        self.store, self.name, self.filters, self.sort, self.cap = store, name, [], None, None
+        self.store, self.name, self.filters, self.sort, self.cap, self.cursor = store, name, [], [], None, None
     def document(self, doc_id): return Reference(self.store, self.name, doc_id)
     def where(self, *, filter):
         self.filters.append(filter)
         return self
-    def order_by(self, name): self.sort = name; return self
+    def order_by(self, name, direction=None): self.sort.append((name, direction)); return self
+    def start_after(self, cursor): self.cursor = cursor; return self
     def limit(self, value): self.cap = value; return self
     def stream(self):
         rows = [Snapshot(Reference(self.store, coll, doc), data)
@@ -43,7 +46,12 @@ class Query:
                 if f.op_string == "<=" and val > f.value: return False
             return True
         rows = list(filter(matches, rows))
-        if self.sort: rows.sort(key=lambda x: x.data[self.sort])
+        for field, direction in reversed(self.sort):
+            rows.sort(key=lambda x: x.data[field], reverse=direction == "DESCENDING")
+        if self.cursor:
+            key = tuple(self.cursor[field] for field, _ in self.sort)
+            keys = [tuple(row.data[field] for field, _ in self.sort) for row in rows]
+            rows = rows[keys.index(key) + 1:]
         return iter(rows[:self.cap])
 
 class Transaction:

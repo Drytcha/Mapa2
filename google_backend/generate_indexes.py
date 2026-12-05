@@ -12,14 +12,22 @@ def generate(prefix):
         raise ValueError("Invalid prefix")
     def index(table, fields):
         return {"collectionGroup": f"{prefix}_{table}", "queryScope": "COLLECTION",
-                "fields": [{"fieldPath": field, "order": "ASCENDING"} for field in fields]}
-    return {"indexes": [
-        index("vehicle_position_observations", ["vehicle_id", "date_id", "observed_ms"]),
-        index("stop_observations", ["line", "date_id"]),
-        index("stop_observations", ["vehicle_id", "date_id"]),
-        index("stop_observations", ["line", "vehicle_id", "date_id"]),
-    ], "fieldOverrides": [{"collectionGroup": f"{prefix}_vehicle_position_observations",
-                            "fieldPath": "raw_json", "indexes": []}]}
+                "fields": [{"fieldPath": field, "order": direction} for field, direction in fields]}
+    asc, desc = "ASCENDING", "DESCENDING"
+    indexes = [
+        index("vehicle_position_observations", [("vehicle_id", asc), ("date_id", asc), ("observed_ms", asc)]),
+        index("trip_observations", [("date_id", asc), ("first_seen_ms", desc), ("id", desc)]),
+        index("hourly_observations", [("date_id", asc), ("hour", desc), ("line", asc), ("vehicle_id", asc)]),
+    ]
+    # Stop searches accept line, vehicle, or both. Equality fields precede sort fields.
+    for filters in [("line",), ("vehicle_id",), ("line", "vehicle_id")]:
+        fields = [("date_id", asc)] + [(name, asc) for name in filters] + [("observed_ms", desc)]
+        fields += [(name, asc) for name in ("line", "vehicle_id") if name not in filters]
+        fields += [("stop_name", asc), ("stop_sequence", asc), ("scheduled_ms", asc)]
+        indexes.append(index("stop_observations", fields))
+    return {"indexes": indexes,
+            "fieldOverrides": [{"collectionGroup": f"{prefix}_vehicle_position_observations",
+                                "fieldPath": "raw_json", "indexes": []}]}
 
 
 def main():
