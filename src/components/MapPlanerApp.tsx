@@ -336,14 +336,14 @@ function MapPlanerWorkspace() {
     let restoring = false;
     const restore = () => {
       restoring = true;
-      if (!isStaff && isAnalyticsPath(window.location.pathname, base)) {
+      if (!isPlanner && isAnalyticsPath(window.location.pathname, base)) {
         window.history.replaceState(
           window.history.state,
           "",
           analyticsUrl(window.location.href, base, false),
         );
         if (useSidebarNavigation.getState().view === "analytics") sidebarActions.setView("home");
-      } else if (!isStaff && useSidebarNavigation.getState().view === "analytics") {
+      } else if (!isPlanner && useSidebarNavigation.getState().view === "analytics") {
         sidebarActions.setView("home");
       } else if (isAnalyticsPath(window.location.pathname, base)) {
         sidebarActions.openView("analytics");
@@ -356,6 +356,10 @@ function MapPlanerWorkspace() {
     restore();
     const unsubscribe = useSidebarNavigation.subscribe((state, previous) => {
       if (restoring || state.view === previous.view) return;
+      if (!isPlanner && state.view === "analytics") {
+        sidebarActions.setView("home");
+        return;
+      }
       const onAnalytics = isAnalyticsPath(window.location.pathname, base);
       if ((state.view === "analytics") === onAnalytics) return;
       // Only own the analytics route; do not rewrite unrelated deep links.
@@ -371,7 +375,7 @@ function MapPlanerWorkspace() {
       unsubscribe();
       window.removeEventListener("popstate", restore);
     };
-  }, [isStaff]);
+  }, [isPlanner]);
 
   // Bezpośredni link ?planista=1 lub ?dyspozytor=1 / ?dyspo=1 otwiera logowanie służbowe bez eksponowania go w UI pasażera.
   useEffect(() => {
@@ -3079,7 +3083,7 @@ function MapPlanerWorkspace() {
               ) : null
             }
             analyticsContent={
-              isStaff && sidebarView === "analytics" ? (
+              isPlanner && sidebarView === "analytics" ? (
                 <Suspense
                   fallback={
                     <div className="flex flex-1 items-center justify-center p-4 text-body text-mute">
@@ -3117,7 +3121,7 @@ function MapPlanerWorkspace() {
                     isPlanner={isPlanner}
                     initialLine={tripsHistoryLine}
                     onOpenAnalytics={
-                      isStaff
+                      isPlanner
                         ? (line) => {
                             setAnalyticsHistoryLine(line);
                             sidebarActions.setView("analytics");

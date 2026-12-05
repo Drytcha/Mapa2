@@ -1,3 +1,4 @@
+import { fullDutyCode } from "../src/lib/core/dutyCode";
 import assert from "node:assert/strict";
 import {
   MAX_HISTORY_DAYS,
@@ -5,8 +6,6 @@ import {
   computeHistoryAnalytics,
   computeLiveAnalytics,
   loadAllHistoryRecords,
-  historyGatewayHeaders,
-  shouldRetryHistoryNetworkError,
   recordLiveVehiclesToHistory,
   shiftDateIdDays,
 } from "../src/lib/analyticsHistoryStore";
@@ -23,6 +22,8 @@ function makeBus(overrides: Partial<LiveBusVehicle>): LiveBusVehicle {
     routeColor: "#0d4f3b",
     brigade: "2/03",
     kursowka: "2/03",
+    dutyCode: "2/03",
+    dutyStatus: "confirmed",
     tripId: null,
     headsign: "Piaskowa Góra",
     lat: 50.77,
@@ -36,29 +37,11 @@ function makeBus(overrides: Partial<LiveBusVehicle>): LiveBusVehicle {
   };
 }
 
-assert.equal(shouldRetryHistoryNetworkError({ "X-API-Key": "public-key" }), false);
-assert.equal(shouldRetryHistoryNetworkError({ Accept: "application/json" }), true);
-
-// API Gateway key is public but must never be sent to another origin or a Worker.
-const gw = "https://demo.example.gateway.dev";
-assert.equal(
-  historyGatewayHeaders(`${gw}/api/history/trips`, gw, " public-key ")["X-API-Key"],
-  "public-key",
-);
-assert.equal(
-  historyGatewayHeaders("https://evil.example/api/history/trips", gw, "key")["X-API-Key"],
-  undefined,
-);
-assert.equal(historyGatewayHeaders(`${gw}/internal/collect`, gw, "key")["X-API-Key"], undefined);
-assert.equal(
-  historyGatewayHeaders(
-    "https://example.workers.dev/api/history/trips",
-    "https://example.workers.dev",
-    "key",
-  )["X-API-Key"],
-  undefined,
-);
-assert.equal(historyGatewayHeaders(`${gw}/api/history/trips`, gw, "")["X-API-Key"], undefined);
+assert.equal(fullDutyCode("03"), null);
+assert.equal(fullDutyCode("3"), null);
+assert.equal(fullDutyCode("18/03"), "18/03");
+assert.equal(fullDutyCode("8/02"), "8/02");
+assert.equal(fullDutyCode("WY/04"), null);
 
 await clearAllHistoryRecords();
 
@@ -77,13 +60,14 @@ const uncertain = makeBus({
   brigade: "04",
   kursowka: "",
   dutyCode: null,
+  dutyStatus: "unresolved",
   headsign: null,
   upcomingStops: [],
   delaySeconds: 0,
   delayKnown: false,
 });
 const unknownAnalytics = computeLiveAnalytics([uncertain]);
-assert.equal(unknownAnalytics.rows[0].brigade, "nr 04");
+assert.equal(unknownAnalytics.rows[0].brigade, "—");
 assert.equal(unknownAnalytics.rows[0].delayKnown, false);
 assert.equal(unknownAnalytics.measuredVehicles, 0);
 assert.equal(unknownAnalytics.highestDelay, null);
@@ -188,6 +172,13 @@ try {
   const paged = await loadHistoryWithStatus();
   assert.equal(paged.remoteAvailable, true);
   assert.equal(calls, 2);
+  globalThis.fetch = async () =>
+    Response.json({ dbConfigured: true, limit: 2, records: [{ ...stored[0], brigade: "03" }] });
+  assert.equal(
+    (await loadHistoryWithStatus()).records[0].brigade,
+    "—",
+    "stara historia nie pokazuje numeru jako brygady",
+  );
   const cursorQueries: string[] = [];
   globalThis.fetch = async (input) => {
     const url = new URL(String(input), "https://example.test");

@@ -439,7 +439,8 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
 
     // Stary schemat wymaga liczbowego opóźnienia; nie zapisuj zera-zastępnika jako punktualności.
     if (!line || !hasUsableDelay(pos)) continue;
-    const brigade = String(pos.brigade ?? "").trim() || "—";
+    // GPS podaje tylko numer; bez dopasowania do rozkładu nie znamy brygady.
+    const brigade = "—";
     const destination = String(pos.headsign ?? "").trim() || "—";
     // `delay` jest w milisekundach → sekundy → minuty (jak `vehicleDelayMinutes()`).
     const delaySeconds = Math.round(Number(pos.delay ?? 0) / 1000);

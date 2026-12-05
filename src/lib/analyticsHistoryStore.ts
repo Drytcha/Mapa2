@@ -1,9 +1,10 @@
+import { fullDutyCode } from "@/lib/core/dutyCode";
 import { isExcludedHistoryRoute } from "@/lib/core/historyRoutes";
 /**
  * Trwały magazyn danych historycznych GPS (IndexedDB, retencja do 90 dni / 3 miesięcy)
  * oraz funkcje analityczne na żywo i historyczne (punktualność, opóźnienia, historia kursów).
  */
-import { HISTORY_API_GATEWAY_KEY, HISTORY_API_URL, STATIC_PAGES } from "@/config/env";
+import { HISTORY_API_URL, STATIC_PAGES } from "@/config/env";
 import type { LiveBusVehicle } from "@/lib/types";
 import { reportDiagnostic } from "./core/diagnostics";
 
@@ -155,14 +156,7 @@ export function computeLiveAnalytics(
     .map((v) => ({
       vehicleId: v.vehicleId,
       line: v.routeName || "—",
-      brigade:
-        v.kursowka ||
-        v.dutyCode ||
-        (v.gpsDutyEstimate
-          ? `szac. ${v.gpsDutyEstimate.code}`
-          : v.brigade
-            ? `nr ${v.brigade}`
-            : "—"),
+      brigade: (v.dutyStatus === "confirmed" ? fullDutyCode(v.dutyCode) : null) || "—",
       destination: destinations.get(v.vehicleId) || v.headsign || "—",
       delayMin: vehicleDelayMinutes(v),
       delayKnown: v.delayKnown !== false,
@@ -437,7 +431,10 @@ export async function recordLiveVehiclesToHistory(
         dateId,
         hour: prev?.hour ?? hour,
         line: bus.routeName,
-        brigade: bus.kursowka || bus.dutyCode || bus.brigade || prev?.brigade || "—",
+        brigade:
+          (bus.dutyStatus === "confirmed" ? fullDutyCode(bus.dutyCode) : null) ||
+          fullDutyCode(prev?.brigade) ||
+          "—",
         vehicleId: bus.vehicleId,
         destination: bus.headsign || prev?.destination || "—",
         firstStop: prev?.firstStop || firstStop,
@@ -494,7 +491,10 @@ export async function recordLiveVehiclesToHistory(
             dateId,
             hour: prev?.hour ?? hour,
             line: bus.routeName,
-            brigade: bus.kursowka || bus.dutyCode || bus.brigade || prev?.brigade || "—",
+            brigade:
+              (bus.dutyStatus === "confirmed" ? fullDutyCode(bus.dutyCode) : null) ||
+              fullDutyCode(prev?.brigade) ||
+              "—",
             vehicleId: bus.vehicleId,
             destination: bus.headsign || prev?.destination || "—",
             firstStop: prev?.firstStop || firstStop,
@@ -570,41 +570,8 @@ export function historyApiBase(): string | null {
   );
 }
 
-/** A browser API key is public and only identifies a quota consumer, not a user. */
-export function historyGatewayHeaders(
-  url: string,
-  configured: string,
-  key: string,
-): Record<string, string> {
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (!key.trim()) return headers;
-  try {
-    const endpoint = new URL(url);
-    const origin = new URL(configured.trim());
-    if (
-      origin.protocol === "https:" &&
-      origin.hostname.endsWith(".gateway.dev") &&
-      !origin.username &&
-      !origin.password &&
-      !origin.port &&
-      endpoint.origin === origin.origin &&
-      endpoint.pathname.startsWith("/api/history/")
-    ) {
-      headers["X-API-Key"] = key.trim();
-    }
-  } catch {
-    /* Never send the key to an invalid or unconfigured origin. */
-  }
-  return headers;
-}
-
-/** Gateway-generated errors may lack CORS and surface as indistinguishable network errors. */
-export function shouldRetryHistoryNetworkError(headers: Record<string, string>): boolean {
-  return !headers["X-API-Key"];
-}
-
 async function fetchHistoryPage(url: string): Promise<Response> {
-  const headers = historyGatewayHeaders(url, HISTORY_API_URL, HISTORY_API_GATEWAY_KEY);
+  const headers = { Accept: "application/json" };
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     const controller = new AbortController();
@@ -612,7 +579,6 @@ async function fetchHistoryPage(url: string): Promise<Response> {
     try {
       const response = await fetch(url, {
         headers,
-        redirect: headers["X-API-Key"] ? "error" : "follow",
         cache: "no-store",
         signal: controller.signal,
       });
@@ -620,9 +586,6 @@ async function fetchHistoryPage(url: string): Promise<Response> {
       if (response.ok || response.status < 500) return response;
       lastError = new Error(`HTTP ${response.status}`);
     } catch (error) {
-      // A quota 429 without CORS looks like a network failure in browsers.
-      // Do not amplify throttled traffic with immediate retries.
-      if (!shouldRetryHistoryNetworkError(headers)) throw error;
       lastError = error;
     } finally {
       clearTimeout(timer);
@@ -717,12 +680,16 @@ export async function loadHistoryWithStatus(range?: {
     })(),
   ]);
   const remoteAvailable = remoteResult !== null;
-  const remote = (remoteResult ?? []).filter((r) => !isExcludedHistoryRoute(r.line));
-  const local = allLocal.filter(
-    (r) =>
-      !isExcludedHistoryRoute(r.line) &&
-      (!range || (r.dateId >= range.fromDate && r.dateId <= range.toDate)),
-  );
+  const remote = (remoteResult ?? [])
+    .filter((r) => !isExcludedHistoryRoute(r.line))
+    .map((r) => ({ ...r, brigade: fullDutyCode(r.brigade) || "—" }));
+  const local = allLocal
+    .filter(
+      (r) =>
+        !isExcludedHistoryRoute(r.line) &&
+        (!range || (r.dateId >= range.fromDate && r.dateId <= range.toDate)),
+    )
+    .map((r) => ({ ...r, brigade: fullDutyCode(r.brigade) || "—" }));
   if (remote.length === 0) return { records: local, remoteAvailable };
   if (local.length === 0) return { records: remote, remoteAvailable };
 
@@ -730,7 +697,12 @@ export async function loadHistoryWithStatus(range?: {
   for (const r of local) merged.set(r.id, r);
   for (const r of remote) {
     const previous = merged.get(r.id);
-    if (!previous || r.lastSeenMs >= previous.lastSeenMs) merged.set(r.id, r);
+    if (!previous || r.lastSeenMs >= previous.lastSeenMs) {
+      merged.set(r.id, {
+        ...r,
+        brigade: fullDutyCode(r.brigade) || fullDutyCode(previous?.brigade) || "—",
+      });
+    }
   }
   return { records: Array.from(merged.values()), remoteAvailable };
 }

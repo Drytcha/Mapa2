@@ -641,7 +641,7 @@ function MapInfoSidebarInner({
               }}
             />
           )}
-          {isStaff && (
+          {isPlanner && (
             <SidebarNavItem
               testId="sidebar-nav-analytics"
               icon={<BarChart3 className="h-4 w-4" />}
@@ -866,7 +866,7 @@ function MapInfoSidebarInner({
                 icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
               />
 
-              {isStaff && (
+              {isPlanner && (
                 <RailButton
                   testId="rail-analytics"
                   label="Panel: Analityka (na żywo i historia)"
@@ -1621,7 +1621,7 @@ function MapInfoSidebarInner({
               {kursowkiContent}
             </SidebarViewBoundary>
           )}
-          {isStaff && view === "analytics" && analyticsContent && (
+          {isPlanner && view === "analytics" && analyticsContent && (
             <SidebarViewBoundary scope="analytics" onClose={() => setView("home")}>
               {analyticsContent}
             </SidebarViewBoundary>

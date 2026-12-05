@@ -107,8 +107,6 @@ export const OFFICIAL_GTFS_PROXY_ENDPOINT = "/api/transit/gtfs";
  */
 export const HISTORY_API_URL = pick("VITE_HISTORY_API_URL") || "";
 
-/** Publiczny identyfikator klienta API Gateway, nie sekret ani autoryzacja użytkownika. */
-export const HISTORY_API_GATEWAY_KEY = pick("VITE_HISTORY_API_GATEWAY_KEY") || "";
 
 /** Alternatywne URL-e pliku z edycjami tras linii (publikowane przez Planistę). */
 export const ROUTE_OVERRIDES_URL = pick("VITE_ROUTE_OVERRIDES_URL");

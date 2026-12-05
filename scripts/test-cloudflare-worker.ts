@@ -606,6 +606,7 @@ try {
             {
               vehicle: { id: "1" },
               routeName: "5",
+              brigade: "03",
               timestamp: now,
               delay: 120_000,
               headsign: "Centrum",
@@ -641,7 +642,10 @@ try {
   const positions = writes.filter((entry) =>
     entry.sql.includes("INSERT INTO vehicle_position_observations"),
   );
+  const tripWrite = writes.find((entry) => entry.sql.includes("INSERT INTO trip_observations"));
+  assert.equal(tripWrite?.values[4], "—", "surowy numer GPS nie jest brygadą");
   assert.equal(positions.length, 2);
+  assert.equal(positions[0].values[7], "03", "surowy numer pozostaje w próbce GPS");
   assert.equal(positions[1].values[0], "2", "pozycja bez wiarygodnego opóźnienia jest zapisywana");
   assert.deepEqual(positions[0].values.slice(0, 6), [
     "1",

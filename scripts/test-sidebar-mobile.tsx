@@ -42,7 +42,7 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   assert.match(mobile, /data-testid="sidebar-navigation"[^>]*class="flex flex-col/);
   assert.match(mobile, /data-testid="sidebar-sections"/);
   assert.doesNotMatch(mobile, /grid-cols-2/);
-  if (role === "traveler") assert.doesNotMatch(mobile, /data-testid="sidebar-nav-analytics"/);
+  if (role !== "planner") assert.doesNotMatch(mobile, /data-testid="sidebar-nav-analytics"/);
   else assert.match(mobile, /data-testid="sidebar-nav-analytics"/);
   assert.match(mobile, /data-testid="sidebar-nav-history"/);
   assert.match(mobile, /data-testid="sidebar-nav-lines"/);
@@ -62,14 +62,14 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   assert.match(mobileAside, /h-\[calc\(100dvh-12px\)\]/);
   assert.match(mobileAside, /rounded-2xl/);
   assert.match(mobile, /data-testid="map-sidebar-toggle"/);
-  if (role !== "traveler") {
+  if (role === "planner") {
     assert.ok(
       mobile.indexOf('data-testid="sidebar-nav-analytics"') <
         mobile.indexOf('data-testid="sidebar-favorite-stops"'),
     );
   }
   const desktop = renderToStaticMarkup(<MapInfoSidebar {...props} showRail />);
-  if (role === "traveler") assert.doesNotMatch(desktop, /data-testid="rail-analytics"/);
+  if (role !== "planner") assert.doesNotMatch(desktop, /data-testid="rail-analytics"/);
   else assert.match(desktop, /data-testid="rail-analytics"/);
   assert.match(desktop, /data-testid="rail-history"/);
   assert.doesNotMatch(
@@ -98,7 +98,7 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
     ["lines", "Widok linii"],
   ] as const) {
     const detail = renderToStaticMarkup(<MapInfoSidebar {...props} showRail={false} view={view} />);
-    if (role === "traveler" && view === "analytics") {
+    if (role !== "planner" && view === "analytics") {
       assert.doesNotMatch(detail, new RegExp(label));
       continue;
     }
@@ -115,7 +115,7 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
     assert.match(desktopDetail, /data-mobile-full="false"/);
   }
 }
-console.log("OK: analityka w menu dla służb; historia dla wszystkich ról");
+console.log("OK: analityka w menu tylko dla planisty; historia dla wszystkich ról");
 
 // Sprawdzenie rzeczywistych kliknięć w telefonicznym menu, nie tylko SSR.
 const { JSDOM } = await import("jsdom");
@@ -135,8 +135,8 @@ await act(async () => {
   root.render(
     <MapInfoSidebar
       {...base}
-      role="dispatcher"
-      isDispatcher
+      role="planner"
+      isPlanner
       showRail={false}
       onViewChange={(view) => {
         lastView = view;

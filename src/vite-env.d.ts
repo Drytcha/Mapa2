@@ -23,8 +23,6 @@ interface ImportMetaEnv {
   readonly VITE_APP_NAME?: string;
   /** Origin Workera Cloudflare z API wspólnej historii kursów (`worker/index.ts`). */
   readonly VITE_HISTORY_API_URL?: string;
-  /** Publiczny klucz identyfikujący projekt dla limitu API Gateway. */
-  readonly VITE_HISTORY_API_GATEWAY_KEY?: string;
 }
 
 interface ImportMeta {
