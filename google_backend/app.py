@@ -81,6 +81,16 @@ def create_app(client=None, token_verifier=None, clock=None, source=None, collec
         except Exception:
             return False
 
+    @app.post("/internal/scheduler-check")
+    def scheduler_check():
+        # Isolated deployment tests can check the same OIDC policy without writes.
+        if os.environ.get("SCHEDULER_PROBE_ENABLED", "false").lower() != "true":
+            return jsonify(ok=False, error="Not found"), 404
+        if not authorized():
+            return jsonify(ok=False, error="Unauthorized"), 401
+        app.logger.warning("scheduler_probe_authenticated")
+        return jsonify(ok=True)
+
     @app.post("/internal/collect")
     def collect():
         if not authorized():

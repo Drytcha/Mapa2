@@ -30,6 +30,15 @@ class AppTest(unittest.TestCase):
             self.assertEqual(self.client.post("/internal/collect", headers={"Authorization":"Bearer valid"}).status_code, 503)
         self.assertEqual(self.calls, [])
 
+    def test_scheduler_probe_disabled_by_default_and_requires_oidc(self):
+        with patch.dict(os.environ, {"SCHEDULER_PROBE_ENABLED": "false"}):
+            self.assertEqual(self.client.post("/internal/scheduler-check").status_code, 404)
+        with patch.dict(os.environ, {"SCHEDULER_PROBE_ENABLED": "true"}):
+            self.assertEqual(self.client.post("/internal/scheduler-check").status_code, 401)
+            self.assertEqual(self.client.post("/internal/scheduler-check", headers={"Authorization":"Bearer wrong"}).status_code, 401)
+            self.assertEqual(self.client.post("/internal/scheduler-check", headers={"Authorization":"Bearer valid"}).status_code, 200)
+        self.assertEqual(self.calls, [])
+
     def test_empty_feed_no_database_or_lease(self):
         result = self.client.post("/internal/collect", headers={"Authorization":"Bearer valid"})
         self.assertEqual(result.json["mutations"], 0)
