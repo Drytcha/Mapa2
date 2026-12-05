@@ -1,3 +1,11 @@
+import ManualDutyEditor from "./ManualDutyEditor";
+import {
+  applyManualAssignments,
+  loadManualAssignments,
+  manualDutyStorage,
+  saveManualAssignments,
+  type ManualDutyAssignment,
+} from "@/lib/engine/manualDutyAssignments";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -195,6 +203,28 @@ export default function BrigadesPanel({
   );
   const [missingBrigade, setMissingBrigade] = useState<string | null>(null);
   const [result, setResult] = useState<BrigadesResult | null>(null);
+  const [manualEditorOpen, setManualEditorOpen] = useState(false);
+  const [manualByDate, setManualByDate] = useState<Record<string, ManualDutyAssignment[]>>({});
+  const manualAssignments = useMemo(
+    () =>
+      showTechnicalNotes
+        ? (manualByDate[dateId] ?? loadManualAssignments(manualDutyStorage(), dateId))
+        : [],
+    [dateId, manualByDate, showTechnicalNotes],
+  );
+  const plannerItems = useMemo(() => {
+    if (!result) return [];
+    const items =
+      showTechnicalNotes && manualAssignments.length
+        ? applyManualAssignments(result.items, manualAssignments).items
+        : result.items;
+    const line = lineId.trim().toUpperCase();
+    return showTechnicalNotes && line !== "ALL"
+      ? items.filter(
+          (item) => item.unassigned || item.lineIds.includes(line) || item.primaryLine === line,
+        )
+      : items;
+  }, [result, manualAssignments, lineId, showTechnicalNotes]);
   const [resultKey, setResultKey] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -320,7 +350,7 @@ export default function BrigadesPanel({
   // exceeded”, czyli #185. Lista pozycji jest tylko do wyświetlania, więc
   // filtrujemy płytko (bez kopiowania) i zachowujemy tożsamość elementów.
   const visibleItems = useMemo(() => {
-    const items = result?.items ?? [];
+    const items = plannerItems;
     if (showTechnicalNotes)
       return canLoadToPlanner ? items : items.filter((item) => !item.unassigned);
     return items.filter(
@@ -329,7 +359,7 @@ export default function BrigadesPanel({
         (item.trips.some((trip) => !isPlannerOnlyLine(trip.lineId)) ||
           item.lineIds.some((line) => !isPlannerOnlyLine(line))),
     );
-  }, [result, showTechnicalNotes, canLoadToPlanner]);
+  }, [plannerItems, showTechnicalNotes, canLoadToPlanner]);
 
   useEffect(() => {
     if (!routes.length) return;
@@ -343,13 +373,20 @@ export default function BrigadesPanel({
     setDetail(null);
     setMobileView("list");
     setListLimit(100);
-    loadBrigades(routes, lineId, dateId)
+    loadBrigades(routes, showTechnicalNotes ? "all" : lineId, dateId)
       .then((data) => {
         if (!cancelled) {
           setResult(data);
           setResultKey(`${lineId}|${dateId}`);
           const firstVisible = showTechnicalNotes
-            ? data.items.find((item) => canLoadToPlanner || !item.unassigned)
+            ? data.items.find(
+                (item) =>
+                  (canLoadToPlanner || !item.unassigned) &&
+                  (lineId === "all" ||
+                    item.unassigned ||
+                    item.lineIds.includes(lineId.toUpperCase()) ||
+                    item.primaryLine === lineId.toUpperCase()),
+              )
             : data.items.find(
                 (item) =>
                   !item.unassigned &&
@@ -973,6 +1010,32 @@ export default function BrigadesPanel({
           <RefreshCw className={cn("h-3 w-3", loading && "animate-spin")} />
         </button>
       </div>
+
+      {showTechnicalNotes && canLoadToPlanner && (
+        <div className="shrink-0">
+          <button
+            type="button"
+            onClick={() => setManualEditorOpen((open) => !open)}
+            aria-expanded={manualEditorOpen}
+            data-testid="manual-duty-toggle"
+            className="rounded-md border border-brand/30 bg-brand-soft px-3 py-1.5 text-2sm font-bold text-brand-ink"
+          >
+            {manualEditorOpen ? "Zamknij przypisywanie kursów" : "Przypisz kursy do brygad"}
+          </button>
+          {manualEditorOpen && result && resultKey === `${lineId}|${dateId}` && (
+            <ManualDutyEditor
+              key={dateId}
+              items={result.items}
+              assignments={manualAssignments}
+              onSave={(next) => {
+                if (!saveManualAssignments(manualDutyStorage(), dateId, next)) return false;
+                setManualByDate((previous) => ({ ...previous, [dateId]: next }));
+                return true;
+              }}
+            />
+          )}
+        </div>
+      )}
 
       {/* ── Pasek wyboru linii (wszystkie 22 linie z gtfs.walbrzych.eu) ──── */}
       <div
@@ -1892,6 +1955,11 @@ export default function BrigadesPanel({
                         <div className="flex flex-wrap items-center justify-between gap-1.5">
                           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                             {lineBadge(trip.lineId, true)}
+                            {trip.manualAssignment && (
+                              <span className="text-tiny font-bold text-brand-ink">
+                                Przypisano ręcznie
+                              </span>
+                            )}
                             <span className="metric flex items-center gap-0.5 whitespace-nowrap text-2sm font-bold">
                               <span className="text-brand-ink">
                                 {formatBrigadeClock(trip.startMs)}
@@ -2007,6 +2075,11 @@ export default function BrigadesPanel({
                         <span className="text-ink">{formatBrigadeClock(trip.endMs)}</span>
                       </span>
                       <span className="order-last col-span-full flex min-w-0 items-center gap-1 sm:order-none sm:col-span-1">
+                        {trip.manualAssignment && (
+                          <span className="text-tiny font-bold text-brand-ink">
+                            Przypisano ręcznie
+                          </span>
+                        )}
                         {technical && (
                           <span className="shrink-0 rounded bg-warning/15 px-1 text-3xs font-extrabold uppercase text-warning">
                             {["WY", "ZJ"].includes(trip.lineId.toUpperCase()) ? "dojazd" : "techn."}
