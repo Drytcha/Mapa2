@@ -69,20 +69,11 @@ export default function HistoricalTripDetail({ record }: { record: HistoricalTri
   }, [record]);
   return (
     <section data-testid="historical-trip-stops" className="min-w-0">
-      <p className="mt-1 text-tiny leading-relaxed text-mute">
-        Godziny są planowane według aktualnie dostępnego GTFS. Dane GPS nie zawierają potwierdzonych
-        czasów ani opóźnień na poszczególnych przystankach.
-      </p>
       {loading ? (
         <p className="mt-2 text-2sm text-mute">Wyszukiwanie w rozkładzie…</p>
       ) : (
         <>
-          {estimated && (
-            <p className="mt-2 text-tiny text-mute">
-              Kurs rozkładowy dopasowany szacunkowo na podstawie co najmniej trzech zgodnych
-              obserwacji.
-            </p>
-          )}
+          {estimated && <p className="mt-2 text-body text-mute">Kurs dopasowany szacunkowo.</p>}
           {!stops && (
             <p className="mt-2 text-2sm text-mute">
               Nie udało się jednoznacznie dopasować kursu do dostępnego GTFS. Pełna lista

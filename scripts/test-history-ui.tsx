@@ -5,7 +5,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import HistoryCharts from "../src/components/HistoryCharts";
 import HistoryHeatmap from "../src/components/HistoryHeatmap";
 import StopDelayList from "../src/components/StopDelayList";
-import TripStopTimeline, { pairTripStops } from "../src/components/TripStopTimeline";
+import TripStopTimeline, {
+  pairTripStops,
+  roundedGpsMinutes,
+} from "../src/components/TripStopTimeline";
 import type { StopObservation } from "../src/lib/analyticsHistoryStore";
 import HistoricalTripDetail from "../src/components/HistoricalTripDetail";
 import { formatLocalDateId, type HistoricalTripRecord } from "../src/lib/analyticsHistoryStore";
@@ -125,8 +128,7 @@ assert.match(list, /bg-green-800/);
 assert.match(list, /bg-amber-400/);
 assert.equal(renderToStaticMarkup(<StopDelayList rows={[]} />), "");
 const stops = renderToStaticMarkup(<HistoricalTripDetail record={record} />);
-assert.match(stops, /Godziny są planowane/);
-assert.match(stops, /nie zawierają potwierdzonych czasów/);
+assert.match(stops, /Wyszukiwanie w rozkładzie/);
 const stopHistorySource = readFileSync("src/components/StopHistoryPanel.tsx", "utf8");
 assert.match(
   stopHistorySource,
@@ -167,10 +169,21 @@ const timeline = renderToStaticMarkup(
 );
 assert.match(timeline, /Plac.*742/);
 assert.match(timeline, /Centrum.*744/);
-assert.match(timeline, /GPS: przyspieszenie 1 min 1 s/);
-assert.match(timeline, /Brak obserwacji GPS/);
+assert.match(timeline, /Przyspieszenie 1 min/);
+assert.match(timeline, /<s class="metric">/);
+assert.doesNotMatch(timeline, /1 s|odczyt/);
+for (const [ms, expected] of [
+  [30000, 0],
+  [30001, 1],
+  [90000, 1],
+  [110000, 2],
+  [-90000, -1],
+  [-110000, -2],
+])
+  assert.equal(roundedGpsMinutes(ms), expected);
+assert.match(timeline, /Brak GPS/);
 assert.match(timeline, /Nieprzypisane obserwacje/);
-assert.match(timeline, /nie jest potwierdzeniem odjazdu/);
+assert.match(timeline, /nie potwierdzony odjazd/);
 assert.doesNotMatch(timeline, /faktyczny odjazd|punktualnie/);
 const fallback = renderToStaticMarkup(<TripStopTimeline stops={null} observations={[sample]} />);
 assert.match(fallback, /Zapisane obserwacje GPS/);
@@ -197,7 +210,7 @@ assert.match(tripSource, /potwierdzenie\s+odjazdów/);
 assert.match(tripSource, /<HistoricalTripDetail record=\{selectedTrip\}/);
 assert.match(tripSource, /history-trip-header/);
 assert.match(tripSource, /sticky -top-3/);
-assert.match(timeline, /Plan:/);
+assert.match(timeline, /Szacowana godzina według GPS/);
 assert.match(timeline, /border-l-\[3px\]/);
 assert.doesNotMatch(tripSource, /line-through/);
 const workflow = readFileSync(".github/workflows/deploy-cloudflare.yml", "utf8");

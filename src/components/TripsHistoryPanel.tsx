@@ -254,7 +254,7 @@ export default function TripsHistoryPanel({
               </span>
               <strong className="min-w-0">{selectedTrip.destination || "—"}</strong>
             </div>
-            <p className="mt-2 text-tiny text-mute">
+            <p className="mt-2 text-body text-mute">
               Pojazd #{selectedTrip.vehicleId} · {selectedTrip.dateId}
             </p>
           </div>
