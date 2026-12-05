@@ -44,34 +44,20 @@ function buildMarkerLabelHtml(
   const canonicalDuty = rawDuty ? (fullDutyCode(formatDutyCode(rawDuty, "/")) ?? "") : "";
   const parsedDuty = canonicalDuty ? parseDutyPair(canonicalDuty) : null;
 
-  // Brak linii nie wymusza wyświetlania wyłączonego numeru pojazdu.
-  if (!line) {
-    const soloLabel = options.vehicleNumber && vehicle ? vehicle : "—";
-    const parts = [`<span class="live-bus-veh live-bus-veh--solo">${escapeHtml(soloLabel)}</span>`];
-    let hasExtra = false;
-    if (canonicalDuty) {
-      parts.push(
-        `<span class="live-bus-extra"><span class="live-bus-sep">|</span>${escapeHtml(canonicalDuty)}</span>`,
-      );
-      hasExtra = true;
-    }
-    return { labelHtml: parts.join(""), hasExtra };
-  }
-
   const parts: string[] = [];
   let hasExtra = false;
 
-  if (canonicalDuty && isSameDutyLine(line, canonicalDuty)) {
+  if (line && canonicalDuty && isSameDutyLine(line, canonicalDuty)) {
     if (parsedDuty) {
       parts.push(
         `<span class="live-bus-primary"><span class="live-bus-line">${escapeHtml(parsedDuty.line)}</span><span class="live-bus-extra">/${escapeHtml(parsedDuty.suffix)}</span></span>`,
       );
       hasExtra = true;
     } else {
-      parts.push(`<span class="live-bus-line">${escapeHtml(line)}</span>`);
+      parts.push(`<span class="live-bus-line">${escapeHtml(line || "—")}</span>`);
     }
   } else {
-    parts.push(`<span class="live-bus-line">${escapeHtml(line)}</span>`);
+    parts.push(`<span class="live-bus-line">${escapeHtml(line || "—")}</span>`);
     if (canonicalDuty) {
       parts.push(
         `<span class="live-bus-extra"><span class="live-bus-sep">|</span>${escapeHtml(canonicalDuty)}</span>`,
@@ -125,10 +111,12 @@ export function buildBusMarker(
   const favoriteBadge = options.favorite
     ? '<span class="live-bus-favorite" data-testid="live-bus-favorite-badge" title="Ulubiony autobus" aria-label="Ulubiony autobus">♥</span>'
     : "";
+  const busIcon =
+    '<span class="live-bus-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="17" rx="4"/><path d="M4 11h16M8 19v2m8-2v2M8 15h.01M16 15h.01"/></svg></span>';
   const html = [
     `<div class="live-bus-wrap${selected ? " live-bus-wrap--selected" : ""}${options.favorite ? " live-bus-wrap--favorite" : ""}" data-vehicle-id="${escapeHtml(bus.vehicleId)}" style="--delay-bg:${style.bg};--delay-fg:${style.fg};--route-color:${escapeHtml(bus.routeColor || "#0d4f3b")}">`,
     `<div class="live-bus${compact ? " live-bus--compact" : ""}${selected ? " live-bus--selected" : ""}">`,
-    `${direction}${favoriteBadge}<span class="live-bus-label">${labelHtml}${delayBadge}${speedBadge}</span></div></div>`,
+    `<span class="live-bus-symbol">${busIcon}${direction}</span>${favoriteBadge}<span class="live-bus-label">${labelHtml}${speedBadge}${delayBadge}</span></div></div>`,
   ].join("");
 
   const line = normalizeBusLine(bus.routeName);

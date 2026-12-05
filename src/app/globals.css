@@ -730,10 +730,10 @@ path.course-stop--tappable:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 22px;
-  padding: 0 8px;
+  min-height: 25px;
+  padding: 2px 8px 2px 5px;
   border: 0;
-  border-radius: 11px;
+  border-radius: 13px;
   background: var(--delay-bg, #cbd5e1);
   color: var(--delay-fg, #0f172a);
   font-family: var(--font-mono);
@@ -749,23 +749,41 @@ path.course-stop--tappable:hover {
   outline: 3px solid #d7f36e;
   outline-offset: 1px;
 }
+.live-bus-symbol {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 22%);
+}
+.live-bus-icon,
+.live-bus-icon svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
 .live-bus-arrow {
+  position: absolute;
+  top: -3px;
+  right: -3px;
   width: 0;
   height: 0;
-  flex: none;
-  border-left: 4px solid transparent;
-  border-right: 4px solid transparent;
-  border-bottom: 9px solid currentColor;
+  border-left: 3px solid transparent;
+  border-right: 3px solid transparent;
+  border-bottom: 6px solid currentColor;
 }
 .live-bus-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
+  display: none;
 }
 .live-bus-label,
 .live-bus-veh-group,
-.live-bus-extra {
+.live-bus-extra,
+.live-bus-speed,
+.live-bus-delay {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -774,7 +792,7 @@ path.course-stop--tappable:hover {
   display: inline-flex;
 }
 .live-bus-sep {
-  opacity: 0.65;
+  opacity: 0.55;
 }
 .live-bus-favorite {
   color: #be123c;

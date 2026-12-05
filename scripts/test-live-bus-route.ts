@@ -384,6 +384,28 @@ for (const [seconds, tone] of [
   assert.match(speedOn.html, /20 km\/h/);
   assert.notEqual(speedOn.templateKey, a.templateKey);
   assert.match(a.html, /live-bus-delay/);
+  for (const kursowka of [false, true])
+    for (const vehicleNumber of [false, true])
+      for (const speed of [false, true]) {
+        const marker = buildBusMarker(
+          { ...bus, routeName: "15", kursowka: "15/01", vehicleId: "340", delayKnown: true },
+          { kursowka, vehicleNumber, speed },
+          false,
+        );
+        assert.match(marker.html, /class="live-bus-line">15</);
+        assert.equal(marker.html.includes('class="live-bus-extra"'), kursowka);
+        assert.equal(marker.html.includes("#340"), vehicleNumber);
+        assert.equal(marker.html.includes('class="live-bus-speed"'), speed);
+        assert.ok(marker.html.indexOf("live-bus-line") < marker.html.indexOf("live-bus-delay"));
+        if (speed)
+          assert.ok(marker.html.indexOf("live-bus-speed") < marker.html.indexOf("live-bus-delay"));
+      }
+  const otherDuty = buildBusMarker(
+    { ...bus, routeName: "7", kursowka: "15/01" },
+    { kursowka: true, vehicleNumber: false },
+    false,
+  );
+  assert.match(otherDuty.html, /15\/01/);
   const noDelay = buildBusMarker({ ...bus, delayKnown: false }, options, false);
   assert.match(noDelay.html, /Opóźnienie —/, "brak odczytu nie udaje punktualności");
   const noLine = buildBusMarker(
@@ -404,7 +426,12 @@ for (const [seconds, tone] of [
   assert.match(a.html, /live-bus-arrow/);
   assert.match(a.html, /live-bus-line/);
   assert.match(a.html, /live-bus-favorite-badge/);
-  assert.doesNotMatch(a.html, /<svg|live-bus-chip|live-bus-op/);
+  assert.match(a.html, /class="live-bus-icon"/);
+  assert.doesNotMatch(a.html, /live-bus-chip|live-bus-op/);
+  assert.ok(speedOn.html.indexOf("live-bus-line") < speedOn.html.indexOf("live-bus-veh-group"));
+  assert.ok(speedOn.html.indexOf("live-bus-veh-group") < speedOn.html.indexOf("live-bus-speed"));
+  assert.ok(speedOn.html.indexOf("live-bus-speed") < speedOn.html.indexOf("live-bus-delay"));
+  assert.match(noLine.html, /class="live-bus-line">—</);
   assert.notEqual(
     a.templateKey,
     buildBusMarker({ ...bus, bearing: 90, delaySeconds: 300 }, options, false).templateKey,
