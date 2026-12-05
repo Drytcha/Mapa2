@@ -62,6 +62,18 @@ class AppTest(unittest.TestCase):
         self.assertEqual(result.headers["Access-Control-Allow-Origin"], "*")
         self.assertEqual(self.client.get("/api/history/unknown").status_code, 404)
 
+    def test_health_does_not_claim_automatic_retention(self):
+        class Query:
+            def limit(self, _): return self
+            def stream(self): return iter(())
+        class Client:
+            def collection(self, _): return Query()
+        result = create_app(client=Client()).test_client().get("/api/history/health")
+        self.assertEqual(result.status_code, 200)
+        self.assertIsNone(result.json["retentionDays"])
+        self.assertFalse(result.json["automaticDeletionEnabled"])
+        self.assertEqual(result.json["queryWindowDays"], 90)
+
     def test_missing_config_fails_closed(self):
         with patch.dict(os.environ, {"HISTORY_PREFIX":""}):
             with self.assertRaises(RuntimeError): create_app(client=object())

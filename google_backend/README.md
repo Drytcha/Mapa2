@@ -4,7 +4,7 @@ The code implements a Flask HTTP service, Firestore-backed prototype history end
 
 ## Unresolved production blockers
 
-- No real Firestore / Cloud Run integration tests have been run. `test_end_to_end.py` uses an in-memory fake, not the Firestore emulator or Google Cloud. Verify the transaction SDK behavior, query indexes, scheduler OIDC and source access in an isolated Google environment before using real data.
+- Basic isolated Firestore transaction and query smoke tests and a private read-only Cloud Run smoke test passed. `test_end_to_end.py` uses an in-memory fake. Scheduler OIDC, source access from Cloud Run, collector writes and end-to-end operation still require isolated real-service testing before using real data.
 - Trips, hours and stops now use per-day indexed cursor pagination, and the branch frontend understands the cursors. Historical trips must have `date_id` matching their Warsaw `first_seen_ms` date; the import preflight rejects violations. Each request caps scanned records at 10,000, so an excessive run of excluded records can still fail rather than return incomplete data. Compatibility, index shapes, cost and latency remain untested against real volumes. Positions still uses offset pagination.
 - Public history endpoints have **no effective cross-instance abuse/rate protection**. CORS is not access control. Design cost controls before exposing them; in-memory throttling alone is not sufficient.
 - No 90-day retention job is enabled or implemented. Data is not automatically deleted. Agree on and test a safe retention/export strategy before production use.
@@ -27,7 +27,7 @@ python3 -m unittest discover -s migration -p 'test_*.py' -v
 python3 google_backend/smoke_firestore.py --project PROJECT_ID --confirm-test-write
 ```
 
-Before a cutover, compare all five imported tables, take verified portable backups, stop the old cron and wait for it to finish, perform final synchronization and verification, and only then enable one Google collector and switch the frontend. A rollback after Google has written data must migrate those new changes back too. The existing database must not be deleted.
+The user opted not to migrate the existing three days of Cloudflare history. Keep the existing database intact; new Google history starts at cutover and older data will not appear in the new backend. Before cutover, test the collector and scheduler in isolation, plan and test access, costs and backup/export, stop the old cron and wait for it to finish, then enable one Google collector and switch the frontend. Record the cutover time and account for any collection gap. A rollback after Google has written data must preserve or migrate those new changes back too. The existing database must not be deleted.
 
 For a more complete isolated query test, `configure_test_indexes.py` can create candidate indexes for a **unique smoke-prefixed collection only**, then `smoke_queries.py` writes, queries, and removes synthetic records. These commands change cloud resources and incur operations/storage; they require explicit flags. Test indexes persist after the test and must be reviewed separately for cleanup. Never point them at production history.
 

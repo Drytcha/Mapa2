@@ -62,7 +62,9 @@ def create_app(client=None, token_verifier=None, clock=None, source=None, collec
         if endpoint == "health":
             # A limited read is intentional: do not count the entire collection on each health request.
             next(iter(db().collection(f"{prefix}_trip_observations").limit(1).stream()), None)
-            return jsonify(ok=True, dbConfigured=True, retentionDays=90)
+            # The 90-day query window is not a deletion/retention policy.
+            return jsonify(ok=True, dbConfigured=True, retentionDays=None,
+                           queryWindowDays=90, automaticDeletionEnabled=False)
         return jsonify(ok=False, error="Not found"), 404
 
     def authorized():
