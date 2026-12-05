@@ -39,6 +39,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Tymczasowa kontrola sobotniego GTFS
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          curl -fkL --retry 2 --max-time 180 'https://gtfs.walbrzych.eu/GTFS/ST/GTFS%20(full).zip' -o /tmp/saturday-gtfs.zip
+          python3 scripts/inspect-saturday-temp.py
+
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
