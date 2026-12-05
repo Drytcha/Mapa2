@@ -45,11 +45,13 @@ def probe(origin, key):
     print("PASS: gateway invokes private backend with valid key", flush=True)
     # Test quota is 20 health units per minute. Never print responses or keys.
     for _ in range(35):
-        code, _, body = call(url, headers={"x-api-key": key})
+        code, headers, body = call(url, headers={"x-api-key": key, "Origin": "https://drytcha.github.io"})
         if code == 429:
             if b"quota" not in body.lower() and b"resource_exhausted" not in body.lower():
                 raise RuntimeError("HTTP 429 not identified as quota enforcement")
             print("PASS: test request quota returned HTTP 429", flush=True)
+            cors = headers.get("Access-Control-Allow-Origin", "BRAK")
+            print("CORS HTTP 429:", "dostępny" if cors in ("*", "https://drytcha.github.io") else "BRAK", flush=True)
             return
         if code != 200:
             raise RuntimeError(f"Unexpected response during quota test: HTTP {code}")

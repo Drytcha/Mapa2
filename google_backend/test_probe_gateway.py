@@ -14,6 +14,7 @@ class GatewayProbeTest(unittest.TestCase):
         call.side_effect = [(204, headers, b''), (200, headers, b'{"ok":true,"dbConfigured":true}'),
                             (429, headers, b'{"message":"quota exceeded"}')]
         probe_gateway.probe('https://test.gateway.dev', 'test')
+        self.assertEqual(call.call_args.kwargs['headers']['Origin'], 'https://drytcha.github.io')
     @patch('probe_gateway.call')
     def test_reject_preflight_without_allowed_header(self, call):
         headers = Message()
