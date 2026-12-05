@@ -31,7 +31,11 @@ export function updateGpsDutyEstimates(buses: readonly LiveBusVehicle[]): LiveBu
     const prev = cache.get(bus.vehicleId);
     if (pending.has(bus.vehicleId) || (prev?.key === key && now - prev.checked < 120_000)) continue;
     pending.add(bus.vehicleId);
-    cache.set(bus.vehicleId, { key, checked: now, estimate: null });
+    cache.set(bus.vehicleId, {
+      key,
+      checked: now,
+      estimate: prev?.key === key ? prev.estimate : null,
+    });
     void (async () => {
       try {
         const date = DateTime.fromMillis(bus.timestamp, { zone: "Europe/Warsaw" }).toISODate();
