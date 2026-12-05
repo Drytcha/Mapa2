@@ -55,6 +55,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Tymczasowa weryfikacja GPS 352
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          curl -fkL --retry 2 --max-time 180 'https://gtfs.walbrzych.eu/GTFS/ST/GTFS%20(full).zip' -o /tmp/check-gps-duty.zip
+          npx tsx scripts/inspect-gps-duty-temp.ts
+
       # `tsc -p worker/tsconfig.json` jest częścią `npm run typecheck` — to ten
       # krok łapie niezdefiniowane nazwy w Workerze (cron i API padały w runtime).
       - name: Typecheck (aplikacja + Worker)

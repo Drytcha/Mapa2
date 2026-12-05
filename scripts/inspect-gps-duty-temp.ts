@@ -1,0 +1,14 @@
+import { readFileSync } from "node:fs";
+import { parseArchiveBytesDirect } from "../src/lib/engine/gtfsArchiveParser";
+import { estimateDutyFromPositions } from "../src/lib/engine/gpsDutyMatching";
+import type { LiveBusVehicle } from "../src/lib/types";
+const base = await parseArchiveBytesDirect(new Uint8Array(readFileSync("/tmp/check-gps-duty.zip")), "diagnostic", { cooperative: false });
+const response = await fetch("https://mapa2.xdrytcha.workers.dev/api/history/positions?vehicle=352&date=2026-12-05");
+if (!response.ok) throw new Error(`History HTTP ${response.status}`);
+const data = await response.json() as { records: Array<{ line: string; brigade: string; observedMs: number; latitude: number; longitude: number }> };
+const timestamp = 1796462600000;
+const points = data.records.filter((p) => p.observedMs >= timestamp - 30 * 60_000 && p.observedMs <= timestamp);
+const bus = { vehicleId: "352", routeName: "8", brigade: "04", rawBrigade: "04", timestamp } as LiveBusVehicle;
+const result = estimateDutyFromPositions(base, bus, points, timestamp);
+console.log(`::notice::GPS #352 sobota: ${points.length} próbek; dopasowanie: ${JSON.stringify(result)}`);
+if (result?.code !== "18/04" || result.tripId !== "388_13958") throw new Error("GPS #352 nie dopasowuje oczekiwanego kursu");
