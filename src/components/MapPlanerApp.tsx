@@ -336,7 +336,16 @@ function MapPlanerWorkspace() {
     let restoring = false;
     const restore = () => {
       restoring = true;
-      if (isAnalyticsPath(window.location.pathname, base)) {
+      if (!isStaff && isAnalyticsPath(window.location.pathname, base)) {
+        window.history.replaceState(
+          window.history.state,
+          "",
+          analyticsUrl(window.location.href, base, false),
+        );
+        if (useSidebarNavigation.getState().view === "analytics") sidebarActions.setView("home");
+      } else if (!isStaff && useSidebarNavigation.getState().view === "analytics") {
+        sidebarActions.setView("home");
+      } else if (isAnalyticsPath(window.location.pathname, base)) {
         sidebarActions.openView("analytics");
       } else if (useSidebarNavigation.getState().view === "analytics") {
         sidebarActions.setView("home");
@@ -362,7 +371,7 @@ function MapPlanerWorkspace() {
       unsubscribe();
       window.removeEventListener("popstate", restore);
     };
-  }, []);
+  }, [isStaff]);
 
   // Bezpośredni link ?planista=1 lub ?dyspozytor=1 / ?dyspo=1 otwiera logowanie służbowe bez eksponowania go w UI pasażera.
   useEffect(() => {
@@ -3070,7 +3079,7 @@ function MapPlanerWorkspace() {
               ) : null
             }
             analyticsContent={
-              sidebarView === "analytics" ? (
+              isStaff && sidebarView === "analytics" ? (
                 <Suspense
                   fallback={
                     <div className="flex flex-1 items-center justify-center p-4 text-body text-mute">
@@ -3107,10 +3116,14 @@ function MapPlanerWorkspace() {
                     liveCount={fleetVisibleBuses.length}
                     isPlanner={isPlanner}
                     initialLine={tripsHistoryLine}
-                    onOpenAnalytics={(line) => {
-                      setAnalyticsHistoryLine(line);
-                      sidebarActions.setView("analytics");
-                    }}
+                    onOpenAnalytics={
+                      isStaff
+                        ? (line) => {
+                            setAnalyticsHistoryLine(line);
+                            sidebarActions.setView("analytics");
+                          }
+                        : undefined
+                    }
                   />
                 </Suspense>
               ) : null
