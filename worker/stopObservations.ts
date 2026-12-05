@@ -1,3 +1,5 @@
+import { isExcludedHistoryRoute } from "../src/lib/core/historyRoutes";
+
 /** Próbka opóźnienia pojazdu, gdy źródło wskazuje następny przystanek.
  * To NIE jest potwierdzony przyjazd. Nazwa w źródle nie zawiera ID słupka. */
 export function stopObservationCandidate(
@@ -26,6 +28,7 @@ export function stopObservationCandidate(
   if (
     !vehicleId ||
     !line ||
+    isExcludedHistoryRoute(line) ||
     !stopName ||
     stopName.length > 200 ||
     !Number.isInteger(stop?.sequence) ||

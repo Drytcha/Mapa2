@@ -1,9 +1,10 @@
 import { stopObservationCandidate } from "./stopObservations";
+import { historyRouteSql, isExcludedHistoryRoute } from "../src/lib/core/historyRoutes";
 
 /**
  * Cloudflare Worker: wspólna historia kursów (D1, retencja 90 dni) + serwowanie aplikacji.
  *
- * 1. Cron (co 2 min): pobiera pozycje GPS z zbiorkom.live i zapisuje/aktualizuje
+ * 1. Cron (co minutę): pobiera pozycje GPS z zbiorkom.live i zapisuje/aktualizuje
  *    obserwacje kursów w D1 — tak samo, jak przeglądarka robi to w IndexedDB.
  * 2. API: `/api/history/trips`, `/api/history/health` (CORS `*`, dane publiczne).
  * 3. Assets: serwuje zbudowaną aplikację z `./dist` (SPA, base `/`).
@@ -308,6 +309,27 @@ async function ensureStopSchema(db: D1Database): Promise<void> {
   stopSchemaReady = true;
 }
 
+let positionSchemaReady = false;
+async function ensurePositionSchema(db: D1Database): Promise<void> {
+  if (positionSchemaReady) return;
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS vehicle_position_observations (
+    vehicle_id TEXT NOT NULL, observed_ms INTEGER NOT NULL, date_id TEXT NOT NULL,
+    line TEXT NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL,
+    trip_id TEXT, brigade TEXT, delay_ms REAL, raw_json TEXT NOT NULL,
+    PRIMARY KEY(vehicle_id, observed_ms)
+  )`,
+    )
+    .run();
+  await db
+    .prepare(
+      "CREATE INDEX IF NOT EXISTS idx_vehicle_position_date ON vehicle_position_observations (date_id)",
+    )
+    .run();
+  positionSchemaReady = true;
+}
+
 /* ------------------------------ Zbieracz GPS ------------------------------ */
 
 /** Klucz kursu — identyczny wzór jak `buildTripKey()` w frontendzie. */
@@ -325,23 +347,32 @@ function buildTripKey(pos: RawZbiorkomPosition, tripId: string, nowMs: number): 
 async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }> {
   const db = getDb(env);
   if (!db) return { saved: 0, parsed: 0 };
-  await ensureSchema(db);
-
-  // Pozycje i podpisy kursów pobieramy równolegle — cron ma budżet ~30 s CPU.
-  const [posRes, tripIds] = await Promise.all([
-    fetch(POSITIONS_URL, {
-      headers: { Accept: "application/json", "User-Agent": "Mapa2-Walbrzych-Collector/1.1" },
-    }),
-    fetchGtfsRtTripIds(),
-  ]);
+  // Najpierw sprawdź GPS. Przy pustej lub nieaktualnej odpowiedzi nie dotykamy D1.
+  const posRes = await fetch(POSITIONS_URL, {
+    headers: { Accept: "application/json", "User-Agent": "Mapa2-Walbrzych-Collector/1.1" },
+  });
   if (!posRes.ok) return { saved: 0, parsed: 0 };
 
   const payload = (await posRes.json()) as { positions?: RawZbiorkomPosition[] };
   // Odpowiedź to `{ positions: [...] }` (nie tablica i nie `vehicles`) — tak samo
   // parsuje ją `src/lib/engine/gtfsRt.ts`.
-  const list = Array.isArray(payload?.positions) ? payload.positions : [];
-
+  const allPositions = Array.isArray(payload?.positions) ? payload.positions : [];
   const nowMs = Date.now();
+  const list = allPositions.filter((position) => {
+    const timestamp = position.timestamp;
+    return (
+      Boolean(String(position.vehicle?.id ?? "").trim()) &&
+      !isExcludedHistoryRoute(position.routeName) &&
+      typeof timestamp === "number" &&
+      Number.isFinite(timestamp) &&
+      timestamp >= nowMs - 120_000 &&
+      timestamp <= nowMs + 30_000
+    );
+  });
+  if (list.length === 0) return { saved: 0, parsed: allPositions.length };
+  await ensureSchema(db);
+  await ensurePositionSchema(db);
+  const tripIds = await fetchGtfsRtTripIds();
   const { dateId, hour } = formatWarsawDateId(nowMs);
   const cutoffDateId = shiftDateId(dateId, -(MAX_HISTORY_DAYS - 1));
 
@@ -366,12 +397,46 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
     VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(date_id, hour, line, vehicle_id) DO UPDATE SET
     delay_min = excluded.delay_min, observed_ms = excluded.observed_ms
     WHERE excluded.observed_ms > hourly_observations.observed_ms`);
+  const positionStmt = db.prepare(`INSERT INTO vehicle_position_observations
+    (vehicle_id, observed_ms, date_id, line, latitude, longitude, trip_id, brigade, delay_ms, raw_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(vehicle_id, observed_ms) DO NOTHING`);
   const batch: D1PreparedStatement[] = [];
   for (const pos of list) {
     const vehicleId = String(pos.vehicle?.id ?? "").trim();
     const line = String(pos.routeName ?? "").trim();
-    if (!vehicleId || !line) continue;
+    if (!vehicleId) continue;
 
+    const location = pos.location;
+    if (
+      Array.isArray(location) &&
+      typeof location[0] === "number" &&
+      typeof location[1] === "number" &&
+      Number.isFinite(location[0]) &&
+      Number.isFinite(location[1]) &&
+      location[0] >= -180 &&
+      location[0] <= 180 &&
+      location[1] >= -90 &&
+      location[1] <= 90 &&
+      !(location[0] === 0 && location[1] === 0)
+    ) {
+      const observedMs = pos.timestamp!;
+      batch.push(
+        positionStmt.bind(
+          vehicleId,
+          observedMs,
+          formatWarsawDateId(observedMs).dateId,
+          line,
+          location[1],
+          location[0],
+          tripIds.get(vehicleId) ?? null,
+          String(pos.brigade ?? "").trim() || null,
+          typeof pos.delay === "number" && Number.isFinite(pos.delay) ? pos.delay : null,
+          JSON.stringify(pos),
+        ),
+      );
+    }
+
+    if (!line) continue;
     const brigade = String(pos.brigade ?? "").trim() || "—";
     const destination = String(pos.headsign ?? "").trim() || "—";
     // `delay` jest w milisekundach → sekundy → minuty (jak `vehicleDelayMinutes()`).
@@ -430,6 +495,9 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   // poprawne leksykalnie i korzysta z indeksu idx_trip_obs_date).
   batch.push(db.prepare("DELETE FROM trip_observations WHERE date_id < ?").bind(cutoffDateId));
   batch.push(db.prepare("DELETE FROM hourly_observations WHERE date_id < ?").bind(cutoffDateId));
+  batch.push(
+    db.prepare("DELETE FROM vehicle_position_observations WHERE date_id < ?").bind(cutoffDateId),
+  );
 
   const saved = list.length;
   for (let i = 0; i < batch.length; i += D1_BATCH_CHUNK) {
@@ -505,7 +573,7 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   } catch (error) {
     console.error("cron: zapis obserwacji przed przystankiem nie powiódł się", error);
   }
-  return { saved: Math.max(0, saved), parsed: list.length };
+  return { saved: Math.max(0, saved), parsed: allPositions.length };
 }
 
 /* --------------------------------- Handler -------------------------------- */
@@ -561,6 +629,49 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/history/positions") {
+      const db = getDb(env);
+      if (!db)
+        return Response.json({ records: [], dbConfigured: false }, { headers: CORS_HEADERS });
+      const vehicle = (url.searchParams.get("vehicle") ?? "").trim();
+      const date = url.searchParams.get("date") ?? "";
+      const parsed = new Date(`${date}T12:00:00Z`);
+      const today = formatWarsawDateId(Date.now()).dateId;
+      const earliest = shiftDateId(today, -(MAX_HISTORY_DAYS - 1));
+      if (
+        !vehicle ||
+        vehicle.length > 100 ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        !Number.isFinite(parsed.getTime()) ||
+        parsed.toISOString().slice(0, 10) !== date ||
+        date < earliest ||
+        date > today
+      )
+        return jsonError(400, "Invalid vehicle or date");
+      const offsetParam = Number(url.searchParams.get("offset") ?? 0);
+      const offset = Number.isFinite(offsetParam) ? Math.max(0, Math.floor(offsetParam)) : 0;
+      const limit = 2000;
+      try {
+        await ensurePositionSchema(db);
+        const rows = await db
+          .prepare(
+            `SELECT vehicle_id AS vehicleId, observed_ms AS observedMs,
+          date_id AS dateId, line, latitude, longitude, trip_id AS tripId, brigade, delay_ms AS delayMs, raw_json AS rawJson
+          FROM vehicle_position_observations WHERE vehicle_id = ? AND date_id = ? AND ${historyRouteSql("line")}
+          ORDER BY observed_ms ASC LIMIT ? OFFSET ?`,
+          )
+          .bind(vehicle, date, limit, offset)
+          .all();
+        return Response.json(
+          { records: rows.results ?? [], dbConfigured: true, limit },
+          { headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } },
+        );
+      } catch (error) {
+        console.error("positions: D1 unavailable", error);
+        return jsonError(503, "D1 unavailable");
+      }
+    }
+
     if (url.pathname === "/api/history/stops") {
       const db = getDb(env);
       if (!db)
@@ -591,7 +702,7 @@ export default {
           d.brigade, d.latitude, d.longitude, d.delay_ms AS delayMs FROM stop_observations s
           LEFT JOIN stop_observation_details d ON s.line=d.line AND s.vehicle_id=d.vehicle_id AND s.stop_name=d.stop_name
             AND s.stop_sequence=d.stop_sequence AND s.scheduled_ms=d.scheduled_ms AND s.observed_ms=d.observed_ms
-          WHERE s.date_id >= ? AND s.date_id <= ? AND (? = '' OR s.line = ?) AND (? = '' OR s.vehicle_id = ?)
+          WHERE s.date_id >= ? AND s.date_id <= ? AND (? = '' OR s.line = ?) AND (? = '' OR s.vehicle_id = ?) AND ${historyRouteSql("s.line")}
           ORDER BY s.date_id DESC, s.observed_ms DESC, s.line, s.vehicle_id, s.stop_name, s.stop_sequence, s.scheduled_ms LIMIT ? OFFSET ?`,
           )
           .bind(
@@ -633,7 +744,7 @@ export default {
           .prepare(
             `SELECT date_id as dateId, hour, line, vehicle_id as vehicleId,
           delay_min as delayMin, observed_ms as observedMs FROM hourly_observations
-          WHERE date_id >= ? ORDER BY date_id DESC, hour DESC, line, vehicle_id LIMIT ? OFFSET ?`,
+          WHERE date_id >= ? AND ${historyRouteSql("line")} ORDER BY date_id DESC, hour DESC, line, vehicle_id LIMIT ? OFFSET ?`,
           )
           .bind(date, MAX_ROWS_PER_RESPONSE, offset)
           .all();
@@ -697,7 +808,7 @@ export default {
               first_delay_min as firstDelayMin, last_delay_min as lastDelayMin,
               max_delay_min as maxDelayMin, first_seen_ms as firstSeenMs, last_seen_ms as lastSeenMs
             FROM trip_observations
-            WHERE date_id >= ? AND date_id <= ?
+            WHERE date_id >= ? AND date_id <= ? AND ${historyRouteSql("line")}
             ORDER BY first_seen_ms DESC, id DESC
             LIMIT ? OFFSET ?`,
           )

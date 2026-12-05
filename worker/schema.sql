@@ -54,3 +54,12 @@ CREATE TABLE IF NOT EXISTS stop_observation_details (
   PRIMARY KEY(line, vehicle_id, stop_name, stop_sequence, scheduled_ms)
 );
 CREATE INDEX IF NOT EXISTS idx_stop_detail_date ON stop_observation_details (date_id);
+
+-- Świeże pozycje GPS; powtórzone próbki źródła nie tworzą nowych wierszy.
+CREATE TABLE IF NOT EXISTS vehicle_position_observations (
+  vehicle_id TEXT NOT NULL, observed_ms INTEGER NOT NULL, date_id TEXT NOT NULL,
+  line TEXT NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL,
+  trip_id TEXT, brigade TEXT, delay_ms REAL, raw_json TEXT NOT NULL,
+  PRIMARY KEY(vehicle_id, observed_ms)
+);
+CREATE INDEX IF NOT EXISTS idx_vehicle_position_date ON vehicle_position_observations (date_id);

@@ -2,13 +2,10 @@ name = "mapa2"
 main = "worker/index.ts"
 compatibility_date = "2026-01-01"
 
-# Zbieracz GPS 24/7 — uruchamia się co 2 minuty i zapisuje kursy (retencja 90 dni).
-# Budżet darmowego planu: 1000 wywołań crona/dzień, więc */2 (720/dzień) mieści się
-# z zapasem ~280. Zbieracz zapisuje rekord kursu i próbkę godzinową na pojazd;
-# przy 50 wozach to do ok. 72 tys. aktualizacji dziennie plus operacje na indeksach.
-# Należy monitorować użycie D1; zapisane próbki zależą od dostępności źródła GPS.
+# Co minutę = 1440 uruchomień dziennie; jeden harmonogram Cron Trigger.
+# Przy aktywnych pojazdach także zapisy pozycji obciążają D1: monitoruj limity.
 [triggers]
-crons = ["*/2 * * * *"]
+crons = ["* * * * *"]
 
 # Logi crona i API w panelu: Workers & Pages -> mapa2 -> Logs.
 [observability]
