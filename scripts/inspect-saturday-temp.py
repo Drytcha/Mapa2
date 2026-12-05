@@ -24,8 +24,10 @@ for t in chosen:
     if not ss: continue
     start,end=ss[0]['departure_time'],ss[-1]['arrival_time']
     if not (start <= '10:30:00' and end >= '09:30:00'): continue
-    print('::notice::TRIP '+json.dumps(t,ensure_ascii=False)+' start '+start+' end '+end)
+    pick = []
     for st in ss:
-        s=stops.get(st['stop_id'],{})
-        print('::notice::STOP '+json.dumps({'time':st['departure_time'],'seq':st['stop_sequence'],'name':s.get('stop_name'),'id':st['stop_id']},ensure_ascii=False))
+        stop = stops.get(st['stop_id'], {})
+        if st['stop_sequence'] in ('1', str(len(ss))) or ('10:16:00' <= st['departure_time'] <= '10:27:00'):
+            pick.append(f"{st['departure_time']} {stop.get('stop_name')} [{st['stop_id']}]")
+    print('::notice::TRIP ' + json.dumps({'id': t['trip_id'], 'block': t['block_id'], 'route': routes.get(t['route_id']), 'headsign': t['trip_headsign'], 'start': start, 'end': end, 'stops': pick}, ensure_ascii=False))
 print('::notice::Pasujących kursów linii 8 dla podanych brygad: '+str(len(chosen)))
