@@ -61,3 +61,20 @@ assert.equal(
   null,
 );
 console.log("OK: adres analityki i przywracanie filtrów");
+
+const { SIDEBAR_PATHS, sidebarViewFromPath, sidebarPath, sidebarUrl, canOpenSidebarView } =
+  await import("../src/lib/sidebarRoutes");
+for (const [view, slug] of Object.entries(SIDEBAR_PATHS)) {
+  assert.equal(sidebarViewFromPath(`/Mapa2/${slug}/`, "/Mapa2/"), view);
+  assert.equal(sidebarViewFromPath(`/${slug}`, "/"), view);
+}
+assert.equal(sidebarViewFromPath("/Mapa2/historia-inna", "/Mapa2/"), null);
+assert.equal(sidebarPath("/Mapa2/", "history"), "/Mapa2/historia");
+assert.equal(
+  sidebarUrl("https://example.test/Mapa2/?x=1#hash", "/Mapa2/", "history"),
+  "/Mapa2/historia?x=1#hash",
+);
+assert.equal(canOpenSidebarView("analytics", false, true), false);
+assert.equal(canOpenSidebarView("analytics", true, true), true);
+assert.equal(canOpenSidebarView("mileage", false, false), false);
+assert.equal(canOpenSidebarView("mileage", false, true), true);

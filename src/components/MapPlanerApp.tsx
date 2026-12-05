@@ -1,6 +1,11 @@
 "use client";
 
-import { analyticsUrl, isAnalyticsPath } from "@/lib/analyticsNavigation";
+import {
+  canOpenSidebarView,
+  isRoutableView,
+  sidebarUrl,
+  sidebarViewFromPath,
+} from "@/lib/sidebarRoutes";
 
 import {
   lazy,
@@ -329,25 +334,27 @@ function MapPlanerWorkspace() {
   const sidebarView = useSidebarNavigation((state) => state.view);
   const [plannerLoginOpen, setPlannerLoginOpen] = useState(false);
 
-  // Synchronize the analytics view with browser navigation without changing the
-  // menu overlay state. A direct URL must open the panel on mobile and desktop.
+  // Keep self-contained panels in the URL, including reload and browser back/forward.
   useEffect(() => {
     const base = import.meta.env.BASE_URL;
     let restoring = false;
-    const restore = () => {
+    const restore = (fromHistory = false) => {
       restoring = true;
-      if (!isPlanner && isAnalyticsPath(window.location.pathname, base)) {
+      const target = sidebarViewFromPath(window.location.pathname, base);
+      if (target && !canOpenSidebarView(target, isPlanner, isStaff)) {
         window.history.replaceState(
           window.history.state,
           "",
-          analyticsUrl(window.location.href, base, false),
+          sidebarUrl(window.location.href, base, "home"),
         );
-        if (useSidebarNavigation.getState().view === "analytics") sidebarActions.setView("home");
-      } else if (!isPlanner && useSidebarNavigation.getState().view === "analytics") {
         sidebarActions.setView("home");
-      } else if (isAnalyticsPath(window.location.pathname, base)) {
-        sidebarActions.openView("analytics");
-      } else if (useSidebarNavigation.getState().view === "analytics") {
+      } else if (target) {
+        sidebarActions.openView(target);
+      } else if (
+        fromHistory &&
+        window.location.pathname.replace(/\/+$/, "") === base.replace(/\/+$/, "") &&
+        isRoutableView(useSidebarNavigation.getState().view)
+      ) {
         sidebarActions.setView("home");
         sidebarActions.setOpen(false);
       }
@@ -356,26 +363,28 @@ function MapPlanerWorkspace() {
     restore();
     const unsubscribe = useSidebarNavigation.subscribe((state, previous) => {
       if (restoring || state.view === previous.view) return;
-      if (!isPlanner && state.view === "analytics") {
+      if (isRoutableView(state.view) && !canOpenSidebarView(state.view, isPlanner, isStaff)) {
         sidebarActions.setView("home");
         return;
       }
-      const onAnalytics = isAnalyticsPath(window.location.pathname, base);
-      if ((state.view === "analytics") === onAnalytics) return;
-      // Only own the analytics route; do not rewrite unrelated deep links.
-      if (state.view !== "analytics" && !onAnalytics) return;
+      // Selected buses, stops and courses require data not yet encoded in the URL.
+      if (state.view !== "home" && !isRoutableView(state.view)) return;
+      const target = state.view;
+      const current = sidebarViewFromPath(window.location.pathname, base);
+      if (target === current || (target === "home" && !current)) return;
       window.history.pushState(
         window.history.state,
         "",
-        analyticsUrl(window.location.href, base, state.view === "analytics"),
+        sidebarUrl(window.location.href, base, target),
       );
     });
-    window.addEventListener("popstate", restore);
+    const onPopState = () => restore(true);
+    window.addEventListener("popstate", onPopState);
     return () => {
       unsubscribe();
-      window.removeEventListener("popstate", restore);
+      window.removeEventListener("popstate", onPopState);
     };
-  }, [isPlanner]);
+  }, [isPlanner, isStaff]);
 
   // Bezpośredni link ?planista=1 lub ?dyspozytor=1 / ?dyspo=1 otwiera logowanie służbowe bez eksponowania go w UI pasażera.
   useEffect(() => {

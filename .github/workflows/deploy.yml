@@ -212,8 +212,10 @@ jobs:
           # .nojekyll zostawione na wypadek assetów z podkreśleniem w nazwie.
           touch "$BUILD_DIR/.nojekyll"
           # GitHub Pages nie zapewnia SPA fallback dla bezpośrednich linków.
-          mkdir -p "$BUILD_DIR/analitycs"
-          cp "$BUILD_DIR/index.html" "$BUILD_DIR/analitycs/index.html"
+          for route in analitycs planista kilometry ulubione dojazd linie kursowki historia widocznosc lokalizacja; do
+            mkdir -p "$BUILD_DIR/$route"
+            cp "$BUILD_DIR/index.html" "$BUILD_DIR/$route/index.html"
+          done
 
           echo "Rozmiar $BUILD_DIR/index.html:"
           ls -lh "$BUILD_DIR/index.html"
