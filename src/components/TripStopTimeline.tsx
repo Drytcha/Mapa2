@@ -1,5 +1,4 @@
 import { foldStopKey } from "@/lib/core/text";
-import { delayTone } from "@/lib/delayTone";
 import type { StopObservation } from "@/lib/analyticsHistoryStore";
 import type { HistoricalScheduledStop } from "@/lib/historyTripStops";
 
@@ -37,29 +36,43 @@ export function pairTripStops(
   return { byIndex, unmatched };
 }
 
+/** Próg 30 s jest włącznie; dokładnie 1:30 to nadal jedna minuta. */
+export function roundedGpsMinutes(delayMs: number): number {
+  if (!Number.isFinite(delayMs)) return 0;
+  const magnitude = Math.max(0, Math.ceil((Math.abs(delayMs) - 30_000) / 60_000));
+  return magnitude && delayMs < 0 ? -magnitude : magnitude;
+}
+
 function gpsDelay(sample: StopObservation) {
-  const seconds =
+  const ms =
     typeof sample.delayMs === "number" && Number.isFinite(sample.delayMs)
-      ? Math.round(sample.delayMs / 1000)
-      : Math.round(sample.delayMin * 60);
-  const magnitude = Math.abs(seconds);
-  if (magnitude === 0) return { text: "GPS: 0 min", minutes: 0 };
-  const duration =
-    magnitude < 60
-      ? `${magnitude} s`
-      : `${Math.floor(magnitude / 60)} min${magnitude % 60 ? ` ${magnitude % 60} s` : ""}`;
+      ? sample.delayMs
+      : sample.delayMin * 60_000;
+  const minutes = roundedGpsMinutes(ms);
   return {
-    text: `GPS: ${seconds > 0 ? "opóźnienie" : "przyspieszenie"} ${duration}`,
-    minutes: seconds / 60,
+    minutes,
+    ms,
+    text:
+      minutes === 0
+        ? "Bez opóźnienia"
+        : `${minutes > 0 ? "Opóźnienie" : "Przyspieszenie"} ${Math.abs(minutes)} min`,
   };
+}
+
+function tone(minutes: number): string {
+  if (minutes === 0) return "text-emerald-700 dark:text-emerald-300";
+  if (minutes > 0)
+    return minutes >= 5 ? "text-red-800 dark:text-red-400" : "text-red-600 dark:text-red-300";
+  return minutes <= -5
+    ? "text-green-800 dark:text-green-400"
+    : "text-green-700 dark:text-green-300";
 }
 
 function SampleStatus({ sample }: { sample: StopObservation }) {
   const delay = gpsDelay(sample);
   return (
-    <p className="mt-1 text-tiny text-mute">
-      <strong className={delayTone(delay.minutes)}>{delay.text}</strong>
-      {" · "}odczyt {clock(sample.observedMs)}
+    <p className={`mt-1 text-body font-semibold ${tone(delay.minutes)}`}>
+      {delay.text} · plan {clock(sample.scheduledMs)}
     </p>
   );
 }
@@ -74,45 +87,56 @@ export default function TripStopTimeline({
   const { byIndex, unmatched } = pairTripStops(stops ?? [], observations ?? []);
   return (
     <div className="mt-3" data-testid="trip-stop-timeline">
-      <p className="text-tiny leading-relaxed text-mute">
-        Plan to godzina rozkładowa. GPS pokazuje opóźnienie w chwili odczytu, gdy przystanek był
-        następny — nie jest potwierdzeniem odjazdu.
+      <p className="text-body leading-snug text-mute">
+        GPS: szacunek przed przystankiem, nie potwierdzony odjazd.
       </p>
       {observations === null && (
-        <p className="mt-2 text-tiny text-mute">Nie udało się pobrać obserwacji przystanków.</p>
+        <p className="mt-2 text-body text-mute">Nie udało się pobrać obserwacji przystanków.</p>
       )}
       {stops && (
-        <ol className="ml-2 mt-4 border-l-[3px] border-brand pl-5">
+        <ol className="ml-2 mt-3 border-l-[3px] border-brand pl-5">
           {stops.map((stop, index) => {
             const sample = byIndex.get(index);
             return (
               <li
                 key={`${stop.id}-${stop.sequence}-${index}`}
-                className="relative min-h-[70px] pb-5 last:pb-0"
+                className="relative min-h-[60px] pb-3 last:pb-0"
                 data-testid="trip-stop-row"
               >
                 <span
                   aria-hidden="true"
                   className={`absolute -left-[29px] top-1 h-4 w-4 rounded-full border-[3px] border-brand ${index === 0 || index === stops.length - 1 ? "bg-brand" : "bg-canvas"}`}
                 />
-                <div className="text-2sm font-semibold text-ink">
+                <div className="text-lg2 font-semibold text-ink">
                   {stop.name} <span className="font-normal text-mute">({stop.id})</span>
                 </div>
-                <p className="mt-1 text-tiny text-mute">
+                <p className="mt-0.5 text-body text-mute">
                   {sample ? (
-                    <strong className={delayTone(gpsDelay(sample).minutes)}>
-                      {gpsDelay(sample).text}
-                    </strong>
-                  ) : observations === null ? (
-                    "Brak danych o obserwacjach"
+                    (() => {
+                      const delay = gpsDelay(sample);
+                      return (
+                        <>
+                          <strong className={tone(delay.minutes)}>{delay.text}</strong>
+                          {" · "}
+                          {delay.minutes === 0 ? (
+                            <span className="metric">{clock(stop.departureMs)}</span>
+                          ) : (
+                            <>
+                              <s className="metric">{clock(stop.departureMs)}</s>{" "}
+                              <strong
+                                className={`metric ${tone(delay.minutes)}`}
+                                title="Szacowana godzina według GPS"
+                              >
+                                ~{clock(stop.departureMs + delay.minutes * 60_000)}
+                              </strong>
+                            </>
+                          )}
+                        </>
+                      );
+                    })()
                   ) : (
-                    "Brak obserwacji GPS"
-                  )}
-                  {" · "}Plan: <span className="metric">{clock(stop.departureMs)}</span>
-                  {sample && (
                     <>
-                      {" "}
-                      {" · "}odczyt {clock(sample.observedMs)}
+                      Brak GPS · <span className="metric">{clock(stop.departureMs)}</span>
                     </>
                   )}
                 </p>
@@ -123,10 +147,10 @@ export default function TripStopTimeline({
       )}
       {unmatched.length > 0 && (
         <div className="mt-2" data-testid="unmatched-trip-observations">
-          <h5 className="text-2sm font-bold text-ink">
+          <h5 className="text-lg2 font-bold text-ink">
             {stops ? "Nieprzypisane obserwacje" : "Zapisane obserwacje GPS"}
           </h5>
-          <p className="mt-1 text-tiny text-mute">
+          <p className="mt-1 text-body text-mute">
             {stops
               ? "Nie udało się jednoznacznie powiązać tych próbek z numerem przystanku w rozkładzie."
               : "Nie ustalono pełnej listy przystanków tego kursu."}
@@ -138,8 +162,8 @@ export default function TripStopTimeline({
                   aria-hidden="true"
                   className="absolute -left-[23px] top-1 h-3 w-3 rounded-full border-2 border-brand bg-surface"
                 />
-                <div className="text-2sm font-bold text-ink">{sample.stopName}</div>
-                <p className="mt-1 text-tiny text-mute">
+                <div className="text-lg2 font-bold text-ink">{sample.stopName}</div>
+                <p className="mt-1 text-body text-mute">
                   Plan ze źródła GPS: {clock(sample.scheduledMs)}
                 </p>
                 <SampleStatus sample={sample} />
