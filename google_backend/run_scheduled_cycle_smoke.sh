@@ -56,8 +56,12 @@ for attempt in {1..30}; do
   sleep 10
   LOG="$(gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=$NAME AND textPayload:collector_cycle_complete" --project="$PROJECT" --freshness=15m --limit=1 --format='value(textPayload)')"
   if [[ "$LOG" == *collector_cycle_complete* ]]; then
-    echo "PASS: zakończony cykl Scheduler → Cloud Run → Firestore: $LOG"
-    exit 0
+    if [[ "$LOG" =~ written=[1-9][0-9]* ]]; then
+      echo "PASS: zakończony cykl Scheduler → Cloud Run → Firestore: $LOG"
+      exit 0
+    fi
+    echo "Cykl zakończył się bez nowych zapisów, test jest nierozstrzygnięty: $LOG" >&2
+    exit 1
   fi
 done
 echo "Nie znaleziono potwierdzenia cyklu w logach. Dane częściowe mogły pozostać pod prefiksem $PREFIX." >&2
