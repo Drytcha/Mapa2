@@ -1,3 +1,4 @@
+import { hasHistoryTripDetails, hasHistoryTripText } from "@/lib/historyTripQuality";
 import { delayTone } from "@/lib/delayTone";
 import HistoricalTripDetail from "./HistoricalTripDetail";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -79,7 +80,8 @@ export default function TripsHistoryPanel({
   }, [selectedTrip]);
 
   const visibleRecords = useMemo(
-    () => (isPlanner ? records : records.filter((r) => !isPlannerOnlyLine(r.line))),
+    () =>
+      records.filter((r) => (isPlanner || !isPlannerOnlyLine(r.line)) && hasHistoryTripDetails(r)),
     [records, isPlanner],
   );
 
@@ -239,10 +241,9 @@ export default function TripsHistoryPanel({
           {visibleRecords.length === 0 ? (
             <div className="rounded-xl border border-line bg-surface p-5 text-center">
               <History className="mx-auto h-7 w-7 text-mute/60" />
-              <p className="mt-2 text-2sm font-bold text-ink">Brak zapisanej historii kursów</p>
+              <p className="mt-2 text-2sm font-bold text-ink">Brak kursów z danymi o trasie</p>
               <p className="mt-1 text-tiny text-mute">
-                Dane o zrealizowanych kursach zapisują się automatycznie z GPS (do{" "}
-                {MAX_HISTORY_DAYS} dni / 3 miesięcy wstecz).
+                Nie pokazujemy pustych obserwacji GPS bez kierunku i nazw przystanków.
               </p>
             </div>
           ) : mode === "line" ? (
@@ -424,7 +425,7 @@ export default function TripsHistoryPanel({
           {/* Lista kursów */}
           {visibleTrips.length === 0 ? (
             <div className="rounded-xl border border-line bg-surface p-5 text-center text-2sm text-mute">
-              Brak zarejestrowanych kursów dla wybranego dnia ({selectedDate}).
+              Brak kursów z danymi o trasie dla wybranego dnia ({selectedDate}).
             </div>
           ) : (
             <div className="flex shrink-0 flex-col gap-2">
@@ -445,30 +446,40 @@ export default function TripsHistoryPanel({
                       {trip.brigade && trip.brigade !== "—" ? ` · ${trip.brigade}` : ""}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-2sm font-extrabold text-ink">
-                      {trip.destination || "—"}
+                      {hasHistoryTripText(trip.destination) ? trip.destination : ""}
                     </span>
                     <span className="metric shrink-0 rounded-full bg-raised px-2 py-1 text-tiny font-bold text-ink-soft">
                       #{trip.vehicleId}
                     </span>
                   </div>
-                  <div className="ml-4 mt-3 border-l-2 border-brand pl-4 text-tiny text-ink-soft">
-                    <p className="relative py-1">
-                      <span
-                        aria-hidden="true"
-                        className="absolute -left-[22px] top-2 h-2.5 w-2.5 rounded-full border-2 border-brand bg-surface"
-                      />
-                      <span className="metric mr-2 font-bold">{formatClock(trip.firstSeenMs)}</span>
-                      {trip.firstStop || "—"}
-                    </p>
-                    <p className="relative py-1">
-                      <span
-                        aria-hidden="true"
-                        className="absolute -left-[22px] top-2 h-2.5 w-2.5 rounded-full border-2 border-brand bg-surface"
-                      />
-                      <span className="metric mr-2 font-bold">{formatClock(trip.lastSeenMs)}</span>
-                      {trip.lastStop || "—"}
-                    </p>
-                  </div>
+                  {(hasHistoryTripText(trip.firstStop) || hasHistoryTripText(trip.lastStop)) && (
+                    <div className="ml-4 mt-3 border-l-2 border-brand pl-4 text-tiny text-ink-soft">
+                      {hasHistoryTripText(trip.firstStop) && (
+                        <p className="relative py-1">
+                          <span
+                            aria-hidden="true"
+                            className="absolute -left-[22px] top-2 h-2.5 w-2.5 rounded-full border-2 border-brand bg-surface"
+                          />
+                          <span className="metric mr-2 font-bold">
+                            {formatClock(trip.firstSeenMs)}
+                          </span>
+                          {trip.firstStop}
+                        </p>
+                      )}
+                      {hasHistoryTripText(trip.lastStop) && (
+                        <p className="relative py-1">
+                          <span
+                            aria-hidden="true"
+                            className="absolute -left-[22px] top-2 h-2.5 w-2.5 rounded-full border-2 border-brand bg-surface"
+                          />
+                          <span className="metric mr-2 font-bold">
+                            {formatClock(trip.lastSeenMs)}
+                          </span>
+                          {trip.lastStop}
+                        </p>
+                      )}
+                    </div>
+                  )}
                   <p className="mt-2 text-tiny text-mute">
                     Godziny odczytów GPS; nazwy wskazanych następnych przystanków, nie potwierdzenie
                     odjazdów · ostatnie opóźnienie{" "}
