@@ -3,7 +3,7 @@ import { isExcludedHistoryRoute } from "@/lib/core/historyRoutes";
  * Trwały magazyn danych historycznych GPS (IndexedDB, retencja do 90 dni / 3 miesięcy)
  * oraz funkcje analityczne na żywo i historyczne (punktualność, opóźnienia, historia kursów).
  */
-import { HISTORY_API_URL, STATIC_PAGES } from "@/config/env";
+import { HISTORY_API_GATEWAY_KEY, HISTORY_API_URL, STATIC_PAGES } from "@/config/env";
 import type { LiveBusVehicle } from "@/lib/types";
 import { reportDiagnostic } from "./core/diagnostics";
 
@@ -570,18 +570,49 @@ export function historyApiBase(): string | null {
   );
 }
 
+/** A browser API key is public and only identifies a quota consumer, not a user. */
+export function historyGatewayHeaders(
+  url: string,
+  configured: string,
+  key: string,
+): Record<string, string> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (!key.trim()) return headers;
+  try {
+    const endpoint = new URL(url);
+    const origin = new URL(configured.trim());
+    if (
+      origin.protocol === "https:" &&
+      origin.hostname.endsWith(".gateway.dev") &&
+      !origin.username &&
+      !origin.password &&
+      !origin.port &&
+      endpoint.origin === origin.origin &&
+      endpoint.pathname.startsWith("/api/history/")
+    ) {
+      headers["X-API-Key"] = key.trim();
+    }
+  } catch {
+    /* Never send the key to an invalid or unconfigured origin. */
+  }
+  return headers;
+}
+
 async function fetchHistoryPage(url: string): Promise<Response> {
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);
     try {
+      const headers = historyGatewayHeaders(url, HISTORY_API_URL, HISTORY_API_GATEWAY_KEY);
       const response = await fetch(url, {
-        headers: { Accept: "application/json" },
+        headers,
+        redirect: headers["X-API-Key"] ? "error" : "follow",
         cache: "no-store",
         signal: controller.signal,
       });
-      if (response.ok || (response.status < 500 && response.status !== 429)) return response;
+      // A quota 429 is not fixed by immediately retrying and should not amplify load.
+      if (response.ok || response.status < 500) return response;
       lastError = new Error(`HTTP ${response.status}`);
     } catch (error) {
       lastError = error;

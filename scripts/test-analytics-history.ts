@@ -5,6 +5,7 @@ import {
   computeHistoryAnalytics,
   computeLiveAnalytics,
   loadAllHistoryRecords,
+  historyGatewayHeaders,
   recordLiveVehiclesToHistory,
   shiftDateIdDays,
 } from "../src/lib/analyticsHistoryStore";
@@ -33,6 +34,27 @@ function makeBus(overrides: Partial<LiveBusVehicle>): LiveBusVehicle {
     ...overrides,
   };
 }
+
+// API Gateway key is public but must never be sent to another origin or a Worker.
+const gw = "https://demo.example.gateway.dev";
+assert.equal(
+  historyGatewayHeaders(`${gw}/api/history/trips`, gw, " public-key ")["X-API-Key"],
+  "public-key",
+);
+assert.equal(
+  historyGatewayHeaders("https://evil.example/api/history/trips", gw, "key")["X-API-Key"],
+  undefined,
+);
+assert.equal(historyGatewayHeaders(`${gw}/internal/collect`, gw, "key")["X-API-Key"], undefined);
+assert.equal(
+  historyGatewayHeaders(
+    "https://example.workers.dev/api/history/trips",
+    "https://example.workers.dev",
+    "key",
+  )["X-API-Key"],
+  undefined,
+);
+assert.equal(historyGatewayHeaders(`${gw}/api/history/trips`, gw, "")["X-API-Key"], undefined);
 
 await clearAllHistoryRecords();
 

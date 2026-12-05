@@ -190,7 +190,9 @@ jobs:
           # Domyślnie używamy istniejącego Workera tej aplikacji; zmienna może
           # wskazać inny host albo wartość "off", aby wyłączyć wspólną historię.
           # Host trafia do connect-src (scripts/vite-plugin-history-csp.ts).
-          VITE_HISTORY_API_URL: ${{ vars.WORKERS_ORIGIN || 'https://mapa2.xdrytcha.workers.dev' }}
+          VITE_HISTORY_API_URL: ${{ vars.HISTORY_API_URL || vars.WORKERS_ORIGIN || 'https://mapa2.xdrytcha.workers.dev' }}
+          # Public browser identifier for Gateway quotas, never a private credential.
+          VITE_HISTORY_API_GATEWAY_KEY: ${{ vars.HISTORY_API_GATEWAY_KEY || '' }}
         run: npm run build
 
       - name: Sprawdź wynik builda
