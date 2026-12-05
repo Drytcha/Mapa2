@@ -20,3 +20,28 @@ A staging write requires the `google-cloud-firestore` Python package, Applicatio
 `--verify --project PROJECT --prefix PREFIX` is a separate, read-only comparison of all staged documents against the source snapshot. It reports matched, missing, different and extra records for each table and exits nonzero on differences. It stores source IDs and hashes in memory and reads the complete staging collections, incurring Firestore read charges. Verification assumes no concurrent writes, has only fake-client tests, and does not validate Firestore indexes or API behavior.
 
 `export_firestore.py` provides an experimental reverse export to a **new** local SQLite file. It validates schema fields and document IDs and removes its own incomplete output on error. All writers must be stopped before export: streamed collections do not form a consistent cross-collection snapshot. Run only after isolated integration tests and cost review.
+
+### Restoring a D1 SQL export for inspection
+
+A D1 export **blocks other requests to that database while running**; schedule it
+with that production impact in mind. An export is only a point-in-time snapshot:
+rows written after it require a separate, coordinated final sync/cutover. Do not
+commit the dump or SQLite file; keep private, independently verified backups.
+
+For a trusted Wrangler SQL export, create a new SQLite file without overwriting
+an existing one:
+
+```sh
+python migration/restore_d1_dump.py /private/path/export.sql /private/path/snapshot.sqlite
+```
+
+The restore runs an integrity check and the importer's schema/data preflight;
+it removes an incomplete output on failure. It does not compare the snapshot
+against live D1, establish completeness, or make a cutover safe. The SQL is
+loaded into memory and executed with a restrictive SQLite authorizer; this is
+not a general-purpose sandbox for untrusted SQL. It has only been tested with
+synthetic SQLite dumps, not an actual D1 export. Inspect failure messages rather
+than bypassing checks. A reported D1 export issue can round large integers beyond
+JavaScript's safe range or emit invalid SQL for infinite floats; source-versus-
+backup verification remains necessary:
+https://github.com/cloudflare/workers-sdk/issues/15378
