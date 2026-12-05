@@ -304,14 +304,7 @@ assert.equal(
   5,
   "cron ma 5 pól (minuta, godzina, dzień, miesiąc, tydzień)",
 );
-const everyMinutes = (crons[0] as string).match(/^\*\/(\d+)\s/);
-if (everyMinutes) {
-  const perDay = (24 * 60) / Number(everyMinutes[1]);
-  assert.ok(
-    perDay <= 1000,
-    `cron ${crons[0]} = ${perDay} wywołań/dzień, a darmowy plan Cloudflare pozwala na 1000`,
-  );
-}
+assert.equal(crons[0], "* * * * *", "GPS sprawdzany co minutę (1440 uruchomień dziennie)");
 
 /* 8. wrangler.toml: wejście, assets, SPA i binding D1. */
 const main = wrangler.match(/^main = "([^"]+)"/m)?.[1];
@@ -526,6 +519,14 @@ assert.equal((await request(`from=${today}&to=${today}`)).status, 200);
 assert.deepEqual(selected, [today, today, 20_000, 0]);
 assert.equal((await request("from=2026-02-30")).status, 400);
 assert.equal((await request("to=bogus")).status, 400);
+const positionRequest = (query: string) =>
+  workerHandler.fetch(new Request(`https://example.test/api/history/positions?${query}`), {
+    DB: fakeDb,
+  });
+assert.equal((await positionRequest(`vehicle=1&date=${today}`)).status, 200);
+assert.equal((await positionRequest("vehicle=1&date=2026-02-30")).status, 400);
+assert.equal((await positionRequest(`date=${today}`)).status, 400);
+assert.equal((await positionRequest("vehicle=1&date=2000-01-01")).status, 400);
 console.log("OK: API historii filtruje zakres dat i odrzuca niepoprawne daty");
 
 const pagesWorkflow = read(".github/workflows/deploy.yml");
@@ -608,14 +609,47 @@ try {
               timestamp: now,
               delay: 120_000,
               headsign: "Centrum",
+              location: [16.28, 50.77],
               upcomingStops: [{ name: "Przystanek", sequence: 4, scheduledDeparture: now }],
             },
+            ...[" prz ", "wy", "ZJ"].map((routeName, i) => ({
+              vehicle: { id: `excluded-${i}` },
+              routeName,
+              timestamp: now,
+              delay: 0,
+              upcomingStops: [{ name: "Przystanek", sequence: 4, scheduledDeparture: now }],
+            })),
             { vehicle: { id: "2" }, routeName: "5", timestamp: now, delay: null },
             { vehicle: { id: "3" }, routeName: "5", timestamp: now - 180_000, delay: 0 },
           ],
         })
       : new Response("", { status: 503 });
   await workerHandler.scheduled({}, { DB: cronDb });
+  assert.equal(
+    writes.filter((entry) => entry.sql.includes("INSERT INTO trip_observations")).length,
+    2,
+  );
+  assert.ok(
+    !writes.some((entry) => entry.values.some((value) => String(value).startsWith("excluded-"))),
+  );
+  const positions = writes.filter((entry) =>
+    entry.sql.includes("INSERT INTO vehicle_position_observations"),
+  );
+  assert.equal(positions.length, 1);
+  assert.deepEqual(positions[0].values.slice(0, 6), [
+    "1",
+    now,
+    positions[0].values[2],
+    "5",
+    50.77,
+    16.28,
+  ]);
+  assert.equal(positions[0].values[8], 120000);
+  assert.equal(JSON.parse(String(positions[0].values[9])).routeName, "5");
+  assert.ok(positions[0].sql.includes("ON CONFLICT(vehicle_id, observed_ms) DO NOTHING"));
+  assert.ok(
+    writes.some((entry) => entry.sql.includes("DELETE FROM vehicle_position_observations")),
+  );
   const hourly = writes.filter((entry) => entry.sql.includes("INSERT INTO hourly_observations"));
   assert.equal(hourly.length, 1);
   assert.equal(hourly[0].values[3], "1");
@@ -636,6 +670,34 @@ try {
   assert.equal(details[0].values[1], "1");
   assert.equal(details[0].values[10], 120000);
   assert.ok(writes.some((entry) => entry.sql.includes("DELETE FROM stop_observation_details")));
+  writes.length = 0;
+  let gtfsRequests = 0;
+  globalThis.fetch = async (input) => {
+    if (String(input).includes("/positions/"))
+      return Response.json({
+        positions: [
+          { vehicle: { id: "stale" }, routeName: "5", timestamp: now - 180_000 },
+          { vehicle: { id: "excluded" }, routeName: "WY", timestamp: now },
+        ],
+      });
+    gtfsRequests++;
+    return new Response("", { status: 503 });
+  };
+  let dbTouches = 0;
+  const noDb = {
+    prepare() {
+      dbTouches++;
+      throw new Error("D1 must not be touched");
+    },
+    async batch() {
+      dbTouches++;
+      throw new Error("D1 must not be touched");
+    },
+  };
+  await workerHandler.scheduled({}, { DB: noDb });
+  assert.equal(writes.length, 0);
+  assert.equal(dbTouches, 0);
+  assert.equal(gtfsRequests, 0);
 } finally {
   globalThis.fetch = savedFetch;
 }
@@ -650,6 +712,27 @@ const validStop = {
   upcomingStops: [{ name: "Przystanek", sequence: 4, scheduledDeparture: t }],
 };
 assert.ok(stopObservationCandidate(validStop, t));
+for (const routeName of ["prz", " WY ", "Zj"]) {
+  assert.equal(stopObservationCandidate({ ...validStop, routeName }, t), null);
+}
+assert.ok(stopObservationCandidate({ ...validStop, routeName: "S1" }, t));
+const { historyRouteSql, isExcludedHistoryRoute } = await import("../src/lib/core/historyRoutes");
+assert.ok(isExcludedHistoryRoute(" prz "));
+assert.ok(!isExcludedHistoryRoute("S1"));
+assert.ok(!isExcludedHistoryRoute("WYJAZD"));
+assert.match(historyRouteSql("s.line"), /UPPER\(TRIM\(s\.line\)\) NOT IN/);
+for (const table of [
+  "s.date_id >= ?",
+  "WHERE date_id >= ? ORDER",
+  "WHERE date_id >= ? AND date_id <= ?",
+]) {
+  if (table === "WHERE date_id >= ? ORDER") {
+    assert.ok(worker.includes('WHERE date_id >= ? AND ${historyRouteSql("line")} ORDER'));
+  } else {
+    const query = worker.slice(worker.indexOf(table), worker.indexOf(table) + 260);
+    assert.ok(query.includes("${historyRouteSql("), `brak filtra w ${table}`);
+  }
+}
 assert.equal(stopObservationCandidate({ ...validStop, delay: undefined }, t), null);
 assert.equal(stopObservationCandidate({ ...validStop, timestamp: t - 121_000 }, t), null);
 assert.equal(stopObservationCandidate({ ...validStop, upcomingStops: [] }, t), null);

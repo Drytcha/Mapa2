@@ -1,6 +1,6 @@
 name: Cloudflare Worker (historia kursów)
 
-# Worker dokłada do aplikacji API wspólnej historii kursów (D1 + cron GPS co 2 min)
+# Worker dokłada do aplikacji API wspólnej historii kursów (D1 + cron GPS co minutę)
 # i może serwować cały frontend. GitHub Pages (deploy.yml) zostaje głównym
 # wdrożeniem — ten pipeline wystawia `worker/index.ts` razem z buildem pod base "/".
 #

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, BusFront } from "lucide-react";
 import TripStopTimeline from "./TripStopTimeline";
+import VehiclePositionReplay from "./VehiclePositionReplay";
 import {
   loadStopObservations,
   type HistoricalTripRecord,
@@ -30,6 +31,7 @@ export default function VehicleHistory({
   timeOfDay,
   selectedVehicle,
   onSelectVehicle,
+  isPlanner = false,
 }: {
   records: readonly HistoricalTripRecord[];
   days: number;
@@ -37,6 +39,7 @@ export default function VehicleHistory({
   timeOfDay: TimeOfDayFilter;
   selectedVehicle: string;
   onSelectVehicle: (id: string) => void;
+  isPlanner?: boolean;
 }) {
   const [selectedTrip, setSelectedTrip] = useState<HistoricalTripRecord | null>(null);
   const [stops, setStops] = useState<HistoricalScheduledStop[] | null>(null);
@@ -240,6 +243,11 @@ export default function VehicleHistory({
             </div>
           )}
           {!loading && <TripStopTimeline stops={stops} observations={observations} />}
+          <VehiclePositionReplay
+            vehicle={selectedTrip.vehicleId}
+            date={selectedTrip.dateId}
+            isPlanner={isPlanner}
+          />
         </div>
       )}
       <p className="mt-3 text-tiny text-mute">

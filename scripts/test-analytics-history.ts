@@ -36,6 +36,14 @@ function makeBus(overrides: Partial<LiveBusVehicle>): LiveBusVehicle {
 
 await clearAllHistoryRecords();
 
+// Wyłączenie technicznych kodów także z lokalnego zapisu i analityki live.
+const excluded = [" PRZ ", "wy", "Zj"].map((routeName, i) =>
+  makeBus({ vehicleId: `x${i}`, routeName }),
+);
+assert.equal(await recordLiveVehiclesToHistory(excluded), 0);
+assert.equal((await loadAllHistoryRecords()).length, 0);
+assert.equal(computeLiveAnalytics([...excluded, makeBus({ routeName: "S1" })]).totalVehicles, 1);
+
 // 1. Live analytics
 const live = computeLiveAnalytics([
   makeBus({ vehicleId: "415", routeName: "2", delaySeconds: 300 }), // +5 min

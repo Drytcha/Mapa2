@@ -1,3 +1,4 @@
+import { isExcludedHistoryRoute } from "@/lib/core/historyRoutes";
 import {
   analyticsStorage,
   readAnalyticsPreferences,
@@ -175,7 +176,11 @@ export default function AnalyticsPanel({
   }, [tab, historyReload]);
 
   const visibleVehicles = useMemo(
-    () => (isPlanner ? vehicles : vehicles.filter((v) => !isPlannerOnlyLine(v.routeName))),
+    () =>
+      vehicles.filter(
+        (v) =>
+          !isExcludedHistoryRoute(v.routeName) && (isPlanner || !isPlannerOnlyLine(v.routeName)),
+      ),
     [vehicles, isPlanner],
   );
   const visibleHistoryRecords = useMemo(
@@ -1200,6 +1205,7 @@ export default function AnalyticsPanel({
               />
               {!historyLoading && visibleHistoryRecords.length > 0 && (
                 <VehicleHistory
+                  isPlanner={isPlanner}
                   records={
                     selectedHour === null
                       ? scopedRecordsAll

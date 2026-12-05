@@ -1,3 +1,4 @@
+import { isExcludedHistoryRoute } from "@/lib/core/historyRoutes";
 /**
  * Trwały magazyn danych historycznych GPS (IndexedDB, retencja do 90 dni / 3 miesięcy)
  * oraz funkcje analityczne na żywo i historyczne (punktualność, opóźnienia, historia kursów).
@@ -148,7 +149,7 @@ export function computeLiveAnalytics(
   destinations: ReadonlyMap<string, string> = new Map(),
 ): LiveAnalyticsSummary {
   const rows: LiveVehicleAnalyticsRow[] = vehicles
-    .filter((v) => Boolean(v.vehicleId))
+    .filter((v) => Boolean(v.vehicleId) && !isExcludedHistoryRoute(v.routeName))
     .map((v) => ({
       vehicleId: v.vehicleId,
       line: v.routeName || "—",
@@ -415,7 +416,7 @@ export async function recordLiveVehiclesToHistory(
     if (!memoryFallback) memoryFallback = new Map();
     let count = 0;
     for (const bus of vehicles) {
-      if (!bus.vehicleId || !bus.routeName) continue;
+      if (!bus.vehicleId || !bus.routeName || isExcludedHistoryRoute(bus.routeName)) continue;
       const id = `${dateId}|${bus.vehicleId}|${buildTripKey(bus, nowMs)}`;
       const delayMin = vehicleDelayMinutes(bus);
       const prev = memoryFallback.get(id);
@@ -462,7 +463,7 @@ export async function recordLiveVehiclesToHistory(
       let written = 0;
 
       for (const bus of vehicles) {
-        if (!bus.vehicleId || !bus.routeName) continue;
+        if (!bus.vehicleId || !bus.routeName || isExcludedHistoryRoute(bus.routeName)) continue;
         const id = `${dateId}|${bus.vehicleId}|${buildTripKey(bus, nowMs)}`;
         const delayMin = vehicleDelayMinutes(bus);
         const firstStop = bus.upcomingStops?.[0]?.name || "—";
@@ -617,7 +618,8 @@ async function fetchHistoryPages<T>(
 }
 
 export async function loadHourlyObservations(): Promise<HourlyObservation[] | null> {
-  return fetchHistoryPages<HourlyObservation>("hours");
+  const records = await fetchHistoryPages<HourlyObservation>("hours");
+  return records?.filter((record) => !isExcludedHistoryRoute(record.line)) ?? null;
 }
 
 export async function loadHistoryWithStatus(range?: {
@@ -642,10 +644,12 @@ export async function loadHistoryWithStatus(range?: {
     })(),
   ]);
   const remoteAvailable = remoteResult !== null;
-  const remote = remoteResult ?? [];
-  const local = range
-    ? allLocal.filter((r) => r.dateId >= range.fromDate && r.dateId <= range.toDate)
-    : allLocal;
+  const remote = (remoteResult ?? []).filter((r) => !isExcludedHistoryRoute(r.line));
+  const local = allLocal.filter(
+    (r) =>
+      !isExcludedHistoryRoute(r.line) &&
+      (!range || (r.dateId >= range.fromDate && r.dateId <= range.toDate)),
+  );
   if (remote.length === 0) return { records: local, remoteAvailable };
   if (local.length === 0) return { records: remote, remoteAvailable };
 
@@ -734,12 +738,63 @@ export async function loadStopObservations(params: {
       )
         throw new Error("Nieprawidłowa odpowiedź historii przystanków");
       records.push(...data.records);
-      if (data.records.length < data.limit) return records;
+      if (data.records.length < data.limit)
+        return records.filter((record) => !isExcludedHistoryRoute(record.line));
       offset += data.records.length;
     }
     throw new Error("Przekroczono limit pobierania historii przystanków");
   } catch (error) {
     reportDiagnostic("warn", "stop-history-api", error, base);
+    return null;
+  }
+}
+
+/** Surowa próbka GPS; brak oznacza brak pomiaru, nie brak ruchu. */
+export interface VehiclePositionObservation {
+  vehicleId: string;
+  observedMs: number;
+  dateId: string;
+  line: string;
+  latitude: number;
+  longitude: number;
+  tripId: string | null;
+  brigade: string | null;
+  delayMs: number | null;
+  rawJson: string;
+}
+
+export async function loadVehiclePositions(
+  vehicle: string,
+  date: string,
+): Promise<VehiclePositionObservation[] | null> {
+  const base = historyApiBase();
+  if (!base || typeof window === "undefined" || !vehicle) return null;
+  try {
+    const records: VehiclePositionObservation[] = [];
+    for (let offset = 0; offset < 100_000;) {
+      const query = new URLSearchParams({ vehicle, date, offset: String(offset) });
+      const response = await fetchHistoryPage(`${base}/positions?${query}`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = (await response.json()) as {
+        records?: VehiclePositionObservation[];
+        dbConfigured?: boolean;
+        limit?: number;
+      };
+      if (
+        data.dbConfigured !== true ||
+        !Array.isArray(data.records) ||
+        !Number.isInteger(data.limit) ||
+        !data.limit ||
+        data.limit < 1
+      )
+        throw new Error("Nieprawidłowa odpowiedź historii pozycji");
+      records.push(...data.records.filter((record) => !isExcludedHistoryRoute(record.line)));
+      if (data.records.length < data.limit) return records;
+      offset += data.records.length;
+    }
+    throw new Error("Przekroczono limit pobierania pozycji");
+  } catch (error) {
+    reportDiagnostic("warn", "position-history-api", error, base);
     return null;
   }
 }
