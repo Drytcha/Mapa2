@@ -39,3 +39,15 @@ https://cloud.google.com/vpc/network-pricing,
 https://docs.cloud.google.com/run/docs/securing/ingress,
 https://docs.cloud.google.com/armor/docs/rate-limiting-overview,
 https://docs.cloud.google.com/load-balancing/docs/ssl-certificates/google-managed-certs.
+
+## Izolowany test API Gateway
+
+Brama testowa przepuszcza poprawny klucz i preflight oraz egzekwuje testowe
+quota. Odpowiedzi Gateway 401 i 429 nie miały Access-Control-Allow-Origin
+(test grudzień 2026); przeglądarka widzi je jako błąd sieci, bez statusu.
+Frontend nie ponawia natychmiast błędów sieci dla Gateway, gdyż mogą one
+oznaczać ograniczenie quota; nie da się ich odróżnić od awarii sieci.
+Klucz w przeglądarce jest publiczny, quota jest per projekt konsumenta,
+a nie per użytkownik ani twardy limit kosztów. To nie jest gotowość do
+przełączenia: sprawdzić działanie w przeglądarce z rzeczywistymi danymi,
+obciążenie, koszty, monitoring, backup i plan powrotu.

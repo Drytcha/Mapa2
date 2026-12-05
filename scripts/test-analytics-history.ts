@@ -6,6 +6,7 @@ import {
   computeLiveAnalytics,
   loadAllHistoryRecords,
   historyGatewayHeaders,
+  shouldRetryHistoryNetworkError,
   recordLiveVehiclesToHistory,
   shiftDateIdDays,
 } from "../src/lib/analyticsHistoryStore";
@@ -34,6 +35,9 @@ function makeBus(overrides: Partial<LiveBusVehicle>): LiveBusVehicle {
     ...overrides,
   };
 }
+
+assert.equal(shouldRetryHistoryNetworkError({ "X-API-Key": "public-key" }), false);
+assert.equal(shouldRetryHistoryNetworkError({ Accept: "application/json" }), true);
 
 // API Gateway key is public but must never be sent to another origin or a Worker.
 const gw = "https://demo.example.gateway.dev";

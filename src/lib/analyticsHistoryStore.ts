@@ -598,13 +598,18 @@ export function historyGatewayHeaders(
   return headers;
 }
 
+/** Gateway-generated errors may lack CORS and surface as indistinguishable network errors. */
+export function shouldRetryHistoryNetworkError(headers: Record<string, string>): boolean {
+  return !headers["X-API-Key"];
+}
+
 async function fetchHistoryPage(url: string): Promise<Response> {
+  const headers = historyGatewayHeaders(url, HISTORY_API_URL, HISTORY_API_GATEWAY_KEY);
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);
     try {
-      const headers = historyGatewayHeaders(url, HISTORY_API_URL, HISTORY_API_GATEWAY_KEY);
       const response = await fetch(url, {
         headers,
         redirect: headers["X-API-Key"] ? "error" : "follow",
@@ -615,6 +620,9 @@ async function fetchHistoryPage(url: string): Promise<Response> {
       if (response.ok || response.status < 500) return response;
       lastError = new Error(`HTTP ${response.status}`);
     } catch (error) {
+      // A quota 429 without CORS looks like a network failure in browsers.
+      // Do not amplify throttled traffic with immediate retries.
+      if (!shouldRetryHistoryNetworkError(headers)) throw error;
       lastError = error;
     } finally {
       clearTimeout(timer);
