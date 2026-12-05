@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ManualDutyEditor from "../src/components/ManualDutyEditor";
+import { suggestDutyWindows } from "../src/lib/engine/dutySuggestions";
 import {
   applyManualAssignments,
   loadManualAssignments,
@@ -92,3 +93,48 @@ assert.match(ui, /Przypisz →/);
 assert.match(ui, /tylko w tej przeglądarce/);
 assert.match(ui, /nie zmienia oficjalnego GTFS/i);
 console.log("OK: ręczne przypisania, sortowanie, konflikt, trwałość i interfejs");
+
+const candidate = {
+  ...middle,
+  firstStop: { id: "A", name: "A", lat: 50, lon: 16 },
+  lastStop: { id: "B", name: "B", lat: 50, lon: 16.01 },
+};
+const prior = { ...first, lastStop: { id: "A", name: "A", lat: 50, lon: 16 } };
+const next = { ...last, firstStop: { id: "C", name: "C", lat: 50, lon: 16.02 } };
+const windows = suggestDutyWindows(candidate, [
+  make("8-02", [next, prior], false),
+  make("9-01", [conflict], false),
+  make("1-01", [prior], false),
+  make("", [prior], true),
+]);
+assert.deepEqual(
+  windows.map((v) => v.duty.number),
+  ["8-02", "1-01"],
+);
+assert.equal(windows[0].before?.gapMs, 0);
+assert.equal(windows[0].before?.sameStop, true);
+assert.equal(windows[0].after?.gapMs, 0);
+assert.equal(windows[0].after?.sameStop, false);
+assert.ok((windows[0].after?.distanceMeters ?? 0) > 100);
+assert.equal(windows[1].after, null);
+assert.equal(suggestDutyWindows({ ...candidate, endMs: candidate.startMs }, original).length, 0);
+assert.equal(
+  suggestDutyWindows(candidate, [make("2-01", [{ ...prior, endMs: Number.NaN }], false)]).length,
+  0,
+);
+const afterMidnight = {
+  ...candidate,
+  startMs: Date.parse("2026-12-05T00:30:00Z"),
+  endMs: Date.parse("2026-12-05T01:00:00Z"),
+};
+const beforeMidnight = {
+  ...prior,
+  startMs: Date.parse("2026-12-04T22:30:00Z"),
+  endMs: Date.parse("2026-12-04T23:30:00Z"),
+};
+assert.equal(
+  suggestDutyWindows(afterMidnight, [make("5-01", [beforeMidnight], false)])[0].before?.gapMs,
+  60 * 60_000,
+);
+assert.match(ui, /Podpowiedzi/);
+console.log("OK: bezkolizyjne okna, sąsiednie kursy, krańce i zmiana dnia");
