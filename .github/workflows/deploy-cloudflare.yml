@@ -55,6 +55,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Tymczasowa diagnostyka brakujących brygad
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          bash scripts/fetch-gtfs.sh src/assets/walbrzych-gtfs.zip data/fallback/walbrzych-gtfs.zip
+          python3 scripts/inspect-unassigned-temp.py
+
       # `tsc -p worker/tsconfig.json` jest częścią `npm run typecheck` — to ten
       # krok łapie niezdefiniowane nazwy w Workerze (cron i API padały w runtime).
       - name: Typecheck (aplikacja + Worker)
