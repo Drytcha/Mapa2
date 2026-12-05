@@ -69,6 +69,7 @@ class AppTest(unittest.TestCase):
         result = self.client.options("/api/history/positions")
         self.assertEqual(result.status_code, 204)
         self.assertEqual(result.headers["Access-Control-Allow-Origin"], "*")
+        self.assertIn("X-API-Key", result.headers["Access-Control-Allow-Headers"])
         self.assertEqual(self.client.get("/api/history/unknown").status_code, 404)
 
     def test_health_does_not_claim_automatic_retention(self):
