@@ -16,7 +16,10 @@ cleanup() {
   unset TEST_API_KEY
   if [ "$KEY_CREATED" = 1 ]; then
     echo "Usuwam testowy klucz $KEY_ID..."
-    if ! gcloud services api-keys delete "$KEY_ID" --project="$PROJECT" --quiet >/dev/null; then
+    # Google may include keyString in operation output on either stream.
+    if gcloud services api-keys delete "$KEY_ID" --project="$PROJECT" --quiet >/dev/null 2>&1; then
+      echo "Polecenie usunięcia testowego klucza zakończyło się poprawnie."
+    else
       echo "UWAGA: sprawdź testowy klucz $KEY_ID w projekcie; mógł pozostać." >&2
     fi
   fi
@@ -29,8 +32,11 @@ case "$MANAGED" in "$NAME"-*.apigateway.*.cloud.goog) ;; *) echo 'Niepoprawna us
 echo "Test bramy: $NAME"
 gcloud services enable "$MANAGED" --project="$PROJECT" --quiet
 KEY_CREATED=1
-gcloud services api-keys create --project="$PROJECT" --key-id="$KEY_ID" \
-  --display-name='Mapa2 temporary gateway test' --api-target="service=$MANAGED" --quiet >/dev/null
+if ! gcloud services api-keys create --project="$PROJECT" --key-id="$KEY_ID" \
+  --display-name='Mapa2 temporary gateway test' --api-target="service=$MANAGED" --quiet >/dev/null 2>&1; then
+  echo "Nie udało się utworzyć klucza testowego; sprawdź stan $KEY_ID." >&2
+  exit 1
+fi
 # Command substitution prevents printing the test key in Cloud Shell.
-export TEST_API_KEY="$(gcloud services api-keys get-key-string "$KEY_ID" --project="$PROJECT" --format='value(keyString)')"
+export TEST_API_KEY="$(gcloud services api-keys get-key-string "$KEY_ID" --project="$PROJECT" --format='value(keyString)' 2>/dev/null)"
 python3 "$HERE/probe_gateway.py" "https://$HOST"
