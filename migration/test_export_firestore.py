@@ -35,10 +35,21 @@ class ExportTest(unittest.TestCase):
         counts = exp.export(self.path, "project", "stage", lambda **kw: Client(self.docs))
         self.assertEqual(counts["vehicle_position_observations"], 1)
         self.assertEqual(imp.run(self.path), counts)
+        verification = imp.run(self.path, "project", "stage", verify=True,
+                               client_factory=lambda **kw: Client(self.docs))
+        self.assertEqual(verification["vehicle_position_observations"]["matched"], 1)
+        self.assertEqual(verification["vehicle_position_observations"]["different"], 0)
         with sqlite3.connect(self.path) as db:
             self.assertEqual(db.execute("select line, raw_json from vehicle_position_observations").fetchone(),
                              ("PRZ", '{"x":1}'))
         with self.assertRaises(FileExistsError): exp.export(self.path, "project", "stage", lambda **kw: Client(self.docs))
+    def test_numeric_fingerprint_does_not_hide_real_differences(self):
+        self.assertEqual(imp.fingerprint({"x": 0}), imp.fingerprint({"x": 0.0}))
+        self.assertNotEqual(imp.fingerprint({"x": 0}), imp.fingerprint({"x": False}))
+        self.assertNotEqual(imp.fingerprint({"x": 0}), imp.fingerprint({"x": 0.1}))
+        self.assertNotEqual(imp.fingerprint({"x": 9007199254740993}), imp.fingerprint({"x": 9007199254740992.0}))
+        self.assertNotEqual(imp.fingerprint({"x": "0"}), imp.fingerprint({"x": 0}))
+
     def test_mismatched_key_removes_incomplete_backup(self):
         self.docs["stage_vehicle_position_observations"] = [Snapshot("incorrect", self.row)]
         with self.assertRaises(ValueError): exp.export(self.path, "project", "stage", lambda **kw: Client(self.docs))

@@ -89,7 +89,12 @@ def scan(db, schemas, writer=None):
 
 
 def fingerprint(data):
-    encoded = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    # SQLite REAL affinity can change an integer 0 to the numerically equal
+    # float 0.0 on export. Compare numbers by exact numeric value while keeping
+    # booleans, strings and null distinct. Integral floats are exact integers;
+    # this does not hide rounding of large integers or fractional changes.
+    normalized = {key: normalize_key_number(value) for key, value in data.items()}
+    encoded = json.dumps(normalized, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
                          allow_nan=False).encode("utf-8")
     return hashlib.sha256(encoded).digest()
 
