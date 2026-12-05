@@ -112,9 +112,10 @@ def create_app(client=None, token_verifier=None, clock=None, source=None, collec
         try:
             mutations = prepare(payload, live[1](), stamp)
             written = (collection_writer or write_mutations)(client, prefix, mutations)
-            return jsonify(ok=True, positions=len(payload), mutations=len(mutations), written=written)
         finally:
             (lease_release or release)(client, *claim)
+        app.logger.warning("collector_cycle_complete written=%d mutations=%d", written, len(mutations))
+        return jsonify(ok=True, positions=len(payload), mutations=len(mutations), written=written)
 
     return app
 
