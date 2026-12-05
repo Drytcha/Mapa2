@@ -36,6 +36,25 @@ export function pairTripStops(
   return { byIndex, unmatched };
 }
 
+/** Nearby samples are only an estimate; never borrow from a different trip. */
+export function nearbyTripSample(
+  stops: readonly HistoricalScheduledStop[],
+  byIndex: ReadonlyMap<number, StopObservation>,
+  index: number,
+): StopObservation | undefined {
+  for (let distance = 1; distance <= 2; distance++) {
+    for (const candidate of [index - distance, index + distance]) {
+      const sample = byIndex.get(candidate);
+      if (
+        sample &&
+        Math.abs(stops[index].departureMs - stops[candidate].departureMs) <= 10 * 60_000
+      )
+        return sample;
+    }
+  }
+  return undefined;
+}
+
 /** Próg 30 s jest włącznie; dokładnie 1:30 to nadal jedna minuta. */
 export function roundedGpsMinutes(delayMs: number): number {
   if (!Number.isFinite(delayMs)) return 0;
@@ -54,7 +73,7 @@ function gpsDelay(sample: StopObservation) {
     ms,
     text:
       minutes === 0
-        ? "Bez opóźnienia"
+        ? "Punktualnie"
         : `${minutes > 0 ? "Opóźnienie" : "Przyspieszenie"} ${Math.abs(minutes)} min`,
   };
 }
@@ -90,13 +109,11 @@ export default function TripStopTimeline({
       <p className="text-body leading-snug text-mute">
         GPS: szacunek przed przystankiem, nie potwierdzony odjazd.
       </p>
-      {observations === null && (
-        <p className="mt-2 text-body text-mute">Nie udało się pobrać obserwacji przystanków.</p>
-      )}
       {stops && (
         <ol className="ml-2 mt-3 border-l-[3px] border-brand pl-5">
           {stops.map((stop, index) => {
-            const sample = byIndex.get(index);
+            const direct = byIndex.get(index);
+            const sample = direct ?? nearbyTripSample(stops, byIndex, index);
             return (
               <li
                 key={`${stop.id}-${stop.sequence}-${index}`}
@@ -116,6 +133,7 @@ export default function TripStopTimeline({
                       const delay = gpsDelay(sample);
                       return (
                         <>
+                          {!direct && <span>Orientacyjnie · </span>}
                           <strong className={tone(delay.minutes)}>{delay.text}</strong>
                           {" · "}
                           {delay.minutes === 0 ? (
@@ -136,7 +154,7 @@ export default function TripStopTimeline({
                     })()
                   ) : (
                     <>
-                      Brak GPS · <span className="metric">{clock(stop.departureMs)}</span>
+                      Planowo · <span className="metric">{clock(stop.departureMs)}</span>
                     </>
                   )}
                 </p>

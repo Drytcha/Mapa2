@@ -181,15 +181,30 @@ for (const [ms, expected] of [
   [-110000, -2],
 ])
   assert.equal(roundedGpsMinutes(ms), expected);
-assert.match(timeline, /Brak GPS/);
+assert.match(timeline, /Orientacyjnie · .*Przyspieszenie 1 min/);
+assert.doesNotMatch(timeline, /Brak GPS|Bez opóźnienia/);
 assert.match(timeline, /Nieprzypisane obserwacje/);
 assert.match(timeline, /nie potwierdzony odjazd/);
 assert.doesNotMatch(timeline, /faktyczny odjazd|punktualnie/);
+const punctual = renderToStaticMarkup(
+  <TripStopTimeline stops={plan} observations={[{ ...sample, delayMs: 30000 }]} />,
+);
+assert.match(punctual, /Punktualnie/);
+assert.match(punctual, /Orientacyjnie · .*Punktualnie/);
+const farPlan = [plan[0], { ...plan[1], departureMs: now + 11 * 60000 }];
+assert.match(
+  renderToStaticMarkup(<TripStopTimeline stops={farPlan} observations={[sample]} />),
+  /Planowo/,
+);
+assert.doesNotMatch(
+  renderToStaticMarkup(<TripStopTimeline stops={plan} observations={null} />),
+  /Brak GPS|Nie udało się pobrać obserwacji/,
+);
 const fallback = renderToStaticMarkup(<TripStopTimeline stops={null} observations={[sample]} />);
 assert.match(fallback, /Zapisane obserwacje GPS/);
 assert.match(
   renderToStaticMarkup(<TripStopTimeline stops={plan} observations={null} />),
-  /Nie udało się pobrać obserwacji/,
+  /Planowo/,
 );
 assert.match(vehicleHistorySource, /Szacunkowo dopasowany kurs rozkładowy/);
 const analyticsSource = readFileSync("src/components/AnalyticsPanel.tsx", "utf8");
