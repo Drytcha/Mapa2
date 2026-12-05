@@ -56,11 +56,13 @@ export interface LiveVehicleAnalyticsRow {
   brigade: string;
   destination: string;
   delayMin: number;
+  delayKnown: boolean;
   vehicle: LiveBusVehicle;
 }
 
 export interface LiveAnalyticsSummary {
   totalVehicles: number;
+  measuredVehicles: number;
   highestDelay: LiveVehicleAnalyticsRow | null;
   lowestDelay: LiveVehicleAnalyticsRow | null;
   averageDelayMin: number;
@@ -153,49 +155,48 @@ export function computeLiveAnalytics(
     .map((v) => ({
       vehicleId: v.vehicleId,
       line: v.routeName || "—",
-      brigade: v.kursowka || v.dutyCode || v.brigade || "—",
+      brigade:
+        v.kursowka ||
+        v.dutyCode ||
+        (v.gpsDutyEstimate
+          ? `szac. ${v.gpsDutyEstimate.code}`
+          : v.brigade
+            ? `nr ${v.brigade}`
+            : "—"),
       destination: destinations.get(v.vehicleId) || v.headsign || "—",
       delayMin: vehicleDelayMinutes(v),
+      delayKnown: v.delayKnown !== false,
       vehicle: v,
     }));
 
-  if (rows.length === 0) {
-    return {
-      totalVehicles: 0,
-      highestDelay: null,
-      lowestDelay: null,
-      averageDelayMin: 0,
-      medianDelayMin: 0,
-      p75DelayMin: 0,
-      p90DelayMin: 0,
-      rows: [],
-    };
-  }
-
-  let highest = rows[0];
-  let lowest = rows[0];
-  let sum = 0;
-  const delays: number[] = [];
-
-  for (const row of rows) {
-    sum += row.delayMin;
-    delays.push(row.delayMin);
-    if (row.delayMin > highest.delayMin) highest = row;
-    if (row.delayMin < lowest.delayMin) lowest = row;
-  }
-
-  delays.sort((a, b) => a - b);
+  const measured = rows.filter((row) => row.delayKnown);
+  const delays = measured.map((row) => row.delayMin).sort((a, b) => a - b);
   const absDelays = delays.map((d) => Math.max(0, d)).sort((a, b) => a - b);
-
+  const highest = measured.reduce<LiveVehicleAnalyticsRow | null>(
+    (best, row) => (!best || row.delayMin > best.delayMin ? row : best),
+    null,
+  );
+  const lowest = measured.reduce<LiveVehicleAnalyticsRow | null>(
+    (best, row) => (!best || row.delayMin < best.delayMin ? row : best),
+    null,
+  );
   return {
     totalVehicles: rows.length,
+    measuredVehicles: measured.length,
     highestDelay: highest,
     lowestDelay: lowest,
-    averageDelayMin: Math.round((sum / rows.length) * 10) / 10,
+    averageDelayMin: measured.length
+      ? Math.round((delays.reduce((a, b) => a + b, 0) / measured.length) * 10) / 10
+      : 0,
     medianDelayMin: percentile(delays, 50),
     p75DelayMin: percentile(absDelays, 75),
     p90DelayMin: percentile(absDelays, 90),
-    rows: rows.sort((a, b) => b.delayMin - a.delayMin || a.line.localeCompare(b.line, "pl")),
+    rows: rows.sort(
+      (a, b) =>
+        Number(b.delayKnown) - Number(a.delayKnown) ||
+        b.delayMin - a.delayMin ||
+        a.line.localeCompare(b.line, "pl"),
+    ),
   };
 }
 
@@ -416,7 +417,13 @@ export async function recordLiveVehiclesToHistory(
     if (!memoryFallback) memoryFallback = new Map();
     let count = 0;
     for (const bus of vehicles) {
-      if (!bus.vehicleId || !bus.routeName || isExcludedHistoryRoute(bus.routeName)) continue;
+      if (
+        !bus.vehicleId ||
+        !bus.routeName ||
+        isExcludedHistoryRoute(bus.routeName) ||
+        bus.delayKnown === false
+      )
+        continue;
       const id = `${dateId}|${bus.vehicleId}|${buildTripKey(bus, nowMs)}`;
       const delayMin = vehicleDelayMinutes(bus);
       const prev = memoryFallback.get(id);
@@ -463,7 +470,13 @@ export async function recordLiveVehiclesToHistory(
       let written = 0;
 
       for (const bus of vehicles) {
-        if (!bus.vehicleId || !bus.routeName || isExcludedHistoryRoute(bus.routeName)) continue;
+        if (
+          !bus.vehicleId ||
+          !bus.routeName ||
+          isExcludedHistoryRoute(bus.routeName) ||
+          bus.delayKnown === false
+        )
+          continue;
         const id = `${dateId}|${bus.vehicleId}|${buildTripKey(bus, nowMs)}`;
         const delayMin = vehicleDelayMinutes(bus);
         const firstStop = bus.upcomingStops?.[0]?.name || "—";

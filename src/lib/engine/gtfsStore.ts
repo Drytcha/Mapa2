@@ -2408,6 +2408,33 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
   const store = await ensureGtfsSeeded();
 
   const firstLive = fallback[0];
+  const gpsEstimate = bus.gpsDutyEstimate;
+  if (
+    !bus.tripId &&
+    !firstLive &&
+    gpsEstimate &&
+    Date.now() - bus.timestamp <= 120_000 &&
+    bus.timestamp - gpsEstimate.latestMs <= 180_000
+  ) {
+    const trip = store.base.rawTripsById.get(gpsEstimate.tripId);
+    const stops = store.base.rawStopTimesByTrip.get(gpsEstimate.tripId);
+    if (
+      trip &&
+      stops?.length &&
+      trip.routeShort.trim().toUpperCase() === bus.routeName.trim().toUpperCase() &&
+      trip.kursowkaCode === gpsEstimate.code
+    ) {
+      return {
+        tripId: gpsEstimate.tripId,
+        dayStartMs: gpsEstimate.dayStartMs,
+        estimated: true,
+        seqOffset: 0,
+        minSeq: stops[0].stopSequence,
+        stops,
+        liveBySeq: new Map(),
+      };
+    }
+  }
   const refMs = firstLive?.scheduledDeparture || bus.timestamp || Date.now();
   const refDt = DateTime.fromMillis(refMs, { zone: ZONE });
   // Handle late-night GTFS trips (>24:00) by checking both current day and previous service day

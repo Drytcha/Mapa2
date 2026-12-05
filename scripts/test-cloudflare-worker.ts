@@ -570,26 +570,26 @@ console.log("OK: Worker nie zwraca SPA HTML jako brakującego assetu");
 const writes: Array<{ sql: string; values: unknown[] }> = [];
 const cronDb = {
   prepare(sql: string) {
-    let values: unknown[] = [];
-    const stmt = {
-      bind(...args: unknown[]) {
-        values = args;
-        return stmt;
-      },
-      async all() {
-        return { results: [] };
-      },
-      async first() {
-        return null;
-      },
-      async run() {
-        return {};
-      },
-      snapshot() {
-        return { sql, values };
-      },
-    };
-    return stmt;
+    function statement(values: unknown[] = []) {
+      return {
+        bind(...args: unknown[]) {
+          return statement(args);
+        },
+        async all() {
+          return { results: [] };
+        },
+        async first() {
+          return null;
+        },
+        async run() {
+          return {};
+        },
+        snapshot() {
+          return { sql, values };
+        },
+      };
+    }
+    return statement();
   },
   async batch(statements: Array<{ snapshot(): { sql: string; values: unknown[] } }>) {
     writes.push(...statements.map((statement) => statement.snapshot()));
@@ -619,7 +619,13 @@ try {
               delay: 0,
               upcomingStops: [{ name: "Przystanek", sequence: 4, scheduledDeparture: now }],
             })),
-            { vehicle: { id: "2" }, routeName: "5", timestamp: now, delay: null },
+            {
+              vehicle: { id: "2" },
+              routeName: "5",
+              timestamp: now,
+              delay: null,
+              location: [16.28, 50.77],
+            },
             { vehicle: { id: "3" }, routeName: "5", timestamp: now - 180_000, delay: 0 },
           ],
         })
@@ -627,7 +633,7 @@ try {
   await workerHandler.scheduled({}, { DB: cronDb });
   assert.equal(
     writes.filter((entry) => entry.sql.includes("INSERT INTO trip_observations")).length,
-    2,
+    1,
   );
   assert.ok(
     !writes.some((entry) => entry.values.some((value) => String(value).startsWith("excluded-"))),
@@ -635,7 +641,8 @@ try {
   const positions = writes.filter((entry) =>
     entry.sql.includes("INSERT INTO vehicle_position_observations"),
   );
-  assert.equal(positions.length, 1);
+  assert.equal(positions.length, 2);
+  assert.equal(positions[1].values[0], "2", "pozycja bez wiarygodnego opóźnienia jest zapisywana");
   assert.deepEqual(positions[0].values.slice(0, 6), [
     "1",
     now,

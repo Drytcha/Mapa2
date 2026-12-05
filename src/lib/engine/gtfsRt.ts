@@ -1,3 +1,5 @@
+import { updateGpsDutyEstimates } from "./gpsDutyEstimates";
+import { hasUsableDelay } from "../core/delayQuality";
 import { fetchWithRetry } from "@/lib/core/fetchRetry";
 import {
   emitRuntimeEvent,
@@ -282,9 +284,12 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
       if (tripId) trackedOnTripCount += 1;
 
       const delaySeconds = Math.round(Number(pos.delay ?? 0) / 1000);
-      delays.push(delaySeconds);
-      if (delaySeconds > 120) delayedCount += 1;
-      else onTimeCount += 1;
+      const delayKnown = hasUsableDelay(pos);
+      if (delayKnown) {
+        delays.push(delaySeconds);
+        if (delaySeconds > 120) delayedCount += 1;
+        else onTimeCount += 1;
+      }
 
       const rawColor = String(pos.routeColor ?? "").trim();
       const routeColor = rawColor
@@ -318,6 +323,7 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
         lon,
         bearing: typeof pos.bearing === "number" ? pos.bearing : null,
         delaySeconds,
+        delayKnown,
         speedKmh: trackSpeed(
           vehicleId,
           lat,
@@ -339,7 +345,7 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
     // przy odświeżaniu co 3 s liczy się tylko przy realnej zmianie kursów.
     const fleet = await resolveFleetDutiesMemo(vehicles);
     if (fleet.missingDates.length) ensureDutyRosters(fleet.missingDates);
-    const dutiesResolved = fleet.vehicles;
+    const dutiesResolved = updateGpsDutyEstimates(fleet.vehicles);
 
     void persistLiveBrigades(dutiesResolved);
 
@@ -348,7 +354,7 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
       ? Math.round(positiveDelays.reduce((a, b) => a + b, 0) / positiveDelays.length)
       : 0;
     const maxDelaySeconds = positiveDelays.length ? Math.max(...positiveDelays) : 0;
-    const delayedShare = vehicles.length ? delayedCount / vehicles.length : 0;
+    const delayedShare = delays.length ? delayedCount / delays.length : 0;
     const congestionLevel: LiveTrafficSummary["congestionLevel"] =
       avgDelaySeconds >= 150 || delayedShare >= 0.35
         ? "wysoki"

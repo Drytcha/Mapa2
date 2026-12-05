@@ -1,3 +1,4 @@
+import { hasUsableDelay } from "../src/lib/core/delayQuality";
 import { stopObservationCandidate } from "./stopObservations";
 import { historyRouteSql, isExcludedHistoryRoute } from "../src/lib/core/historyRoutes";
 
@@ -436,7 +437,8 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
       );
     }
 
-    if (!line) continue;
+    // Stary schemat wymaga liczbowego opóźnienia; nie zapisuj zera-zastępnika jako punktualności.
+    if (!line || !hasUsableDelay(pos)) continue;
     const brigade = String(pos.brigade ?? "").trim() || "—";
     const destination = String(pos.headsign ?? "").trim() || "—";
     // `delay` jest w milisekundach → sekundy → minuty (jak `vehicleDelayMinutes()`).
@@ -651,16 +653,20 @@ export default {
       const offsetParam = Number(url.searchParams.get("offset") ?? 0);
       const offset = Number.isFinite(offsetParam) ? Math.max(0, Math.floor(offsetParam)) : 0;
       const limit = 2000;
+      const fromParam = Number(url.searchParams.get("fromMs") ?? 0);
+      if (!Number.isFinite(fromParam) || fromParam < 0 || fromParam > Date.now() + 30_000)
+        return jsonError(400, "Invalid fromMs");
+      const compact = url.searchParams.get("compact") === "1";
       try {
         await ensurePositionSchema(db);
         const rows = await db
           .prepare(
             `SELECT vehicle_id AS vehicleId, observed_ms AS observedMs,
-          date_id AS dateId, line, latitude, longitude, trip_id AS tripId, brigade, delay_ms AS delayMs, raw_json AS rawJson
-          FROM vehicle_position_observations WHERE vehicle_id = ? AND date_id = ? AND ${historyRouteSql("line")}
+          date_id AS dateId, line, latitude, longitude, trip_id AS tripId, brigade, delay_ms AS delayMs${compact ? "" : ", raw_json AS rawJson"}
+          FROM vehicle_position_observations WHERE vehicle_id = ? AND date_id = ? AND observed_ms >= ? AND ${historyRouteSql("line")}
           ORDER BY observed_ms ASC LIMIT ? OFFSET ?`,
           )
-          .bind(vehicle, date, limit, offset)
+          .bind(vehicle, date, fromParam, limit, offset)
           .all();
         return Response.json(
           { records: rows.results ?? [], dbConfigured: true, limit },

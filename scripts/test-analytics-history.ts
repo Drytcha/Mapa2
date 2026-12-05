@@ -44,6 +44,35 @@ assert.equal(await recordLiveVehiclesToHistory(excluded), 0);
 assert.equal((await loadAllHistoryRecords()).length, 0);
 assert.equal(computeLiveAnalytics([...excluded, makeBus({ routeName: "S1" })]).totalVehicles, 1);
 
+// #352: numer linii nie jest numerem brygady, a zero bez danych nie oznacza punktualności.
+const uncertain = makeBus({
+  vehicleId: "352",
+  routeName: "8",
+  brigade: "04",
+  kursowka: "",
+  dutyCode: null,
+  headsign: null,
+  upcomingStops: [],
+  delaySeconds: 0,
+  delayKnown: false,
+});
+const unknownAnalytics = computeLiveAnalytics([uncertain]);
+assert.equal(unknownAnalytics.rows[0].brigade, "nr 04");
+assert.equal(unknownAnalytics.rows[0].delayKnown, false);
+assert.equal(unknownAnalytics.measuredVehicles, 0);
+assert.equal(unknownAnalytics.highestDelay, null);
+assert.equal(await recordLiveVehiclesToHistory([uncertain]), 0);
+const crossLine = computeLiveAnalytics([
+  makeBus({ routeName: "8", brigade: "04", kursowka: "18/04", dutyCode: "18/04" }),
+]);
+assert.equal(crossLine.rows[0].line, "8");
+assert.equal(crossLine.rows[0].brigade, "18/04");
+const { hasUsableDelay } = await import("../src/lib/core/delayQuality");
+assert.equal(hasUsableDelay({ delay: 0, headsign: null, upcomingStops: [] }), false);
+assert.equal(hasUsableDelay({ delay: null, headsign: "Cel" }), false);
+assert.equal(hasUsableDelay({ delay: 0, headsign: "Cel" }), true);
+assert.equal(hasUsableDelay({ delay: 30000, headsign: null }), true);
+
 // 1. Live analytics
 const live = computeLiveAnalytics([
   makeBus({ vehicleId: "415", routeName: "2", delaySeconds: 300 }), // +5 min

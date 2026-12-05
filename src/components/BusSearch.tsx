@@ -385,7 +385,10 @@ export default function BusSearch({
                   )}
                   {shownBuses.map((bus, index) => {
                     const company = OPERATOR_STYLES[bus.operatorKey];
-                    const style = DELAY_STYLES[delayTone(bus.delaySeconds)];
+                    const style =
+                      bus.delayKnown === false
+                        ? { bg: "#64748b", fg: "#ffffff" }
+                        : DELAY_STYLES[delayTone(bus.delaySeconds)];
                     const duty = dutyLabel(bus);
                     return (
                       <button
@@ -437,8 +440,10 @@ export default function BusSearch({
                             </span>
                           </span>
                           <span className="block truncate text-2sm text-mute">
-                            {company.label} · GPS na żywo · {describeDelay(bus.delaySeconds)}{" "}
-                            {formatDelay(bus.delaySeconds)}
+                            {company.label} · GPS na żywo ·{" "}
+                            {bus.delayKnown === false
+                              ? "Brak danych o opóźnieniu"
+                              : `${describeDelay(bus.delaySeconds)} ${formatDelay(bus.delaySeconds)}`}
                           </span>
                         </span>
                       </button>
