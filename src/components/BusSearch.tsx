@@ -444,7 +444,7 @@ export default function BusSearch({
                             {company.label} · GPS na żywo ·{" "}
                             {!display
                               ? "Brak danych o opóźnieniu"
-                              : `${display.source === "model" ? "Orientacyjnie (następny przystanek): " : display.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(display.seconds)} ${formatDelay(display.seconds)}`}
+                              : `${display.source === "model" ? "Prognoza następnego przystanku: " : display.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(display.seconds)} ${formatDelay(display.seconds)}`}
                           </span>
                         </span>
                       </button>

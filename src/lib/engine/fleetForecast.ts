@@ -13,6 +13,29 @@ type Entry = {
 const MAX_PENDING = 4;
 const CACHE_MS = 60_000;
 const RETRY_MS = 25_000;
+const STORAGE_KEY = "mapa2-fleet-forecast-v1";
+const STORAGE_LIMIT = 2_000_000;
+type ForecastStorage = Pick<Storage, "getItem" | "setItem">;
+
+function validGeometry(value: unknown): value is ForecastGeometry {
+  if (!value || typeof value !== "object") return false;
+  const g = value as ForecastGeometry;
+  return (
+    typeof g.tripId === "string" &&
+    Number.isFinite(g.dayStartMs) &&
+    typeof g.estimatedTrip === "boolean" &&
+    Array.isArray(g.path) &&
+    g.path.length >= 2 &&
+    g.path.length <= 20_000 &&
+    g.path.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) &&
+    Array.isArray(g.stops) &&
+    g.stops.length > 0 &&
+    g.stops.length <= 500 &&
+    g.stops.every(
+      (s) => s && [s.sequence, s.lat, s.lon, s.arrivalMs, s.departureMs].every(Number.isFinite),
+    )
+  );
+}
 
 /** Do not reuse a match across a trip, service day, duty, or reported next stop change. */
 function identity(bus: LiveBusVehicle): string {
@@ -35,10 +58,77 @@ export function createFleetForecastUpdater(
   lookup: (
     bus: LiveBusVehicle,
   ) => Promise<{ forecastGeometry?: ForecastGeometry | null; stops: VehicleTripStop[] }>,
+  onReady?: () => void,
+  getStorage?: () => ForecastStorage | undefined,
 ) {
   const cache = new Map<string, Entry>();
   const pending = new Set<string>();
+  let loaded = false;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  const load = (now: number) => {
+    if (loaded) return;
+    loaded = true;
+    try {
+      const raw = getStorage?.()?.getItem(STORAGE_KEY);
+      if (!raw || raw.length > STORAGE_LIMIT) return;
+      const items: unknown = JSON.parse(raw);
+      if (!Array.isArray(items) || items.length > 500) return;
+      for (const item of items) {
+        if (!Array.isArray(item) || typeof item[0] !== "string" || !item[1]) continue;
+        const e = item[1] as Entry;
+        if (
+          typeof e.key !== "string" ||
+          !Number.isFinite(e.checked) ||
+          e.checked > now ||
+          now - e.checked >= CACHE_MS ||
+          !validGeometry(e.geometry) ||
+          !Array.isArray(e.stops) ||
+          e.stops.length > 500 ||
+          !e.stops.every(
+            (s) =>
+              s &&
+              Number.isFinite(s.sequence) &&
+              typeof s.passed === "boolean" &&
+              (s.progressUnknown === undefined || typeof s.progressUnknown === "boolean"),
+          )
+        )
+          continue;
+        cache.set(item[0], {
+          key: e.key,
+          checked: e.checked,
+          geometry: e.geometry,
+          stops: e.stops,
+        });
+      }
+    } catch {
+      /* Storage may be unavailable or corrupt. */
+    }
+  };
+  const save = () => {
+    if (!getStorage || saveTimer) return;
+    saveTimer = setTimeout(() => {
+      saveTimer = undefined;
+      try {
+        const now = Date.now();
+        const items = [...cache]
+          .filter(([, e]) => e.geometry && now - e.checked < CACHE_MS && e.checked <= now)
+          .map(([id, e]) => [
+            id,
+            { key: e.key, checked: e.checked, geometry: e.geometry, stops: e.stops },
+          ]);
+        let raw = JSON.stringify(items);
+        while (raw.length > STORAGE_LIMIT && items.length) {
+          items.shift();
+          raw = JSON.stringify(items);
+        }
+        getStorage()?.setItem(STORAGE_KEY, raw);
+      } catch {
+        /* Quota or privacy settings must not block the map. */
+      }
+    }, 500);
+  };
   return (buses: readonly LiveBusVehicle[], now = Date.now()): LiveBusVehicle[] => {
+    load(now);
     const results: LiveBusVehicle[] = [];
     for (const bus of buses) {
       const key = identity(bus);
@@ -58,8 +148,8 @@ export function createFleetForecastUpdater(
         entry = {
           key,
           checked: now,
-          geometry: entry?.key === key ? entry.geometry : null,
-          stops: entry?.key === key ? entry.stops : [],
+          geometry: null,
+          stops: [],
         };
         cache.set(bus.vehicleId, entry);
         void lookup(bus)
@@ -71,12 +161,14 @@ export function createFleetForecastUpdater(
               geometry: trip.forecastGeometry ?? null,
               stops: trip.stops,
             });
+            save();
           })
           .catch(() => {
             /* next retry; unknown remains unknown */
           })
           .finally(() => {
             pending.delete(bus.vehicleId);
+            onReady?.();
           });
       }
       entry = cache.get(bus.vehicleId);
@@ -118,7 +210,13 @@ export function createFleetForecastUpdater(
         }
         prediction = entry.prediction ?? null;
       }
-      results.push(prediction ? { ...bus, modelForecast: prediction } : bus);
+      results.push(
+        prediction
+          ? { ...bus, modelForecast: prediction }
+          : bus.modelForecast
+            ? { ...bus, modelForecast: null }
+            : bus,
+      );
     }
     if (cache.size > 500) {
       const active = new Set(buses.map((bus) => bus.vehicleId));
@@ -128,10 +226,22 @@ export function createFleetForecastUpdater(
   };
 }
 
-const update = createFleetForecastUpdater(async (bus) => {
-  const { getVehicleTripStops } = await import("./gtfsStore");
-  return getVehicleTripStops(bus);
-});
+const update = createFleetForecastUpdater(
+  async (bus) => {
+    const { getVehicleTripStops } = await import("./gtfsStore");
+    return getVehicleTripStops(bus);
+  },
+  () => {
+    forecastReady?.();
+  },
+  () => (typeof window === "undefined" ? undefined : window.localStorage),
+);
+
+let forecastReady: (() => void) | undefined;
+
+export function onFleetForecastReady(callback: () => void): void {
+  forecastReady = callback;
+}
 
 export function updateFleetForecasts(
   buses: readonly LiveBusVehicle[],

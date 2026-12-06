@@ -298,6 +298,6 @@ const modelHtml = renderToStaticMarkup(
     isRealtime={false}
   />,
 );
-assert.match(modelHtml, /Orientacyjnie/);
+assert.match(modelHtml, /Prognoza/);
 assert.match(modelHtml, /2 min opóźnienia/);
 assert.match(modelHtml, /nie jest jeszcze/);

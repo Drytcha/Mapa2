@@ -68,9 +68,9 @@ assert.ok(predicted.modelForecast);
 assert.equal(predicted.delayKnown, false, "forecast must not become measured delay");
 assert.equal(busDisplayDelay(predicted, now)?.source, "model");
 const marker = buildBusMarker(predicted, { kursowka: false, vehicleNumber: false }, false);
-assert.match(marker.html, /~-/);
+assert.doesNotMatch(marker.html, /~-/);
 assert.doesNotMatch(marker.html, /--delay-bg:#64748b/);
-assert.match(marker.tooltip, /Orientacyjnie/);
+assert.match(marker.tooltip, /Prognoza następnego przystanku/);
 assert.equal(computeLiveAnalytics([predicted]).rows[0].delayKnown, false);
 assert.equal(busDisplayDelay(predicted, now + 90_001), null, "stale prediction disappears");
 const actual = {
@@ -101,3 +101,77 @@ assert.equal(
   undefined,
   "a changed raw duty signal invalidates the previous trip hypothesis",
 );
+
+// Completion drives the next batch immediately, without waiting for a GPS poll.
+let fleet = Array.from({ length: 9 }, (_, i) => ({ ...bus, vehicleId: String(i) }));
+let running = 0;
+let peak = 0;
+let completed = 0;
+const pump = createFleetForecastUpdater(
+  async () => {
+    running++;
+    peak = Math.max(peak, running);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    running--;
+    completed++;
+    return { forecastGeometry: geometry, stops: [] };
+  },
+  () => {
+    fleet = pump(fleet);
+  },
+);
+fleet = pump(fleet);
+await new Promise((resolve) => setTimeout(resolve, 50));
+assert.equal(completed, 9, "all vehicles are processed without another fleet refresh");
+assert.ok(peak <= 4, "concurrency remains bounded");
+assert.equal(fleet.filter((v) => v.modelForecast).length, 9);
+const changed = pump([{ ...fleet[0], rawBrigade: "changed" }]);
+assert.equal(changed[0].modelForecast, null, "a changed identity clears an old prediction");
+
+let stored: string | null = null;
+const storage = {
+  getItem: () => stored,
+  setItem: (_key: string, value: string) => {
+    stored = value;
+  },
+};
+const lookupTrip = async () => ({
+  forecastGeometry: geometry,
+  stops: geometry.stops.map((s) => ({
+    sequence: s.sequence,
+    name: String(s.sequence),
+    scheduledArrival: s.arrivalMs,
+    scheduledDeparture: s.departureMs,
+    passed: false,
+    progressUnknown: true,
+  })),
+});
+const beforeReload = createFleetForecastUpdater(lookupTrip, undefined, () => storage);
+beforeReload([bus]);
+await new Promise((resolve) => setTimeout(resolve, 550));
+assert.ok(stored, "successful matches are persisted");
+let reloadCalls = 0;
+const afterReload = createFleetForecastUpdater(
+  async () => {
+    reloadCalls++;
+    return lookupTrip();
+  },
+  undefined,
+  () => storage,
+);
+assert.ok(
+  afterReload([bus])[0].modelForecast,
+  "fresh match is usable on first update after reload",
+);
+assert.equal(reloadCalls, 0);
+const changedAfterReload = createFleetForecastUpdater(lookupTrip, undefined, () => storage);
+assert.equal(changedAfterReload([{ ...bus, rawBrigade: "different" }])[0].modelForecast, undefined);
+const staleAfterReload = createFleetForecastUpdater(lookupTrip, undefined, () => storage);
+assert.equal(
+  staleAfterReload([bus], Date.now() + 61_000)[0].modelForecast,
+  undefined,
+  "expired match is not restored",
+);
+stored = "{invalid";
+const badStorage = createFleetForecastUpdater(lookupTrip, undefined, () => storage);
+assert.doesNotThrow(() => badStorage([bus]), "corrupt storage does not break fleet");
