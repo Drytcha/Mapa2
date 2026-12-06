@@ -1,3 +1,4 @@
+import { liveStopDeviation } from "../src/lib/engine/liveStopDeviation";
 import { distanceCoords } from "../src/lib/core/spatial";
 import { parseDutyPair } from "../src/lib/core/text";
 import { forecastRoute } from "../src/lib/routeForecast";
@@ -103,6 +104,29 @@ for (const pos of payload.positions) {
     dutyStatus: "unresolved",
   } as LiveBusVehicle;
   if (inferTripFromShape(base, bus, now)) inc("uniqueShapeTrip");
+  const estimate = inferTripFromShape(base, bus, now);
+  if (estimate) {
+    const trip = base.rawTripsById.get(estimate.tripId);
+    const times = base.rawStopTimesByTrip.get(estimate.tripId) ?? [];
+    const coords = times.map((s) => base.stopsById.get(s.stopId));
+    const shape = trip?.shapeId ? base.shapesById.get(trip.shapeId) : undefined;
+    if (shape && coords.every(Boolean)) {
+      const geometry = {
+        tripId: estimate.tripId,
+        dayStartMs: estimate.dayStartMs,
+        estimatedTrip: true,
+        path: shape,
+        stops: times.map((s, i) => ({
+          sequence: s.stopSequence,
+          lat: coords[i]!.lat,
+          lon: coords[i]!.lon,
+          arrivalMs: estimate.dayStartMs + s.arrivalMinutes * 60_000,
+          departureMs: estimate.dayStartMs + s.departureMinutes * 60_000,
+        })),
+      };
+      if (liveStopDeviation(bus, geometry, now)) inc("liveProximityUniqueShape");
+    }
+  }
   const measuredSpeed = speedByVehicle.get(String(pos.vehicle.id));
   if (measuredSpeed !== undefined) {
     inc("historySpeedAvailable");

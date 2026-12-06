@@ -1,3 +1,4 @@
+import { liveStopDeviation } from "./liveStopDeviation";
 import { distanceCoords } from "../core/spatial";
 import { forecastNextStop, type ForecastGeometry } from "../routeForecast";
 import type { LiveBusVehicle } from "../types";
@@ -211,6 +212,7 @@ export function createFleetForecastUpdater(
       entry = cache.get(bus.vehicleId);
       let prediction: LiveBusVehicle["modelForecast"] = null;
       let departure: LiveBusVehicle["modelDeparture"] = null;
+      let liveProximity: LiveBusVehicle["liveGpsProximity"] = null;
       if (eligible && fresh && entry?.key === key && now - entry.checked < CACHE_MS) {
         const firstGeometry = entry.geometry?.stops[0];
         const first =
@@ -236,6 +238,8 @@ export function createFleetForecastUpdater(
           entry.fixMs = undefined;
           entry.prediction = null;
         }
+        if (!departure && entry.geometry && bus.delayKnown === false)
+          liveProximity = liveStopDeviation(bus, entry.geometry, now);
         if (
           !departure &&
           entry.geometry &&
@@ -272,8 +276,18 @@ export function createFleetForecastUpdater(
         prediction = departure || bus.delayKnown !== false ? null : (entry.prediction ?? null);
       }
       results.push(
-        prediction || departure || bus.modelForecast || bus.modelDeparture
-          ? { ...bus, modelForecast: prediction, modelDeparture: departure }
+        prediction ||
+          departure ||
+          liveProximity ||
+          bus.modelForecast ||
+          bus.modelDeparture ||
+          bus.liveGpsProximity
+          ? {
+              ...bus,
+              modelForecast: prediction,
+              modelDeparture: departure,
+              liveGpsProximity: liveProximity,
+            }
           : bus,
       );
     }

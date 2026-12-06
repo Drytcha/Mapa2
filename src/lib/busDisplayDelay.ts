@@ -10,6 +10,15 @@ export function busDisplayDelay(
       seconds: bus.delaySeconds,
       source: bus.delaySource === "trip-update" ? "trip-update" : "positions",
     };
+  const current = bus.liveGpsProximity;
+  if (
+    current &&
+    Number.isFinite(current.delaySeconds) &&
+    current.observedMs === bus.timestamp &&
+    current.observedMs >= now - 90_000 &&
+    current.observedMs <= now + 30_000
+  )
+    return { seconds: current.delaySeconds, source: "gps-proximity" };
   const nearby = bus.gpsDutyEstimate?.proximity;
   if (
     nearby &&
