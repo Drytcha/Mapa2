@@ -410,8 +410,12 @@ const liveUpdater = createFleetForecastUpdater(async () => ({
 liveUpdater([liveBus], liveAt);
 await new Promise((resolve) => setTimeout(resolve, 0));
 const liveResult = liveUpdater([liveBus], liveAt)[0];
-assert.equal(busDisplayDelay(liveResult, liveAt)?.source, "gps-proximity");
-assert.equal(busDisplayDelay(liveResult, liveAt)?.seconds, 120);
+assert.equal(busDisplayDelay(liveResult, liveAt)?.source, "model");
+assert.equal(
+  busDisplayDelay({ ...liveResult, modelForecast: null }, liveAt)?.source,
+  "gps-proximity",
+);
+assert.equal(busDisplayDelay({ ...liveResult, modelForecast: null }, liveAt)?.seconds, 120);
 assert.equal(computeLiveAnalytics([liveResult]).rows[0].delayKnown, false);
 assert.equal(
   busDisplayDelay({ ...liveResult, delayKnown: true, delaySeconds: 20 }, liveAt)?.seconds,
@@ -434,17 +438,24 @@ const legacyMissing: LiveBusVehicle = {
   ...predicted,
   legacyPositionDelay: legacyPositionDelay(undefined, false),
 };
-assert.equal(busDisplayDelay(legacyMissing, now)?.seconds, 0);
-assert.equal(busDisplayDelay(legacyMissing, now)?.source, "legacy-unverified");
-const legacyMarker = buildBusMarker(
-  legacyMissing,
-  { kursowka: false, vehicleNumber: false },
-  false,
+assert.equal(
+  busDisplayDelay(legacyMissing, now)?.source,
+  "model",
+  "model forecast wins over placeholder zero",
 );
+assert.equal(busDisplayDelay(legacyMissing, now)?.seconds, predicted.modelForecast?.delaySeconds);
+assert.match(
+  buildBusMarker(legacyMissing, { kursowka: false, vehicleNumber: false }, false).tooltip,
+  /Prognoza następnego przystanku/,
+);
+const noForecast = { ...legacyMissing, modelForecast: null };
+assert.equal(busDisplayDelay(noForecast, now)?.seconds, 0);
+assert.equal(busDisplayDelay(noForecast, now)?.source, "legacy-unverified");
+const legacyMarker = buildBusMarker(noForecast, { kursowka: false, vehicleNumber: false }, false);
 assert.match(legacyMarker.tooltip, /Zero domyślne — brak danych ze źródła/);
 assert.match(legacyMarker.html, /Niepotwierdzona wartość/);
 assert.equal(computeLiveAnalytics([legacyMissing]).rows[0].delayKnown, false);
-const zeroSource = { ...legacyMissing, legacyPositionDelay: legacyPositionDelay(0, false) };
+const zeroSource = { ...noForecast, legacyPositionDelay: legacyPositionDelay(0, false) };
 assert.match(
   buildBusMarker(zeroSource, { kursowka: false, vehicleNumber: false }, false).tooltip,
   /Niepotwierdzona wartość źródła GPS/,
@@ -460,4 +471,36 @@ assert.equal(
     now,
   )?.seconds,
   -120,
+);
+
+// The fleet path publishes the same next-stop model even when the live feed
+// includes an unverified zero. Keep the prediction out of measured analytics.
+const legacyFleetBus = { ...bus, legacyPositionDelay: legacyPositionDelay(0, false) };
+const legacyUpdater = createFleetForecastUpdater(async () => ({
+  forecastGeometry: geometry,
+  stops: [],
+}));
+legacyUpdater([legacyFleetBus], now);
+await new Promise((resolve) => setTimeout(resolve, 0));
+const legacyFleetResult = legacyUpdater([legacyFleetBus], now)[0];
+assert.equal(busDisplayDelay(legacyFleetResult, now)?.source, "model");
+assert.equal(computeLiveAnalytics([legacyFleetResult]).rows[0].delayKnown, false);
+assert.equal(
+  busDisplayDelay(
+    { ...legacyFleetResult, delayKnown: true, delaySource: "trip-update", delaySeconds: 42 },
+    now,
+  )?.seconds,
+  42,
+  "fresh RT takes precedence",
+);
+assert.equal(
+  busDisplayDelay(
+    {
+      ...legacyFleetResult,
+      modelForecast: { ...legacyFleetResult.modelForecast!, gpsMs: now - 91_000 },
+    },
+    now,
+  )?.source,
+  "legacy-unverified",
+  "stale forecast does not override the fallback",
 );
