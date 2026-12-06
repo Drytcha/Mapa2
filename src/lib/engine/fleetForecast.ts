@@ -9,6 +9,8 @@ type Entry = {
   stops: VehicleTripStop[];
   fixMs?: number;
   prediction?: LiveBusVehicle["modelForecast"];
+  attemptFixMs?: number;
+  attemptDirection?: number | null;
 };
 const MAX_PENDING = 4;
 const CACHE_MS = 60_000;
@@ -51,6 +53,16 @@ function identity(bus: LiveBusVehicle): string {
     bus.upcomingStops[0]?.sequence,
     bus.upcomingStops[0]?.scheduledDeparture,
   ]);
+}
+
+function movingDirection(bus: LiveBusVehicle): number | null {
+  return typeof bus.speedKmh === "number" &&
+    bus.speedKmh >= 8 &&
+    bus.speedKmh <= 80 &&
+    typeof bus.bearing === "number" &&
+    Number.isFinite(bus.bearing)
+    ? ((bus.bearing % 360) + 360) % 360
+    : null;
 }
 
 /** Background geometry lookups are bounded and never block GPS or write history. */
@@ -134,6 +146,15 @@ export function createFleetForecastUpdater(
       const key = identity(bus);
       let entry = cache.get(bus.vehicleId);
       const fresh = bus.timestamp >= now - 90_000 && bus.timestamp <= now + 30_000;
+      const direction = movingDirection(bus);
+      // A failed match without reliable direction should not hide a later moving fix.
+      const changedDirection =
+        entry &&
+        !entry.geometry &&
+        bus.timestamp > (entry.attemptFixMs ?? Infinity) &&
+        direction !== null &&
+        (entry.attemptDirection == null ||
+          Math.abs(((direction - entry.attemptDirection + 540) % 360) - 180) >= 45);
       if (
         bus.delayKnown === false &&
         fresh &&
@@ -141,6 +162,7 @@ export function createFleetForecastUpdater(
         pending.size < MAX_PENDING &&
         (!entry ||
           entry.key !== key ||
+          changedDirection ||
           now - entry.checked >= (entry.geometry ? CACHE_MS : RETRY_MS))
       ) {
         pending.add(bus.vehicleId);
@@ -150,6 +172,8 @@ export function createFleetForecastUpdater(
           checked: now,
           geometry: null,
           stops: [],
+          attemptFixMs: bus.timestamp,
+          attemptDirection: direction,
         };
         cache.set(bus.vehicleId, entry);
         void lookup(bus)
@@ -160,6 +184,8 @@ export function createFleetForecastUpdater(
               checked: Date.now(),
               geometry: trip.forecastGeometry ?? null,
               stops: trip.stops,
+              attemptFixMs: bus.timestamp,
+              attemptDirection: direction,
             });
             save();
           })
