@@ -1,3 +1,4 @@
+import type { RtStopUpdate } from "./core/rtEvidence";
 import {
   DELAY_STYLES,
   WAITING_STYLE,
@@ -63,18 +64,18 @@ export function buildTripProgress(
   options: TripProgressOptions = {},
 ): TripStopRow[] {
   if (!stops.length) return [];
-  const { delaySeconds = 0, isRealtime = false, complete = true, estimated = false } = options;
+  const { complete = true, estimated = false } = options;
   const currentIndex = currentStopIndex(stops);
   const lastIndex = stops.length - 1;
   return stops.map((stop, index) => {
-    const predictedMs =
-      isRealtime && !estimated ? stop.scheduledDeparture + delaySeconds * 1000 : null;
-    const deltaSeconds = isRealtime && !estimated ? delaySeconds : null;
+    const predictedMs = !estimated && !stop.passed ? (stop.predictedDeparture ?? null) : null;
+    const deltaSeconds =
+      predictedMs === null ? null : (predictedMs - stop.scheduledDeparture) / 1000;
     let status: TripStopStatus;
     if (stop.passed) status = "passed";
     else if (complete && index === lastIndex) status = "final";
-    else if (!estimated && index === currentIndex) status = "current";
-    else if (!estimated && index === currentIndex + 1) status = "next";
+    else if (!estimated && !stop.progressUnknown && index === currentIndex) status = "current";
+    else if (!estimated && !stop.progressUnknown && index === currentIndex + 1) status = "next";
     else status = "upcoming";
     const tone = delayTone(deltaSeconds ?? 0);
     return {
@@ -89,6 +90,40 @@ export function buildTripProgress(
       tone,
       toneStyle: DELAY_STYLES[tone],
     };
+  });
+}
+
+/** Match only unique explicit stop updates for a verified trip; do not propagate delays. */
+export function applyRtStopPredictions(
+  stops: readonly VehicleTripStop[],
+  updates: readonly RtStopUpdate[],
+  updateMs: number | null | undefined,
+  nowMs: number,
+): VehicleTripStop[] {
+  if (!updateMs || updateMs < nowMs - 120_000 || updateMs > nowMs + 30_000) return [...stops];
+  return stops.map((stop) => {
+    const matches = updates.filter((u) => {
+      if (u.sequence === null && !u.stopId) return false;
+      if (u.sequence === null && stops.filter((s) => s.stopId === u.stopId).length !== 1)
+        return false;
+      if (u.sequence !== null && u.sequence !== stop.sequence) return false;
+      if (u.stopId && u.stopId !== stop.stopId) return false;
+      return true;
+    });
+    if (matches.length !== 1 || matches[0].relationship !== 0 || stop.passed) return stop;
+    const event = matches[0];
+    const prediction =
+      event.departureTimeMs ??
+      (event.departureDelaySeconds !== null
+        ? stop.scheduledDeparture + event.departureDelaySeconds * 1000
+        : null);
+    if (
+      prediction === null ||
+      !Number.isFinite(prediction) ||
+      Math.abs(prediction - stop.scheduledDeparture) > 4 * 3600_000
+    )
+      return stop;
+    return { ...stop, predictedDeparture: prediction };
   });
 }
 

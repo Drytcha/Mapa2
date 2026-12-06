@@ -170,3 +170,29 @@ try {
   globalThis.fetch = oldFetch;
 }
 console.log("OK: cron zapisuje źródło prognozy i bliskość GPS bez fałszywego odjazdu");
+
+const stopEventFeed = bytes(2, [
+  ...text(1, "update"),
+  ...bytes(3, [
+    ...bytes(1, text(1, "current")),
+    ...bytes(2, [
+      ...varint(8),
+      ...varint(4),
+      ...bytes(3, [
+        ...varint(8),
+        ...bigVarint(BigInt.asUintN(64, -90n)),
+        ...varint(16),
+        ...varint(instant / 1000),
+      ]),
+      ...text(4, "stop-4"),
+    ]),
+    ...bytes(3, text(2, "16")),
+    ...varint(32),
+    ...varint(instant / 1000),
+  ]),
+]);
+const stopUpdate = decodeGtfsRtEvidence(feed(stopEventFeed)).get("16")?.stopUpdates?.[0];
+assert.equal(stopUpdate?.sequence, 4);
+assert.equal(stopUpdate?.stopId, "stop-4");
+assert.equal(stopUpdate?.departureDelaySeconds, -90);
+assert.equal(stopUpdate?.departureTimeMs, instant);

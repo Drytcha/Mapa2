@@ -29,7 +29,7 @@ function stop(
 const stops: VehicleTripStop[] = [
   stop(1, "Wałbrzych Rynek", 10, 0, true),
   stop(2, "Piaskowa Góra", 10, 12, true),
-  stop(3, "Podzamcze", 10, 22),
+  { ...stop(3, "Podzamcze", 10, 22), predictedDeparture: at(10, 24) },
   stop(4, "Szczawienko", 10, 30),
   stop(5, "Kozice", 10, 40),
 ];
@@ -57,15 +57,15 @@ assert.match(html, /końcowy/);
 // 4. Godzina planowa i prognoza GPS (10:22 planowo → 10:24 z +2 min opóźnienia).
 assert.match(html, /11:22/);
 assert.match(html, /11:24/);
-const predictedChip = html.match(/background:#fca5a5[^>]*>Szac. wg GPS: 11:24</);
+const predictedChip = html.match(/background:#fca5a5[^>]*>Prognoza GTFS-RT: 11:24</);
 assert.ok(predictedChip, "prognoza powinna dostać kolor punktualności");
 
 // 5. Legenda kolorów pod listą, razem ze stanem „czeka na odjazd”.
 assert.match(html, /Legenda punktualności/);
 assert.match(html, /Czeka na odjazd/);
 assert.match(html, /Opóźnienie powyżej 3 min/);
-assert.match(html, /Brak GPS/);
-assert.match(html, /nie potwierdzony odjazd/);
+assert.match(html, /Tylko rozkład/);
+assert.match(html, /nie potwierdza odjazdu/);
 
 // 6. Gdy kursu nie ma w paczce, karta mówi o tym wprost — nie zmyśla przebytych.
 const partial = renderToStaticMarkup(
