@@ -79,4 +79,31 @@ assert.equal(
     ?.tripId,
   "t1",
 );
+assert.equal(
+  inferTripFromShape(
+    ambiguous,
+    { ...bus, rawBrigade: "", brigade: "", dutyStatus: "confirmed", dutyCode: "18/03" },
+    now,
+  )?.tripId,
+  "t1",
+  "confirmed full duty works without an independent raw suffix",
+);
+assert.equal(
+  inferTripFromShape(
+    ambiguous,
+    { ...bus, rawBrigade: "8/03", brigade: "8/03", dutyStatus: "confirmed", dutyCode: "18/03" },
+    now,
+  )?.tripId,
+  "t1",
+  "verified duty is used even when the feed encodes a full code",
+);
+assert.equal(
+  inferTripFromShape(
+    base,
+    { ...bus, rawBrigade: "", brigade: "", dutyStatus: "unresolved", dutyCode: "18/03" },
+    now,
+  ),
+  null,
+  "unverified codes do not select a course",
+);
 console.log("OK: jednoznaczna hipoteza kursu z kształtu, bez nadawania brygady");
