@@ -72,7 +72,7 @@
     "test:sidebar-hud": "tsx scripts/test-sidebar-hud.ts && tsx scripts/test-sidebar-mobile.tsx && tsx scripts/test-map-quick-bar.tsx",
     "test:history-insights": "tsx scripts/test-history-insights.ts && tsx scripts/test-history-ui.tsx && tsx scripts/test-history-navigation.tsx && tsx scripts/test-analytics-history.ts && tsx scripts/test-history-stop-routes.ts && tsx scripts/test-analytics-navigation.ts",
     "test:brigade-merge": "tsx scripts/test-brigade-merge.ts && tsx scripts/test-manual-duty.tsx",
-    "test:history-trip-stops": "tsx scripts/test-history-trip-stops.ts",
+    "test:history-trip-stops": "tsx scripts/test-history-trip-stops.ts && tsx scripts/test-stop-proximity.ts",
     "prebuild": "if [ \"${WORKERS_CI:-}\" = \"1\" ] || [ \"${CF_PAGES:-}\" = \"1\" ]; then bash scripts/fetch-gtfs.sh; fi",
     "prebuild:worker": "if [ \"${WORKERS_CI:-}\" = \"1\" ] || [ \"${CF_PAGES:-}\" = \"1\" ]; then bash scripts/fetch-gtfs.sh; fi",
     "test:line30-feed": "tsx scripts/test-line30-feed.ts"

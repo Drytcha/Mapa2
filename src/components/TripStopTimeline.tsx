@@ -1,5 +1,6 @@
 import { foldStopKey } from "@/lib/core/text";
 import type { StopObservation } from "@/lib/analyticsHistoryStore";
+import type { StopProximity } from "@/lib/stopProximity";
 import type { HistoricalScheduledStop } from "@/lib/historyTripStops";
 
 const clock = (value: number) =>
@@ -80,9 +81,11 @@ function SampleStatus({ sample }: { sample: StopObservation }) {
 export default function TripStopTimeline({
   stops,
   observations,
+  proximity,
 }: {
   stops: readonly HistoricalScheduledStop[] | null;
   observations: readonly StopObservation[] | null;
+  proximity?: ReadonlyMap<number, StopProximity>;
 }) {
   const { byIndex, unmatched } = pairTripStops(stops ?? [], observations ?? []);
   return (
@@ -137,6 +140,13 @@ export default function TripStopTimeline({
                     </>
                   )}
                 </p>
+                {proximity?.get(index) && (
+                  <p className="mt-1 text-body text-mute" data-testid="stop-gps-proximity">
+                    GPS w pobliżu o {clock(proximity.get(index)!.observedMs)} · odległość GPS ~
+                    {Math.ceil(proximity.get(index)!.distanceMeters)} m od przystanku. To nie jest
+                    potwierdzenie odjazdu.
+                  </p>
+                )}
               </li>
             );
           })}

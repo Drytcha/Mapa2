@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   loadStopObservations,
+  loadVehiclePositions,
   type HistoricalTripRecord,
   type StopObservation,
 } from "@/lib/analyticsHistoryStore";
@@ -9,11 +10,13 @@ import {
   matchHistoricalScheduledStops,
   type HistoricalScheduledStop,
 } from "@/lib/historyTripStops";
+import { matchStopProximity, type StopProximity } from "@/lib/stopProximity";
 import TripStopTimeline from "./TripStopTimeline";
 
 export default function HistoricalTripDetail({ record }: { record: HistoricalTripRecord }) {
   const [stops, setStops] = useState<HistoricalScheduledStop[] | null>(null);
   const [observations, setObservations] = useState<StopObservation[] | null>(null);
+  const [proximity, setProximity] = useState<Map<number, StopProximity>>(new Map());
   const [estimated, setEstimated] = useState(false);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
@@ -22,10 +25,12 @@ export default function HistoricalTripDetail({ record }: { record: HistoricalTri
     setStops(null);
     setObservations(null);
     setEstimated(false);
+    setProximity(new Map());
     const prefix = `${record.dateId}|${record.vehicleId}|`;
     const sourceTripId = record.id.startsWith(prefix) ? record.id.slice(prefix.length) : "";
     void Promise.allSettled([
       import("@/lib/engine/gtfsStore").then(({ ensureGtfsSeeded }) => ensureGtfsSeeded()),
+      loadVehiclePositions(record.vehicleId, record.dateId),
       loadStopObservations({
         fromDate: record.dateId,
         toDate: record.dateId,
@@ -33,7 +38,7 @@ export default function HistoricalTripDetail({ record }: { record: HistoricalTri
         vehicle: record.vehicleId,
       }),
     ])
-      .then(([storeResult, samplesResult]) => {
+      .then(([storeResult, positionsResult, samplesResult]) => {
         if (cancelled) return;
         const samples = samplesResult.status === "fulfilled" ? samplesResult.value : null;
         const matching =
@@ -45,6 +50,16 @@ export default function HistoricalTripDetail({ record }: { record: HistoricalTri
         const base = storeResult.value.base;
         const direct = matchHistoricalScheduledStops(record, base);
         if (direct) {
+          if (positionsResult.status === "fulfilled" && positionsResult.value) {
+            setProximity(
+              matchStopProximity(direct, positionsResult.value, {
+                tripId: sourceTripId,
+                vehicleId: record.vehicleId,
+                line: record.line,
+                dateId: record.dateId,
+              }),
+            );
+          }
           setStops(direct);
           return;
         }
@@ -80,7 +95,7 @@ export default function HistoricalTripDetail({ record }: { record: HistoricalTri
               przystanków jest niedostępna.
             </p>
           )}
-          <TripStopTimeline stops={stops} observations={observations} />
+          <TripStopTimeline stops={stops} observations={observations} proximity={proximity} />
         </>
       )}
     </section>

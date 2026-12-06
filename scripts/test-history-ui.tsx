@@ -140,12 +140,22 @@ assert.match(vehicleHistorySource, /matchObservedTrip\(store\.base, matching\)/)
 assert.match(vehicleHistorySource, /sample\.tripId === sourceTripId/);
 assert.match(
   vehicleHistorySource,
-  /<TripStopTimeline stops=\{stops\} observations=\{observations\} \/>/,
+  /<TripStopTimeline stops=\{stops\} observations=\{observations\} proximity=\{proximity\} \/>/,
 );
 const plan = [
   { id: "742", name: "Plac", departureMs: now, sequence: 1 },
   { id: "744", name: "Centrum", departureMs: now + 60000, sequence: 2 },
 ];
+const proximityMarkup = renderToStaticMarkup(
+  <TripStopTimeline
+    stops={plan}
+    observations={null}
+    proximity={new Map([[0, { observedMs: now, distanceMeters: 12 }]])}
+  />,
+);
+assert.match(proximityMarkup, /GPS w pobliżu/);
+assert.match(proximityMarkup, /To nie jest potwierdzenie odjazdu/);
+assert.doesNotMatch(proximityMarkup, /Opóźnienie 0 min/);
 const sample: StopObservation = {
   dateId: record.dateId,
   hour: 8,
