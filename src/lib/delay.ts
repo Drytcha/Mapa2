@@ -13,6 +13,12 @@ export const DELAY_STYLES: Record<DelayTone, DelayStyle> = {
   "early-big": { bg: "#15803d", fg: "#ffffff", label: "Przyspieszenie powyżej 1 min" },
 };
 
+export const DEPARTURE_STYLE: DelayStyle = {
+  bg: "#1d4ed8",
+  fg: "#ffffff",
+  label: "Planowy odjazd",
+};
+
 /** Stan „czeka na odjazd” — autobus stoi na przystanku początkowym (myBus 3.0). */
 export const WAITING_STYLE: DelayStyle = {
   bg: "#cbd5e1",

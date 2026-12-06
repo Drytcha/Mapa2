@@ -69,6 +69,7 @@ import { onRuntimeEvent } from "@/lib/core/runtimeHub";
 import BusSearch from "./BusSearch";
 import {
   DELAY_STYLES,
+  DEPARTURE_STYLE,
   delayTone,
   describeDelay,
   formatDelay,
@@ -770,8 +771,9 @@ export function LiveBusCard({
 }) {
   const displayDelay = busDisplayDelay(bus);
   const scheduledDeparture = busScheduledDeparture(bus);
-  const style =
-    !scheduledDeparture && displayDelay
+  const style = scheduledDeparture
+    ? DEPARTURE_STYLE
+    : displayDelay
       ? DELAY_STYLES[delayTone(displayDelay.seconds)]
       : { bg: "transparent", fg: "inherit" };
   const delayDescription = scheduledDeparture
@@ -1120,7 +1122,16 @@ export function LiveBusCard({
           >
             <span
               className="rounded-full px-1.5 py-0.5"
-              style={{ background: style.bg, color: style.fg }}
+              style={{
+                background:
+                  terminalDeparture && terminalDeparture.atMs > departureNow
+                    ? DEPARTURE_STYLE.bg
+                    : style.bg,
+                color:
+                  terminalDeparture && terminalDeparture.atMs > departureNow
+                    ? DEPARTURE_STYLE.fg
+                    : style.fg,
+              }}
             >
               {terminalDeparture && terminalDeparture.atMs > departureNow
                 ? `Planowy odjazd ${terminalDeparture.line} za ${Math.ceil((terminalDeparture.atMs - departureNow) / 60_000)} min`
