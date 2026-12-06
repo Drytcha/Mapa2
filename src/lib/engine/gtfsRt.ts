@@ -1,3 +1,4 @@
+import { updateFleetForecasts } from "./fleetForecast";
 import { updateGpsDutyEstimates } from "./gpsDutyEstimates";
 import {
   decodeGtfsRtEvidence,
@@ -376,7 +377,7 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
     // przy odświeżaniu co 3 s liczy się tylko przy realnej zmianie kursów.
     const fleet = await resolveFleetDutiesMemo(vehicles);
     if (fleet.missingDates.length) ensureDutyRosters(fleet.missingDates);
-    const dutiesResolved = updateGpsDutyEstimates(fleet.vehicles);
+    const dutiesResolved = updateFleetForecasts(updateGpsDutyEstimates(fleet.vehicles));
 
     void persistLiveBrigades(dutiesResolved);
 

@@ -1,3 +1,4 @@
+import { busDisplayDelay } from "@/lib/busDisplayDelay";
 import { forwardRef, memo, useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
@@ -767,14 +768,13 @@ export function LiveBusCard({
   /** Dziennik ulubionego wozu: kiedy widziany i na jakich liniach. */
   favoriteLog?: FavoriteBusSighting[];
 }) {
-  const style =
-    bus.delayKnown === false
-      ? { bg: "transparent", fg: "inherit" }
-      : DELAY_STYLES[delayTone(bus.delaySeconds)];
-  const delayDescription =
-    bus.delayKnown === false
-      ? "Brak danych o opóźnieniu"
-      : `${bus.delaySource === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(bus.delaySeconds)}`;
+  const displayDelay = busDisplayDelay(bus);
+  const style = displayDelay
+    ? DELAY_STYLES[delayTone(displayDelay.seconds)]
+    : { bg: "transparent", fg: "inherit" };
+  const delayDescription = !displayDelay
+    ? "Brak danych o opóźnieniu"
+    : `${displayDelay.source === "model" ? "Orientacyjnie — prognoza następnego przystanku: " : displayDelay.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(displayDelay.seconds)}`;
   const operators: Array<{ key: WalbrzychOperatorKey; label: string }> = [
     { key: "mzuk", label: "MZUK" },
     { key: "ska", label: "ŚKA" },
@@ -1316,9 +1316,9 @@ export function LiveBusCard({
                   <span>{formatSpeed(bus.speedKmh)}</span>
 
                   <span>
-                    {bus.delayKnown === false
+                    {!displayDelay
                       ? "Brak danych"
-                      : `${bus.delaySource === "trip-update" ? "~" : ""}${formatDelay(bus.delaySeconds)}`}
+                      : `${displayDelay.source !== "positions" ? "~" : ""}${formatDelay(displayDelay.seconds)}`}
                   </span>
                 </span>
               </div>

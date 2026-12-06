@@ -1,3 +1,4 @@
+import { busDisplayDelay } from "@/lib/busDisplayDelay";
 import { loadAllHistoryRecords, type HistoricalTripRecord } from "@/lib/analyticsHistoryStore";
 import { findOfflineVehicles } from "@/lib/historyInsights";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -385,10 +386,10 @@ export default function BusSearch({
                   )}
                   {shownBuses.map((bus, index) => {
                     const company = OPERATOR_STYLES[bus.operatorKey];
-                    const style =
-                      bus.delayKnown === false
-                        ? { bg: "#64748b", fg: "#ffffff" }
-                        : DELAY_STYLES[delayTone(bus.delaySeconds)];
+                    const display = busDisplayDelay(bus);
+                    const style = display
+                      ? DELAY_STYLES[delayTone(display.seconds)]
+                      : { bg: "#64748b", fg: "#ffffff" };
                     const duty = dutyLabel(bus);
                     return (
                       <button
@@ -441,9 +442,9 @@ export default function BusSearch({
                           </span>
                           <span className="block truncate text-2sm text-mute">
                             {company.label} · GPS na żywo ·{" "}
-                            {bus.delayKnown === false
+                            {!display
                               ? "Brak danych o opóźnieniu"
-                              : `${bus.delaySource === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(bus.delaySeconds)} ${formatDelay(bus.delaySeconds)}`}
+                              : `${display.source === "model" ? "Orientacyjnie (następny przystanek): " : display.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(display.seconds)} ${formatDelay(display.seconds)}`}
                           </span>
                         </span>
                       </button>
