@@ -1,3 +1,4 @@
+import { legacyPositionDelay } from "../busDisplayDelay";
 import { onFleetForecastReady, updateFleetForecasts } from "./fleetForecast";
 import { onGpsDutyEstimateReady, updateGpsDutyEstimates } from "./gpsDutyEstimates";
 import {
@@ -368,6 +369,7 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
         lon,
         bearing: typeof pos.bearing === "number" ? pos.bearing : null,
         delaySeconds,
+        legacyPositionDelay: legacyPositionDelay(pos.delay, positionDelayKnown),
         delayKnown,
         delaySource: rtDelay !== null ? "trip-update" : positionDelayKnown ? "positions" : null,
         rtStopUpdates: rtMatch?.evidence?.stopUpdates ?? [],

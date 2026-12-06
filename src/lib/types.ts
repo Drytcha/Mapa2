@@ -224,6 +224,8 @@ export interface LiveBusVehicle {
   lon: number;
   bearing: number | null;
   delaySeconds: number;
+  /** Legacy map presentation only. Never use as an observed delay. */
+  legacyPositionDelay?: { seconds: number | null; defaulted: boolean; verified: boolean };
   /** False when the feed does not provide a usable delay; zero can be a placeholder. */
   delayKnown?: boolean;
   /** GTFS-RT trip updates can be predictions; do not call them confirmed departures. */

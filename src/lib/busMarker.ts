@@ -98,7 +98,7 @@ export function buildBusMarker(
   const compact = !hasExtra && !options.speed;
   const speedText = formatSpeed(bus.speedKmh);
   const delayText = departure ?? (!display ? "—" : formatDelay(display.seconds));
-  const delayBadge = `<span class="live-bus-delay" aria-label="${escapeHtml(departure ?? `Opóźnienie ${delayText}`)}"><span class="live-bus-sep">|</span>${escapeHtml(delayText)}</span>`;
+  const delayBadge = `<span class="live-bus-delay" aria-label="${escapeHtml(departure ?? `${display?.source === "legacy-unverified" ? "Niepotwierdzona wartość" : "Opóźnienie"} ${delayText}`)}"><span class="live-bus-sep">|</span>${escapeHtml(delayText)}</span>`;
   const speedBadge = options.speed
     ? `<span class="live-bus-speed"><span class="live-bus-sep">|</span>${escapeHtml(speedText)}</span>`
     : "";
@@ -106,7 +106,7 @@ export function buildBusMarker(
     ? `Planowy ${departure.toLowerCase()}`
     : !display
       ? "Brak danych o opóźnieniu"
-      : `${display.source === "gps-proximity" ? "Szacunek z GPS przy przystanku (nie odjazd): " : display.source === "model" ? "Prognoza następnego przystanku: " : display.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(display.seconds)}`;
+      : `${display.source === "legacy-unverified" ? (bus.legacyPositionDelay?.defaulted ? "Zero domyślne — brak danych ze źródła: " : "Niepotwierdzona wartość źródła GPS: ") : display.source === "gps-proximity" ? "Szacunek z GPS przy przystanku (nie odjazd): " : display.source === "model" ? "Prognoza następnego przystanku: " : display.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(display.seconds)}`;
 
   const bearing = hasBearing ? ((bus.bearing! % 360) + 360) % 360 : 0;
   const direction = hasBearing
