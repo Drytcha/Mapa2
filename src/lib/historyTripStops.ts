@@ -7,6 +7,8 @@ export interface HistoricalScheduledStop {
   name: string;
   departureMs: number;
   sequence: number;
+  latitude?: number;
+  longitude?: number;
 }
 /** Dopasowanie tylko po identyfikatorze kursu, linii, dacie i czasie; nigdy po samym kierunku. */
 export function matchHistoricalScheduledStops(
@@ -32,6 +34,8 @@ export function matchHistoricalScheduledStops(
       name: base.stopsById.get(st.stopId)?.name ?? base.stopNamesById.get(st.stopId) ?? st.stopId,
       departureMs: day.toMillis() + st.departureMinutes * 60_000,
       sequence: st.stopSequence,
+      latitude: base.stopsById.get(st.stopId)?.lat,
+      longitude: base.stopsById.get(st.stopId)?.lon,
     }));
     return result.length ? result : null;
   }

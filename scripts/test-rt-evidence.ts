@@ -35,3 +35,14 @@ assert.equal(
   "current",
 );
 console.log("OK: zachowanie TripUpdate i odrzucanie niejednoznacznych/przyszłych kursów");
+
+const withTimestamp = bytes(2, [
+  ...text(1, "tripUpdate/default/3:16"),
+  ...bytes(3, [
+    ...bytes(1, text(1, "current")),
+    ...bytes(3, text(2, "16")),
+    ...varint(4 * 8),
+    ...varint(1_800_000_000),
+  ]),
+]);
+assert.equal(decodeGtfsRtEvidence(feed(withTimestamp)).get("16")?.sourceMs, 1_800_000_000_000);

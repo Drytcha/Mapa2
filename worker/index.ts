@@ -180,9 +180,12 @@ function decodeVehicleLabel(bytes: Uint8Array): string {
 /** Surowe TripUpdate zachowujemy jako protobuf: prognoza nie jest dowodem przyjazdu. */
 export function decodeGtfsRtEvidence(
   buf: Uint8Array,
-): Map<string, { tripId: string; tripUpdateBase64: string | null }> {
-  const updates = new Map<string, { tripId: string; tripUpdateBase64: string | null }>();
-  const positions = new Map<string, string>();
+): Map<string, { tripId: string; tripUpdateBase64: string | null; sourceMs: number | null }> {
+  const updates = new Map<
+    string,
+    { tripId: string; tripUpdateBase64: string | null; sourceMs: number | null }
+  >();
+  const positions = new Map<string, { tripId: string; sourceMs: number | null }>();
   const ambiguous = new Set<string>();
   for (const [field, entity] of wireFields(buf)) {
     if (field !== 2 || !(entity instanceof Uint8Array)) continue;
@@ -195,7 +198,10 @@ export function decodeGtfsRtEvidence(
         if ((kind !== 3 && kind !== 4) || !(body instanceof Uint8Array)) continue;
         let tripId = "";
         let label = "";
+        let sourceMs: number | null = null;
         for (const [inner, value] of wireFields(body)) {
+          if (inner === (kind === 3 ? 4 : 5) && typeof value === "number" && value > 0)
+            sourceMs = value * 1000;
           if (!(value instanceof Uint8Array)) continue;
           if (inner === 1) tripId = decodeTripId(value);
           else if ((kind === 4 && inner === 8) || (kind === 3 && inner === 3))
@@ -203,14 +209,15 @@ export function decodeGtfsRtEvidence(
         }
         if (!label || !tripId) continue;
         if (kind === 4) {
-          if (positions.has(label) && positions.get(label) !== tripId) ambiguous.add(label);
-          else positions.set(label, tripId);
+          if (positions.has(label) && positions.get(label)?.tripId !== tripId) ambiguous.add(label);
+          else positions.set(label, { tripId, sourceMs });
         } else {
           const previous = updates.get(label);
           if (previous && previous.tripId !== tripId) ambiguous.add(label);
           else
             updates.set(label, {
               tripId,
+              sourceMs,
               tripUpdateBase64: btoa(
                 Array.from(body, (byte) => String.fromCharCode(byte)).join(""),
               ),
@@ -221,19 +228,26 @@ export function decodeGtfsRtEvidence(
       /* Skip malformed entity, retain other observations. */
     }
   }
-  const result = new Map<string, { tripId: string; tripUpdateBase64: string | null }>();
+  const result = new Map<
+    string,
+    { tripId: string; tripUpdateBase64: string | null; sourceMs: number | null }
+  >();
   for (const label of new Set([...positions.keys(), ...updates.keys()])) {
     if (ambiguous.has(label)) continue;
-    const tripId = positions.get(label) ?? updates.get(label)?.tripId;
+    const tripId = positions.get(label)?.tripId ?? updates.get(label)?.tripId;
     const update = updates.get(label);
     if (!tripId || (update && update.tripId !== tripId)) continue;
-    result.set(label, { tripId, tripUpdateBase64: update?.tripUpdateBase64 ?? null });
+    result.set(label, {
+      tripId,
+      tripUpdateBase64: update?.tripUpdateBase64 ?? null,
+      sourceMs: positions.get(label)?.sourceMs ?? update?.sourceMs ?? null,
+    });
   }
   return result;
 }
 
 async function fetchGtfsRtEvidence(): Promise<
-  Map<string, { tripId: string; tripUpdateBase64: string | null }>
+  Map<string, { tripId: string; tripUpdateBase64: string | null; sourceMs: number | null }>
 > {
   try {
     const res = await fetch(GTFS_RT_URL, {
@@ -468,8 +482,13 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
           hasUsableDelay(pos) ? pos.delay : null,
           JSON.stringify({
             ...pos,
-            _gtfsRtEvidence: rtEvidence.get(vehicleId)?.tripUpdateBase64
-              ? { capturedMs: nowMs, tripUpdateBase64: rtEvidence.get(vehicleId)!.tripUpdateBase64 }
+            _gtfsRtEvidence: rtEvidence.has(vehicleId)
+              ? {
+                  capturedMs: nowMs,
+                  tripId: rtEvidence.get(vehicleId)!.tripId,
+                  sourceMs: rtEvidence.get(vehicleId)!.sourceMs,
+                  tripUpdateBase64: rtEvidence.get(vehicleId)!.tripUpdateBase64,
+                }
               : null,
           }),
         ),
