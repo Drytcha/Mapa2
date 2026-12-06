@@ -1,5 +1,5 @@
 import { distanceCoords } from "../core/spatial";
-import { forecastRoute, type ForecastGeometry } from "../routeForecast";
+import { forecastNextStop, type ForecastGeometry } from "../routeForecast";
 import type { LiveBusVehicle } from "../types";
 import type { VehicleTripStop } from "./gtfsStore";
 
@@ -242,7 +242,7 @@ export function createFleetForecastUpdater(
           bus.delayKnown === false &&
           entry.fixMs !== bus.timestamp
         ) {
-          const forecast = forecastRoute(
+          const forecast = forecastNextStop(
             entry.geometry,
             {
               lat: bus.lat,

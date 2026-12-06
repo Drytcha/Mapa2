@@ -260,3 +260,47 @@ export function forecastRoute(
       }
     : null;
 }
+
+/**
+ * Fleet needs only the next stop. If an unrelated stop cannot be projected on
+ * a shared shape, try adjacent stop pairs on the same full shape. Each pair
+ * still passes the normal loop/direction checks; multiple plausible pairs are
+ * rejected rather than guessed. This does not establish the trip identity.
+ */
+export function forecastNextStop(
+  geometry: ForecastGeometry,
+  fix: ForecastFix,
+  nowMs: number,
+): ForecastResult | null {
+  let reason = "";
+  const complete = forecastRoute(geometry, fix, nowMs, (value) => {
+    reason = value;
+  });
+  if (complete || reason !== "stop_projection_or_order") return complete;
+  const stops = geometry.stops;
+  if (
+    stops.length < 3 ||
+    fix.timestamp < stops[0].departureMs - 30 * 60_000 ||
+    fix.timestamp > stops[stops.length - 1].arrivalMs + 90 * 60_000
+  )
+    return null;
+  const nearby: number[] = [];
+  for (let i = 0; i < stops.length - 1; i++) {
+    if (
+      Math.min(
+        distance([fix.lat, fix.lon], [stops[i].lat, stops[i].lon]),
+        distance([fix.lat, fix.lon], [stops[i + 1].lat, stops[i + 1].lon]),
+      ) <= 1200
+    )
+      nearby.push(i);
+  }
+  if (nearby.length > 16) return null;
+  let found: ForecastResult | null = null;
+  for (const i of nearby) {
+    const candidate = forecastRoute({ ...geometry, stops: stops.slice(i, i + 2) }, fix, nowMs);
+    if (!candidate) continue;
+    if (found) return null;
+    found = candidate;
+  }
+  return found;
+}

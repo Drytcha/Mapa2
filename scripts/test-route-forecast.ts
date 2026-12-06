@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { forecastRoute, type ForecastGeometry } from "../src/lib/routeForecast";
+import { forecastRoute, forecastNextStop, type ForecastGeometry } from "../src/lib/routeForecast";
 import {
   applyRtStopPredictions,
   buildTripProgress,
@@ -125,3 +125,20 @@ assert.equal(
 assert.ok(forecastRoute(geometry, { ...fix, bearing: 90, speedKmh: 15 }, now));
 assert.equal(forecastRoute(geometry, { ...fix, bearing: 270, speedKmh: 15 }, now), null);
 assert.ok(forecastRoute(geometry, { ...fix, bearing: 270, speedKmh: 0 }, now));
+
+// A distant invalid stop must not suppress a uniquely located current segment.
+const partial = {
+  ...geometry,
+  stops: [
+    ...geometry.stops,
+    { sequence: 4, lat: 50.03, lon: 16.02, arrivalMs: now + 1800_000, departureMs: now + 1800_000 },
+  ],
+};
+assert.equal(forecastRoute(partial, fix, now), null);
+assert.equal(forecastNextStop(partial, fix, now)?.stops[0].sequence, 2);
+assert.equal(forecastNextStop(partial, { ...fix, timestamp: now - 91_000 }, now), null);
+// A nearby ambiguous loop must not be resolved by the fallback.
+assert.equal(
+  forecastNextStop({ ...loop, stops: [...loop.stops, partial.stops[3]] }, fix, now),
+  null,
+);
