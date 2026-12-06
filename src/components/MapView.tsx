@@ -1616,10 +1616,11 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
             bus.tripId,
             bus.dutyCode,
             bus.dutyStatus,
+            bus.delayKnown,
             bus.headsign,
             bus.upcomingStops[0]?.sequence,
             bus.upcomingStops[0]?.scheduledDeparture,
-            ...(!bus.headsign && !bus.upcomingStops.length
+            ...((!bus.headsign && !bus.upcomingStops.length) || bus.delayKnown === false
               ? [bus.lat, bus.lon, bus.timestamp, bus.delaySeconds]
               : []),
           ]),
@@ -1630,6 +1631,33 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
   );
   const [tripDestinations, setTripDestinations] = useState<Map<string, string>>(new Map());
   const [destinationTick, setDestinationTick] = useState(0);
+  const [positionDelays, setPositionDelays] = useState<
+    Map<string, import("@/lib/engine/positionDelayEstimate").PositionDelayEstimate>
+  >(new Map());
+  useEffect(() => {
+    if (!showLiveBuses || !liveBuses.length) {
+      setPositionDelays((prev) => (prev.size ? new Map() : prev));
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void importGtfsStore()
+        .then(({ getPositionDelayEstimates }) => getPositionDelayEstimates(liveBuses))
+        .then((result) => {
+          if (!cancelled) setPositionDelays(result);
+        })
+        .catch(() => {
+          if (!cancelled) setPositionDelays(new Map());
+        });
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // Position and timestamp are included in the key for buses without feed data.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tripDestinationKey, showLiveBuses, destinationTick]);
+
   useEffect(() => {
     const timer = window.setInterval(() => setDestinationTick((tick) => tick + 1), 30_000);
     return () => window.clearInterval(timer);
@@ -1836,13 +1864,23 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       )
         continue;
       activeIds.add(bus.vehicleId);
+      const delayEstimate = positionDelays.get(bus.vehicleId);
+      const validEstimate =
+        delayEstimate &&
+        delayEstimate.timestamp === bus.timestamp &&
+        Date.now() - delayEstimate.timestamp <= 90_000
+          ? delayEstimate
+          : null;
       const { html, tooltip, templateKey } = buildBusMarker(
         effectiveBus,
         {
           kursowka: busLabelKursowka,
           vehicleNumber: busLabelVehicleNumber,
           speed: busLabelSpeed,
-          destination: tripDestinations.get(bus.vehicleId) ?? null,
+          estimatedDelaySeconds: validEstimate?.delaySeconds ?? null,
+          destination:
+            tripDestinations.get(bus.vehicleId) ??
+            (validEstimate?.destination ? `Plan: ${validEstimate.destination}` : null),
           favorite: favoriteBusIds?.has(bus.vehicleId) ?? false,
         },
         selected,
@@ -1938,6 +1976,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     busLabelSpeed,
     favoriteBusIds,
     tripDestinations,
+    positionDelays,
     indexedLiveRoutes,
     vehicleViewportVersion,
   ]);

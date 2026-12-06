@@ -1,3 +1,4 @@
+import { estimatePositionDelay, type PositionDelayEstimate } from "./positionDelayEstimate";
 import { DateTime } from "luxon";
 import {
   emitRuntimeEvent,
@@ -2669,6 +2670,24 @@ export async function getVehicleRemainingStops(
  * przez podpowiedzi na mapie. Tablica kierunkowa GPS bywa nieaktualna, więc
  * każdy widok pokazuje kierunek z rozkładu, gdy kurs da się dopasować.
  */
+/** Per-map estimates only; does not persist inferred values as GPS history. */
+export async function getPositionDelayEstimates(
+  buses: readonly LiveBusVehicle[],
+): Promise<Map<string, PositionDelayEstimate>> {
+  const out = new Map<string, PositionDelayEstimate>();
+  const candidates = buses.filter(
+    (bus) => bus.delayKnown === false && bus.dutyStatus === "confirmed",
+  );
+  if (!candidates.length) return out;
+  const store = await ensureGtfsSeeded();
+  const now = Date.now();
+  for (const bus of candidates) {
+    const estimate = estimatePositionDelay(store.base, bus, now);
+    if (estimate) out.set(bus.vehicleId, estimate);
+  }
+  return out;
+}
+
 export async function getVehicleDestinations(
   buses: readonly LiveBusVehicle[],
 ): Promise<Map<string, string>> {

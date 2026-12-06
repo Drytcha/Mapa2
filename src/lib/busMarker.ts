@@ -15,6 +15,8 @@ export interface BusLabelOptions {
   kursowka: boolean;
   vehicleNumber: boolean;
   speed?: boolean;
+  /** Separate from official GPS delay and never persisted as a measurement. */
+  estimatedDelaySeconds?: number | null;
   /**
    * Kierunek z rozkładu (ostatni przystanek kursu). Ma pierwszeństwo nad
    * tablicą kierunkową GPS, która bywa nieaktualna — np. linia 11 pokazywała
@@ -84,9 +86,14 @@ export function buildBusMarker(
 ): { html: string; tooltip: string; templateKey: string } {
   const hasBearing = typeof bus.bearing === "number" && Number.isFinite(bus.bearing);
   // Brak danych o kierunku jazdy (bearing) → neutralny szary zamiast zielonego/czerwonego.
+  const estimated =
+    bus.delayKnown === false &&
+    typeof options.estimatedDelaySeconds === "number" &&
+    Number.isFinite(options.estimatedDelaySeconds);
+  const effectiveDelay = estimated ? options.estimatedDelaySeconds! : bus.delaySeconds;
   const style =
-    hasBearing && bus.delayKnown !== false
-      ? DELAY_STYLES[delayTone(bus.delaySeconds)]
+    estimated || (hasBearing && bus.delayKnown !== false)
+      ? DELAY_STYLES[delayTone(effectiveDelay)]
       : { bg: "#64748b", fg: "#ffffff" };
   // Kierunek z rozkładu jest pewniejszy niż tablica kierunkowa GPS.
   const directionLabel = options.destination || bus.headsign || "";
@@ -94,15 +101,18 @@ export function buildBusMarker(
   const compact = !hasExtra && !options.speed;
   const speedText = formatSpeed(bus.speedKmh);
   const delayText =
-    bus.delayKnown === false || !Number.isFinite(bus.delaySeconds)
+    (bus.delayKnown === false && !estimated) || !Number.isFinite(effectiveDelay)
       ? "—"
-      : formatDelay(bus.delaySeconds);
+      : `${estimated ? "~" : ""}${formatDelay(effectiveDelay)}`;
   const delayBadge = `<span class="live-bus-delay" aria-label="Opóźnienie ${escapeHtml(delayText)}"><span class="live-bus-sep">|</span>${escapeHtml(delayText)}</span>`;
   const speedBadge = options.speed
     ? `<span class="live-bus-speed"><span class="live-bus-sep">|</span>${escapeHtml(speedText)}</span>`
     : "";
-  const delayDescription =
-    bus.delayKnown === false ? "Brak danych o opóźnieniu" : describeDelay(bus.delaySeconds);
+  const delayDescription = estimated
+    ? `Szacunkowo z pozycji i rozkładu: ${describeDelay(effectiveDelay)}`
+    : bus.delayKnown === false
+      ? "Brak danych o opóźnieniu"
+      : describeDelay(bus.delaySeconds);
 
   const bearing = hasBearing ? ((bus.bearing! % 360) + 360) % 360 : 0;
   const direction = hasBearing
