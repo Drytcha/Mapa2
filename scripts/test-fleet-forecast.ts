@@ -175,3 +175,20 @@ assert.equal(
 stored = "{invalid";
 const badStorage = createFleetForecastUpdater(lookupTrip, undefined, () => storage);
 assert.doesNotThrow(() => badStorage([bus]), "corrupt storage does not break fleet");
+
+let directionCalls = 0;
+const directionUpdate = createFleetForecastUpdater(async () => {
+  directionCalls++;
+  return { forecastGeometry: null, stops: [] };
+});
+directionUpdate([{ ...bus, speedKmh: null, bearing: 90 }], now);
+await new Promise((resolve) => setTimeout(resolve, 0));
+directionUpdate([{ ...bus, timestamp: now + 1000, speedKmh: 15, bearing: 90 }], now + 1000);
+await new Promise((resolve) => setTimeout(resolve, 0));
+assert.equal(
+  directionCalls,
+  2,
+  "a new reliable moving direction retries a failed match immediately",
+);
+directionUpdate([{ ...bus, timestamp: now + 2000, speedKmh: 15, bearing: 95 }], now + 2000);
+assert.equal(directionCalls, 2, "similar direction remains rate limited");
