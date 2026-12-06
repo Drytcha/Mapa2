@@ -88,3 +88,16 @@ assert.equal(
 );
 assert.equal(update([{ ...bus, timestamp: now - 100_000 }], now)[0].modelForecast, undefined);
 console.log("OK: model na markerze, pierwszeństwo źródła, świeżość i wykluczenie z pomiarów");
+
+const dutyUpdate = createFleetForecastUpdater(async () => ({
+  forecastGeometry: geometry,
+  stops: [],
+}));
+dutyUpdate([{ ...bus, brigade: "03", rawBrigade: "03" }], now);
+await new Promise((resolve) => setTimeout(resolve, 0));
+assert.ok(dutyUpdate([{ ...bus, brigade: "03", rawBrigade: "03" }], now)[0].modelForecast);
+assert.equal(
+  dutyUpdate([{ ...bus, brigade: "04", rawBrigade: "04" }], now)[0].modelForecast,
+  undefined,
+  "a changed raw duty signal invalidates the previous trip hypothesis",
+);

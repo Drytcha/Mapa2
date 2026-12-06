@@ -18,6 +18,7 @@ const RETRY_MS = 25_000;
 function identity(bus: LiveBusVehicle): string {
   return JSON.stringify([
     bus.routeName,
+    bus.rawBrigade ?? bus.brigade,
     bus.tripId,
     bus.tripServiceDate,
     bus.dutyCode,
@@ -90,7 +91,13 @@ export function createFleetForecastUpdater(
         if (entry.fixMs !== bus.timestamp) {
           const forecast = forecastRoute(
             entry.geometry,
-            { lat: bus.lat, lon: bus.lon, timestamp: bus.timestamp, speedKmh: bus.speedKmh },
+            {
+              lat: bus.lat,
+              lon: bus.lon,
+              timestamp: bus.timestamp,
+              speedKmh: bus.speedKmh,
+              bearing: bus.bearing,
+            },
             now,
           );
           const next = forecast?.stops[0];

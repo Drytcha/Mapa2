@@ -84,7 +84,13 @@ export function inferTripFromShape(
             departureMs: start + s.departureMinutes * 60_000,
           })),
         },
-        { lat: bus.lat, lon: bus.lon, timestamp: bus.timestamp, speedKmh: bus.speedKmh },
+        {
+          lat: bus.lat,
+          lon: bus.lon,
+          timestamp: bus.timestamp,
+          speedKmh: bus.speedKmh,
+          bearing: bus.bearing,
+        },
         now,
       );
       if (!result) continue;
