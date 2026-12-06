@@ -74,6 +74,60 @@ function uniqueProjection(candidates: Projection[], maxDistance: number): Projec
   return best;
 }
 
+/** Match the complete ordered stop sequence to a shared or looping shape.
+ * Keep the two best distinct assignments: an ambiguous loop is not resolved
+ * merely by choosing whichever shape vertex happens to appear first. */
+function projectOrderedStops(
+  stops: ForecastStop[],
+  path: [number, number][],
+  lengths: number[],
+): Projection[] | null {
+  type State = { point: Projection; score: number; previous: State | null };
+  let states: State[] = [];
+  for (const stop of stops) {
+    const nearby = projections([stop.lat, stop.lon], path, lengths)
+      .filter((p) => p.distance <= 100)
+      .sort((a, b) => a.distance - b.distance);
+    if (!nearby.length) return null;
+    const threshold = Math.min(100, nearby[0].distance + 20);
+    const choices: Projection[] = [];
+    for (const point of nearby) {
+      if (point.distance > threshold) break;
+      if (!choices.some((p) => Math.abs(p.along - point.along) < 60)) choices.push(point);
+      if (choices.length >= 16) return null; // Too many plausible places to resolve safely.
+    }
+    const next: State[] = [];
+    for (const point of choices) {
+      if (!states.length) {
+        next.push({ point, score: point.distance, previous: null });
+        continue;
+      }
+      const preceding = states
+        .filter((state) => state.point.along <= point.along + 20)
+        .sort((a, b) => a.score - b.score);
+      // Preserve different possible pasts even if they meet at the same point.
+      for (const prior of preceding.slice(0, 2))
+        next.push({ point, score: prior.score + point.distance, previous: prior });
+    }
+    if (!next.length) return null;
+    states = next;
+  }
+  states.sort((a, b) => a.score - b.score);
+  const unpack = (state: State): Projection[] => {
+    const result: Projection[] = [];
+    for (let cursor: State | null = state; cursor; cursor = cursor.previous)
+      result.push(cursor.point);
+    return result.reverse();
+  };
+  const best = unpack(states[0]);
+  for (const alternative of states.slice(1)) {
+    if (alternative.score > states[0].score + 15) break;
+    const points = unpack(alternative);
+    if (points.some((point, i) => Math.abs(point.along - best[i].along) > 120)) return null;
+  }
+  return best;
+}
+
 /**
  * Uses GTFS shape and scheduled segment times; a bounded current GPS speed contributes
  * only to the first segment. A zero/missing speed is not interpreted as permanent stop.
@@ -110,7 +164,6 @@ export function forecastRoute(
     if (d > 2000) return reject("shape_gap"); // unverified gap in route geometry
     lengths.push(lengths[i - 1] + d);
   }
-  const projectedStops: Projection[] = [];
   for (const stop of stops) {
     if (
       !Number.isFinite(stop.lat) ||
@@ -119,20 +172,22 @@ export function forecastRoute(
       !Number.isFinite(stop.departureMs)
     )
       return reject("invalid_stop");
-    const point = uniqueProjection(projections([stop.lat, stop.lon], path, lengths), 100);
-    if (
-      !point ||
-      (projectedStops.length && point.along < projectedStops[projectedStops.length - 1].along - 20)
-    )
-      return reject("stop_projection_or_order");
-    projectedStops.push(point);
   }
+  const projectedStops = projectOrderedStops(stops, path, lengths);
+  if (!projectedStops) return reject("stop_projection_or_order");
   if (
     fix.timestamp < stops[0].departureMs - 30 * 60_000 ||
     fix.timestamp > stops[stops.length - 1].arrivalMs + 90 * 60_000
   )
     return reject("trip_time");
-  const vehicle = uniqueProjection(projections([fix.lat, fix.lon], path, lengths), 100);
+  const firstAlong = projectedStops[0].along;
+  const lastAlong = projectedStops[projectedStops.length - 1].along;
+  const vehicle = uniqueProjection(
+    projections([fix.lat, fix.lon], path, lengths).filter(
+      (p) => p.along >= firstAlong - 100 && p.along <= lastAlong + 25,
+    ),
+    100,
+  );
   if (!vehicle) return reject("vehicle_projection");
   const next = projectedStops.findIndex((p, i) => i > 0 && p.along >= vehicle.along - 10);
   if (next < 1 || vehicle.along < projectedStops[0].along - 100) return reject("trip_progress");

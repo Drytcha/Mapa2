@@ -96,3 +96,27 @@ assert.equal(describeForecastDelta(30), "punktualnie");
 assert.equal(describeForecastDelta(31), "1 min opóźnienia");
 assert.equal(describeForecastDelta(90), "1 min opóźnienia");
 assert.equal(describeForecastDelta(-110), "2 min wcześniej");
+
+// Shared segment occurs twice, but the ordered stops C and D disambiguate the course.
+const shared: ForecastGeometry = {
+  ...geometry,
+  path: [
+    [50, 16],
+    [50, 16.01],
+    [50.005, 16.01],
+    [50.005, 16.02],
+    [50, 16.01],
+    [50, 16.02],
+  ],
+  stops: [
+    { sequence: 1, lat: 50, lon: 16, arrivalMs: now - 600_000, departureMs: now - 600_000 },
+    { sequence: 2, lat: 50, lon: 16.01, arrivalMs: now - 300_000, departureMs: now - 300_000 },
+    { sequence: 3, lat: 50.005, lon: 16.01, arrivalMs: now + 60_000, departureMs: now + 60_000 },
+    { sequence: 4, lat: 50.005, lon: 16.02, arrivalMs: now + 300_000, departureMs: now + 300_000 },
+    { sequence: 5, lat: 50, lon: 16.02, arrivalMs: now + 600_000, departureMs: now + 600_000 },
+  ],
+};
+assert.equal(
+  forecastRoute(shared, { ...fix, lat: 50.005, lon: 16.015 }, now)?.stops[0].sequence,
+  4,
+);
