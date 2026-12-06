@@ -1,3 +1,4 @@
+import { distanceCoords } from "../src/lib/core/spatial";
 import { parseDutyPair } from "../src/lib/core/text";
 import { forecastRoute } from "../src/lib/routeForecast";
 /** One-shot aggregate diagnostics; does not write history or publish individual vehicle data. */
@@ -28,6 +29,7 @@ const payload = (await positionsRes.json()) as {
     vehicle: { id: string };
     routeName: string;
     brigade?: string;
+    bearing?: number;
     location: [number, number];
     timestamp: number;
     delay?: number;
@@ -36,6 +38,41 @@ const payload = (await positionsRes.json()) as {
   }>;
 };
 const evidence = decodeGtfsRtEvidence(new Uint8Array(await rtRes.arrayBuffer()));
+const dateISO = DateTime.fromMillis(now, { zone: "Europe/Warsaw" }).toISODate()!;
+const speedByVehicle = new Map<string, number>();
+await Promise.all(
+  payload.positions.slice(0, 40).map(async (pos) => {
+    try {
+      const params = new URLSearchParams({
+        vehicle: String(pos.vehicle.id),
+        date: dateISO,
+        fromMs: String(Math.max(0, pos.timestamp - 180_000)),
+        compact: "1",
+      });
+      const response = await fetch(
+        `https://mapa2.xdrytcha.workers.dev/api/history/positions?${params}`,
+        { signal: AbortSignal.timeout(8000) },
+      );
+      if (!response.ok) return;
+      const body = (await response.json()) as {
+        records?: Array<{ observedMs: number; latitude: number; longitude: number }>;
+      };
+      const previous = (body.records ?? [])
+        .filter(
+          (r) => r.observedMs < pos.timestamp - 4000 && r.observedMs >= pos.timestamp - 180_000,
+        )
+        .at(-1);
+      if (!previous) return;
+      const speed =
+        (distanceCoords(previous.latitude, previous.longitude, pos.location[1], pos.location[0]) /
+          ((pos.timestamp - previous.observedMs) / 1000)) *
+        3.6;
+      if (Number.isFinite(speed) && speed <= 90) speedByVehicle.set(String(pos.vehicle.id), speed);
+    } catch {
+      /* Aggregate diagnostic only, history may be unavailable. */
+    }
+  }),
+);
 const counts: Record<string, number> = {};
 const inc = (key: string) => {
   counts[key] = (counts[key] ?? 0) + 1;
@@ -66,6 +103,19 @@ for (const pos of payload.positions) {
     dutyStatus: "unresolved",
   } as LiveBusVehicle;
   if (inferTripFromShape(base, bus, now)) inc("uniqueShapeTrip");
+  const measuredSpeed = speedByVehicle.get(String(pos.vehicle.id));
+  if (measuredSpeed !== undefined) {
+    inc("historySpeedAvailable");
+    if (measuredSpeed >= 8) inc("historySpeedMoving");
+    if (
+      inferTripFromShape(
+        base,
+        { ...bus, bearing: pos.bearing ?? null, speedKmh: measuredSpeed },
+        now,
+      )
+    )
+      inc("uniqueWithHistorySpeed");
+  }
   if (inferTripFromShape(base, { ...bus, bearing: pos.bearing ?? null, speedKmh: 15 }, now))
     inc("uniqueWithMovingBearingScenario");
   const ref = DateTime.fromMillis(now, { zone: "Europe/Warsaw" });

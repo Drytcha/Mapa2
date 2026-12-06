@@ -85,6 +85,16 @@ function projectOrderedStops(
   lengths: number[],
 ): Projection[] | null {
   type State = { point: Projection; score: number; previous: State | null };
+  const distinct = (left: State, right: State): boolean => {
+    let a: State | null = left,
+      b: State | null = right;
+    while (a && b) {
+      if (Math.abs(a.point.along - b.point.along) > 120) return true;
+      a = a.previous;
+      b = b.previous;
+    }
+    return false;
+  };
   let states: State[] = [];
   for (const stop of stops) {
     const nearby = projections([stop.lat, stop.lon], path, lengths)
@@ -108,8 +118,10 @@ function projectOrderedStops(
         .filter((state) => state.point.along <= point.along + 20)
         .sort((a, b) => a.score - b.score);
       // Preserve different possible pasts even if they meet at the same point.
-      for (const prior of preceding.slice(0, 2))
-        next.push({ point, score: prior.score + point.distance, previous: prior });
+      const first = preceding[0];
+      const alternative = first && preceding.find((state) => distinct(first, state));
+      for (const prior of [first, alternative])
+        if (prior) next.push({ point, score: prior.score + point.distance, previous: prior });
     }
     if (!next.length) return null;
     states = next;
@@ -187,6 +199,7 @@ export function forecastRoute(
   let vehicleCandidates = projections([fix.lat, fix.lon], path, lengths).filter(
     (p) => p.along >= firstAlong - 100 && p.along <= lastAlong + 25,
   );
+  const closestDistance = Math.min(...vehicleCandidates.map((p) => p.distance));
   // Bearing is useful only while moving; at standstill feeds often retain an old direction.
   if (
     typeof fix.bearing === "number" &&
@@ -197,7 +210,9 @@ export function forecastRoute(
   ) {
     const direction = ((fix.bearing % 360) + 360) % 360;
     vehicleCandidates = vehicleCandidates.filter(
-      (p) => Math.abs(((p.bearing - direction + 540) % 360) - 180) <= 85,
+      (p) =>
+        p.distance <= closestDistance + 20 &&
+        Math.abs(((p.bearing - direction + 540) % 360) - 180) <= 85,
     );
   }
   const vehicle = uniqueProjection(vehicleCandidates, 100);
