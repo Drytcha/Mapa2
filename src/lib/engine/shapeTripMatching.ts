@@ -13,7 +13,6 @@ export function inferTripFromShape(
   base: ParsedArchiveBase,
   bus: LiveBusVehicle,
   now = Date.now(),
-  forecast = forecastNextStop,
 ): { tripId: string; dayStartMs: number } | null {
   const suffix = String(bus.rawBrigade ?? bus.brigade ?? "").trim();
   if (
@@ -71,7 +70,7 @@ export function inferTripFromShape(
       if (!path || !times || times.length < 2) continue;
       const coords = times.map((s) => base.stopsById.get(s.stopId));
       if (!coords.every(Boolean)) continue;
-      const result = forecast(
+      const result = forecastNextStop(
         {
           tripId: trip.rawTripId,
           dayStartMs: start,
