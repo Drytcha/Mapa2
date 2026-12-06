@@ -1,3 +1,4 @@
+import { inferTripFromShape } from "./shapeTripMatching";
 import { DateTime } from "luxon";
 import {
   emitRuntimeEvent,
@@ -2386,6 +2387,7 @@ export async function searchGtfsStops(query: string, limit = 8): Promise<GtfsSto
 interface VehicleTripMatch {
   /** Dopasowanie na podstawie rozkładu i położenia, nie potwierdzenie GPS. */
   estimated?: boolean;
+  serviceDayResolved?: boolean;
   tripId: string;
   /** Początek dnia obsługi kursu (ms); obsługuje kursy po północy (>24:00). */
   dayStartMs: number;
@@ -2446,6 +2448,27 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
   if (matchedTripId && bus.tripServiceDate && /^\d{8}$/.test(bus.tripServiceDate)) {
     const serviceDay = DateTime.fromFormat(bus.tripServiceDate, "yyyyMMdd", { zone: ZONE });
     if (serviceDay.isValid) matchedDayStartMs = serviceDay.startOf("day").toMillis();
+  }
+
+  let serviceDayResolved = Boolean(bus.tripServiceDate);
+  if (matchedTripId && !bus.tripServiceDate && !firstLive) {
+    const trip = store.base.rawTripsById.get(matchedTripId);
+    const days = trip
+      ? candidateDays.filter((day) => {
+          const start = day.toMillis();
+          return (
+            store.base.serviceIdsByDate
+              .get(Number(day.toFormat("yyyyMMdd")))
+              ?.has(trip.serviceId) &&
+            bus.timestamp >= start + trip.startMinutes * 60_000 - 30 * 60_000 &&
+            bus.timestamp <= start + trip.endMinutes * 60_000 + 30 * 60_000
+          );
+        })
+      : [];
+    if (days.length === 1) {
+      matchedDayStartMs = days[0].toMillis();
+      serviceDayResolved = true;
+    }
   }
 
   if (matchedTripId && firstLive) {
@@ -2544,7 +2567,7 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
   }
 
   if (!matchedTripId) {
-    const estimate = inferScheduledTrip(store.base, bus);
+    const estimate = inferScheduledTrip(store.base, bus) ?? inferTripFromShape(store.base, bus);
     if (!estimate) return null;
     const stops = store.base.rawStopTimesByTrip.get(estimate.tripId);
     if (!stops?.length) return null;
@@ -2576,6 +2599,7 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
   return {
     tripId: matchedTripId,
     dayStartMs: matchedDayStartMs,
+    serviceDayResolved,
     seqOffset,
     minSeq: firstLive ? firstLive.sequence + seqOffset : stops[0].stopSequence,
     stops,
@@ -3036,8 +3060,7 @@ export async function getVehicleTripStops(bus: LiveBusVehicle): Promise<{
     DateTime.fromMillis(match.dayStartMs, { zone: ZONE }).toFormat("yyyyMMdd"),
   );
   const activeService = trip && store.base.serviceIdsByDate.get(serviceDate)?.has(trip.serviceId);
-  const hasServiceDayEvidence =
-    match.estimated || Boolean(bus.tripServiceDate) || Boolean(fallback[0]);
+  const hasServiceDayEvidence = match.estimated || match.serviceDayResolved || Boolean(fallback[0]);
   const forecastGeometry =
     trip &&
     activeService &&

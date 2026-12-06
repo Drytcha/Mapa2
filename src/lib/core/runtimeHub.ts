@@ -272,6 +272,7 @@ export function computeFleetSignature(snapshot: LiveFleetSnapshot): string {
     mix(v.delaySeconds ?? 0);
     mix(v.delayKnown === false ? 0 : 1);
     mixText(v.delaySource);
+    mixText(JSON.stringify(v.modelForecast ?? null));
     mixText(v.rtUpdateMs);
     mixText(JSON.stringify(v.rtStopUpdates ?? []));
     mixText(v.gpsDutyEstimate?.code);
@@ -315,7 +316,7 @@ export function isSameFleetVehicles(prev: LiveBusVehicle[], next: LiveBusVehicle
 function fleetVehicleToken(vehicle: LiveBusVehicle): string {
   return `${vehicle.vehicleId}|${vehicle.lat.toFixed(5)}|${vehicle.lon.toFixed(5)}|${
     vehicle.delaySeconds
-  }|${vehicle.delayKnown === false ? 0 : 1}|${vehicle.delaySource ?? ""}|${vehicle.rtUpdateMs ?? ""}|${JSON.stringify(vehicle.rtStopUpdates ?? [])}|${vehicle.gpsDutyEstimate?.code ?? ""}|${vehicle.gpsDutyEstimate?.tripId ?? ""}|${vehicle.gpsDutyEstimate?.dayStartMs ?? ""}|${vehicle.gpsDutyEstimate?.matchedStops ?? ""}|${vehicle.speedKmh?.toFixed(1) ?? ""}|${vehicle.routeName}|${vehicle.kursowka ?? ""}|${
+  }|${vehicle.delayKnown === false ? 0 : 1}|${vehicle.delaySource ?? ""}|${JSON.stringify(vehicle.modelForecast ?? null)}|${vehicle.rtUpdateMs ?? ""}|${JSON.stringify(vehicle.rtStopUpdates ?? [])}|${vehicle.gpsDutyEstimate?.code ?? ""}|${vehicle.gpsDutyEstimate?.tripId ?? ""}|${vehicle.gpsDutyEstimate?.dayStartMs ?? ""}|${vehicle.gpsDutyEstimate?.matchedStops ?? ""}|${vehicle.speedKmh?.toFixed(1) ?? ""}|${vehicle.routeName}|${vehicle.kursowka ?? ""}|${
     vehicle.bearing?.toFixed(0) ?? ""
   }|${vehicle.tripId ?? ""}|${vehicle.upcomingStops[0]?.sequence ?? ""}|${
     vehicle.upcomingStops[0]?.scheduledDeparture ?? ""

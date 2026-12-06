@@ -1,3 +1,4 @@
+import { busDisplayDelay } from "./busDisplayDelay";
 import { fullDutyCode } from "./core/dutyCode";
 import { escapeHtml, formatDutyCode, isSameDutyLine, parseDutyPair } from "./core/text";
 import {
@@ -83,28 +84,25 @@ export function buildBusMarker(
   selected: boolean,
 ): { html: string; tooltip: string; templateKey: string } {
   const hasBearing = typeof bus.bearing === "number" && Number.isFinite(bus.bearing);
-  // Brak danych o kierunku jazdy (bearing) → neutralny szary zamiast zielonego/czerwonego.
-  const style =
-    hasBearing && bus.delayKnown !== false
-      ? DELAY_STYLES[delayTone(bus.delaySeconds)]
-      : { bg: "#64748b", fg: "#ffffff" };
+  const display = busDisplayDelay(bus);
+  const style = display
+    ? DELAY_STYLES[delayTone(display.seconds)]
+    : { bg: "#64748b", fg: "#ffffff" };
   // Kierunek z rozkładu jest pewniejszy niż tablica kierunkowa GPS.
   const directionLabel = options.destination || bus.headsign || "";
   const { labelHtml, hasExtra } = buildMarkerLabelHtml(bus, options);
   const compact = !hasExtra && !options.speed;
   const speedText = formatSpeed(bus.speedKmh);
-  const delayText =
-    bus.delayKnown === false || !Number.isFinite(bus.delaySeconds)
-      ? "—"
-      : `${bus.delaySource === "trip-update" ? "~" : ""}${formatDelay(bus.delaySeconds)}`;
+  const delayText = !display
+    ? "—"
+    : `${display.source !== "positions" ? "~" : ""}${formatDelay(display.seconds)}`;
   const delayBadge = `<span class="live-bus-delay" aria-label="Opóźnienie ${escapeHtml(delayText)}"><span class="live-bus-sep">|</span>${escapeHtml(delayText)}</span>`;
   const speedBadge = options.speed
     ? `<span class="live-bus-speed"><span class="live-bus-sep">|</span>${escapeHtml(speedText)}</span>`
     : "";
-  const delayDescription =
-    bus.delayKnown === false
-      ? "Brak danych o opóźnieniu"
-      : `${bus.delaySource === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(bus.delaySeconds)}`;
+  const delayDescription = !display
+    ? "Brak danych o opóźnieniu"
+    : `${display.source === "model" ? "Orientacyjnie — prognoza następnego przystanku: " : display.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(display.seconds)}`;
 
   const bearing = hasBearing ? ((bus.bearing! % 360) + 360) % 360 : 0;
   const direction = hasBearing

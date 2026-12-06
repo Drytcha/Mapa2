@@ -351,14 +351,14 @@ for (const [seconds, tone] of [
     assert.ok(!html.includes("--operator-bg"));
   }
 }
-// Brak danych o kierunku jazdy (bearing: null) → szary marker zamiast koloru opóźnienia.
+// Brak kierunku nie usuwa koloru znanego opóźnienia.
 {
   const { html } = buildBusMarker(
     { ...bus, bearing: null, delaySeconds: 300, operatorKey: "ska" },
     { kursowka: false, vehicleNumber: false },
     false,
   );
-  assert.ok(html.includes("--delay-bg:#64748b"));
+  assert.ok(html.includes(`--delay-bg:${DELAY_STYLES["late-high"].bg}`));
 }
 // Odczyt opóźnienia musi odświeżyć ikonę, a sama prędkość tylko gdy jest widoczna.
 {

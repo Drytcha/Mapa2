@@ -229,6 +229,13 @@ export interface LiveBusVehicle {
   /** Fresh source-supplied events for this exact GTFS-RT trip, not observed departures. */
   rtStopUpdates?: import("./core/rtEvidence").RtStopUpdate[];
   rtUpdateMs?: number | null;
+  /** Forecast for the next stop; never an observed delay and never used in measured analytics. */
+  modelForecast?: {
+    delaySeconds: number;
+    gpsMs: number;
+    stopSequence: number;
+    estimatedTrip: boolean;
+  } | null;
   /** Speed derived from consecutive GPS fixes; null until two fixes are known. */
   speedKmh: number | null;
   headsign: string | null;
