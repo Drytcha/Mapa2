@@ -85,3 +85,47 @@ assert.equal(
   null,
 );
 console.log("OK: przypuszczalna brygada z kolejnych próbek GPS, rozkładu sobotniego i block_id");
+
+// History lookups advance without waiting for another fleet poll and remain bounded.
+const { createGpsDutyUpdater } = await import("../src/lib/engine/gpsDutyEstimates");
+const liveNow = Date.now();
+let liveFleet = Array.from({ length: 9 }, (_, i) => ({
+  ...bus,
+  vehicleId: String(i),
+  timestamp: liveNow,
+  brigade: "04",
+  rawBrigade: "04",
+  tripId: null,
+  headsign: null,
+  upcomingStops: [],
+}));
+let active = 0;
+let peak = 0;
+let completed = 0;
+const update = createGpsDutyUpdater(
+  async (vehicle) => {
+    active++;
+    peak = Math.max(peak, active);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    active--;
+    completed++;
+    return {
+      code: `${vehicle.vehicleId}/04`,
+      tripId: `t${vehicle.vehicleId}`,
+      dayStartMs: day,
+      destination: "Cel",
+      matchedStops: 4,
+      latestMs: liveNow,
+    };
+  },
+  () => {
+    liveFleet = update(liveFleet);
+  },
+);
+liveFleet = update(liveFleet);
+await new Promise((resolve) => setTimeout(resolve, 80));
+assert.equal(completed, 9, "history queue fills freed slots without waiting for a GPS poll");
+assert.ok(peak <= 4);
+assert.equal(liveFleet.filter((v) => v.gpsDutyEstimate).length, 9);
+const changed = update([{ ...liveFleet[0], routeName: "different" }]);
+assert.equal(changed[0].gpsDutyEstimate, null, "old evidence is removed when identity changes");
