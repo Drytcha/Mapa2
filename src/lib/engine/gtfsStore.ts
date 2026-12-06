@@ -2972,6 +2972,7 @@ export interface VehicleTripStop {
   /** Przystanek już za autobusem (na podstawie numeru przystanku z GPS). */
   passed: boolean;
   predictedDeparture?: number | null;
+  predictionSource?: "model" | "gtfs-rt";
   /** No source stop sequence: position in the trip is unknown. */
   progressUnknown?: boolean;
 }
@@ -2988,6 +2989,7 @@ export async function getVehicleTripStops(bus: LiveBusVehicle): Promise<{
   stops: VehicleTripStop[];
   /** Ostatni przystanek kursu z rozkładu (kierunek pewniejszy niż tablica GPS). */
   destination: string | null;
+  forecastGeometry?: import("../routeForecast").ForecastGeometry | null;
 }> {
   const fallback = bus.upcomingStops ?? [];
   const store = await seededWithShapes();
@@ -3027,7 +3029,41 @@ export async function getVehicleTripStops(bus: LiveBusVehicle): Promise<{
   // kierunkowej GPS: ta potrafi pokazywać nieaktualny kierunek (np. linię 11
   // „do Nowego Julianowa”, choć kurs kończy na pętli Kozice).
   const destination = stops.length ? stops[stops.length - 1].name : null;
+  const trip = store.base.rawTripsById.get(match.tripId);
+  const coords = match.stops.map((st) => stopPointFor(store.base, st.stopId));
+  const rawShape = trip?.shapeId ? store.base.shapesById.get(trip.shapeId) : undefined;
+  const serviceDate = Number(
+    DateTime.fromMillis(match.dayStartMs, { zone: ZONE }).toFormat("yyyyMMdd"),
+  );
+  const activeService = trip && store.base.serviceIdsByDate.get(serviceDate)?.has(trip.serviceId);
+  const hasServiceDayEvidence =
+    match.estimated || Boolean(bus.tripServiceDate) || Boolean(fallback[0]);
+  const forecastGeometry =
+    trip &&
+    activeService &&
+    hasServiceDayEvidence &&
+    trip.routeShort.trim().toUpperCase() === bus.routeName.trim().toUpperCase() &&
+    rawShape &&
+    rawShape.length >= 2 &&
+    coords.every(Boolean)
+      ? {
+          vehicleId: bus.vehicleId,
+          routeName: bus.routeName,
+          tripId: match.tripId,
+          dayStartMs: match.dayStartMs,
+          estimatedTrip: Boolean(match.estimated),
+          path: rawShape,
+          stops: match.stops.map((st, index) => ({
+            sequence: st.stopSequence,
+            lat: coords[index]!.lat,
+            lon: coords[index]!.lon,
+            arrivalMs: match.dayStartMs + st.arrivalMinutes * 60_000,
+            departureMs: match.dayStartMs + st.departureMinutes * 60_000,
+          })),
+        }
+      : null;
   return {
+    forecastGeometry,
     complete: stops.length >= fallback.length,
     estimated: Boolean(match.estimated),
     stops,

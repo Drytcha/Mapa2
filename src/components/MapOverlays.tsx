@@ -102,6 +102,7 @@ import {
   tripVariantLabel,
   waitingForDeparture,
 } from "@/lib/liveBusProgress";
+import { forecastRoute } from "@/lib/routeForecast";
 import { journeyClock, journeyDateTime } from "@/lib/schedule";
 
 export function MapRouteCard({
@@ -894,6 +895,44 @@ export function LiveBusCard({
       ? `Plan: ${terminalDeparture.destination}`
       : bus.headsign || "";
 
+  const geometry = tripStops.forecastGeometry;
+  const forecastCandidate =
+    geometry &&
+    geometry.vehicleId === bus.vehicleId &&
+    geometry.routeName === bus.routeName &&
+    (!bus.tripId || bus.tripId === geometry.tripId)
+      ? forecastRoute(
+          geometry,
+          {
+            lat: bus.lat,
+            lon: bus.lon,
+            timestamp: bus.timestamp,
+            speedKmh: bus.speedKmh,
+          },
+          departureNow,
+        )
+      : null;
+  const reportedNext = tripStops.stops.find((stop) => !stop.passed && !stop.progressUnknown);
+  const forecastNext = forecastCandidate?.stops[0];
+  const forecast =
+    reportedNext && forecastNext && forecastNext.sequence !== reportedNext.sequence
+      ? null
+      : forecastCandidate;
+  const forecastStops = tripStops.stops.map((stop) => {
+    const predicted = forecast?.stops.find((item) => item.sequence === stop.sequence);
+    return predicted && !stop.passed
+      ? {
+          ...stop,
+          predictedDeparture: predicted.predictedDeparture,
+          predictionSource: "model" as const,
+        }
+      : stop;
+  });
+  const displayedStops =
+    bus.tripId && tripStops.complete && !tripStops.estimated
+      ? applyRtStopPredictions(forecastStops, bus.rtStopUpdates ?? [], bus.rtUpdateMs, departureNow)
+      : forecastStops;
+
   const variant = tripVariantLabel(bus.routeName, tripStops.stops, destination);
   const waiting = waitingForDeparture([], {
     delaySeconds: bus.delaySeconds,
@@ -1209,16 +1248,7 @@ export function LiveBusCard({
         <div className={cn("px-3 py-2.5 text-2sm max-sm:py-1", sheetCollapsed && "max-sm:hidden")}>
           {pane === "odjazdy" ? (
             <LiveBusRunPanel
-              stops={
-                bus.tripId && tripStops.complete && !tripStops.estimated
-                  ? applyRtStopPredictions(
-                      tripStops.stops,
-                      bus.rtStopUpdates ?? [],
-                      bus.rtUpdateMs,
-                      departureNow,
-                    )
-                  : tripStops.stops
-              }
+              stops={displayedStops}
               complete={tripStops.complete}
               estimated={tripStops.estimated}
               loading={stopsLoading}
