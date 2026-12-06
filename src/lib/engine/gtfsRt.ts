@@ -151,7 +151,10 @@ async function fetchGtfsRtTrips(): Promise<Map<string, RtVehicleTrip>> {
     for (const [field, entity] of wireFields(buf)) {
       if (field !== 2 || !(entity instanceof Uint8Array)) continue;
       try {
-        for (const [kind, body] of wireFields(entity)) {
+        const entityFields = wireFields(entity);
+        const entityId = asText(entityFields.find(([field]) => field === 1)?.[1] ?? 0);
+        if (/\/propagation\d*$/i.test(entityId)) continue;
+        for (const [kind, body] of entityFields) {
           // FeedEntity: 3 = trip_update, 4 = vehicle position.
           if ((kind !== 3 && kind !== 4) || !(body instanceof Uint8Array)) continue;
           let trip: Omit<RtVehicleTrip, "label"> | null = null;

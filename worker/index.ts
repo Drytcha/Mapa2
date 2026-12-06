@@ -177,41 +177,73 @@ function decodeVehicleLabel(bytes: Uint8Array): string {
   return (label || id.split(":").pop() || "").trim();
 }
 
-/** Numer taborowy → `tripId` bieżącego kursu (pusta mapa, gdy feed niedostępny). */
-async function fetchGtfsRtTripIds(): Promise<Map<string, string>> {
-  const map = new Map<string, string>();
+/** Surowe TripUpdate zachowujemy jako protobuf: prognoza nie jest dowodem przyjazdu. */
+export function decodeGtfsRtEvidence(
+  buf: Uint8Array,
+): Map<string, { tripId: string; tripUpdateBase64: string | null }> {
+  const updates = new Map<string, { tripId: string; tripUpdateBase64: string | null }>();
+  const positions = new Map<string, string>();
+  const ambiguous = new Set<string>();
+  for (const [field, entity] of wireFields(buf)) {
+    if (field !== 2 || !(entity instanceof Uint8Array)) continue;
+    try {
+      const fields = wireFields(entity);
+      const entityId = asText(fields.find(([key]) => key === 1)?.[1] ?? 0);
+      // zbiorkom publishes future trips for the same vehicle as propagation entries.
+      if (/\/propagation\d*$/i.test(entityId)) continue;
+      for (const [kind, body] of fields) {
+        if ((kind !== 3 && kind !== 4) || !(body instanceof Uint8Array)) continue;
+        let tripId = "";
+        let label = "";
+        for (const [inner, value] of wireFields(body)) {
+          if (!(value instanceof Uint8Array)) continue;
+          if (inner === 1) tripId = decodeTripId(value);
+          else if ((kind === 4 && inner === 8) || (kind === 3 && inner === 3))
+            label = decodeVehicleLabel(value);
+        }
+        if (!label || !tripId) continue;
+        if (kind === 4) {
+          if (positions.has(label) && positions.get(label) !== tripId) ambiguous.add(label);
+          else positions.set(label, tripId);
+        } else {
+          const previous = updates.get(label);
+          if (previous && previous.tripId !== tripId) ambiguous.add(label);
+          else
+            updates.set(label, {
+              tripId,
+              tripUpdateBase64: btoa(
+                Array.from(body, (byte) => String.fromCharCode(byte)).join(""),
+              ),
+            });
+        }
+      }
+    } catch {
+      /* Skip malformed entity, retain other observations. */
+    }
+  }
+  const result = new Map<string, { tripId: string; tripUpdateBase64: string | null }>();
+  for (const label of new Set([...positions.keys(), ...updates.keys()])) {
+    if (ambiguous.has(label)) continue;
+    const tripId = positions.get(label) ?? updates.get(label)?.tripId;
+    const update = updates.get(label);
+    if (!tripId || (update && update.tripId !== tripId)) continue;
+    result.set(label, { tripId, tripUpdateBase64: update?.tripUpdateBase64 ?? null });
+  }
+  return result;
+}
+
+async function fetchGtfsRtEvidence(): Promise<
+  Map<string, { tripId: string; tripUpdateBase64: string | null }>
+> {
   try {
     const res = await fetch(GTFS_RT_URL, {
       headers: { Accept: "application/x-protobuf", "User-Agent": "Mapa2-Walbrzych-Collector/1.1" },
     });
-    if (!res.ok) return map;
-    const buf = new Uint8Array(await res.arrayBuffer());
-    for (const [field, entity] of wireFields(buf)) {
-      if (field !== 2 || !(entity instanceof Uint8Array)) continue;
-      try {
-        for (const [kind, body] of wireFields(entity)) {
-          // FeedEntity: 3 = trip_update, 4 = vehicle position.
-          if ((kind !== 3 && kind !== 4) || !(body instanceof Uint8Array)) continue;
-          let tripId = "";
-          let label = "";
-          for (const [inner, value] of wireFields(body)) {
-            if (!(value instanceof Uint8Array)) continue;
-            if (inner === 1) tripId = decodeTripId(value);
-            else if ((kind === 4 && inner === 8) || (kind === 3 && inner === 3)) {
-              label = decodeVehicleLabel(value);
-            }
-          }
-          if (!label || !tripId) continue;
-          if (kind === 4 || !map.has(label)) map.set(label, tripId);
-        }
-      } catch {
-        /* Jedna uszkodzona encja nie może ukryć pozostałych pojazdów. */
-      }
-    }
+    if (res.ok) return decodeGtfsRtEvidence(new Uint8Array(await res.arrayBuffer()));
   } catch {
-    /* Nieistotne: pozycje GPS działają bez podpisów kursów z GTFS-RT. */
+    /* GPS remains available if the feed fails. */
   }
-  return map;
+  return new Map();
 }
 
 /* --------------------------------- Schemat -------------------------------- */
@@ -373,7 +405,8 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   if (list.length === 0) return { saved: 0, parsed: allPositions.length };
   await ensureSchema(db);
   await ensurePositionSchema(db);
-  const tripIds = await fetchGtfsRtTripIds();
+  const rtEvidence = await fetchGtfsRtEvidence();
+  const tripIds = new Map(Array.from(rtEvidence, ([label, evidence]) => [label, evidence.tripId]));
   const { dateId, hour } = formatWarsawDateId(nowMs);
   const cutoffDateId = shiftDateId(dateId, -(MAX_HISTORY_DAYS - 1));
 
@@ -433,7 +466,12 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
           String(pos.brigade ?? "").trim() || null,
           // Keep the raw source intact, but do not promote a placeholder zero to a measured delay.
           hasUsableDelay(pos) ? pos.delay : null,
-          JSON.stringify(pos),
+          JSON.stringify({
+            ...pos,
+            _gtfsRtEvidence: rtEvidence.get(vehicleId)?.tripUpdateBase64
+              ? { capturedMs: nowMs, tripUpdateBase64: rtEvidence.get(vehicleId)!.tripUpdateBase64 }
+              : null,
+          }),
         ),
       );
     }
