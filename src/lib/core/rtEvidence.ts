@@ -73,6 +73,56 @@ function decodeDescriptor(bytes: Uint8Array): {
   return result;
 }
 
+/** A source-provided stop prediction; not a confirmed passage. */
+export interface RtStopUpdate {
+  sequence: number | null;
+  stopId: string | null;
+  arrivalTimeMs: number | null;
+  departureTimeMs: number | null;
+  arrivalDelaySeconds: number | null;
+  departureDelaySeconds: number | null;
+  relationship: number;
+}
+
+function decodeStopEvent(bytes: Uint8Array): { time: number | null; delay: number | null } {
+  let time: number | null = null;
+  let delay: number | null = null;
+  for (const [field, value] of wireFields(bytes)) {
+    if (typeof value !== "number") continue;
+    if (field === 1) delay = value | 0;
+    else if (field === 2 && value > 0 && value < 10_000_000_000) time = value * 1000;
+  }
+  return { time, delay };
+}
+
+function decodeStopUpdate(bytes: Uint8Array): RtStopUpdate {
+  const result: RtStopUpdate = {
+    sequence: null,
+    stopId: null,
+    arrivalTimeMs: null,
+    departureTimeMs: null,
+    arrivalDelaySeconds: null,
+    departureDelaySeconds: null,
+    relationship: 0,
+  };
+  for (const [field, value] of wireFields(bytes)) {
+    if (field === 1 && typeof value === "number") result.sequence = value;
+    else if (field === 4) result.stopId = asText(value) || null;
+    else if (field === 5 && typeof value === "number") result.relationship = value;
+    else if ((field === 2 || field === 3) && value instanceof Uint8Array) {
+      const event = decodeStopEvent(value);
+      if (field === 2) {
+        result.arrivalTimeMs = event.time;
+        result.arrivalDelaySeconds = event.delay;
+      } else {
+        result.departureTimeMs = event.time;
+        result.departureDelaySeconds = event.delay;
+      }
+    }
+  }
+  return result;
+}
+
 export interface RtEvidence {
   tripId: string;
   tripUpdateBase64: string | null;
@@ -82,6 +132,7 @@ export interface RtEvidence {
   routeId: string;
   startDate: string;
   relationship: number;
+  stopUpdates?: RtStopUpdate[];
 }
 
 function decodeVehicleLabel(bytes: Uint8Array): string {
@@ -115,12 +166,15 @@ export function decodeGtfsRtEvidence(buf: Uint8Array): Map<string, RtEvidence> {
         let routeId = "";
         let startDate = "";
         let relationship = 0;
+        const stopUpdates: RtStopUpdate[] = [];
         for (const [inner, value] of wireFields(body)) {
           if (inner === (kind === 3 ? 4 : 5) && typeof value === "number" && value > 0)
             sourceMs = value * 1000;
           if (kind === 3 && inner === 5 && typeof value === "number")
             reportedDelaySeconds = value | 0;
           if (!(value instanceof Uint8Array)) continue;
+          if (kind === 3 && inner === 2 && stopUpdates.length < 300)
+            stopUpdates.push(decodeStopUpdate(value));
           if (inner === 1) ({ tripId, routeId, startDate, relationship } = decodeDescriptor(value));
           else if ((kind === 4 && inner === 8) || (kind === 3 && inner === 3))
             label = decodeVehicleLabel(value);
@@ -148,6 +202,7 @@ export function decodeGtfsRtEvidence(buf: Uint8Array): Map<string, RtEvidence> {
               routeId,
               startDate,
               relationship,
+              stopUpdates,
               tripUpdateBase64: btoa(
                 Array.from(body, (byte) => String.fromCharCode(byte)).join(""),
               ),
@@ -173,6 +228,7 @@ export function decodeGtfsRtEvidence(buf: Uint8Array): Map<string, RtEvidence> {
       routeId: update?.routeId ?? "",
       startDate: update?.startDate ?? "",
       relationship: update?.relationship ?? 0,
+      stopUpdates: update?.stopUpdates ?? [],
     });
   }
   return result;

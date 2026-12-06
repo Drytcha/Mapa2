@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import type { VehicleTripStop } from "../src/lib/engine/gtfsStore";
 import {
+  applyRtStopPredictions,
   buildTripProgress,
   currentStopIndex,
   describeStopDelta,
@@ -72,9 +73,35 @@ assert.ok(
 // 3. Prognoza GPS = rozkład + opóźnienie, z różnicą w konwencji aplikacji.
 const current = rows[3];
 assert.equal(current.plannedMs, at(10, 22));
-assert.equal(current.predictedMs, at(10, 22) + 120_000);
-assert.equal(current.deltaSeconds, 120);
-assert.equal(describeStopDelta(current.deltaSeconds), "-2:00");
+assert.equal(current.predictedMs, null);
+assert.equal(current.deltaSeconds, null);
+const updates = [
+  {
+    sequence: 4,
+    stopId: null,
+    arrivalTimeMs: null,
+    departureTimeMs: null,
+    arrivalDelaySeconds: null,
+    departureDelaySeconds: -90,
+    relationship: 0,
+  },
+];
+const withRt = applyRtStopPredictions(stops, updates, at(10, 20), at(10, 21));
+assert.equal(buildTripProgress(withRt)[3].predictedMs, at(10, 22) - 90_000);
+assert.equal(
+  applyRtStopPredictions(stops, updates, at(10, 20), at(10, 23))[3].predictedDeparture,
+  undefined,
+);
+assert.equal(
+  applyRtStopPredictions(stops, [...updates, ...updates], at(10, 20), at(10, 21))[3]
+    .predictedDeparture,
+  undefined,
+);
+assert.equal(
+  applyRtStopPredictions(stops, [{ ...updates[0], relationship: 1 }], at(10, 20), at(10, 21))[3]
+    .predictedDeparture,
+  undefined,
+);
 assert.equal(describeStopDelta(null), "planowo");
 assert.equal(describeStopDelta(10), "planowo");
 assert.equal(describeStopDelta(-90), "+1:30");
@@ -132,3 +159,9 @@ assert.equal(serviceDateId(at(10, 0)), "20261122");
 assert.equal(serviceDateId(Date.UTC(2026, 10, 22, 23, 30)), "20261123");
 
 console.log("OK: przebieg kursu, przebyte przystanki, czekanie na odjazd, warianty");
+
+assert.ok(
+  buildTripProgress(stops.map((s) => ({ ...s, passed: false, progressUnknown: true }))).every(
+    (r) => r.status !== "current" && r.status !== "next",
+  ),
+);

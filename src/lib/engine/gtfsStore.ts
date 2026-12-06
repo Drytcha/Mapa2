@@ -2443,6 +2443,10 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
   let matchedTripId: string | null =
     bus.tripId && store.base.rawStopTimesByTrip.has(bus.tripId) ? bus.tripId : null;
   let matchedDayStartMs = refDt.startOf("day").toMillis();
+  if (matchedTripId && bus.tripServiceDate && /^\d{8}$/.test(bus.tripServiceDate)) {
+    const serviceDay = DateTime.fromFormat(bus.tripServiceDate, "yyyyMMdd", { zone: ZONE });
+    if (serviceDay.isValid) matchedDayStartMs = serviceDay.startOf("day").toMillis();
+  }
 
   if (matchedTripId && firstLive) {
     const sts = store.base.rawStopTimesByTrip.get(matchedTripId);
@@ -2967,6 +2971,9 @@ export interface VehicleTripStop {
   scheduledDeparture: number;
   /** Przystanek już za autobusem (na podstawie numeru przystanku z GPS). */
   passed: boolean;
+  predictedDeparture?: number | null;
+  /** No source stop sequence: position in the trip is unknown. */
+  progressUnknown?: boolean;
 }
 
 /**
@@ -3013,6 +3020,7 @@ export async function getVehicleTripStops(bus: LiveBusVehicle): Promise<{
       scheduledDeparture:
         liveItem?.scheduledDeparture ?? match.dayStartMs + st.departureMinutes * 60_000,
       passed: st.stopSequence < match.minSeq,
+      progressUnknown: match.liveBySeq.size === 0,
     });
   }
   // Kierunek bierzemy z rozkładu (ostatni przystanek kursu), a nie z tablicy

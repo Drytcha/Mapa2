@@ -97,7 +97,11 @@ import {
 import { FUTURE_ROUTE_COLOR, pastRouteColor } from "@/lib/routeProgress";
 import { describeLinePeriods, describeSighting, type FavoriteBusSighting } from "@/lib/favorites";
 import { formatWarsawClock, formatWarsawShortDate } from "@/lib/core/time";
-import { tripVariantLabel, waitingForDeparture } from "@/lib/liveBusProgress";
+import {
+  applyRtStopPredictions,
+  tripVariantLabel,
+  waitingForDeparture,
+} from "@/lib/liveBusProgress";
 import { journeyClock, journeyDateTime } from "@/lib/schedule";
 
 export function MapRouteCard({
@@ -891,16 +895,11 @@ export function LiveBusCard({
       : bus.headsign || "";
 
   const variant = tripVariantLabel(bus.routeName, tripStops.stops, destination);
-  const waiting = waitingForDeparture(
-    tripStops.estimated || !tripStops.complete || departureNow - bus.timestamp > 90_000
-      ? []
-      : tripStops.stops,
-    {
-      delaySeconds: bus.delaySeconds,
-      isRealtime: bus.delayKnown !== false && bus.delaySource !== "trip-update",
-      nowMs: departureNow,
-    },
-  );
+  const waiting = waitingForDeparture([], {
+    delaySeconds: bus.delaySeconds,
+    isRealtime: bus.delayKnown !== false && bus.delaySource !== "trip-update",
+    nowMs: departureNow,
+  });
 
   return (
     <div
@@ -1210,7 +1209,16 @@ export function LiveBusCard({
         <div className={cn("px-3 py-2.5 text-2sm max-sm:py-1", sheetCollapsed && "max-sm:hidden")}>
           {pane === "odjazdy" ? (
             <LiveBusRunPanel
-              stops={tripStops.stops}
+              stops={
+                bus.tripId && tripStops.complete && !tripStops.estimated
+                  ? applyRtStopPredictions(
+                      tripStops.stops,
+                      bus.rtStopUpdates ?? [],
+                      bus.rtUpdateMs,
+                      departureNow,
+                    )
+                  : tripStops.stops
+              }
               complete={tripStops.complete}
               estimated={tripStops.estimated}
               loading={stopsLoading}

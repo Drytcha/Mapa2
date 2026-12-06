@@ -226,6 +226,9 @@ export interface LiveBusVehicle {
   delayKnown?: boolean;
   /** GTFS-RT trip updates can be predictions; do not call them confirmed departures. */
   delaySource?: "positions" | "trip-update" | null;
+  /** Fresh source-supplied events for this exact GTFS-RT trip, not observed departures. */
+  rtStopUpdates?: import("./core/rtEvidence").RtStopUpdate[];
+  rtUpdateMs?: number | null;
   /** Speed derived from consecutive GPS fixes; null until two fixes are known. */
   speedKmh: number | null;
   headsign: string | null;

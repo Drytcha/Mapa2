@@ -353,6 +353,8 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
         delaySeconds,
         delayKnown,
         delaySource: rtDelay !== null ? "trip-update" : positionDelayKnown ? "positions" : null,
+        rtStopUpdates: rtMatch?.evidence?.stopUpdates ?? [],
+        rtUpdateMs: rtMatch?.evidence?.updateMs ?? null,
         speedKmh: trackSpeed(
           vehicleId,
           lat,

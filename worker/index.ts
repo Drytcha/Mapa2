@@ -370,6 +370,7 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
                   sourceMs: rtEvidence.get(vehicleId)!.sourceMs,
                   updateMs: rtEvidence.get(vehicleId)!.updateMs,
                   reportedDelaySeconds: rtEvidence.get(vehicleId)!.reportedDelaySeconds,
+                  stopUpdates: rtEvidence.get(vehicleId)!.stopUpdates,
                   usableReportedDelaySeconds: usableRtDelay(rtEvidence.get(vehicleId), pos, nowMs),
                   tripUpdateBase64: rtEvidence.get(vehicleId)!.tripUpdateBase64,
                 }

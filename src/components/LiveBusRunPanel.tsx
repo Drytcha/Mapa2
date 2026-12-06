@@ -98,12 +98,12 @@ export default function LiveBusRunPanel({
           ))}
           <span className="flex items-center gap-1">
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full ring-1 ring-mute" />
-            Brak GPS
+            Tylko rozkład
           </span>
         </div>
         <p className="mt-1 text-2xs leading-snug text-mute">
-          Czas szacowany to godzina rozkładowa skorygowana o bieżące opóźnienie pojazdu, nie
-          potwierdzony odjazd. Przebyte przystanki są wyszarzone. Czas polski.
+          Prognoza GTFS-RT pochodzi ze źródła i nie potwierdza odjazdu. Brak prognozy oznacza tylko
+          rozkład. Przebyte przystanki są wyszarzone. Czas polski.
         </p>
       </details>
     </div>
@@ -189,11 +189,11 @@ function TripRow({
             <span
               className="metric shrink-0 rounded px-1 font-mono text-tiny font-extrabold tabular-nums"
               style={{ background: row.toneStyle.bg, color: row.toneStyle.fg }}
-              title={`Szacunek z bieżącego opóźnienia GPS: ${formatWarsawClock(row.predictedMs)} (${describeStopDelta(
+              title={`Prognoza źródła GTFS-RT: ${formatWarsawClock(row.predictedMs)} (${describeStopDelta(
                 row.deltaSeconds,
               )})`}
             >
-              Szac. wg GPS: {formatWarsawClock(row.predictedMs)}
+              Prognoza GTFS-RT: {formatWarsawClock(row.predictedMs)}
             </span>
           )}
         </span>
