@@ -14,7 +14,10 @@ export function inferTripFromShape(
   bus: LiveBusVehicle,
   now = Date.now(),
 ): { tripId: string; dayStartMs: number } | null {
-  const suffix = String(bus.rawBrigade ?? bus.brigade ?? "").trim();
+  // A verified full duty is stronger than the optional raw vehicle suffix.
+  // The feed may omit the suffix or encode the full code instead of a number.
+  const confirmedDuty = bus.dutyStatus === "confirmed" ? parseDutyPair(bus.dutyCode ?? "") : null;
+  const suffix = confirmedDuty?.suffix ?? String(bus.rawBrigade ?? bus.brigade ?? "").trim();
   if (
     bus.tripId ||
     bus.upcomingStops.length ||
@@ -55,7 +58,7 @@ export function inferTripFromShape(
       )
         continue;
       if (bus.dutyStatus === "confirmed" && bus.dutyCode) {
-        const observed = parseDutyPair(bus.dutyCode);
+        const observed = confirmedDuty;
         const candidate = parseDutyPair(trip.kursowkaCode);
         if (
           !observed ||

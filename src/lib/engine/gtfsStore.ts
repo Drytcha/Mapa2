@@ -2567,7 +2567,9 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
   }
 
   if (!matchedTripId) {
-    const estimate = inferScheduledTrip(store.base, bus) ?? inferTripFromShape(store.base, bus);
+    // Prefer a uniquely projected course for forecasts: a nearby scheduled
+    // stop alone can select the wrong course on an overlapping route.
+    const estimate = inferTripFromShape(store.base, bus) ?? inferScheduledTrip(store.base, bus);
     if (!estimate) return null;
     const stops = store.base.rawStopTimesByTrip.get(estimate.tripId);
     if (!stops?.length) return null;
