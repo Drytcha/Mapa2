@@ -96,13 +96,15 @@ export function buildBusMarker(
   const delayText =
     bus.delayKnown === false || !Number.isFinite(bus.delaySeconds)
       ? "—"
-      : formatDelay(bus.delaySeconds);
+      : `${bus.delaySource === "trip-update" ? "~" : ""}${formatDelay(bus.delaySeconds)}`;
   const delayBadge = `<span class="live-bus-delay" aria-label="Opóźnienie ${escapeHtml(delayText)}"><span class="live-bus-sep">|</span>${escapeHtml(delayText)}</span>`;
   const speedBadge = options.speed
     ? `<span class="live-bus-speed"><span class="live-bus-sep">|</span>${escapeHtml(speedText)}</span>`
     : "";
   const delayDescription =
-    bus.delayKnown === false ? "Brak danych o opóźnieniu" : describeDelay(bus.delaySeconds);
+    bus.delayKnown === false
+      ? "Brak danych o opóźnieniu"
+      : `${bus.delaySource === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(bus.delaySeconds)}`;
 
   const bearing = hasBearing ? ((bus.bearing! % 360) + 360) % 360 : 0;
   const direction = hasBearing

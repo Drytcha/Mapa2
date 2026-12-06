@@ -80,7 +80,25 @@ assert.equal(crossLine.rows[0].brigade, "18/04");
 const { hasUsableDelay } = await import("../src/lib/core/delayQuality");
 assert.equal(hasUsableDelay({ delay: 0, headsign: null, upcomingStops: [] }), false);
 assert.equal(hasUsableDelay({ delay: null, headsign: "Cel" }), false);
-assert.equal(hasUsableDelay({ delay: 0, headsign: "Cel" }), true);
+assert.equal(hasUsableDelay({ delay: 0, headsign: "Cel" }), false);
+assert.equal(
+  hasUsableDelay({
+    delay: 0,
+    headsign: "Cel",
+    timestamp: 1_800_000_000_000,
+    upcomingStops: [{ scheduledDeparture: 1_800_000_900_000 }],
+  }),
+  false,
+);
+assert.equal(
+  hasUsableDelay({
+    delay: 0,
+    headsign: "Cel",
+    timestamp: 1_800_000_000_000,
+    upcomingStops: [{ scheduledDeparture: 1_800_000_060_000 }],
+  }),
+  true,
+);
 assert.equal(hasUsableDelay({ delay: 30000, headsign: null }), true);
 
 // 1. Live analytics

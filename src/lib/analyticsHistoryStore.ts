@@ -159,7 +159,7 @@ export function computeLiveAnalytics(
       brigade: (v.dutyStatus === "confirmed" ? fullDutyCode(v.dutyCode) : null) || "—",
       destination: destinations.get(v.vehicleId) || v.headsign || "—",
       delayMin: vehicleDelayMinutes(v),
-      delayKnown: v.delayKnown !== false,
+      delayKnown: v.delayKnown !== false && v.delaySource !== "trip-update",
       vehicle: v,
     }));
 
@@ -415,7 +415,8 @@ export async function recordLiveVehiclesToHistory(
         !bus.vehicleId ||
         !bus.routeName ||
         isExcludedHistoryRoute(bus.routeName) ||
-        bus.delayKnown === false
+        bus.delayKnown === false ||
+        bus.delaySource === "trip-update"
       )
         continue;
       const id = `${dateId}|${bus.vehicleId}|${buildTripKey(bus, nowMs)}`;
@@ -471,7 +472,8 @@ export async function recordLiveVehiclesToHistory(
           !bus.vehicleId ||
           !bus.routeName ||
           isExcludedHistoryRoute(bus.routeName) ||
-          bus.delayKnown === false
+          bus.delayKnown === false ||
+          bus.delaySource === "trip-update"
         )
           continue;
         const id = `${dateId}|${bus.vehicleId}|${buildTripKey(bus, nowMs)}`;

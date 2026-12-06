@@ -176,7 +176,10 @@ assert.match(
 
 /* 4. Jednostki opóźnienia: API zwraca milisekundy (frontend dzieli przez 1000). */
 const delayConversion = "Math.round(Number(pos.delay ?? 0) / 1000)";
-assert.ok(gtfsRt.includes(delayConversion), "aplikacja przelicza `delay` z milisekund na sekundy");
+assert.ok(
+  gtfsRt.includes("Math.round(Number(pos.delay) / 1000)"),
+  "aplikacja przelicza `delay` z milisekund na sekundy",
+);
 assert.ok(
   worker.includes(delayConversion),
   "Worker przelicza `delay` identycznie jak aplikacja (ms → s) — inaczej opóźnienia są 1000× za duże",
