@@ -774,7 +774,7 @@ export function LiveBusCard({
     : { bg: "transparent", fg: "inherit" };
   const delayDescription = !displayDelay
     ? "Brak danych o opóźnieniu"
-    : `${displayDelay.source === "model" ? "Orientacyjnie — prognoza następnego przystanku: " : displayDelay.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(displayDelay.seconds)}`;
+    : `${displayDelay.source === "model" ? "Prognoza następnego przystanku: " : displayDelay.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(displayDelay.seconds)}`;
   const operators: Array<{ key: WalbrzychOperatorKey; label: string }> = [
     { key: "mzuk", label: "MZUK" },
     { key: "ska", label: "ŚKA" },
@@ -1317,9 +1317,7 @@ export function LiveBusCard({
                   <span>{formatSpeed(bus.speedKmh)}</span>
 
                   <span>
-                    {!displayDelay
-                      ? "Brak danych"
-                      : `${displayDelay.source !== "positions" ? "~" : ""}${formatDelay(displayDelay.seconds)}`}
+                    {!displayDelay ? "Brak danych" : `${formatDelay(displayDelay.seconds)}`}
                   </span>
                 </span>
               </div>

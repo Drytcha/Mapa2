@@ -191,11 +191,11 @@ function TripRow({
             <span
               className="metric shrink-0 rounded px-1 font-mono text-tiny font-extrabold tabular-nums"
               style={{ background: row.toneStyle.bg, color: row.toneStyle.fg }}
-              title={`${row.predictionSource === "model" ? "Orientacyjna prognoza własna" : "Prognoza źródła GTFS-RT"}: ${formatWarsawClock(row.predictedMs)} (${describeStopDelta(
+              title={`${row.predictionSource === "model" ? "Prognoza własna" : "Prognoza źródła GTFS-RT"}: ${formatWarsawClock(row.predictedMs)} (${describeStopDelta(
                 row.deltaSeconds,
               )})`}
             >
-              {row.predictionSource === "model" ? "Orientacyjnie" : "Prognoza GTFS-RT"}:{" "}
+              {row.predictionSource === "model" ? "Prognoza" : "Prognoza GTFS-RT"}:{" "}
               {formatWarsawClock(row.predictedMs)} · {describeForecastDelta(row.deltaSeconds)}
             </span>
           )}

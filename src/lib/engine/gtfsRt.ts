@@ -1,4 +1,4 @@
-import { updateFleetForecasts } from "./fleetForecast";
+import { onFleetForecastReady, updateFleetForecasts } from "./fleetForecast";
 import { updateGpsDutyEstimates } from "./gpsDutyEstimates";
 import {
   decodeGtfsRtEvidence,
@@ -224,6 +224,14 @@ interface RawZbiorkomPosition {
 
 let liveCache: { at: number; data: LiveFleetPayload } | null = null;
 const LIVE_CACHE_TTL_MS = 3_000;
+
+// Publish completed calculations immediately and fill freed lookup slots, without fetching GPS again.
+onFleetForecastReady(() => {
+  if (!liveCache || Date.now() - liveCache.at > 12_000) return;
+  const data = { ...liveCache.data, vehicles: updateFleetForecasts(liveCache.data.vehicles) };
+  liveCache = { ...liveCache, data };
+  recordFleetSnapshot(data);
+});
 /**
  * Trip updates (GTFS-RT) zmieniają się rzadziej niż pozycje, więc dekodowany
  * protobuf jest cache'owany osobno — jedno zapytanie HTTP mniej przy każdym

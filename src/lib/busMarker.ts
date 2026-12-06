@@ -93,16 +93,14 @@ export function buildBusMarker(
   const { labelHtml, hasExtra } = buildMarkerLabelHtml(bus, options);
   const compact = !hasExtra && !options.speed;
   const speedText = formatSpeed(bus.speedKmh);
-  const delayText = !display
-    ? "—"
-    : `${display.source !== "positions" ? "~" : ""}${formatDelay(display.seconds)}`;
+  const delayText = !display ? "—" : `${formatDelay(display.seconds)}`;
   const delayBadge = `<span class="live-bus-delay" aria-label="Opóźnienie ${escapeHtml(delayText)}"><span class="live-bus-sep">|</span>${escapeHtml(delayText)}</span>`;
   const speedBadge = options.speed
     ? `<span class="live-bus-speed"><span class="live-bus-sep">|</span>${escapeHtml(speedText)}</span>`
     : "";
   const delayDescription = !display
     ? "Brak danych o opóźnieniu"
-    : `${display.source === "model" ? "Orientacyjnie — prognoza następnego przystanku: " : display.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(display.seconds)}`;
+    : `${display.source === "model" ? "Prognoza następnego przystanku: " : display.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(display.seconds)}`;
 
   const bearing = hasBearing ? ((bus.bearing! % 360) + 360) % 360 : 0;
   const direction = hasBearing
