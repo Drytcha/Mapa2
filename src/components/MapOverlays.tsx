@@ -908,6 +908,7 @@ export function LiveBusCard({
             lon: bus.lon,
             timestamp: bus.timestamp,
             speedKmh: bus.speedKmh,
+            bearing: bus.bearing,
           },
           departureNow,
         )

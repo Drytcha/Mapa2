@@ -66,6 +66,8 @@ for (const pos of payload.positions) {
     dutyStatus: "unresolved",
   } as LiveBusVehicle;
   if (inferTripFromShape(base, bus, now)) inc("uniqueShapeTrip");
+  if (inferTripFromShape(base, { ...bus, bearing: pos.bearing ?? null, speedKmh: 15 }, now))
+    inc("uniqueWithMovingBearingScenario");
   const ref = DateTime.fromMillis(now, { zone: "Europe/Warsaw" });
   let viable = 0,
     candidates = 0;

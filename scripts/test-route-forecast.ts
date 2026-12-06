@@ -120,3 +120,8 @@ assert.equal(
   forecastRoute(shared, { ...fix, lat: 50.005, lon: 16.015 }, now)?.stops[0].sequence,
   4,
 );
+
+// Direction is used only when the vehicle is moving; stale bearing at standstill is ignored.
+assert.ok(forecastRoute(geometry, { ...fix, bearing: 90, speedKmh: 15 }, now));
+assert.equal(forecastRoute(geometry, { ...fix, bearing: 270, speedKmh: 15 }, now), null);
+assert.ok(forecastRoute(geometry, { ...fix, bearing: 270, speedKmh: 0 }, now));

@@ -20,6 +20,7 @@ export interface ForecastFix {
   lon: number;
   timestamp: number;
   speedKmh: number | null;
+  bearing?: number | null;
 }
 export interface ForecastResult {
   tripId: string;
@@ -31,7 +32,7 @@ export interface ForecastResult {
   stops: Array<{ sequence: number; predictedArrival: number; predictedDeparture: number }>;
 }
 
-type Projection = { along: number; distance: number };
+type Projection = { along: number; distance: number; bearing: number };
 const RAD = Math.PI / 180;
 const EARTH = 6_371_000;
 const distance = (a: [number, number], b: [number, number]) => {
@@ -57,6 +58,7 @@ function projections(point: [number, number], path: [number, number][], lengths:
     result.push({
       along: lengths[i] + t * (lengths[i + 1] - lengths[i]),
       distance: Math.hypot(ax + t * dx, ay + t * dy),
+      bearing: ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360,
     });
   }
   return result;
@@ -182,12 +184,23 @@ export function forecastRoute(
     return reject("trip_time");
   const firstAlong = projectedStops[0].along;
   const lastAlong = projectedStops[projectedStops.length - 1].along;
-  const vehicle = uniqueProjection(
-    projections([fix.lat, fix.lon], path, lengths).filter(
-      (p) => p.along >= firstAlong - 100 && p.along <= lastAlong + 25,
-    ),
-    100,
+  let vehicleCandidates = projections([fix.lat, fix.lon], path, lengths).filter(
+    (p) => p.along >= firstAlong - 100 && p.along <= lastAlong + 25,
   );
+  // Bearing is useful only while moving; at standstill feeds often retain an old direction.
+  if (
+    typeof fix.bearing === "number" &&
+    Number.isFinite(fix.bearing) &&
+    typeof fix.speedKmh === "number" &&
+    fix.speedKmh >= 8 &&
+    fix.speedKmh <= 80
+  ) {
+    const direction = ((fix.bearing % 360) + 360) % 360;
+    vehicleCandidates = vehicleCandidates.filter(
+      (p) => Math.abs(((p.bearing - direction + 540) % 360) - 180) <= 85,
+    );
+  }
+  const vehicle = uniqueProjection(vehicleCandidates, 100);
   if (!vehicle) return reject("vehicle_projection");
   const next = projectedStops.findIndex((p, i) => i > 0 && p.along >= vehicle.along - 10);
   if (next < 1 || vehicle.along < projectedStops[0].along - 100) return reject("trip_progress");
