@@ -767,7 +767,9 @@ export function LiveBusCard({
       ? { bg: "transparent", fg: "inherit" }
       : DELAY_STYLES[delayTone(bus.delaySeconds)];
   const delayDescription =
-    bus.delayKnown === false ? "Brak danych o opóźnieniu" : describeDelay(bus.delaySeconds);
+    bus.delayKnown === false
+      ? "Brak danych o opóźnieniu"
+      : `${bus.delaySource === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(bus.delaySeconds)}`;
   const operators: Array<{ key: WalbrzychOperatorKey; label: string }> = [
     { key: "mzuk", label: "MZUK" },
     { key: "ska", label: "ŚKA" },
@@ -895,7 +897,7 @@ export function LiveBusCard({
       : tripStops.stops,
     {
       delaySeconds: bus.delaySeconds,
-      isRealtime: bus.delayKnown !== false,
+      isRealtime: bus.delayKnown !== false && bus.delaySource !== "trip-update",
       nowMs: departureNow,
     },
   );
@@ -1213,7 +1215,7 @@ export function LiveBusCard({
               estimated={tripStops.estimated}
               loading={stopsLoading}
               delaySeconds={bus.delaySeconds}
-              isRealtime={bus.delayKnown !== false}
+              isRealtime={bus.delayKnown !== false && bus.delaySource !== "trip-update"}
               compact={!isPlanner}
             />
           ) : (
@@ -1276,7 +1278,9 @@ export function LiveBusCard({
                   <span>{formatSpeed(bus.speedKmh)}</span>
 
                   <span>
-                    {bus.delayKnown === false ? "Brak danych" : formatDelay(bus.delaySeconds)}
+                    {bus.delayKnown === false
+                      ? "Brak danych"
+                      : `${bus.delaySource === "trip-update" ? "~" : ""}${formatDelay(bus.delaySeconds)}`}
                   </span>
                 </span>
               </div>

@@ -1,4 +1,10 @@
 import { updateGpsDutyEstimates } from "./gpsDutyEstimates";
+import {
+  decodeGtfsRtEvidence,
+  isCurrentRtEvidence,
+  usableRtDelay,
+  type RtEvidence,
+} from "../core/rtEvidence";
 import { hasUsableDelay } from "../core/delayQuality";
 import { fetchWithRetry } from "@/lib/core/fetchRetry";
 import {
@@ -112,9 +118,10 @@ export interface RtVehicleTrip {
   /** TripDescriptor.start_date = service day, e.g. "20261112". */
   startDate: string;
   label: string;
+  evidence?: RtEvidence;
 }
 
-function decodeTripDescriptor(bytes: Uint8Array): Omit<RtVehicleTrip, "label"> {
+function decodeTripDescriptor(bytes: Uint8Array): Omit<RtVehicleTrip, "label" | "evidence"> {
   const trip = { tripId: "", routeId: "", startTime: "", startDate: "" };
   for (const [field, value] of wireFields(bytes)) {
     if (field === 1) trip.tripId = asText(value);
@@ -148,6 +155,7 @@ async function fetchGtfsRtTrips(): Promise<Map<string, RtVehicleTrip>> {
     );
     if (!res.ok) return map;
     const buf = new Uint8Array(await res.arrayBuffer());
+    const evidence = decodeGtfsRtEvidence(buf);
     for (const [field, entity] of wireFields(buf)) {
       if (field !== 2 || !(entity instanceof Uint8Array)) continue;
       try {
@@ -157,7 +165,7 @@ async function fetchGtfsRtTrips(): Promise<Map<string, RtVehicleTrip>> {
         for (const [kind, body] of entityFields) {
           // FeedEntity: 3 = trip_update, 4 = vehicle position.
           if ((kind !== 3 && kind !== 4) || !(body instanceof Uint8Array)) continue;
-          let trip: Omit<RtVehicleTrip, "label"> | null = null;
+          let trip: Omit<RtVehicleTrip, "label" | "evidence"> | null = null;
           let label = "";
           for (const [inner, value] of wireFields(body)) {
             if (!(value instanceof Uint8Array)) continue;
@@ -172,6 +180,11 @@ async function fetchGtfsRtTrips(): Promise<Map<string, RtVehicleTrip>> {
       } catch {
         /* One malformed entity must not hide the remaining vehicles. */
       }
+    }
+    for (const [label, trip] of map) {
+      const matched = evidence.get(label);
+      if (matched?.tripId === trip.tripId) trip.evidence = matched;
+      else map.delete(label);
     }
   } catch (error) {
     // Non-fatal: positions JSON still works without GTFS-RT trip data.
@@ -281,14 +294,26 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
 
       const routeName = String(pos.routeName ?? "").trim();
       const brigade = rawBrigadeSignal(pos.brigade === undefined ? "" : String(pos.brigade));
-      const rtMatch = tripMap.get(vehicleId);
+      const candidateRt = tripMap.get(vehicleId);
+      const rtMatch = isCurrentRtEvidence(candidateRt?.evidence, pos, Date.now())
+        ? candidateRt
+        : undefined;
       const tripId = rtMatch?.tripId ?? null;
       const tripStartMs = rtTripStartMs(rtMatch);
       if (tripId) trackedOnTripCount += 1;
 
-      const delaySeconds = Math.round(Number(pos.delay ?? 0) / 1000);
-      const delayKnown = hasUsableDelay(pos);
-      if (delayKnown) {
+      const now = Date.now();
+      const fresh =
+        typeof pos.timestamp === "number" &&
+        pos.timestamp >= now - 120_000 &&
+        pos.timestamp <= now + 30_000;
+      const positionDelayKnown = fresh && hasUsableDelay(pos);
+      const rtDelay = positionDelayKnown ? null : usableRtDelay(rtMatch?.evidence, pos, now);
+      const delaySeconds = positionDelayKnown
+        ? Math.round(Number(pos.delay) / 1000)
+        : (rtDelay ?? 0);
+      const delayKnown = positionDelayKnown || rtDelay !== null;
+      if (positionDelayKnown) {
         delays.push(delaySeconds);
         if (delaySeconds > 120) delayedCount += 1;
         else onTimeCount += 1;
@@ -327,6 +352,7 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
         bearing: typeof pos.bearing === "number" ? pos.bearing : null,
         delaySeconds,
         delayKnown,
+        delaySource: rtDelay !== null ? "trip-update" : positionDelayKnown ? "positions" : null,
         speedKmh: trackSpeed(
           vehicleId,
           lat,

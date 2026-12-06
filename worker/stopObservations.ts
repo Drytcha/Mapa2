@@ -1,3 +1,4 @@
+import { hasUsableDelay } from "../src/lib/core/delayQuality";
 import { isExcludedHistoryRoute } from "../src/lib/core/historyRoutes";
 
 /** Próbka opóźnienia pojazdu, gdy źródło wskazuje następny przystanek.
@@ -28,6 +29,7 @@ export function stopObservationCandidate(
   if (
     !vehicleId ||
     !line ||
+    !hasUsableDelay(pos) ||
     isExcludedHistoryRoute(line) ||
     !stopName ||
     stopName.length > 200 ||

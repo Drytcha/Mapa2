@@ -224,6 +224,8 @@ export interface LiveBusVehicle {
   delaySeconds: number;
   /** False when the feed does not provide a usable delay; zero can be a placeholder. */
   delayKnown?: boolean;
+  /** GTFS-RT trip updates can be predictions; do not call them confirmed departures. */
+  delaySource?: "positions" | "trip-update" | null;
   /** Speed derived from consecutive GPS fixes; null until two fixes are known. */
   speedKmh: number | null;
   headsign: string | null;

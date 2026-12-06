@@ -443,7 +443,7 @@ export default function BusSearch({
                             {company.label} · GPS na żywo ·{" "}
                             {bus.delayKnown === false
                               ? "Brak danych o opóźnieniu"
-                              : `${describeDelay(bus.delaySeconds)} ${formatDelay(bus.delaySeconds)}`}
+                              : `${bus.delaySource === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(bus.delaySeconds)} ${formatDelay(bus.delaySeconds)}`}
                           </span>
                         </span>
                       </button>
