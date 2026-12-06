@@ -107,8 +107,7 @@ let fleet = Array.from({ length: 9 }, (_, i) => ({ ...bus, vehicleId: String(i) 
 let running = 0;
 let peak = 0;
 let completed = 0;
-let pump: ReturnType<typeof createFleetForecastUpdater>;
-pump = createFleetForecastUpdater(
+const pump = createFleetForecastUpdater(
   async () => {
     running++;
     peak = Math.max(peak, running);
