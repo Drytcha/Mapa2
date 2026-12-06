@@ -1,3 +1,4 @@
+import { distanceCoords } from "../core/spatial";
 import { forecastRoute, type ForecastGeometry } from "../routeForecast";
 import type { LiveBusVehicle } from "../types";
 import type { VehicleTripStop } from "./gtfsStore";
@@ -147,6 +148,8 @@ export function createFleetForecastUpdater(
       let entry = cache.get(bus.vehicleId);
       const fresh = bus.timestamp >= now - 90_000 && bus.timestamp <= now + 30_000;
       const direction = movingDirection(bus);
+      const eligible =
+        bus.delayKnown === false || (Number.isFinite(bus.delaySeconds) && bus.delaySeconds < -60);
       // A failed match without reliable direction should not hide a later moving fix.
       const changedDirection =
         entry &&
@@ -156,7 +159,7 @@ export function createFleetForecastUpdater(
         (entry.attemptDirection == null ||
           Math.abs(((direction - entry.attemptDirection + 540) % 360) - 180) >= 45);
       if (
-        bus.delayKnown === false &&
+        eligible &&
         fresh &&
         !pending.has(bus.vehicleId) &&
         pending.size < MAX_PENDING &&
@@ -199,14 +202,34 @@ export function createFleetForecastUpdater(
       }
       entry = cache.get(bus.vehicleId);
       let prediction: LiveBusVehicle["modelForecast"] = null;
+      let departure: LiveBusVehicle["modelDeparture"] = null;
       if (
-        bus.delayKnown === false &&
+        eligible &&
         fresh &&
         entry?.key === key &&
         entry.geometry &&
         now - entry.checked < CACHE_MS
       ) {
-        if (entry.fixMs !== bus.timestamp) {
+        const first = entry.geometry.stops[0];
+        // Near the first stop before the matched trip starts: show its scheduled
+        // departure, not an apparent large early-running delay. Proximity alone
+        // does not prove the bus is stopped or that it will actually depart.
+        if (
+          first &&
+          first.departureMs > now &&
+          first.departureMs <= now + 30 * 60_000 &&
+          (bus.speedKmh == null || (Number.isFinite(bus.speedKmh) && bus.speedKmh <= 5)) &&
+          distanceCoords(bus.lat, bus.lon, first.lat, first.lon) <= 80
+        ) {
+          departure = {
+            atMs: first.departureMs,
+            gpsMs: bus.timestamp,
+            remainingMinutes: Math.ceil((first.departureMs - now) / 60_000),
+          };
+          entry.fixMs = undefined;
+          entry.prediction = null;
+        }
+        if (!departure && bus.delayKnown === false && entry.fixMs !== bus.timestamp) {
           const forecast = forecastRoute(
             entry.geometry,
             {
@@ -234,14 +257,12 @@ export function createFleetForecastUpdater(
               : null;
           entry.fixMs = bus.timestamp;
         }
-        prediction = entry.prediction ?? null;
+        prediction = departure || bus.delayKnown !== false ? null : (entry.prediction ?? null);
       }
       results.push(
-        prediction
-          ? { ...bus, modelForecast: prediction }
-          : bus.modelForecast
-            ? { ...bus, modelForecast: null }
-            : bus,
+        prediction || departure || bus.modelForecast || bus.modelDeparture
+          ? { ...bus, modelForecast: prediction, modelDeparture: departure }
+          : bus,
       );
     }
     if (cache.size > 500) {

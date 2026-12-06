@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createFleetForecastUpdater } from "../src/lib/engine/fleetForecast";
 import { buildBusMarker } from "../src/lib/busMarker";
-import { busDisplayDelay } from "../src/lib/busDisplayDelay";
+import { busDisplayDelay, busScheduledDeparture } from "../src/lib/busDisplayDelay";
 import { computeLiveAnalytics } from "../src/lib/analyticsHistoryStore";
 import type { LiveBusVehicle } from "../src/lib/types";
 import type { ForecastGeometry } from "../src/lib/routeForecast";
@@ -192,3 +192,54 @@ assert.equal(
 );
 directionUpdate([{ ...bus, timestamp: now + 2000, speedKmh: 15, bearing: 95 }], now + 2000);
 assert.equal(directionCalls, 2, "similar direction remains rate limited");
+
+const startNow = Date.now();
+const startBus = { ...bus, timestamp: startNow, lat: 50, lon: 16, speedKmh: 0 };
+const startGeometry = {
+  ...geometry,
+  stops: geometry.stops.map((s, i) => ({
+    ...s,
+    arrivalMs: startNow + (i * 5 + 10) * 60_000,
+    departureMs: startNow + (i * 5 + 10) * 60_000,
+  })),
+};
+const startUpdate = createFleetForecastUpdater(async () => ({
+  forecastGeometry: startGeometry,
+  stops: [],
+}));
+startUpdate([startBus], startNow);
+await new Promise((resolve) => setTimeout(resolve, 0));
+const atStart = startUpdate([startBus], startNow)[0];
+assert.equal(atStart.modelDeparture?.atMs, startNow + 600_000);
+assert.equal(atStart.modelForecast, null, "scheduled departure is not an early-running delay");
+const startMarker = buildBusMarker(atStart, { kursowka: false, vehicleNumber: false }, false);
+assert.match(startMarker.html, /Odjazd za 10 min/);
+assert.match(startMarker.tooltip, /Planowy odjazd za 10 min/);
+const movingStart = startUpdate(
+  [{ ...startBus, speedKmh: 20, timestamp: startNow + 1000 }],
+  startNow + 1000,
+)[0];
+assert.equal(movingStart.modelDeparture, null, "a moving vehicle is not presented as waiting");
+assert.equal(busScheduledDeparture(atStart, startNow + 91_000), null, "stale GPS is not used");
+const nextMinute = startUpdate(
+  [{ ...startBus, timestamp: startNow + 61_000 }],
+  startNow + 61_000,
+)[0];
+// Cached matching expires after a minute and is deliberately revalidated.
+assert.equal(nextMinute.modelDeparture, undefined);
+const earlySourceUpdate = createFleetForecastUpdater(async () => ({
+  forecastGeometry: startGeometry,
+  stops: [],
+}));
+const earlySource = {
+  ...startBus,
+  delayKnown: true,
+  delaySeconds: -1740,
+  delaySource: "positions" as const,
+};
+earlySourceUpdate([earlySource], startNow);
+await new Promise((resolve) => setTimeout(resolve, 0));
+assert.ok(
+  earlySourceUpdate([earlySource], startNow)[0].modelDeparture,
+  "near a future first stop the timetable also takes precedence in display over a source early value",
+);

@@ -1,4 +1,4 @@
-import { busDisplayDelay } from "@/lib/busDisplayDelay";
+import { busDisplayDelay, busScheduledDeparture } from "@/lib/busDisplayDelay";
 import { loadAllHistoryRecords, type HistoricalTripRecord } from "@/lib/analyticsHistoryStore";
 import { findOfflineVehicles } from "@/lib/historyInsights";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -442,9 +442,11 @@ export default function BusSearch({
                           </span>
                           <span className="block truncate text-2sm text-mute">
                             {company.label} · GPS na żywo ·{" "}
-                            {!display
-                              ? "Brak danych o opóźnieniu"
-                              : `${display.source === "model" ? "Prognoza następnego przystanku: " : display.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(display.seconds)} ${formatDelay(display.seconds)}`}
+                            {busScheduledDeparture(bus)
+                              ? `Planowy ${busScheduledDeparture(bus)!.toLowerCase()}`
+                              : !display
+                                ? "Brak danych o opóźnieniu"
+                                : `${display.source === "model" ? "Prognoza następnego przystanku: " : display.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(display.seconds)} ${formatDelay(display.seconds)}`}
                           </span>
                         </span>
                       </button>
