@@ -249,3 +249,77 @@ assert.ok(
   earlySourceUpdate([earlySource], startNow)[0].modelDeparture,
   "near a future first stop the timetable also takes precedence in display over a source early value",
 );
+
+// Vehicle 21: source exposes zero-based first stop even when no full trip can be matched.
+const { sourceFirstStop } = await import("../src/lib/engine/sourceDeparture");
+const { readFile } = await import("node:fs/promises");
+const official = JSON.parse(
+  await readFile("src/data/walbrzych-official-stops.json", "utf8"),
+) as Array<{
+  name: string;
+  lat: number;
+  lon: number;
+  lines: string[];
+}>;
+const sourceNow = Date.now();
+const sourceBus: LiveBusVehicle = {
+  ...bus,
+  vehicleId: "21",
+  routeName: "9",
+  brigade: "01",
+  tripId: null,
+  lat: 50.81526,
+  lon: 16.30216,
+  timestamp: sourceNow,
+  speedKmh: 0,
+  upcomingStops: [
+    {
+      sequence: 0,
+      name: "Stacyjna -Dw.Szczawienko",
+      scheduledArrival: sourceNow + 900_000,
+      scheduledDeparture: sourceNow + 900_000,
+    },
+    {
+      sequence: 1,
+      name: "Wrocławska -Długa",
+      scheduledArrival: sourceNow + 1080_000,
+      scheduledDeparture: sourceNow + 1080_000,
+    },
+  ],
+};
+const sourceStart = sourceFirstStop(sourceBus, official);
+assert.ok(sourceStart, "zero-based source first stop near official platform matches screenshot");
+assert.equal(sourceFirstStop({ ...sourceBus, lat: 50.82 }, official), null, "far from start stop");
+assert.equal(sourceFirstStop({ ...sourceBus, routeName: "999" }, official), null, "wrong line");
+assert.equal(
+  sourceFirstStop(
+    {
+      ...sourceBus,
+      upcomingStops: [{ ...sourceBus.upcomingStops[0], sequence: 1 }, sourceBus.upcomingStops[1]],
+    },
+    official,
+  ),
+  null,
+);
+const sourceUpdate = createFleetForecastUpdater(async () => ({
+  forecastGeometry: null,
+  stops: [],
+  sourceStart,
+}));
+sourceUpdate([sourceBus], sourceNow);
+await new Promise((resolve) => setTimeout(resolve, 0));
+const fromSource = sourceUpdate([sourceBus], sourceNow)[0];
+assert.equal(busScheduledDeparture(fromSource, sourceNow), "Odjazd za 15 min");
+assert.match(
+  buildBusMarker(fromSource, { kursowka: false, vehicleNumber: false }, false).html,
+  /--delay-bg:#1d4ed8/,
+);
+assert.equal(
+  sourceUpdate([{ ...sourceBus, timestamp: sourceNow + 1000, speedKmh: 20 }], sourceNow + 1000)[0]
+    .modelDeparture,
+  undefined,
+);
+assert.equal(
+  sourceUpdate([{ ...sourceBus, timestamp: sourceNow - 100_000 }], sourceNow)[0].modelDeparture,
+  undefined,
+);
