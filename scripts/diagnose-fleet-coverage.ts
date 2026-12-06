@@ -103,10 +103,20 @@ for (const pos of payload.positions) {
     dutyStatus: "unresolved",
   } as LiveBusVehicle;
   if (inferTripFromShape(base, bus, now)) inc("uniqueShapeTrip");
+  if (inferTripFromShape(base, bus, now, forecastRoute)) inc("oldUniqueShapeTrip");
   const measuredSpeed = speedByVehicle.get(String(pos.vehicle.id));
   if (measuredSpeed !== undefined) {
     inc("historySpeedAvailable");
     if (measuredSpeed >= 8) inc("historySpeedMoving");
+    if (
+      inferTripFromShape(
+        base,
+        { ...bus, bearing: pos.bearing ?? null, speedKmh: measuredSpeed },
+        now,
+        forecastRoute,
+      )
+    )
+      inc("oldUniqueHistorySpeed");
     if (
       inferTripFromShape(
         base,
