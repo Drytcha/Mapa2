@@ -231,6 +231,8 @@ export interface LiveBusVehicle {
   /** Fresh source-supplied events for this exact GTFS-RT trip, not observed departures. */
   rtStopUpdates?: import("./core/rtEvidence").RtStopUpdate[];
   rtUpdateMs?: number | null;
+  /** Deviation estimated from a current GPS fix near a stop, not a confirmed departure. */
+  liveGpsProximity?: { observedMs: number; delaySeconds: number; stopSequence: number } | null;
   /** Forecast for the next stop; never an observed delay and never used in measured analytics. */
   modelForecast?: {
     delaySeconds: number;

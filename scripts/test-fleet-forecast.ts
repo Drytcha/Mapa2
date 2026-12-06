@@ -354,3 +354,66 @@ assert.equal(
   42,
   "source takes precedence",
 );
+
+// A fresh live fix can estimate deviation at a uniquely nearby stop even
+// before the minute collector produces a new history record.
+const { liveStopDeviation } = await import("../src/lib/engine/liveStopDeviation");
+const liveAt = Date.now();
+const liveGeometry: ForecastGeometry = {
+  ...geometry,
+  stops: [
+    { sequence: 1, lat: 50, lon: 16, arrivalMs: liveAt - 600_000, departureMs: liveAt - 600_000 },
+    {
+      sequence: 2,
+      lat: 50,
+      lon: 16.01,
+      arrivalMs: liveAt - 120_000,
+      departureMs: liveAt - 120_000,
+    },
+    {
+      sequence: 3,
+      lat: 50,
+      lon: 16.02,
+      arrivalMs: liveAt + 600_000,
+      departureMs: liveAt + 600_000,
+    },
+  ],
+};
+const liveBus: LiveBusVehicle = { ...bus, timestamp: liveAt, lat: 50, lon: 16.01 };
+assert.equal(liveStopDeviation(liveBus, liveGeometry, liveAt)?.delaySeconds, 120);
+assert.equal(liveStopDeviation({ ...liveBus, lat: 50.01 }, liveGeometry, liveAt), null);
+assert.equal(
+  liveStopDeviation({ ...liveBus, timestamp: liveAt - 91_000 }, liveGeometry, liveAt),
+  null,
+);
+const ambiguousStops = {
+  ...liveGeometry,
+  stops: [...liveGeometry.stops, { ...liveGeometry.stops[1], sequence: 4 }],
+};
+assert.equal(liveStopDeviation(liveBus, ambiguousStops, liveAt), null);
+const futureFirst = {
+  ...liveGeometry,
+  stops: [
+    { ...liveGeometry.stops[1], arrivalMs: liveAt + 120_000, departureMs: liveAt + 120_000 },
+    liveGeometry.stops[2],
+  ],
+};
+assert.equal(
+  liveStopDeviation(liveBus, futureFirst, liveAt),
+  null,
+  "future starting stop is not treated as an early departure",
+);
+const liveUpdater = createFleetForecastUpdater(async () => ({
+  forecastGeometry: liveGeometry,
+  stops: [],
+}));
+liveUpdater([liveBus], liveAt);
+await new Promise((resolve) => setTimeout(resolve, 0));
+const liveResult = liveUpdater([liveBus], liveAt)[0];
+assert.equal(busDisplayDelay(liveResult, liveAt)?.source, "gps-proximity");
+assert.equal(busDisplayDelay(liveResult, liveAt)?.seconds, 120);
+assert.equal(computeLiveAnalytics([liveResult]).rows[0].delayKnown, false);
+assert.equal(
+  busDisplayDelay({ ...liveResult, delayKnown: true, delaySeconds: 20 }, liveAt)?.seconds,
+  20,
+);
