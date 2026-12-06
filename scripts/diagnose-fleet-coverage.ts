@@ -1,3 +1,5 @@
+import { parseDutyPair } from "../src/lib/core/text";
+import { forecastRoute } from "../src/lib/routeForecast";
 /** One-shot aggregate diagnostics; does not write history or publish individual vehicle data. */
 import { readFile } from "node:fs/promises";
 import { DateTime } from "luxon";
@@ -64,6 +66,65 @@ for (const pos of payload.positions) {
     dutyStatus: "unresolved",
   } as LiveBusVehicle;
   if (inferTripFromShape(base, bus, now)) inc("uniqueShapeTrip");
+  const ref = DateTime.fromMillis(now, { zone: "Europe/Warsaw" });
+  let viable = 0,
+    candidates = 0;
+  const reasons = new Set<string>();
+  for (const day of [ref.startOf("day"), ref.minus({ days: 1 }).startOf("day")]) {
+    const start = day.toMillis();
+    const services = base.serviceIdsByDate.get(Number(day.toFormat("yyyyMMdd")));
+    for (const trip of base.rawTrips) {
+      const duty = parseDutyPair(trip.kursowkaCode);
+      if (
+        !duty ||
+        duty.suffix !== suffix.padStart(2, "0") ||
+        trip.routeShort !== pos.routeName ||
+        !services?.has(trip.serviceId) ||
+        trip.technicalCode ||
+        !trip.shapeId ||
+        pos.timestamp < start + trip.startMinutes * 60_000 - 30 * 60_000 ||
+        pos.timestamp > start + trip.endMinutes * 60_000 + 30 * 60_000
+      )
+        continue;
+      candidates++;
+      const path = base.shapesById.get(trip.shapeId);
+      const times = base.rawStopTimesByTrip.get(trip.rawTripId) ?? [];
+      const coords = times.map((s) => base.stopsById.get(s.stopId));
+      if (!path || !coords.every(Boolean)) {
+        reasons.add("missing_data");
+        continue;
+      }
+      const result = forecastRoute(
+        {
+          tripId: trip.rawTripId,
+          dayStartMs: start,
+          estimatedTrip: true,
+          path,
+          stops: times.map((s, i) => ({
+            sequence: s.stopSequence,
+            lat: coords[i]!.lat,
+            lon: coords[i]!.lon,
+            arrivalMs: start + s.arrivalMinutes * 60_000,
+            departureMs: start + s.departureMinutes * 60_000,
+          })),
+        },
+        { lat: bus.lat, lon: bus.lon, timestamp: bus.timestamp, speedKmh: null },
+        now,
+        (reason) => reasons.add(reason),
+      );
+      if (result) viable++;
+    }
+  }
+  inc(
+    candidates === 0
+      ? "noCandidate"
+      : viable === 0
+        ? "noProjection"
+        : viable === 1
+          ? "oneCandidate"
+          : "multipleCandidates",
+  );
+  if (viable === 0) for (const reason of reasons) inc(`reject_${reason}`);
 }
 const date = Number(DateTime.fromMillis(now, { zone: "Europe/Warsaw" }).toFormat("yyyyMMdd"));
 console.log(

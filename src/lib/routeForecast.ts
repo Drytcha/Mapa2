@@ -83,7 +83,12 @@ export function forecastRoute(
   geometry: ForecastGeometry,
   fix: ForecastFix,
   nowMs: number,
+  onReject?: (reason: string) => void,
 ): ForecastResult | null {
+  const reject = (reason: string): null => {
+    onReject?.(reason);
+    return null;
+  };
   const { path, stops } = geometry;
   if (
     path.length < 2 ||
@@ -96,12 +101,13 @@ export function forecastRoute(
     fix.timestamp < nowMs - 90_000 ||
     fix.timestamp > nowMs + 30_000
   )
-    return null;
-  if (path.some(([lat, lon]) => !Number.isFinite(lat) || !Number.isFinite(lon))) return null;
+    return reject("input");
+  if (path.some(([lat, lon]) => !Number.isFinite(lat) || !Number.isFinite(lon)))
+    return reject("invalid_path");
   const lengths = [0];
   for (let i = 1; i < path.length; i++) {
     const d = distance(path[i - 1], path[i]);
-    if (d > 2000) return null; // unverified gap in route geometry
+    if (d > 2000) return reject("shape_gap"); // unverified gap in route geometry
     lengths.push(lengths[i - 1] + d);
   }
   const projectedStops: Projection[] = [];
@@ -112,29 +118,29 @@ export function forecastRoute(
       !Number.isFinite(stop.arrivalMs) ||
       !Number.isFinite(stop.departureMs)
     )
-      return null;
+      return reject("invalid_stop");
     const point = uniqueProjection(projections([stop.lat, stop.lon], path, lengths), 100);
     if (
       !point ||
       (projectedStops.length && point.along < projectedStops[projectedStops.length - 1].along - 20)
     )
-      return null;
+      return reject("stop_projection_or_order");
     projectedStops.push(point);
   }
   if (
     fix.timestamp < stops[0].departureMs - 30 * 60_000 ||
     fix.timestamp > stops[stops.length - 1].arrivalMs + 90 * 60_000
   )
-    return null;
+    return reject("trip_time");
   const vehicle = uniqueProjection(projections([fix.lat, fix.lon], path, lengths), 100);
-  if (!vehicle) return null;
+  if (!vehicle) return reject("vehicle_projection");
   const next = projectedStops.findIndex((p, i) => i > 0 && p.along >= vehicle.along - 10);
-  if (next < 1 || vehicle.along < projectedStops[0].along - 100) return null;
+  if (next < 1 || vehicle.along < projectedStops[0].along - 100) return reject("trip_progress");
   const prev = projectedStops[next - 1];
   const target = projectedStops[next];
   const segment = target.along - prev.along;
   const scheduledRun = stops[next].arrivalMs - stops[next - 1].departureMs;
-  if (segment < 25 || scheduledRun < 0 || scheduledRun > 2 * 3600_000) return null;
+  if (segment < 25 || scheduledRun < 0 || scheduledRun > 2 * 3600_000) return reject("segment");
   const remaining = Math.max(0, target.along - Math.max(prev.along, vehicle.along));
   const fraction = Math.min(1, remaining / segment);
   let firstMs = scheduledRun * fraction;
