@@ -66,6 +66,12 @@ jobs:
       - name: Testy Workera (spójność z frontendem, schemat D1, wrangler.toml)
         run: npm run test:worker
 
+      - name: Tymczasowa diagnostyka floty
+        if: github.event_name == 'pull_request'
+        run: |
+          bash scripts/fetch-gtfs.sh "$GTFS_DEST" data/fallback/walbrzych-gtfs.zip
+          npx tsx scripts/diagnose-fleet-coverage.ts
+
       - name: Diagnostyka wdrożenia
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then

@@ -119,6 +119,7 @@ for (const pos of payload.positions) {
   if (inferTripFromShape(base, { ...bus, bearing: pos.bearing ?? null, speedKmh: 15 }, now))
     inc("uniqueWithMovingBearingScenario");
   const ref = DateTime.fromMillis(now, { zone: "Europe/Warsaw" });
+  const details: unknown[] = [];
   let viable = 0,
     candidates = 0;
   const reasons = new Set<string>();
@@ -165,8 +166,30 @@ for (const pos of payload.positions) {
         (reason) => reasons.add(reason),
       );
       if (result) viable++;
+      if (["10", "310", "322", "411"].includes(String(pos.vehicle.id))) {
+        const first = result?.stops[0];
+        const stop = times.find((s) => s.stopSequence === first?.sequence);
+        details.push({
+          trip: trip.rawTripId,
+          duty: trip.kursowkaCode,
+          start: trip.startMinutes,
+          end: trip.endMinutes,
+          next: first?.sequence,
+          delaySeconds:
+            first && stop
+              ? Math.round(
+                  (first.predictedDeparture - (start + stop.departureMinutes * 60_000)) / 1000,
+                )
+              : null,
+          rejected: result ? null : [...reasons],
+        });
+      }
     }
   }
+  if (details.length)
+    console.log(
+      `::notice title=Vehicle ${pos.vehicle.id}::${JSON.stringify({ line: pos.routeName, suffix, speed: measuredSpeed, details })}`,
+    );
   inc(
     candidates === 0
       ? "noCandidate"
