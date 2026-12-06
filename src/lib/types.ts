@@ -236,6 +236,8 @@ export interface LiveBusVehicle {
     stopSequence: number;
     estimatedTrip: boolean;
   } | null;
+  /** Scheduled start of a uniquely matched trip near its first stop, not a confirmed departure. */
+  modelDeparture?: { atMs: number; gpsMs: number; remainingMinutes: number } | null;
   /** Speed derived from consecutive GPS fixes; null until two fixes are known. */
   speedKmh: number | null;
   headsign: string | null;

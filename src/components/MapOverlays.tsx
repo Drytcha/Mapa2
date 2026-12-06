@@ -1,4 +1,4 @@
-import { busDisplayDelay } from "@/lib/busDisplayDelay";
+import { busDisplayDelay, busScheduledDeparture } from "@/lib/busDisplayDelay";
 import { forwardRef, memo, useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
@@ -769,12 +769,16 @@ export function LiveBusCard({
   favoriteLog?: FavoriteBusSighting[];
 }) {
   const displayDelay = busDisplayDelay(bus);
-  const style = displayDelay
-    ? DELAY_STYLES[delayTone(displayDelay.seconds)]
-    : { bg: "transparent", fg: "inherit" };
-  const delayDescription = !displayDelay
-    ? "Brak danych o opóźnieniu"
-    : `${displayDelay.source === "model" ? "Prognoza następnego przystanku: " : displayDelay.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(displayDelay.seconds)}`;
+  const scheduledDeparture = busScheduledDeparture(bus);
+  const style =
+    !scheduledDeparture && displayDelay
+      ? DELAY_STYLES[delayTone(displayDelay.seconds)]
+      : { bg: "transparent", fg: "inherit" };
+  const delayDescription = scheduledDeparture
+    ? `Planowy ${scheduledDeparture.toLowerCase()}`
+    : !displayDelay
+      ? "Brak danych o opóźnieniu"
+      : `${displayDelay.source === "model" ? "Prognoza następnego przystanku: " : displayDelay.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(displayDelay.seconds)}`;
   const operators: Array<{ key: WalbrzychOperatorKey; label: string }> = [
     { key: "mzuk", label: "MZUK" },
     { key: "ska", label: "ŚKA" },
@@ -1317,7 +1321,8 @@ export function LiveBusCard({
                   <span>{formatSpeed(bus.speedKmh)}</span>
 
                   <span>
-                    {!displayDelay ? "Brak danych" : `${formatDelay(displayDelay.seconds)}`}
+                    {scheduledDeparture ??
+                      (!displayDelay ? "Brak danych" : formatDelay(displayDelay.seconds))}
                   </span>
                 </span>
               </div>

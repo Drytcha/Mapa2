@@ -22,3 +22,18 @@ export function busDisplayDelay(
     return { seconds: model.delaySeconds, source: "model" };
   return null;
 }
+
+/** Timetable departure, not confirmation that the vehicle is waiting. */
+export function busScheduledDeparture(bus: LiveBusVehicle, now = Date.now()): string | null {
+  const departure = bus.modelDeparture;
+  if (
+    !departure ||
+    departure.gpsMs !== bus.timestamp ||
+    departure.gpsMs < now - 90_000 ||
+    departure.gpsMs > now + 30_000 ||
+    !Number.isFinite(departure.atMs) ||
+    departure.atMs <= now
+  )
+    return null;
+  return `Odjazd za ${Math.ceil((departure.atMs - now) / 60_000)} min`;
+}
