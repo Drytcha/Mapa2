@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import { parseDutyPair } from "../core/text";
-import { forecastRoute } from "../routeForecast";
+import { forecastNextStop } from "../routeForecast";
 import type { LiveBusVehicle } from "../types";
 import type { ParsedArchiveBase, RawTripDetail } from "./gtfsArchiveParser";
 
@@ -70,7 +70,7 @@ export function inferTripFromShape(
       if (!path || !times || times.length < 2) continue;
       const coords = times.map((s) => base.stopsById.get(s.stopId));
       if (!coords.every(Boolean)) continue;
-      const result = forecastRoute(
+      const result = forecastNextStop(
         {
           tripId: trip.rawTripId,
           dayStartMs: start,
