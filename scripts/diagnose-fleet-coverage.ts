@@ -1,3 +1,4 @@
+import { estimateDutyFromPositions } from "../src/lib/engine/gpsDutyMatching";
 import { distanceCoords } from "../src/lib/core/spatial";
 import { parseDutyPair } from "../src/lib/core/text";
 import { forecastRoute } from "../src/lib/routeForecast";
@@ -103,6 +104,29 @@ for (const pos of payload.positions) {
     dutyStatus: "unresolved",
   } as LiveBusVehicle;
   if (inferTripFromShape(base, bus, now)) inc("uniqueShapeTrip");
+  if (["10", "322", "411", "310"].includes(String(pos.vehicle.id))) {
+    try {
+      const params = new URLSearchParams({
+        vehicle: String(pos.vehicle.id),
+        date: dateISO,
+        fromMs: String(Math.max(0, pos.timestamp - 30 * 60_000)),
+        compact: "1",
+      });
+      const response = await fetch(
+        `https://mapa2.xdrytcha.workers.dev/api/history/positions?${params}`,
+        { signal: AbortSignal.timeout(8000) },
+      );
+      const data = (await response.json()) as {
+        records?: import("../src/lib/engine/gpsDutyMatching").PositionEvidence[];
+      };
+      const records = data.records ?? [];
+      console.log(
+        `::notice title=GPS history ${pos.vehicle.id}::${JSON.stringify({ count: records.length, estimate: estimateDutyFromPositions(base, bus, records, now) })}`,
+      );
+    } catch (error) {
+      console.log(`::warning::history diagnostic failed ${String(error)}`);
+    }
+  }
   const measuredSpeed = speedByVehicle.get(String(pos.vehicle.id));
   if (measuredSpeed !== undefined) {
     inc("historySpeedAvailable");
