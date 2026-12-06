@@ -21,16 +21,21 @@ export function busDisplayDelay(
   seconds: number;
   source: "positions" | "trip-update" | "model" | "gps-proximity" | "legacy-unverified";
 } | null {
-  const legacy = bus.legacyPositionDelay;
-  if (legacy) {
-    if (legacy.seconds === null || !Number.isFinite(legacy.seconds)) return null;
-    return { seconds: legacy.seconds, source: legacy.verified ? "positions" : "legacy-unverified" };
-  }
   if (bus.delayKnown !== false && Number.isFinite(bus.delaySeconds))
     return {
       seconds: bus.delaySeconds,
       source: bus.delaySource === "trip-update" ? "trip-update" : "positions",
     };
+  const model = bus.modelForecast;
+  if (
+    model &&
+    Number.isFinite(model.delaySeconds) &&
+    Number.isFinite(model.gpsMs) &&
+    model.gpsMs >= now - 90_000 &&
+    model.gpsMs <= now + 30_000 &&
+    model.gpsMs === bus.timestamp
+  )
+    return { seconds: model.delaySeconds, source: "model" };
   const current = bus.liveGpsProximity;
   if (
     current &&
@@ -53,16 +58,9 @@ export function busDisplayDelay(
     bus.timestamp <= now + 30_000
   )
     return { seconds: nearby.delaySeconds, source: "gps-proximity" };
-  const model = bus.modelForecast;
-  if (
-    model &&
-    Number.isFinite(model.delaySeconds) &&
-    Number.isFinite(model.gpsMs) &&
-    model.gpsMs >= now - 90_000 &&
-    model.gpsMs <= now + 30_000 &&
-    model.gpsMs === bus.timestamp
-  )
-    return { seconds: model.delaySeconds, source: "model" };
+  const legacy = bus.legacyPositionDelay;
+  if (legacy && legacy.seconds !== null && Number.isFinite(legacy.seconds))
+    return { seconds: legacy.seconds, source: "legacy-unverified" };
   return null;
 }
 
