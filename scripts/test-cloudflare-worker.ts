@@ -624,7 +624,9 @@ try {
               vehicle: { id: "2" },
               routeName: "5",
               timestamp: now,
-              delay: null,
+              delay: 0,
+              headsign: null,
+              upcomingStops: [],
               location: [16.28, 50.77],
             },
             { vehicle: { id: "3" }, routeName: "5", timestamp: now - 180_000, delay: 0 },
@@ -656,6 +658,12 @@ try {
     16.28,
   ]);
   assert.equal(positions[0].values[8], 120000);
+  assert.equal(positions[1].values[8], null, "zero bez kursu nie udaje odczytanego opóźnienia");
+  assert.equal(
+    JSON.parse(String(positions[1].values[9])).delay,
+    0,
+    "surowa próbka pozostaje dostępna",
+  );
   assert.equal(JSON.parse(String(positions[0].values[9])).routeName, "5");
   assert.ok(positions[0].sql.includes("ON CONFLICT(vehicle_id, observed_ms) DO NOTHING"));
   assert.ok(

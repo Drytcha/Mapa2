@@ -181,7 +181,8 @@ for (const [ms, expected] of [
   [-110000, -2],
 ])
   assert.equal(roundedGpsMinutes(ms), expected);
-assert.match(timeline, /Orientacyjnie · .*Przyspieszenie 1 min/);
+assert.match(timeline, /Planowo/);
+assert.doesNotMatch(timeline, /Orientacyjnie/);
 assert.doesNotMatch(timeline, /Brak GPS|Bez opóźnienia/);
 assert.match(timeline, /Nieprzypisane obserwacje/);
 assert.match(timeline, /nie potwierdzony odjazd/);
@@ -190,7 +191,7 @@ const punctual = renderToStaticMarkup(
   <TripStopTimeline stops={plan} observations={[{ ...sample, delayMs: 30000 }]} />,
 );
 assert.match(punctual, /Punktualnie/);
-assert.match(punctual, /Orientacyjnie · .*Punktualnie/);
+assert.match(punctual, /Planowo/);
 const farPlan = [plan[0], { ...plan[1], departureMs: now + 11 * 60000 }];
 assert.match(
   renderToStaticMarkup(<TripStopTimeline stops={farPlan} observations={[sample]} />),

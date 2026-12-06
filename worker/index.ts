@@ -431,7 +431,8 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
           location[0],
           tripIds.get(vehicleId) ?? null,
           String(pos.brigade ?? "").trim() || null,
-          typeof pos.delay === "number" && Number.isFinite(pos.delay) ? pos.delay : null,
+          // Keep the raw source intact, but do not promote a placeholder zero to a measured delay.
+          hasUsableDelay(pos) ? pos.delay : null,
           JSON.stringify(pos),
         ),
       );
