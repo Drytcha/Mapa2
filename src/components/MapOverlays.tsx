@@ -780,7 +780,7 @@ export function LiveBusCard({
     ? `Planowy ${scheduledDeparture.toLowerCase()}`
     : !displayDelay
       ? "Brak danych o opóźnieniu"
-      : `${displayDelay.source === "model" ? "Prognoza następnego przystanku: " : displayDelay.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(displayDelay.seconds)}`;
+      : `${displayDelay.source === "gps-proximity" ? "Szacunek z GPS przy przystanku (nie odjazd): " : displayDelay.source === "model" ? "Prognoza następnego przystanku: " : displayDelay.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(displayDelay.seconds)}`;
   const operators: Array<{ key: WalbrzychOperatorKey; label: string }> = [
     { key: "mzuk", label: "MZUK" },
     { key: "ska", label: "ŚKA" },

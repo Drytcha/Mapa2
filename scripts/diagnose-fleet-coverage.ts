@@ -1,3 +1,7 @@
+import {
+  estimateDutyFromPositions,
+  type PositionEvidence,
+} from "../src/lib/engine/gpsDutyMatching";
 import { distanceCoords } from "../src/lib/core/spatial";
 import { parseDutyPair } from "../src/lib/core/text";
 import { forecastRoute } from "../src/lib/routeForecast";
@@ -40,13 +44,14 @@ const payload = (await positionsRes.json()) as {
 const evidence = decodeGtfsRtEvidence(new Uint8Array(await rtRes.arrayBuffer()));
 const dateISO = DateTime.fromMillis(now, { zone: "Europe/Warsaw" }).toISODate()!;
 const speedByVehicle = new Map<string, number>();
+const history = new Map<string, PositionEvidence[]>();
 await Promise.all(
   payload.positions.slice(0, 40).map(async (pos) => {
     try {
       const params = new URLSearchParams({
         vehicle: String(pos.vehicle.id),
         date: dateISO,
-        fromMs: String(Math.max(0, pos.timestamp - 180_000)),
+        fromMs: String(Math.max(0, pos.timestamp - 1_800_000)),
         compact: "1",
       });
       const response = await fetch(
@@ -55,8 +60,9 @@ await Promise.all(
       );
       if (!response.ok) return;
       const body = (await response.json()) as {
-        records?: Array<{ observedMs: number; latitude: number; longitude: number }>;
+        records?: PositionEvidence[];
       };
+      history.set(String(pos.vehicle.id), body.records ?? []);
       const previous = (body.records ?? [])
         .filter(
           (r) => r.observedMs < pos.timestamp - 4000 && r.observedMs >= pos.timestamp - 180_000,
@@ -103,6 +109,18 @@ for (const pos of payload.positions) {
     dutyStatus: "unresolved",
   } as LiveBusVehicle;
   if (inferTripFromShape(base, bus, now)) inc("uniqueShapeTrip");
+  const estimate = estimateDutyFromPositions(
+    base,
+    bus,
+    history.get(String(pos.vehicle.id)) ?? [],
+    now,
+  );
+  if (estimate) inc("gpsTripEstimate");
+  if (estimate?.proximity) inc("gpsProximityEstimate");
+  if (["340", "15", "10", "339"].includes(String(pos.vehicle.id)))
+    console.log(
+      `::notice title=GPS vehicle ${pos.vehicle.id}::${JSON.stringify({ line: bus.routeName, history: history.get(String(pos.vehicle.id))?.length ?? 0, match: estimate ? { matchedStops: estimate.matchedStops, proximity: estimate.proximity ?? null } : null })}`,
+    );
   const measuredSpeed = speedByVehicle.get(String(pos.vehicle.id));
   if (measuredSpeed !== undefined) {
     inc("historySpeedAvailable");

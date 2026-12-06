@@ -60,8 +60,19 @@ export function createGpsDutyUpdater(
       const saved = cache.get(bus.vehicleId);
       const e =
         saved?.key === signature(bus) && now - saved.checked < 180_000 ? saved.estimate : null;
-      if (e && bus.timestamp - e.latestMs <= 180_000 && bus.timestamp >= e.latestMs - 30_000)
-        candidate.set(bus.vehicleId, e);
+      if (e && bus.timestamp - e.latestMs <= 180_000 && bus.timestamp >= e.latestMs - 30_000) {
+        const p = e.proximity;
+        candidate.set(
+          bus.vehicleId,
+          p &&
+            (now - p.observedMs > 120_000 ||
+              p.observedMs > now + 30_000 ||
+              bus.timestamp - p.observedMs > 120_000 ||
+              p.observedMs > bus.timestamp)
+            ? { ...e, proximity: null }
+            : e,
+        );
+      }
     }
     return buses.map((bus) => {
       const e = candidate.get(bus.vehicleId);

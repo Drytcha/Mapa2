@@ -323,3 +323,34 @@ assert.equal(
   sourceUpdate([{ ...sourceBus, timestamp: sourceNow - 100_000 }], sourceNow)[0].modelDeparture,
   undefined,
 );
+
+// Recent GPS proximity is explicitly an estimate, never an observed analytics delay.
+const proxNow = Date.now();
+const proxBus: LiveBusVehicle = {
+  ...bus,
+  timestamp: proxNow,
+  gpsDutyEstimate: {
+    code: "8/01",
+    tripId: "trip",
+    dayStartMs: proxNow - 3600_000,
+    destination: "Cel",
+    matchedStops: 5,
+    latestMs: proxNow - 10_000,
+    proximity: { stopName: "Przystanek", observedMs: proxNow - 60_000, delaySeconds: 180 },
+  },
+};
+assert.equal(busDisplayDelay(proxBus, proxNow)?.source, "gps-proximity");
+assert.match(
+  buildBusMarker(proxBus, { kursowka: false, vehicleNumber: false }, false).tooltip,
+  /Szacunek z GPS przy przystanku \(nie odjazd\)/,
+);
+assert.equal(computeLiveAnalytics([proxBus]).rows[0].delayKnown, false);
+assert.equal(busDisplayDelay(proxBus, proxNow + 120_001), null, "stale proximity disappears");
+assert.equal(
+  busDisplayDelay(
+    { ...proxBus, delayKnown: true, delaySeconds: 42, delaySource: "positions" },
+    proxNow,
+  )?.seconds,
+  42,
+  "source takes precedence",
+);
