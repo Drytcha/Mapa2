@@ -57,6 +57,26 @@ const match = estimateDutyFromPositions(base, bus, samples, now);
 assert.equal(match?.code, "18/04", "brygada z GTFS nie jest numerem aktualnej linii");
 assert.equal(match?.tripId, "right");
 assert.equal(match?.matchedStops, 3);
+assert.equal(match?.proximity?.stopName, "s3");
+assert.equal(match?.proximity?.delaySeconds, 120);
+assert.equal(
+  estimateDutyFromPositions(base, { ...bus, timestamp: now + 180_000 }, samples, now + 180_000)
+    ?.proximity,
+  undefined,
+  "old proximity is not shown as current",
+);
+const overlapping = {
+  ...base,
+  stopsById: new Map([
+    ...base.stopsById,
+    ["s2", { ...stops[1], lat: stops[2].lat, lon: stops[2].lon }],
+  ]),
+};
+assert.equal(
+  estimateDutyFromPositions(overlapping, bus, samples, now)?.proximity,
+  undefined,
+  "nearby ambiguous stops are not assigned",
+);
 assert.equal(
   estimateDutyFromPositions(base, { ...bus, brigade: "03", rawBrigade: "03" }, samples, now),
   null,

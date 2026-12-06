@@ -18,6 +18,8 @@ export type GpsDutyEstimate = {
   destination: string;
   matchedStops: number;
   latestMs: number;
+  /** A GPS point close to one stop, not an observed arrival or departure. */
+  proximity?: { stopName: string; observedMs: number; delaySeconds: number } | null;
 };
 
 /** Compare recorded positions to timed stop sequences, not the current route prefix.
@@ -114,5 +116,43 @@ export function estimateDutyFromPositions(
   // Even a close runner-up is ambiguous; do not promote a weaker candidate to fact.
   if (!matches.length || (matches[1] && matches[0].matchedStops - matches[1].matchedStops < 2))
     return null;
-  return matches[0];
+  const match = matches[0];
+  const matchedStops = [...(base.rawStopTimesByTrip.get(match.tripId) ?? [])].sort(
+    (a, b) => a.stopSequence - b.stopSequence,
+  );
+  // A recent minute-sampled GPS point can give a rough schedule deviation at
+  // one uniquely nearby stop. It is not a recorded arrival or departure.
+  for (const point of [...points].reverse()) {
+    if (
+      point.observedMs > bus.timestamp ||
+      point.observedMs < bus.timestamp - 120_000 ||
+      point.observedMs > now + 30_000 ||
+      point.observedMs < now - 120_000
+    )
+      continue;
+    const nearby = matchedStops
+      .flatMap((st, index) => {
+        const stop = base.stopsById.get(st.stopId);
+        if (!stop || !Number.isFinite(stop.lat) || !Number.isFinite(stop.lon)) return [];
+        const planned = match.dayStartMs + st.departureMinutes * 60_000;
+        if (
+          !Number.isFinite(planned) ||
+          Math.abs(point.observedMs - planned) > 8 * 60_000 ||
+          (index === 0 && point.observedMs < planned) ||
+          (Number.isFinite(st.arrivalMinutes) && st.departureMinutes - st.arrivalMinutes > 1)
+        )
+          return [];
+        const meters = distanceCoords(point.latitude, point.longitude, stop.lat, stop.lon);
+        return meters <= 50 ? [{ stop, planned, meters }] : [];
+      })
+      .sort((a, b) => a.meters - b.meters);
+    if (!nearby.length || (nearby[1] && nearby[1].meters - nearby[0].meters < 20)) continue;
+    match.proximity = {
+      stopName: nearby[0].stop.name,
+      observedMs: point.observedMs,
+      delaySeconds: Math.round((point.observedMs - nearby[0].planned) / 1000),
+    };
+    break;
+  }
+  return match;
 }

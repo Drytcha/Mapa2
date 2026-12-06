@@ -4,12 +4,25 @@ import type { LiveBusVehicle } from "./types";
 export function busDisplayDelay(
   bus: LiveBusVehicle,
   now = Date.now(),
-): { seconds: number; source: "positions" | "trip-update" | "model" } | null {
+): { seconds: number; source: "positions" | "trip-update" | "model" | "gps-proximity" } | null {
   if (bus.delayKnown !== false && Number.isFinite(bus.delaySeconds))
     return {
       seconds: bus.delaySeconds,
       source: bus.delaySource === "trip-update" ? "trip-update" : "positions",
     };
+  const nearby = bus.gpsDutyEstimate?.proximity;
+  if (
+    nearby &&
+    Number.isFinite(nearby.delaySeconds) &&
+    Number.isFinite(nearby.observedMs) &&
+    nearby.observedMs <= bus.timestamp &&
+    nearby.observedMs >= bus.timestamp - 120_000 &&
+    nearby.observedMs >= now - 120_000 &&
+    nearby.observedMs <= now + 30_000 &&
+    bus.timestamp >= now - 90_000 &&
+    bus.timestamp <= now + 30_000
+  )
+    return { seconds: nearby.delaySeconds, source: "gps-proximity" };
   const model = bus.modelForecast;
   if (
     model &&

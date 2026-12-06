@@ -205,6 +205,8 @@ export interface LiveBusVehicle {
     destination: string;
     matchedStops: number;
     latestMs: number;
+    /** Estimated deviation from a nearby GPS sample, not an observed departure. */
+    proximity?: { stopName: string; observedMs: number; delaySeconds: number } | null;
   } | null;
   /** Start (ms) of the roster trip the bus is matched to — used to highlight it. */
   dutyTripStartMs?: number | null;

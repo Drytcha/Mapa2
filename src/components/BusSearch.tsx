@@ -450,7 +450,7 @@ export default function BusSearch({
                               ? `Planowy ${departure.toLowerCase()}`
                               : !display
                                 ? "Brak danych o opóźnieniu"
-                                : `${display.source === "model" ? "Prognoza następnego przystanku: " : display.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(display.seconds)} ${formatDelay(display.seconds)}`}
+                                : `${display.source === "gps-proximity" ? "Szacunek z GPS przy przystanku (nie odjazd): " : display.source === "model" ? "Prognoza następnego przystanku: " : display.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(display.seconds)} ${formatDelay(display.seconds)}`}
                           </span>
                         </span>
                       </button>
