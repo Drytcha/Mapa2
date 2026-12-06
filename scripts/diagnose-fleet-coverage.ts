@@ -67,7 +67,7 @@ for (const pos of payload.positions) {
 }
 const date = Number(DateTime.fromMillis(now, { zone: "Europe/Warsaw" }).toFormat("yyyyMMdd"));
 console.log(
-  "FLEET_DIAGNOSTICS",
+  "::notice title=Fleet coverage::",
   JSON.stringify({
     counts,
     gtfs: {
