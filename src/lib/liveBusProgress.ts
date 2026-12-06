@@ -30,6 +30,7 @@ export interface TripStopRow {
   plannedMs: number;
   /** Prognoza GPS (ms) — tylko gdy pojazd nadaje opóźnienie. */
   predictedMs: number | null;
+  predictionSource?: "model" | "gtfs-rt";
   /** Różnica prognozy do rozkładu (s); null bez GPS. */
   deltaSeconds: number | null;
   status: TripStopStatus;
@@ -68,7 +69,7 @@ export function buildTripProgress(
   const currentIndex = currentStopIndex(stops);
   const lastIndex = stops.length - 1;
   return stops.map((stop, index) => {
-    const predictedMs = !estimated && !stop.passed ? (stop.predictedDeparture ?? null) : null;
+    const predictedMs = !stop.passed ? (stop.predictedDeparture ?? null) : null;
     const deltaSeconds =
       predictedMs === null ? null : (predictedMs - stop.scheduledDeparture) / 1000;
     let status: TripStopStatus;
@@ -85,6 +86,7 @@ export function buildTripProgress(
       name: stop.name,
       plannedMs: stop.scheduledDeparture,
       predictedMs,
+      predictionSource: stop.predictionSource,
       deltaSeconds,
       status,
       tone,
@@ -123,7 +125,7 @@ export function applyRtStopPredictions(
       Math.abs(prediction - stop.scheduledDeparture) > 4 * 3600_000
     )
       return stop;
-    return { ...stop, predictedDeparture: prediction };
+    return { ...stop, predictedDeparture: prediction, predictionSource: "gtfs-rt" as const };
   });
 }
 
@@ -142,6 +144,13 @@ export function waitingForDeparture(
     atMs: departureMs,
     label: waiting ? `Czeka na odjazd o ${formatWarsawClock(departureMs)}` : "",
   };
+}
+
+/** Compact direction without seconds; exactly 30 seconds counts as punctual. */
+export function describeForecastDelta(seconds: number | null): string {
+  if (seconds === null || Math.abs(seconds) <= 30) return "punktualnie";
+  const minutes = Math.ceil((Math.abs(seconds) - 30) / 60);
+  return seconds > 0 ? `${minutes} min opóźnienia` : `${minutes} min wcześniej`;
 }
 
 /** „planowo”, „+0:30”, „-2:10” — konwencja aplikacji (minus = za rozkładem). */

@@ -2,6 +2,7 @@ import { BusFront, CircleDot, Flag, Loader2 } from "lucide-react";
 import {
   buildTripProgress,
   describeStopDelta,
+  describeForecastDelta,
   TRIP_LEGEND,
   type TripStopRow,
 } from "@/lib/liveBusProgress";
@@ -102,8 +103,9 @@ export default function LiveBusRunPanel({
           </span>
         </div>
         <p className="mt-1 text-2xs leading-snug text-mute">
-          Prognoza GTFS-RT pochodzi ze źródła i nie potwierdza odjazdu. Brak prognozy oznacza tylko
-          rozkład. Przebyte przystanki są wyszarzone. Czas polski.
+          Prognoza własna korzysta z trasy GTFS, rozkładu i prędkości GPS; nie jest jeszcze
+          skalibrowana i nie uwzględnia jeszcze historii przejazdów ani korków. Prognoza GTFS-RT
+          pochodzi ze źródła. Żadna nie potwierdza odjazdu. Czas polski.
         </p>
       </details>
     </div>
@@ -189,11 +191,12 @@ function TripRow({
             <span
               className="metric shrink-0 rounded px-1 font-mono text-tiny font-extrabold tabular-nums"
               style={{ background: row.toneStyle.bg, color: row.toneStyle.fg }}
-              title={`Prognoza źródła GTFS-RT: ${formatWarsawClock(row.predictedMs)} (${describeStopDelta(
+              title={`${row.predictionSource === "model" ? "Orientacyjna prognoza własna" : "Prognoza źródła GTFS-RT"}: ${formatWarsawClock(row.predictedMs)} (${describeStopDelta(
                 row.deltaSeconds,
               )})`}
             >
-              Prognoza GTFS-RT: {formatWarsawClock(row.predictedMs)}
+              {row.predictionSource === "model" ? "Orientacyjnie" : "Prognoza GTFS-RT"}:{" "}
+              {formatWarsawClock(row.predictedMs)} · {describeForecastDelta(row.deltaSeconds)}
             </span>
           )}
         </span>
