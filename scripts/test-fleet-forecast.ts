@@ -417,3 +417,47 @@ assert.equal(
   busDisplayDelay({ ...liveResult, delayKnown: true, delaySeconds: 20 }, liveAt)?.seconds,
   20,
 );
+
+// PR #169 presentation: source milliseconds converted to seconds; absent data
+// becomes a display-only zero, while analytics still know it is not a measurement.
+const { legacyPositionDelay } = await import("../src/lib/busDisplayDelay");
+assert.deepEqual(legacyPositionDelay(undefined, false), {
+  seconds: 0,
+  defaulted: true,
+  verified: false,
+});
+assert.deepEqual(legacyPositionDelay(0, false), { seconds: 0, defaulted: false, verified: false });
+assert.equal(legacyPositionDelay(150_000, true).seconds, 150);
+assert.equal(legacyPositionDelay(-90_000, true).seconds, -90);
+assert.equal(legacyPositionDelay("bad", false).seconds, null);
+const legacyMissing: LiveBusVehicle = {
+  ...predicted,
+  legacyPositionDelay: legacyPositionDelay(undefined, false),
+};
+assert.equal(busDisplayDelay(legacyMissing, now)?.seconds, 0);
+assert.equal(busDisplayDelay(legacyMissing, now)?.source, "legacy-unverified");
+const legacyMarker = buildBusMarker(
+  legacyMissing,
+  { kursowka: false, vehicleNumber: false },
+  false,
+);
+assert.match(legacyMarker.tooltip, /Zero domyślne — brak danych ze źródła/);
+assert.match(legacyMarker.html, /Niepotwierdzona wartość/);
+assert.equal(computeLiveAnalytics([legacyMissing]).rows[0].delayKnown, false);
+const zeroSource = { ...legacyMissing, legacyPositionDelay: legacyPositionDelay(0, false) };
+assert.match(
+  buildBusMarker(zeroSource, { kursowka: false, vehicleNumber: false }, false).tooltip,
+  /Niepotwierdzona wartość źródła GPS/,
+);
+assert.equal(
+  busDisplayDelay(
+    {
+      ...legacyMissing,
+      legacyPositionDelay: legacyPositionDelay(-120_000, true),
+      delayKnown: true,
+      delaySeconds: -120,
+    },
+    now,
+  )?.seconds,
+  -120,
+);

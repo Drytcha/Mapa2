@@ -1,10 +1,31 @@
 import type { LiveBusVehicle } from "./types";
 
+/** Reproduce the source conversion used before PR #170, without changing measurements. */
+export function legacyPositionDelay(
+  value: unknown,
+  verified: boolean,
+): NonNullable<LiveBusVehicle["legacyPositionDelay"]> {
+  const number = Number(value ?? 0);
+  return {
+    seconds: Number.isFinite(number) ? Math.round(number / 1000) : null,
+    defaulted: value == null,
+    verified,
+  };
+}
+
 /** Presentation only. Model forecasts must never become measured history or analytics. */
 export function busDisplayDelay(
   bus: LiveBusVehicle,
   now = Date.now(),
-): { seconds: number; source: "positions" | "trip-update" | "model" | "gps-proximity" } | null {
+): {
+  seconds: number;
+  source: "positions" | "trip-update" | "model" | "gps-proximity" | "legacy-unverified";
+} | null {
+  const legacy = bus.legacyPositionDelay;
+  if (legacy) {
+    if (legacy.seconds === null || !Number.isFinite(legacy.seconds)) return null;
+    return { seconds: legacy.seconds, source: legacy.verified ? "positions" : "legacy-unverified" };
+  }
   if (bus.delayKnown !== false && Number.isFinite(bus.delaySeconds))
     return {
       seconds: bus.delaySeconds,
