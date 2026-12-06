@@ -16,6 +16,7 @@ import {
 } from "@/lib/core/text";
 import {
   DELAY_STYLES,
+  DEPARTURE_STYLE,
   delayTone,
   describeDelay,
   formatDelay,
@@ -387,9 +388,12 @@ export default function BusSearch({
                   {shownBuses.map((bus, index) => {
                     const company = OPERATOR_STYLES[bus.operatorKey];
                     const display = busDisplayDelay(bus);
-                    const style = display
-                      ? DELAY_STYLES[delayTone(display.seconds)]
-                      : { bg: "#64748b", fg: "#ffffff" };
+                    const departure = busScheduledDeparture(bus);
+                    const style = departure
+                      ? DEPARTURE_STYLE
+                      : display
+                        ? DELAY_STYLES[delayTone(display.seconds)]
+                        : { bg: "#64748b", fg: "#ffffff" };
                     const duty = dutyLabel(bus);
                     return (
                       <button
@@ -442,8 +446,8 @@ export default function BusSearch({
                           </span>
                           <span className="block truncate text-2sm text-mute">
                             {company.label} · GPS na żywo ·{" "}
-                            {busScheduledDeparture(bus)
-                              ? `Planowy ${busScheduledDeparture(bus)!.toLowerCase()}`
+                            {departure
+                              ? `Planowy ${departure.toLowerCase()}`
                               : !display
                                 ? "Brak danych o opóźnieniu"
                                 : `${display.source === "model" ? "Prognoza następnego przystanku: " : display.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(display.seconds)} ${formatDelay(display.seconds)}`}

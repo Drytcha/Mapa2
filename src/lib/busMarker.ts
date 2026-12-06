@@ -3,6 +3,7 @@ import { fullDutyCode } from "./core/dutyCode";
 import { escapeHtml, formatDutyCode, isSameDutyLine, parseDutyPair } from "./core/text";
 import {
   DELAY_STYLES,
+  DEPARTURE_STYLE,
   delayTone,
   describeDelay,
   formatDelay,
@@ -86,8 +87,9 @@ export function buildBusMarker(
   const hasBearing = typeof bus.bearing === "number" && Number.isFinite(bus.bearing);
   const display = busDisplayDelay(bus);
   const departure = busScheduledDeparture(bus);
-  const style =
-    !departure && display
+  const style = departure
+    ? DEPARTURE_STYLE
+    : display
       ? DELAY_STYLES[delayTone(display.seconds)]
       : { bg: "#64748b", fg: "#ffffff" };
   // Kierunek z rozkładu jest pewniejszy niż tablica kierunkowa GPS.

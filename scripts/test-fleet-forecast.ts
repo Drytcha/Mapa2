@@ -214,6 +214,12 @@ assert.equal(atStart.modelDeparture?.atMs, startNow + 600_000);
 assert.equal(atStart.modelForecast, null, "scheduled departure is not an early-running delay");
 const startMarker = buildBusMarker(atStart, { kursowka: false, vehicleNumber: false }, false);
 assert.match(startMarker.html, /Odjazd za 10 min/);
+assert.match(startMarker.html, /--delay-bg:#1d4ed8/);
+assert.match(
+  buildBusMarker(bus, { kursowka: false, vehicleNumber: false }, false).html,
+  /--delay-bg:#64748b/,
+  "unknown remains gray",
+);
 assert.match(startMarker.tooltip, /Planowy odjazd za 10 min/);
 const movingStart = startUpdate(
   [{ ...startBus, speedKmh: 20, timestamp: startNow + 1000 }],
