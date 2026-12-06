@@ -504,3 +504,100 @@ assert.equal(
   "legacy-unverified",
   "stale forecast does not override the fallback",
 );
+
+// #302: a source zero was previously considered usable and prevented the
+// first-stop departure lookup, even with the vehicle by the scheduled start.
+const start302: LiveBusVehicle = {
+  ...sourceBus,
+  vehicleId: "302",
+  routeName: "2",
+  brigade: "04",
+  rawBrigade: "04",
+  lat: 50.80189,
+  lon: 16.27953,
+  delayKnown: true,
+  delaySeconds: 0,
+  delaySource: "positions",
+  upcomingStops: [
+    {
+      sequence: 0,
+      name: "Sokołowskiego - Szpital",
+      scheduledArrival: sourceNow + 240_000,
+      scheduledDeparture: sourceNow + 240_000,
+    },
+    {
+      sequence: 1,
+      name: "Broniewskiego - Wyszyńskiego",
+      scheduledArrival: sourceNow + 300_000,
+      scheduledDeparture: sourceNow + 300_000,
+    },
+  ],
+};
+assert.ok(sourceFirstStop(start302, official), "#302 is near the official starting stop");
+const update302 = createFleetForecastUpdater(async (b) => ({
+  forecastGeometry: null,
+  stops: [],
+  sourceStart: sourceFirstStop(b, official),
+}));
+update302([start302], sourceNow);
+await new Promise((resolve) => setTimeout(resolve, 0));
+const result302 = update302([start302], sourceNow)[0];
+assert.equal(busScheduledDeparture(result302, sourceNow), "Odjazd za 4 min");
+assert.match(
+  buildBusMarker(result302, { kursowka: false, vehicleNumber: false }, false).html,
+  /--delay-bg:#1d4ed8/,
+);
+assert.equal(
+  busScheduledDeparture(
+    update302([{ ...start302, lat: start302.lat + 0.01 }], sourceNow)[0],
+    sourceNow,
+  ),
+  null,
+  "away from first stop",
+);
+
+// #3: card-only layover must also reach the fleet marker, but an old or moved
+// fix must never keep showing a previously computed terminal departure.
+const layoverBus: LiveBusVehicle = {
+  ...bus,
+  vehicleId: "3",
+  tripId: null,
+  routeName: "5",
+  dutyStatus: "confirmed",
+  dutyCode: "5/01",
+  lat: 50.79976,
+  lon: 16.25149,
+  speedKmh: 0,
+  timestamp: sourceNow,
+};
+const layoverUpdate = createFleetForecastUpdater(async () => ({
+  forecastGeometry: null,
+  stops: [],
+  scheduledLayover: { atMs: sourceNow + 900_000 },
+}));
+layoverUpdate([layoverBus], sourceNow);
+await new Promise((resolve) => setTimeout(resolve, 0));
+const layoverResult = layoverUpdate([layoverBus], sourceNow)[0];
+assert.equal(busScheduledDeparture(layoverResult, sourceNow), "Odjazd za 15 min");
+assert.match(
+  buildBusMarker(layoverResult, { kursowka: false, vehicleNumber: false }, false).html,
+  /--delay-bg:#1d4ed8/,
+);
+assert.equal(
+  busScheduledDeparture(
+    layoverUpdate([{ ...layoverBus, lat: layoverBus.lat + 0.01 }], sourceNow)[0],
+    sourceNow,
+  ),
+  null,
+);
+assert.equal(
+  busScheduledDeparture(layoverUpdate([{ ...layoverBus, speedKmh: 20 }], sourceNow)[0], sourceNow),
+  null,
+);
+assert.equal(
+  busScheduledDeparture(
+    layoverUpdate([{ ...layoverBus, timestamp: sourceNow - 100_000 }], sourceNow)[0],
+    sourceNow,
+  ),
+  null,
+);

@@ -10,6 +10,7 @@ type Entry = {
   geometry: ForecastGeometry | null;
   stops: VehicleTripStop[];
   sourceStart?: { lat: number; lon: number; atMs: number } | null;
+  scheduledLayover?: { atMs: number; lat: number; lon: number } | null;
   fixMs?: number;
   prediction?: LiveBusVehicle["modelForecast"];
   attemptFixMs?: number;
@@ -51,6 +52,7 @@ function identity(bus: LiveBusVehicle): string {
     bus.tripServiceDate,
     bus.dutyCode,
     bus.dutyStatus,
+    bus.headsign,
     bus.gpsDutyEstimate?.tripId,
     bus.gpsDutyEstimate?.dayStartMs,
     bus.upcomingStops[0]?.name,
@@ -78,6 +80,7 @@ export function createFleetForecastUpdater(
     forecastGeometry?: ForecastGeometry | null;
     stops: VehicleTripStop[];
     sourceStart?: { lat: number; lon: number; atMs: number } | null;
+    scheduledLayover?: { atMs: number } | null;
   }>,
   onReady?: () => void,
   getStorage?: () => ForecastStorage | undefined,
@@ -157,7 +160,9 @@ export function createFleetForecastUpdater(
       const fresh = bus.timestamp >= now - 90_000 && bus.timestamp <= now + 30_000;
       const direction = movingDirection(bus);
       const eligible =
-        bus.delayKnown === false || (Number.isFinite(bus.delaySeconds) && bus.delaySeconds < -60);
+        bus.delayKnown === false ||
+        (Number.isFinite(bus.delaySeconds) && bus.delaySeconds < -60) ||
+        bus.upcomingStops[0]?.sequence === 0;
       // A failed match without reliable direction should not hide a later moving fix.
       const changedDirection =
         entry &&
@@ -196,6 +201,9 @@ export function createFleetForecastUpdater(
               geometry: trip.forecastGeometry ?? null,
               stops: trip.stops,
               sourceStart: trip.sourceStart ?? null,
+              scheduledLayover: trip.scheduledLayover
+                ? { atMs: trip.scheduledLayover.atMs, lat: bus.lat, lon: bus.lon }
+                : null,
               attemptFixMs: bus.timestamp,
               attemptDirection: direction,
             });
@@ -220,10 +228,26 @@ export function createFleetForecastUpdater(
           (firstGeometry
             ? { lat: firstGeometry.lat, lon: firstGeometry.lon, atMs: firstGeometry.departureMs }
             : null);
+        const layover = entry.scheduledLayover;
+        if (
+          layover &&
+          Number.isFinite(layover.atMs) &&
+          layover.atMs > now &&
+          layover.atMs <= now + 120 * 60_000 &&
+          (bus.speedKmh == null || (Number.isFinite(bus.speedKmh) && bus.speedKmh <= 5)) &&
+          distanceCoords(bus.lat, bus.lon, layover.lat, layover.lon) <= 50
+        ) {
+          departure = {
+            atMs: layover.atMs,
+            gpsMs: bus.timestamp,
+            remainingMinutes: Math.ceil((layover.atMs - now) / 60_000),
+          };
+        }
         // Near the first stop before the matched trip starts: show its scheduled
         // departure, not an apparent large early-running delay. Proximity alone
         // does not prove the bus is stopped or that it will actually depart.
         if (
+          !departure &&
           first &&
           first.atMs > now &&
           first.atMs <= now + 30 * 60_000 &&
@@ -301,15 +325,26 @@ export function createFleetForecastUpdater(
 
 const update = createFleetForecastUpdater(
   async (bus) => {
-    const { getVehicleTripStops } = await import("./gtfsStore");
+    const { getVehicleTripStops, getTerminalDeparture, getScheduledLayovers } =
+      await import("./gtfsStore");
     const sourceStart =
       bus.upcomingStops[0]?.sequence === 0
         ? (await import("./officialStops"))
             .loadOfficialStopsAsync()
             .then(async (stops) => (await import("./sourceDeparture")).sourceFirstStop(bus, stops))
         : Promise.resolve(null);
-    const [trip, start] = await Promise.all([getVehicleTripStops(bus), sourceStart]);
-    return { ...trip, sourceStart: start };
+    const layover =
+      bus.dutyStatus === "confirmed" && bus.dutyCode
+        ? Promise.all([getTerminalDeparture(bus), getScheduledLayovers([bus])])
+            .then(([matched, planned]) => matched ?? planned.get(bus.vehicleId) ?? null)
+            .catch(() => null)
+        : Promise.resolve(null);
+    const [trip, start, scheduledLayover] = await Promise.all([
+      getVehicleTripStops(bus),
+      sourceStart,
+      layover,
+    ]);
+    return { ...trip, sourceStart: start, scheduledLayover };
   },
   () => {
     forecastReady?.();
