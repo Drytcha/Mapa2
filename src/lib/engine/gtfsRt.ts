@@ -1,5 +1,5 @@
 import { onFleetForecastReady, updateFleetForecasts } from "./fleetForecast";
-import { updateGpsDutyEstimates } from "./gpsDutyEstimates";
+import { onGpsDutyEstimateReady, updateGpsDutyEstimates } from "./gpsDutyEstimates";
 import {
   decodeGtfsRtEvidence,
   isCurrentRtEvidence,
@@ -229,6 +229,14 @@ const LIVE_CACHE_TTL_MS = 3_000;
 onFleetForecastReady(() => {
   if (!liveCache || Date.now() - liveCache.at > 12_000) return;
   const data = { ...liveCache.data, vehicles: updateFleetForecasts(liveCache.data.vehicles) };
+  liveCache = { ...liveCache, data };
+  recordFleetSnapshot(data);
+});
+// History evidence can invalidate a shape-only hypothesis as soon as it arrives.
+onGpsDutyEstimateReady(() => {
+  if (!liveCache || Date.now() - liveCache.at > 12_000) return;
+  const vehicles = updateFleetForecasts(updateGpsDutyEstimates(liveCache.data.vehicles));
+  const data = { ...liveCache.data, vehicles };
   liveCache = { ...liveCache, data };
   recordFleetSnapshot(data);
 });
