@@ -55,12 +55,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Tymczasowa diagnostyka pokrycia prognoz
-        if: github.event_name == 'pull_request'
-        run: |
-          bash scripts/fetch-gtfs.sh "$GTFS_DEST" data/fallback/walbrzych-gtfs.zip
-          npx tsx scripts/diagnose-fleet-coverage.ts
-
       # `tsc -p worker/tsconfig.json` jest częścią `npm run typecheck` — to ten
       # krok łapie niezdefiniowane nazwy w Workerze (cron i API padały w runtime).
       - name: Typecheck (aplikacja + Worker)

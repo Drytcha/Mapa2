@@ -18,6 +18,7 @@ const RETRY_MS = 25_000;
 function identity(bus: LiveBusVehicle): string {
   return JSON.stringify([
     bus.routeName,
+    bus.rawBrigade ?? bus.brigade,
     bus.tripId,
     bus.tripServiceDate,
     bus.dutyCode,
