@@ -72,6 +72,14 @@ jobs:
           bash scripts/fetch-gtfs.sh "$GTFS_DEST" data/fallback/walbrzych-gtfs.zip
           npx tsx scripts/diagnose-fleet-coverage.ts
 
+      - name: Upload temporary GTFS diagnostic
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: temporary-gtfs
+          path: src/assets/walbrzych-gtfs.zip
+          retention-days: 1
+
       - name: Diagnostyka wdrożenia
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
