@@ -92,6 +92,19 @@ const afterRename = buildStopsFromGtfs(files, renamed);
 const renamed1 = afterRename.find((row) => row.name === "Piłsudskiego - Plac Tuwima");
 assert.equal(renamed1?.id, 42, "id przystanku nie zmienia się po zmianie nazwy (stop_visits w D1)");
 assert.equal(renamed1?.zone, "B", "strefa biletowa zostaje, gdy GTFS jej nie podaje");
+const withZone = buildStopsFromGtfs(
+  {
+    ...files,
+    stops: [
+      "stop_id,stop_name,stop_lat,stop_lon,stop_code,zone_id",
+      "742,Piłsudskiego - Plac Tuwima,50.76697,16.28661,1267,0",
+    ].join("\n"),
+    trips: "",
+    stopTimes: "",
+  },
+  renamed,
+);
+assert.equal(withZone[0]?.zone, "B", "zone_id z GTFS („0”) nie podmienia strefy biletowej");
 assert.equal(
   afterRename.filter((row) => row.id === 42).length,
   1,

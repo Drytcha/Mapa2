@@ -151,6 +151,15 @@ export function buildStopsFromGtfs(
       previousByName.set(row.name.trim().toLowerCase(), row);
     }
   }
+  const previousZones = new Map<string, string>();
+  for (const row of previous) {
+    if (row.zone) previousZones.set(`${row.id}|${row.name}`, row.zone);
+  }
+  const zoneFor = (id: number, name: string) =>
+    previousZones.get(`${id}|${name}`) ??
+    previous.find((row) => row.id === id)?.zone ??
+    previous.find((row) => row.name.trim().toLowerCase() === name.toLowerCase())?.zone;
+
   const foldCache = new Map<string, string>();
   const fold = (value: string) => {
     const hit = foldCache.get(value);
@@ -195,7 +204,10 @@ export function buildStopsFromGtfs(
     const lines = [...(linesByStop.get(row.stop_id) ?? [])].sort((a, b) =>
       a.localeCompare(b, "pl", { numeric: true }),
     );
-    const zone = (row.zone_id ?? "").trim() || before?.zone;
+    // `zone_id` z GTFS to numer strefy taryfowej („0”), a w snapshocie `zone`
+    // to strefa biletowa („A”, „AH”) — różnych rzeczy nie mieszamy.
+    const gtfsZone = (row.zone_id ?? "").trim().toUpperCase();
+    const zone = (isTicketZone(gtfsZone) ? gtfsZone : "") || before?.zone || zoneFor(id, name);
     const next: OfficialStopRow = {
       id,
       name,
@@ -240,6 +252,13 @@ export function newLines(previous: readonly OfficialStopRow[], next: readonly Of
   const after = new Set(next.flatMap((row) => row.lines));
   return [...after].filter((line) => !before.has(line)).sort();
 }
+
+/**
+ * Strefa biletowa („A”, „AH”) a `zone_id` z GTFS. GTFS podaje tu numer strefy
+ * taryfowej, w tym `0` — zapisanie go do `zone` podmieniłoby strefę na śmieć,
+ * dlatego bierzemy wyłącznie wartości literowe.
+ */
+const isTicketZone = (value: string) => /^[A-Z]{1,2}$/.test(value);
 
 const foldComparable = (value: string) =>
   value
