@@ -241,7 +241,9 @@ assert.deepEqual(
   "INSERT wymienia dokładnie kolumny schematu",
 );
 
-const valuesList = worker.match(/VALUES \(([\s\S]*?)\)\s*ON CONFLICT/);
+const valuesList = worker.match(
+  /INSERT INTO trip_observations \([\s\S]*?VALUES \(([\s\S]*?)\)\s*ON CONFLICT/,
+);
 assert.ok(valuesList, "INSERT ma listę VALUES z ON CONFLICT (upsert kursu)");
 assert.equal(
   ((valuesList[1] as string).match(/\?/g) ?? []).length,
@@ -789,3 +791,77 @@ const stopResponse = await workerHandler.fetch(
 assert.equal(stopResponse.status, 200);
 assert.deepEqual(selected, [today, today, "5", "5", "", "", 20_000, 0]);
 console.log("OK: obserwacje najbliższego przystanku i API");
+
+// 20. Przejazd przystanku: dwa ticki tej samej instancji z rosnącym `next_sequence`
+//     dają wiersz w `stop_visits`, a powtórzony tick nie dubluje zdarzenia.
+{
+  const { detectStopVisit, progressChanged } = await import("../worker/stopPassages");
+  const t0 = Date.now();
+  const stopName = "Mickiewicza -Plac Tuwima";
+  const atStop = { lat: 50.76535, lon: 16.28477 };
+  const first = detectStopVisit(null, {
+    vehicleId: "77",
+    line: "10",
+    tripId: "trip-77",
+    observedMs: t0,
+    lat: atStop.lat,
+    lon: atStop.lon,
+    nextSequence: 4,
+    nextStopName: stopName,
+    scheduledMs: t0 + 30_000,
+  });
+  assert.equal(first.visit, null, "pierwszy tick tylko zapisuje stan");
+  assert.ok(first.progress?.nearSinceMs === t0, "fix przy przystanku otwiera postój");
+  const second = detectStopVisit(first.progress, {
+    vehicleId: "77",
+    line: "10",
+    tripId: "trip-77",
+    observedMs: t0 + 60_000,
+    lat: atStop.lat + 0.003,
+    lon: atStop.lon + 0.003,
+    nextSequence: 5,
+    nextStopName: "Kolejny",
+    scheduledMs: t0 + 150_000,
+  });
+  assert.ok(second.visit, "wzrost next_sequence daje przejazd przystanku 4");
+  assert.equal(second.visit.stopSequence, 4);
+  assert.equal(second.visit.stopName, stopName);
+  assert.equal(second.visit.method, "dwell", "oba fixy przy przystanku dają postój");
+  assert.equal(second.visit.arrivedMs, t0, "przyjazd to pierwszy fix przy przystanku");
+  assert.equal(second.visit.departedMs, t0 + 60_000, "odjazd to tick, w którym wóz już jedzie");
+  assert.equal(second.visit.dwellS, 60);
+  const repeat = detectStopVisit(second.progress, {
+    vehicleId: "77",
+    line: "10",
+    tripId: "trip-77",
+    observedMs: t0 + 120_000,
+    lat: atStop.lat + 0.006,
+    lon: atStop.lon + 0.006,
+    nextSequence: 5,
+    nextStopName: "Kolejny",
+    scheduledMs: t0 + 150_000,
+  });
+  assert.equal(repeat.visit, null, "ten sam przystanek w kolejnym ticku nie jest nowym przejazdem");
+  assert.equal(
+    progressChanged(second.progress, repeat.progress!),
+    false,
+    "powtórzony stan nie zużywa zapisu",
+  );
+  assert.ok(
+    worker.includes("INSERT INTO stop_visits") && worker.includes("ON CONFLICT DO NOTHING"),
+    "cron zapisuje przejazdy bez nadpisywania istniejących",
+  );
+  assert.ok(
+    worker.includes("INSERT INTO vehicle_progress") && worker.includes("ON CONFLICT(vehicle_id)"),
+    "stan wozu jest aktualizowany, nie dopisywany",
+  );
+  assert.ok(
+    worker.includes("DELETE FROM stop_visits WHERE date_id < ?"),
+    "przejazdy podlegają tej samej retencji co reszta",
+  );
+  assert.ok(
+    worker.includes('url.pathname === "/api/history/visits"'),
+    "przejazdy mają własny endpoint",
+  );
+}
+console.log("OK: przejazdy przystanków — stan wozu, postój, deduplikacja i retencja w cronie");

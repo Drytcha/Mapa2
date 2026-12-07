@@ -140,7 +140,7 @@ assert.match(vehicleHistorySource, /matchObservedTrip\(store\.base, matching\)/)
 assert.match(vehicleHistorySource, /sample\.tripId === sourceTripId/);
 assert.match(
   vehicleHistorySource,
-  /<TripStopTimeline stops=\{stops\} observations=\{observations\} proximity=\{proximity\} \/>/,
+  /<TripStopTimeline\s+stops=\{stops\}\s+observations=\{observations\}\s+proximity=\{proximity\}\s+visits=\{visits\}\s+\/>/,
 );
 const plan = [
   { id: "742", name: "Plac", departureMs: now, sequence: 1 },
@@ -226,7 +226,7 @@ assert.doesNotMatch(analyticsSource, /Mała liczba zapisów — wynik może być
 const detailSource = readFileSync("src/components/HistoricalTripDetail.tsx", "utf8");
 assert.match(detailSource, /sample\.tripId === sourceTripId/);
 assert.match(detailSource, /matchObservedTrip\(base, matching\)/);
-assert.match(detailSource, /<TripStopTimeline stops=\{stops\} observations=\{observations\}/);
+assert.match(detailSource, /<TripStopTimeline\s+stops=\{stops\}\s+observations=\{observations\}/);
 const tripSource = readFileSync("src/components/TripsHistoryPanel.tsx", "utf8");
 assert.match(tripSource, /records\.filter\([\s\S]*hasHistoryTripDetails\(r\)/);
 assert.match(tripSource, /history-selection-summary/);

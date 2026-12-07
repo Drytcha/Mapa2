@@ -763,6 +763,68 @@ export interface StopObservation {
   delayMs?: number | null;
 }
 
+/** Faktyczny przejazd przystanku wykryty przez kolektor, nie prognoza z GPS. */
+export interface StopVisit {
+  dateId: string;
+  hour: number;
+  line: string;
+  vehicleId: string;
+  tripId: string;
+  /** Numer przystanku w kursie (taki sam jak w GTFS). */
+  sequence: number;
+  stopName: string;
+  scheduledMs: number | null;
+  /** Tick, w którym przejazd został wykryty. */
+  observedMs: number;
+  /** Najlepsze oszacowanie minięcia przystanku; `null` gdy brak dowodu (dziura w GPS). */
+  arrivedMs: number | null;
+  /** Tick, w którym wóz był już dalej — znany tylko przy złapanym postoju. */
+  departedMs: number | null;
+  windowFromMs: number;
+  windowToMs: number;
+  dwellS: number | null;
+  delayMin: number | null;
+  method: "next_advanced" | "jumped" | "coarse" | "dwell";
+}
+
+export async function loadStopVisits(params: {
+  fromDate: string;
+  toDate: string;
+  line: string;
+  vehicle: string;
+}): Promise<StopVisit[] | null> {
+  const base = historyApiBase();
+  if (!base || typeof window === "undefined" || (!params.line && !params.vehicle)) return null;
+  try {
+    const response = await fetchHistoryPage(
+      `${base}/visits?${new URLSearchParams({
+        from: params.fromDate,
+        to: params.toDate,
+        line: params.line,
+        vehicle: params.vehicle,
+      })}`,
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = (await response.json()) as {
+      records?: StopVisit[];
+      dbConfigured?: boolean;
+      limit?: number;
+    };
+    if (
+      data.dbConfigured !== true ||
+      !Array.isArray(data.records) ||
+      !Number.isInteger(data.limit) ||
+      !data.limit ||
+      data.limit < 1
+    )
+      throw new Error("Nieprawidłowa odpowiedź przejazdów przystanków");
+    return data.records.filter((record) => !isExcludedHistoryRoute(record.line));
+  } catch (error) {
+    reportDiagnostic("warn", "visit-history-api", error, base);
+    return null;
+  }
+}
+
 export async function loadStopObservations(params: {
   fromDate: string;
   toDate: string;

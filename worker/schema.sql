@@ -63,3 +63,42 @@ CREATE TABLE IF NOT EXISTS vehicle_position_observations (
   PRIMARY KEY(vehicle_id, observed_ms)
 );
 CREATE INDEX IF NOT EXISTS idx_vehicle_position_date ON vehicle_position_observations (date_id);
+
+-- Faktyczny przejazd autobusu przez przystanek (nie prognoza).
+-- `next_advanced` / `jumped` / `coarse`: dowód z `upcomingStops[0].sequence`.
+-- `dwell`: dwa kolejne fixy w promieniu 25 m, więc znany jest też odjazd.
+-- `date_id` stoi na początku klucza, żeby indeks daty nie kosztował zapisów.
+CREATE TABLE IF NOT EXISTS stop_visits (
+  date_id TEXT NOT NULL,
+  hour INTEGER NOT NULL,
+  line TEXT NOT NULL,
+  vehicle_id TEXT NOT NULL,
+  trip_id TEXT NOT NULL,
+  stop_sequence INTEGER NOT NULL,
+  stop_name TEXT NOT NULL,
+  scheduled_ms INTEGER,
+  observed_ms INTEGER NOT NULL,
+  arrived_ms INTEGER,
+  departed_ms INTEGER,
+  window_from_ms INTEGER NOT NULL,
+  window_to_ms INTEGER NOT NULL,
+  dwell_s INTEGER,
+  delay_min INTEGER,
+  method TEXT NOT NULL,
+  PRIMARY KEY (date_id, line, vehicle_id, trip_id, stop_sequence, scheduled_ms)
+);
+CREATE INDEX IF NOT EXISTS idx_stop_visits_vehicle ON stop_visits (vehicle_id, date_id);
+
+-- Dokąd dojechał wóz: jeden wiersz na pojazd, aktualizowany tylko przy zmianie.
+CREATE TABLE IF NOT EXISTS vehicle_progress (
+  vehicle_id TEXT PRIMARY KEY,
+  date_id TEXT NOT NULL,
+  trip_id TEXT,
+  next_sequence INTEGER NOT NULL,
+  next_stop_name TEXT NOT NULL,
+  scheduled_ms INTEGER,
+  observed_ms INTEGER NOT NULL,
+  lat REAL NOT NULL,
+  lon REAL NOT NULL,
+  near_since_ms INTEGER
+);

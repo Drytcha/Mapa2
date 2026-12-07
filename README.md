@@ -226,11 +226,32 @@ Aplikacja jest statyczna, więc historia kursów i opóźnień żyje domyślnie 
 w `IndexedDB` przeglądarki (każdy użytkownik ma swoją). Opcjonalny Worker
 (`worker/index.ts`) dokłada **wspólną** historię dla wszystkich:
 
-- **cron co 2 min** pobiera pozycje GPS z `api.zbiorkom.live` (ten sam bbox i ten
+- **cron co minutę** pobiera pozycje GPS z `api.zbiorkom.live` (ten sam bbox i ten
   sam format co `src/lib/engine/gtfsRt.ts`) oraz `tripId` z GTFS-RT i zapisuje
   obserwacje kursów w **D1** z retencją 30 dni,
-- **`/api/history/trips`** i **`/api/history/health`** udostępniają te dane
-  (CORS `*`, dane publiczne),
+- **`/api/history/trips`**, **`/api/history/visits`**, `/api/history/stops`,
+  `/api/history/positions`, `/api/history/hours` i **`/api/history/health`**
+  udostępniają te dane (CORS `*`, dane publiczne),
+
+### Przejazdy przystanków (`stop_visits`)
+
+`stop_observations` to **prognoza**: próbka GPS, gdy źródło wskazywało przystanek
+jako następny. Osobna kolekcja `stop_visits` zapisuje **faktyczny przejazd**, bo
+`upcomingStops[0].sequence` jest licznikiem w kursie: jeśli w ticku _t_ był
+przystanek _k_, a w ticku _t+1_ jest już _k+1_, to wóz minął _k_ w przedziale
+_(t, t+1]_. Logika jest w `worker/stopPassages.ts` (czysta funkcja, test bez D1):
+
+| `method`        | Znaczenie                                                                       |
+| --------------- | ------------------------------------------------------------------------------- |
+| `next_advanced` | kolejność wzrosła o 1 → przejazd; czas interpolowany z odległości do przystanku |
+| `dwell`         | dwa kolejne fixy w promieniu 25 m → znany **przyjazd i odjazd** oraz `dwell_s`  |
+| `jumped`        | skok o więcej niż 1 przystanek (pominięty lub zgubiona próbka)                  |
+| `coarse`        | przerwa > 3 min → znany tylko przedział, `arrived_ms` = NULL                    |
+
+Stan wozu trzyma `vehicle_progress` (jeden wiersz na pojazd, zapisywany tylko przy
+zmianie przystanku/kursu/postoju albo po 2 min). W UI oś kursu
+(`TripStopTimeline`) pokazuje przejazd zamiast szacunku, gdy dowód istnieje.
+
 - **assets** serwują zbudowaną aplikację z `dist/` (SPA, base `/`).
 
 Frontend scala rekordy zdalne z lokalnymi po `id` (`loadAllHistoryRecords()`),
@@ -263,9 +284,11 @@ na `https://mapa2.xdrytcha.workers.dev`. Zmienna repozytorium `WORKERS_ORIGIN`
 może wskazać inny host albo `off` wyłączające wspólną historię. Wtyczka
 `scripts/vite-plugin-history-csp.ts` dopisuje wybrany host do `connect-src` w CSP.
 
-Budżet darmowego planu: cron `*/2` to 720 wywołań/dzień z 1000 dozwolonych,
-a zapisy D1 to ~`liczba_pojazdów × 720`/dzień (przy 50 wozach ~36 tys. ze
-100 tys.). Rzadszy cron (`*/5`) obniża oba pięciokrotnie.
+Budżet zapisów D1 (plan płatny: 50 mln wierszy/miesiąc) to przy ~50 tys. pozycji
+na dobę ~7,6 mln/miesiąc, czyli ~15%. **Prawdziwym limitem jest miejsce: 5 GB na
+bazę** — dlatego retencja to 30 dni (90 dni pozycji GPS dawało ~5,8 GB). Zmierzone
+2026-12-07: `AVG(LENGTH(raw_json))` = 1 169 B, ~65 MB/dobę. Pomiar: `bash
+scripts/d1-budget-probe.sh` (tylko `SELECT`).
 
 ---
 

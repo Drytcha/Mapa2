@@ -1,6 +1,6 @@
 # Plan: zapis przyjazdu na przystanek + zmieszczenie się w 5 GB
 
-Wersja 3. Limit bazy: **5 GB**. Podstawa liczbowa: dwa pomiary z konsoli D1 (2026-12-07)
+Wersja 4 (wdrożone: retencja 30 dni + Etap 3 i 4). Limit bazy: **5 GB**. Podstawa liczbowa: dwa pomiary z konsoli D1 (2026-12-07)
 + model kosztu, który odtwarza zmierzone 253 600 zapisów/dobę z błędem 0,2%.
 
 ## 0a. Zmierzone rozmiary (korekta wersji 2 — byłem 5× za wysoko)
