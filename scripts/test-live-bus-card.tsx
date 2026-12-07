@@ -57,9 +57,7 @@ assert.match(html, /końcowy/);
 // 4. Godzina planowa i prognoza GPS (10:22 planowo → 10:24 z +2 min opóźnienia).
 assert.match(html, /11:22/);
 assert.match(html, /11:24/);
-const predictedChip = html.match(
-  /background:#fca5a5[^>]*>[^<]*(?:<!-- -->)?Prognoza GTFS-RT[\s\S]*?11:24/,
-);
+const predictedChip = html.match(/background:#fca5a5[^>]*>[^<]*(?:<!-- -->)?GTFS-RT[\s\S]*?11:24/);
 assert.match(html, /2 min opóźnienia/);
 assert.ok(predictedChip, "prognoza powinna dostać kolor punktualności");
 
@@ -68,7 +66,7 @@ assert.match(html, /Legenda punktualności/);
 assert.match(html, /Czeka na odjazd/);
 assert.match(html, /Opóźnienie powyżej 3 min/);
 assert.match(html, /Tylko rozkład/);
-assert.match(html, /nie potwierdza odjazdu/);
+assert.match(html, /Czas polski/);
 
 // 6. Gdy kursu nie ma w paczce, karta mówi o tym wprost — nie zmyśla przebytych.
 const partial = renderToStaticMarkup(
@@ -94,7 +92,7 @@ const estimate = renderToStaticMarkup(
     isRealtime
   />,
 );
-assert.match(estimate, /Przypuszczalny kurs z rozkładu/);
+assert.match(estimate, /Kurs z rozkładu/);
 assert.doesNotMatch(estimate, /data-status="current"|data-status="next"|data-status="passed"/);
 assert.doesNotMatch(estimate, /Szac\. wg GPS:/);
 
@@ -298,6 +296,6 @@ const modelHtml = renderToStaticMarkup(
     isRealtime={false}
   />,
 );
-assert.match(modelHtml, /Prognoza/);
+assert.match(modelHtml, /GPS:/);
 assert.match(modelHtml, /2 min opóźnienia/);
-assert.match(modelHtml, /nie jest jeszcze/);
+assert.match(modelHtml, /Czasy przyjazdu pochodzą z trasy GTFS/);

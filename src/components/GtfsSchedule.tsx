@@ -222,7 +222,7 @@ export function NextDeparturesBoard({
             <button
               type="button"
               aria-expanded={open}
-              aria-label={`Linia ${row.line}, ${row.clock}${row.suffix}, ${row.label}${predicted ? `, przewidywany ${predicted}` : ""}, ${formatEta(row.minutes)}`}
+              aria-label={`Linia ${row.line}, ${row.clock}${row.suffix}, ${row.label}${predicted ? `, odjazd ${predicted}` : ""}, ${formatEta(row.minutes)}`}
               onClick={() => setSelected(open ? null : row.key)}
               className={cn(
                 "flex w-full items-center gap-1.5 rounded px-1 py-[3px] text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand",
@@ -252,7 +252,7 @@ export function NextDeparturesBoard({
               </span>
               <span
                 aria-label={row.isRealtime ? row.toneStyle.label : "Brak GPS"}
-                title={row.isRealtime ? row.toneStyle.label : "Brak prognozy GPS"}
+                title={row.isRealtime ? row.toneStyle.label : "Brak danych GPS"}
                 className="h-2 w-2 shrink-0 rounded-full"
                 style={{
                   background: row.isRealtime ? row.toneStyle.bg : "transparent",
@@ -319,7 +319,7 @@ export function StopBoardLegend({ groups }: { groups: readonly DepartureLineGrou
               className="h-2 w-2 shrink-0 rounded-full"
               style={{ boxShadow: "inset 0 0 0 1px #94a3b8" }}
             />
-            Brak prognozy GPS (czas z rozkładu)
+            Brak danych GPS (czas z rozkładu)
           </li>
         </ul>
       </div>

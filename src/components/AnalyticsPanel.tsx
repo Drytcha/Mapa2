@@ -597,7 +597,7 @@ export default function AnalyticsPanel({
                 <h3 className="text-2sm font-extrabold text-ink">Pojazdy na trasie</h3>
                 <p className="text-tiny text-mute">
                   Kliknij nagłówek, aby posortować, lub pojazd, aby go otworzyć na mapie. „Plan”
-                  oznacza kierunek przewidywany z rozkładu, niepotwierdzony przez GPS.
+                  oznacza kierunek z rozkładu, a nie z tablicy GPS.
                 </p>
               </div>
               <label className="flex min-h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-2 py-1">

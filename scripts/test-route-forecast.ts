@@ -90,7 +90,7 @@ const updated = applyRtStopPredictions(
 assert.equal(buildTripProgress(updated)[0].predictionSource, "gtfs-rt");
 assert.equal(buildTripProgress(updated)[0].predictedMs, now + 60_000);
 assert.equal(buildTripProgress([stop], { estimated: true })[0].predictionSource, "model");
-console.log("OK: prognoza po geometrii GTFS, jakość GPS, pętle, postoje i pierwszeństwo GTFS-RT");
+console.log("OK: czasy po geometrii GTFS, jakość GPS, pętle, postoje i pierwszeństwo GTFS-RT");
 
 assert.equal(describeForecastDelta(30), "punktualnie");
 assert.equal(describeForecastDelta(31), "1 min opóźnienia");

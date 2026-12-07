@@ -104,7 +104,7 @@ assert.equal(
   ),
   null,
 );
-console.log("OK: przypuszczalna brygada z kolejnych próbek GPS, rozkładu sobotniego i block_id");
+console.log("OK: brygada z kolejnych próbek GPS, rozkładu sobotniego i block_id");
 
 // History lookups advance without waiting for another fleet poll and remain bounded.
 const { createGpsDutyUpdater } = await import("../src/lib/engine/gpsDutyEstimates");

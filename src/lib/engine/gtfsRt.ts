@@ -20,11 +20,16 @@ import { DateTime } from "luxon";
 import { reportDiagnostic } from "../core/diagnostics";
 import {
   DUTY_VERIFICATION_ZONE,
+  assignTripFallbackDuties,
   ensureDutyRosters,
   getDutyRosterRevision,
   resolveFleetDuties,
 } from "./brigadeVerification";
-import { loadOperatorOverrides, resolveWalbrzychOperator } from "./fleetOperators";
+import {
+  inferVehicleModel,
+  loadOperatorOverrides,
+  resolveWalbrzychOperator,
+} from "./fleetOperators";
 import { upsertLiveObservations, type LiveTripObservation } from "./storage";
 import { pruneSpeedHistory, trackSpeed } from "./vehicleSpeed";
 
@@ -307,7 +312,8 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
       const [lon, lat] = loc;
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
 
-      const op = resolveWalbrzychOperator(vehicleId, pos.vehicle?.model, overrides);
+      const model = inferVehicleModel(vehicleId, pos.vehicle?.model);
+      const op = resolveWalbrzychOperator(vehicleId, model, overrides);
       operatorBreakdown[op.key] += 1;
 
       const routeName = String(pos.routeName ?? "").trim();
@@ -346,7 +352,7 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
 
       vehicles.push({
         vehicleId,
-        model: pos.vehicle?.model ?? null,
+        model,
         operatorKey: op.key,
         operatorName: op.name,
         operatorSource: op.source,
@@ -496,10 +502,15 @@ async function resolveFleetDutiesMemo(
     };
   }
   const fleet = await resolveFleetDuties(vehicles);
+  // Kursówka dopasowanego kursu rozstrzyga brygadę, gdy rozkład jej nie
+  // rozstrzyga — także dopóki brakuje rozkładu na dany dzień.
+  const withTripFallback = await assignTripFallbackDuties(fleet.vehicles);
   // Gdy rozkład brygad na dany dzień jeszcze się wczytuje, wyniku nie
   // zapamiętujemy — następne odświeżenie ma go policzyć na kompletnym rozkładzie.
-  if (fleet.missingDates.length === 0) dutyMemo = { signature, fleet };
-  return fleet;
+  if (fleet.missingDates.length === 0) {
+    dutyMemo = { signature, fleet: { ...fleet, vehicles: withTripFallback } };
+  }
+  return { ...fleet, vehicles: withTripFallback };
 }
 
 let lastPersistAt = 0;

@@ -1,5 +1,35 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0. Klik w autobus: model każdego wozu, brygada z kursu, komunikaty bez „szacunku"
+
+**Klik w autobus — model.** Niektóre wozy nie miały modelu, bo feed go nie podawał.
+- `src/lib/engine/fleetOperators.ts` – `inferVehicleModel(vehicleId, feedModel)`: model z feedu
+  ma pierwszeństwo; bez niego numer taborowy z tabeli floty (01–45 Solaris Urbino 12 Hydrogen,
+  301–352 Urbino 12 z wyjątkami 344–348 Conecto / 346 eCitaro / 350–351 Güleryüz Ecoline 12LF,
+  401–406 Urbino 18, 407–416 O530G C2, 501–503 Urbino 8.9 LE — stan floty zweryfikowany na
+  fototrans). Numery spoza listy (np. nieopublikowane eCitaro Fuel Cell) → `null`, etykieta
+  ukryta zamiast zgadywanki. `gtfsRt.ts` przekazuje wywnioskowany model do karty.
+
+**Brygada i kurs.** Każdy wóz obsługuje ten sam kurs ciągle, więc kursówka dopasowanego
+kursu rozstrzyga brygadę także wtedy, gdy rozkład operatora nie rozstrzyga (albo jeszcze
+się wczytuje).
+- `gtfsStore.ts` – `getVehicleTripDuty(bus)`: kurs wozu + kursówka + start z rozkładu;
+  odrzuca kursy spoza aktywnego serwisu w dniu kursu.
+- `brigadeVerification.ts` – `assignTripFallbackDuties(vehicles)`: przypisuje brygadę
+  z kursówki tylko wozom niewykrytym; kod zajęty przez inny wóz lub wskazany przez więcej
+  niż jeden wóz pomijamy (remis = nie wiemy). Potwierdzenie z kursu nie ustawia `tripId`
+  ani nie promuje szacunku GPS. `resolveFleetDutiesMemo` wywołuje fallback po rozkładzie.
+- `brigadeVerification.ts` – pamięć wozu trzyma 12 h (była 36 h) i zapisuje dopasowania
+  rozkładowe (nie tylko potwierdzone kursem); bramka `scorePair` wymaga trafienia
+  w okno rozkładowe przy braku zgodności numeru.
+
+**Komunikaty bez „szacowania" i „prognozowania".** Opis źródła i pomiaru zamiast
+szacunku: wspólny `busDelayCaption` („GPS przy przystanku: …", „Następny przystanek: …",
+„GTFS-RT: …") w karcie, znaczniku i wyszukiwarce; legenda przebiegu kursu opisuje
+faktyczne źródła czasu; „przypuszczalny kurs z rozkładu" → „kurs z rozkładu";
+„Brak prognozy GPS" → „Brak danych GPS"; oś czasu historii bez ~ i „szacowanej godziny".
+Kolejność źródeł opóźnienia bez zmian.
+
 ## 1. Brygady 30/01 i 30/02 „uciekły" od 1 grudnia
 
 **Przyczyna.** Workflow `deploy.yml` wdrażał `GTFS/ST/GTFS.zip`. To wariant publiczny,

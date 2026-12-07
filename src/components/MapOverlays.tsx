@@ -1,4 +1,4 @@
-import { busDisplayDelay, busScheduledDeparture } from "@/lib/busDisplayDelay";
+import { busDelayCaption, busDisplayDelay, busScheduledDeparture } from "@/lib/busDisplayDelay";
 import { forwardRef, memo, useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
@@ -71,7 +71,6 @@ import {
   DELAY_STYLES,
   DEPARTURE_STYLE,
   delayTone,
-  describeDelay,
   formatDelay,
   formatSpeed,
   formatVehicleNumber,
@@ -780,7 +779,7 @@ export function LiveBusCard({
     ? `Planowy ${scheduledDeparture.toLowerCase()}`
     : !displayDelay
       ? "Brak danych o opóźnieniu"
-      : `${displayDelay.source === "legacy-unverified" ? (bus.legacyPositionDelay?.defaulted ? "Zero domyślne — brak danych ze źródła: " : "Niepotwierdzona wartość źródła GPS: ") : displayDelay.source === "gps-proximity" ? "Szacunek z GPS przy przystanku (nie odjazd): " : displayDelay.source === "model" ? "Prognoza następnego przystanku: " : displayDelay.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(displayDelay.seconds)}`;
+      : busDelayCaption(bus, displayDelay);
   const operators: Array<{ key: WalbrzychOperatorKey; label: string }> = [
     { key: "mzuk", label: "MZUK" },
     { key: "ska", label: "ŚKA" },
@@ -1167,9 +1166,8 @@ export function LiveBusCard({
           </p>
           {bus.gpsDutyEstimate && (
             <p className="mt-1 text-tiny text-mute">
-              Przypuszczalna brygada {bus.gpsDutyEstimate.code} · dopasowanie GPS i rozkładu (
-              {bus.gpsDutyEstimate.matchedStops} punktów przy przystankach). Nie potwierdza postoju
-              ani odjazdu.
+              Brygada {bus.gpsDutyEstimate.code} · dopasowanie GPS i rozkładu (
+              {bus.gpsDutyEstimate.matchedStops} punktów przy przystankach).
             </p>
           )}
           {variant.text && (

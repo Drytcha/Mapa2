@@ -58,14 +58,13 @@ export default function LiveBusRunPanel({
       </div>
       {estimated && (
         <p className="mt-1 rounded border border-warning/35 bg-warning-soft/60 px-1.5 py-1 text-tiny leading-snug text-warning">
-          Przypuszczalny kurs z rozkładu na podstawie brygady, czasu i pozycji. GPS nie potwierdza
-          kursu ani przejechanych przystanków.
+          Kurs z rozkładu na podstawie brygady, czasu i pozycji.
         </p>
       )}
       {!complete && (
         <p className="mt-1 rounded border border-warning/35 bg-warning-soft/60 px-1.5 py-1 text-tiny leading-snug text-warning">
-          Nie udało się potwierdzić pełnego kursu — pokazano tylko znane przystanki GPS. Ostatni z
-          nich nie musi być końcowy.
+          Nie udało się potwierdzić pełnego kursu — pokazano tylko znane przystanki GPS; trasa
+          kończy się na ostatnim z nich.
         </p>
       )}
       <ul
@@ -103,9 +102,8 @@ export default function LiveBusRunPanel({
           </span>
         </div>
         <p className="mt-1 text-2xs leading-snug text-mute">
-          Prognoza własna korzysta z trasy GTFS, rozkładu i prędkości GPS; nie jest jeszcze
-          skalibrowana i nie uwzględnia jeszcze historii przejazdów ani korków. Prognoza GTFS-RT
-          pochodzi ze źródła. Żadna nie potwierdza odjazdu. Czas polski.
+          Czasy przyjazdu pochodzą z trasy GTFS, rozkładu i prędkości GPS albo ze źródła GTFS-RT.
+          Czas polski.
         </p>
       </details>
     </div>
@@ -191,11 +189,11 @@ function TripRow({
             <span
               className="metric shrink-0 rounded px-1 font-mono text-tiny font-extrabold tabular-nums"
               style={{ background: row.toneStyle.bg, color: row.toneStyle.fg }}
-              title={`${row.predictionSource === "model" ? "Prognoza własna" : "Prognoza źródła GTFS-RT"}: ${formatWarsawClock(row.predictedMs)} (${describeStopDelta(
+              title={`${row.predictionSource === "model" ? "GPS" : "GTFS-RT"}: ${formatWarsawClock(row.predictedMs)} (${describeStopDelta(
                 row.deltaSeconds,
               )})`}
             >
-              {row.predictionSource === "model" ? "Prognoza" : "Prognoza GTFS-RT"}:{" "}
+              {row.predictionSource === "model" ? "GPS" : "GTFS-RT"}:{" "}
               {formatWarsawClock(row.predictedMs)} · {describeForecastDelta(row.deltaSeconds)}
             </span>
           )}
