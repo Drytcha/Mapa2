@@ -1,0 +1,74 @@
+name: Diagnostyka brygad z żywego źródła (na żądanie)
+
+# Jednorazowa diagnostyka: pobiera pozycje GPS i pokazuje, jaki numer brygady
+# podaje źródło dla każdego wozu. Uruchamiane ręcznie na wybranej gałęzi —
+# bez harmonogramu, bez commitów. Po diagnozie plik jest usuwany.
+on:
+  workflow_dispatch:
+    inputs:
+      line:
+        description: "Linia do wypisania (domyślnie 5)"
+        type: string
+        default: "5"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Pobierz pozycje i wypisz brygady
+        shell: bash
+        env:
+          LINE: ${{ inputs.line }}
+        run: |
+          set -euo pipefail
+          url="https://api.zbiorkom.live/api6-open/walbrzych/positions/16.00,50.55,16.60,50.95"
+          for u in "$url" "${url/https:/http:}"; do
+            echo "::group::Próba: $u"
+            if curl -fsSL -k --retry 2 --connect-timeout 15 --max-time 60 \
+                 -A "Mozilla/5.0 (GitHub Actions; Mapa2)" "$u" -o /tmp/pos.json; then
+              echo "OK $(stat -c%s /tmp/pos.json) B"
+              echo "::endgroup::"
+              break
+            fi
+            echo "nieudane"; echo "::endgroup::"
+          done
+          node -e '
+            const fs = require("fs");
+            const j = JSON.parse(fs.readFileSync("/tmp/pos.json", "utf8"));
+            const list = Array.isArray(j.positions) ? j.positions : [];
+            const line = (process.env.LINE || "5").trim().toUpperCase();
+            console.log("pozycji:", list.length);
+            const rows = list
+              .filter((p) => String(p.routeName ?? "").trim().toUpperCase() === line)
+              .map((p) => ({
+                woz: String(p.vehicle?.id ?? ""),
+                brygada: JSON.stringify(p.brigade ?? null),
+                model: p.vehicle?.model ?? null,
+                cel: p.headsign ?? p.destination ?? null,
+                czas: new Date(p.timestamp ?? Date.now()).toISOString(),
+                delay: p.delay ?? null,
+                nastepny: (p.upcomingStops ?? [])[0]?.name ?? null,
+                tStart: (p.upcomingStops ?? [])[0]?.scheduledDeparture ?? null,
+              }))
+              .sort((a, b) => a.woz.localeCompare(b.woz));
+            console.table(rows);
+            const all = list.map((p) => String(p.brigade ?? "").trim()).filter(Boolean);
+            const empty = list.filter((p) => !String(p.brigade ?? "").trim()).length;
+            console.log("brygady niepuste:", all.length, "puste:", empty);
+            console.log("przykłady:", [...new Set(all)].slice(0, 25).join(", "));
+          '
+          echo "::group::GTFS-RT tripUpdates (pierwsze 40 linii)"
+          curl -fsSL -k --max-time 60 --retry 2 \
+            -A "Mozilla/5.0 (GitHub Actions; Mapa2)" \
+            "https://api.zbiorkom.live/api6-open/walbrzych/gtfsRealtime/default/vehiclePositions,tripUpdates" \
+            -o /tmp/rt.pb || echo "nie udało się pobrać GTFS-RT"
+          if [ -s /tmp/rt.pb ]; then
+            echo "rozmiar: $(stat -c%s /tmp/rt.pb) B"
+            strings -n 3 /tmp/rt.pb | grep -E "^(5[/-][0-9]{1,3}|50[0-9]|[0-9]+)$" | sort -u | head -40 || true
+          fi
+          echo "::endgroup::"
