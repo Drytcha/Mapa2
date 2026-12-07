@@ -222,10 +222,14 @@ export function buildStopsFromGtfs(
       // odtwarzamy z dowolnego wpisu tego samego przystanku w snapshocie.
       (isTicketZone(zoneFor(id, name)) ? zoneFor(id, name) : "") ||
       before?.zone;
+    // Nazwa i symbol zostają ze snapshotu: to etykiety, którymi posługuje się
+    // źródło GPS (`upcomingStops[].name`) i UI — GTFS pisze je inaczej
+    // („Stacyjna - Dworzec Szczawienko” vs „Stacyjna -Dw.Szczawienko”) i
+    // podmiana rozwaliłaby dopasowanie po nazwie (`sourceFirstStop`).
     const next: OfficialStopRow = {
       id,
-      name,
-      symbol: (row.stop_code ?? "").trim() || before?.symbol || String(row.stop_id ?? ""),
+      name: before?.name ?? name,
+      symbol: before?.symbol ?? ((row.stop_code ?? "").trim() || String(row.stop_id ?? "")),
       lon: Number(row.stop_lon),
       lat: Number(row.stop_lat),
       // Pusty `lines` = „każda linia” dla findStopPoint(), więc brak kursów nie

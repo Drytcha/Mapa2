@@ -89,7 +89,12 @@ const renamed: OfficialStopRow[] = [
   },
 ];
 const afterRename = buildStopsFromGtfs(files, renamed);
-const renamed1 = afterRename.find((row) => row.name === "Piłsudskiego - Plac Tuwima");
+const renamed1 = afterRename.find((row) => row.id === 42);
+assert.equal(
+  renamed1?.name,
+  "Stary Dworzec",
+  "nazwa ze snapshotu zostaje (tak nazywa przystanek źródło GPS)",
+);
 assert.equal(renamed1?.id, 42, "id przystanku nie zmienia się po zmianie nazwy (stop_visits w D1)");
 assert.equal(renamed1?.zone, "B", "strefa biletowa zostaje, gdy GTFS jej nie podaje");
 const withZone = buildStopsFromGtfs(
@@ -115,8 +120,8 @@ assert.equal(
 const diff = diffStops(previous, next);
 assert.equal(
   diff.added.length,
-  3,
-  "wszystkie przystanki z paczki są nowe względem jednoelementowego snapshotu",
+  2,
+  "nowe są tylko przystanki bez odpowiednika w snapshocie (742 dopasowany po stop_id)",
 );
 assert.deepEqual(newLines(previous, next), ["10", "30"]);
 assert.deepEqual(
