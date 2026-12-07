@@ -228,7 +228,7 @@ w `IndexedDB` przeglądarki (każdy użytkownik ma swoją). Opcjonalny Worker
 
 - **cron co 2 min** pobiera pozycje GPS z `api.zbiorkom.live` (ten sam bbox i ten
   sam format co `src/lib/engine/gtfsRt.ts`) oraz `tripId` z GTFS-RT i zapisuje
-  obserwacje kursów w **D1** z retencją 90 dni,
+  obserwacje kursów w **D1** z retencją 30 dni,
 - **`/api/history/trips`** i **`/api/history/health`** udostępniają te dane
   (CORS `*`, dane publiczne),
 - **assets** serwują zbudowaną aplikację z `dist/` (SPA, base `/`).

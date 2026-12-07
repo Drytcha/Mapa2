@@ -129,7 +129,7 @@ assert.equal(
   "Końcowy GTFS",
 );
 
-// 2. Recording + 90-day retention pruning
+// 2. Recording + 30-day retention pruning
 const nowMs = new Date("2026-12-02T15:30:00").getTime();
 const oldMs = new Date(
   `${shiftDateIdDays("2026-12-02", -(MAX_HISTORY_DAYS + 5))}T10:00:00`,
@@ -149,10 +149,10 @@ await recordLiveVehiclesToHistory(
 );
 
 const stored = await loadAllHistoryRecords();
-assert.equal(stored.length, 3, "Rekordy starsze niż 90 dni powinny zostać automatycznie usunięte");
+assert.equal(stored.length, 3, "Rekordy starsze niż 30 dni powinny zostać automatycznie usunięte");
 assert.ok(
   stored.every((r) => r.vehicleId !== "999"),
-  "Stary rekord sprzed > 90 dni został usunięty",
+  "Stary rekord sprzed > 30 dni został usunięty",
 );
 
 // 3. History analytics
@@ -171,7 +171,7 @@ assert.equal(hist.distribution.onTime, 1);
 assert.equal(hist.distribution.late4to9, 1);
 
 await clearAllHistoryRecords();
-console.log("OK: analityka na żywo, historia kursów i retencja 90 dni (IndexedDB/fallback)");
+console.log("OK: analityka na żywo, historia kursów i retencja 30 dni (IndexedDB/fallback)");
 
 // Zdalna historia jest stronicowana; błąd pobrania nie udaje pełnego sukcesu.
 const { loadHistoryWithStatus, loadHourlyObservations, loadStopObservations } =

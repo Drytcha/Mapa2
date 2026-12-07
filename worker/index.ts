@@ -11,7 +11,7 @@ import { stopObservationCandidate } from "./stopObservations";
 import { historyRouteSql, isExcludedHistoryRoute } from "../src/lib/core/historyRoutes";
 
 /**
- * Cloudflare Worker: wspólna historia kursów (D1, retencja 90 dni) + serwowanie aplikacji.
+ * Cloudflare Worker: wspólna historia kursów (D1, retencja 30 dni) + serwowanie aplikacji.
  *
  * 1. Cron (co minutę): pobiera pozycje GPS z zbiorkom.live i zapisuje/aktualizuje
  *    obserwacje kursów w D1 — tak samo, jak przeglądarka robi to w IndexedDB.
@@ -28,7 +28,9 @@ import { historyRouteSql, isExcludedHistoryRoute } from "../src/lib/core/history
  *   który dla użytkowników w Polsce jest tą samą strefą).
  */
 
-const MAX_HISTORY_DAYS = 90;
+// Retencja 30 dni: limit bazy D1 to 5 GB, a 90 dni przy ~1,17 kB na wiersz pozycji
+// dawało ~5,8 GB. Musi być zgodne z `MAX_HISTORY_DAYS` w `src/lib/analyticsHistoryStore.ts`.
+const MAX_HISTORY_DAYS = 30;
 /** Maksymalna liczba rekordów w jednej odpowiedzi API (frontend i tak filtruje po dniach). */
 const MAX_ROWS_PER_RESPONSE = 20_000;
 /** D1 przyjmuje do 100 statementów w `batch()`; zostawiamy zapas na limit rozmiaru. */
@@ -437,7 +439,7 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
     );
   }
 
-  // Retencja: usuń rekordy starsze niż 90 dni (porównanie tekstowe YYYY-MM-DD jest
+  // Retencja: usuń rekordy starsze niż 30 dni (porównanie tekstowe YYYY-MM-DD jest
   // poprawne leksykalnie i korzysta z indeksu idx_trip_obs_date).
   batch.push(db.prepare("DELETE FROM trip_observations WHERE date_id < ?").bind(cutoffDateId));
   batch.push(db.prepare("DELETE FROM hourly_observations WHERE date_id < ?").bind(cutoffDateId));

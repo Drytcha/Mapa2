@@ -915,7 +915,7 @@ function MapInfoSidebarInner({
 
               <RailButton
                 testId="rail-history"
-                label="Panel: Historia kursów (do 90 dni)"
+                label="Panel: Historia kursów (do 30 dni)"
                 active={open && view === "history"}
                 onClick={() => handleRailSelect("history")}
                 icon={<History className="h-4.5 w-4.5" strokeWidth={2} />}

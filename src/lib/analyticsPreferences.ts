@@ -1,11 +1,17 @@
 import { HISTORY_HOUR_PRESETS, validHistoryRange } from "./historyRange";
-import { formatLocalDateId, shiftDateIdDays, MAX_HISTORY_DAYS } from "./analyticsHistoryStore";
+import {
+  formatLocalDateId,
+  shiftDateIdDays,
+  MAX_HISTORY_DAYS,
+  HISTORY_DAY_PRESETS,
+  type HistoryDayPreset,
+} from "./analyticsHistoryStore";
 
 const KEY = "mapa2.analytics.preferences.v1";
 type Preset = keyof typeof HISTORY_HOUR_PRESETS | "custom";
 export interface AnalyticsPreferences {
   tab: "live" | "history";
-  daysRange: 7 | 30 | 90 | null;
+  daysRange: HistoryDayPreset | null;
   fromDate: string;
   toDate: string;
   fromHour: number;
@@ -26,7 +32,11 @@ export function readAnalyticsPreferences(
     const value = raw as AnalyticsPreferences;
     const today = formatLocalDateId(now);
     if (value.tab !== "live" && value.tab !== "history") return null;
-    if (value.daysRange !== null && ![7, 30, 90].includes(value.daysRange)) return null;
+    if (
+      value.daysRange !== null &&
+      !(HISTORY_DAY_PRESETS as readonly number[]).includes(value.daysRange)
+    )
+      return null;
     const fromDate = value.daysRange ? shiftDateIdDays(today, 1 - value.daysRange) : value.fromDate;
     const toDate = value.daysRange ? today : value.toDate;
     if (

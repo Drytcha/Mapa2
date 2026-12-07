@@ -396,7 +396,7 @@ export default function TripsHistoryPanel({
             )}
           </div>
 
-          {/* Wybór dnia (do 90 dni wstecz) */}
+          {/* Wybór dnia (do 30 dni wstecz) */}
           <div className="flex shrink-0 flex-wrap items-center gap-1.5">
             {quickDays.map((dayId) => {
               const chip = formatDayChip(dayId, todayId);
@@ -437,7 +437,7 @@ export default function TripsHistoryPanel({
                     setSelectedBrigade("all");
                   }
                 }}
-                aria-label="Wybierz datę (do 90 dni wstecz)"
+                aria-label="Wybierz datę (do 30 dni wstecz)"
                 className="bg-transparent text-tiny font-bold text-ink outline-none"
               />
             </label>
