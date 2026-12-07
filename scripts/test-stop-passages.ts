@@ -179,3 +179,59 @@ assert.equal(passageDelayMinutes({ arrivedMs: plan, scheduledMs: null }), null);
 console.log(
   "OK: przejazdy przystanków — przejazd, postój, przeskok, dziura, nowy kurs, dopasowanie",
 );
+
+/* 12. Linia 30 (Wałbrzych – Świebodzice, od 1.12.2026) nie istnieje w snapshocie
+   przystanków z 19.11.2026. Bez uzupełnienia ze źródła każdy przejazd tej linii
+   byłby bez czasu — to była przyczyna braku historii kursu 30. */
+{
+  const { mergeFeedStops, resetStopIndexForTest } = await import("../worker/stopPassages");
+  resetStopIndexForTest();
+  const swiebodzice = { lat: 50.8597, lon: 16.3208 };
+  const name = "Świebodzice - Dworzec";
+  assert.equal(
+    findStopPoint(name, "30", swiebodzice.lat, swiebodzice.lon),
+    null,
+    "snapshot nie zna przystanków linii 30",
+  );
+  const added = mergeFeedStops([
+    { name, lat: swiebodzice.lat, lon: swiebodzice.lon, lines: ["30"] },
+  ]);
+  assert.equal(added, 1, "przystanek ze źródła trafia do indeksu");
+  assert.deepEqual(findStopPoint(name, "30", swiebodzice.lat, swiebodzice.lon), swiebodzice);
+  assert.equal(
+    findStopPoint(name, "5", swiebodzice.lat, swiebodzice.lon),
+    null,
+    "inne linie nie dostają tego przystanku",
+  );
+  const before = detectStopVisit(null, {
+    vehicleId: "3001",
+    line: "30",
+    tripId: "trip-30",
+    observedMs: now - 60_000,
+    lat: swiebodzice.lat + 0.004,
+    lon: swiebodzice.lon + 0.004,
+    nextSequence: 7,
+    nextStopName: name,
+    scheduledMs: plan,
+  });
+  const after = detectStopVisit(before.progress, {
+    vehicleId: "3001",
+    line: "30",
+    tripId: "trip-30",
+    observedMs: now,
+    lat: swiebodzice.lat - 0.004,
+    lon: swiebodzice.lon - 0.004,
+    nextSequence: 8,
+    nextStopName: "Świebodzice - Rynek",
+    scheduledMs: plan + 120_000,
+  });
+  assert.ok(after.visit, "przejazd linii 30 jest wykrywany");
+  assert.ok(
+    after.visit.arrivedMs !== null &&
+      after.visit.arrivedMs >= now - 60_000 &&
+      after.visit.arrivedMs <= now,
+    "znany czas przejazdu, a nie sam przedział",
+  );
+  resetStopIndexForTest();
+}
+console.log("OK: przystanki spoza snapshotu (linia 30) dostają czas przejazdu ze źródła");

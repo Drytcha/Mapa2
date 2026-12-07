@@ -86,20 +86,71 @@ interface StopPoint {
   lon: number;
 }
 
-let stopIndex: Map<string, Array<{ lat: number; lon: number; lines: string[] }>> | null = null;
+interface IndexedStop {
+  lat: number;
+  lon: number;
+  lines: string[];
+}
+
+let stopIndex: Map<string, IndexedStop[]> | null = null;
+
+/**
+ * Snapshot w repo (`walbrzych-official-stops.json`) powstał 19.11.2026, a linia 30
+ * (Wałbrzych – Świebodzice) kursuje od 1.12.2026 — więc nowszych linii w nim nie ma.
+ * Bez współrzędnych nie da się policzyć odległości, więc przejazd zostawał bez
+ * czasu (`arrived_ms = NULL`). Dlatego indeks uzupełniamy listą przystanków ze
+ * źródła (`/stops`), tym razem z numerami linii, które obsługuje.
+ */
+export function mergeFeedStops(
+  rows: ReadonlyArray<{
+    name: string;
+    lat: number;
+    lon: number;
+    lines?: readonly string[];
+  }>,
+): number {
+  const index = getStopIndex();
+  let added = 0;
+  for (const row of rows) {
+    if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon) || !row.name?.trim()) continue;
+    const key = foldStopKey(row.name);
+    const lines = (row.lines ?? []).map((line) => line.trim().toUpperCase()).filter(Boolean);
+    const group = index.get(key) ?? [];
+    const existing = group.find(
+      (stop) => Math.abs(stop.lat - row.lat) < 1e-5 && Math.abs(stop.lon - row.lon) < 1e-5,
+    );
+    if (existing) {
+      for (const line of lines) if (!existing.lines.includes(line)) existing.lines.push(line);
+      continue;
+    }
+    group.push({ lat: row.lat, lon: row.lon, lines });
+    index.set(key, group);
+    added += 1;
+  }
+  return added;
+}
 
 function getStopIndex() {
   if (stopIndex) return stopIndex;
-  const index = new Map<string, Array<{ lat: number; lon: number; lines: string[] }>>();
+  const index = new Map<string, IndexedStop[]>();
   for (const stop of officialStops) {
     if (!Number.isFinite(stop.lat) || !Number.isFinite(stop.lon)) continue;
     const key = foldStopKey(stop.name);
     const group = index.get(key) ?? [];
-    group.push({ lat: stop.lat, lon: stop.lon, lines: stop.lines ?? [] });
+    group.push({
+      lat: stop.lat,
+      lon: stop.lon,
+      lines: (stop.lines ?? []).map((line) => line.trim().toUpperCase()),
+    });
     index.set(key, group);
   }
   stopIndex = index;
   return index;
+}
+
+/** Tylko do testów: przywraca stan z samego snapshotu. */
+export function resetStopIndexForTest(): void {
+  stopIndex = null;
 }
 
 /**
@@ -114,8 +165,9 @@ export function findStopPoint(
   lon: number,
 ): StopPoint | null {
   if (!stopName) return null;
+  const wanted = line.trim().toUpperCase();
   const candidates = (getStopIndex().get(foldStopKey(stopName)) ?? []).filter(
-    (stop) => !stop.lines.length || stop.lines.some((value) => value.trim().toUpperCase() === line),
+    (stop) => !stop.lines.length || stop.lines.includes(wanted),
   );
   if (!candidates.length) return null;
   const ranked = candidates

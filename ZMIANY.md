@@ -30,6 +30,29 @@ faktyczne źródła czasu; „przypuszczalny kurs z rozkładu" → „kurs z roz
 „Brak prognozy GPS" → „Brak danych GPS"; oś czasu historii bez ~ i „szacowanej godziny".
 Kolejność źródeł opóźnienia bez zmian.
 
+## 0b. Baza przystanków odświeżana z GTFS jedną komendą
+
+**Problem.** `src/data/walbrzych-official-stops.json` powstał 19.11.2026 i nikt go
+nie odświeżał: linia 30 (od 1.12.2026) nie miała ani przystanków, ani wpisów
+w `lines`. Wdrożenia pobierały paczkę tylko na czas builda, więc do repo trafiał
+wyłącznie stan z dnia commita.
+
+- `scripts/refresh-gtfs-data.ts` (`npm run db:refresh`) — przystanki z paczki:
+  `lines` liczone z `stop_times` → `trips` → `routes` (nowa linia pojawia się
+  sama), `stop_code` jako `symbol`, `id` i `zone` dziedziczone ze snapshotu
+  (nawet po zmianie nazwy w GTFS), bo `stop_visits` w D1 wskazują przystanek po
+  `id`. Flagi: `--zip`, `--dry-run`, `--stops-only`, `--check` (`db:check`, exit 1
+  przy nieaktualnych danych), `--json`.
+- Strażnicy: < 300 przystanków, brak `trips.txt`/`stop_times.txt` albo brak linii
+  30 w paczce obejmującej grudzień → przerwanie **bez zapisu** (publiczny
+  `GTFS.zip` nie ma linii 30).
+- `.github/workflows/stops-refresh.yml` — codziennie 04:07 UTC pobiera pełną
+  paczkę, przelicza plik, commituje na tę samą gałąź i po `main` odpala
+  `deploy.yml`. Roster zostaje przy `duty-operators.yml` (jeden właściciel na
+  plik), dlatego workflow używa `--stops-only`.
+- `scripts/test-gtfs-data.ts` (w `test:unit`) — parser CSV, liczenie linii,
+  zachowanie `id`/strefy, diff, strażnicy, obecność workflow w CI.
+
 ## 1. Brygady 30/01 i 30/02 „uciekły" od 1 grudnia
 
 **Przyczyna.** Workflow `deploy.yml` wdrażał `GTFS/ST/GTFS.zip`. To wariant publiczny,

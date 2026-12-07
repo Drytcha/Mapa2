@@ -1,6 +1,7 @@
 import { captureStopProximity } from "./stopProximity";
 import {
   detectStopVisit,
+  mergeFeedStops,
   passageDelayMinutes,
   progressChanged,
   type TickSample,
@@ -47,6 +48,7 @@ const API_BASE = "https://api.zbiorkom.live/api6-open/walbrzych";
 /** Ten sam bbox co w `src/lib/engine/gtfsRt.ts` — obszar Wałbrzycha i okolic. */
 const POSITIONS_URL = `${API_BASE}/positions/16.00,50.55,16.60,50.95`;
 const GTFS_RT_URL = `${API_BASE}/gtfsRealtime/default/vehiclePositions,tripUpdates`;
+const STOPS_URL = `${API_BASE}/stops`;
 
 interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
@@ -127,6 +129,40 @@ function shiftDateId(dateId: string, deltaDays: number): string {
 /* Minimalny dekoder protobuf (wire format) — ten sam schemat co w `gtfsRt.ts`.
    Bez `tripId` klucz kursu spadałby na slot 30-minutowy i nie pokrywał się z
    kluczem liczonym w przeglądarce, więc historia się dublowała.              */
+
+/**
+ * Przystanki ze źródła, z numerami linii. Snapshot w repo jest z 19.11.2026 i nie
+ * zna linii 30 (od 1.12.2026), więc bez tego przejazdy tej linii byłyby bez czasu.
+ * Odświeżane raz na dobę na izolat; awaria nie blokuje przejazdów ze snapshotu.
+ */
+let feedStopsAt = 0;
+const FEED_STOPS_TTL_MS = 24 * 60 * 60_000;
+
+async function ensureFeedStops(): Promise<void> {
+  if (Date.now() - feedStopsAt < FEED_STOPS_TTL_MS) return;
+  try {
+    const res = await fetch(STOPS_URL, {
+      headers: { Accept: "application/json", "User-Agent": "Mapa2-Walbrzych-Collector/1.1" },
+    });
+    if (!res.ok) return;
+    const json = (await res.json()) as { stops?: unknown };
+    if (!Array.isArray(json.stops)) return;
+    const rows: Array<{ name: string; lat: number; lon: number; lines: string[] }> = [];
+    for (const row of json.stops) {
+      // api6-open: krotki [id, miasto, nazwa, "", [lon, lat], [linie...], ...].
+      if (!Array.isArray(row) || typeof row[2] !== "string" || !Array.isArray(row[4])) continue;
+      const [lon, lat] = row[4];
+      if (typeof lat !== "number" || typeof lon !== "number") continue;
+      const lines = Array.isArray(row[5]) ? (row[5] as unknown[]).map(String) : [];
+      rows.push({ name: row[2], lat, lon, lines });
+    }
+    const added = mergeFeedStops(rows);
+    if (added) console.log(`cron: przystanków spoza snapshotu ${added}`);
+    feedStopsAt = Date.now();
+  } catch {
+    /* Snapshot z repo wystarcza dla linii, które zna. */
+  }
+}
 
 async function fetchGtfsRtEvidence(): Promise<Map<string, RtEvidence>> {
   try {
@@ -338,6 +374,7 @@ async function storeStopVisits(
     });
   }
   if (!samples.length) return 0;
+  await ensureFeedStops();
 
   const ids = [...new Set(samples.map((sample) => sample.vehicleId))];
   const progressRows = await db
