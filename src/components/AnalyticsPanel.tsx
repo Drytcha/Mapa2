@@ -21,6 +21,8 @@ import {
   loadHourlyObservations,
   formatLocalDateId,
   shiftDateIdDays,
+  HISTORY_DAY_PRESETS,
+  type HistoryDayPreset,
   type HourlyObservation,
   type HistoricalTripRecord,
 } from "@/lib/analyticsHistoryStore";
@@ -73,7 +75,7 @@ export default function AnalyticsPanel({
   const [sortAsc, setSortAsc] = useState(false);
   const [search, setSearch] = useState("");
 
-  // Historia (max 90 dni / 3 miesiące)
+  // Historia (max 30 dni)
   const [historyRecords, setHistoryRecords] = useState<HistoricalTripRecord[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyRemoteAvailable, setHistoryRemoteAvailable] = useState<boolean | null>(null);
@@ -82,7 +84,7 @@ export default function AnalyticsPanel({
   const [historyReload, setHistoryReload] = useState(0);
   const today = formatLocalDateId(Date.now());
   const minDate = shiftDateIdDays(today, -(MAX_HISTORY_DAYS - 1));
-  const [daysRange, setDaysRange] = useState<7 | 30 | 90 | null>(
+  const [daysRange, setDaysRange] = useState<HistoryDayPreset | null>(
     saved?.daysRange === undefined ? 7 : saved.daysRange,
   );
   const [fromDate, setFromDate] = useState(
@@ -723,12 +725,12 @@ export default function AnalyticsPanel({
           </div>
         </>
       ) : (
-        /* ZAKŁADKA HISTORIA (DO 90 DNI / 3 MIESIĘCY) */
+        /* ZAKŁADKA HISTORIA (DO 30 DNI) */
         <>
           <div className="shrink-0 space-y-2 rounded-xl border border-line bg-surface p-2.5">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <div className="flex flex-wrap gap-1">
-                {([7, 30, 90] as const).map((d) => (
+                {HISTORY_DAY_PRESETS.map((d) => (
                   <button
                     key={d}
                     type="button"
@@ -905,7 +907,8 @@ export default function AnalyticsPanel({
             </details>
             {!rangeValid && (
               <p role="alert" className="text-tiny font-bold text-danger">
-                Wybierz poprawne daty z ostatnich 90 dni i różne godziny początku i końca.
+                Wybierz poprawne daty z ostatnich {MAX_HISTORY_DAYS} dni i różne godziny początku i
+                końca.
               </p>
             )}
 
@@ -988,7 +991,7 @@ export default function AnalyticsPanel({
               </p>
               <p className="mt-1 text-tiny text-mute">
                 Aplikacja automatycznie zapisuje obserwacje GPS z mapy (retencja do{" "}
-                {MAX_HISTORY_DAYS} dni / 3 miesięcy) podczas korzystania z podglądu na żywo.
+                {MAX_HISTORY_DAYS} dni) podczas korzystania z podglądu na żywo.
               </p>
               <HistoryHeatmap
                 samples={scopedHours.filter(

@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import {
   loadStopObservations,
+  loadStopVisits,
   loadVehiclePositions,
   type HistoricalTripRecord,
   type StopObservation,
+  type StopVisit,
 } from "@/lib/analyticsHistoryStore";
 import { matchObservedTrip } from "@/lib/observedTripMatch";
 import {
@@ -16,6 +18,7 @@ import TripStopTimeline from "./TripStopTimeline";
 export default function HistoricalTripDetail({ record }: { record: HistoricalTripRecord }) {
   const [stops, setStops] = useState<HistoricalScheduledStop[] | null>(null);
   const [observations, setObservations] = useState<StopObservation[] | null>(null);
+  const [visits, setVisits] = useState<StopVisit[] | null>(null);
   const [proximity, setProximity] = useState<Map<number, StopProximity>>(new Map());
   const [estimated, setEstimated] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -24,6 +27,7 @@ export default function HistoricalTripDetail({ record }: { record: HistoricalTri
     setLoading(true);
     setStops(null);
     setObservations(null);
+    setVisits(null);
     setEstimated(false);
     setProximity(new Map());
     const prefix = `${record.dateId}|${record.vehicleId}|`;
@@ -37,10 +41,22 @@ export default function HistoricalTripDetail({ record }: { record: HistoricalTri
         line: record.line,
         vehicle: record.vehicleId,
       }),
+      loadStopVisits({
+        fromDate: record.dateId,
+        toDate: record.dateId,
+        line: record.line,
+        vehicle: record.vehicleId,
+      }),
     ])
-      .then(([storeResult, positionsResult, samplesResult]) => {
+      .then(([storeResult, positionsResult, samplesResult, visitsResult]) => {
         if (cancelled) return;
         const samples = samplesResult.status === "fulfilled" ? samplesResult.value : null;
+        const found = visitsResult.status === "fulfilled" ? visitsResult.value : null;
+        setVisits(
+          found === null
+            ? null
+            : found.filter((visit) => sourceTripId && visit.tripId === sourceTripId),
+        );
         const matching =
           samples?.filter((sample) => sourceTripId && sample.tripId === sourceTripId) ?? [];
         setObservations(
@@ -95,7 +111,12 @@ export default function HistoricalTripDetail({ record }: { record: HistoricalTri
               przystanków jest niedostępna.
             </p>
           )}
-          <TripStopTimeline stops={stops} observations={observations} proximity={proximity} />
+          <TripStopTimeline
+            stops={stops}
+            observations={observations}
+            proximity={proximity}
+            visits={visits}
+          />
         </>
       )}
     </section>

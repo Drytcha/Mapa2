@@ -1,5 +1,5 @@
 import { foldStopKey } from "@/lib/core/text";
-import type { StopObservation } from "@/lib/analyticsHistoryStore";
+import type { StopObservation, StopVisit } from "@/lib/analyticsHistoryStore";
 import type { StopProximity } from "@/lib/stopProximity";
 import type { HistoricalScheduledStop } from "@/lib/historyTripStops";
 
@@ -9,6 +9,50 @@ const clock = (value: number) =>
     hour: "2-digit",
     minute: "2-digit",
   });
+
+/**
+ * Przejazdy mają numer przystanku ze źródła GTFS, więc dopasowanie jest
+ * dokładniejsze niż przy próbkach: najpierw po `sequence`, potem po nazwie i
+ * planie. Kilka przejazdów tego samego przystanku (różne kursy) trafia do listy.
+ */
+export function pairTripVisits(
+  stops: readonly HistoricalScheduledStop[],
+  visits: readonly StopVisit[],
+) {
+  const byIndex = new Map<number, StopVisit[]>();
+  const unmatched: StopVisit[] = [];
+  for (const visit of visits) {
+    const bySequence = stops.findIndex((stop) => stop.sequence === visit.sequence);
+    const index =
+      bySequence >= 0 && foldStopKey(stops[bySequence].name) === foldStopKey(visit.stopName)
+        ? bySequence
+        : stops.findIndex(
+            (stop) =>
+              foldStopKey(stop.name) === foldStopKey(visit.stopName) &&
+              stop.departureMs === visit.scheduledMs,
+          );
+    if (index < 0) {
+      unmatched.push(visit);
+      continue;
+    }
+    const list = byIndex.get(index) ?? [];
+    list.push(visit);
+    byIndex.set(index, list);
+  }
+  return { byIndex, unmatched };
+}
+
+/** Minuty różnicy między dowodem przejazdu a planem; `null` bez dowodu. */
+export function visitDelayMinutes(visit: StopVisit): number | null {
+  if (visit.delayMin !== null) return visit.delayMin;
+  if (visit.arrivedMs === null || visit.scheduledMs === null) return null;
+  return roundedGpsMinutes(visit.arrivedMs - visit.scheduledMs);
+}
+
+const delayText = (minutes: number) =>
+  minutes === 0
+    ? "Punktualnie"
+    : `${minutes > 0 ? "Opóźnienie" : "Przyspieszenie"} ${Math.abs(minutes)} min`;
 
 /** No assignment when multiple planned stops share the same name and time. */
 export function pairTripStops(
@@ -82,16 +126,22 @@ export default function TripStopTimeline({
   stops,
   observations,
   proximity,
+  visits,
 }: {
   stops: readonly HistoricalScheduledStop[] | null;
   observations: readonly StopObservation[] | null;
   proximity?: ReadonlyMap<number, StopProximity>;
+  visits?: readonly StopVisit[] | null;
 }) {
   const { byIndex, unmatched } = pairTripStops(stops ?? [], observations ?? []);
+  const visitPairs = pairTripVisits(stops ?? [], visits ?? []);
+  const hasVisits = Boolean(visits && visits.length);
   return (
     <div className="mt-3" data-testid="trip-stop-timeline">
       <p className="text-body leading-snug text-mute">
-        GPS: pozycja przed przystankiem, nie potwierdzony odjazd.
+        {hasVisits
+          ? "Faktyczny przejazd wykryty z kolejności przystanków. Postój (przyjazd i odjazd) tylko wtedy, gdy dwa pomiary trafiły przy przystanku."
+          : "GPS: pozycja przed przystankiem, nie potwierdzony odjazd."}
       </p>
       {stops && (
         <ol className="ml-2 mt-3 border-l-[3px] border-brand pl-5">
@@ -140,6 +190,35 @@ export default function TripStopTimeline({
                     </>
                   )}
                 </p>
+                {(visitPairs.byIndex.get(index) ?? []).map((visit) => {
+                  const minutes = visitDelayMinutes(visit);
+                  return (
+                    <p
+                      key={`${visit.tripId}|${visit.sequence}|${visit.scheduledMs}`}
+                      className="mt-1 text-body font-semibold"
+                      data-testid="stop-visit"
+                    >
+                      {visit.arrivedMs === null ? (
+                        <>
+                          Przejazd wykryty ({clock(visit.windowFromMs)}–{clock(visit.windowToMs)}),
+                          czas niepewny
+                        </>
+                      ) : (
+                        <span className={minutes === null ? "text-ink" : tone(minutes)}>
+                          {minutes === null ? "Przejazd" : delayText(minutes)} ·{" "}
+                          <span className="metric">{clock(visit.arrivedMs)}</span>
+                        </span>
+                      )}
+                      {visit.departedMs !== null && visit.dwellS !== null && (
+                        <>
+                          {" "}
+                          · odjazd <span className="metric">{clock(visit.departedMs)}</span> ·
+                          postój {visit.dwellS} s
+                        </>
+                      )}
+                    </p>
+                  );
+                })}
                 {proximity?.get(index) && (
                   <p className="mt-1 text-body text-mute" data-testid="stop-gps-proximity">
                     GPS w pobliżu o {clock(proximity.get(index)!.observedMs)} · odległość GPS ~

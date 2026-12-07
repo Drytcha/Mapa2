@@ -1,5 +1,12 @@
 import { captureStopProximity } from "./stopProximity";
 import {
+  detectStopVisit,
+  passageDelayMinutes,
+  progressChanged,
+  type TickSample,
+  type VehicleProgress,
+} from "./stopPassages";
+import {
   decodeGtfsRtEvidence,
   isCurrentRtEvidence,
   usableRtDelay,
@@ -11,7 +18,7 @@ import { stopObservationCandidate } from "./stopObservations";
 import { historyRouteSql, isExcludedHistoryRoute } from "../src/lib/core/historyRoutes";
 
 /**
- * Cloudflare Worker: wspólna historia kursów (D1, retencja 90 dni) + serwowanie aplikacji.
+ * Cloudflare Worker: wspólna historia kursów (D1, retencja 30 dni) + serwowanie aplikacji.
  *
  * 1. Cron (co minutę): pobiera pozycje GPS z zbiorkom.live i zapisuje/aktualizuje
  *    obserwacje kursów w D1 — tak samo, jak przeglądarka robi to w IndexedDB.
@@ -28,7 +35,9 @@ import { historyRouteSql, isExcludedHistoryRoute } from "../src/lib/core/history
  *   który dla użytkowników w Polsce jest tą samą strefą).
  */
 
-const MAX_HISTORY_DAYS = 90;
+// Retencja 30 dni: limit bazy D1 to 5 GB, a 90 dni przy ~1,17 kB na wiersz pozycji
+// dawało ~5,8 GB. Musi być zgodne z `MAX_HISTORY_DAYS` w `src/lib/analyticsHistoryStore.ts`.
+const MAX_HISTORY_DAYS = 30;
 /** Maksymalna liczba rekordów w jednej odpowiedzi API (frontend i tak filtruje po dniach). */
 const MAX_ROWS_PER_RESPONSE = 20_000;
 /** D1 przyjmuje do 100 statementów w `batch()`; zostawiamy zapas na limit rozmiaru. */
@@ -227,6 +236,39 @@ async function ensureStopSchema(db: D1Database): Promise<void> {
   stopSchemaReady = true;
 }
 
+// Ten sam wzór co w `worker/schema.sql`; wdrożenie zakłada tabele przy pierwszym cronie.
+let visitSchemaReady = false;
+async function ensureVisitSchema(db: D1Database): Promise<void> {
+  if (visitSchemaReady) return;
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS stop_visits (
+    date_id TEXT NOT NULL, hour INTEGER NOT NULL, line TEXT NOT NULL, vehicle_id TEXT NOT NULL,
+    trip_id TEXT NOT NULL, stop_sequence INTEGER NOT NULL, stop_name TEXT NOT NULL,
+    scheduled_ms INTEGER, observed_ms INTEGER NOT NULL, arrived_ms INTEGER, departed_ms INTEGER,
+    window_from_ms INTEGER NOT NULL, window_to_ms INTEGER NOT NULL, dwell_s INTEGER,
+    delay_min INTEGER, method TEXT NOT NULL,
+    PRIMARY KEY (date_id, line, vehicle_id, trip_id, stop_sequence, scheduled_ms)
+  )`,
+    )
+    .run();
+  await db
+    .prepare(
+      "CREATE INDEX IF NOT EXISTS idx_stop_visits_vehicle ON stop_visits (vehicle_id, date_id)",
+    )
+    .run();
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS vehicle_progress (
+    vehicle_id TEXT PRIMARY KEY, date_id TEXT NOT NULL, trip_id TEXT,
+    next_sequence INTEGER NOT NULL, next_stop_name TEXT NOT NULL, scheduled_ms INTEGER,
+    observed_ms INTEGER NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, near_since_ms INTEGER
+  )`,
+    )
+    .run();
+  visitSchemaReady = true;
+}
+
 let positionSchemaReady = false;
 async function ensurePositionSchema(db: D1Database): Promise<void> {
   if (positionSchemaReady) return;
@@ -246,6 +288,136 @@ async function ensurePositionSchema(db: D1Database): Promise<void> {
     )
     .run();
   positionSchemaReady = true;
+}
+
+/* -------------------------- Przejazdy przystanków -------------------------- */
+
+/**
+ * Jeden SELECT po kluczu głównym, potem decyzja per wóz: czy `next_sequence`
+ * wzrosło (przejazd), czy wóz stoi przy przystanku (postój z przyjazdem i
+ * odjazdem). Stan zapisujemy tylko wtedy, gdy naprawdę się zmienił.
+ */
+async function storeStopVisits(
+  db: D1Database,
+  list: RawZbiorkomPosition[],
+  tripIds: Map<string, string>,
+  cutoffDateId: string,
+): Promise<number> {
+  const samples: TickSample[] = [];
+  for (const pos of list) {
+    const vehicleId = String(pos.vehicle?.id ?? "").trim();
+    const line = String(pos.routeName ?? "").trim();
+    const location = pos.location;
+    const stop = pos.upcomingStops?.[0];
+    if (
+      !vehicleId ||
+      !line ||
+      !Array.isArray(location) ||
+      typeof location[0] !== "number" ||
+      typeof location[1] !== "number" ||
+      location[0] === 0 ||
+      location[1] === 0 ||
+      typeof stop?.sequence !== "number"
+    )
+      continue;
+    samples.push({
+      vehicleId,
+      line,
+      tripId: tripIds.get(vehicleId) ?? null,
+      observedMs: Number(pos.timestamp),
+      lat: location[1],
+      lon: location[0],
+      nextSequence: stop.sequence,
+      nextStopName: typeof stop.name === "string" ? stop.name : null,
+      scheduledMs:
+        typeof stop.scheduledDeparture === "number"
+          ? stop.scheduledDeparture
+          : typeof stop.scheduledArrival === "number"
+            ? stop.scheduledArrival
+            : null,
+    });
+  }
+  if (!samples.length) return 0;
+
+  const ids = [...new Set(samples.map((sample) => sample.vehicleId))];
+  const progressRows = await db
+    .prepare(
+      `SELECT vehicle_id AS vehicleId, trip_id AS tripId, next_sequence AS nextSequence,
+       next_stop_name AS nextStopName, scheduled_ms AS scheduledMs, observed_ms AS observedMs,
+       lat, lon, near_since_ms AS nearSinceMs
+       FROM vehicle_progress WHERE vehicle_id IN (${ids.map(() => "?").join(",")})`,
+    )
+    .bind(...ids)
+    .all<VehicleProgress>();
+  const previous = new Map(
+    (progressRows.results ?? []).map((row) => [String(row.vehicleId), row] as const),
+  );
+
+  const visitStmt = db.prepare(`INSERT INTO stop_visits
+    (date_id, hour, line, vehicle_id, trip_id, stop_sequence, stop_name, scheduled_ms,
+     observed_ms, arrived_ms, departed_ms, window_from_ms, window_to_ms, dwell_s, delay_min, method)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`);
+  const progressStmt = db.prepare(`INSERT INTO vehicle_progress
+    (vehicle_id, date_id, trip_id, next_sequence, next_stop_name, scheduled_ms, observed_ms, lat, lon, near_since_ms)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(vehicle_id) DO UPDATE SET
+      date_id = excluded.date_id, trip_id = excluded.trip_id,
+      next_sequence = excluded.next_sequence, next_stop_name = excluded.next_stop_name,
+      scheduled_ms = excluded.scheduled_ms, observed_ms = excluded.observed_ms,
+      lat = excluded.lat, lon = excluded.lon, near_since_ms = excluded.near_since_ms`);
+
+  const batch: D1PreparedStatement[] = [];
+  let visits = 0;
+  for (const sample of samples) {
+    const before = previous.get(sample.vehicleId) ?? null;
+    const { visit, progress } = detectStopVisit(before, sample);
+    if (!progress) continue;
+    if (visit) {
+      const observed = formatWarsawDateId(visit.observedMs);
+      batch.push(
+        visitStmt.bind(
+          observed.dateId,
+          observed.hour,
+          visit.line,
+          visit.vehicleId,
+          visit.tripId,
+          visit.stopSequence,
+          visit.stopName,
+          visit.scheduledMs,
+          visit.observedMs,
+          visit.arrivedMs,
+          visit.departedMs,
+          visit.windowFromMs,
+          visit.windowToMs,
+          visit.dwellS,
+          passageDelayMinutes(visit),
+          visit.method,
+        ),
+      );
+      visits += 1;
+    }
+    if (progressChanged(before, progress)) {
+      const observed = formatWarsawDateId(progress.observedMs);
+      batch.push(
+        progressStmt.bind(
+          progress.vehicleId,
+          observed.dateId,
+          progress.tripId,
+          progress.nextSequence,
+          progress.nextStopName,
+          progress.scheduledMs,
+          progress.observedMs,
+          progress.lat,
+          progress.lon,
+          progress.nearSinceMs,
+        ),
+      );
+    }
+  }
+  batch.push(db.prepare("DELETE FROM stop_visits WHERE date_id < ?").bind(cutoffDateId));
+  for (let i = 0; i < batch.length; i += D1_BATCH_CHUNK)
+    await db.batch(batch.slice(i, i + D1_BATCH_CHUNK));
+  return visits;
 }
 
 /* ------------------------------ Zbieracz GPS ------------------------------ */
@@ -437,7 +609,7 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
     );
   }
 
-  // Retencja: usuń rekordy starsze niż 90 dni (porównanie tekstowe YYYY-MM-DD jest
+  // Retencja: usuń rekordy starsze niż 30 dni (porównanie tekstowe YYYY-MM-DD jest
   // poprawne leksykalnie i korzysta z indeksu idx_trip_obs_date).
   batch.push(db.prepare("DELETE FROM trip_observations WHERE date_id < ?").bind(cutoffDateId));
   batch.push(db.prepare("DELETE FROM hourly_observations WHERE date_id < ?").bind(cutoffDateId));
@@ -518,6 +690,15 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
     console.log(`cron: próbek przed przystankiem ${stopCount}`);
   } catch (error) {
     console.error("cron: zapis obserwacji przed przystankiem nie powiódł się", error);
+  }
+  // Przejazdy przystanków: dowód z `upcomingStops[0].sequence`, nie prognoza.
+  // Osobna transakcja i własny `catch`, żeby awaria tej kolekcji nie zatrzymała historii.
+  try {
+    await ensureVisitSchema(db);
+    const visitCount = await storeStopVisits(db, list, tripIds, cutoffDateId);
+    if (visitCount) console.log(`cron: przejazdów przystanków ${visitCount}`);
+  } catch (error) {
+    console.error("cron: zapis przejazdów przystanków nie powiódł się", error);
   }
   return { saved: Math.max(0, saved), parsed: allPositions.length };
 }
@@ -672,6 +853,62 @@ export default {
         );
       } catch (error) {
         console.error("stops: D1 unavailable", error);
+        return jsonError(503, "D1 unavailable");
+      }
+    }
+
+    if (url.pathname === "/api/history/visits") {
+      const db = getDb(env);
+      if (!db)
+        return Response.json({ records: [], dbConfigured: false }, { headers: CORS_HEADERS });
+      const line = (url.searchParams.get("line") ?? "").trim();
+      const vehicle = (url.searchParams.get("vehicle") ?? "").trim();
+      if ((!line && !vehicle) || line.length > 100 || vehicle.length > 100)
+        return jsonError(400, "Select line or vehicle");
+      const today = formatWarsawDateId(Date.now()).dateId;
+      const earliest = shiftDateId(today, -(MAX_HISTORY_DAYS - 1));
+      const from = url.searchParams.get("from") ?? earliest;
+      const to = url.searchParams.get("to") ?? today;
+      const validDate = (value: string) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+        Number.isFinite(Date.parse(`${value}T12:00:00Z`)) &&
+        new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value;
+      if (!validDate(from) || !validDate(to) || from > to)
+        return jsonError(400, "Invalid date range");
+      const offsetParam = Number(url.searchParams.get("offset") ?? 0);
+      const offset = Number.isFinite(offsetParam) ? Math.max(0, Math.floor(offsetParam)) : 0;
+      try {
+        await ensureVisitSchema(db);
+        const rows = await db
+          .prepare(
+            `SELECT date_id AS dateId, hour, line, vehicle_id AS vehicleId, trip_id AS tripId,
+          stop_sequence AS sequence, stop_name AS stopName, scheduled_ms AS scheduledMs,
+          observed_ms AS observedMs, arrived_ms AS arrivedMs, departed_ms AS departedMs,
+          window_from_ms AS windowFromMs, window_to_ms AS windowToMs, dwell_s AS dwellS,
+          delay_min AS delayMin, method
+          FROM stop_visits
+          WHERE date_id >= ? AND date_id <= ? AND (? = '' OR line = ?) AND (? = '' OR vehicle_id = ?)
+            AND ${historyRouteSql("line")}
+          ORDER BY date_id DESC, observed_ms DESC, line, vehicle_id, stop_sequence
+          LIMIT ? OFFSET ?`,
+          )
+          .bind(
+            from > earliest ? from : earliest,
+            to < today ? to : today,
+            line,
+            line,
+            vehicle,
+            vehicle,
+            MAX_ROWS_PER_RESPONSE,
+            offset,
+          )
+          .all();
+        return Response.json(
+          { records: rows.results ?? [], dbConfigured: true, limit: MAX_ROWS_PER_RESPONSE },
+          { headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } },
+        );
+      } catch (error) {
+        console.error("visits: D1 unavailable", error);
         return jsonError(503, "D1 unavailable");
       }
     }

@@ -4,10 +4,12 @@ import TripStopTimeline from "./TripStopTimeline";
 import VehiclePositionReplay from "./VehiclePositionReplay";
 import {
   loadStopObservations,
+  loadStopVisits,
   loadVehiclePositions,
   formatLocalDateId,
   type HistoricalTripRecord,
   type StopObservation,
+  type StopVisit,
   type TimeOfDayFilter,
 } from "@/lib/analyticsHistoryStore";
 import { matchStopProximity, type StopProximity } from "@/lib/stopProximity";
@@ -52,6 +54,7 @@ export default function VehicleHistory({
   const [stops, setStops] = useState<HistoricalScheduledStop[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [observations, setObservations] = useState<StopObservation[] | null>(null);
+  const [visits, setVisits] = useState<StopVisit[] | null>(null);
   const [proximity, setProximity] = useState<Map<number, StopProximity>>(new Map());
   const [scheduleEstimated, setScheduleEstimated] = useState(false);
   const vehicles = useMemo(
@@ -79,6 +82,7 @@ export default function VehicleHistory({
     let cancelled = false;
     setStops(null);
     setObservations(null);
+    setVisits(null);
     setScheduleEstimated(false);
     setProximity(new Map());
     setLoading(true);
@@ -92,14 +96,27 @@ export default function VehicleHistory({
       line: selectedTrip.line,
       vehicle: selectedTrip.vehicleId,
     });
+    const visitRequest = loadStopVisits({
+      fromDate: selectedTrip.dateId,
+      toDate: selectedTrip.dateId,
+      line: selectedTrip.line,
+      vehicle: selectedTrip.vehicleId,
+    });
     void Promise.allSettled([
       import("@/lib/engine/gtfsStore").then(({ ensureGtfsSeeded }) => ensureGtfsSeeded()),
       observationRequest,
       loadVehiclePositions(selectedTrip.vehicleId, selectedTrip.dateId),
+      visitRequest,
     ])
-      .then(([storeResult, samplesResult, positionsResult]) => {
+      .then(([storeResult, samplesResult, positionsResult, visitsResult]) => {
         if (cancelled) return;
         const samples = samplesResult.status === "fulfilled" ? samplesResult.value : null;
+        const found = visitsResult.status === "fulfilled" ? visitsResult.value : null;
+        setVisits(
+          found === null
+            ? null
+            : found.filter((visit) => sourceTripId && visit.tripId === sourceTripId),
+        );
         const matching =
           samples?.filter((sample) => sourceTripId && sample.tripId === sourceTripId) ?? [];
         setObservations(
@@ -295,7 +312,12 @@ export default function VehicleHistory({
             </div>
           )}
           {!loading && (
-            <TripStopTimeline stops={stops} observations={observations} proximity={proximity} />
+            <TripStopTimeline
+              stops={stops}
+              observations={observations}
+              proximity={proximity}
+              visits={visits}
+            />
           )}
           <VehiclePositionReplay
             vehicle={selectedTrip.vehicleId}

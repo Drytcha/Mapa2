@@ -612,7 +612,7 @@ function MapPlanerWorkspace() {
     [favoritesOnlyFleet, visibleLiveBuses, favoriteBusIds],
   );
 
-  // Automatyczne zapisywanie obserwacji kursów GPS do lokalnej historii (IndexedDB, max 90 dni).
+  // Automatyczne zapisywanie obserwacji kursów GPS do lokalnej historii (IndexedDB, max 30 dni).
   useEffect(() => {
     if (liveVehicles.length === 0) return;
     void recordLiveVehiclesToHistory(liveVehicles);

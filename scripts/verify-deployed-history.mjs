@@ -23,8 +23,8 @@ try {
   await page.getByTestId("rail-analytics").click({ timeout: 30_000 });
   const sidebar = await page.getByTestId("map-info-sidebar").boundingBox();
   if (!sidebar || sidebar.width < 1200) throw new Error("Analityka nie zajmuje ekranu komputera");
-  await page.getByRole("button", { name: /Historia \(do 90 dni\)/ }).click({ timeout: 30_000 });
-  for (const days of [7, 30, 90]) {
+  await page.getByRole("button", { name: /Historia \(do 30 dni\)/ }).click({ timeout: 30_000 });
+  for (const days of [7, 30]) {
     await page.getByRole("button", { name: `${days} dni`, exact: true }).click();
     if (await page.getByLabel("Od daty").count())
       throw new Error("Daty widoczne poza własnym zakresem");
@@ -136,7 +136,7 @@ try {
   });
   await mobile.getByTestId("map-sidebar-toggle").click();
   await mobile.getByTestId("sidebar-nav-analytics").click();
-  await mobile.getByRole("button", { name: /Historia \(do 90 dni\)/ }).click();
+  await mobile.getByRole("button", { name: /Historia \(do 30 dni\)/ }).click();
   await mobile
     .getByTestId("history-hour-range")
     .getByRole("button", { name: /Szczyt poranny/ })
