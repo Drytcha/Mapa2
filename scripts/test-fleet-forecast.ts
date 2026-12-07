@@ -70,7 +70,7 @@ assert.equal(busDisplayDelay(predicted, now)?.source, "model");
 const marker = buildBusMarker(predicted, { kursowka: false, vehicleNumber: false }, false);
 assert.doesNotMatch(marker.html, /~-/);
 assert.doesNotMatch(marker.html, /--delay-bg:#64748b/);
-assert.match(marker.tooltip, /Prognoza następnego przystanku/);
+assert.match(marker.tooltip, /Następny przystanek/);
 assert.equal(computeLiveAnalytics([predicted]).rows[0].delayKnown, false);
 assert.equal(busDisplayDelay(predicted, now + 90_001), null, "stale prediction disappears");
 const actual = {
@@ -342,7 +342,7 @@ const proxBus: LiveBusVehicle = {
 assert.equal(busDisplayDelay(proxBus, proxNow)?.source, "gps-proximity");
 assert.match(
   buildBusMarker(proxBus, { kursowka: false, vehicleNumber: false }, false).tooltip,
-  /Szacunek z GPS przy przystanku \(nie odjazd\)/,
+  /GPS przy przystanku/,
 );
 assert.equal(computeLiveAnalytics([proxBus]).rows[0].delayKnown, false);
 assert.equal(busDisplayDelay(proxBus, proxNow + 120_001), null, "stale proximity disappears");
@@ -446,7 +446,7 @@ assert.equal(
 assert.equal(busDisplayDelay(legacyMissing, now)?.seconds, predicted.modelForecast?.delaySeconds);
 assert.match(
   buildBusMarker(legacyMissing, { kursowka: false, vehicleNumber: false }, false).tooltip,
-  /Prognoza następnego przystanku/,
+  /Następny przystanek/,
 );
 const noForecast = { ...legacyMissing, modelForecast: null };
 assert.equal(busDisplayDelay(noForecast, now)?.seconds, 0);

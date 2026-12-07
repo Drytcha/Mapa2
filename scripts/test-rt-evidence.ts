@@ -169,7 +169,7 @@ try {
   Date.now = oldNow;
   globalThis.fetch = oldFetch;
 }
-console.log("OK: cron zapisuje źródło prognozy i bliskość GPS bez fałszywego odjazdu");
+console.log("OK: cron zapisuje źródło czasu i bliskość GPS bez fałszywego odjazdu");
 
 const stopEventFeed = bytes(2, [
   ...text(1, "update"),

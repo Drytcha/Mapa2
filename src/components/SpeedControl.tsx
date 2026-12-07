@@ -153,7 +153,7 @@ export default function SpeedControl({
       ) : (
         <div className="mt-1.5 flex items-center justify-between gap-2">
           <p className="text-mini leading-relaxed text-mute">
-            Czas szacowany przez OSRM. Stała prędkość tego wozu:{" "}
+            Czas wyliczony przez OSRM. Stała prędkość tego wozu:{" "}
             <strong className="text-ink-soft">{assignedSpeed.toLocaleString("pl-PL")} km/h</strong>.
           </p>
           <button

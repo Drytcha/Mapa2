@@ -1,4 +1,4 @@
-import { busDisplayDelay, busScheduledDeparture } from "@/lib/busDisplayDelay";
+import { busDelayCaption, busDisplayDelay, busScheduledDeparture } from "@/lib/busDisplayDelay";
 import { loadAllHistoryRecords, type HistoricalTripRecord } from "@/lib/analyticsHistoryStore";
 import { findOfflineVehicles } from "@/lib/historyInsights";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -18,7 +18,6 @@ import {
   DELAY_STYLES,
   DEPARTURE_STYLE,
   delayTone,
-  describeDelay,
   formatDelay,
   formatVehicleNumber,
 } from "@/lib/delay";
@@ -450,7 +449,7 @@ export default function BusSearch({
                               ? `Planowy ${departure.toLowerCase()}`
                               : !display
                                 ? "Brak danych o opóźnieniu"
-                                : `${display.source === "legacy-unverified" ? (bus.legacyPositionDelay?.defaulted ? "Zero domyślne — brak danych ze źródła: " : "Niepotwierdzona wartość źródła GPS: ") : display.source === "gps-proximity" ? "Szacunek z GPS przy przystanku (nie odjazd): " : display.source === "model" ? "Prognoza następnego przystanku: " : display.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(display.seconds)} ${formatDelay(display.seconds)}`}
+                                : `${busDelayCaption(bus, display)} ${formatDelay(display.seconds)}`}
                           </span>
                         </span>
                       </button>

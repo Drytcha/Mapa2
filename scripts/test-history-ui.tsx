@@ -236,7 +236,7 @@ assert.match(tripSource, /potwierdzenie\s+odjazdów/);
 assert.match(tripSource, /<HistoricalTripDetail record=\{selectedTrip\}/);
 assert.match(tripSource, /history-trip-header/);
 assert.match(tripSource, /sticky -top-3/);
-assert.match(timeline, /Szacowana godzina według GPS/);
+assert.match(timeline, /Godzina według GPS/);
 assert.match(timeline, /border-l-\[3px\]/);
 assert.doesNotMatch(tripSource, /line-through/);
 const workflow = readFileSync(".github/workflows/deploy-cloudflare.yml", "utf8");

@@ -33,6 +33,7 @@ import { LINE_SEVEN_DUTY } from "./lineSevenDuty";
 import { fetchLiveBlocks } from "./liveBrigades";
 import { loadBuiltInData, peekBuiltInData, type DutySnapshotFile } from "./builtInData";
 import { idbGetKv, idbSetKv } from "./storage";
+import type { VehicleTripDuty } from "./gtfsStore";
 
 export const DUTY_VERIFICATION_ZONE = WARSAW_ZONE;
 
@@ -239,7 +240,8 @@ const WINDOW_MARGIN_MS = 5 * MINUTE;
 const NEAR_SCHEDULE_MINUTES = 25;
 const NETWORK_TTL_MS = 12 * 60 * MINUTE;
 const NETWORK_RETRY_MS = 3 * MINUTE;
-const MEMORY_MAX_AGE_MS = 30 * MINUTE;
+/** Pamięć brygady wozu ważna przez całą zmianę (dateId i tak musi pasować). */
+const MEMORY_MAX_AGE_MS = 12 * 60 * MINUTE;
 const GAP_MAX_MINUTES = 75;
 const MEMORY_STORAGE_KEY = "mapplaner.dutyMemory.v2";
 /** Wzorzec jest podejrzany, gdy mniej niż połowa kursów GTFS-RT ma w nim odpowiednik. */
@@ -729,8 +731,11 @@ function scorePair(bus: LiveBusVehicle, duty: DutyEntry, remembered: string | nu
   }
 
   const exactTrip = evidence === "trip" && timeScore === 100;
-  // Bez zgodnego numeru akceptujemy tylko twardy dowód: identyczny kurs.
-  if (!suffixMatch && !exactTrip) return null;
+  // Bez zgodnego numeru akceptujemy twarde dowody: identyczny kurs albo
+  // rozkładowy czas ścisłe w oknie brygady (dystans 0, timeScore 40).
+  // Remis i margines 15 punktów rozstrzyga unambiguousDutyAssignments.
+  const insideWindow = evidence === "schedule" && timeScore === 40;
+  if (!suffixMatch && !exactTrip && !insideWindow) return null;
 
   const operatorBonus =
     duty.operator && duty.operator !== "other" && bus.operatorKey !== "other"
@@ -1017,11 +1022,12 @@ export async function resolveFleetDuties(
       [...busTaken.values()]
         .filter(
           (pair) =>
-            pair.evidence === "trip" &&
             pair.suffixMatch &&
             pair.windowStart !== null &&
-            typeof pair.bus.tripStartMs === "number" &&
-            Math.abs(pair.windowStart - pair.bus.tripStartMs) <= 15_000,
+            ((pair.evidence === "trip" &&
+              typeof pair.bus.tripStartMs === "number" &&
+              Math.abs(pair.windowStart - pair.bus.tripStartMs) <= 15_000) ||
+              pair.evidence === "schedule"),
         )
         .map((pair) => [pair.bus.vehicleId, { dateId, code: pair.duty.code, at: now }]),
     );
@@ -1044,6 +1050,80 @@ export async function resolveFleetDuties(
     vehicles: vehicles.map((bus) => resolved.get(bus.vehicleId) ?? bus),
     missingDates,
   };
+}
+
+/**
+ * Zapasowe przypisanie brygady z kursu: autobus obsługuje ten sam kurs ciągle,
+ * więc kursówka dopasowanego kursu wprost wskazuje brygadę — także gdy rozkład
+ * brygad jeszcze się wczytuje albo nie rozstrzygał wozu. Kod zajęty przez
+ * inny wóz oraz kod wskazany przez więcej niż jeden wóz pomijamy (remis
+ * znaczy, że nie wiemy, który wóz jedzie). Nie ustawia `tripId` ani nie
+ * promuje szacunku GPS — to nadal rozkład jest źródłem.
+ */
+export async function assignTripFallbackDuties(
+  vehicles: LiveBusVehicle[],
+  now: number = Date.now(),
+): Promise<LiveBusVehicle[]> {
+  const eligible = vehicles.filter(
+    (bus) => bus.dutyStatus !== "confirmed" && KNOWN_OPERATIONAL_LINES.has(currentLine(bus)),
+  );
+  if (!eligible.length) return vehicles;
+  let getVehicleTripDuty: (bus: LiveBusVehicle) => Promise<VehicleTripDuty | null>;
+  try {
+    ({ getVehicleTripDuty } = await import("./gtfsStore"));
+  } catch {
+    return vehicles;
+  }
+
+  const taken = new Set(
+    vehicles
+      .filter((bus) => bus.dutyStatus === "confirmed" && bus.dutyCode)
+      .map((bus) => bus.dutyCode as string),
+  );
+  const claimCount = new Map<string, number>();
+  const candidates: Array<{ bus: LiveBusVehicle; trip: VehicleTripDuty; code: string }> = [];
+  await mapLimit(eligible, 4, async (bus) => {
+    const trip = await getVehicleTripDuty(bus);
+    if (!trip) return;
+    const code = fullDutyCode(trip.kursowkaCode);
+    if (!code) return;
+    candidates.push({ bus, trip, code });
+    claimCount.set(code, (claimCount.get(code) ?? 0) + 1);
+  });
+
+  const resolved = new Map<string, LiveBusVehicle>();
+  const memories: Array<[string, MemoryEntry]> = [];
+  for (const { bus, trip, code } of candidates) {
+    if (taken.has(code) || (claimCount.get(code) ?? 0) > 1) continue;
+    const suffix = observedBrigadeSuffix(bus.rawBrigade ?? bus.brigade);
+    const codeSuffix = code.split("/")[1] ?? "";
+    const suffixMatch = suffix !== null && suffix === codeSuffix;
+    const line = currentLine(bus);
+    const reason = trip.estimated
+      ? `Kurs dopasowany do rozkładu GTFS wskazuje brygadę ${code}. Źródło: GTFS.`
+      : `Kurs linii ${line} z ${clock(trip.tripStartMs)} należy do brygady ${code}. Źródło: GTFS (kursówka).`;
+    resolved.set(
+      bus.vehicleId,
+      withDutyResolution(bus, {
+        status: "confirmed",
+        code,
+        dutyLine: code.split("/")[0] ?? null,
+        evidence: trip.estimated ? "schedule" : "trip",
+        tripStartMs: trip.tripStartMs,
+        reason:
+          suffix !== null && !suffixMatch
+            ? `${reason} Numer z wozu był inny — rozstrzygnął kurs.`
+            : reason,
+      }),
+    );
+    if (suffixMatch) {
+      const dateId = serviceDateFor(bus, now);
+      memories.push([bus.vehicleId, { dateId, code: blockCodeFromBlock(code) ?? code, at: now }]);
+    }
+  }
+  if (memories.length) rememberDuties(memories);
+  if (!resolved.size) return vehicles;
+  return vehicles.map((bus) => resolved.get(bus.vehicleId) ?? bus);
 }
 
 /** Kursy GTFS i rozkład brygad bywają przesunięte o kilka minut. */

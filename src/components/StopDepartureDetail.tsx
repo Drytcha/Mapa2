@@ -61,11 +61,11 @@ export default function StopDepartureDetail({
       {direction.legendText && <p className="text-ink-soft">Kierunek: {direction.label}</p>}
       {departure.isRealtime ? (
         <p className="text-brand-ink">
-          GPS: {formatDelay(departure.delaySeconds)} · przewidywany{" "}
+          GPS: {formatDelay(departure.delaySeconds)} · odjazd{" "}
           {formatWarsawClock(departure.atMs + departure.delaySeconds * 1000)}
         </p>
       ) : (
-        <p className="text-mute">Według rozkładu; brak prognozy GPS.</p>
+        <p className="text-mute">Według rozkładu; brak danych GPS.</p>
       )}
       {departure.vehicleId ? (
         <p className="text-ink-soft">
