@@ -141,7 +141,7 @@ export default function TripStopTimeline({
       <p className="text-body leading-snug text-mute">
         {hasVisits
           ? "Faktyczny przejazd wykryty z kolejności przystanków. Postój (przyjazd i odjazd) tylko wtedy, gdy dwa pomiary trafiły przy przystanku."
-          : "GPS: szacunek przed przystankiem, nie potwierdzony odjazd."}
+          : "GPS: pozycja przed przystankiem, nie potwierdzony odjazd."}
       </p>
       {stops && (
         <ol className="ml-2 mt-3 border-l-[3px] border-brand pl-5">
@@ -175,9 +175,9 @@ export default function TripStopTimeline({
                               <s className="metric">{clock(stop.departureMs)}</s>{" "}
                               <strong
                                 className={`metric ${tone(delay.minutes)}`}
-                                title="Szacowana godzina według GPS"
+                                title="Godzina według GPS"
                               >
-                                ~{clock(stop.departureMs + delay.minutes * 60_000)}
+                                {clock(stop.departureMs + delay.minutes * 60_000)}
                               </strong>
                             </>
                           )}

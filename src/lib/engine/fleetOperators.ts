@@ -14,10 +14,10 @@ const OVERRIDES_STORAGE_KEY = "mapplaner.operator-overrides.v1";
 
 /**
  * Automatic assignment by fleet (side) number, based on the published fleet lists:
- *  - MZUK:  01–20 Solaris Urbino 12 hydrogen (to 45 with the purchase option),
- *           201–204 Solaris Urbino 12 / Mercedes Conecto LF (2025)
- *  - ŚKA:   3xx (Solaris Urbino 12/18, eCitaro) and 4xx (Mercedes O530G CNG),
- *           5xx (additional / leased vehicles)
+ *  - MZUK:  01–45 Solaris Urbino 12 hydrogen (01–20 delivered, 21–45 purchase option),
+ *           201–203 Solaris Urbino 12, 204 Mercedes Conecto LF (2025)
+ *  - ŚKA:   301–352 Solaris Urbino 12 (339+ IV gen), 401–406 Urbino 18,
+ *           407–416 Mercedes O530G C2, 501–503 Urbino 8.9 LE
  *  - ZDKiUM no longer runs vehicles (liquidated 1 Jan 2025).
  */
 export function classifyVehicleNumber(
@@ -31,6 +31,50 @@ export function classifyVehicleNumber(
   if (num >= 200 && num <= 299) return "mzuk";
   if (num >= 300 && num <= 599) return "ska";
   return "other";
+}
+
+/**
+ * Model wozu z numeru taborowego, gdy feed (GTFS-RT / zbiorkom) go nie podaje —
+ * dzięki temu karta autobusu pokazuje model dla każdego wozu. Tabela zweryfikowana
+ * na fototrans (stan floty 2026). Liczby spoza listy (np. nieopublikowane numery
+ * eCitaro Fuel Cell) zwracają `null` — wtedy obowiązuje model z feedu albo
+ * etykieta modelu zostaje ukryta.
+ */
+const VEHICLE_MODEL_RANGES: ReadonlyArray<readonly [number, number, string]> = [
+  [1, 45, "Solaris Urbino 12 Hydrogen"],
+  [101, 103, "Solaris Urbino 18"],
+  [104, 120, "Solaris Urbino 12"],
+  [201, 203, "Solaris Urbino 12"],
+  [204, 204, "Mercedes-Benz Conecto LF"],
+  [301, 352, "Solaris Urbino 12"],
+  [401, 406, "Solaris Urbino 18"],
+  [407, 416, "Mercedes-Benz O530G C2"],
+  [501, 503, "Solaris Urbino 8.9 LE"],
+];
+
+/** Pojedyncze numery w przedziale 301–352 z innym modelem niż Urbino 12. */
+const VEHICLE_MODEL_EXCEPTIONS: Readonly<Record<number, string>> = {
+  344: "Mercedes-Benz Conecto",
+  345: "Mercedes-Benz Conecto",
+  346: "Mercedes-Benz eCitaro",
+  347: "Mercedes-Benz Conecto",
+  348: "Mercedes-Benz Conecto",
+  350: "Güleryüz Ecoline 12LF",
+  351: "Güleryüz Ecoline 12LF",
+};
+
+/** Model z feedu ma pierwszeństwo; bez niego — numer taborowy z tabeli floty. */
+export function inferVehicleModel(vehicleId: string, feedModel?: string | null): string | null {
+  const feed = feedModel?.trim();
+  if (feed) return feed;
+  const num = Number.parseInt(vehicleId, 10);
+  if (!Number.isFinite(num)) return null;
+  const exception = VEHICLE_MODEL_EXCEPTIONS[num];
+  if (exception) return exception;
+  for (const [from, to, model] of VEHICLE_MODEL_RANGES) {
+    if (num >= from && num <= to) return model;
+  }
+  return null;
 }
 
 export function resolveWalbrzychOperator(

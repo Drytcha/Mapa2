@@ -252,7 +252,7 @@ export default function StopHistoryPanel({
             </summary>
             <p className="mt-1 text-tiny text-mute">
               Identyfikator z GTFS-RT jest podawany przez źródło, nie potwierdza odjazdu.
-              Dopasowanie rozkładowe jest szacunkowe; gdy pasuje kilka kursów, nie wybieramy
+              Dopasowanie rozkładowe bywa niejednoznaczne; gdy pasuje kilka kursów, nie wybieramy
               jednego. Czas to moment obserwacji GPS, nie odjazdu. Pokazano 200 najnowszych.
             </p>
             <div className="mt-2 max-h-96 overflow-auto divide-y divide-line">

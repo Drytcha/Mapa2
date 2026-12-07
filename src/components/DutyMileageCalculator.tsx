@@ -704,7 +704,7 @@ export default function DutyMileageCalculator({
 
               {result.deadheadMeters > 0 && (
                 <p className="rounded-lg bg-surface/75 px-2.5 py-1.5 text-2sm font-semibold text-ink-soft">
-                  Razem z szacowanymi przejazdami między krańcami:{" "}
+                  Razem z przejazdami między krańcami:{" "}
                   <strong className="metric text-brand-ink">
                     {formatKmExact2(result.totalWithDeadheadMeters)}
                   </strong>

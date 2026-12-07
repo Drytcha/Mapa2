@@ -1,3 +1,4 @@
+import { describeDelay } from "./delay";
 import type { LiveBusVehicle } from "./types";
 
 /** Reproduce the source conversion used before PR #170, without changing measurements. */
@@ -62,6 +63,31 @@ export function busDisplayDelay(
   if (legacy && legacy.seconds !== null && Number.isFinite(legacy.seconds))
     return { seconds: legacy.seconds, source: "legacy-unverified" };
   return null;
+}
+
+/**
+ * Podpis opóźnienia w karcie/znaczniku autobusu — jedno źródło dla wszystkich
+ * widoków. Kolejność źródeł bez zmian (patrz `busDisplayDelay`); zmieniony jest
+ * wyłącznie tekst: faktycznie wskazujemy źródło i pomiar, bez „szacunku”
+ * i „prognozy”.
+ */
+export function busDelayCaption(
+  bus: LiveBusVehicle,
+  display: NonNullable<ReturnType<typeof busDisplayDelay>>,
+): string {
+  const prefix =
+    display.source === "legacy-unverified"
+      ? bus.legacyPositionDelay?.defaulted
+        ? "Zero domyślne — brak danych ze źródła: "
+        : "Niepotwierdzona wartość źródła GPS: "
+      : display.source === "gps-proximity"
+        ? "GPS przy przystanku: "
+        : display.source === "model"
+          ? "Następny przystanek: "
+          : display.source === "trip-update"
+            ? "GTFS-RT: "
+            : "";
+  return `${prefix}${describeDelay(display.seconds)}`;
 }
 
 /** Timetable departure, not confirmation that the vehicle is waiting. */

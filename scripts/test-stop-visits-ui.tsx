@@ -108,7 +108,7 @@ assert.doesNotMatch(coarse, /Punktualnie|Opóźnienie/, "bez dowodu nie ma werdy
 const withoutVisits = renderToStaticMarkup(
   <TripStopTimeline stops={plan} observations={null} visits={null} />,
 );
-assert.match(withoutVisits, /GPS: szacunek przed przystankiem/);
+assert.match(withoutVisits, /GPS: pozycja przed przystankiem/);
 assert.match(withoutVisits, /Planowo/);
 
 console.log("OK: przejazdy przystanków w osi kursu — dopasowanie, opóźnienie, postój, brak dowodu");

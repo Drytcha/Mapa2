@@ -218,7 +218,7 @@ try {
   assert.ok(estimatedRun.stops.every((s) => !s.passed));
   const estimatedRoute = await getVehicleRouteOverlay(scheduleBus);
   assert.equal(estimatedRoute?.estimated, true);
-  assert.match(estimatedRoute?.title ?? "", /przypuszczalny/);
+  assert.match(estimatedRoute?.title ?? "", /kurs z rozkładu/);
 } finally {
   Date.now = originalNow;
 }

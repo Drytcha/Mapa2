@@ -82,7 +82,7 @@ const groups: DepartureLineGroup[] = [
 const board = renderToStaticMarkup(<NextDeparturesBoard groups={groups} now={NOW} />);
 assert.match(board, /10:05/);
 assert.match(board, /za 5 min/);
-assert.match(board, /przewidywany 10:30/);
+assert.match(board, /odjazd 10:30/);
 assert.match(board, /za 30 min/);
 assert.ok(!board.includes("09:55"), "kurs z przeszłości nie może być na tablicy");
 assert.match(board, /data-testid="board-departure"/);
@@ -99,7 +99,7 @@ assert.match(legend, /\(linia 9\)/);
 assert.match(legend, /Kolory punktualności/);
 assert.match(legend, /Opóźnienie do 3 min/);
 assert.match(legend, /Na czas \/ przyspieszenie do 1 min/);
-assert.match(legend, /Brak prognozy GPS \(czas z rozkładu\)/);
+assert.match(legend, /Brak danych GPS \(czas z rozkładu\)/);
 assert.match(legend, /Kurs bez litery = kurs podstawowy/);
 assert.ok(
   !/Boguszowa-Gorc/.test(legend),

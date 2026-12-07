@@ -2674,7 +2674,7 @@ export async function getVehicleRouteOverlay(bus: LiveBusVehicle): Promise<{
   const polylines = repaired.polylines.length > 0 ? repaired.polylines : [path];
   const route = store.base.routesById.get(trip.routeId);
   return {
-    title: `Trasa linii ${bus.routeName || trip.routeShort}${match?.estimated ? " (przypuszczalny kurs z rozkładu)" : ""}`,
+    title: `Trasa linii ${bus.routeName || trip.routeShort}${match?.estimated ? " (kurs z rozkładu)" : ""}`,
     color: route?.color || bus.routeColor || "#0d4f3b",
     polylines,
     stops,
@@ -2713,6 +2713,39 @@ export async function getVehicleDestinations(
     if (last?.name) out.set(bus.vehicleId, match?.estimated ? `Plan: ${last.name}` : last.name);
   }
   return out;
+}
+
+/** Kurs wozu i dane z kursówki potrzebne do przypisania brygady z rozkładu. */
+export interface VehicleTripDuty {
+  /** Kurs dopasowany pośrednio (bez potwierdzenia z trasy ani przystanków). */
+  estimated: boolean;
+  /** Kod kursówki z GTFS, np. "18/04"; pusty, gdy kurs nie ma kursówki. */
+  kursowkaCode: string;
+  /** Rozkładowy start kursu (ms). */
+  tripStartMs: number;
+}
+
+/**
+ * Kurs, którym wóz jedzie teraz, wraz z kursówką — autobus obsługuje ten sam
+ * kurs ciągle, więc kursówka z rozkładu wprost wskazuje brygadę. Zwraca
+ * `null`, gdy kursu nie da się dopasować, gdy nie ma on kursówki albo gdy
+ * w dniu dopasowanego kursu jego serwis nie jest aktywny.
+ */
+export async function getVehicleTripDuty(bus: LiveBusVehicle): Promise<VehicleTripDuty | null> {
+  const match = await resolveVehicleTrip(bus);
+  if (!match) return null;
+  const store = await ensureGtfsSeeded();
+  const trip = store.base.rawTripsById.get(match.tripId);
+  if (!trip) return null;
+  const dateKey = Number(
+    DateTime.fromMillis(match.dayStartMs, { zone: ZONE }).toFormat("yyyyMMdd"),
+  );
+  if (!store.base.serviceIdsByDate.get(dateKey)?.has(trip.serviceId)) return null;
+  return {
+    estimated: Boolean(match.estimated),
+    kursowkaCode: trip.kursowkaCode,
+    tripStartMs: match.dayStartMs + trip.startMinutes * 60_000,
+  };
 }
 
 /**

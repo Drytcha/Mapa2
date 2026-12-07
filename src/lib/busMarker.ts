@@ -1,11 +1,10 @@
-import { busDisplayDelay, busScheduledDeparture } from "./busDisplayDelay";
+import { busDelayCaption, busDisplayDelay, busScheduledDeparture } from "./busDisplayDelay";
 import { fullDutyCode } from "./core/dutyCode";
 import { escapeHtml, formatDutyCode, isSameDutyLine, parseDutyPair } from "./core/text";
 import {
   DELAY_STYLES,
   DEPARTURE_STYLE,
   delayTone,
-  describeDelay,
   formatDelay,
   formatSpeed,
   formatVehicleNumber,
@@ -106,7 +105,7 @@ export function buildBusMarker(
     ? `Planowy ${departure.toLowerCase()}`
     : !display
       ? "Brak danych o opóźnieniu"
-      : `${display.source === "legacy-unverified" ? (bus.legacyPositionDelay?.defaulted ? "Zero domyślne — brak danych ze źródła: " : "Niepotwierdzona wartość źródła GPS: ") : display.source === "gps-proximity" ? "Szacunek z GPS przy przystanku (nie odjazd): " : display.source === "model" ? "Prognoza następnego przystanku: " : display.source === "trip-update" ? "GTFS-RT (prognoza): " : ""}${describeDelay(display.seconds)}`;
+      : busDelayCaption(bus, display);
 
   const bearing = hasBearing ? ((bus.bearing! % 360) + 360) % 360 : 0;
   const direction = hasBearing
