@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 
 const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as {
@@ -63,5 +64,16 @@ for (const name of covered) {
     `test:unit → ${name} nie może budować aplikacji (build ma osobny krok w CI)`,
   );
 }
+
+// Pliki robocze (`.dump.ts`, `.dbg.ts`) nie mogą wejść do repo: trafiają pod
+// lint/`format` dopiero w CI i wywalają build, choć lokalnie nikt ich nie widzi.
+const trackedScripts = execSync("git ls-files scripts", { encoding: "utf8" })
+  .split("\n")
+  .filter(Boolean);
+assert.deepEqual(
+  trackedScripts.filter((file) => /^scripts\/\.[^/]+\.(ts|tsx|mjs|js)$/.test(file)),
+  [],
+  "pliki robocze (scripts/.foo.ts) nie mogą być commitowane — psują lint i format w CI",
+);
 
 console.log(`OK: ${covered.size} skryptów w test:unit, brak pominiętych testów poza E2E`);
