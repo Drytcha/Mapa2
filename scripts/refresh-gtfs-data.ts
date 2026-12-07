@@ -153,12 +153,19 @@ export function buildStopsFromGtfs(
   }
   const previousZones = new Map<string, string>();
   for (const row of previous) {
-    if (row.zone) previousZones.set(`${row.id}|${row.name}`, row.zone);
+    if (row.zone && isTicketZone(row.zone.trim().toUpperCase())) {
+      previousZones.set(`${row.id}|${row.name}`, row.zone.trim().toUpperCase());
+    }
   }
-  const zoneFor = (id: number, name: string) =>
-    previousZones.get(`${id}|${name}`) ??
-    previous.find((row) => row.id === id)?.zone ??
-    previous.find((row) => row.name.trim().toLowerCase() === name.toLowerCase())?.zone;
+  /** Strefa biletowa z dowolnego wpisu tego samego przystanku w snapshocie. */
+  const zoneFor = (id: number, name: string) => {
+    const byId = previousZones.get(`${id}|${name}`);
+    if (byId) return byId;
+    const sameId = previous.find((row) => row.id === id);
+    if (sameId?.zone) return sameId.zone.trim().toUpperCase();
+    const sameName = previous.find((row) => row.name.trim().toLowerCase() === name.toLowerCase());
+    return sameName?.zone ? sameName.zone.trim().toUpperCase() : "";
+  };
 
   const foldCache = new Map<string, string>();
   const fold = (value: string) => {
@@ -207,7 +214,14 @@ export function buildStopsFromGtfs(
     // `zone_id` z GTFS to numer strefy taryfowej („0”), a w snapshocie `zone`
     // to strefa biletowa („A”, „AH”) — różnych rzeczy nie mieszamy.
     const gtfsZone = (row.zone_id ?? "").trim().toUpperCase();
-    const zone = (isTicketZone(gtfsZone) ? gtfsZone : "") || before?.zone || zoneFor(id, name);
+    const previousZone = (before?.zone ?? "").trim().toUpperCase();
+    const zone =
+      (isTicketZone(gtfsZone) ? gtfsZone : "") ||
+      (isTicketZone(previousZone) ? previousZone : "") ||
+      // Plik mógł już zostać nadpisany numerem strefy („0”) — wtedy strefę
+      // odtwarzamy z dowolnego wpisu tego samego przystanku w snapshocie.
+      (isTicketZone(zoneFor(id, name)) ? zoneFor(id, name) : "") ||
+      before?.zone;
     const next: OfficialStopRow = {
       id,
       name,
