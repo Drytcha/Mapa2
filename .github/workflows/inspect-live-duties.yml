@@ -42,25 +42,33 @@ jobs:
             const j = JSON.parse(fs.readFileSync("/tmp/pos.json", "utf8"));
             const list = Array.isArray(j.positions) ? j.positions : [];
             const line = (process.env.LINE || "5").trim().toUpperCase();
-            console.log("pozycji:", list.length);
             const rows = list
               .filter((p) => String(p.routeName ?? "").trim().toUpperCase() === line)
-              .map((p) => ({
-                woz: String(p.vehicle?.id ?? ""),
-                brygada: JSON.stringify(p.brigade ?? null),
-                model: p.vehicle?.model ?? null,
-                cel: p.headsign ?? p.destination ?? null,
-                czas: new Date(p.timestamp ?? Date.now()).toISOString(),
-                delay: p.delay ?? null,
-                nastepny: (p.upcomingStops ?? [])[0]?.name ?? null,
-                tStart: (p.upcomingStops ?? [])[0]?.scheduledDeparture ?? null,
-              }))
+              .map((p) => {
+                const st = (p.upcomingStops ?? [])[0] ?? {};
+                const t = (st.scheduledDeparture ?? st.scheduledArrival) ?? null;
+                return {
+                  woz: String(p.vehicle?.id ?? ""),
+                  brygada: String(p.brigade ?? "(brak)"),
+                  kurs: String(p.tripId ?? "(brak)"),
+                  cel: String(p.headsign ?? p.destination ?? ""),
+                  start: t ? new Date(t).toISOString().slice(11, 16) : "-",
+                  opoznienie: p.delay ?? null,
+                };
+              })
               .sort((a, b) => a.woz.localeCompare(b.woz));
-            console.table(rows);
+            // Adnotacje zamiast logów: logi Actions w tym sandboxie nie są dostępne,
+            // a adnotacje czyta się przez API (check-runs/{id}/annotations).
+            for (const r of rows) {
+              console.log(
+                `::warning title=woz ${r.woz} linia ${line}::brygada=${r.brygada} kurs=${r.kurs} start=${r.start} cel=${r.cel} opoznienie=${r.opoznienie}`,
+              );
+            }
             const all = list.map((p) => String(p.brigade ?? "").trim()).filter(Boolean);
             const empty = list.filter((p) => !String(p.brigade ?? "").trim()).length;
-            console.log("brygady niepuste:", all.length, "puste:", empty);
-            console.log("przykłady:", [...new Set(all)].slice(0, 25).join(", "));
+            console.log(
+              `::warning title=podsumowanie::pojazdow=${list.length} linia${line}=${rows.length} brygady_niepuste=${all.length} brygady_puste=${empty}`,
+            );
           '
           echo "::group::GTFS-RT tripUpdates (pierwsze 40 linii)"
           curl -fsSL -k --max-time 60 --retry 2 \
