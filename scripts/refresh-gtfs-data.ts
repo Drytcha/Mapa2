@@ -132,26 +132,41 @@ export function buildStopsFromGtfs(
     linesByStop.set(stopTime.stop_id, set);
   }
 
+  /**
+   * Dopasowanie do poprzedniego snapshotu. Kluczem jest **`stop_id` z GTFS**,
+   * bo `id` w `walbrzych-official-stops.json` to właśnie `stop_id` (a
+   * `stop_visits` w D1 wskazują przystanek po `id`). Nazwa bywa inna (spacje,
+   * myślniki, literówki typu „Faurecia” → „Forvia”), więc nie może być kluczem
+   * głównym — inaczej ten sam peron dostaje nowe `id`, a historia ląduje na
+   * obcym przystanku. Kolejność: `stop_id`, ta sama para id+nazwa, nazwa,
+   * nazwa po normalizacji, współrzędne (≈40 m).
+   */
+  const previousById = new Map<number, OfficialStopRow>();
   const previousByKey = new Map<string, OfficialStopRow>();
   const previousByName = new Map<string, OfficialStopRow>();
   for (const row of previous) {
+    if (!previousById.has(row.id)) previousById.set(row.id, row);
     previousByKey.set(`${row.id}|${row.name}`, row);
-    previousByName.set(row.name.trim().toLowerCase(), row);
+    if (!previousByName.has(row.name.trim().toLowerCase())) {
+      previousByName.set(row.name.trim().toLowerCase(), row);
+    }
   }
+  const foldCache = new Map<string, string>();
+  const fold = (value: string) => {
+    const hit = foldCache.get(value);
+    if (hit !== undefined) return hit;
+    const folded = foldComparable(value);
+    foldCache.set(value, folded);
+    return folded;
+  };
 
-  /**
-   * Dopasowanie do poprzedniego snapshotu. `id` i `zone` zostają z historii, bo
-   * `stop_visits` w D1 wskazują przystanek po `id` — gdyby GTFS przenumerował
-   * słupki, archiwum rozjechałoby się ze mapą. Kolejność: dokładnie ta sama
-   * para id+nazwa, nazwa, nazwa po normalizacji, współrzędne (≈40 m).
-   */
-  const matchPrevious = (row: Record<string, string>, name: string) => {
-    const exact = previousByKey.get(`${numericId(row.stop_id ?? "", 0)}|${name}`);
-    if (exact) return exact;
+  const matchPrevious = (row: Record<string, string>, name: string, id: number) => {
+    const byId = previousById.get(id);
+    if (byId) return byId;
     const byName = previousByName.get(name.toLowerCase());
     if (byName) return byName;
-    const folded = foldComparable(name);
-    const byFold = previous.find((item) => foldComparable(item.name) === folded);
+    const folded = fold(name);
+    const byFold = previous.find((item) => fold(item.name) === folded);
     if (byFold) return byFold;
     const lat = Number(row.stop_lat);
     const lon = Number(row.stop_lon);
@@ -170,8 +185,11 @@ export function buildStopsFromGtfs(
   stops.forEach((row, index) => {
     const name = (row.stop_name ?? "").trim();
     if (!name) return;
-    const before = matchPrevious(row, name);
-    let id = before?.id ?? numericId(row.stop_id ?? "", index);
+    const gtfsId = numericId(row.stop_id ?? "", index);
+    const before = matchPrevious(row, name, gtfsId);
+    // `id` zostaje z historii; bez historii bierzemy `stop_id` z GTFS, a przy
+    // kolizji przesuwamy, żeby dwa przystanki nie miały tego samego `id`.
+    let id = before?.id ?? gtfsId;
     while (usedIds.has(id)) id += 1;
     usedIds.add(id);
     const lines = [...(linesByStop.get(row.stop_id) ?? [])].sort((a, b) =>
