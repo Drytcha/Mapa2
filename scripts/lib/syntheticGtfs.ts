@@ -13,6 +13,8 @@ export interface SyntheticGtfsOptions {
   stopsPerTrip?: number;
   shapes?: number;
   pointsPerShape?: number;
+  /** Data końca rozkładu w `feed_info.txt` (YYYYMMDD); domyślnie 20261231. */
+  feedEndDate?: string;
 }
 
 export interface SyntheticGtfs {
@@ -51,7 +53,7 @@ export function buildSyntheticGtfs(options: SyntheticGtfsOptions = {}): Syntheti
 
   files["feed_info.txt"] =
     "feed_publisher_name,feed_publisher_url,feed_lang,feed_start_date,feed_end_date,feed_version\n" +
-    "Syntetyk,https://example.com,pl,20261101,20261231,bench\n";
+    `Syntetyk,https://example.com,pl,20261101,${options.feedEndDate ?? "20261231"},bench\n`;
   files["agency.txt"] =
     "agency_id,agency_name,agency_url,agency_timezone\n" +
     "MZUK,ZDKiUM Wałbrzych,https://example.com,Europe/Warsaw\n";

@@ -43,6 +43,8 @@ i `import.meta.glob` w wersjach dostępnych od Node 20.3+/22).
 | `npm run deploy:worker` | `build:worker` + `wrangler deploy` (aplikacja + API + cron)            |
 | `npm run worker:logs`   | `wrangler tail` — logi crona i API na żywo                             |
 | `npm run bench:load`    | Benchmark wczytywania GTFS (wymaga Playwright)                         |
+| `npm run db:refresh`    | Przystanki + roster z aktualnej paczki GTFS (`--dry-run`, `--zip`)     |
+| `npm run db:check`      | Exit 1, gdy `src/data/*.json` są starsze niż paczka GTFS               |
 
 Pojedyncze zestawy uruchamia się przez `npm run test:<nazwa>`, np.
 `npm run test:journey-planner`, `npm run test:bus`, `npm run test:route-editor`.
@@ -252,7 +254,34 @@ Stan wozu trzyma `vehicle_progress` (jeden wiersz na pojazd, zapisywany tylko pr
 zmianie przystanku/kursu/postoju albo po 2 min). W UI oś kursu
 (`TripStopTimeline`) pokazuje przejazd zamiast szacunku, gdy dowód istnieje.
 
-- **assets** serwują zbudowaną aplikację z `dist/` (SPA, base `/`).
+### Baza przystanków a paczka GTFS (`npm run db:refresh`)
+
+`src/data/walbrzych-official-stops.json` (555 przystanków) powstał z GTFS i od
+jego `lines` zależy przypisanie przejazdu do linii — snapshot z 19.11.2026 nie
+miał linii 30 (uruchomionej 1.12.2026), więc przejazdy tej linii trafiały do
+`stop_visits` bez czasu. Dziś plik odświeża jedna komenda:
+
+```bash
+npm run db:refresh             # pobiera GTFS (full) i zapisuje przystanki + roster
+npm run db:refresh -- --zip src/assets/walbrzych-gtfs.zip
+npm run db:refresh -- --dry-run   # raport: co by się zmieniło
+npm run db:check                  # bramka CI: exit 1 przy nieaktualnych danych
+```
+
+- `lines` są liczone z `stop_times` → `trips` → `routes` (nie z listy w źródle),
+  więc nowa linia pojawia się w przystankach sama; pusty `lines` zostaje dla
+  peronów bez kursów — `findStopPoint()` czyta go jako „każda linia”.
+- `id` i `zone` przystanku są dziedziczone ze snapshotu (nawet po zmianie nazwy
+  w GTFS), bo `stop_visits` w D1 wskazują przystanek po `id`.
+- roster (`live-duty-operators.json`, `live-duty-snapshot.json`) powstaje z tej
+  samej paczki (`build-duty-operators.ts --full`), żeby przystanki i brygady nie
+  rozjechały się na dwóch źródłach.
+- Strażnicy: < 300 przystanków, brak `trips.txt`/`stop_times.txt` albo brak linii
+  30 w paczce obejmującej grudzień → przerwanie bez zapisu (wariant publiczny
+  `GTFS.zip` nie ma linii 30).
+- Gdy generator zmieni przewoźnika kursówki, podbij `DUTY_SCHEMA_VERSION`
+  (`src/lib/engine/gtfsStore.ts`), inaczej przeglądarki z gotową bazą pokażą
+  stare wartości do 12 h.
 
 Frontend scala rekordy zdalne z lokalnymi po `id` (`loadAllHistoryRecords()`),
 dlatego klucz kursu, jednostki i `tripId` muszą być liczone **identycznie** po
