@@ -42,33 +42,39 @@ jobs:
             const j = JSON.parse(fs.readFileSync("/tmp/pos.json", "utf8"));
             const list = Array.isArray(j.positions) ? j.positions : [];
             const line = (process.env.LINE || "5").trim().toUpperCase();
-            const rows = list
-              .filter((p) => String(p.routeName ?? "").trim().toUpperCase() === line)
-              .map((p) => {
-                const st = (p.upcomingStops ?? [])[0] ?? {};
-                const t = (st.scheduledDeparture ?? st.scheduledArrival) ?? null;
-                return {
-                  woz: String(p.vehicle?.id ?? ""),
-                  brygada: String(p.brigade ?? "(brak)"),
-                  kurs: String(p.tripId ?? "(brak)"),
-                  cel: String(p.headsign ?? p.destination ?? ""),
-                  start: t ? new Date(t).toISOString().slice(11, 16) : "-",
-                  opoznienie: p.delay ?? null,
-                };
-              })
-              .sort((a, b) => a.woz.localeCompare(b.woz));
-            // Adnotacje zamiast logów: logi Actions w tym sandboxie nie są dostępne,
-            // a adnotacje czyta się przez API (check-runs/{id}/annotations).
+            const rows = list.map((p) => {
+              const st = (p.upcomingStops ?? [])[0] ?? {};
+              const t = (st.scheduledDeparture ?? st.scheduledArrival) ?? null;
+              return {
+                woz: String(p.vehicle?.id ?? ""),
+                linia: String(p.routeName ?? "").trim().toUpperCase(),
+                brygada: String(p.brigade ?? "(brak)"),
+                kurs: String(p.tripId ?? "(brak)"),
+                start: t ? new Date(t).toISOString().slice(11, 16) : "-",
+              };
+            });
+            const note = (title, message) =>
+              console.log(`::warning title=${title}::${message}`);
+
+            note("pola pozycji", Object.keys(list[0] ?? {}).join(","));
+            for (const r of rows.filter((r) => r.linia === line))
+              note(`linia ${line} woz ${r.woz}`,
+                `brygada=${r.brygada} kurs=${r.kurs} start=${r.start}`);
+
+            // Czy numer brygady jest unikalny w obrebie linii? Jesli nie, to nie
+            // jest numerem brygady (kursowki), tylko innym sygnalem.
+            const perLine = new Map();
             for (const r of rows) {
-              console.log(
-                `::warning title=woz ${r.woz} linia ${line}::brygada=${r.brygada} kurs=${r.kurs} start=${r.start} cel=${r.cel} opoznienie=${r.opoznienie}`,
-              );
+              const key = r.linia;
+              const set = perLine.get(key) ?? new Map();
+              set.set(r.brygada, (set.get(r.brygada) ?? 0) + 1);
+              perLine.set(key, set);
             }
-            const all = list.map((p) => String(p.brigade ?? "").trim()).filter(Boolean);
-            const empty = list.filter((p) => !String(p.brigade ?? "").trim()).length;
-            console.log(
-              `::warning title=podsumowanie::pojazdow=${list.length} linia${line}=${rows.length} brygady_niepuste=${all.length} brygady_puste=${empty}`,
-            );
+            for (const [ln, counts] of [...perLine].sort())
+              note(`linia ${ln} sygnaly`,
+                [...counts].map(([b, n]) => `${b}x${n}`).join(" "));
+            note("podsumowanie",
+              `pojazdow=${rows.length} linii=${perLine.size} grup_duplikat=${[...perLine.values()].filter((m) => [...m.values()].some((n) => n > 1)).length}`);
           '
           echo "::group::GTFS-RT tripUpdates (pierwsze 40 linii)"
           curl -fsSL -k --max-time 60 --retry 2 \
