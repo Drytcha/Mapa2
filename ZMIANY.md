@@ -1,5 +1,36 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0a. Brygada z licznika wozu, nie z brygady (5/02 zamiast 5/01)
+
+**Objaw.** 7.12.2026, ~21:47, wóz #10 na linii 5: karta pokazywała „Brygada 5/02”,
+a powinna „5/01”.
+
+**Przyczyna.** Pole `brigade` w źródle pozycji (`api.zbiorkom.live`) to **licznik
+wozu**, nie numer brygady. Sprawdzone na żywej paczce (`Inspect live duty evidence`):
+na linii 5 „02” podawały dwa wozy (#10 i #349), na linii 12 — dwa razy „02” i raz
+„01”. Do tego w tym dniu 5/02 jeździ dla ŚKA, a #10 to MZUK (Solaris hydrogen),
+więc numer wskazywał kursówkę innej firmy. Dopasowanie po samym czasie akceptowało
+5/02 (okno 21:35–22:05 = czas kursu), a remis rozstrzygał bonus +45 pkt za „zgodny
+numer” — prawdziwa brygada 5/01 przegrywała przez licznik.
+
+**Poprawka (`src/lib/engine/brigadeVerification.ts`)**
+- `repeatedSignals(buses)`: numer, który na tej samej linii nosi więcej niż jeden wóz,
+  nie jest dowodem brygady — nie wskazuje brygady i nie blokuje jej innym wozom.
+- `operatorCompatible(bus, duty)`: brygada innego przewoźnika niż wóz jest odrzucana
+  (wcześniej tylko −12 pkt kary, czyli dała się przegonić bonusowi za numer).
+- `STRONG_BONUS = 120`: mocny dowód (dokładny kurs albo zgodny, unikalny numer) bije
+  słaby („mieści się w oknie czasowym”), więc licznik nie wygrywa z kursem.
+- Gdy sędzia „po wozie” i „po brygadzie” się nie zgadzają, rozstrzyga jakość dowodu.
+- Brak kursu i brak najbliższego przystanku → brak dowodu z okna (samo „jest teraz”
+  nie pasuje do żadnej godziny).
+- Karta mówi wprost: „Numer 02 z wozu powtarza się dziś na linii 5 (to licznik wozu,
+  nie brygada)”, zamiast twierdzić, że numer wskazuje brygadę.
+- `MEMORY_STORAGE_KEY` → `v3`: unieważnia zapamiętane brygady zapisane przez wersję,
+  która myliła licznik z brygadą (inaczej zły przydział trzymałby się do 12 h).
+- Test: `scripts/test-brigade-signal.ts` (w `test:unit`) — scenariusz ze zrzutu
+  ekranu, dwa wozy z tym samym licznikiem, brygada innego przewoźnika, remis
+  dwóch wozów na jednym kursie, unikalny numer.
+
 ## 0. Klik w autobus: model każdego wozu, brygada z kursu, komunikaty bez „szacunku"
 
 **Klik w autobus — model.** Niektóre wozy nie miały modelu, bo feed go nie podawał.
