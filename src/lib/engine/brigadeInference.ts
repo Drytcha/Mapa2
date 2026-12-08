@@ -80,6 +80,11 @@ type Candidate = {
   minutesOffWindow: number;
 };
 
+/** Kody brygad w jednym zapisie (`5-01` z rozkładu = `5/01` w UI). */
+function normalizeCode(code: string): string {
+  return formatDutyCode(code, "/").toUpperCase();
+}
+
 /**
  * Czy brygada obsługuje linię wozu. Rozkład podaje listę linii brygady —
  * brygady wałbrzyskie jeżdżą wieloliniowo (np. `18/01` obsługuje też linię 11),
@@ -183,10 +188,9 @@ export function inferBrigades(
   // Kody brygad występują w dwóch zapisach (`5-01` z rozkładu, `5/01` w UI),
   // więc porównujemy je po normalizacji — inaczej zajęta brygada przechodzi
   // przez filtr i zostaje dopisana drugi raz.
-  const normalize = (code: string) => formatDutyCode(code, "/").toUpperCase();
-  const taken = new Set([...(options.takenCodes ?? [])].map(normalize));
+  const taken = new Set([...(options.takenCodes ?? [])].map(normalizeCode));
   const repeated = new Set(options.repeatedSuffixes ?? []);
-  const free = duties.filter((duty) => !taken.has(normalize(duty.code)));
+  const free = duties.filter((duty) => !taken.has(normalizeCode(duty.code)));
   if (!buses.length || !free.length) return [];
 
   const candidates: Candidate[] = [];
@@ -214,6 +218,59 @@ export function inferBrigades(
       minutesOffWindow: Math.round(pair.minutesOffWindow),
     }))
     .sort((a, b) => a.vehicleId.localeCompare(b.vehicleId, "pl", { numeric: true }));
+}
+
+/**
+ * Ostatnia deska ratunku: **jeden** wóz bez brygady i **jedna** wolna brygada.
+ *
+ * Realny przypadek (8.12.2026, 20:32): #415 na linii 12 miał w źródle numer
+ * 02, ale 12/02 jechał już inny wóz (#313), którego nikt nie dopasował, a 12/01
+ * miał potwierdzone #322. Zostawała dokładnie jedna brygada — i to ją trzeba
+ * dopisać, zamiast pokazywać „brak brygady”.
+ *
+ * Warunek bezpieczeństwa: **żaden** inny wóz na tej linii nie może pozostać bez
+ * brygady. Jeśli jakikolwiek inny wóz tej linii jest nierozstrzygnięty, ten
+ * jeden może należeć właśnie do niego — wtedy nie zgadujemy. Ta sama zasada
+ * działa w drugą stronę: jeden wóz i dwie wolne brygady to nadal remis.
+ */
+export function soleRemainingDuty(
+  buses: readonly InferenceBus[],
+  duties: readonly InferenceDuty[],
+  options: {
+    line: string;
+    takenCodes?: Iterable<string>;
+    /** Wozy tej linii, które rozkład już obsadził (nie liczą się do remisu). */
+    settledVehicles?: Iterable<string>;
+    repeatedSuffixes?: Iterable<string>;
+  },
+): InferredAssignment | null {
+  const line = options.line.trim().toUpperCase();
+  const taken = new Set([...(options.takenCodes ?? [])].map(normalizeCode));
+  const settled = new Set(options.settledVehicles ?? []);
+  const repeated = new Set(options.repeatedSuffixes ?? []);
+  const waiting = buses.filter(
+    (bus) => bus.line.trim().toUpperCase() === line && !settled.has(bus.vehicleId),
+  );
+  // Jeden wóz bez brygady — inaczej nie wiemy, który z nich dostaje wolną brygadę.
+  if (waiting.length !== 1) return null;
+  const [bus] = waiting;
+  const free = duties.filter(
+    (duty) => !taken.has(normalizeCode(duty.code)) && dutyActiveAt(duty, bus.atMs),
+  );
+  // Jedna wolna brygada — dwie znaczą remis.
+  if (free.length !== 1) return null;
+  const duty = free[0];
+  if (!dutyServesLine(duty, line) || !operatorCompatible(bus, duty)) return null;
+  const minutesOffWindow = distanceToWindow(duty, bus.atMs);
+  if (minutesOffWindow > MAX_GAP_MINUTES) return null;
+  const suffix = inferSuffix(bus, repeated);
+  return {
+    vehicleId: bus.vehicleId,
+    code: duty.code,
+    score: Math.round(Math.max(0, 20 - minutesOffWindow) + (suffix === duty.suffix ? 45 : 0)),
+    suffixMatch: suffix === duty.suffix,
+    minutesOffWindow: Math.round(minutesOffWindow),
+  };
 }
 
 /**

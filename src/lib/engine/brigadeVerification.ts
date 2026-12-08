@@ -23,7 +23,7 @@
 
 import { DateTime } from "luxon";
 import { unambiguousDutyAssignments } from "./dutyAssignment";
-import { inferBrigades, type InferenceDuty } from "./brigadeInference";
+import { inferBrigades, soleRemainingDuty, type InferenceDuty } from "./brigadeInference";
 
 import knownLinesJson from "@/data/live-duty-lines.json";
 import dutyOperatorsJson from "@/data/live-duty-operators.json";
@@ -946,13 +946,16 @@ function inferredResolution(
   minutesOffWindow: number,
   suffixMatch: boolean,
   roster: DayRoster,
+  soleRemaining = false,
 ): DutyResolution {
   const line = currentLine(bus);
   const suffix = observedBrigadeSuffix(bus.rawBrigade ?? bus.brigade);
   const reason =
-    `Brygada ${code} dobrana z rozkładu dnia: jedyna wolna brygada na linii ${line}, ` +
-    `zgodna z przewoźnikiem i jeżdżąca o tej godzinie ` +
-    `(${minutesOffWindow === 0 ? "w oknie kursu" : `${minutesOffWindow} min od okna kursu`}; ${Math.round(score)} pkt).` +
+    (soleRemaining
+      ? `Brygada ${code} dobrana z rozkładu dnia: to jedyna brygada linii ${line}, która została wolna — wszystkie pozostałe wozy tej linii mają już brygadę, a ta jeździ o tej godzinie.`
+      : `Brygada ${code} dobrana z rozkładu dnia: jedyna wolna brygada na linii ${line}, ` +
+        `zgodna z przewoźnikiem i jeżdżąca o tej godzinie ` +
+        `(${minutesOffWindow === 0 ? "w oknie kursu" : `${minutesOffWindow} min od okna kursu`}; ${Math.round(score)} pkt).`) +
     (suffixMatch ? ` Numer ${suffix} z wozu to potwierdza.` : "") +
     // Ten sam komunikat co przy braku przypisania: powtórzony numer z wozu to
     // licznik, więc nie wskazuje brygady — dopasowanie opiera się na godzinie.
@@ -1202,6 +1205,14 @@ export async function resolveFleetDuties(
     const sharedTrip = (bus: LiveBusVehicle) =>
       Boolean(bus.tripId) &&
       (tripCounts.get(`${bus.tripId ?? ""}|${bus.tripStartMs ?? ""}`) ?? 0) > 1;
+    const inferenceDuties = roster.duties.map((duty): InferenceDuty => ({
+      code: duty.display,
+      line: duty.line,
+      suffix: duty.suffix,
+      operator: duty.operator,
+      servedLines: [...duty.servedLines],
+      windows: duty.allWindows,
+    }));
     const inferred = inferBrigades(
       buses
         .filter(
@@ -1219,21 +1230,71 @@ export async function resolveFleetDuties(
           scheduledRefMs: scheduledReference(bus),
           rawBrigade: bus.rawBrigade ?? bus.brigade ?? "",
         })),
-      roster.duties.map((duty): InferenceDuty => ({
-        code: duty.display,
-        line: duty.line,
-        suffix: duty.suffix,
-        operator: duty.operator,
-        servedLines: [...duty.servedLines],
-        windows: duty.allWindows,
-      })),
+      inferenceDuties,
       {
         takenCodes: [...dutyTaken.keys()],
         repeatedSuffixes: [...repeated],
       },
     );
+    const inferredVehicles = new Set<string>();
     for (const assignment of inferred) {
       const bus = buses.find((candidate) => candidate.vehicleId === assignment.vehicleId);
+      if (!bus) continue;
+      inferredVehicles.add(bus.vehicleId);
+      inferredResolutions.set(
+        bus.vehicleId,
+        inferredResolution(
+          bus,
+          assignment.code,
+          assignment.score,
+          assignment.minutesOffWindow,
+          assignment.suffixMatch,
+          roster,
+        ),
+      );
+    }
+
+    // Ostatni krok: „zostaje jedna wolna brygada”. Gdy na linii jest dokładnie
+    // jeden nierozstrzygnięty wóz i dokładnie jedna wolna brygada, nie ma czego
+    // losować — to jest ta brygada. `soleRemainingDuty` sam pilnuje reszty
+    // warunków (linia, operator, godzina) i odmawia, gdy na linii czeka
+    // jakikolwiek inny wóz albo wolnych brygad jest więcej.
+    const linesWithWaiting = new Set<string>();
+    for (const bus of buses) {
+      if (busTaken.has(bus.vehicleId) || inferredVehicles.has(bus.vehicleId)) continue;
+      const line = currentLine(bus);
+      if (line) linesWithWaiting.add(line);
+    }
+    for (const line of linesWithWaiting) {
+      const lineBuses = buses.filter((bus) => currentLine(bus) === line);
+      const isSettled = (bus: LiveBusVehicle) =>
+        busTaken.has(bus.vehicleId) || inferredVehicles.has(bus.vehicleId);
+      // Wóz ze wspólnym kursem GTFS-RT nie może dostać brygady „na resztę” —
+      // ten kurs na pewno należy też do innego wozu.
+      if (lineBuses.some((bus) => !isSettled(bus) && sharedTrip(bus))) continue;
+      const assignment = soleRemainingDuty(
+        lineBuses.map((bus) => ({
+          vehicleId: bus.vehicleId,
+          line,
+          operatorKey: bus.operatorKey,
+          atMs: Number.isFinite(bus.timestamp) ? bus.timestamp : now,
+          tripStartMs: bus.tripStartMs ?? null,
+          scheduledRefMs: scheduledReference(bus),
+          rawBrigade: bus.rawBrigade ?? bus.brigade ?? "",
+        })),
+        inferenceDuties,
+        {
+          line,
+          takenCodes: [
+            ...dutyTaken.keys(),
+            ...[...inferredResolutions.values()].map((resolution) => resolution.code ?? ""),
+          ],
+          settledVehicles: lineBuses.filter(isSettled).map((bus) => bus.vehicleId),
+          repeatedSuffixes: [...repeated],
+        },
+      );
+      if (!assignment) continue;
+      const bus = lineBuses.find((candidate) => candidate.vehicleId === assignment.vehicleId);
       if (!bus) continue;
       inferredResolutions.set(
         bus.vehicleId,
@@ -1244,6 +1305,7 @@ export async function resolveFleetDuties(
           assignment.minutesOffWindow,
           assignment.suffixMatch,
           roster,
+          true,
         ),
       );
     }
