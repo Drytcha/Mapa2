@@ -21,6 +21,12 @@ try {
     timeout: 60_000,
   });
   await page.getByTestId("rail-analytics").click({ timeout: 30_000 });
+  await page.getByTestId("analytics-panel").waitFor({ state: "visible", timeout: 30_000 });
+  const crash = await page.getByTestId("sidebar-view-error").count();
+  if (crash) {
+    const text = await page.getByTestId("sidebar-view-error").innerText();
+    throw new Error(`Panel analityki nie wstał: ${text.slice(0, 200)}`);
+  }
   const sidebar = await page.getByTestId("map-info-sidebar").boundingBox();
   if (!sidebar || sidebar.width < 1200) throw new Error("Analityka nie zajmuje ekranu komputera");
   await page.getByRole("button", { name: /Historia \(do 30 dni\)/ }).click({ timeout: 30_000 });
