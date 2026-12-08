@@ -1633,9 +1633,13 @@ function MapInfoSidebarInner({
             </SidebarViewBoundary>
           )}
           {isPlanner && view === "analytics" && analyticsContent && (
-            <SidebarViewBoundary scope="analytics" onClose={() => setView("home")}>
-              {analyticsContent}
-            </SidebarViewBoundary>
+            /* Własny pojemnik flex: panel analityki ma stały pasek zakładek
+               i osobno przewijaną treść, więc potrzebuje wysokości od rodzica. */
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <SidebarViewBoundary scope="analytics" onClose={() => setView("home")}>
+                {analyticsContent}
+              </SidebarViewBoundary>
+            </div>
           )}
           {view === "history" && historyContent && (
             <SidebarViewBoundary scope="history" onClose={() => setView("home")}>
