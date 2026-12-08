@@ -38,6 +38,7 @@ export default function VehicleHistory({
   onSelectVehicle,
   isPlanner = false,
   liveVehicleIds = [],
+  vehicles: availableVehicles,
 }: {
   records: readonly HistoricalTripRecord[];
   days: number;
@@ -47,6 +48,11 @@ export default function VehicleHistory({
   onSelectVehicle: (id: string) => void;
   isPlanner?: boolean;
   liveVehicleIds?: readonly string[];
+  /**
+   * Wszystkie autobusy z historii (nie tylko te, które mają kursy w bieżącym
+   * filtrze) — panel jest jedynym miejscem wyboru pojazdu w analityce.
+   */
+  vehicles?: readonly string[];
 }) {
   const [replayDate, setReplayDate] = useState(() => formatLocalDateId(Date.now()));
   const [showReplay, setShowReplay] = useState(false);
@@ -59,10 +65,16 @@ export default function VehicleHistory({
   const [scheduleEstimated, setScheduleEstimated] = useState(false);
   const vehicles = useMemo(
     () =>
-      [...new Set([...records.map((r) => r.vehicleId), ...liveVehicleIds].filter(Boolean))].sort(
-        (a, b) => a.localeCompare(b, "pl", { numeric: true }),
-      ),
-    [records, liveVehicleIds],
+      [
+        ...new Set([
+          ...(availableVehicles ?? []),
+          ...records.map((r) => r.vehicleId),
+          ...liveVehicleIds,
+        ]),
+      ]
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, "pl", { numeric: true })),
+    [availableVehicles, records, liveVehicleIds],
   );
   const trips = useMemo(
     () =>
@@ -164,10 +176,13 @@ export default function VehicleHistory({
       data-testid="vehicle-history"
     >
       <h3 className="text-2sm font-extrabold text-ink">Historia pojazdu</h3>
+      <p className="mt-1 text-tiny text-mute">
+        Wybór autobusu zawęża też statystyki i wykresy w całej zakładce „Historia”.
+      </p>
       <label className="mt-2 flex items-center gap-2 text-2sm font-bold text-mute">
         Pojazd
         <select
-          aria-label="Wybierz pojazd do analizy"
+          aria-label="Filtr autobusu w analityce"
           value={selectedVehicle}
           onChange={(e) => onSelectVehicle(e.target.value)}
           className="min-w-0 flex-1 rounded-lg border border-line bg-raised px-2 py-1.5 text-ink"

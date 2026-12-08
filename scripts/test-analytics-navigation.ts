@@ -144,6 +144,23 @@ assert.deepEqual(
   }),
   { path: null, mode: "replace" },
 );
+// Wybór autobusu musi być w jednym miejscu. Wcześniej nad wykresami był filtr
+// „Autobus”, a w „Historii pojazdu” drugi select sterujący tym samym stanem.
+const { readFileSync } = await import("node:fs");
+const analyticsSource = readFileSync("src/components/AnalyticsPanel.tsx", "utf8");
+const vehicleHistorySource = readFileSync("src/components/VehicleHistory.tsx", "utf8");
+assert.equal(
+  (analyticsSource.match(/aria-label="Filtr autobusu w analityce"/g) ?? []).length,
+  0,
+  "zakładka analityki nie ma własnego selecta autobusu",
+);
+assert.equal(
+  (vehicleHistorySource.match(/aria-label="Filtr autobusu w analityce"/g) ?? []).length,
+  1,
+  "jeden select autobusu w Historii pojazdu",
+);
+assert.match(analyticsSource, /analytics-vehicle-hint/);
+assert.equal((analyticsSource.match(/<VehicleHistory/g) ?? []).length, 1);
 assert.equal(canOpenSidebarView("analytics", false, true), false);
 assert.equal(canOpenSidebarView("analytics", true, true), true);
 assert.equal(canOpenSidebarView("mileage", false, false), false);
