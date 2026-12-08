@@ -42,10 +42,10 @@ try {
     (await page.getByLabel("Do daty").inputValue())
   )
     throw new Error("Nie można wybrać własnej daty");
-  await page.getByTestId("analytics-filters-advanced").locator("summary").click();
   await page.getByRole("button", { name: "7 dni", exact: true }).click();
-  await page.getByTestId("analytics-filters-advanced").locator("summary").click();
   const slider = page.getByRole("slider", { name: "Początek zakresu godzin" });
+  // Daty, suwak i presety siedzą w jednej zwijanej sekcji — zostaje otwarta do końca
+  // sprawdzania godzin.
   await page
     .getByTestId("history-hour-range")
     .getByRole("button", { name: /Szczyt poranny/ })
