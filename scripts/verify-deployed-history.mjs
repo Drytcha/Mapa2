@@ -21,9 +21,17 @@ try {
     timeout: 60_000,
   });
   await page.getByTestId("rail-analytics").click({ timeout: 30_000 });
+  await page.getByTestId("analytics-panel").waitFor({ state: "visible", timeout: 30_000 });
+  const crash = await page.getByTestId("sidebar-view-error").count();
+  if (crash) {
+    const text = await page.getByTestId("sidebar-view-error").innerText();
+    throw new Error(`Panel analityki nie wstał: ${text.slice(0, 200)}`);
+  }
   const sidebar = await page.getByTestId("map-info-sidebar").boundingBox();
   if (!sidebar || sidebar.width < 1200) throw new Error("Analityka nie zajmuje ekranu komputera");
   await page.getByRole("button", { name: /Historia \(do 30 dni\)/ }).click({ timeout: 30_000 });
+  // Suwak godzin i dokładne daty są w zwijanej sekcji „Dokładne daty i godziny”.
+  await page.getByTestId("analytics-filters-advanced").locator("summary").click();
   for (const days of [7, 30]) {
     await page.getByRole("button", { name: `${days} dni`, exact: true }).click();
     if (await page.getByLabel("Od daty").count())
@@ -42,6 +50,8 @@ try {
     throw new Error("Nie można wybrać własnej daty");
   await page.getByRole("button", { name: "7 dni", exact: true }).click();
   const slider = page.getByRole("slider", { name: "Początek zakresu godzin" });
+  // Daty, suwak i presety siedzą w jednej zwijanej sekcji — zostaje otwarta do końca
+  // sprawdzania godzin.
   await page
     .getByTestId("history-hour-range")
     .getByRole("button", { name: /Szczyt poranny/ })
@@ -140,6 +150,7 @@ try {
   await mobile.getByTestId("map-sidebar-toggle").click();
   await mobile.getByTestId("sidebar-nav-analytics").click();
   await mobile.getByRole("button", { name: /Historia \(do 30 dni\)/ }).click();
+  await mobile.getByTestId("analytics-filters-advanced").locator("summary").click();
   await mobile
     .getByTestId("history-hour-range")
     .getByRole("button", { name: /Szczyt poranny/ })

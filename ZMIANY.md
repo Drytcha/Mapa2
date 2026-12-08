@@ -1,5 +1,19 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+### 0g.1. Poprawka: zakładki muszą stać w miejscu (test na wdrożeniu)
+
+Pierwsza wersja układu miała pasek „Na żywo / Historia” jako `sticky top-0`
+z ujemnymi marginesami (`-mx-3`) w kontenerze przewijanym i w pionie, i w poziomie.
+Wtedy pasek drżał o szerokość paska przewijania, a Playwright na wdrożeniu
+zatrzymywał się na `element is not stable` przy kliknięciu „Historia (do 30 dni)”.
+
+Poprawka: panel to kolumna (`flex flex-col`) — pasek zakładek jest stały
+(`shrink-0`), a przewija się tylko treść w osobnym pojemniku
+(`data-testid="analytics-scroll"`). `MapInfoSidebar` dostaje dla analityki własny
+pojemnik `flex min-h-0 flex-1 flex-col overflow-hidden`, żeby ten układ miał
+wysokość od rodzica. Strażnik w `scripts/test-analytics-navigation.ts` pilnuje,
+że drgający wariant (`sticky top-0 z-10 -mx-3`) nie wróci.
+
 ## 0g. Analityka: czytelniejszy układ (mniej ramek i ścian tekstu)
 
 **Objaw.** Zakładka „Analityka → Historia” była stosem kilkunastu podobnych kart:

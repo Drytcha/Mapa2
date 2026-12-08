@@ -160,6 +160,18 @@ assert.equal(
   "jeden select autobusu w Historii pojazdu",
 );
 assert.match(analyticsSource, /analytics-vehicle-hint/);
+// Zakładki muszą stać w miejscu: `sticky` z ujemnymi marginesami w panelu
+// przewijanym w obu osiach drgał, więc klik w „Historia” na wdrożeniu kończył
+// się „element is not stable” i timeoutem. Pasek zakładek jest teraz na stałe
+// w kolumnie, a przewija się tylko treść.
+assert.doesNotMatch(analyticsSource, /sticky top-0 z-10 -mx-3/);
+assert.match(analyticsSource, /data-testid="analytics-tabs"/);
+assert.match(analyticsSource, /data-testid="analytics-scroll"/);
+// Suwak godzin jest w zwijanej sekcji filtrów — test na wdrożeniu otwiera ją
+// przed użyciem, więc sekcja musi mieć ten identyfikator.
+assert.match(analyticsSource, /data-testid="analytics-filters-advanced"/);
+const verifySource = readFileSync("scripts/verify-deployed-history.mjs", "utf8");
+assert.match(verifySource, /analytics-filters-advanced/);
 assert.equal((analyticsSource.match(/<VehicleHistory/g) ?? []).length, 1);
 assert.equal(canOpenSidebarView("analytics", false, true), false);
 assert.equal(canOpenSidebarView("analytics", true, true), true);
