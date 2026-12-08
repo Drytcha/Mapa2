@@ -1,5 +1,24 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0k. Test wdrożenia na telefonie: ponowienie zamiast jednego kliknięcia
+
+**Objaw.** Dwa razy z rzędu (8.12.2026, po #213 i po #215) run na `main` był
+czerwony z tego samego powodu: `locator.waitFor: Timeout 30000ms` na
+`getByTestId("map-sidebar-toggle")` w ścieżce **mobilnej**. Rerun za każdym razem
+przechodził, a `wrangler` deployował poprawnie — aplikacja była zdrowa.
+
+**Przyczyna.** Ścieżka desktopowa od dawna ma `waitForAnalyticsPanel()`
+(2 × 60 s, jedno przeładowanie, diagnostyka). Mobile wołał przycisk menu raz,
+bez czekania i bez ponowienia. Po `deploy` pierwsze żądanie trafia w
+SPA-fallback Workera, zanim nowa wersja jest gotowa — dokładnie ta sama pułapka,
+tylko bez zabezpieczenia.
+
+**Poprawka.** `openMobileMenu()`: czeka na przycisk, w razie potrzeby dwa razy
+przeładowuje stronę, a po trzeciej porażce zgłasza adres, tytuł, kawałek treści
+i obecność `#root` — zamiast samego timeoutu. Strażnik w
+`test-analytics-navigation.ts` pilnuje, że goły
+`mobile.getByTestId("map-sidebar-toggle").click()` nie wróci.
+
 ## 0j. Wóz bez brygady: dopasowanie po linii, operatorze i godzinie
 
 **Objaw.** Na żywej mapie zostawał czasem wóz z napisem **brak brygady** — nie
