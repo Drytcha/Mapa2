@@ -116,7 +116,17 @@ assert.deepEqual(
   ["Koniec", "Plac"],
   "trasa opisana krańcem, w który jedzie autobus",
 );
-assert.equal(routeChoices[0].label, "5 → Koniec");
+assert.equal(routeChoices[0].label, "5 → Koniec", "bez rozróżnienia etykieta to kierunek z GTFS");
+assert.equal(routeChoices[0].headsign, "Koniec");
+// Kierunek z GTFS jest lepszą etykietą niż sam kraniec (np. „przez Piaskową Górę”).
+const withHeadsign = [
+  { ...variants[0], headsign: "Podzamcze przez Piaskową Górę", tripIds: ["a", "b", "c"] },
+  { ...variants[0], key: "inny", headsign: "Podzamcze przez Piaskową Górę", tripIds: ["d"] },
+];
+const headsignChoices = buildStopRouteChoices(withHeadsign, "7");
+assert.equal(headsignChoices.length, 1);
+assert.equal(headsignChoices[0].label, "7 → Podzamcze przez Piaskową Górę");
+assert.equal(headsignChoices[0].trips, 4);
 assert.equal(routeChoices[0].trips, 2);
 assert.equal(routeChoices[1].trips, 1);
 assert.deepEqual(

@@ -64,11 +64,14 @@ export function buildStopRouteVariants(base: StopRouteBase, line: string): StopR
 export interface StopRouteChoice {
   /** `key` wariantu GTFS, `all` = wszystkie warianty linii. */
   key: string;
+  /** Etykieta chipa: kierunek z GTFS, a gdy go brak — kraniec trasy. */
   label: string;
   /** Ostatni przystanek wariantu — tym różnią się kierunki tej samej linii. */
   terminus: string;
   /** Pierwszy przystanek wariantu, gdy różni się od końcowego. */
   origin: string;
+  /** Kierunek z GTFS (`trip_headsign`), np. „Podzamcze przez Piaskową Górę”. */
+  headsign: string;
   trips: number;
 }
 
@@ -82,7 +85,10 @@ export function buildStopRouteChoices(
   variants: readonly StopRouteVariant[],
   line: string,
 ): StopRouteChoice[] {
-  const groups = new Map<string, StopRouteChoice & { keys: string[] }>();
+  const groups = new Map<
+    string,
+    StopRouteChoice & { keys: string[]; headsignTrips: Map<string, number> }
+  >();
   for (const variant of variants) {
     const terminus = variant.stops[variant.stops.length - 1]?.name ?? variant.headsign;
     const origin = variant.stops[0]?.name ?? "";
@@ -91,23 +97,34 @@ export function buildStopRouteChoices(
     if (existing) {
       existing.trips += variant.tripIds.length;
       existing.keys.push(variant.key);
+      existing.headsignTrips.set(
+        variant.headsign.trim(),
+        (existing.headsignTrips.get(variant.headsign.trim()) ?? 0) + variant.tripIds.length,
+      );
       continue;
     }
-    const label = terminus
-      ? `${line} → ${terminus}`
-      : `${line} (${variant.directionId ? "powrót" : "tam"})`;
     groups.set(groupKey, {
       key: variant.key,
       keys: [variant.key],
-      label,
+      label: "",
       terminus,
       origin,
+      headsign: variant.headsign.trim(),
       trips: variant.tripIds.length,
+      headsignTrips: new Map([[variant.headsign.trim(), variant.tripIds.length]]),
     });
   }
   return [...groups.values()]
-    .sort((a, b) => b.trips - a.trips || a.label.localeCompare(b.label, "pl"))
-    .map(({ keys: _keys, ...choice }) => choice);
+    .map(({ keys: _keys, headsignTrips, ...choice }) => {
+      // Najczęstszy kierunek w grupie; „przez …” zostaje, bo mówi, którą trasą jedzie autobus.
+      const headsign = [...headsignTrips.entries()]
+        .filter(([text]) => text)
+        .sort((a, b) => b[1] - a[1])[0]?.[0];
+      const direction = headsign ?? choice.terminus;
+      const label = direction ? `${line} → ${direction}` : `${line} (wariant ${choice.key})`;
+      return { ...choice, headsign: headsign ?? "", label };
+    })
+    .sort((a, b) => b.trips - a.trips || a.label.localeCompare(b.label, "pl"));
 }
 
 /**
