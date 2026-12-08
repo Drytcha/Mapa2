@@ -201,7 +201,7 @@ export interface LiveBusVehicle {
   /** The duty's own line prefix (e.g. "9" for 9-01, even when serving line 19). */
   dutyLine?: string | null;
   /** How the duty was matched: GTFS-RT trip, schedule time, or the vehicle's signal alone. */
-  dutySource?: "trip" | "schedule" | "signal" | "memory" | "fallback" | "none";
+  dutySource?: "trip" | "schedule" | "signal" | "memory" | "fallback" | "history" | "none";
   dutyNote?: string;
   /** Probable assignment based on GPS history and GTFS, not a confirmed duty. */
   gpsDutyEstimate?: {
