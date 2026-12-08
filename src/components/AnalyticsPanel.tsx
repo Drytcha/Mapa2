@@ -491,7 +491,7 @@ export default function AnalyticsPanel({
     <div
       data-testid="analytics-panel"
       className={cn(
-        "flex min-h-0 flex-1 flex-col bg-canvas",
+        "flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas",
         tab === "history" && "analytics-history text-ink",
       )}
     >

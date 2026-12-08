@@ -2,6 +2,40 @@ import { chromium } from "playwright";
 
 // Rzeczywisty frontend musi pobrać oba API, a nie tylko mieć działający endpoint.
 const browser = await chromium.launch({ headless: true });
+
+/**
+ * Po co panel jest niewidoczny: wysokości, stan sidebaru i błąd podwidoku.
+ * Bez tego komunikat „waitFor timeout” nie mówi nic o przyczynie.
+ */
+async function describeAnalyticsPanel(page) {
+  return page.evaluate(() => {
+    const box = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const css = getComputedStyle(el);
+      return {
+        w: Math.round(r.width),
+        h: Math.round(r.height),
+        display: css.display,
+        visibility: css.visibility,
+        opacity: css.opacity,
+      };
+    };
+    const sidebar = document.querySelector('[data-testid="map-info-sidebar"]');
+    const error = document.querySelector('[data-testid="sidebar-view-error"]');
+    return JSON.stringify({
+      url: location.pathname,
+      open: sidebar?.dataset.open,
+      view: sidebar?.dataset.view,
+      mobileFull: sidebar?.dataset.mobileFull,
+      sidebar: box(sidebar),
+      panel: box(document.querySelector('[data-testid="analytics-panel"]')),
+      tabs: box(document.querySelector('[data-testid="analytics-tabs"]')),
+      scroll: box(document.querySelector('[data-testid="analytics-scroll"]')),
+      error: error ? error.innerText.slice(0, 200) : null,
+    });
+  });
+}
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   // Analytics is planner-only; seed the same role that a logged-in planner uses.
@@ -185,7 +219,13 @@ try {
   if (new URL(mobile.url()).pathname.replace(/\/$/, "") !== "/analitycs")
     throw new Error("Brak adresu /analitycs po wejściu do analityki");
   await mobile.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
-  await mobile.getByTestId("analytics-panel").waitFor({ state: "visible", timeout: 30_000 });
+  try {
+    await mobile.getByTestId("analytics-panel").waitFor({ state: "visible", timeout: 30_000 });
+  } catch {
+    throw new Error(
+      `Panel analityki nie wrócił po odświeżeniu: ${await describeAnalyticsPanel(mobile)}`,
+    );
+  }
   if (
     (await mobile
       .getByRole("button", { name: "30 dni", exact: true })
@@ -198,7 +238,13 @@ try {
     waitUntil: "domcontentloaded",
     timeout: 60_000,
   });
-  await direct.getByTestId("analytics-panel").waitFor({ state: "visible", timeout: 30_000 });
+  try {
+    await direct.getByTestId("analytics-panel").waitFor({ state: "visible", timeout: 30_000 });
+  } catch {
+    throw new Error(
+      `Panel analityki nie pojawił się po wejściu na /analitycs: ${await describeAnalyticsPanel(direct)}`,
+    );
+  }
   await direct.close();
   await mobile.close();
   console.log("OK: przeglądarka na Cloudflare pobrała historię kursów i godzin bez ostrzeżenia");
