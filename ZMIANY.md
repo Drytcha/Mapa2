@@ -1,5 +1,33 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0l. „Brak brygady” tam, gdzie została już tylko jedna wolna brygada
+
+**Objaw.** #415 na linii 12 i #307 na linii 2 nadal pokazywały **brak brygady**,
+choć na ich liniach nie było już czego zgadywać — użytkownik przypisałby je sam.
+
+**Przyczyna.** Dopasowanie z #215 (0j) wymaga jednoznaczności **po obu
+stronach**: dwóch wozy walczące o jedną brygadę albo jedna brygada o dwa wozy
+to remis. Na linii 12 #322 miał już potwierdzone 12/01, ale #313 i #415 oba
+pasowały do wolnego 12/02 — więc obu odmawiano. W źródle oba wozy podawały
+zresztą numer „02”, czyli numer brygady nie jest unikalny i sam nie rozstrzyga.
+
+**Poprawka.** Nowy krok **po** `inferBrigades`: `soleRemainingDuty()` dopisuje
+brygadę tylko wtedy, gdy po odjęciu brygad już zajętych i wozów już obsadzonych
+zostaje **dokładnie jeden** czekający wóz na linii i **dokładnie jedna** wolna
+brygada, która tę linię obsługuje, ma zgodnego przewoźnika i jeździ o tej
+godzinie (≤ 45 min od okna). Każdy inny nierozstrzygnięty wóz tej linii blokuje
+przypisanie — wolna brygada mogłaby być jego. Wóz ze wspólnym kursem GTFS-RT
+też nie dostaje brygady „na resztę”.
+
+Wynik ma ten sam status `inferred`/`fallback` co w 0j („~” w karcie, pusta
+kursówka, brak wpływu na historię i statystyki), tylko z opisem wprost mówiącym,
+że to jedyna brygada linii, która została wolna.
+
+**Testy.** `scripts/test-brigade-inference.ts`: samotny wóz + jedna wolna
+brygada → przypisanie (z premią za zgodny numer z wozu), dwóch czekających
+wozów → odmowa, dwie wolne brygady → odmowa, brygada po godzinach / innej linii
+/ innego przewoźnika → odmowa, powtórzony numer nie daje premii.
+
 ## 0k. Test wdrożenia na telefonie: ponowienie zamiast jednego kliknięcia
 
 **Objaw.** Dwa razy z rzędu (8.12.2026, po #213 i po #215) run na `main` był

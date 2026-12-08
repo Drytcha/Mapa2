@@ -13,6 +13,7 @@ import {
   dutyServesLine,
   inferBrigades,
   operatorCompatible,
+  soleRemainingDuty,
   scoreInferencePair,
   type InferenceBus,
   type InferenceDuty,
@@ -183,7 +184,128 @@ assert.deepEqual(
   "powtórzony numer to licznik wozu — nie rozstrzyga remisu",
 );
 
-/* 10. Koniec końców: `resolveFleetDuties` oznacza wynik jako `inferred`, nie `confirmed`. */
+/* 10. Zostaje jedna wolna brygada: #415 na linii 12 i #307 na linii 2 (8.12.2026). */
+const evening12 = [
+  duty({
+    code: "12/01",
+    line: "12",
+    suffix: "01",
+    servedLines: ["12"],
+    windows: [[at("19:00"), at("20:00")]],
+  }),
+  duty({
+    code: "12/02",
+    line: "12",
+    suffix: "02",
+    servedLines: ["12"],
+    windows: [[at("19:20"), at("20:20")]],
+  }),
+];
+const lone415 = bus({
+  vehicleId: "415",
+  line: "12",
+  rawBrigade: "02",
+  atMs: at("19:40"),
+});
+
+// #322 wziął 12/01, więc wolna jest tylko 12/02 — i na linii czeka tylko #415.
+const sole = soleRemainingDuty([lone415], evening12, {
+  line: "12",
+  takenCodes: ["12-01"],
+  settledVehicles: ["322"],
+});
+assert.ok(sole, "jedna wolna brygada i jeden czekający wóz to nie remis");
+assert.equal(sole.code, "12/02");
+assert.equal(sole.suffixMatch, true, "numer 02 z wozu potwierdza wybór");
+assert.equal(sole.minutesOffWindow, 0);
+
+// Zajęcie obu brygad (albo brak wolnej jeżdżącej o tej godzinie) = brak przypisania.
+assert.deepEqual(
+  soleRemainingDuty([lone415], evening12, { line: "12", takenCodes: ["12-01", "12/02"] }),
+  null,
+  "zajęta brygada nie może przypaść drugi raz",
+);
+const morning15 = duty({
+  code: "15/03",
+  line: "15",
+  suffix: "03",
+  servedLines: ["2", "15"],
+  windows: [[at("06:00"), at("07:30")]],
+});
+assert.deepEqual(
+  soleRemainingDuty([bus({ vehicleId: "307", line: "2", atMs: at("19:40") })], [morning15], {
+    line: "2",
+  }),
+  null,
+  "brygada, która skończyła rano, nie przejmie wozu wieczorem",
+);
+
+// Dwa wozy bez brygady na tej samej linii: wolna brygada może być każdego z nich.
+const secondWaiting = bus({ vehicleId: "313", line: "12", atMs: at("19:40") });
+assert.deepEqual(
+  soleRemainingDuty([lone415, secondWaiting], evening12, {
+    line: "12",
+    takenCodes: ["12-01"],
+    settledVehicles: ["322"],
+  }),
+  null,
+  "dopóki inny wóz linii czeka na brygadę, nie wiadomo, czyja jest wolna brygada",
+);
+
+// Jeden wóz i dwie wolne brygady to nadal remis.
+assert.deepEqual(
+  soleRemainingDuty([lone415], evening12, { line: "12" }),
+  null,
+  "dwie wolne brygady = brak dowodu, która jest wozu",
+);
+
+// Filtry twarde: inna linia, inny przewoźnik, zbyt odległe okno.
+const otherLine = duty({
+  code: "9/01",
+  line: "9",
+  suffix: "01",
+  servedLines: ["9"],
+  windows: [[at("19:00"), at("20:00")]],
+});
+assert.deepEqual(
+  soleRemainingDuty([lone415], [otherLine], { line: "12" }),
+  null,
+  "brygada innej linii nie może być brygadą tego wozu",
+);
+const otherOperator = duty({
+  code: "12/03",
+  line: "12",
+  suffix: "03",
+  operator: "mzuk",
+  servedLines: ["12"],
+  windows: [[at("19:00"), at("20:00")]],
+});
+assert.deepEqual(
+  soleRemainingDuty([lone415], [otherOperator], { line: "12" }),
+  null,
+  "brygada innego przewoźnika odpada",
+);
+const farWindow = duty({
+  code: "12/04",
+  line: "12",
+  suffix: "04",
+  windows: [[at("17:00"), at("18:00")]],
+});
+assert.deepEqual(
+  soleRemainingDuty([lone415], [farWindow], { line: "12" }),
+  null,
+  "brygada ponad MAX_GAP_MINUTES od okna nie może przejąć wozu",
+);
+// Powtórzony numer brygady w źródle to licznik, nie dowód.
+const repeatedSuffix = soleRemainingDuty([lone415], evening12, {
+  line: "12",
+  takenCodes: ["12-01"],
+  repeatedSuffixes: ["12|02"],
+});
+assert.ok(repeatedSuffix);
+assert.equal(repeatedSuffix.suffixMatch, false, "powtórzony numer nie daje premii");
+
+/* 11. Koniec końców: `resolveFleetDuties` oznacza wynik jako `inferred`, nie `confirmed`. */
 function liveBus(over: Partial<LiveBusVehicle>): LiveBusVehicle {
   return {
     vehicleId: "202",
@@ -232,4 +354,7 @@ if (inferredBus.dutyStatus === "inferred") {
 
 console.log(
   "OK: brygada dobierana po linii, operatorze i godzinie — jednoznacznie, bez zgadywania",
+);
+console.log(
+  "OK: ostatnia wolna brygada dopisana tylko wtedy, gdy na linii nie ma innego kandydata",
 );
