@@ -9,6 +9,7 @@ import type { LiveBusVehicle } from "@/lib/types";
 import { inferTripEnds } from "@/lib/core/tripDirection";
 import { loadOfficialStops } from "@/lib/engine/officialStops";
 import { reportDiagnostic } from "./core/diagnostics";
+import { scheduledArrivalDelay } from "./displayDelay";
 
 /**
  * Retencja historii: 30 dni. Limit miejsca bazy D1 to 5 GB, a 90 dni pozycji GPS
@@ -75,8 +76,22 @@ export interface LiveVehicleAnalyticsRow {
   brigade: string;
   destination: string;
   delayMin: number;
+  /** `true` tylko dla pomiaru ze źródła — takie wiersze wchodzą do statystyk. */
   delayKnown: boolean;
+  /** Opóźnienie z rozkładu następnego przystanku (nie pomiar, tylko podpowiedź). */
+  scheduleHint?: ScheduleHint | null;
   vehicle: LiveBusVehicle;
+}
+
+export interface ScheduleHint {
+  /** Ujemne = wóz przed planem, dodatnie = spóźniony (dolne oszacowanie). */
+  delayMin: number;
+  /** Etykieta gotowa do pokazania, np. „plan za 8 min” albo „+2 min”. */
+  label: string;
+  /** Przystanek, z którego wynika wyliczenie. */
+  stopName: string | null;
+  /** `true` = wóz jeszcze nie odjechał z pętli. */
+  awaitingDeparture: boolean;
 }
 
 export interface LiveAnalyticsSummary {
@@ -165,6 +180,28 @@ function percentile(sortedAsc: number[], p: number): number {
   return sortedAsc[idx] ?? 0;
 }
 
+/**
+ * Podpowiedź opóźnienia z rozkładu następnego przystanku. Nie jest pomiarem —
+ * `delayKnown` zostaje `false`, więc wiersz nie wejdzie do średnich ani do
+ * historii. Bez tego panel pokazywał „brak danych” wozom, które stoją na pętli
+ * z planem odjazdu za kilka minut, choć znamy ich pozycję GPS i rozkład.
+ */
+export function scheduleHintFor(bus: LiveBusVehicle): ScheduleHint | null {
+  const schedule = scheduledArrivalDelay(bus);
+  if (!schedule) return null;
+  const minutes = Math.round(schedule.seconds / 60);
+  const label =
+    schedule.awaitingDeparture && schedule.stopSequence === 0
+      ? `plan za ${Math.max(1, Math.ceil((schedule.scheduledMs - bus.timestamp) / 60_000))} min`
+      : `${minutes > 0 ? "+" : ""}${minutes} min`;
+  return {
+    delayMin: minutes,
+    label,
+    stopName: schedule.stopName,
+    awaitingDeparture: schedule.awaitingDeparture,
+  };
+}
+
 export function computeLiveAnalytics(
   vehicles: readonly LiveBusVehicle[],
   destinations: ReadonlyMap<string, string> = new Map(),
@@ -178,6 +215,7 @@ export function computeLiveAnalytics(
       destination: destinations.get(v.vehicleId) || v.headsign || "—",
       delayMin: vehicleDelayMinutes(v),
       delayKnown: v.delayKnown !== false && v.delaySource !== "trip-update",
+      scheduleHint: v.delayKnown !== false ? null : scheduleHintFor(v),
       vehicle: v,
     }));
 

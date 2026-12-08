@@ -544,6 +544,9 @@ export default function AnalyticsPanel({
                 <h2 className="text-2sm font-extrabold text-ink">Opóźnienia na żywo</h2>
                 <span className="text-tiny text-mute">
                   {live.measuredVehicles} z {live.totalVehicles} pojazdów z pomiarem
+                  {live.rows.some((row) => !row.delayKnown && row.scheduleHint)
+                    ? `, ${live.rows.filter((row) => !row.delayKnown && row.scheduleHint).length} z rozkładu`
+                    : ""}
                 </span>
               </div>
               <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
@@ -687,9 +690,14 @@ export default function AnalyticsPanel({
                           layoverNow - row.vehicle.timestamp <= 90_000
                             ? candidate
                             : undefined;
+                        // Wóz, który jeszcze nie odjechał z pętli, ma znany plan
+                        // odjazdu — to nie jest „brak danych”. Dopiero brak
+                        // pomiaru I brak rozkładu naprawdę nic nie mówi.
                         const badge = row.delayKnown
                           ? formatDelayBadge(row.delayMin)
-                          : { text: "brak danych", tone: "text-mute" };
+                          : row.scheduleHint
+                            ? { text: row.scheduleHint.label, tone: "text-mute" }
+                            : { text: "brak danych", tone: "text-mute" };
                         return (
                           <tr
                             key={row.vehicleId}

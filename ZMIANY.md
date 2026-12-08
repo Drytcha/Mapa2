@@ -1,5 +1,38 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0i. „Brak danych” zamiast opóźnienia, choć jest GPS i rozkład
+
+**Objaw.** W „Analityka → Na żywo” wozy #202 (11/01), #9 (15/02), #409 (A/04)
+i #415 (12) miały w kolumnie „Opóźn.” napis **brak danych**, mimo że mapa
+pokazywała ich pozycje GPS, a źródło podawało pełny rozkład kolejnych
+przystanków.
+
+**Przyczyna.** `hasUsableDelay()` traktuje `delay: 0` bez świeżego planu odjazdu
+jako zaślepkę źródła — i słusznie, bo zero bywa domyślne. Tyle że te cztery wozy
+nie mają żadnego pomiaru: stoją na przystanku **początkowym**, a ich następny
+przystanek ma planowy odjazd za 7–14 minut. Panel wiedział więc wszystko, co
+trzeba (pozycja, rozkład, następny przystanek), ale pokazywał brak danych.
+
+**Poprawka.** Nowy `src/lib/displayDelay.ts` liczy opóźnienie z rozkładu
+**następnego** przystanku i to on jest teraz ostatnim źródłem w `busDisplayDelay`:
+
+- wóz przed odjazdem z pętli → „Jeszcze nie odjechał — plan za N min”,
+  a marker na mapie dostaje kolor „czeka na odjazd”,
+- plan następnego przystanku już minął → „Z rozkładu (przystanek): +N min
+  (co najmniej)”, bo prawdziwej godziny przyjazdu nie znamy,
+- brak rozkładu i brak pomiaru (#415, linia 12 bez kierunku i przystanków)
+  → nadal uczciwe „brak danych”.
+
+W tabeli panelu zamiast „brak danych” pojawia się `plan za 15 min`, a nagłówek
+karty dopisuje, ile wozów ma wartość z rozkładu (`N z pomiarem, M z rozkładu`).
+
+**Czego to nie zmienia.** Wartości z rozkładu **nie są pomiarem**: `delayKnown`
+zostaje `false`, więc nie wchodzą do średnich, percentyli ani do historii.
+`scripts/test-live-delay-from-schedule.ts` (w `test:unit`) pilnuje obu rzeczy
+naraz — że wozy z rozkładem nie pokazują „brak danych” i że statystyki liczą
+wyłącznie pomiar. Dane wejściowe w teście są skopiowane z żywego źródła
+(2026-12-08, 19:37), więc strażnik odtwarza dokładnie ten zrzut ekranu.
+
 ## 0h. Historia stanęła na pięć godzin — jedno `NOT NULL` blokowało cały zapis
 
 **Objaw.** 8 grudnia 2026 historia miała dziurę od ~08:23 do 14:44 czasu
