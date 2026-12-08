@@ -33,7 +33,61 @@ export function sidebarPath(base: string, view: RoutableView | "home"): string {
 export function sidebarUrl(current: string, base: string, view: RoutableView | "home"): string {
   const url = new URL(current);
   url.pathname = sidebarPath(base, view);
+  if (view === "home") {
+    // Powrót do mapy nie może zostawiać kotwicy ani filtrów widoku podpanelu.
+    url.hash = "";
+  }
   return url.pathname + url.search + url.hash;
+}
+
+/**
+ * Adres po zamknięciu panelu (krzyżykiem, Escape albo klikiem w ikonę na desce).
+ *
+ * Widok panelu jest częścią adresu, więc samo `open = false` go nie chowa: po
+ * odświeżeniu `restore()` widzi `/historia` i otwiera historię ponownie. Przez
+ * to użytkownik nie miał żadnego sposobu, żeby wrócić do czystej mapy — po
+ * każdym F5 i w każdej nowej karcie lądował w historii.
+ *
+ * Zachowujemy parametry zapytania (np. `?planista=1`), a `hash` podaje wołający.
+ */
+export function mapPath(current: string, base: string, hash = ""): string {
+  const url = new URL(current);
+  url.pathname = base;
+  url.hash = hash;
+  return url.pathname + url.search + url.hash;
+}
+
+export type SidebarLocation = {
+  /** Adres do wpisania w `history` (bez domeny) albo `null`, gdy nic nie zmieniamy. */
+  path: string | null;
+  /** `push` dodaje wpis (wejście w widok), `replace` podmienia (powrót do mapy). */
+  mode: "push" | "replace";
+};
+
+/**
+ * Co zrobić z adresem po zmianie stanu panelu.
+ *
+ * Widok panelu jest częścią adresu, więc samo `open = false` (krzyżyk, Escape,
+ * ikona na desce) nie zdejmuje `/historia` z paska adresu — po odświeżeniu
+ * `restore()` widzi ten widok i otwiera historię z powrotem. Dlatego każde
+ * wyjście z widoku (albo przejście na widok, którego nie da się zapisać
+ * w adresie: autobus, przystanek, kurs) musi przywrócić adres mapy.
+ */
+export function sidebarLocation(
+  current: string,
+  base: string,
+  state: { open: boolean; view: SidebarView },
+): SidebarLocation {
+  const currentView = sidebarViewFromPath(new URL(current).pathname, base);
+  const hash = new URL(current).hash;
+  const backToMap: SidebarLocation = { path: mapPath(current, base, hash), mode: "replace" };
+  if (!state.open) return currentView ? backToMap : { path: null, mode: "replace" };
+  if (state.view === currentView) return { path: null, mode: "push" };
+  if (state.view === "home" || !isRoutableView(state.view)) {
+    // Widok domowy to czysta mapa, a bus/przystanek/kurs nie mają adresu.
+    return currentView ? backToMap : { path: null, mode: "replace" };
+  }
+  return { path: sidebarUrl(current, base, state.view), mode: "push" };
 }
 
 export function isRoutableView(view: SidebarView): view is RoutableView {

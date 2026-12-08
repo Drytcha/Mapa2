@@ -312,5 +312,24 @@ await act(async () =>
 );
 assert.equal(changes, 1);
 assert.equal(historyButton.textContent, "");
+// Zamknięcie panelu (krzyżyk) musi zgłosić `onClose` — to on czyści widok
+// z adresu. Wcześniej adres zostawał `/historia`, więc po F5 użytkownik wracał
+// do historii i nie miał jak wrócić do czystej mapy.
+let closes = 0;
+const closeContainer = dom.window.document.createElement("div");
+dom.window.document.body.appendChild(closeContainer);
+const closeRoot = createRoot(closeContainer);
+await act(async () =>
+  closeRoot.render(
+    <MapInfoSidebar {...base} showRail={false} view="history" onClose={() => closes++} />,
+  ),
+);
+const closeButton = closeContainer.querySelector(
+  '[data-testid="map-sidebar-close"]',
+) as HTMLButtonElement;
+assert.ok(closeButton, "panel historii ma przycisk zwijania");
+await act(async () => closeButton.click());
+assert.equal(closes, 1, "zwinięcie panelu woła onClose (czyści widok z adresu)");
+await act(async () => closeRoot.unmount());
 await act(async () => desktopRoot.unmount());
 dom.window.close();

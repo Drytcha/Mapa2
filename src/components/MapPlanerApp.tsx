@@ -3,6 +3,7 @@
 import {
   canOpenSidebarView,
   isRoutableView,
+  sidebarLocation,
   sidebarUrl,
   sidebarViewFromPath,
 } from "@/lib/sidebarRoutes";
@@ -362,21 +363,27 @@ function MapPlanerWorkspace() {
     };
     restore();
     const unsubscribe = useSidebarNavigation.subscribe((state, previous) => {
-      if (restoring || state.view === previous.view) return;
-      if (isRoutableView(state.view) && !canOpenSidebarView(state.view, isPlanner, isStaff)) {
+      if (restoring) return;
+      if (state.view === previous.view && state.open === previous.open) return;
+      // Widok bez uprawnień nie może wejść do adresu — wracamy do mapy.
+      if (
+        state.open &&
+        isRoutableView(state.view) &&
+        !canOpenSidebarView(state.view, isPlanner, isStaff)
+      ) {
         sidebarActions.setView("home");
         return;
       }
-      // Selected buses, stops and courses require data not yet encoded in the URL.
-      if (state.view !== "home" && !isRoutableView(state.view)) return;
-      const target = state.view;
-      const current = sidebarViewFromPath(window.location.pathname, base);
-      if (target === current || (target === "home" && !current)) return;
-      window.history.pushState(
-        window.history.state,
-        "",
-        sidebarUrl(window.location.href, base, target),
-      );
+      // Zamknięcie panelu MUSI wyczyścić widok z adresu. Samo `open = false`
+      // nie wystarcza: `restore()` po odświeżeniu widzi `/historia` i otwiera
+      // historię z powrotem — nie było sposobu wrócić do czystej mapy.
+      const next = sidebarLocation(window.location.href, base, state);
+      if (!next.path) return;
+      if (next.mode === "push") {
+        window.history.pushState(window.history.state, "", next.path);
+      } else {
+        window.history.replaceState(window.history.state, "", next.path);
+      }
     });
     const onPopState = () => restore(true);
     window.addEventListener("popstate", onPopState);

@@ -1,5 +1,31 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0d. Zamknięcie panelu nie wracało do mapy
+
+**Objaw.** Po wejściu w „Historię kursów” adres zmieniał się na `/historia`.
+Zamknięcie panelu (krzyżyk, Escape, ikona na desce) chowało panel, ale adres
+zostawał — więc `F5`, nowa karta czy przycisk „wstecz” zawsze wracały do historii
+i nie było sposobu zostać na czystej mapie.
+
+**Przyczyna.** Widok panelu jest częścią adresu (`src/lib/sidebarRoutes.ts`), a
+efekt synchronizacji w `MapPlanerApp.tsx` reagował tylko na zmianę `view`.
+`setOpen(false)` nie zmieniał widoku, więc nic nie czyściło ścieżki, a `restore()`
+po odświeżeniu widział `/historia` i otwierał historię ponownie.
+
+**Poprawka**
+
+- `src/lib/sidebarRoutes.ts` – nowy `mapPath()` (adres mapy z zachowanym
+  `search`, bez ścieżki widoku) i `sidebarLocation()`, czysta funkcja mówiąca,
+  co zrobić z adresem po zmianie stanu panelu (`{ path, mode }`):
+  zamknięcie panelu i powrót do widoku domowego podmieniają adres na mapę
+  (`replace`), wejście w routowalny widok dodaje wpis (`push`, żeby działał
+  „wstecz”), a widoki bez adresu (autobus, przystanek, kurs) zdejmują go z adresu.
+  `sidebarUrl(…, "home")` czyści też `hash`.
+- `src/components/MapPlanerApp.tsx` – subskrypcja reaguje na `open` **i** `view`
+  i używa `sidebarLocation()`; widok bez uprawnień nadal nie trafia do adresu.
+- Testy: `scripts/test-analytics-navigation.ts` (przypadki `sidebarLocation`),
+  `scripts/test-sidebar-mobile.tsx` (krzyżyk panelu faktycznie woła `onClose`).
+
 ## 0c. Linia 30: kursy są, ale historia ich nie pokazywała
 
 **Objaw.** Linia 30 (od 1.12.2026, w GTFS od 1.12) nie ma **ani jednego** kursu
