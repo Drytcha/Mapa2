@@ -8,19 +8,21 @@ stronę mieszały się z powrotną, a kolejność była tylko orientacyjna.
 
 **Poprawka**
 
-- `src/lib/historyStopRoutes.ts` – `buildStopRouteChoices()` (trasy do wyboru:
-  kraniec + kierunek, zwijane po krańcu, z liczbą kursów w rozkładzie) oraz
-  `filterStopRouteVariants()` (zawężenie wariantów do wybranej trasy; `all` i
-  nieznany klucz nie ukrywają przystanków).
+- `src/lib/historyStopRoutes.ts` – `buildStopRouteChoices()` — każdy wariant GTFS
+  jako osobna trasa, etykieta z kierunku (`7 → Podzamcze przez Piaskową Górę`),
+  a warianty o tym samym kierunku dostają dopisek `(przez <przystanek>)`, żeby
+  dało się je rozróżnić; plus `filterStopRouteVariants()` (zawężenie do wybranej
+  trasy; `all` i nieznany klucz nie ukrywają przystanków).
 - `src/components/StopHistoryPanel.tsx` – nad tabelą chipy „Wszystkie trasy”
   - „7 → Podzamcze przez Piaskową Górę” itd. (`data-testid="history-route-picker"`,
     `aria-pressed`), lista przystanków i `StopDelayList` liczone tylko z wybranej
     trasy, a opis mówi wprost, która trasa jest pokazana i ile ma kursów.
     Wybór linii resetuje trasę do „wszystkich”.
 - `src/components/StopDelayList.tsx` – opcjonalny `subtitle` z opisem wybranej trasy.
-- Testy: `scripts/test-history-stop-routes.ts` (dwa kierunki = dwie trasy, wybór
-  trasy zostawia wszystkie warianty tego samego kierunku, „wszystkie” i nieznany
-  klucz nie gubią przystanków), `scripts/test-history-ui.tsx` (chipy w źródle panelu).
+- Testy: `scripts/test-history-stop-routes.ts` (każdy wariant osobną trasą,
+  etykieta z kierunku GTFS, warianty tego samego kierunku rozróżnione dopiskiem,
+  wybór trasy zawęża do jednego wariantu, „wszystkie” i nieznany klucz nie gubią
+  przystanków), `scripts/test-history-ui.tsx` (chipy w źródle panelu).
 
 ## 0d. Zamknięcie panelu nie wracało do mapy
 

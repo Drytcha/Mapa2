@@ -193,7 +193,7 @@ export default function StopHistoryPanel({
               </select>
             </label>
           )}
-          {routes.length > 1 && (
+          {routes.length > 0 && (
             <div className="mt-2" data-testid="history-route-picker">
               <span className="text-tiny font-bold text-mute">Wybierz trasę:</span>
               <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label="Wybór trasy">
@@ -235,10 +235,9 @@ export default function StopHistoryPanel({
             </div>
           )}
           <p className="mt-1 text-tiny text-mute">
-            Wszystkie przystanki linii z aktualnego GTFS, ze wszystkich kierunków i wariantów.
             {selectedRouteInfo
-              ? `Wybrana trasa: ${selectedRouteInfo.origin} → ${selectedRouteInfo.terminus} (${selectedRouteInfo.trips} kursów w rozkładzie).`
-              : "Kolejność jest orientacyjna, a rozkład może różnić się od historycznego."}{" "}
+              ? `Trasa ${selectedRouteInfo.origin} → ${selectedRouteInfo.terminus}, ${selectedRouteInfo.trips} kursów w rozkładzie. Lista zawiera przystanki tylko tej trasy.`
+              : "Wszystkie przystanki linii z aktualnego GTFS, ze wszystkich kierunków i wariantów. Kolejność jest orientacyjna, a rozkład może różnić się od historycznego."}{" "}
             Przystanki bez jednoznacznego dopasowania pozostają puste.
             {unassigned > 0
               ? ` Nie przypisano ${unassigned} obserwacji${

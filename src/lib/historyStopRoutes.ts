@@ -64,86 +64,73 @@ export function buildStopRouteVariants(base: StopRouteBase, line: string): StopR
 export interface StopRouteChoice {
   /** `key` wariantu GTFS, `all` = wszystkie warianty linii. */
   key: string;
-  /** Etykieta chipa: kierunek z GTFS, a gdy go brak — kraniec trasy. */
+  /** Etykieta chipa: kierunek z GTFS (np. „7 → Podzamcze przez Piaskową Górę”). */
   label: string;
   /** Ostatni przystanek wariantu — tym różnią się kierunki tej samej linii. */
   terminus: string;
-  /** Pierwszy przystanek wariantu, gdy różni się od końcowego. */
+  /** Pierwszy przystanek wariantu. */
   origin: string;
-  /** Kierunek z GTFS (`trip_headsign`), np. „Podzamcze przez Piaskową Górę”. */
+  /** Kierunek z GTFS (`trip_headsign`), gdy źródło go podaje. */
   headsign: string;
   trips: number;
 }
 
 /**
- * Lista tras (wariantów) linii do wyboru w panelu, posortowana od najczęstszej.
+ * Lista tras linii do wyboru w panelu: każdy wariant GTFS osobno, od najczęstszego.
  *
- * Warianty o tym samym kierunku i krańcach zwijamy w jeden wpis: dla użytkownika
- * to ta sama trasa, a różnica (np. jeden przystanek na żądanie) zaciemnia wybór.
+ * Warianty z tym samym kierunkiem różnią się przebiegiem (np. „via Sokołowskiego”),
+ * więc dostają rozróżnienie w etykiecie — inaczej użytkownik nie wie, którą trasę
+ * wybiera. „Wszystkie trasy” zostaje jako pierwsza opcja poza tą listą.
  */
 export function buildStopRouteChoices(
   variants: readonly StopRouteVariant[],
   line: string,
 ): StopRouteChoice[] {
-  const groups = new Map<
-    string,
-    StopRouteChoice & { keys: string[]; headsignTrips: Map<string, number> }
-  >();
-  for (const variant of variants) {
+  const sorted = [...variants].sort(
+    (a, b) => b.tripIds.length - a.tripIds.length || a.key.localeCompare(b.key),
+  );
+  const choices = sorted.map((variant) => {
     const terminus = variant.stops[variant.stops.length - 1]?.name ?? variant.headsign;
-    const origin = variant.stops[0]?.name ?? "";
-    const groupKey = JSON.stringify([variant.directionId, foldStopKey(terminus)]);
-    const existing = groups.get(groupKey);
-    if (existing) {
-      existing.trips += variant.tripIds.length;
-      existing.keys.push(variant.key);
-      existing.headsignTrips.set(
-        variant.headsign.trim(),
-        (existing.headsignTrips.get(variant.headsign.trim()) ?? 0) + variant.tripIds.length,
-      );
-      continue;
-    }
-    groups.set(groupKey, {
+    const headsign = variant.headsign.trim();
+    return {
       key: variant.key,
-      keys: [variant.key],
-      label: "",
+      label: `${line} → ${headsign || terminus}`,
       terminus,
-      origin,
-      headsign: variant.headsign.trim(),
+      origin: variant.stops[0]?.name ?? "",
+      headsign,
       trips: variant.tripIds.length,
-      headsignTrips: new Map([[variant.headsign.trim(), variant.tripIds.length]]),
-    });
-  }
-  return [...groups.values()]
-    .map(({ keys: _keys, headsignTrips, ...choice }) => {
-      // Najczęstszy kierunek w grupie; „przez …” zostaje, bo mówi, którą trasą jedzie autobus.
-      const headsign = [...headsignTrips.entries()]
-        .filter(([text]) => text)
-        .sort((a, b) => b[1] - a[1])[0]?.[0];
-      const direction = headsign ?? choice.terminus;
-      const label = direction ? `${line} → ${direction}` : `${line} (wariant ${choice.key})`;
-      return { ...choice, headsign: headsign ?? "", label };
-    })
-    .sort((a, b) => b.trips - a.trips || a.label.localeCompare(b.label, "pl"));
+      ids: variant.stops.map((stop) => stop.id),
+    };
+  });
+  // Ten sam kierunek i etykieta = różne warianty tej samej trasy. Rozróżniamy je
+  // pierwszym przystankiem, którego nie ma w najczęstszym wariancie.
+  const seen = new Map<string, (typeof choices)[number]>();
+  return choices.map(({ ids: _ids, ...choice }) => {
+    const reference = seen.get(choice.label);
+    if (!reference) {
+      seen.set(choice.label, { ...choice, ids: _ids });
+      return choice;
+    }
+    const extra = _ids.find((id) => !reference.ids.includes(id));
+    const extraName = sorted
+      .flatMap((variant) => variant.stops)
+      .find((stop) => stop.id === extra)?.name;
+    return extraName ? { ...choice, label: `${choice.label} (przez ${extraName})` } : choice;
+  });
 }
 
 /**
- * Zawęża warianty do wybranej trasy. Grupa kierunku obejmuje wszystkie warianty
- * z tym samym krańcem, więc „wszystkie warianty” nie gubi wariantów pośrednich.
+ * Zawęża warianty do wybranej trasy. `all` i nieznany klucz zostawiają wszystkie —
+ * lepiej pokazać więcej niż ukryć przystanki przez nieaktualny wybór.
  */
 export function filterStopRouteVariants(
   variants: readonly StopRouteVariant[],
-  choices: readonly StopRouteChoice[],
+  _choices: readonly StopRouteChoice[],
   choiceKey: string,
 ): StopRouteVariant[] {
   if (choiceKey === "all") return [...variants];
-  const choice = choices.find((item) => item.key === choiceKey);
-  if (!choice) return [...variants];
-  return variants.filter(
-    (variant) =>
-      foldStopKey(variant.stops[variant.stops.length - 1]?.name ?? "") ===
-      foldStopKey(choice.terminus),
-  );
+  const selected = variants.filter((variant) => variant.key === choiceKey);
+  return selected.length ? selected : [...variants];
 }
 
 /** Wszystkie przystanki linii, bez duplikowania numeru. Kolejność jest orientacyjna,
