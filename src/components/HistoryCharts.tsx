@@ -113,8 +113,8 @@ export default function HistoryCharts({
         data-testid="history-daily-chart"
       >
         <h3 className="text-2sm font-extrabold">Punktualność według dni</h3>
-        <p className="mt-1 text-tiny text-mute">
-          Ostatnie opóźnienie zapisane dla każdej obserwacji.
+        <p className="mt-1 text-mini text-mute">
+          Udział obserwacji w każdej grupie opóźnień. Dotknij słupka, aby wybrać dzień.
         </p>
         <div className="mt-3 flex h-36 items-end gap-1 overflow-x-auto border-b border-line">
           {data.day.map((d) => (
@@ -144,25 +144,35 @@ export default function HistoryCharts({
           <span>{data.day[0]?.date}</span>
           <span>{data.day.at(-1)?.date}</span>
         </div>
-        <div className="mt-2 text-tiny text-mute">
+        <ul className="mt-2 grid grid-cols-1 gap-x-3 gap-y-0.5 text-tiny text-ink-soft sm:grid-cols-2">
           {buckets.map((bucket) => (
-            <span key={bucket.key} className="mr-3">
-              <span style={{ color: bucket.color }}>●</span> {bucket.label}
-            </span>
+            <li key={bucket.key} className="flex items-baseline gap-1.5">
+              <span aria-hidden="true" style={{ color: bucket.color }}>
+                ●
+              </span>
+              <span className="truncate">{bucket.label}</span>
+            </li>
           ))}
-        </div>
+        </ul>
       </section>
       <section
         className="shrink-0 rounded-xl border border-line bg-surface p-3"
         data-testid="history-hourly-chart"
       >
         <h3 className="text-2sm font-extrabold">Opóźnienia według godziny</h3>
-        <p className="mt-1 text-tiny text-mute">
-          Ostatni zapis opóźnienia każdego pojazdu w danej godzinie. Starsze dane zawierają tylko
-          pierwszą i ostatnią obserwację kursu; brakujące godziny nie są interpolowane. Średnie
-          przed czasem pokazano na poziomie 0. Najedź na wykres lub dotknij go, aby zobaczyć
-          szczegóły godziny.
+        <p className="mt-1 text-mini text-mute">
+          Średnie opóźnienie w każdej godzinie. Dotknij wykresu, aby zobaczyć szczegóły.
         </p>
+        <details className="mt-1 text-tiny text-mute">
+          <summary className="cursor-pointer font-bold text-brand-ink">
+            Jak czytać ten wykres
+          </summary>
+          <p className="mt-1">
+            Ostatni zapis opóźnienia każdego pojazdu w danej godzinie. Starsze dane zawierają tylko
+            pierwszą i ostatnią obserwację kursu, brakujące godziny nie są interpolowane. Wartości
+            przed czasem pokazano na poziomie 0.
+          </p>
+        </details>
         <details className="mt-2" open={selectedHour !== null}>
           <summary className="cursor-pointer text-tiny font-bold text-brand-ink">
             Filtr pojedynczej godziny
@@ -325,9 +335,13 @@ export default function HistoryCharts({
             )}
           </div>
         </div>
-        <div className="text-tiny text-mute">
-          <span className="text-blue-500">●</span> Średnia ·{" "}
-          <span className="text-amber-500">●</span> 90% w granicach (min)
+        <div className="flex flex-wrap gap-x-3 text-tiny text-mute">
+          <span>
+            <span className="text-blue-500">●</span> Średnia
+          </span>
+          <span>
+            <span className="text-amber-500">●</span> 90% w granicach (min)
+          </span>
         </div>
       </section>
       <section
@@ -335,16 +349,22 @@ export default function HistoryCharts({
         data-testid="history-lines-table"
       >
         <h3 className="text-2sm font-extrabold">Linie</h3>
-        <p className="mt-1 text-tiny text-mute">
+        <p className="mt-1 text-mini text-mute">
           Wybierz linię, aby zawęzić dane. Paski pokazują rozkład ostatnich zapisanych opóźnień.
         </p>
-        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-tiny text-mute">
-          {buckets.map((bucket) => (
-            <span key={bucket.key}>
-              <span style={{ color: bucket.color }}>●</span> {bucket.label}
-            </span>
-          ))}
-        </div>
+        <details className="mt-1 text-tiny text-mute">
+          <summary className="cursor-pointer font-bold text-brand-ink">Legenda kolorów</summary>
+          <ul className="mt-1 grid grid-cols-1 gap-x-3 gap-y-0.5 sm:grid-cols-2">
+            {buckets.map((bucket) => (
+              <li key={bucket.key} className="flex items-baseline gap-1.5">
+                <span aria-hidden="true" style={{ color: bucket.color }}>
+                  ●
+                </span>
+                <span className="truncate">{bucket.label}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
         <div className="overflow-x-auto">
           <table className="mt-2 w-full text-left text-2sm">
             <thead>
@@ -400,7 +420,7 @@ export default function HistoryCharts({
           </table>
         </div>
       </section>
-      <p className="text-tiny leading-relaxed text-mute">
+      <p className="text-mini leading-relaxed text-mute">
         Statystyki opisują zapisane obserwacje GPS, nie pełny rozkład. Punktualnie: od 1 min przed
         czasem do 3 min opóźnienia. Brak danych nie oznacza braku kursów.
       </p>

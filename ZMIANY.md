@@ -1,5 +1,39 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0g. Analityka: czytelniejszy układ (mniej ramek i ścian tekstu)
+
+**Objaw.** Zakładka „Analityka → Historia” była stosem kilkunastu podobnych kart:
+sześć kafelków KPI, osobna karta punktualności z dwiema pod-kartami, filtry
+(6 przycisków + suwak godzin + 3 selecty) zajmujące pierwszy ekran, a pod każdą
+sekcją akapit wyjaśnień w 10 px. Na telefonie pierwsze dane pojawiały się dopiero
+po przewinięciu kilku ekranów.
+
+**Poprawka (bez zmiany danych i API)**
+
+- `src/components/AnalyticsPanel.tsx`
+  - przełącznik „Na żywo / Historia” jako kontrolka segmentowa (jedno tło, aktywna
+    zakładka jako karta) zamiast dwóch zakładek z linią pod spodem;
+  - filtry historii w jednej karcie **„Zakres i filtry”** z podsumowaniem stanu
+    (`2026-12-02 – 2026-12-08 · cały dzień · linia 30`) — zakres dni i linia są
+    widoczne od razu, a dokładne daty, suwak godzin i presety siedzą w zwijanym
+    „Dokładne daty i godziny”; przycisk „Wyczyść” i „Historia kursów linii”
+    przeniesione na górę karty;
+  - KPI na żywo: sześć ramek → jedna karta (dwie najważniejsze liczby + cztery
+    mierniki w jednym rzędzie), informacja o pokryciu pomiarami przy nagłówku;
+  - punktualność historii: główna liczba, cztery mierniki i „najgorsza godzina /
+    dzień” w jednej karcie (`data-testid="analytics-history-kpi"`);
+  - rozkład opóźnień: legenda jako siatka „kolor — etykieta — %” zamiast ciągu
+    sześciu zdań (segmenty z jednej funkcji `delaySegments()`, wspólne z paskiem);
+  - „Dostępność danych” zwijana (szczegóły na żądanie), opis tabeli pojazdów
+    skrócony do jednego zdania.
+- `src/components/HistoryCharts.tsx` – krótsze opisy kart, „Jak czytać ten wykres”
+  i „Legenda kolorów” w zwijanych szczegółach, legendy w dwóch kolumnach, opis
+  karty historii w `text-mini` (11 px) zamiast `text-tiny` (10 px).
+- Wszystkie istniejące `data-testid` i etykiety (`Wybierz linię`, `Od daty`,
+  `Filtr autobusu w analityce`, `history-hour-range`, `analytics-tabs`,
+  `analytics-panel`, `history-data-quality`) zostały — testy na wdrożeniu
+  (`verify-deployed-history.mjs`) działają bez zmian.
+
 ## 0f. Dwa wybory autobusu w jednej zakładce
 
 **Objaw.** W „Analityka → Historia” wybór autobusu był **dwa razy**: filtr „Autobus”
