@@ -4,6 +4,7 @@ import { escapeHtml, formatDutyCode, isSameDutyLine, parseDutyPair } from "./cor
 import {
   DELAY_STYLES,
   DEPARTURE_STYLE,
+  WAITING_STYLE,
   delayTone,
   formatDelay,
   formatSpeed,
@@ -86,17 +87,30 @@ export function buildBusMarker(
   const hasBearing = typeof bus.bearing === "number" && Number.isFinite(bus.bearing);
   const display = busDisplayDelay(bus);
   const departure = busScheduledDeparture(bus);
+  // Wóz, który stoi na pętli przed odjazdem, nie jest „punktualny” ani
+  // „bez danych” — czeka na odjazd, a plan znamy z rozkładu.
+  const waiting = display?.source === "schedule-arrival" && display.schedule?.awaitingDeparture;
   const style = departure
     ? DEPARTURE_STYLE
-    : display
-      ? DELAY_STYLES[delayTone(display.seconds)]
-      : { bg: "#64748b", fg: "#ffffff" };
+    : waiting
+      ? WAITING_STYLE
+      : display
+        ? DELAY_STYLES[delayTone(display.seconds)]
+        : { bg: "#64748b", fg: "#ffffff" };
   // Kierunek z rozkładu jest pewniejszy niż tablica kierunkowa GPS.
   const directionLabel = options.destination || bus.headsign || "";
   const { labelHtml, hasExtra } = buildMarkerLabelHtml(bus, options);
   const compact = !hasExtra && !options.speed;
   const speedText = formatSpeed(bus.speedKmh);
-  const delayText = departure ?? (!display ? "—" : formatDelay(display.seconds));
+  const waitMinutes = waiting
+    ? Math.max(
+        1,
+        Math.ceil(((display!.schedule?.scheduledMs ?? bus.timestamp) - bus.timestamp) / 60_000),
+      )
+    : 0;
+  const delayText =
+    departure ??
+    (waiting ? `plan ${waitMinutes} min` : !display ? "—" : formatDelay(display.seconds));
   const delayBadge = `<span class="live-bus-delay" aria-label="${escapeHtml(departure ?? `${display?.source === "legacy-unverified" ? "Niepotwierdzona wartość" : "Opóźnienie"} ${delayText}`)}"><span class="live-bus-sep">|</span>${escapeHtml(delayText)}</span>`;
   const speedBadge = options.speed
     ? `<span class="live-bus-speed"><span class="live-bus-sep">|</span>${escapeHtml(speedText)}</span>`
