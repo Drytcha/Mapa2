@@ -87,6 +87,8 @@ interface StopPoint {
 }
 
 interface IndexedStop {
+  /** Nazwa w postaci ze źródła — kierunek kursu pokazujemy tak, jak widzi go pasażer. */
+  name: string;
   lat: number;
   lon: number;
   lines: string[];
@@ -123,10 +125,11 @@ export function mergeFeedStops(
       for (const line of lines) if (!existing.lines.includes(line)) existing.lines.push(line);
       continue;
     }
-    group.push({ lat: row.lat, lon: row.lon, lines });
+    group.push({ name: row.name.trim(), lat: row.lat, lon: row.lon, lines });
     index.set(key, group);
     added += 1;
   }
+  if (added) lineStopCache.clear();
   return added;
 }
 
@@ -138,6 +141,7 @@ function getStopIndex() {
     const key = foldStopKey(stop.name);
     const group = index.get(key) ?? [];
     group.push({
+      name: stop.name.trim(),
       lat: stop.lat,
       lon: stop.lon,
       lines: (stop.lines ?? []).map((line) => line.trim().toUpperCase()),
@@ -151,6 +155,37 @@ function getStopIndex() {
 /** Tylko do testów: przywraca stan z samego snapshotu. */
 export function resetStopIndexForTest(): void {
   stopIndex = null;
+  lineStopCache.clear();
+}
+
+export interface LineStop {
+  name: string;
+  lat: number;
+  lon: number;
+}
+
+const lineStopCache = new Map<string, LineStop[]>();
+
+/**
+ * Wszystkie przystanki obsługiwane przez linię (z nazwami), w tym te dopisane
+ * ze źródła przez `mergeFeedStops()`. Linia 30 nie ma w `positions` ani
+ * `headsign`, ani `upcomingStops`, więc kierunek i pierwszy/ostatni przystanek
+ * kursu trzeba wyprowadzić właśnie z tej listy.
+ */
+export function lineStops(line: string): LineStop[] {
+  const wanted = line.trim().toUpperCase();
+  if (!wanted) return [];
+  const cached = lineStopCache.get(wanted);
+  if (cached) return cached;
+  const stops: LineStop[] = [];
+  for (const group of getStopIndex().values()) {
+    for (const stop of group) {
+      if (stop.lines.length && !stop.lines.includes(wanted)) continue;
+      stops.push({ name: stop.name, lat: stop.lat, lon: stop.lon });
+    }
+  }
+  lineStopCache.set(wanted, stops);
+  return stops;
 }
 
 /**

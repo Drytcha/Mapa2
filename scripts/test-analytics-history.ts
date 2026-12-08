@@ -71,7 +71,16 @@ assert.equal(unknownAnalytics.rows[0].brigade, "—");
 assert.equal(unknownAnalytics.rows[0].delayKnown, false);
 assert.equal(unknownAnalytics.measuredVehicles, 0);
 assert.equal(unknownAnalytics.highestDelay, null);
-assert.equal(await recordLiveVehiclesToHistory([uncertain]), 0);
+// Kurs z nieznanym opóźnieniem MUSI trafić do historii (tak jeździ linia 30:
+// delay 0, headsign null, brak upcomingStops). Wcześniej był połykany i historia
+// tej linii była pusta, choć autobusy jeździły. Pomiar zostaje `null`.
+assert.equal(await recordLiveVehiclesToHistory([uncertain]), 1);
+const unknownTrips = await loadAllHistoryRecords();
+assert.equal(unknownTrips.length, 1);
+assert.equal(unknownTrips[0].lastDelayMin, null);
+assert.equal(unknownTrips[0].maxDelayMin, null);
+assert.equal(unknownTrips[0].line, "8");
+await clearAllHistoryRecords();
 const crossLine = computeLiveAnalytics([
   makeBus({ routeName: "8", brigade: "04", kursowka: "18/04", dutyCode: "18/04" }),
 ]);

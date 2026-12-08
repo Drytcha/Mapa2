@@ -6,6 +6,8 @@ import { isExcludedHistoryRoute } from "@/lib/core/historyRoutes";
  */
 import { HISTORY_API_URL, STATIC_PAGES } from "@/config/env";
 import type { LiveBusVehicle } from "@/lib/types";
+import { inferTripEnds } from "@/lib/core/tripDirection";
+import { loadOfficialStops } from "@/lib/engine/officialStops";
 import { reportDiagnostic } from "./core/diagnostics";
 
 /**
@@ -42,12 +44,16 @@ export interface HistoricalTripRecord {
   actualStartMs: number | null;
   scheduledEndMs: number | null;
   actualEndMs: number | null;
-  /** Opóźnienie w minutach (+ = spóźniony, - = przed czasem) na początku obserwacji. */
-  firstDelayMin: number;
-  /** Ostatnie zaobserwowane opóźnienie w minutach. */
-  lastDelayMin: number;
-  /** Największe opóźnienie zaobserwowane podczas kursu (w minutach). */
-  maxDelayMin: number;
+  /**
+   * Opóźnienie w minutach (+ = spóźniony, - = przed czasem) na początku obserwacji.
+   * `null` = kurs zapisany bez wiarygodnego pomiaru (np. linia 30: `delay: 0`
+   * bez rozkładu w źródle). Taki wpis jest kursem, ale nie pomiarem punktualności.
+   */
+  firstDelayMin: number | null;
+  /** Ostatnie zaobserwowane opóźnienie w minutach; `null` jak wyżej. */
+  lastDelayMin: number | null;
+  /** Największe opóźnienie zaobserwowane podczas kursu (w minutach); `null` jak wyżej. */
+  maxDelayMin: number | null;
   firstSeenMs: number;
   lastSeenMs: number;
 }
@@ -279,13 +285,33 @@ export function computeHistoryAnalytics(
   const absDelays: number[] = [];
   const dist: DelayDistributionBuckets = { ...emptyDist };
 
-  const dayMap = new Map<string, { trips: number; onTime: number; delaySum: number }>();
-  const hourMap = new Map<number, { trips: number; onTime: number }>();
+  const dayMap = new Map<
+    string,
+    { trips: number; onTime: number; delaySum: number; measuredTrips: number }
+  >();
+  const hourMap = new Map<number, { trips: number; onTime: number; measuredTrips: number }>();
 
   for (const r of filtered) {
+    // Kurs bez pomiaru opóźnienia (np. linia 30) liczy się jako przejazd,
+    // ale nie może wchodzić do średnich i punktualności.
     const d = r.lastDelayMin;
+    const measured = typeof d === "number" && Number.isFinite(d);
+    const first =
+      typeof r.firstDelayMin === "number" && Number.isFinite(r.firstDelayMin) ? r.firstDelayMin : d;
+    const hourAcc = hourMap.get(r.hour) ?? { trips: 0, onTime: 0, measuredTrips: 0 };
+    hourAcc.trips += 1;
+    hourMap.set(r.hour, hourAcc);
+    const dayAcc = dayMap.get(r.dateId) ?? {
+      trips: 0,
+      onTime: 0,
+      delaySum: 0,
+      measuredTrips: 0,
+    };
+    dayAcc.trips += 1;
+    dayMap.set(r.dateId, dayAcc);
+    if (!measured) continue;
     delaySum += d;
-    gainSum += r.lastDelayMin - r.firstDelayMin;
+    gainSum += d - (first ?? d);
     delays.push(d);
     absDelays.push(Math.max(0, d));
 
@@ -305,16 +331,12 @@ export function computeHistoryAnalytics(
       else dist.late25plus += 1;
     }
 
-    const dayAcc = dayMap.get(r.dateId) ?? { trips: 0, onTime: 0, delaySum: 0 };
-    dayAcc.trips += 1;
     if (isOnTime) dayAcc.onTime += 1;
     dayAcc.delaySum += d;
-    dayMap.set(r.dateId, dayAcc);
+    dayAcc.measuredTrips += 1;
 
-    const hourAcc = hourMap.get(r.hour) ?? { trips: 0, onTime: 0 };
-    hourAcc.trips += 1;
     if (isOnTime) hourAcc.onTime += 1;
-    hourMap.set(r.hour, hourAcc);
+    hourAcc.measuredTrips += 1;
   }
 
   delays.sort((a, b) => a - b);
@@ -324,8 +346,8 @@ export function computeHistoryAnalytics(
     .map(([dateId, acc]) => ({
       dateId,
       trips: acc.trips,
-      onTimePct: Math.round((acc.onTime / acc.trips) * 100),
-      avgDelayMin: Math.round((acc.delaySum / acc.trips) * 10) / 10,
+      onTimePct: Math.round((acc.onTime / Math.max(1, acc.measuredTrips)) * 100),
+      avgDelayMin: Math.round((acc.delaySum / Math.max(1, acc.measuredTrips)) * 10) / 10,
     }))
     .sort((a, b) => b.dateId.localeCompare(a.dateId));
 
@@ -333,7 +355,7 @@ export function computeHistoryAnalytics(
     .map(([hour, acc]) => ({
       hour,
       trips: acc.trips,
-      onTimePct: Math.round((acc.onTime / acc.trips) * 100),
+      onTimePct: Math.round((acc.onTime / Math.max(1, acc.measuredTrips)) * 100),
     }))
     .sort((a, b) => a.hour - b.hour);
 
@@ -396,13 +418,64 @@ function openHistoryDb(): Promise<IDBDatabase | null> {
   return dbPromise;
 }
 
+/**
+ * Kierunek kursu bez `headsign` (linia 30) — ten sam wzór co w Workerze, żeby
+ * historia zdalna i lokalna scalały się po `id`, a nie dublowały kursów.
+ */
+function directionKey(bus: LiveBusVehicle): string {
+  const headsign = String(bus.headsign ?? "").trim();
+  if (headsign) return headsign;
+  return "";
+}
+
 function buildTripKey(bus: LiveBusVehicle, nowMs: number): string {
   if (bus.tripId) return bus.tripId;
   const firstUpcoming = bus.upcomingStops?.[0];
   const slot = firstUpcoming?.scheduledDeparture
     ? Math.floor(firstUpcoming.scheduledDeparture / (30 * 60_000))
     : Math.floor(nowMs / (45 * 60_000));
-  return `${bus.routeName || "X"}_${bus.headsign || "dest"}_${slot}`;
+  return `${bus.routeName || "X"}_${directionKey(bus) || "dest"}_${slot}`;
+}
+
+let stopsByLineCache: Map<string, Array<{ name: string; lat: number; lon: number }>> | null = null;
+
+/** Maksimum z pominięciem braku pomiaru (`null` nie zeruje znanego opóźnienia). */
+function maxNullable(a: number | null | undefined, b: number | null | undefined): number | null {
+  if (a == null) return b ?? null;
+  if (b == null) return a;
+  return Math.max(a, b);
+}
+
+/** Przystanki linii z migawki operatora — potrzebne tylko liniom bez `headsign`. */
+function lineStopsForHistory(line: string): Array<{ name: string; lat: number; lon: number }> {
+  const wanted = line.trim().toUpperCase();
+  if (!wanted) return [];
+  if (!stopsByLineCache) {
+    stopsByLineCache = new Map();
+    for (const stop of loadOfficialStops().stops) {
+      for (const stopLine of stop.lines ?? []) {
+        const key = String(stopLine).trim().toUpperCase();
+        const group = stopsByLineCache.get(key) ?? [];
+        group.push({ name: stop.name, lat: stop.lat, lon: stop.lon });
+        stopsByLineCache.set(key, group);
+      }
+    }
+  }
+  return stopsByLineCache.get(wanted) ?? [];
+}
+
+/**
+ * Kurs bez kierunku ze źródła (linia 30) i tak ma trafić do historii —
+ * kierunek liczymy z pozycji wozu, żeby rekord nie był filtrowany jako „brak
+ * szczegółów kursu” (`hasHistoryTripDetails`).
+ */
+function historyTripText(bus: LiveBusVehicle): { destination: string; origin: string } | null {
+  if (String(bus.headsign ?? "").trim()) return null;
+  if (Number.isFinite(bus.lat) && Number.isFinite(bus.lon)) {
+    const ends = inferTripEnds({ lat: bus.lat, lon: bus.lon }, lineStopsForHistory(bus.routeName));
+    if (ends) return { destination: ends.terminus, origin: ends.origin };
+  }
+  return null;
 }
 
 /**
@@ -427,16 +500,19 @@ export async function recordLiveVehiclesToHistory(
         !bus.vehicleId ||
         !bus.routeName ||
         isExcludedHistoryRoute(bus.routeName) ||
-        bus.delayKnown === false ||
         bus.delaySource === "trip-update"
       )
         continue;
       const id = `${dateId}|${bus.vehicleId}|${buildTripKey(bus, nowMs)}`;
-      const delayMin = vehicleDelayMinutes(bus);
+      const delayMin = bus.delayKnown === false ? null : vehicleDelayMinutes(bus);
+      const inferred = historyTripText(bus);
       const prev = memoryFallback.get(id);
-      const firstStop = bus.upcomingStops?.[0]?.name || "—";
+      const firstStop = bus.upcomingStops?.[0]?.name || prev?.firstStop || inferred?.origin || "—";
       const lastStop =
-        bus.upcomingStops?.[bus.upcomingStops.length - 1]?.name || bus.headsign || "—";
+        bus.upcomingStops?.[bus.upcomingStops.length - 1]?.name ||
+        bus.headsign ||
+        inferred?.destination ||
+        "—";
       const scheduledStartMs =
         bus.upcomingStops?.[0]?.scheduledDeparture ?? prev?.scheduledStartMs ?? null;
       memoryFallback.set(id, {
@@ -449,7 +525,7 @@ export async function recordLiveVehiclesToHistory(
           fullDutyCode(prev?.brigade) ||
           "—",
         vehicleId: bus.vehicleId,
-        destination: bus.headsign || prev?.destination || "—",
+        destination: bus.headsign || prev?.destination || inferred?.destination || "—",
         firstStop: prev?.firstStop || firstStop,
         lastStop,
         scheduledStartMs,
@@ -461,7 +537,7 @@ export async function recordLiveVehiclesToHistory(
         actualEndMs: nowMs,
         firstDelayMin: prev?.firstDelayMin ?? delayMin,
         lastDelayMin: delayMin,
-        maxDelayMin: prev ? Math.max(prev.maxDelayMin, delayMin) : delayMin,
+        maxDelayMin: maxNullable(prev?.maxDelayMin, delayMin),
         firstSeenMs: prev?.firstSeenMs ?? nowMs,
         lastSeenMs: nowMs,
       });
@@ -484,15 +560,20 @@ export async function recordLiveVehiclesToHistory(
           !bus.vehicleId ||
           !bus.routeName ||
           isExcludedHistoryRoute(bus.routeName) ||
-          bus.delayKnown === false ||
           bus.delaySource === "trip-update"
         )
           continue;
         const id = `${dateId}|${bus.vehicleId}|${buildTripKey(bus, nowMs)}`;
-        const delayMin = vehicleDelayMinutes(bus);
-        const firstStop = bus.upcomingStops?.[0]?.name || "—";
+        // Nieznane opóźnienie (linia 30) nie może usuwać kursu z historii —
+        // trafia jako `null` i nie wchodzi do statystyk punktualności.
+        const delayMin = bus.delayKnown === false ? null : vehicleDelayMinutes(bus);
+        const inferred = historyTripText(bus);
+        const firstStop = bus.upcomingStops?.[0]?.name || inferred?.origin || "—";
         const lastStop =
-          bus.upcomingStops?.[bus.upcomingStops.length - 1]?.name || bus.headsign || "—";
+          bus.upcomingStops?.[bus.upcomingStops.length - 1]?.name ||
+          bus.headsign ||
+          inferred?.destination ||
+          "—";
         const scheduledStartMs = bus.upcomingStops?.[0]?.scheduledDeparture ?? null;
         const scheduledEndMs =
           bus.upcomingStops?.[bus.upcomingStops.length - 1]?.scheduledDeparture ?? null;
@@ -510,7 +591,7 @@ export async function recordLiveVehiclesToHistory(
               fullDutyCode(prev?.brigade) ||
               "—",
             vehicleId: bus.vehicleId,
-            destination: bus.headsign || prev?.destination || "—",
+            destination: bus.headsign || prev?.destination || inferred?.destination || "—",
             firstStop: prev?.firstStop || firstStop,
             lastStop,
             scheduledStartMs: prev?.scheduledStartMs ?? scheduledStartMs,
@@ -519,7 +600,7 @@ export async function recordLiveVehiclesToHistory(
             actualEndMs: nowMs,
             firstDelayMin: prev?.firstDelayMin ?? delayMin,
             lastDelayMin: delayMin,
-            maxDelayMin: prev ? Math.max(prev.maxDelayMin, delayMin) : delayMin,
+            maxDelayMin: maxNullable(prev?.maxDelayMin, delayMin),
             firstSeenMs: prev?.firstSeenMs ?? nowMs,
             lastSeenMs: nowMs,
           };

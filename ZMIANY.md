@@ -1,5 +1,60 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0c. Linia 30: kursy są, ale historia ich nie pokazywała
+
+**Objaw.** Linia 30 (od 1.12.2026, w GTFS od 1.12) nie ma **ani jednego** kursu
+w „Historii kursów”, choć autobusy wyjeżdżają z zajezdni tuż po 5:00.
+
+**Przyczyna (potwierdzona na produkcji, nie z kodu).** Źródło pozycji dla linii 30
+podaje `headsign: null` i `upcomingStops: []` — kierunku ani rozkładu kursu nie ma:
+
+```json
+{"vehicle":{"id":"22"},"routeName":"30","brigade":"02","timestamp":…,"delay":0,
+ "headsign":null,"upcomingStops":[]}
+```
+
+Skutki (wszystkie trzy naraz):
+
+1. `Worker` pomijał kursy bez „wiarygodnego” opóźnienia (`hasUsableDelay()`).
+   Zero bez kierunku i bez najbliższego przystanku to zaślepka źródła, więc
+   **żaden** przejazd linii 30 nie trafiał do `trip_observations`. Pozycje GPS
+   linii 30 w D1 są (setki wierszy), kursów nie było ani jednego.
+2. Rekord kursu miał `destination`, `firstStop` i `lastStop` = „—”. Panel
+   „Historia kursów” filtruje `hasHistoryTripDetails()`, więc nawet zapisany kurs
+   byłby odrzucony jako „brak szczegółów”.
+3. Bez `headsign` klucz kursu spadał do `30_dest_<slot>`: zmiana slotu (30 min)
+   tworzyła nowy wpis, a dwa wozy w tym samym slocie sklejały się w jeden.
+
+**Poprawki**
+
+- `worker/index.ts` – kurs zapisujemy także bez pomiaru opóźnienia: `delay_min = NULL`
+  (kolumny `first_/last_/max_delay_min` są NULL-owalne w `worker/schema.sql`;
+  migracja `worker/migrations/001-nullable-delay.sql`, `npm run d1:migrate:nullable-delay`).
+  `NULL` znaczy „kurs jest, pomiaru nie ma” — nie udaje punktualności.
+  `MAX()` na NULL-ach w upsercie jest zabezpieczony `COALESCE`, żeby brak pomiaru
+  nie zerował wcześniej zmierzonego opóźnienia.
+- `src/lib/core/tripDirection.ts` (nowy) – kierunek kursu z pozycji wozu: krańcówki
+  to skrajne przystanki wzdłuż głównej osi trasy (PCA), a `destination`/`firstStop`
+  to koniec, w stronę którego wóz jedzie. Pozycja poza trasą (>1,5 km od przystanków
+  linii) nie daje kierunku — żadnej zgadywanki. Linia 30 ma dwa skupiska przystanków
+  (Wałbrzych i Świebodzice), więc „dwa najdalsze od średniej” myliło się o ~1 km.
+- `worker/stopPassages.ts` – `lineStops(line)` zwraca przystanki linii (z nazwami),
+  w tym dopisane ze źródła przez `mergeFeedStops()`.
+- `worker/index.ts` – klucz kursu używa wyliczonego kierunku (`30_<kierunek>_<slot>`),
+  więc oba kierunki i dwa wozy nie sklejają się w jeden wpis.
+- `src/lib/analyticsHistoryStore.ts` – ten sam klucz i ten sam kierunek w przeglądarce
+  (historia zdalna scala się z lokalną po `id`), a kurs z nieznanym opóźnieniem nie
+  jest już połykany przez `delayKnown === false`; zapisujemy `delay: null`.
+- Statystyki (`src/lib/historyInsights.ts`, `computeHistoryAnalytics`): kurs bez
+  pomiaru liczy się jako przejazd, ale nie wchodzi do średnich, punktualności ani
+  wykresów opóźnień. Panel pokazuje „brak danych o opóźnieniu” zamiast „0 min”.
+- Testy: `scripts/test-trip-direction.ts` (nowy, w `test:unit`) — kierunek na prawdziwej
+  bazie przystanków linii 30, brak kierunku poza trasą, perony; `test-cloudflare-worker.ts`
+  i `test-rt-evidence.ts` pilnują, że kurs bez pomiaru trafia do historii z `NULL`.
+
+„Historia kursów” pokaże kursy linii 30 po wdrożeniu Workera — wpisy sprzed zmiany
+nie istnieją (nie było ich w D1), więc historia zaczyna się od pierwszego kursu po deployu.
+
 ## 0a. Brygada z licznika wozu, nie z brygady (5/02 zamiast 5/01)
 
 **Objaw.** 7.12.2026, ~21:47, wóz #10 na linii 5: karta pokazywała „Brygada 5/02”,
@@ -14,6 +69,7 @@ więc numer wskazywał kursówkę innej firmy. Dopasowanie po samym czasie akcep
 numer” — prawdziwa brygada 5/01 przegrywała przez licznik.
 
 **Poprawka (`src/lib/engine/brigadeVerification.ts`)**
+
 - `repeatedSignals(buses)`: numer, który na tej samej linii nosi więcej niż jeden wóz,
   nie jest dowodem brygady — nie wskazuje brygady i nie blokuje jej innym wozom.
 - `operatorCompatible(bus, duty)`: brygada innego przewoźnika niż wóz jest odrzucana
@@ -34,6 +90,7 @@ numer” — prawdziwa brygada 5/01 przegrywała przez licznik.
 ## 0. Klik w autobus: model każdego wozu, brygada z kursu, komunikaty bez „szacunku"
 
 **Klik w autobus — model.** Niektóre wozy nie miały modelu, bo feed go nie podawał.
+
 - `src/lib/engine/fleetOperators.ts` – `inferVehicleModel(vehicleId, feedModel)`: model z feedu
   ma pierwszeństwo; bez niego numer taborowy z tabeli floty (01–45 Solaris Urbino 12 Hydrogen,
   301–352 Urbino 12 z wyjątkami 344–348 Conecto / 346 eCitaro / 350–351 Güleryüz Ecoline 12LF,
@@ -44,6 +101,7 @@ numer” — prawdziwa brygada 5/01 przegrywała przez licznik.
 **Brygada i kurs.** Każdy wóz obsługuje ten sam kurs ciągle, więc kursówka dopasowanego
 kursu rozstrzyga brygadę także wtedy, gdy rozkład operatora nie rozstrzyga (albo jeszcze
 się wczytuje).
+
 - `gtfsStore.ts` – `getVehicleTripDuty(bus)`: kurs wozu + kursówka + start z rozkładu;
   odrzuca kursy spoza aktywnego serwisu w dniu kursu.
 - `brigadeVerification.ts` – `assignTripFallbackDuties(vehicles)`: przypisuje brygadę
@@ -93,12 +151,13 @@ starą paczkę w IndexedDB do 12 h.
 
 Sprawdzone na prawdziwym silniku (`loadBrigades`, 1.12.2026, linia 30):
 
-| Paczka                 | Wynik                                   |
-| ---------------------- | --------------------------------------- |
-| `GTFS.zip` (stara)     | **0 brygad**                            |
-| `GTFS (full).zip`      | **30‑01, 30‑02** (+ A‑01 jadąca linią 30) |
+| Paczka             | Wynik                                     |
+| ------------------ | ----------------------------------------- |
+| `GTFS.zip` (stara) | **0 brygad**                              |
+| `GTFS (full).zip`  | **30‑01, 30‑02** (+ A‑01 jadąca linią 30) |
 
 **Poprawki**
+
 - `.github/workflows/deploy.yml` – pierwszy na liście jest `GTFS%20(full).zip`; zwykły
   `GTFS.zip` to tylko awaryjny zapas (z ostrzeżeniem). Build **pada**, jeśli feed obejmuje
   grudzień, a w paczce nie ma brygad `30/0x`.
@@ -110,6 +169,7 @@ Sprawdzone na prawdziwym silniku (`loadBrigades`, 1.12.2026, linia 30):
 ## 2. Przerywane linie przy pokazywaniu danych kursów
 
 **Przyczyny**
+
 1. `shapeRepair.ts` oznaczał jako „lukę" odcinek ≥ 120 m dłuższy 3× od sąsiadów:
    **2955 luk w 483 z 513 kształtów** (56% < 250 m), przy medianie odcinka 18 m.
    Budżet zapytań OSRM się wyczerpywał, a pozostałe luki zostawały **otwarte**.
@@ -119,6 +179,7 @@ Sprawdzone na prawdziwym silniku (`loadBrigades`, 1.12.2026, linia 30):
 4. Oś przystanków w karcie kursu składała się z osobnych kresek 1 px.
 
 **Poprawki**
+
 - `shapeRepair.ts` – tylko odcinki ≥ 250 m są kandydatami do naprawy; wynik to **zawsze
   jedna ciągła linia** (nieuzupełniona luka = cięciwa), limit czasu 6 s na kształt.
 - `gtfsStore.ts` / `journeyPlanner.ts` – większy limit zapytań, ciągła geometria.
@@ -140,6 +201,7 @@ Teraz panel ulubionych pokazuje to jednym zdaniem:
 - kilka dni → `2 dni · linia 5, 18` (dni nie są sklejane w jeden przedział).
 
 **Jak to liczymy**
+
 - `sightingLinePeriods()` (`src/lib/favorites.ts`) skleja kolejne wpisy w
   nieprzerwane okresy jednej linii. Jeden dzień = jedna oś czasu, więc zmiana
   linii po północy startuje nowy okres.
@@ -150,6 +212,7 @@ Teraz panel ulubionych pokazuje to jednym zdaniem:
 - `describeLinePeriods()` / `hasLineChanges()` dają gotowe zdanie do panelu.
 
 **Dokładność godzin**
+
 - `SIGHTING_MIN_GAP_MS` 60 s → **5 min**, `MAX_SIGHTINGS` 24 → **320** (ok. 6 dni
   po 8 h albo 2 dni po 24 h w localStorage),
 - `recordFavoriteBusSightings` przyjmuje stałą w sesji fazę próbkowania
@@ -173,6 +236,7 @@ cztery warianty promienia (`rounded-md/lg/xl/[9px]`), cztery wysokości
 przycisków (24/26/28/32 px) i dwa różne paski powiadomień.
 
 **Poprawki**
+
 - `src/config/ui.ts` — jedno źródło prawdy: `LAYERS` (mapHud 500, mapPanel 560,
   mapEdgeTab 600, mobileCard 620, mobileSheet 640, sidebar 650, sidebarRail 660,
   mapSelection 700, mapSelectionBar 710, mapProgress 800, developerHud 900,
@@ -203,6 +267,7 @@ bocznym, że w JSX nie wraca `z-[...]`, że panele używają wspólnej powłoki 
 nie wraca druga kopia powiadomienia.
 
 ## Dla tej wersji (Vite)
+
 Ta kopia działa jako statyczna strona (`dist/index.html`), bez Next.js/PostgreSQL:
 `index.html` ustawia tryb statyczny, a `src/embeddedGtfs.ts` podmienia pobieranie
 `data/walbrzych-gtfs.zip` na paczkę „full" wbudowaną w bundle.
@@ -260,28 +325,29 @@ Dotąd litery przy godzinach były **zgadywane** z pierwszej litery nazwy kierun
 (`11:25g → Głuszyca`), więc te same kursy miały różne oznaczenia w różnych
 miejscach. Teraz litery pochodzą z jednej tabeli: `src/lib/lineLegend.ts`.
 
-| Linia | Legenda |
-| ----- | ------- |
-| 2  | b – kurs przedłużony do Starego Leśieńca (przez Kuźnice lub bez) · k – kurs przedłużony do Boguszowa-Gorc - Kuźnic · d – kurs przedłużony do Boguszowa-Gorc - Dzikowca przez Kuźnice · p – kurs tylko do Placu Grunwaldzkiego · v – kurs przez Galerię Victoria |
-| 5  | \* – do Głuszycy Górnej przez Jedlinę-Zdrój · ^ – przez Jedlinę-Zdrój (Uzdrowisko) · e – do Głuszycy przez Jedlinę-Zdrój · u – do Jedliny-Zdroju /Uzdrowisko/ · k – do ul. Kolejowej w Szczawnie-Zdroju |
-| 8  | a – kurs przez Al. Podwale · l – kurs przedłużony do Lubiechowa · z – kurs przedłużony do Zamku Książ przez Lubiechów · d – kurs do Dworca Miasto · g – kurs przedłużony przez Stare Bogaczowice do Gostkowa · s – kurs przedłużony do Strugi · y – kurs przedłużony do Gostkowa przez Chwaliszów i Stare Bogaczowice |
-| 9  | \* – przesiadka na Uczniowska-US linią 18 · a – kurs przedłużony do przystanku Podwale - Forteczna · d – kurs do Dworca Szczawienko · s – kurs przez ul. Sokołowskiego /szpital/ · c – kurs przedłużony do ul. Jachimowicza · j – kurs przedłużony do ul. Jachimowicza (Faurecia) |
-| 12 | a – kurs przedłużony do Andrzejówki · d – kurs do Dworca Głównego PKP · p – kurs tylko do Śródmieścia |
-| 15 | p – kurs tylko do Placu Grunwaldzkiego · t – kurs przez ul. Batorego · a – kurs przedłużony przez Sokołowsko, Mieroszów do Golińska · b – kurs przez ul. Beethovena · m – kurs przedłużony przez Sokołowsko do Mieroszowa · z – kurs do ul. Beethovena (MZUK) |
-| 18 | q – do ul. Ratuszowej /Aqua Zdroju/ · j – do ul. Uczniowskiej i ul. Jachimowicza · m – (Mando) · r – (Ronal) · t – (Toyota) · u – (Urząd Skarbowy) |
-| 19 | \* – przesiadka na Uczniowska-US linią 18 · a – kurs przedłużony do przystanku Podwale - Forteczna · d – kurs do Dworca Szczawienko · s – kurs przez ul. Sokołowskiego /szpital/ · c – kurs przedłużony do ul. Jachimowicza · j – kurs przedłużony do ul. Jachimowicza (Faurecia) |
-| A  | a – przez Auchan · s – przez ul. Sokołowskiego - Szpital |
-| C  | a – przez Auchan · v – przez Galerię Victoria |
-| EX | v – przez Galerię Victoria |
+| Linia | Legenda                                                                                                                                                                                                                                                                                                               |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2     | b – kurs przedłużony do Starego Leśieńca (przez Kuźnice lub bez) · k – kurs przedłużony do Boguszowa-Gorc - Kuźnic · d – kurs przedłużony do Boguszowa-Gorc - Dzikowca przez Kuźnice · p – kurs tylko do Placu Grunwaldzkiego · v – kurs przez Galerię Victoria                                                       |
+| 5     | \* – do Głuszycy Górnej przez Jedlinę-Zdrój · ^ – przez Jedlinę-Zdrój (Uzdrowisko) · e – do Głuszycy przez Jedlinę-Zdrój · u – do Jedliny-Zdroju /Uzdrowisko/ · k – do ul. Kolejowej w Szczawnie-Zdroju                                                                                                               |
+| 8     | a – kurs przez Al. Podwale · l – kurs przedłużony do Lubiechowa · z – kurs przedłużony do Zamku Książ przez Lubiechów · d – kurs do Dworca Miasto · g – kurs przedłużony przez Stare Bogaczowice do Gostkowa · s – kurs przedłużony do Strugi · y – kurs przedłużony do Gostkowa przez Chwaliszów i Stare Bogaczowice |
+| 9     | \* – przesiadka na Uczniowska-US linią 18 · a – kurs przedłużony do przystanku Podwale - Forteczna · d – kurs do Dworca Szczawienko · s – kurs przez ul. Sokołowskiego /szpital/ · c – kurs przedłużony do ul. Jachimowicza · j – kurs przedłużony do ul. Jachimowicza (Faurecia)                                     |
+| 12    | a – kurs przedłużony do Andrzejówki · d – kurs do Dworca Głównego PKP · p – kurs tylko do Śródmieścia                                                                                                                                                                                                                 |
+| 15    | p – kurs tylko do Placu Grunwaldzkiego · t – kurs przez ul. Batorego · a – kurs przedłużony przez Sokołowsko, Mieroszów do Golińska · b – kurs przez ul. Beethovena · m – kurs przedłużony przez Sokołowsko do Mieroszowa · z – kurs do ul. Beethovena (MZUK)                                                         |
+| 18    | q – do ul. Ratuszowej /Aqua Zdroju/ · j – do ul. Uczniowskiej i ul. Jachimowicza · m – (Mando) · r – (Ronal) · t – (Toyota) · u – (Urząd Skarbowy)                                                                                                                                                                    |
+| 19    | \* – przesiadka na Uczniowska-US linią 18 · a – kurs przedłużony do przystanku Podwale - Forteczna · d – kurs do Dworca Szczawienko · s – kurs przez ul. Sokołowskiego /szpital/ · c – kurs przedłużony do ul. Jachimowicza · j – kurs przedłużony do ul. Jachimowicza (Faurecia)                                     |
+| A     | a – przez Auchan · s – przez ul. Sokołowskiego - Szpital                                                                                                                                                                                                                                                              |
+| C     | a – przez Auchan · v – przez Galerię Victoria                                                                                                                                                                                                                                                                         |
+| EX    | v – przez Galerię Victoria                                                                                                                                                                                                                                                                                            |
 
 **Jak rozpoznawany jest wariant.** Po kierunku kursu (`trip_headsign` / ostatni
-przystanek) *oraz* po przystankach na trasie — warianty „przez …” (Galeria
+przystanek) _oraz_ po przystankach na trasie — warianty „przez …” (Galeria
 Victoria, Al. Podwale, Auchan, Szpital, Batorego, Beethovena, Chwaliszów,
 Uzdrowisko) nie da się odróżnić samą nazwą celu. Kurs bez litery jest kursem
 podstawowym. Rozkład awaryjny zbiorkom.live nie podaje pełnej trasy, więc
 rozpoznaje tylko warianty wynikające z kierunku — nie dopisuje liter „na
 wyczucie”. Linie spoza tabeli zachowują dotychczasowy podział (kierunek główny
-+ odchylenia) i nie dostają wymyślonych liter.
+
+- odchylenia) i nie dostają wymyślonych liter.
 
 Gdzie to działa:
 
@@ -289,7 +355,7 @@ Gdzie to działa:
   oficjalny opis wariantu (np. `b → kurs przedłużony do Boguszowa-Gorc`),
   szczegóły odjazdu podają dodatkowo kierunek,
 - **podgląd kursu** – plakietka `2b` i opis wariantu,
-- **wydruk kursówki (PDF)** – kolumna *Linia* pokazuje numer z literą (`2b`, `8s`,
+- **wydruk kursówki (PDF)** – kolumna _Linia_ pokazuje numer z literą (`2b`, `8s`,
   `18q`), a stopka każdej strony zawiera legendę **tylko użytych** wariantów,
 - **opis funkcji w Pomocy** – zaktualizowany do oficjalnej legendy.
 
@@ -326,7 +392,7 @@ WY: wyjazd, PRZ: przejazd techniczny, ZJ: zjazd. ~: według reguł, …
   czas pracy z zakresem godzin, czas przerwany (`(-)` gdy brak), droga i liczba
   zmian.
 - **Nagłówek tabeli jest dwupoziomowy**: wysokie kolumny `Linia | Uwagi | Godz. |
-  Początek | Koniec | Zakoń.` oraz grupa `Przystanki kontrolne` nad czterema
+Początek | Koniec | Zakoń.` oraz grupa `Przystanki kontrolne` nad czterema
   parami (godzina + przystanek).
 - **Blok `UWAGI:`** to **jedna płaska lista** `litera | opis` — bez numeru
   linii przy każdej literze (przy kursówce jednej linii był to czysty
@@ -347,21 +413,21 @@ Oficjalny rozkład z `RJ_KWKI_90(Z0)` ma po numerze linii osobną kolumnę
 **Uwagi**, a litery opisują kursy — **kurs może mieć kilka liter naraz**
 (`sj`, `sd`, `j*`, `*a`). Tak samo działa teraz wydruk z planisty:
 
-| Kolumna | Zawartość |
-| ------- | --------- |
+| Kolumna | Zawartość                                                        |
+| ------- | ---------------------------------------------------------------- |
 | Linia   | samo oznaczenie linii (`9`, `19`, `2`, `PRZ`, `ZJ`…) — bez liter |
-| Uwagi   | litery legendy dla tego kursu, np. `sj`, `sd`, `a`, `c` |
+| Uwagi   | litery legendy dla tego kursu, np. `sj`, `sd`, `a`, `c`          |
 
 Legenda linii 9 i 19 (wspólna, kolejność jak w rozpisce):
 
-| Litera | Znaczenie |
-| --- | --- |
-| `*` | na przystanku Uczniowska-US przesiadka pasażerów linią-18 |
-| `a` | kurs przedłużony do przystanku Podwale - Forteczna |
-| `d` | kurs do Dworca Szczawienko |
-| `s` | kurs przez ul. Sokołowskiego /szpital/ |
-| `c` | kurs przedłużony do ul. Jachimowicza |
-| `j` | kurs przedłużony do ul. Jachimowicza (Faurecia) |
+| Litera | Znaczenie                                                 |
+| ------ | --------------------------------------------------------- |
+| `*`    | na przystanku Uczniowska-US przesiadka pasażerów linią-18 |
+| `a`    | kurs przedłużony do przystanku Podwale - Forteczna        |
+| `d`    | kurs do Dworca Szczawienko                                |
+| `s`    | kurs przez ul. Sokołowskiego /szpital/                    |
+| `c`    | kurs przedłużony do ul. Jachimowicza                      |
+| `j`    | kurs przedłużony do ul. Jachimowicza (Faurecia)           |
 
 - Litery **sumują się**: `s` (przez szpital) i `*` (przesiadka) dokładają się do
   litery końca kursu. Wykluczają się tylko warianty końcowe — kurs kończy się
@@ -483,6 +549,7 @@ opt-in).
 
 **Przyczyny.** Ruch mapy nie rysuje niczego od nowa — Leaflet przesuwa tylko
 warstwę kafli. Cały koszt siedział więc w kompozycji:
+
 1. Ciemny motyw był filtrem CSS **na każdym z ~40 kafli**, a Leaflet dokłada do
    każdego kafla `mix-blend-mode: plus-lighter`. Filtr + mieszanie to dwie
    dodatkowe powierzchnie na kafel, przeliczane przy każdym ruchu.
@@ -493,6 +560,7 @@ warstwę kafli. Cały koszt siedział więc w kompozycji:
    `vehicleFloat`), których przy przesuwaniu i tak nie widać.
 
 **Poprawki**
+
 - `src/lib/mapTiles.ts` — nowa warstwa kafli `createDarkTileLayer`: kafel jest
   przyciemniany **raz**, w kanwie (`ctx.filter`), a na ekran trafia zwykły
   `<canvas>`: zero filtra CSS, zero `mix-blend-mode`, zero dodatkowych
@@ -726,13 +794,13 @@ ani obsłużyć dotyku.
 **Pomiar** (`npm run bench:load`, Chromium, syntetyczna paczka 1,1 MB: 2100 kursów,
 63 tys. wierszy `stop_times`, 90 tys. punktów kształtu; mediana z 3 wejść)
 
-| Metryka | Przed | Po |
-| --- | --- | --- |
-| Zimno: pierwszy autobus na mapie | 1564 ms | **1438 ms** |
-| Zimno: blokady UI (suma / najdłuższa) | 720 ms / 422 ms | **352 ms / 146 ms** |
-| Ciepło: pierwszy autobus na mapie | 1621 ms | **1286 ms** |
-| Ciepło: blokady UI (suma / najdłuższa) | 642 ms / 406 ms | **319 ms / 154 ms** |
-| Ciepło: etapy wczytywania danych | pełne parsowanie ~0,6 s | **~0,55 s z cache, bez rozpakowywania** |
+| Metryka                                | Przed                   | Po                                      |
+| -------------------------------------- | ----------------------- | --------------------------------------- |
+| Zimno: pierwszy autobus na mapie       | 1564 ms                 | **1438 ms**                             |
+| Zimno: blokady UI (suma / najdłuższa)  | 720 ms / 422 ms         | **352 ms / 146 ms**                     |
+| Ciepło: pierwszy autobus na mapie      | 1621 ms                 | **1286 ms**                             |
+| Ciepło: blokady UI (suma / najdłuższa) | 642 ms / 406 ms         | **319 ms / 154 ms**                     |
+| Ciepło: etapy wczytywania danych       | pełne parsowanie ~0,6 s | **~0,55 s z cache, bez rozpakowywania** |
 
 **Diagnostyka.** `core/perfMarks.ts` zapisuje czasy etapów (`gtfs:archive`,
 `gtfs:unzip`, `gtfs:csv:*`, `gtfs:index`, `gtfs:shapes`, `gtfs:cache*`). Widać je
@@ -1028,19 +1096,19 @@ proxy zniknęło, a roster został „zamrożony” i ręcznie poprawiany.
 
 **Wynik regeneracji 2.12.2026** (commit bota na gałęzi, generator + testy zielone):
 
-| | przed | po |
-| --- | --- | --- |
-| Klucze `service_id\|kursówka` | 352 | **177** |
-| Wydania rozkładu | 387_\*, 388_\* | **388_\*** (387 = listopad, nie ma go już w paczkach) |
-| `388_RS\|15/02` | mzuk (korekta) | **mzuk** — paczki mówią to samo (`before: mzuk`) |
-| `388_RS\|18/02` | mzuk | **ska** — jedyna zmiana wartości z paczek |
-| Pozostałe 388_\* | — | bez zmian (ten sam zbiór kluczy) |
-| Wzorce 387_\* w migawce | — | zostają z dotychczasowymi przewoźnikami (lista) |
+|                               | przed          | po                                                     |
+| ----------------------------- | -------------- | ------------------------------------------------------ |
+| Klucze `service_id\|kursówka` | 352            | **177**                                                |
+| Wydania rozkładu              | 387_\*, 388_\* | **388\_\*** (387 = listopad, nie ma go już w paczkach) |
+| `388_RS\|15/02`               | mzuk (korekta) | **mzuk** — paczki mówią to samo (`before: mzuk`)       |
+| `388_RS\|18/02`               | mzuk           | **ska** — jedyna zmiana wartości z paczek              |
+| Pozostałe 388_\*              | —              | bez zmian (ten sam zbiór kluczy)                       |
+| Wzorce 387_\* w migawce       | —              | zostają z dotychczasowymi przewoźnikami (lista)        |
 
 **Testy**
 
 - `npm run test:duty-operator-split` (nowy) — syntetyczne paczki: BOM/CRLF/cudzysłowy,
-  różna kolejność kolumn, `15/02` / `15-2` / ` 15/2 `, puste `block_id`; kolejność kluczy
+  różna kolejność kolumn, `15/02` / `15-2` / `15/2`, puste `block_id`; kolejność kluczy
   i kolizje ŚKA→MZUK; korekty per typ dnia (zmiana, nowy klucz, no-op); zapis migawki;
   cały CLI (`--dry-run`, `--check`, `--no-overrides`, `--full`, `--json`, strażniki).
 - `npm run test:duty-operators` — spójność obu plików, 15/02 → MZUK w `RS` dla **każdego**

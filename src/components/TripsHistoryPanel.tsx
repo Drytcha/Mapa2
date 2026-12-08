@@ -587,10 +587,15 @@ export default function TripsHistoryPanel({
                   )}
                   <p className="mt-2 text-tiny text-mute">
                     Ostatni odczyt:{" "}
-                    <span className={cn("font-bold", delayTone(trip.lastDelayMin))}>
-                      {trip.lastDelayMin > 0 ? "+" : ""}
-                      {trip.lastDelayMin} min
-                    </span>
+                    {trip.lastDelayMin == null ? (
+                      // Linia 30 nie podaje opóźnienia w źródle — kurs jest, pomiaru nie ma.
+                      <span className="font-bold text-mute">brak danych o opóźnieniu</span>
+                    ) : (
+                      <span className={cn("font-bold", delayTone(trip.lastDelayMin))}>
+                        {trip.lastDelayMin > 0 ? "+" : ""}
+                        {trip.lastDelayMin} min
+                      </span>
+                    )}
                   </p>
                 </button>
               ))}
