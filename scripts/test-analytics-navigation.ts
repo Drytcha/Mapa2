@@ -188,6 +188,16 @@ assert.ok(
 // `/analitycs` trafia w SPA-fallback zaraz po wdrożeniu.
 assert.match(verifySource, /async function waitForAnalyticsPanel/);
 assert.match(verifySource, /describeAnalyticsPanel\(page, problems\)/);
+// Ta sama pułapka dotyczy telefonu: po wdrożeniu przycisk menu potrafi nie
+// pojawić się w 30 s (dwa nieudane runy na `main`, 8.12.2026), więc ścieżka
+// mobilna musi mieć własne ponowienie i diagnostykę, a nie goły `click()`.
+assert.match(verifySource, /async function openMobileMenu/);
+assert.match(verifySource, /await openMobileMenu\(mobile\)/);
+assert.doesNotMatch(
+  verifySource,
+  /mobile\.getByTestId\("map-sidebar-toggle"\)\.click\(\)/,
+  "mobilne wejście w menu nie może być jednorazowym klikiem bez ponowienia",
+);
 assert.equal((analyticsSource.match(/<VehicleHistory/g) ?? []).length, 1);
 assert.equal(canOpenSidebarView("analytics", false, true), false);
 assert.equal(canOpenSidebarView("analytics", true, true), true);

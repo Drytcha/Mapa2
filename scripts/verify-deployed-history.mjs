@@ -71,6 +71,41 @@ async function waitForAnalyticsPanel(page, problems = []) {
   );
 }
 
+/**
+ * Wejście w menu mobilne po świeżym wdrożeniu.
+ *
+ * Po `deploy` pierwsze żądanie trafia w SPA-fallback Workera, zanim nowa wersja
+ * jest gotowa — strona bywa pusta albo bez przycisku. Ten sam problem, który
+ * `waitForAnalyticsPanel()` obchodzi na desktopie, dotyka też telefonu: dwa
+ * nieudane runy na `main` (8.12.2026) padły dokładnie tutaj, na
+ * `getByTestId('map-sidebar-toggle')`. Dlatego czekamy na przycisk, w razie
+ * potrzeby raz przeładowujemy, a przy dalszej porażce zgłaszamy stan strony.
+ */
+async function openMobileMenu(page) {
+  const toggle = page.getByTestId("map-sidebar-toggle");
+  for (const attempt of [1, 2, 3]) {
+    try {
+      await toggle.waitFor({ state: "visible", timeout: 20_000 });
+      await toggle.click({ timeout: 15_000 });
+      return;
+    } catch {
+      if (attempt === 3) {
+        const state = await page.evaluate(() => ({
+          url: location.href,
+          title: document.title,
+          body: document.body?.innerText?.slice(0, 300) ?? "",
+          root: Boolean(document.querySelector("#root")),
+        }));
+        throw new Error(
+          `Przycisk menu nie pojawił się na telefonie (próba ${attempt}): ${JSON.stringify(state)}`,
+        );
+      }
+      await page.waitForLoadState("domcontentloaded", { timeout: 15_000 }).catch(() => {});
+      await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 }).catch(() => {});
+    }
+  }
+}
+
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   // Analytics is planner-only; seed the same role that a logged-in planner uses.
@@ -216,8 +251,8 @@ try {
     waitUntil: "domcontentloaded",
     timeout: 60_000,
   });
-  await mobile.getByTestId("map-sidebar-toggle").click();
-  await mobile.getByTestId("sidebar-nav-analytics").click();
+  await openMobileMenu(mobile);
+  await mobile.getByTestId("sidebar-nav-analytics").click({ timeout: 20_000 });
   await mobile.getByRole("button", { name: /Historia \(do 30 dni\)/ }).click();
   await mobile.getByTestId("analytics-filters-advanced").locator("summary").click();
   await mobile
