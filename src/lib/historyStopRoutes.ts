@@ -61,6 +61,78 @@ export function buildStopRouteVariants(base: StopRouteBase, line: string): StopR
   );
 }
 
+export interface StopRouteChoice {
+  /** `key` wariantu GTFS, `all` = wszystkie warianty linii. */
+  key: string;
+  /** Etykieta chipa: kierunek z GTFS (np. „7 → Podzamcze przez Piaskową Górę”). */
+  label: string;
+  /** Ostatni przystanek wariantu — tym różnią się kierunki tej samej linii. */
+  terminus: string;
+  /** Pierwszy przystanek wariantu. */
+  origin: string;
+  /** Kierunek z GTFS (`trip_headsign`), gdy źródło go podaje. */
+  headsign: string;
+  trips: number;
+}
+
+/**
+ * Lista tras linii do wyboru w panelu: każdy wariant GTFS osobno, od najczęstszego.
+ *
+ * Warianty z tym samym kierunkiem różnią się przebiegiem (np. „via Sokołowskiego”),
+ * więc dostają rozróżnienie w etykiecie — inaczej użytkownik nie wie, którą trasę
+ * wybiera. „Wszystkie trasy” zostaje jako pierwsza opcja poza tą listą.
+ */
+export function buildStopRouteChoices(
+  variants: readonly StopRouteVariant[],
+  line: string,
+): StopRouteChoice[] {
+  const sorted = [...variants].sort(
+    (a, b) => b.tripIds.length - a.tripIds.length || a.key.localeCompare(b.key),
+  );
+  const choices = sorted.map((variant) => {
+    const terminus = variant.stops[variant.stops.length - 1]?.name ?? variant.headsign;
+    const headsign = variant.headsign.trim();
+    return {
+      key: variant.key,
+      label: `${line} → ${headsign || terminus}`,
+      terminus,
+      origin: variant.stops[0]?.name ?? "",
+      headsign,
+      trips: variant.tripIds.length,
+      ids: variant.stops.map((stop) => stop.id),
+    };
+  });
+  // Ten sam kierunek i etykieta = różne warianty tej samej trasy. Rozróżniamy je
+  // pierwszym przystankiem, którego nie ma w najczęstszym wariancie.
+  const seen = new Map<string, (typeof choices)[number]>();
+  return choices.map(({ ids: _ids, ...choice }) => {
+    const reference = seen.get(choice.label);
+    if (!reference) {
+      seen.set(choice.label, { ...choice, ids: _ids });
+      return choice;
+    }
+    const extra = _ids.find((id) => !reference.ids.includes(id));
+    const extraName = sorted
+      .flatMap((variant) => variant.stops)
+      .find((stop) => stop.id === extra)?.name;
+    return extraName ? { ...choice, label: `${choice.label} (przez ${extraName})` } : choice;
+  });
+}
+
+/**
+ * Zawęża warianty do wybranej trasy. `all` i nieznany klucz zostawiają wszystkie —
+ * lepiej pokazać więcej niż ukryć przystanki przez nieaktualny wybór.
+ */
+export function filterStopRouteVariants(
+  variants: readonly StopRouteVariant[],
+  _choices: readonly StopRouteChoice[],
+  choiceKey: string,
+): StopRouteVariant[] {
+  if (choiceKey === "all") return [...variants];
+  const selected = variants.filter((variant) => variant.key === choiceKey);
+  return selected.length ? selected : [...variants];
+}
+
 /** Wszystkie przystanki linii, bez duplikowania numeru. Kolejność jest orientacyjna,
  * bo przeciwne kierunki i warianty nie tworzą jednej trasy. */
 export function buildAllStopRouteRows(

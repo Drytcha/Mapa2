@@ -3,7 +3,9 @@ import { DateTime } from "luxon";
 import assert from "node:assert/strict";
 import {
   buildAllStopRouteRows,
+  buildStopRouteChoices,
   buildStopRouteVariants,
+  filterStopRouteVariants,
   type StopRouteBase,
 } from "../src/lib/historyStopRoutes";
 import type { StopObservation } from "../src/lib/analyticsHistoryStore";
@@ -105,6 +107,50 @@ assert.deepEqual(
 );
 assert.equal(all.rows.find((row) => row.id === "30")?.hours.get(8)?.count, 1);
 assert.equal(all.rows.filter((row) => row.id === "284").length, 1);
+
+// Wybór trasy: każdy wariant linii osobno, żeby dało się porównać jedną trasę.
+const routeChoices = buildStopRouteChoices([...variants, reverse], "5");
+assert.equal(routeChoices.length, 3, "każdy wariant to osobna trasa do wyboru");
+assert.equal(routeChoices[0].label, "5 → Koniec", "etykieta z kierunku GTFS");
+assert.equal(routeChoices[0].trips, 1);
+assert.equal(routeChoices[2].label, "5 → Plac", "powrót ma własny kierunek");
+// Dwa warianty tego samego kierunku różnią się przebiegiem — etykieta musi to
+// pokazać, inaczej użytkownik nie wie, którą trasę wybiera.
+const secondRun = { ...variants[1], key: "wariant-2", tripIds: ["x"] };
+const variantChoices = buildStopRouteChoices([variants[0], secondRun], "5");
+assert.equal(variantChoices.length, 2);
+assert.equal(variantChoices[0].label, "5 → Koniec");
+assert.match(variantChoices[1].label, /^5 → Koniec \(przez /);
+assert.equal(variantChoices[0].trips, 1);
+assert.equal(
+  variantChoices.reduce((sum, choice) => sum + choice.trips, 0),
+  2,
+  "suma kursów tras to wszystkie kursy wariantów",
+);
+// Wybór jednej trasy zostawia dokładnie jej przystanki.
+assert.deepEqual(
+  filterStopRouteVariants([...variants, reverse], routeChoices, routeChoices[2].key).map(
+    (variant) => variant.key,
+  ),
+  [reverse.key],
+  "wybór trasy zawęża do jednego wariantu",
+);
+assert.equal(
+  filterStopRouteVariants([...variants, reverse], routeChoices, "all").length,
+  3,
+  "bez wyboru liczymy wszystkie warianty",
+);
+assert.equal(
+  filterStopRouteVariants([...variants, reverse], routeChoices, "nie-istnieje").length,
+  3,
+  "nieznany klucz nie może ukryć przystanków",
+);
+// Kierunek z GTFS jest lepszą etykietą niż sam kraniec (np. „przez Piaskową Górę”).
+const headsignChoices = buildStopRouteChoices(
+  [{ ...variants[0], headsign: "Podzamcze przez Piaskową Górę" }],
+  "7",
+);
+assert.equal(headsignChoices[0].label, "7 → Podzamcze przez Piaskową Górę");
 
 const scheduleDay = DateTime.fromISO("2026-12-03", { zone: "Europe/Warsaw" }).startOf("day");
 const scheduleBase = { ...base, serviceIdsByDate: new Map([[20261203, new Set(["s"])]]) };

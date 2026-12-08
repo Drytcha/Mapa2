@@ -4,7 +4,12 @@ import { matchesHistoryRange, type HistoryRange } from "@/lib/historyRange";
 import { isPlannerOnlyLine } from "@/lib/core/text";
 import StopDelayList from "./StopDelayList";
 import { matchStopSchedules } from "@/lib/stopScheduleMatch";
-import { buildAllStopRouteRows, buildStopRouteVariants } from "@/lib/historyStopRoutes";
+import {
+  buildAllStopRouteRows,
+  buildStopRouteChoices,
+  buildStopRouteVariants,
+  filterStopRouteVariants,
+} from "@/lib/historyStopRoutes";
 
 export default function StopHistoryPanel({
   line,
@@ -26,6 +31,7 @@ export default function StopHistoryPanel({
   >(null);
   const [gtfsStatus, setGtfsStatus] = useState<"loading" | "ok" | "error">("loading");
   const [chosenLine, setChosenLine] = useState("");
+  const [chosenRoute, setChosenRoute] = useState("all");
   const [active, setActive] = useState("");
   const { fromDate, toDate, fromHour, toHour } = range;
   useEffect(() => {
@@ -100,6 +106,18 @@ export default function StopHistoryPanel({
     () => (gtfs && selectedLine ? buildStopRouteVariants(gtfs, selectedLine) : []),
     [gtfs, selectedLine],
   );
+  // Trasa = wariant/kierunek linii. Bez wyboru liczymy wszystkie, ale użytkownik
+  // może zawęzić listę przystanków do jednego kierunku (np. „7 → Podzamcze”).
+  const routes = useMemo(
+    () => (selectedLine ? buildStopRouteChoices(variants, selectedLine) : []),
+    [variants, selectedLine],
+  );
+  const selectedRoute = routes.some((route) => route.key === chosenRoute) ? chosenRoute : "all";
+  const routeVariants = useMemo(
+    () => filterStopRouteVariants(variants, routes, selectedRoute),
+    [variants, routes, selectedRoute],
+  );
+  const selectedRouteInfo = routes.find((route) => route.key === selectedRoute) ?? null;
   const selectedSamples = useMemo(
     () => filtered.filter((sample) => sample.line === selectedLine),
     [filtered, selectedLine],
@@ -111,11 +129,11 @@ export default function StopHistoryPanel({
   const { rows, unassigned } = useMemo(
     () =>
       buildAllStopRouteRows(
-        variants,
+        routeVariants,
         selectedSamples,
         matches.map((match) => match?.stopId ?? null),
       ),
-    [variants, selectedSamples, matches],
+    [routeVariants, selectedSamples, matches],
   );
   return (
     <section
@@ -162,6 +180,7 @@ export default function StopHistoryPanel({
                 value={selectedLine}
                 onChange={(e) => {
                   setChosenLine(e.target.value);
+                  setChosenRoute("all");
                   setActive("");
                 }}
                 className="rounded-lg border border-line bg-raised p-2 text-ink"
@@ -174,11 +193,57 @@ export default function StopHistoryPanel({
               </select>
             </label>
           )}
+          {routes.length > 0 && (
+            <div className="mt-2" data-testid="history-route-picker">
+              <span className="text-tiny font-bold text-mute">Wybierz trasę:</span>
+              <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label="Wybór trasy">
+                <button
+                  type="button"
+                  aria-pressed={selectedRoute === "all"}
+                  onClick={() => {
+                    setChosenRoute("all");
+                    setActive("");
+                  }}
+                  className={`min-h-8 rounded-full border px-2.5 text-tiny font-bold ${
+                    selectedRoute === "all"
+                      ? "border-brand bg-brand text-white"
+                      : "border-line bg-raised text-ink hover:bg-soft"
+                  }`}
+                >
+                  Wszystkie trasy
+                </button>
+                {routes.map((route) => (
+                  <button
+                    key={route.key}
+                    type="button"
+                    aria-pressed={selectedRoute === route.key}
+                    title={`${route.origin} → ${route.terminus} · ${route.trips} kursów w rozkładzie`}
+                    onClick={() => {
+                      setChosenRoute(route.key);
+                      setActive("");
+                    }}
+                    className={`min-h-8 rounded-full border px-2.5 text-tiny font-bold ${
+                      selectedRoute === route.key
+                        ? "border-brand bg-brand text-white"
+                        : "border-line bg-raised text-ink hover:bg-soft"
+                    }`}
+                  >
+                    {route.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <p className="mt-1 text-tiny text-mute">
-            Wszystkie przystanki linii z aktualnego GTFS, ze wszystkich kierunków i wariantów.
-            Kolejność jest orientacyjna, a rozkład może różnić się od historycznego. Przystanki bez
-            jednoznacznego dopasowania pozostają puste.
-            {unassigned > 0 ? ` Nie przypisano ${unassigned} obserwacji.` : ""}
+            {selectedRouteInfo
+              ? `Trasa ${selectedRouteInfo.origin} → ${selectedRouteInfo.terminus}, ${selectedRouteInfo.trips} kursów w rozkładzie. Lista zawiera przystanki tylko tej trasy.`
+              : "Wszystkie przystanki linii z aktualnego GTFS, ze wszystkich kierunków i wariantów. Kolejność jest orientacyjna, a rozkład może różnić się od historycznego."}{" "}
+            Przystanki bez jednoznacznego dopasowania pozostają puste.
+            {unassigned > 0
+              ? ` Nie przypisano ${unassigned} obserwacji${
+                  selectedRouteInfo ? " tej linii (mogą należeć do drugiego kierunku)" : ""
+                }.`
+              : ""}
           </p>
           <div className="mt-2 overflow-x-auto" data-testid="stop-observations-table-scroll">
             <table className="w-full min-w-[720px] border-separate border-spacing-1 text-center text-tiny">
@@ -245,7 +310,14 @@ export default function StopHistoryPanel({
             Zieleń: przed czasem / punktualnie · żółty: 1–3 min · pomarańczowy: 4–9 min · czerwony:
             10+ min. Puste pole: brak danych.
           </p>
-          <StopDelayList rows={rows} />
+          <StopDelayList
+            rows={rows}
+            subtitle={
+              selectedRouteInfo
+                ? `Trasa ${selectedRouteInfo.origin} → ${selectedRouteInfo.terminus}.`
+                : undefined
+            }
+          />
           <details className="mt-4 border-t border-line pt-3" data-testid="stop-trip-observations">
             <summary className="cursor-pointer text-2sm font-extrabold text-ink">
               Poszczególne obserwacje kursów ({selectedSamples.length})
