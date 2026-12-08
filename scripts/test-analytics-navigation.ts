@@ -62,7 +62,7 @@ assert.equal(
 );
 console.log("OK: adres analityki i przywracanie filtrów");
 
-const { SIDEBAR_PATHS, sidebarViewFromPath, sidebarPath, sidebarUrl, canOpenSidebarView } =
+const { SIDEBAR_PATHS, sidebarViewFromPath, sidebarPath, sidebarUrl, canOpenSidebarView, mapPath } =
   await import("../src/lib/sidebarRoutes");
 for (const [view, slug] of Object.entries(SIDEBAR_PATHS)) {
   assert.equal(sidebarViewFromPath(`/Mapa2/${slug}/`, "/Mapa2/"), view);
@@ -73,6 +73,76 @@ assert.equal(sidebarPath("/Mapa2/", "history"), "/Mapa2/historia");
 assert.equal(
   sidebarUrl("https://example.test/Mapa2/?x=1#hash", "/Mapa2/", "history"),
   "/Mapa2/historia?x=1#hash",
+);
+// Zamknięcie panelu musi wrócić do czystej mapy. Widok jest w adresie, więc bez
+// tego `/historia` zostawało po F5 i nie dało się wyjść z historii do mapy.
+assert.equal(
+  mapPath("https://example.test/Mapa2/historia?x=1#hash", "/Mapa2/", "#hash"),
+  "/Mapa2/?x=1#hash",
+);
+assert.equal(mapPath("https://example.test/Mapa2/historia", "/Mapa2"), "/Mapa2");
+assert.equal(mapPath("https://example.test/historia?planista=1", "/"), "/?planista=1");
+assert.equal(
+  sidebarUrl("https://example.test/Mapa2/historia?x=1#foo", "/Mapa2/", "home"),
+  "/Mapa2/?x=1",
+  "powrót do mapy czyści też kotwicę widoku",
+);
+assert.equal(
+  sidebarViewFromPath(
+    new URL(
+      mapPath("https://example.test/Mapa2/historia#x", "/Mapa2/", "#x"),
+      "https://example.test",
+    ).pathname,
+    "/Mapa2/",
+  ),
+  null,
+  "po zamknięciu panelu adres nie wskazuje już widoku",
+);
+const { sidebarLocation } = await import("../src/lib/sidebarRoutes");
+// Po zamknięciu panelu (krzyżyk) adres wraca do mapy, a nie zostaje `/historia`.
+assert.deepEqual(
+  sidebarLocation("https://example.test/Mapa2/historia?x=1", "/Mapa2/", {
+    open: false,
+    view: "history",
+  }),
+  { path: "/Mapa2/?x=1", mode: "replace" },
+  "zamknięcie panelu zdejmuje widok z adresu",
+);
+// Escape schodzi do widoku domowego — to też jest wyjście z `/historia`.
+assert.deepEqual(
+  sidebarLocation("https://example.test/Mapa2/historia", "/Mapa2/", { open: true, view: "home" }),
+  { path: "/Mapa2/", mode: "replace" },
+  "powrót do widoku domowego czyści adres",
+);
+// Wejście w widok dodaje wpis, żeby działał przycisk „wstecz”.
+assert.deepEqual(
+  sidebarLocation("https://example.test/Mapa2/", "/Mapa2/", { open: true, view: "history" }),
+  { path: "/Mapa2/historia", mode: "push" },
+);
+// Ten sam widok nie może dokładać wpisów przy każdym odświeżeniu stanu.
+assert.deepEqual(
+  sidebarLocation("https://example.test/Mapa2/historia", "/Mapa2/", {
+    open: true,
+    view: "history",
+  }),
+  { path: null, mode: "push" },
+);
+// Przystanek/autobus/kurs nie mają adresu — panel zostaje, adres czyścimy.
+assert.deepEqual(
+  sidebarLocation("https://example.test/Mapa2/historia", "/Mapa2/", { open: true, view: "bus" }),
+  { path: "/Mapa2/", mode: "replace" },
+);
+assert.deepEqual(
+  sidebarLocation("https://example.test/Mapa2/", "/Mapa2/", { open: true, view: "bus" }),
+  { path: null, mode: "replace" },
+);
+// Na czystej mapie zamknięcie panelu nie rusza adresu i nie gubi parametrów.
+assert.deepEqual(
+  sidebarLocation("https://example.test/Mapa2/?dyspozytor=1#/walbrzych/brigades/30", "/Mapa2/", {
+    open: false,
+    view: "home",
+  }),
+  { path: null, mode: "replace" },
 );
 assert.equal(canOpenSidebarView("analytics", false, true), false);
 assert.equal(canOpenSidebarView("analytics", true, true), true);

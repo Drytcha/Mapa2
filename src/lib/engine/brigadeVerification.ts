@@ -23,6 +23,7 @@
 
 import { DateTime } from "luxon";
 import { unambiguousDutyAssignments } from "./dutyAssignment";
+
 import knownLinesJson from "@/data/live-duty-lines.json";
 import dutyOperatorsJson from "@/data/live-duty-operators.json";
 import { formatDutyCode, TECHNICAL_ROUTE_CODES } from "../core/text";
@@ -243,7 +244,12 @@ const NETWORK_RETRY_MS = 3 * MINUTE;
 /** Pamięć brygady wozu ważna przez całą zmianę (dateId i tak musi pasować). */
 const MEMORY_MAX_AGE_MS = 12 * 60 * MINUTE;
 const GAP_MAX_MINUTES = 75;
-const MEMORY_STORAGE_KEY = "mapplaner.dutyMemory.v2";
+/**
+ * Pamięć brygady wozu. Podbicie wersji unieważnia wpisy zapisane przez wersję,
+ * która brała pole `brigade` za numer brygady (7.12.2026: wóz #10 zapamiętał
+ * „5/02” mimo brygady 5/01) — inaczej zły przydział trzymałby się do 12 h.
+ */
+const MEMORY_STORAGE_KEY = "mapplaner.dutyMemory.v3";
 /** Wzorzec jest podejrzany, gdy mniej niż połowa kursów GTFS-RT ma w nim odpowiednik. */
 const SNAPSHOT_MIN_EXACT_SHARE = 0.5;
 const SNAPSHOT_MIN_SAMPLE = 6;
@@ -611,6 +617,22 @@ interface Pair {
   evidence: DutyEvidence;
   windowStart: number | null;
   suffixMatch: boolean;
+  /** Numer z wozu powtarza się na linii (licznik wozu) — nie wskazywał brygady. */
+  signalRepeated?: boolean;
+}
+
+/**
+ * Dowód mocny: dokładnie ten kurs albo zgodny numer z wozu. Słaby — samo
+ * „mieści się w oknie czasowym brygady”; w szczycie okna kilku brygad
+ * nachodzą na siebie, więc taki dowód nie może wygrać z mocnym (`STRONG_BONUS`
+ * bije każdą różnicę w oknie, a margines 15 pkt nadal rozstrzyga remisy).
+ */
+const STRONG_BONUS = 120;
+/** Słaby dowód „w oknie brygady”: rozkładowy czas nie dalej niż tyle od okna. */
+const SCHEDULE_SLACK_MINUTES = 30;
+
+function isStrongPair(pair: Pair): boolean {
+  return pair.suffixMatch || (pair.evidence === "trip" && pair.score >= 100);
 }
 
 function serviceDateFor(bus: LiveBusVehicle, now: number): string {
@@ -640,11 +662,48 @@ function windowsOnLine(duty: DutyEntry, line: string): TimeWindow[] {
   return duty.servedLines.has(line) ? duty.allWindows : [];
 }
 
-function scorePair(bus: LiveBusVehicle, duty: DutyEntry, remembered: string | null): Pair | null {
+/**
+ * Brygada innego przewoźnika niż wóz nie może być jego brygadą — w tym dniu
+ * rozkład przypisuje ją innej firmie. `other` po obu stronach nic nie mówi.
+ */
+function operatorCompatible(bus: LiveBusVehicle, duty: DutyEntry): boolean {
+  const dutyOp = duty.operator;
+  const busOp = bus.operatorKey;
+  if (!dutyOp || dutyOp === "other" || !busOp || busOp === "other") return true;
+  return dutyOp === busOp;
+}
+
+/**
+ * Numery z sygnału operatora, które w danym dniu nosi więcej niż jeden wóz tej
+ * samej linii. Na żywym źródle (7.12.2026) na linii 5 dwa wozy podawały „02”,
+ * a na linii 12 — dwa razy „02” i raz „01”: pole `brigade` to licznik/kanał
+ * wozu, nie numer brygady. Taki numer nie może wskazywać brygady (ani jej
+ * blokować), bo prowadzi wprost do cudzej kursówki.
+ */
+function repeatedSignals(buses: readonly LiveBusVehicle[]): Set<string> {
+  const seen = new Map<string, number>();
+  for (const bus of buses) {
+    const line = currentLine(bus);
+    const suffix = observedBrigadeSuffix(bus.rawBrigade ?? bus.brigade);
+    if (!line || !suffix) continue;
+    const key = `${line}|${suffix}`;
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+  }
+  return new Set([...seen].filter(([, count]) => count > 1).map(([key]) => key));
+}
+
+function scorePair(
+  bus: LiveBusVehicle,
+  duty: DutyEntry,
+  remembered: string | null,
+  repeated: ReadonlySet<string> = new Set(),
+): Pair | null {
   const line = currentLine(bus);
   if (!KNOWN_OPERATIONAL_LINES.has(line) || !duty.servedLines.has(line)) return null;
   const suffix = observedBrigadeSuffix(bus.rawBrigade ?? bus.brigade);
-  const suffixMatch = suffix !== null && suffix === duty.suffix;
+  // Powtórzony numer nie jest dowodem — zostaje tylko czas kursu i operator.
+  const trustedSuffix = suffix !== null && !repeated.has(`${line}|${suffix}`) ? suffix : null;
+  const suffixMatch = trustedSuffix !== null && trustedSuffix === duty.suffix;
   const windows = windowsOnLine(duty, line);
 
   if (duty.tripStarts) {
@@ -700,8 +759,11 @@ function scorePair(bus: LiveBusVehicle, duty: DutyEntry, remembered: string | nu
     }
   }
 
-  if (timeScore === null) {
-    const reference = scheduledReference(bus);
+  // Bez kursu (brak tripStartMs) i bez najbliższego przystanku nie mamy czego
+  // porównać z oknem brygady — dopasowywanie po czasie dałoby fałszywy traf
+  // (ono pochodzi wyłącznie z samego faktu bycia w danym momencie).
+  const reference = scheduledReference(bus);
+  if (timeScore === null && (typeof bus.tripStartMs === "number" || reference !== null)) {
     if (reference !== null && windows.length) {
       let best = Number.POSITIVE_INFINITY;
       let bestStart: number | null = null;
@@ -718,7 +780,10 @@ function scorePair(bus: LiveBusVehicle, duty: DutyEntry, remembered: string | nu
         }
       }
       const minutes = best / MINUTE;
-      if (best === 0) {
+      // Rozkładowy czas następnego przystanku bywa przesunięty o kilkanaście minut
+      // względem okna brygady (opóźnienie wozu), więc próg „w oknie” to 30 min.
+      // To nadal tylko słaby dowód — mocny (kurs albo numer) go przebija.
+      if (minutes <= SCHEDULE_SLACK_MINUTES) {
         timeScore = 40;
         evidence = "schedule";
         windowStart = bestStart;
@@ -730,6 +795,11 @@ function scorePair(bus: LiveBusVehicle, duty: DutyEntry, remembered: string | nu
     }
   }
 
+  // Sprzeczny operator odrzuca kandydata, zanim numer z wozu zdąży go „potwierdzić”.
+  // Wóz #10 to MZUK (Solaris hydrogen), a 5/02 w tym dniu jeździ dla ŚKA — bez tego
+  // numer „02” wygrywał z prawdziwą brygadą 5/01, która stoi w tym samym oknie.
+  if (!operatorCompatible(bus, duty)) return null;
+
   const exactTrip = evidence === "trip" && timeScore === 100;
   // Bez zgodnego numeru akceptujemy twarde dowody: identyczny kurs albo
   // rozkładowy czas ścisłe w oknie brygady (dystans 0, timeScore 40).
@@ -737,18 +807,20 @@ function scorePair(bus: LiveBusVehicle, duty: DutyEntry, remembered: string | nu
   const insideWindow = evidence === "schedule" && timeScore === 40;
   if (!suffixMatch && !exactTrip && !insideWindow) return null;
 
+  // Zgodny operator to potwierdzenie (wóz należy do firmy, która tę brygadę
+  // obsługuje), niezgodny — odrzucenie wyżej.
   const operatorBonus =
-    duty.operator && duty.operator !== "other" && bus.operatorKey !== "other"
-      ? duty.operator === bus.operatorKey
-        ? 18
-        : -12
-      : 0;
+    duty.operator && duty.operator !== "other" && duty.operator === bus.operatorKey ? 18 : 0;
 
   return {
     bus,
     duty,
+    signalRepeated: suffix !== null && trustedSuffix === null,
     score:
       (timeScore ?? -20) +
+      (isStrongPair({ bus, duty, score: 0, evidence, windowStart, suffixMatch })
+        ? STRONG_BONUS
+        : 0) +
       (suffixMatch ? 45 : 0) +
       (duty.line === line ? 5 : 0) +
       (remembered === duty.code ? 8 : 0) +
@@ -770,9 +842,13 @@ function leftoverPair(
   taken: Map<string, Pair>,
   dateId: string,
   now: number,
+  repeated: ReadonlySet<string>,
 ): Pair | null {
   const line = currentLine(bus);
-  const suffix = observedBrigadeSuffix(bus.rawBrigade ?? bus.brigade);
+  const observed = observedBrigadeSuffix(bus.rawBrigade ?? bus.brigade);
+  // Numery powtórzone w obrębie linii to liczniki wozów, nie brygady — nie
+  // wskazują brygady ani jej nie blokują.
+  const suffix = observed !== null && !repeated.has(`${line}|${observed}`) ? observed : null;
   const at = Number.isFinite(bus.timestamp) ? bus.timestamp : now;
   const technical = NON_REVENUE_ROUTES.has(line);
 
@@ -782,6 +858,7 @@ function leftoverPair(
     if (
       duty &&
       !taken.has(duty.code) &&
+      operatorCompatible(bus, duty) &&
       (suffix === null || suffix === duty.suffix) &&
       (technical || !line || duty.servedLines.has(line))
     ) {
@@ -798,6 +875,7 @@ function leftoverPair(
 
   if (!technical || !suffix) return null;
   const inGap = roster.duties.filter((duty) => {
+    if (!operatorCompatible(bus, duty)) return false;
     if (duty.tripStarts) return false;
     if (duty.suffix !== suffix || taken.has(duty.code) || !duty.allWindows.length) return false;
     const onTrip = duty.allWindows.some(
@@ -829,12 +907,19 @@ function confirmedResolution(pair: Pair, roster: DayRoster): DutyResolution {
   } else if (pair.evidence === "trip" && tripClock) {
     reason = `Kurs linii ${line} z ${tripClock} odpowiada kursowi brygady ${duty.display} z ${rosterClock ?? "—"}.`;
   } else if (pair.evidence === "schedule") {
-    reason = `Rozkładowy czas kursu linii ${line} i numer z wozu wskazują brygadę ${duty.display}.`;
+    reason = pair.suffixMatch
+      ? `Rozkładowy czas kursu linii ${line} i numer z wozu wskazują brygadę ${duty.display}.`
+      : `Rozkładowy czas kursu linii ${line} wskazuje brygadę ${duty.display}.`;
   } else {
     reason = `Numer z wozu wskazuje jedyną brygadę ${duty.display} kursującą na linii ${line}.`;
   }
   if (!pair.suffixMatch && pair.evidence === "trip") {
     reason += " Numer z wozu był inny — rozstrzygnął kurs.";
+  }
+  // Numer z wozu bywa licznikiem/kanałem (na jednej linii powtarza się u kilku
+  // wozów) — mówimy to wprost, żeby nie wyglądało na zgadywanie brygady.
+  if (pair.signalRepeated) {
+    reason += ` Numer ${observedBrigadeSuffix(pair.bus.rawBrigade ?? pair.bus.brigade)} z wozu powtarza się dziś na linii ${line} (to licznik wozu, nie brygada) — nie brany pod uwagę.`;
   }
   return {
     status: "confirmed",
@@ -850,6 +935,7 @@ function unassignedResolution(
   bus: LiveBusVehicle,
   candidates: Pair[],
   taken: Map<string, Pair>,
+  repeated: ReadonlySet<string> = new Set(),
 ): DutyResolution {
   const line = currentLine(bus);
   const raw = (bus.rawBrigade ?? bus.brigade ?? "").trim();
@@ -881,10 +967,15 @@ function unassignedResolution(
     };
   }
   if (candidates.length > 0) {
+    const counter =
+      suffix !== null && repeated.has(`${line}|${suffix}`)
+        ? ` Numer ${suffix} z wozu powtarza się dziś na linii ${line} (to licznik wozu, nie brygada), więc nie wskazuje brygady.`
+        : "";
+    const options = [...new Set(candidates.map((pair) => pair.duty.display))].slice(0, 3);
     return {
       ...base,
       status: "unresolved",
-      reason: "Dostępne dane nie pozwalają jednoznacznie przypisać brygady do tego wozu.",
+      reason: `Dostępne dane nie pozwalają jednoznacznie przypisać brygady do tego wozu${options.length ? ` (kandydaci: ${options.join(", ")})` : ""}.${counter}`,
     };
   }
   if (!suffix) {
@@ -892,6 +983,13 @@ function unassignedResolution(
       ...base,
       status: "invalid",
       reason: "Wóz nie jest na kursie z rozkładu i nie podaje numeru brygady.",
+    };
+  }
+  if (suffix !== null && repeated.has(`${line}|${suffix}`)) {
+    return {
+      ...base,
+      status: "unresolved",
+      reason: `Numer ${suffix} z wozu powtarza się dziś na linii ${line} (to licznik wozu, nie brygada), a kurs nie pasuje do żadnej brygady.`,
     };
   }
   return {
@@ -979,11 +1077,12 @@ export async function resolveFleetDuties(
 
     const pairs: Pair[] = [];
     const byBus = new Map<string, Pair[]>();
+    const repeated = repeatedSignals(buses);
     for (const bus of buses) {
       const remembered = rememberedDuty(bus.vehicleId, dateId, now);
       const list: Pair[] = [];
       for (const duty of roster.duties) {
-        const pair = scorePair(bus, duty, remembered);
+        const pair = scorePair(bus, duty, remembered, repeated);
         if (pair) list.push(pair);
       }
       byBus.set(bus.vehicleId, list);
@@ -1001,11 +1100,31 @@ export async function resolveFleetDuties(
       busTaken.set(pair.bus.vehicleId, pair);
       dutyTaken.set(pair.duty.code, pair);
     }
+    // Gdy sędzia „po wozie” i „po brygadzie” się nie zgadzają (dwóch wozów
+    // pasuje do tej samej brygady), rozstrzyga jakość dowodu: dokładny kurs
+    // albo zgodny, unikalny numer z wozu bije samo „mieści się w oknie”.
+    const waiting = new Map<string, Pair>();
+    for (const pair of pairs) {
+      if (busTaken.has(pair.bus.vehicleId) || dutyTaken.has(pair.duty.code)) continue;
+      if (!isStrongPair(pair)) continue;
+      const current = waiting.get(pair.bus.vehicleId);
+      if (!current || pair.score > current.score) waiting.set(pair.bus.vehicleId, pair);
+    }
+    const claimsByDuty = new Map<string, Pair[]>();
+    for (const pair of waiting.values()) {
+      claimsByDuty.set(pair.duty.code, [...(claimsByDuty.get(pair.duty.code) ?? []), pair]);
+    }
+    for (const [code, list] of claimsByDuty) {
+      if (list.length !== 1) continue;
+      const winner = list[0];
+      busTaken.set(winner.bus.vehicleId, winner);
+      dutyTaken.set(code, winner);
+    }
 
     const leftovers: Pair[] = [];
     for (const bus of buses) {
       if (busTaken.has(bus.vehicleId) || (byBus.get(bus.vehicleId)?.length ?? 0) > 0) continue;
-      const pair = leftoverPair(bus, roster, dutyTaken, dateId, now);
+      const pair = leftoverPair(bus, roster, dutyTaken, dateId, now, repeated);
       if (pair) leftovers.push(pair);
     }
     for (const pair of unambiguousDutyAssignments(
@@ -1023,6 +1142,7 @@ export async function resolveFleetDuties(
         .filter(
           (pair) =>
             pair.suffixMatch &&
+            !repeated.has(`${currentLine(pair.bus)}|${pair.duty.suffix}`) &&
             pair.windowStart !== null &&
             ((pair.evidence === "trip" &&
               typeof pair.bus.tripStartMs === "number" &&
@@ -1040,7 +1160,7 @@ export async function resolveFleetDuties(
           bus,
           pair
             ? confirmedResolution(pair, roster)
-            : unassignedResolution(bus, byBus.get(bus.vehicleId) ?? [], dutyTaken),
+            : unassignedResolution(bus, byBus.get(bus.vehicleId) ?? [], dutyTaken, repeated),
         ),
       );
     }

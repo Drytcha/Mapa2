@@ -1,4 +1,9 @@
--- Schemat bazy Cloudflare D1 dla 90-dniowej historii kursów i opóźnień GPS (Wałbrzych)
+-- Schemat bazy Cloudflare D1 dla 30-dniowej historii kursów i opóźnień GPS (Wałbrzych)
+--
+-- Różnica wobec starej wersji: `first_delay_min` / `last_delay_min` / `max_delay_min`
+-- są NULL-owalne. Kurs bywa w źródle bez wiarygodnego opóźnienia (linia 30 jedzie
+-- z `delay: 0` bez `headsign` i bez rozkładu), a mimo to musi trafić do historii —
+-- NULL znaczy „kurs jest, pomiaru nie ma”, więc nie udaje punktualności.
 CREATE TABLE IF NOT EXISTS trip_observations (
   id TEXT PRIMARY KEY,
   date_id TEXT NOT NULL,
@@ -13,9 +18,9 @@ CREATE TABLE IF NOT EXISTS trip_observations (
   actual_start_ms INTEGER,
   scheduled_end_ms INTEGER,
   actual_end_ms INTEGER,
-  first_delay_min INTEGER NOT NULL,
-  last_delay_min INTEGER NOT NULL,
-  max_delay_min INTEGER NOT NULL,
+  first_delay_min INTEGER,
+  last_delay_min INTEGER,
+  max_delay_min INTEGER,
   first_seen_ms INTEGER NOT NULL,
   last_seen_ms INTEGER NOT NULL
 );

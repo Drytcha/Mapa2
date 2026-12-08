@@ -1,12 +1,15 @@
 import { captureStopProximity } from "./stopProximity";
 import {
   detectStopVisit,
+  lineStops,
   mergeFeedStops,
   passageDelayMinutes,
   progressChanged,
   type TickSample,
   type VehicleProgress,
 } from "./stopPassages";
+import { inferTripEnds } from "../src/lib/core/tripDirection";
+import { statisticsDelay } from "../src/lib/core/delayQuality";
 import {
   decodeGtfsRtEvidence,
   isCurrentRtEvidence,
@@ -203,9 +206,12 @@ async function ensureSchema(db: D1Database): Promise<void> {
         actual_start_ms INTEGER,
         scheduled_end_ms INTEGER,
         actual_end_ms INTEGER,
-        first_delay_min INTEGER NOT NULL,
-        last_delay_min INTEGER NOT NULL,
-        max_delay_min INTEGER NOT NULL,
+        -- NULL = kurs zapisany bez wiarygodnego pomiaru opóźnienia (np. linia 30
+        -- z delay: 0 i bez rozkładu w źródle). Kurs ma być widoczny w historii,
+        -- ale nie może udawać punktualności w statystykach.
+        first_delay_min INTEGER,
+        last_delay_min INTEGER,
+        max_delay_min INTEGER,
         first_seen_ms INTEGER NOT NULL,
         last_seen_ms INTEGER NOT NULL
       )`,
@@ -459,15 +465,32 @@ async function storeStopVisits(
 
 /* ------------------------------ Zbieracz GPS ------------------------------ */
 
+/** `location` w źródle to `[lon, lat]` — kierunek liczymy z `{lat, lon}`. */
+function positionFix(pos: RawZbiorkomPosition): { lat: number; lon: number } | null {
+  const location = pos.location;
+  if (!Array.isArray(location) || location.length < 2) return null;
+  const [lon, lat] = location;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  return { lat, lon };
+}
+
 /** Klucz kursu — identyczny wzór jak `buildTripKey()` w frontendzie. */
-function buildTripKey(pos: RawZbiorkomPosition, tripId: string, nowMs: number): string {
+function buildTripKey(
+  pos: RawZbiorkomPosition,
+  tripId: string,
+  nowMs: number,
+  /** Kierunek wyliczony dla linii bez `headsign` (patrz `inferTripEnds`). */
+  direction = "",
+): string {
   if (tripId) return tripId;
   const firstUpcoming = pos.upcomingStops?.[0];
   const slot = firstUpcoming?.scheduledDeparture
     ? Math.floor(firstUpcoming.scheduledDeparture / (30 * 60_000))
     : Math.floor(nowMs / (45 * 60_000));
   const line = String(pos.routeName ?? "").trim() || "X";
-  const dest = String(pos.headsign ?? "").trim() || "dest";
+  // Bez tego slotu każdy kurs linii 30 (bez `headsign`) miał własny klucz
+  // `30_dest_<slot>`. Ten sam wzór jest w `buildTripKey()` frontendu.
+  const dest = String(pos.headsign ?? "").trim() || direction.trim() || "dest";
   return `${line}_${dest}_${slot}`;
 }
 
@@ -521,7 +544,13 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
       scheduled_end_ms = COALESCE(excluded.scheduled_end_ms, trip_observations.scheduled_end_ms),
       actual_end_ms = excluded.actual_end_ms,
       last_delay_min = excluded.last_delay_min,
-      max_delay_min = MAX(trip_observations.max_delay_min, excluded.max_delay_min),
+      -- MAX(NULL, x) w SQLite daje NULL, więc brak pomiaru nie może wyzerować
+      -- wcześniej zmierzonego opóźnienia kursu.
+      max_delay_min = MAX(
+        COALESCE(trip_observations.max_delay_min, excluded.max_delay_min),
+        COALESCE(excluded.max_delay_min, trip_observations.max_delay_min)
+      ),
+      first_delay_min = COALESCE(trip_observations.first_delay_min, excluded.first_delay_min),
       last_seen_ms = excluded.last_seen_ms`,
   );
 
@@ -589,27 +618,38 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
       );
     }
 
-    // Stary schemat wymaga liczbowego opóźnienia; nie zapisuj zera-zastępnika jako punktualności.
-    if (!line || !hasUsableDelay(pos)) continue;
+    if (!line) continue;
     // GPS podaje tylko numer; bez dopasowania do rozkładu nie znamy brygady.
     const brigade = "—";
-    const destination = String(pos.headsign ?? "").trim() || "—";
-    // `delay` jest w milisekundach → sekundy → minuty (jak `vehicleDelayMinutes()`).
-    const delaySeconds = Math.round(Number(pos.delay ?? 0) / 1000);
-    const delayMin = Math.round(delaySeconds / 60);
-
     const stops = Array.isArray(pos.upcomingStops) ? pos.upcomingStops : [];
-    const firstStop = stops[0]?.name || "—";
+    const observedMs = Number(pos.timestamp);
+    // Opóźnienie bywa nieznane (linia 30: `delay: 0` bez `headsign` i bez
+    // rozkładu). Kurs nadal istnieje — zapisujemy go z `delay_min = NULL`,
+    // zamiast gubić cały przejazd i zostawiać historię linii pustą.
+    const delayUsable = hasUsableDelay(pos);
+    const delayMin: number | null = delayUsable
+      ? Math.round(Math.round(Number(pos.delay ?? 0) / 1000) / 60)
+      : null;
+    // Gdy źródło nie podaje ani kierunku, ani przystanków (linia 30), kierunek
+    // liczymy z pozycji wozu względem przystanków linii, a nie zostawiamy „—”.
+    const sourceHeadsign = String(pos.headsign ?? "").trim();
+    const fix = positionFix(pos);
+    const ends =
+      sourceHeadsign || stops.length || !fix ? null : inferTripEnds(fix, lineStops(line));
+    const destination = sourceHeadsign || ends?.terminus || "—";
+    const firstStop = stops[0]?.name || ends?.origin || "—";
     const lastStop = stops[stops.length - 1]?.name || destination;
     const schedStart = stops[0]?.scheduledDeparture ?? null;
     const schedEnd = stops[stops.length - 1]?.scheduledDeparture ?? null;
 
-    const tripKey = buildTripKey(pos, tripIds.get(vehicleId) ?? "", nowMs);
+    const tripKey = buildTripKey(pos, tripIds.get(vehicleId) ?? "", nowMs, destination);
+    // Numery taborowe bywają współdzielone przez dwie brygady; ten sam slot bez
+    // rozkładu (np. linia 30) sklejał wtedy dwa różne kursy w jeden wpis.
     const id = `${dateId}|${vehicleId}|${tripKey}`;
 
     // Zapis godzinowy tylko dla świeżego sygnału z rzeczywistą wartością opóźnienia.
-    const observedMs = Number(pos.timestamp);
     if (
+      delayMin !== null &&
       typeof pos.delay === "number" &&
       Number.isFinite(pos.delay) &&
       Number.isFinite(observedMs) &&
@@ -639,7 +679,9 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
         nowMs,
         delayMin,
         delayMin,
-        delayMin,
+        // Ostatnia kolumna to `max_delay_min`: bez pomiaru zostaje NULL, ale gdy
+        // pomiar jest, musi być liczbą jak `first_/last_delay_min`.
+        statisticsDelay(delayUsable, delayMin),
         nowMs,
         nowMs,
       ),

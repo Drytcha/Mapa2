@@ -160,11 +160,13 @@ function CourseObservations({
           GPS #{record.vehicleId} · {formatBrigadeClock(record.firstSeenMs)}–
           {formatBrigadeClock(record.lastSeenMs)} · ostatni zapis:{" "}
           <strong className={delayTone(record.lastDelayMin)}>
-            {record.lastDelayMin > 0
-              ? `opóźnienie ${record.lastDelayMin} min`
-              : record.lastDelayMin < 0
-                ? `przyspieszenie ${Math.abs(record.lastDelayMin)} min`
-                : "0 min lub brak danych"}
+            {record.lastDelayMin == null
+              ? "brak pomiaru opóźnienia"
+              : record.lastDelayMin > 0
+                ? `opóźnienie ${record.lastDelayMin} min`
+                : record.lastDelayMin < 0
+                  ? `przyspieszenie ${Math.abs(record.lastDelayMin)} min`
+                  : "0 min"}
           </strong>
         </span>
       ))}

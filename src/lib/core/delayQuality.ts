@@ -26,3 +26,18 @@ export function hasUsableDelay(sample: {
     planned <= sample.timestamp + 300_000
   );
 }
+
+/**
+ * Czy opóźnienie nadaje się do statystyk (średnie, punktualność, wykresy).
+ *
+ * `hasUsableDelay()` zostaje strażnikiem wiarygodności pojedynczego pomiaru.
+ * Rekord historii kursu ma jednak zapisywać **fakt przejazdu** także wtedy, gdy
+ * źródło nie podaje opóźnienia: linia 30 jeździ z `delay: 0`, `headsign: null`
+ * i pustymi `upcomingStops`, więc dla niej każde zero jest nieodróżnialne od
+ * zaślepki. Zapisujemy wtedy `delay_min = NULL` — kurs jest widoczny w historii,
+ * ale nie udaje pomiaru punktualności i nie psuje średnich.
+ */
+export function statisticsDelay(usable: boolean, delayMin: number | null): number | null {
+  if (!usable || delayMin === null || !Number.isFinite(delayMin)) return null;
+  return delayMin;
+}

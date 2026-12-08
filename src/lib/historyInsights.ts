@@ -48,10 +48,10 @@ export function filterHistory(
   );
 }
 
-export function summarizeDelay(records: readonly { lastDelayMin: number }[]) {
+export function summarizeDelay(records: readonly { lastDelayMin: number | null }[]) {
   const delays = records
     .map((r) => r.lastDelayMin)
-    .filter(Number.isFinite)
+    .filter((delay): delay is number => typeof delay === "number" && Number.isFinite(delay))
     .sort((a, b) => a - b);
   if (!delays.length) return { count: 0, onTime: 0, average: 0, p90: 0 };
   return {
@@ -83,11 +83,13 @@ export function mergeHourlyObservations(
       samples.set(key, sample);
   };
   for (const record of records) {
-    for (const [ms, delay] of [
+    const samples: Array<[number, number | null]> = [
       [record.firstSeenMs, record.firstDelayMin],
       [record.lastSeenMs, record.lastDelayMin],
-    ]) {
-      if (!Number.isFinite(ms) || !Number.isFinite(delay) || ms <= 0) continue;
+    ];
+    for (const [ms, delay] of samples) {
+      // Kurs bez pomiaru nie tworzy punktu na wykresie godzinowym.
+      if (!Number.isFinite(ms) || delay == null || !Number.isFinite(delay) || ms <= 0) continue;
       const values = parts.formatToParts(new Date(ms));
       const get = (type: string) => values.find((value) => value.type === type)?.value ?? "";
       const dateId = `${get("year")}-${get("month")}-${get("day")}`;
@@ -107,10 +109,11 @@ export function mergeHourlyObservations(
 }
 
 /** Udziały ostatnich zapisanych opóźnień; dodatnie wartości oznaczają opóźnienie. */
-export function historyDelayDistribution(records: readonly { lastDelayMin: number }[]) {
+export function historyDelayDistribution(records: readonly { lastDelayMin: number | null }[]) {
   const buckets = { early: 0, onTime: 0, smallDelay: 0, late4to9: 0, late10to14: 0, late15plus: 0 };
   for (const { lastDelayMin: delay } of records) {
-    if (!Number.isFinite(delay)) continue;
+    // Kurs bez wiarygodnego pomiaru (np. linia 30) nie jest ani punktualny, ani spóźniony.
+    if (delay == null || !Number.isFinite(delay)) continue;
     if (delay <= -2) buckets.early++;
     else if (delay <= 0) buckets.onTime++;
     else if (delay <= 3) buckets.smallDelay++;

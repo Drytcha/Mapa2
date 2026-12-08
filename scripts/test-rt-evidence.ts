@@ -161,10 +161,12 @@ try {
   assert.equal(raw._gtfsRtEvidence.usableReportedDelaySeconds, -90);
   assert.equal(raw._stopProximity.kind, "gps_near_stop");
   assert.equal(raw._stopProximity.stopId, 17);
-  assert.equal(
-    writes.some((w) => w.sql.includes("INSERT INTO trip_observations")),
-    false,
-  );
+  // Kurs jest faktem (wozem jedzie autobus), więc trafia do historii — ale bez
+  // zmierzonego opóźnienia, bo `delay: 0` z pozycji nie jest pomiarem.
+  const trip = writes.find((w) => w.sql.includes("INSERT INTO trip_observations"));
+  assert.ok(trip, "kurs bez zmierzonego opóźnienia nadal jest zapisywany");
+  assert.equal(trip?.values[13], null, "brak pomiaru = NULL, nie fałszywe zero");
+  assert.equal(trip?.values[15], null, "max opóźnienia też bez pomiaru");
 } finally {
   Date.now = oldNow;
   globalThis.fetch = oldFetch;

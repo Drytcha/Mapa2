@@ -73,12 +73,19 @@ function callArgs(source: string, needle: string, file: string): string[] {
   let inner = "";
   for (let i = open; i < source.length; i += 1) {
     const ch = source[i];
-    if (ch === "(") depth += 1;
-    else if (ch === ")") {
+    // Zawijanie argumentów w kolejne linie to nie dodatkowe wywołanie, więc
+    // nawias otwierający i zamykający samego `needle(...)` nie są argumentami.
+    if (ch === "(") {
+      depth += 1;
+      continue;
+    }
+    if (ch === ")") {
       depth -= 1;
       if (depth === 0) break;
+      if (depth === 1) inner += ch;
+      continue;
     }
-    if (depth === 1 && i > open) inner += ch;
+    if (depth === 1) inner += ch;
   }
   const args: string[] = [];
   let current = "";
@@ -186,8 +193,29 @@ assert.ok(
 );
 assert.match(
   worker,
-  /Math\.round\(delaySeconds \/ 60\)/,
-  "minuty liczymy z sekund tak jak `vehicleDelayMinutes()`",
+  /Math\.round\(Math\.round\(Number\(pos\.delay \?\? 0\) \/ 1000\) \/ 60\)/,
+  "minuty liczymy z sekund tak jak `vehicleDelayMinutes()` (i tylko przy wiarygodnym pomiarze)",
+);
+// Kurs bez wiarygodnego opóźnienia MUSI trafić do historii — inaczej linia 30
+// (delay: 0, bez headsign i bez upcomingStops) nie ma ani jednego wpisu.
+assert.match(
+  worker,
+  /const delayMin: number \| null = delayUsable/,
+  "brak wiarygodnego pomiaru daje `delay_min = NULL`, nie pominięcie kursu",
+);
+assert.ok(
+  !/const delayMin = delayUsable[\s\S]{0,200}?continue;/.test(worker),
+  "nieznane opóźnienie nie może przerywać zapisu kursu",
+);
+assert.match(
+  worker,
+  /inferTripEnds\(fix, lineStops\(line\)\)/,
+  "linia bez `headsign` dostaje kierunek z pozycji wozu, a nie „—”",
+);
+assert.match(
+  worker,
+  /const dest = String\(pos\.headsign \?\? ""\)\.trim\(\) \|\| direction\.trim\(\) \|\| "dest"/,
+  "klucz kursu używa wyliczonego kierunku — inaczej linia 30 tworzy nowy wpis na każdy slot",
 );
 
 /* 5. Klucz rekordu musi być identyczny: historia zdalna scala się z lokalną po `id`. */
@@ -639,9 +667,17 @@ try {
         })
       : new Response("", { status: 503 });
   await workerHandler.scheduled({}, { DB: cronDb });
+  // Dwa kursy: wóz #1 (pomiar opóźnienia) i wóz #2 bez rozkładu i bez `delay`.
+  // Ten drugi to dokładnie przypadek linii 30 — kurs musi zostać zapisany,
+  // inaczej historia tej linii jest pusta mimo przejazdów.
+  const tripWrites = writes.filter((entry) => entry.sql.includes("INSERT INTO trip_observations"));
+  assert.equal(tripWrites.length, 2);
+  const unknownDelay = tripWrites.find((entry) => entry.values[5] === "2");
+  assert.ok(unknownDelay, "kurs bez wiarygodnego opóźnienia trafia do historii");
   assert.equal(
-    writes.filter((entry) => entry.sql.includes("INSERT INTO trip_observations")).length,
-    1,
+    unknownDelay?.values.slice(13, 16).some((value) => value === null),
+    true,
+    "brak pomiaru zapisujemy jako NULL, nie jako 0 punktualności",
   );
   assert.ok(
     !writes.some((entry) => entry.values.some((value) => String(value).startsWith("excluded-"))),
