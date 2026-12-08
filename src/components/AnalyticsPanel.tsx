@@ -942,25 +942,10 @@ export default function AnalyticsPanel({
                 Historia kursów linii {selectedLine}
               </button>
             )}
-            <label className="flex items-center justify-between gap-2 text-tiny font-bold text-mute">
-              Autobus:
-              <select
-                aria-label="Filtr autobusu w analityce"
-                value={selectedHistoryVehicle}
-                onChange={(e) => {
-                  setSelectedHistoryVehicle(e.target.value);
-                  setSelectedHour(null);
-                }}
-                className="min-h-7 rounded-lg border border-line bg-raised px-2 py-1 text-2sm font-bold text-ink"
-              >
-                <option value="">Wszystkie autobusy</option>
-                {availableHistoryVehicles.map((id) => (
-                  <option key={id} value={id}>
-                    #{id}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <p className="text-tiny text-mute" data-testid="analytics-vehicle-hint">
+              Autobus wybierzesz w sekcji „Historia pojazdu” niżej — ten sam wybór zawęża też
+              statystyki i wykresy powyżej.
+            </p>
           </div>
 
           {!historyLoading &&
@@ -1213,6 +1198,7 @@ export default function AnalyticsPanel({
               />
               {!historyLoading && (
                 <VehicleHistory
+                  vehicles={availableHistoryVehicles}
                   isPlanner={isPlanner}
                   liveVehicleIds={visibleVehicles.map((bus) => bus.vehicleId)}
                   records={

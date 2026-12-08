@@ -91,17 +91,20 @@ try {
     }
     await lineFilter.selectOption("all");
   }
+  // Wybór autobusu jest tylko w „Historii pojazdu” — drugi, osobny filtr nad
+  // wykresami dublował ten sam stan i mylił użytkownika.
   const vehicleFilter = page.getByLabel("Filtr autobusu w analityce");
+  if ((await vehicleFilter.count()) !== 1)
+    throw new Error("Wybór autobusu musi być dokładnie jeden");
   const vehicleOptions = await vehicleFilter.locator("option").count();
   if (vehicleOptions > 1) {
     const id = await vehicleFilter.locator("option").nth(1).getAttribute("value");
     await vehicleFilter.selectOption(id);
     if ((await vehicleFilter.inputValue()) !== id) throw new Error("Nie działa filtr autobusu");
-    const vehicleHistory = page.getByLabel("Wybierz pojazd do analizy");
-    if ((await vehicleHistory.count()) && (await vehicleHistory.inputValue()) !== id)
-      throw new Error("Filtr i historia pojazdu są niespójne");
     await vehicleFilter.selectOption("");
   }
+  if ((await page.getByLabel("Wybierz pojazd do analizy").count()) !== 0)
+    throw new Error("Zduplikowany wybór autobusu w analityce");
   const chartSvg = page.locator('[data-testid="history-hourly-chart"] svg');
   const chartBox = await chartSvg.boundingBox();
   if (!chartBox || chartBox.width < 1100 || chartBox.height > 285)

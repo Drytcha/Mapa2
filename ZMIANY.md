@@ -1,5 +1,27 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0f. Dwa wybory autobusu w jednej zakładce
+
+**Objaw.** W „Analityka → Historia” wybór autobusu był **dwa razy**: filtr „Autobus”
+nad wykresami i osobny select „Pojazd” w karcie „Historia pojazdu”.
+
+**Przyczyna.** Oba pola sterowały tym samym stanem (`selectedHistoryVehicle`), ale
+każde wyglądało jak niezależny filtr — użytkownik nie wiedział, który jest ważny,
+a lista w „Historii pojazdu” była uboższa (zawierała tylko autobusy mające kursy
+w bieżącym filtrze).
+
+**Poprawka**
+
+- `src/components/AnalyticsPanel.tsx` – usunięty zduplikowany select; w miejscu
+  filtrów krótka informacja, że autobus wybiera się w „Historii pojazdu” i że ten
+  wybór zawęża też statystyki i wykresy.
+- `src/components/VehicleHistory.tsx` – jedno miejsce wyboru, z pełną listą
+  autobusów z historii (`vehicles` z analityki) i opisem zakresu działania.
+- `scripts/test-analytics-navigation.ts` – strażnik: dokładnie jeden select
+  „Filtr autobusu w analityce”, brak starego selecta w `AnalyticsPanel`.
+- `scripts/verify-deployed-history.mjs` – test na wdrożeniu sprawdza, że wybór
+  autobusu jest dokładnie jeden.
+
 ## 0e. Wybór trasy w analizie opóźnień
 
 **Objaw.** „Opóźnienie według przystanków” pokazywało przystanki **wszystkich
