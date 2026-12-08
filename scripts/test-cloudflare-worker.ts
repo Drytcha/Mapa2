@@ -323,7 +323,7 @@ assert.ok(
 );
 assert.match(
   worker,
-  /db\.batch\(batch\.slice\(/,
+  /db\.batch\(slice\)/,
   "batch jest naprawdę dzielony (limit 100 statementów na wywołanie)",
 );
 const cronsRaw = wrangler.match(/crons = \[([^\]]+)\]/)?.[1] ?? "";
@@ -901,3 +901,108 @@ console.log("OK: obserwacje najbliższego przystanku i API");
   );
 }
 console.log("OK: przejazdy przystanków — stan wozu, postój, deduplikacja i retencja w cronie");
+
+/* 21. Migracja opóźnień: baza sprzed zmiany ma `NOT NULL`, więc naprawiamy ją
+ *     przy pierwszym użyciu, a partie zapisu są niezależne od siebie.
+ *     Realny objaw: 2026-12-08, 08:23–14:44 — brak danych dla wszystkich linii,
+ *     bo jedna odrzucona obserwacja kursu przewracała całą transakcję D1. */
+{
+  const { delayColumnsNeedMigration, nullableDelayMigrationSql } =
+    await import("../worker/migrations");
+  const legacyDdl = `CREATE TABLE trip_observations (
+    id TEXT PRIMARY KEY, date_id TEXT NOT NULL, hour INTEGER NOT NULL,
+    first_delay_min INTEGER NOT NULL, last_delay_min INTEGER NOT NULL,
+    max_delay_min INTEGER NOT NULL, first_seen_ms INTEGER NOT NULL)`;
+  assert.equal(
+    delayColumnsNeedMigration(legacyDdl),
+    true,
+    "stary schemat jest rozpoznawany jako wymagający migracji",
+  );
+  assert.equal(
+    delayColumnsNeedMigration(legacyDdl.replace(/\s*NOT\s+NULL/g, "")),
+    false,
+    "po migracji nie ma czego powtarzać (idempotencja)",
+  );
+  assert.equal(delayColumnsNeedMigration(null), false, "brak tabeli to nie powód do migracji");
+  assert.equal(
+    delayColumnsNeedMigration(
+      legacyDdl.replace("max_delay_min INTEGER NOT NULL", "max_delay_min INTEGER"),
+    ),
+    true,
+    "wystarczy jedna kolumna z NOT NULL, żeby migracja była potrzebna",
+  );
+  const migrationSql = nullableDelayMigrationSql().join("\n");
+  assert.ok(
+    /CREATE TABLE IF NOT EXISTS trip_observations_nullable/.test(migrationSql) &&
+      /INSERT OR REPLACE INTO trip_observations_nullable/.test(migrationSql) &&
+      /DROP TABLE IF EXISTS trip_observations/.test(migrationSql) &&
+      /RENAME TO trip_observations/.test(migrationSql),
+    "migracja kopiuje dane do nowej tabeli i podmienia ją w jednej transakcji",
+  );
+  assert.ok(
+    !/first_delay_min INTEGER NOT NULL|max_delay_min INTEGER NOT NULL/.test(migrationSql),
+    "nowa tabela przyjmuje NULL w kolumnach opóźnień",
+  );
+  assert.ok(
+    worker.includes("await ensureNullableDelayColumns(db)"),
+    "cron sam uruchamia migrację — `worker/migrations/` nie jest wołane przy deployu",
+  );
+
+  // Każda partia zapisu ma własne `try/catch`, więc awaria kursów nie zabiera GPS.
+  const flushBody = worker.match(/async function flushBatches[\s\S]*?\n}\n/)?.[0] ?? "";
+  assert.match(
+    flushBody,
+    /try\s*\{[\s\S]*?await db\.batch\(slice\)[\s\S]*?catch/,
+    "flushBatches łapie błąd każdej partii osobno",
+  );
+  assert.match(
+    worker,
+    /await flushBatches\(db, \[[\s\S]*?label: "pozycje GPS"[\s\S]*?label: "kursy"/,
+    "pozycje GPS, obserwacje godzinowe i kursy to osobne transakcje",
+  );
+  assert.ok(
+    !/db\.batch\(batch\.slice\(/.test(worker),
+    "nie ma już jednej wspólnej partii, w której jeden błąd kasuje cały zapis",
+  );
+}
+
+// Health pokazuje wiek ostatniego zapisu — cisza w kolektorze ma być widoczna.
+{
+  const healthDb = {
+    prepare(sql: string) {
+      const statement = {
+        bind: () => statement,
+        async all() {
+          return { results: [] };
+        },
+        async first() {
+          return sql.includes("MAX(observed_ms)") ? { cnt: 7, last: 1_000 } : null;
+        },
+        async run() {
+          return {};
+        },
+      };
+      return statement;
+    },
+    async batch() {
+      return [];
+    },
+  };
+  const response = await workerHandler.fetch(
+    new Request("https://example.test/api/history/health"),
+    { DB: healthDb },
+  );
+  assert.equal(response.status, 200);
+  const health = (await response.json()) as {
+    count: number;
+    lastPositionMs: number | null;
+    lastWriteAgeMs: number | null;
+  };
+  assert.equal(health.count, 7);
+  assert.equal(health.lastPositionMs, 1_000);
+  assert.ok(
+    typeof health.lastWriteAgeMs === "number" && health.lastWriteAgeMs > 0,
+    "health podaje wiek ostatniej pozycji — po nim widać zatrzymany kolektor",
+  );
+}
+console.log("OK: migracja NOT NULL→NULL sama się uruchamia, partie zapisu są niezależne");

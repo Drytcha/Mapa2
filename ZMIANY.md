@@ -1,5 +1,48 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0h. Historia stanęła na pięć godzin — jedno `NOT NULL` blokowało cały zapis
+
+**Objaw.** 8 grudnia 2026 historia miała dziurę od ~08:23 do 14:44 czasu
+warszawskiego: godziny 10, 11, 12 i 13 były puste **dla wszystkich linii i
+wszystkich wozów**, mimo że źródło (`api.zbiorkom.live`) cały czas odpowiadało.
+Po 17:47 zapis znów się zatrzymał. Dane z tych godzin są bezpowrotnie utracone —
+nie było czego odtworzyć.
+
+**Przyczyna.** W `worker/index.ts` pozycje GPS, obserwacje godzinowe, kursy i
+czyszczenie retencji lądowały w **jednej** tablicy `batch` i w jednym
+`db.batch()`. D1 wykonuje taką partię jako jedną transakcję, więc odrzucenie
+jednego wiersza kasowało cały zapis. Odrzucanym wierszem był kurs bez pomiaru
+opóźnienia (linia 30: `delay: 0`, brak `headsign` i rozkładu → `delay_min =
+NULL`), a produkcyjna tabela `trip_observations` miała jeszcze
+`first_/last_/max_delay_min INTEGER NOT NULL`. `CREATE TABLE IF NOT EXISTS`
+nie zmienia istniejącej tabeli, a `worker/migrations/001-nullable-delay.sql`
+nie jest uruchamiane przez deploy (`d1:migrate` czyta tylko `worker/schema.sql`).
+Odtworzone na prawdziwym SQLite: po nieudanej partii w tabeli zostaje **0
+wierszy**, także dla kursów z poprawnym pomiarem — dokładnie to widziała strona.
+
+**Poprawka.**
+
+1. `worker/migrations.ts` + `ensureNullableDelayColumns()` — schema naprawia się
+   sama przy pierwszym użyciu bazy w izolacie: czyta DDL z `sqlite_master`,
+   a gdy któraś kolumna opóźnienia ma `NOT NULL`, w jednej transakcji tworzy
+   nową tabelę, kopiuje dane, podmienia nazwę i odtwarza indeksy. Po migracji
+   warunek nie jest już spełniony, więc operacja jest idempotentna i nie kosztuje
+   zapisów przy kolejnych uruchomieniach. Błąd migracji trafia do logów, ale nie
+   zatrzymuje kolektora.
+2. `flushBatches()` — pozycje GPS, obserwacje godzinowe, kursy i retencja (oraz
+   przejazdy przystanków i stan wozów) to **osobne** partie, każda z własnym
+   `try/catch` i komunikatem `console.error` z nazwą partii. Jeden zły wiersz
+   nie zabiera już danych z pozostałych tabel.
+3. `/api/history/health` zwraca `lastPositionMs` i `lastWriteAgeMs` — po samym
+   `ok: true` nie było widać, że kolektor milczy.
+
+**Testy.** `scripts/test-cloudflare-worker.ts`: rozpoznawanie starego DDL,
+treść migracji, brak wspólnej `batch` z `batch.slice()`, `try/catch` per partia
+oraz `lastWriteAgeMs` w health. Migracja została dodatkowo sprawdzona na
+prawdziwym SQLite (dane zachowane, indeks odtworzony, kurs z `NULL` wchodzi,
+drugi przebieg nic nie zmienia). Migracja z `worker/migrations/` zostaje jako
+droga dla `npm run d1:migrate:nullable-delay`, ale nie jest już wymagana.
+
 ### 0g.1. Poprawka: zakładki muszą stać w miejscu (test na wdrożeniu)
 
 Pierwsza wersja układu miała pasek „Na żywo / Historia” jako `sticky top-0`
