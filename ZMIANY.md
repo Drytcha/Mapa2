@@ -1,5 +1,27 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0e. Wybór trasy w analizie opóźnień
+
+**Objaw.** „Opóźnienie według przystanków” pokazywało przystanki **wszystkich
+kierunków i wariantów** linii w jednej liście, więc opóźnienia trasy w jedną
+stronę mieszały się z powrotną, a kolejność była tylko orientacyjna.
+
+**Poprawka**
+
+- `src/lib/historyStopRoutes.ts` – `buildStopRouteChoices()` (trasy do wyboru:
+  kraniec + kierunek, zwijane po krańcu, z liczbą kursów w rozkładzie) oraz
+  `filterStopRouteVariants()` (zawężenie wariantów do wybranej trasy; `all` i
+  nieznany klucz nie ukrywają przystanków).
+- `src/components/StopHistoryPanel.tsx` – nad tabelą chipy „Wszystkie trasy”
+  - „7 → Podzamcze przez Piaskową Górę” itd. (`data-testid="history-route-picker"`,
+    `aria-pressed`), lista przystanków i `StopDelayList` liczone tylko z wybranej
+    trasy, a opis mówi wprost, która trasa jest pokazana i ile ma kursów.
+    Wybór linii resetuje trasę do „wszystkich”.
+- `src/components/StopDelayList.tsx` – opcjonalny `subtitle` z opisem wybranej trasy.
+- Testy: `scripts/test-history-stop-routes.ts` (dwa kierunki = dwie trasy, wybór
+  trasy zostawia wszystkie warianty tego samego kierunku, „wszystkie” i nieznany
+  klucz nie gubią przystanków), `scripts/test-history-ui.tsx` (chipy w źródle panelu).
+
 ## 0d. Zamknięcie panelu nie wracało do mapy
 
 **Objaw.** Po wejściu w „Historię kursów” adres zmieniał się na `/historia`.

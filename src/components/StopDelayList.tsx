@@ -9,7 +9,14 @@ export interface StopDelayRow {
 }
 
 /** Lista powstaje z obserwacji, a kolejność ze źródłowego numeru sekwencji, nie z geometrii trasy. */
-export default function StopDelayList({ rows }: { rows: readonly StopDelayRow[] }) {
+export default function StopDelayList({
+  rows,
+  subtitle,
+}: {
+  rows: readonly StopDelayRow[];
+  /** Krótki opis wybranego zakresu (np. wybranej trasy), gdy zawężono listę. */
+  subtitle?: string;
+}) {
   const items = rows.map((row) => {
     const values = [...row.hours.values()];
     const count = values.reduce((sum, value) => sum + value.count, 0);
@@ -27,6 +34,7 @@ export default function StopDelayList({ rows }: { rows: readonly StopDelayRow[] 
         GTFS; kolejność jest orientacyjna, a puste pola oznaczają brak obserwacji. Wcięto przystanki
         występujące w mniej niż połowie rozkładowych kursów każdego kierunku. To orientacyjny
         podział, nie schemat rzeczywistych rozgałęzień.
+        {subtitle ? ` ${subtitle}` : ""}
       </p>
       <ol className="mt-3 space-y-3 border-l-2 border-line pl-3">
         {items.map((item) => {

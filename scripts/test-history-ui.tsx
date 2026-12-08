@@ -135,6 +135,12 @@ assert.match(
   /className="mt-2 overflow-x-auto" data-testid="stop-observations-table-scroll"/,
 );
 assert.match(stopHistorySource, /min-w-\[720px\]/);
+// Wybór trasy (kierunku) w panelu opóźnień: bez tego lista mieszała oba kierunki
+// linii i nie dało się porównać opóźnień jednej trasy.
+assert.match(stopHistorySource, /data-testid="history-route-picker"/);
+assert.match(stopHistorySource, /aria-pressed=\{selectedRoute === route\.key\}/);
+assert.match(stopHistorySource, /filterStopRouteVariants\(variants, routes, selectedRoute\)/);
+assert.match(stopHistorySource, /Wszystkie trasy/);
 const vehicleHistorySource = readFileSync("src/components/VehicleHistory.tsx", "utf8");
 assert.match(vehicleHistorySource, /matchObservedTrip\(store\.base, matching\)/);
 assert.match(vehicleHistorySource, /sample\.tripId === sourceTripId/);

@@ -3,7 +3,9 @@ import { DateTime } from "luxon";
 import assert from "node:assert/strict";
 import {
   buildAllStopRouteRows,
+  buildStopRouteChoices,
   buildStopRouteVariants,
+  filterStopRouteVariants,
   type StopRouteBase,
 } from "../src/lib/historyStopRoutes";
 import type { StopObservation } from "../src/lib/analyticsHistoryStore";
@@ -105,6 +107,43 @@ assert.deepEqual(
 );
 assert.equal(all.rows.find((row) => row.id === "30")?.hours.get(8)?.count, 1);
 assert.equal(all.rows.filter((row) => row.id === "284").length, 1);
+
+// Wybór trasy: dwa kierunki tej samej linii muszą być rozróżnialne w panelu.
+const routeChoices = buildStopRouteChoices([...variants, reverse], "5");
+assert.equal(routeChoices.length, 2, "dwa kierunki = dwie trasy do wyboru");
+assert.deepEqual(
+  routeChoices.map((choice) => choice.terminus),
+  ["Koniec", "Plac"],
+  "trasa opisana krańcem, w który jedzie autobus",
+);
+assert.equal(routeChoices[0].label, "5 → Koniec");
+assert.equal(routeChoices[0].trips, 2);
+assert.equal(routeChoices[1].trips, 1);
+assert.deepEqual(
+  filterStopRouteVariants([...variants, reverse], routeChoices, routeChoices[0].key).map(
+    (variant) => variant.stops[variant.stops.length - 1].name,
+  ),
+  ["Koniec", "Koniec"],
+  "wybór trasy zostawia wszystkie warianty tego samego kierunku",
+);
+assert.equal(
+  filterStopRouteVariants([...variants, reverse], routeChoices, "all").length,
+  3,
+  "bez wyboru liczymy wszystkie warianty",
+);
+assert.equal(
+  filterStopRouteVariants([...variants, reverse], routeChoices, "nie-istnieje").length,
+  3,
+  "nieznany klucz nie może ukryć przystanków",
+);
+// Ten sam kierunek i kraniec = jedna trasa dla użytkownika, nawet gdy trasa
+// różni się jednym przystankiem na żądanie.
+const sameTerminus = { ...variants[1], key: "variant-2", stops: [...variants[0].stops] };
+assert.equal(
+  buildStopRouteChoices([variants[0], sameTerminus], "5").length,
+  1,
+  "warianty o tym samym krańcu nie dublują się na liście tras",
+);
 
 const scheduleDay = DateTime.fromISO("2026-12-03", { zone: "Europe/Warsaw" }).startOf("day");
 const scheduleBase = { ...base, serviceIdsByDate: new Map([[20261203, new Set(["s"])]]) };

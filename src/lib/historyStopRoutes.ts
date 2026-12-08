@@ -61,6 +61,74 @@ export function buildStopRouteVariants(base: StopRouteBase, line: string): StopR
   );
 }
 
+export interface StopRouteChoice {
+  /** `key` wariantu GTFS, `all` = wszystkie warianty linii. */
+  key: string;
+  label: string;
+  /** Ostatni przystanek wariantu — tym różnią się kierunki tej samej linii. */
+  terminus: string;
+  /** Pierwszy przystanek wariantu, gdy różni się od końcowego. */
+  origin: string;
+  trips: number;
+}
+
+/**
+ * Lista tras (wariantów) linii do wyboru w panelu, posortowana od najczęstszej.
+ *
+ * Warianty o tym samym kierunku i krańcach zwijamy w jeden wpis: dla użytkownika
+ * to ta sama trasa, a różnica (np. jeden przystanek na żądanie) zaciemnia wybór.
+ */
+export function buildStopRouteChoices(
+  variants: readonly StopRouteVariant[],
+  line: string,
+): StopRouteChoice[] {
+  const groups = new Map<string, StopRouteChoice & { keys: string[] }>();
+  for (const variant of variants) {
+    const terminus = variant.stops[variant.stops.length - 1]?.name ?? variant.headsign;
+    const origin = variant.stops[0]?.name ?? "";
+    const groupKey = JSON.stringify([variant.directionId, foldStopKey(terminus)]);
+    const existing = groups.get(groupKey);
+    if (existing) {
+      existing.trips += variant.tripIds.length;
+      existing.keys.push(variant.key);
+      continue;
+    }
+    const label = terminus
+      ? `${line} → ${terminus}`
+      : `${line} (${variant.directionId ? "powrót" : "tam"})`;
+    groups.set(groupKey, {
+      key: variant.key,
+      keys: [variant.key],
+      label,
+      terminus,
+      origin,
+      trips: variant.tripIds.length,
+    });
+  }
+  return [...groups.values()]
+    .sort((a, b) => b.trips - a.trips || a.label.localeCompare(b.label, "pl"))
+    .map(({ keys: _keys, ...choice }) => choice);
+}
+
+/**
+ * Zawęża warianty do wybranej trasy. Grupa kierunku obejmuje wszystkie warianty
+ * z tym samym krańcem, więc „wszystkie warianty” nie gubi wariantów pośrednich.
+ */
+export function filterStopRouteVariants(
+  variants: readonly StopRouteVariant[],
+  choices: readonly StopRouteChoice[],
+  choiceKey: string,
+): StopRouteVariant[] {
+  if (choiceKey === "all") return [...variants];
+  const choice = choices.find((item) => item.key === choiceKey);
+  if (!choice) return [...variants];
+  return variants.filter(
+    (variant) =>
+      foldStopKey(variant.stops[variant.stops.length - 1]?.name ?? "") ===
+      foldStopKey(choice.terminus),
+  );
+}
+
 /** Wszystkie przystanki linii, bez duplikowania numeru. Kolejność jest orientacyjna,
  * bo przeciwne kierunki i warianty nie tworzą jednej trasy. */
 export function buildAllStopRouteRows(
