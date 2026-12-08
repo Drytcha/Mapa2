@@ -23,6 +23,7 @@
 
 import { DateTime } from "luxon";
 import { unambiguousDutyAssignments } from "./dutyAssignment";
+import { inferBrigades, type InferenceDuty } from "./brigadeInference";
 
 import knownLinesJson from "@/data/live-duty-lines.json";
 import dutyOperatorsJson from "@/data/live-duty-operators.json";
@@ -38,8 +39,8 @@ import type { VehicleTripDuty } from "./gtfsStore";
 
 export const DUTY_VERIFICATION_ZONE = WARSAW_ZONE;
 
-export type DutyStatus = "confirmed" | "unresolved" | "invalid";
-export type DutyEvidence = "trip" | "schedule" | "signal" | "memory";
+export type DutyStatus = "confirmed" | "inferred" | "unresolved" | "invalid";
+export type DutyEvidence = "trip" | "schedule" | "signal" | "memory" | "fallback";
 
 type TimeWindow = [number, number];
 
@@ -931,6 +932,44 @@ function confirmedResolution(pair: Pair, roster: DayRoster): DutyResolution {
   };
 }
 
+/**
+ * Dopasowanie „próbą i błędem” (status `inferred`): rozkład nie rozstrzygnął
+ * wozu, ale po linii, operatorze i godzinie została dokładnie jedna wolna
+ * brygada. To nadal nie jest potwierdzenie z rozkładu — `evidence: "fallback"`
+ * mówi to wprost, a `kursowka` pozostaje pusta, więc historia i statystyki
+ * nie dostają brygady wymyślonej ze skojarzenia.
+ */
+function inferredResolution(
+  bus: LiveBusVehicle,
+  code: string,
+  score: number,
+  minutesOffWindow: number,
+  suffixMatch: boolean,
+  roster: DayRoster,
+): DutyResolution {
+  const line = currentLine(bus);
+  const suffix = observedBrigadeSuffix(bus.rawBrigade ?? bus.brigade);
+  const reason =
+    `Brygada ${code} dobrana z rozkładu dnia: jedyna wolna brygada na linii ${line}, ` +
+    `zgodna z przewoźnikiem i jeżdżąca o tej godzinie ` +
+    `(${minutesOffWindow === 0 ? "w oknie kursu" : `${minutesOffWindow} min od okna kursu`}; ${Math.round(score)} pkt).` +
+    (suffixMatch ? ` Numer ${suffix} z wozu to potwierdza.` : "") +
+    // Ten sam komunikat co przy braku przypisania: powtórzony numer z wozu to
+    // licznik, więc nie wskazuje brygady — dopasowanie opiera się na godzinie.
+    (suffix && !suffixMatch
+      ? ` Numer ${suffix} z wozu powtarza się dziś na linii ${line} (to licznik wozu, nie brygada), więc rozstrzygnęły linia, operator i godzina.`
+      : "") +
+    ` Źródło: ${roster.label}.`;
+  return {
+    status: "inferred",
+    code,
+    dutyLine: code.split("/")[0] ?? null,
+    evidence: "fallback",
+    tripStartMs: null,
+    reason,
+  };
+}
+
 function unassignedResolution(
   bus: LiveBusVehicle,
   candidates: Pair[],
@@ -1009,7 +1048,9 @@ function withDutyResolution(bus: LiveBusVehicle, resolution: DutyResolution): Li
     dutySource: resolution.evidence,
     dutyNote: resolution.reason,
     dutyTripStartMs: resolution.tripStartMs,
-    // Pełny kod brygady pokazujemy wyłącznie po przypisaniu z rozkładu.
+    // Pełny kod brygady pokazujemy wyłącznie po przypisaniu z rozkładu albo po
+    // jednoznacznym dopasowaniu zastępczym (`inferred`). Kursówka zostaje pusta
+    // dla `inferred` — historia i statystyki nie dostają brygady z dopasowania.
     kursowka: resolution.status === "confirmed" ? (resolution.code ?? "") : "",
   };
 }
@@ -1054,6 +1095,8 @@ export async function resolveFleetDuties(
   const resolved = new Map<string, LiveBusVehicle>();
   const missingDates: string[] = [];
 
+  const inferredResolutions = new Map<string, DutyResolution>();
+
   for (const [dateId, buses] of groups) {
     const roster = await rosterFor(dateId);
     if (!roster) {
@@ -1078,12 +1121,25 @@ export async function resolveFleetDuties(
     const pairs: Pair[] = [];
     const byBus = new Map<string, Pair[]>();
     const repeated = repeatedSignals(buses);
+    // Dwa wozy z tym samym kursem GTFS-RT to sprzeczność: nie wiemy, który nim
+    // jedzie. Zostawiamy im tylko dowody, które nie pochodzą z kursu.
+    const tripCounts = new Map<string, number>();
+    for (const bus of buses) {
+      const key = `${bus.tripId ?? ""}|${bus.tripStartMs ?? ""}`;
+      if (!bus.tripId) continue;
+      tripCounts.set(key, (tripCounts.get(key) ?? 0) + 1);
+    }
     for (const bus of buses) {
       const remembered = rememberedDuty(bus.vehicleId, dateId, now);
       const list: Pair[] = [];
+      const sharedTrip =
+        Boolean(bus.tripId) &&
+        (tripCounts.get(`${bus.tripId ?? ""}|${bus.tripStartMs ?? ""}`) ?? 0) > 1;
       for (const duty of roster.duties) {
         const pair = scorePair(bus, duty, remembered, repeated);
-        if (pair) list.push(pair);
+        if (!pair) continue;
+        if (sharedTrip) continue;
+        list.push(pair);
       }
       byBus.set(bus.vehicleId, list);
       pairs.push(...list);
@@ -1137,6 +1193,61 @@ export async function resolveFleetDuties(
       dutyTaken.set(pair.duty.code, pair);
     }
 
+    // Ostatnia runda: „próba i błąd” dla wozów, którym rozkład nic nie dał.
+    // Twarde warunki (linia, operator, godzina) + jednoznaczność po obu
+    // stronach — patrz `brigadeInference.ts`. Bez tego jeden wóz bez kursu
+    // zostawał „bez brygady”, choć na linii była dokładnie jedna wolna brygada.
+    // Wspólny kurs GTFS-RT u dwóch wozów to sprzeczność — takim wozom nie
+    // dobieramy brygady zastępczej, bo jedna z nich na pewno jest cudza.
+    const sharedTrip = (bus: LiveBusVehicle) =>
+      Boolean(bus.tripId) &&
+      (tripCounts.get(`${bus.tripId ?? ""}|${bus.tripStartMs ?? ""}`) ?? 0) > 1;
+    const inferred = inferBrigades(
+      buses
+        .filter(
+          (bus) =>
+            !busTaken.has(bus.vehicleId) &&
+            !(byBus.get(bus.vehicleId)?.length ?? 0) &&
+            !sharedTrip(bus),
+        )
+        .map((bus) => ({
+          vehicleId: bus.vehicleId,
+          line: currentLine(bus),
+          operatorKey: bus.operatorKey,
+          atMs: Number.isFinite(bus.timestamp) ? bus.timestamp : now,
+          tripStartMs: bus.tripStartMs ?? null,
+          scheduledRefMs: scheduledReference(bus),
+          rawBrigade: bus.rawBrigade ?? bus.brigade ?? "",
+        })),
+      roster.duties.map((duty): InferenceDuty => ({
+        code: duty.display,
+        line: duty.line,
+        suffix: duty.suffix,
+        operator: duty.operator,
+        servedLines: [...duty.servedLines],
+        windows: duty.allWindows,
+      })),
+      {
+        takenCodes: [...dutyTaken.keys()],
+        repeatedSuffixes: [...repeated],
+      },
+    );
+    for (const assignment of inferred) {
+      const bus = buses.find((candidate) => candidate.vehicleId === assignment.vehicleId);
+      if (!bus) continue;
+      inferredResolutions.set(
+        bus.vehicleId,
+        inferredResolution(
+          bus,
+          assignment.code,
+          assignment.score,
+          assignment.minutesOffWindow,
+          assignment.suffixMatch,
+          roster,
+        ),
+      );
+    }
+
     rememberDuties(
       [...busTaken.values()]
         .filter(
@@ -1154,13 +1265,15 @@ export async function resolveFleetDuties(
 
     for (const bus of buses) {
       const pair = busTaken.get(bus.vehicleId);
+      const inferredResolutionForBus = inferredResolutions.get(bus.vehicleId);
       resolved.set(
         bus.vehicleId,
         withDutyResolution(
           bus,
           pair
             ? confirmedResolution(pair, roster)
-            : unassignedResolution(bus, byBus.get(bus.vehicleId) ?? [], dutyTaken, repeated),
+            : (inferredResolutionForBus ??
+                unassignedResolution(bus, byBus.get(bus.vehicleId) ?? [], dutyTaken, repeated)),
         ),
       );
     }
@@ -1352,6 +1465,7 @@ const EVIDENCE_LABEL: Record<DutyEvidence | "none", string> = {
   schedule: "po rozkładzie brygady",
   signal: "po numerze z wozu",
   memory: "po wcześniejszym kursie wozu",
+  fallback: "po linii, operatorze i godzinie (dobrana)",
   none: "brak dopasowania",
 };
 
@@ -1369,14 +1483,21 @@ export function dutyLabel(
   evidence: string;
 } {
   const evidence = EVIDENCE_LABEL[bus.dutySource ?? "none"];
-  const code = bus.dutyStatus === "confirmed" ? fullDutyCode(bus.dutyCode) : null;
+  const confirmed = bus.dutyStatus === "confirmed";
+  // `inferred` to brygada dobrana, nie potwierdzona — pokazujemy kod, ale
+  // ton ostrzegawczy i podpis mówią wprost, skąd się wziął.
+  const code = confirmed || bus.dutyStatus === "inferred" ? fullDutyCode(bus.dutyCode) : null;
   if (code) {
     return {
       code,
       short: code,
-      tone: "confirmed",
-      detail: bus.dutyNote || "Brygada przypisana z rozkładu operatora.",
-      evidence,
+      tone: confirmed ? "confirmed" : "warning",
+      detail:
+        bus.dutyNote ||
+        (confirmed
+          ? "Brygada przypisana z rozkładu operatora."
+          : "Brygada dobrana po linii, operatorze i godzinie."),
+      evidence: confirmed ? evidence : `${evidence} — dobrana, nie potwierdzona`,
     };
   }
   return {
@@ -1388,9 +1509,14 @@ export function dutyLabel(
   };
 }
 
-/** Ile wozów (na liniach z rozkładu lub z przypisaną brygadą) ma brygadę. */
+/**
+ * Ile wozów (na liniach z rozkładu lub z przypisaną brygadą) ma brygadę.
+ * `inferred` liczymy osobno: to brygada dobrana, nie potwierdzona z rozkładu,
+ * więc nie może zawyżać liczby „dopasowanych po kursie”.
+ */
 export function dutyAssignmentStats(vehicles: LiveBusVehicle[]): {
   assigned: number;
+  inferred: number;
   eligible: number;
 } {
   const eligible = vehicles.filter(
@@ -1400,6 +1526,7 @@ export function dutyAssignmentStats(vehicles: LiveBusVehicle[]): {
   );
   return {
     assigned: eligible.filter((bus) => bus.dutyStatus === "confirmed" && bus.dutyCode).length,
+    inferred: eligible.filter((bus) => bus.dutyStatus === "inferred" && bus.dutyCode).length,
     eligible: eligible.length,
   };
 }

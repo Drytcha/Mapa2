@@ -1,5 +1,48 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0j. Wóz bez brygady: dopasowanie po linii, operatorze i godzinie
+
+**Objaw.** Na żywej mapie zostawał czasem wóz z napisem **brak brygady** — nie
+miał kursu z GTFS-RT, a jego okno czasowe pasowało do kilku brygad naraz, więc
+rozkład nie rozstrzygał. Wozy z jedną wolną brygadą na linii też dostawały
+„brak brygady”, choć dało się je dopasować.
+
+**Poprawka.** Nowy `src/lib/engine/brigadeInference.ts` to system prób i błędów
+uruchamiany po tym, jak rozkład nie dał odpowiedzi. Trzy twarde warunki
+zawężają kandydatów, zanim cokolwiek zostanie przypisane:
+
+1. **linia** — brygada musi obsługiwać linię wozu (brygady jeżdżą wieloliniowo:
+   `18/01` może jeździć na linii 11, jeśli tak mówi rozkład),
+2. **operator** — MZUK nie dostaje brygady ŚKA i odwrotnie,
+3. **godzina** — brygada musi mieć kurs albo najwyżej 45 min przerwy; brygada,
+   której okno skończyło się rano, nie przejmie wozu wieczorem.
+
+Reszta to testowanie par wóz × wolna brygada i przyznanie pary **tylko wtedy,
+gdy jest jednoznaczna po obu stronach** (ten sam warunek, którego używa rozkład).
+Dwóch wozów i jedna brygada → nikt nic nie dostaje. Jedna brygada o dwóch
+równie dobrych dowodach → też nic. Numer z wozu rozstrzyga remis tylko wtedy,
+gdy się dziś nie powtarza (powtórzony to licznik wozu, nie brygada).
+
+**Status `inferred`, nie `confirmed`.** Dobrana brygada ma własny status
+i źródło dowodu (`fallback`), w karcie autobusu jest oznaczona „~” i tonem
+ostrzegawczym, a licznik pokazuje `Brygady: 7/9 wozów (+1 dobranych)`.
+Kursówka pozostaje **pusta**, więc dopasowanie nie trafia do historii ani do
+statystyk — te nadal liczą wyłącznie brygady potwierdzone z rozkładu.
+Wszystkie ścieżki „potwierdzone” (`gtfsStore`, `shapeTripMatching`, prognozy,
+postoje) sprawdzają `dutyStatus === "confirmed"`, więc nic nie zaczęło nagle
+ufać dopasowaniu.
+
+**Znalezione przy okazji:** filtr „brygada zajęta” porównywał kody w dwóch
+zapisach (`5-01` z rozkładu vs `5/01` w UI), więc zajęta brygada mogła przejść
+i zostać dopisana drugi raz. Teraz kody są normalizowane przed porównaniem.
+Drugi błąd: dwa wozy ze **wspólnym kursem GTFS-RT** dostawały brygadę z tego
+kursu — to sprzeczność, więc obu odmawiamy dopasowania (zostaje „brak brygady”).
+
+**Testy.** `scripts/test-brigade-inference.ts` (w `test:unit`) pokrywa filtry
+linii/operatora/godziny, jednoznaczność w obie strony, remisy, powtórzony numer,
+zajęte kody w obu zapisach oraz to, że `resolveFleetDuties` oznacza wynik jako
+`inferred` i nie wypełnia kursówki.
+
 ## 0i. „Brak danych” zamiast opóźnienia, choć jest GPS i rozkład
 
 **Objaw.** W „Analityka → Na żywo” wozy #202 (11/01), #9 (15/02), #409 (A/04)
