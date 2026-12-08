@@ -20,6 +20,11 @@ export { decodeGtfsRtEvidence } from "../src/lib/core/rtEvidence";
 import { hasUsableDelay } from "../src/lib/core/delayQuality";
 import { stopObservationCandidate } from "./stopObservations";
 import { historyRouteSql, isExcludedHistoryRoute } from "../src/lib/core/historyRoutes";
+import {
+  TRIP_OBSERVATIONS_TABLE,
+  delayColumnsNeedMigration,
+  nullableDelayMigrationSql,
+} from "./migrations";
 
 /**
  * Cloudflare Worker: wspólna historia kursów (D1, retencja 30 dni) + serwowanie aplikacji.
@@ -46,6 +51,29 @@ const MAX_HISTORY_DAYS = 30;
 const MAX_ROWS_PER_RESPONSE = 20_000;
 /** D1 przyjmuje do 100 statementów w `batch()`; zostawiamy zapas na limit rozmiaru. */
 const D1_BATCH_CHUNK = 50;
+
+type BatchGroup = { label: string; statements: D1PreparedStatement[] };
+
+/**
+ * Wypisuje partie po `D1_BATCH_CHUNK` statementów. Każda partia i każdy jej
+ * kawałek mają własny `try/catch`, więc np. odrzucony kurs bez pomiaru nie
+ * zabiera ze sobą pozycji GPS. Błąd trafia do `wrangler tail` jako `console.error`.
+ */
+async function flushBatches(db: D1Database, groups: BatchGroup[]): Promise<void> {
+  for (const group of groups) {
+    for (let i = 0; i < group.statements.length; i += D1_BATCH_CHUNK) {
+      const slice = group.statements.slice(i, i + D1_BATCH_CHUNK);
+      try {
+        await db.batch(slice);
+      } catch (error) {
+        console.error(
+          `cron: zapis nie powiódł się (${group.label}, statementy ${i}–${i + slice.length - 1})`,
+          error,
+        );
+      }
+    }
+  }
+}
 
 const API_BASE = "https://api.zbiorkom.live/api6-open/walbrzych";
 /** Ten sam bbox co w `src/lib/engine/gtfsRt.ts` — obszar Wałbrzycha i okolic. */
@@ -234,7 +262,44 @@ async function ensureSchema(db: D1Database): Promise<void> {
       "CREATE INDEX IF NOT EXISTS idx_trip_obs_vehicle ON trip_observations (vehicle_id, date_id)",
     ),
   ]);
+  await ensureNullableDelayColumns(db);
   schemaReady = true;
+}
+
+/**
+ * Baza założona przed zmianą zachowuje `NOT NULL` na kolumnach opóźnień, bo
+ * `CREATE TABLE IF NOT EXISTS` nie rusza istniejącej tabeli — a migracja z
+ * `worker/migrations/` nie jest uruchamiana przy deployu. Skutek: kurs bez
+ * pomiaru (np. linia 30) wywalał całą partię zapisów w `db.batch()`, razem z
+ * pozycjami GPS. Dlatego schema naprawia się sama przy pierwszym użyciu bazy
+ * w izolacie; po migracji DDL nie zawiera już `NOT NULL` i funkcja nic nie robi.
+ *
+ * Błąd migracji jest logowany, ale nie blokuje kolektora: lepiej zbierać dane
+ * na starym schemacie niż nie zbierać ich wcale.
+ */
+async function ensureNullableDelayColumns(db: D1Database): Promise<void> {
+  try {
+    const row = await db
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
+      .bind(TRIP_OBSERVATIONS_TABLE)
+      .first<{ sql: string | null }>();
+    if (!delayColumnsNeedMigration(row?.sql)) return;
+    console.warn("cron: trip_observations ma NOT NULL na opóźnieniach — uruchamiam migrację");
+    await db.batch([
+      ...nullableDelayMigrationSql().map((sql) => db.prepare(sql)),
+      // `DROP TABLE` zabiera ze sobą indeksy — odtwarzamy je w tej samej transakcji.
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_trip_obs_date ON trip_observations (date_id)"),
+      db.prepare(
+        "CREATE INDEX IF NOT EXISTS idx_trip_obs_line ON trip_observations (line, date_id)",
+      ),
+      db.prepare(
+        "CREATE INDEX IF NOT EXISTS idx_trip_obs_vehicle ON trip_observations (vehicle_id, date_id)",
+      ),
+    ]);
+    console.log("cron: migracja opóźnień zakończona (kolumny przyjmują NULL)");
+  } catch (error) {
+    console.error("cron: migracja opóźnień nie powiodła się", error);
+  }
 }
 
 // Oddzielny schemat: awaria nowej kolekcji nie może zatrzymać dotychczasowej historii.
@@ -409,7 +474,8 @@ async function storeStopVisits(
       scheduled_ms = excluded.scheduled_ms, observed_ms = excluded.observed_ms,
       lat = excluded.lat, lon = excluded.lon, near_since_ms = excluded.near_since_ms`);
 
-  const batch: D1PreparedStatement[] = [];
+  const visitBatch: D1PreparedStatement[] = [];
+  const progressBatch: D1PreparedStatement[] = [];
   let visits = 0;
   for (const sample of samples) {
     const before = previous.get(sample.vehicleId) ?? null;
@@ -417,7 +483,7 @@ async function storeStopVisits(
     if (!progress) continue;
     if (visit) {
       const observed = formatWarsawDateId(visit.observedMs);
-      batch.push(
+      visitBatch.push(
         visitStmt.bind(
           observed.dateId,
           observed.hour,
@@ -441,7 +507,7 @@ async function storeStopVisits(
     }
     if (progressChanged(before, progress)) {
       const observed = formatWarsawDateId(progress.observedMs);
-      batch.push(
+      progressBatch.push(
         progressStmt.bind(
           progress.vehicleId,
           observed.dateId,
@@ -457,9 +523,16 @@ async function storeStopVisits(
       );
     }
   }
-  batch.push(db.prepare("DELETE FROM stop_visits WHERE date_id < ?").bind(cutoffDateId));
-  for (let i = 0; i < batch.length; i += D1_BATCH_CHUNK)
-    await db.batch(batch.slice(i, i + D1_BATCH_CHUNK));
+  // Przejazdy i stan wozów w osobnych transakcjach: nieudany przejazd nie może
+  // skasować zapisu stanu, od którego zależy wykrycie kolejnego postoju.
+  await flushBatches(db, [
+    { label: "przejazdy przystanków", statements: visitBatch },
+    { label: "stan wozów", statements: progressBatch },
+    {
+      label: "retencja przejazdów",
+      statements: [db.prepare("DELETE FROM stop_visits WHERE date_id < ?").bind(cutoffDateId)],
+    },
+  ]);
   return visits;
 }
 
@@ -562,7 +635,12 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   const positionStmt = db.prepare(`INSERT INTO vehicle_position_observations
     (vehicle_id, observed_ms, date_id, line, latitude, longitude, trip_id, brigade, delay_ms, raw_json)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(vehicle_id, observed_ms) DO NOTHING`);
-  const batch: D1PreparedStatement[] = [];
+  // Osobne partie = osobne transakcje. Wcześniej wszystko lądowało w jednej
+  // `batch`, więc jeden odrzucony wiersz (np. `NOT NULL` na opóźnieniu kursu
+  // bez pomiaru) wywalał też pozycje GPS i historia stawała na kilka godzin.
+  const positionBatch: D1PreparedStatement[] = [];
+  const hourlyBatch: D1PreparedStatement[] = [];
+  const tripBatch: D1PreparedStatement[] = [];
   for (const pos of list) {
     const vehicleId = String(pos.vehicle?.id ?? "").trim();
     const line = String(pos.routeName ?? "").trim();
@@ -582,7 +660,7 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
       !(location[0] === 0 && location[1] === 0)
     ) {
       const observedMs = pos.timestamp!;
-      batch.push(
+      positionBatch.push(
         positionStmt.bind(
           vehicleId,
           observedMs,
@@ -657,12 +735,12 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
       observedMs >= nowMs - 120_000
     ) {
       const observed = formatWarsawDateId(observedMs);
-      batch.push(
+      hourlyBatch.push(
         hourlyStmt.bind(observed.dateId, observed.hour, line, vehicleId, delayMin, observedMs),
       );
     }
 
-    batch.push(
+    tripBatch.push(
       stmt.bind(
         id,
         dateId,
@@ -690,16 +768,20 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
 
   // Retencja: usuń rekordy starsze niż 30 dni (porównanie tekstowe YYYY-MM-DD jest
   // poprawne leksykalnie i korzysta z indeksu idx_trip_obs_date).
-  batch.push(db.prepare("DELETE FROM trip_observations WHERE date_id < ?").bind(cutoffDateId));
-  batch.push(db.prepare("DELETE FROM hourly_observations WHERE date_id < ?").bind(cutoffDateId));
-  batch.push(
+  const retentionBatch = [
+    db.prepare("DELETE FROM trip_observations WHERE date_id < ?").bind(cutoffDateId),
+    db.prepare("DELETE FROM hourly_observations WHERE date_id < ?").bind(cutoffDateId),
     db.prepare("DELETE FROM vehicle_position_observations WHERE date_id < ?").bind(cutoffDateId),
-  );
+  ];
 
   const saved = list.length;
-  for (let i = 0; i < batch.length; i += D1_BATCH_CHUNK) {
-    await db.batch(batch.slice(i, i + D1_BATCH_CHUNK));
-  }
+  // Partie są niezależne — awaria jednej nie zatrzymuje pozostałych.
+  await flushBatches(db, [
+    { label: "pozycje GPS", statements: positionBatch },
+    { label: "obserwacje godzinowe", statements: hourlyBatch },
+    { label: "kursy", statements: tripBatch },
+    { label: "retencja", statements: retentionBatch },
+  ]);
   // Zapis najwyżej jednej próbki na pojazd i planowany przystanek. Osobna
   // transakcja i obsługa błędów chronią istniejące serie przed awarią dodatku.
   try {
@@ -818,14 +900,22 @@ export default {
       try {
         await ensureSchema(db);
         const row = await db
-          .prepare("SELECT COUNT(*) as cnt FROM trip_observations")
-          .first<{ cnt: number }>();
+          .prepare(
+            `SELECT (SELECT COUNT(*) FROM trip_observations) AS cnt,
+              (SELECT MAX(observed_ms) FROM vehicle_position_observations) AS last`,
+          )
+          .first<{ cnt: number; last: number | null }>();
+        // Wiek najnowszej pozycji to najprostszy alarm: gdy kolektor stanie,
+        // `lastWriteAgeMs` rośnie, mimo że `ok: true` i `dbConfigured: true`.
+        const lastPositionMs = typeof row?.last === "number" ? row.last : null;
         return Response.json(
           {
             ok: true,
             dbConfigured: true,
             count: row?.cnt ?? 0,
             retentionDays: MAX_HISTORY_DAYS,
+            lastPositionMs,
+            lastWriteAgeMs: lastPositionMs === null ? null : Date.now() - lastPositionMs,
           },
           { headers: CORS_HEADERS },
         );
