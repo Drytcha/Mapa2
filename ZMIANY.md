@@ -9,10 +9,19 @@ zatrzymywał się na `element is not stable` przy kliknięciu „Historia (do 30
 
 Poprawka: panel to kolumna (`flex flex-col`) — pasek zakładek jest stały
 (`shrink-0`), a przewija się tylko treść w osobnym pojemniku
-(`data-testid="analytics-scroll"`). `MapInfoSidebar` dostaje dla analityki własny
-pojemnik `flex min-h-0 flex-1 flex-col overflow-hidden`, żeby ten układ miał
-wysokość od rodzica. Strażnik w `scripts/test-analytics-navigation.ts` pilnuje,
-że drgający wariant (`sticky top-0 z-10 -mx-3`) nie wróci.
+(`data-testid="analytics-scroll"`). Panel dostaje wysokość wprost od sidebara
+(`flex min-h-0 flex-1 flex-col`), **bez** dodatkowej owijki w `MapInfoSidebar`:
+ta owijka zmieniała drzewo DOM i po odświeżeniu `/analitycs` na telefonie panel
+bywał niewidoczny (`waiting for getByTestId('analytics-panel') to be visible`).
+Strażnik w `scripts/test-analytics-navigation.ts` pilnuje, że drgający wariant
+(`sticky top-0 z-10 -mx-3`) i owa owijka nie wrócą.
+
+Sam test na wdrożeniu dostał ponowienie: świeży adres `/analitycs` trafia w
+SPA-fallback Workera, więc pierwsze wejście potrafi wyprzedzić gotowość nowej
+wersji. `waitForAnalyticsPanel()` czeka, w razie potrzeby raz przeładowuje
+stronę i dopiero potem otwiera widok jak użytkownik (menu → „Analityka”).
+Gdy nadal nic, komunikat zawiera wysokości panelu i sidebara, `data-open`,
+`data-view` oraz błędy konsoli — zamiast samego timeoutu.
 
 ## 0g. Analityka: czytelniejszy układ (mniej ramek i ścian tekstu)
 

@@ -1633,13 +1633,12 @@ function MapInfoSidebarInner({
             </SidebarViewBoundary>
           )}
           {isPlanner && view === "analytics" && analyticsContent && (
-            /* Własny pojemnik flex: panel analityki ma stały pasek zakładek
-               i osobno przewijaną treść, więc potrzebuje wysokości od rodzica. */
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <SidebarViewBoundary scope="analytics" onClose={() => setView("home")}>
-                {analyticsContent}
-              </SidebarViewBoundary>
-            </div>
+            /* Panel analityki sam jest kolumną flex (`flex-1 min-h-0`), więc nie
+               potrzebuje dodatkowego pojemnika — owijka zmieniała DOM na telefonie
+               i po odświeżeniu `/analitycs` panel bywał niewidoczny. */
+            <SidebarViewBoundary scope="analytics" onClose={() => setView("home")}>
+              {analyticsContent}
+            </SidebarViewBoundary>
           )}
           {view === "history" && historyContent && (
             <SidebarViewBoundary scope="history" onClose={() => setView("home")}>
