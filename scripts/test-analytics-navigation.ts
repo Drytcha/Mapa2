@@ -172,6 +172,22 @@ assert.match(analyticsSource, /data-testid="analytics-scroll"/);
 assert.match(analyticsSource, /data-testid="analytics-filters-advanced"/);
 const verifySource = readFileSync("scripts/verify-deployed-history.mjs", "utf8");
 assert.match(verifySource, /analytics-filters-advanced/);
+// Panel analityki jest kolumną flex i dostaje wysokość z sidebara. Dodatkowa
+// owijka w `MapInfoSidebar` zmieniała drzewo na telefonie i po odświeżeniu
+// `/analitycs` panel nie był widoczny — test na wdrożeniu łapał timeout.
+const sidebarSource = readFileSync("src/components/MapInfoSidebar.tsx", "utf8");
+assert.ok(
+  sidebarSource.includes('<SidebarViewBoundary scope="analytics"'),
+  "panel analityki owinięty strażnikiem błędów",
+);
+assert.ok(
+  !/overflow-hidden">\s*<SidebarViewBoundary scope="analytics"/.test(sidebarSource),
+  "panel analityki bez dodatkowej owijki",
+);
+// Test na wdrożeniu musi umieć ponowić wejście w widok, bo świeży adres
+// `/analitycs` trafia w SPA-fallback zaraz po wdrożeniu.
+assert.match(verifySource, /async function waitForAnalyticsPanel/);
+assert.match(verifySource, /describeAnalyticsPanel\(page, problems\)/);
 assert.equal((analyticsSource.match(/<VehicleHistory/g) ?? []).length, 1);
 assert.equal(canOpenSidebarView("analytics", false, true), false);
 assert.equal(canOpenSidebarView("analytics", true, true), true);

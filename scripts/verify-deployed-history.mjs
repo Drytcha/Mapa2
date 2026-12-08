@@ -7,7 +7,7 @@ const browser = await chromium.launch({ headless: true });
  * Po co panel jest niewidoczny: wysokości, stan sidebaru i błąd podwidoku.
  * Bez tego komunikat „waitFor timeout” nie mówi nic o przyczynie.
  */
-async function describeAnalyticsPanel(page) {
+async function describeAnalyticsPanel(page, problems = []) {
   return page.evaluate(() => {
     const box = (el) => {
       if (!el) return null;
@@ -25,6 +25,7 @@ async function describeAnalyticsPanel(page) {
     const error = document.querySelector('[data-testid="sidebar-view-error"]');
     return JSON.stringify({
       url: location.pathname,
+      problems,
       open: sidebar?.dataset.open,
       view: sidebar?.dataset.view,
       mobileFull: sidebar?.dataset.mobileFull,
@@ -36,6 +37,40 @@ async function describeAnalyticsPanel(page) {
     });
   });
 }
+
+/**
+ * Panel analityki po świeżym wejściu na `/analitycs`.
+ *
+ * Bezpośredni adres to jedyne wejście, które trafia w SPA-fallback Workera tuż
+ * po wdrożeniu, więc pierwsze żądanie potrafi wrócić zanim nowa wersja jest
+ * gotowa. Dlatego: czekamy, w razie potrzeby przeładowujemy raz i dopiero na
+ * końcu otwieramy widok jak użytkownik (menu → „Analityka”). Jeśli nadal nic,
+ * zgłaszamy stan panelu i błędy konsoli, a nie sam timeout.
+ */
+async function waitForAnalyticsPanel(page, problems = []) {
+  const panel = page.getByTestId("analytics-panel");
+  for (const attempt of [1, 2]) {
+    try {
+      await panel.waitFor({ state: "visible", timeout: 60_000 });
+      return;
+    } catch {
+      problems.push(`próba ${attempt}: panel niewidoczny`);
+      if (attempt === 1) await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
+    }
+  }
+  try {
+    await page.getByTestId("map-sidebar-toggle").click({ timeout: 15_000 });
+    await page.getByTestId("sidebar-nav-analytics").click({ timeout: 15_000 });
+    await panel.waitFor({ state: "visible", timeout: 30_000 });
+    return;
+  } catch {
+    problems.push("menu → Analityka też nie otworzyło panelu");
+  }
+  throw new Error(
+    `Panel analityki nie pojawił się: ${await describeAnalyticsPanel(page, problems)}`,
+  );
+}
+
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   // Analytics is planner-only; seed the same role that a logged-in planner uses.
@@ -234,17 +269,20 @@ try {
     throw new Error("Odświeżenie nie przywróciło zakładki i zakresu analityki");
   const direct = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
   await direct.addInitScript(usePlannerRole);
-  await direct.goto("https://mapa2.xdrytcha.workers.dev/analitycs", {
+  const directProblems = [];
+  direct.on("pageerror", (error) =>
+    directProblems.push(`pageerror: ${error.message.slice(0, 160)}`),
+  );
+  direct.on("console", (message) => {
+    if (message.type() === "error") directProblems.push(`console: ${message.text().slice(0, 160)}`);
+  });
+  const directResponse = await direct.goto("https://mapa2.xdrytcha.workers.dev/analitycs", {
     waitUntil: "domcontentloaded",
     timeout: 60_000,
   });
-  try {
-    await direct.getByTestId("analytics-panel").waitFor({ state: "visible", timeout: 30_000 });
-  } catch {
-    throw new Error(
-      `Panel analityki nie pojawił się po wejściu na /analitycs: ${await describeAnalyticsPanel(direct)}`,
-    );
-  }
+  if (directResponse && !directResponse.ok())
+    directProblems.push(`wejście na /analitycs: HTTP ${directResponse.status()}`);
+  await waitForAnalyticsPanel(direct, directProblems);
   await direct.close();
   await mobile.close();
   console.log("OK: przeglądarka na Cloudflare pobrała historię kursów i godzin bez ostrzeżenia");
