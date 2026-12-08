@@ -191,11 +191,17 @@ export interface LiveBusVehicle {
   /** Verified full duty code ("9/01"). Empty/null when it cannot be proven. */
   dutyCode?: string | null;
   /** Verification state of the duty; unverified codes are never rendered. */
-  dutyStatus?: "confirmed" | "unresolved" | "invalid";
+  /**
+   * `confirmed` = brygada z rozkładu (kurs, numer, pamięć wozu).
+   * `inferred` = jednoznaczne dopasowanie zastępcze po linii, operatorze
+   * i godzinie (`brigadeInference.ts`) — pokazujemy je jako „dobraną”,
+   * ale nie trafia do kursówki ani do historii.
+   */
+  dutyStatus?: "confirmed" | "inferred" | "unresolved" | "invalid";
   /** The duty's own line prefix (e.g. "9" for 9-01, even when serving line 19). */
   dutyLine?: string | null;
   /** How the duty was matched: GTFS-RT trip, schedule time, or the vehicle's signal alone. */
-  dutySource?: "trip" | "schedule" | "signal" | "memory" | "none";
+  dutySource?: "trip" | "schedule" | "signal" | "memory" | "fallback" | "none";
   dutyNote?: string;
   /** Probable assignment based on GPS history and GTFS, not a confirmed duty. */
   gpsDutyEstimate?: {

@@ -590,9 +590,11 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                 <span>
                   <strong className="font-extrabold text-ink">
                     Brygady: {dutyStats.assigned}/{dutyStats.eligible} wozów
+                    {dutyStats.inferred > 0 ? ` (+${dutyStats.inferred} dobranych)` : ""}
                   </strong>{" "}
                   dopasowanych po kursie do rozkładu brygad. Prefiks to linia brygady, nie aktualna
-                  linia (np. linia 19 → 9/01).
+                  linia (np. linia 19 → 9/01). Brygada z „~” jest dobrana po linii, operatorze i
+                  godzinie, a nie potwierdzona kursem.
                 </span>
               </div>
             )}
@@ -892,6 +894,9 @@ export function LiveBusCard({
   const duty = dutyLabel(bus);
   const cleanDutyCode = duty.code ? formatDutyCode(duty.code, "/") : null;
   const sameLineDuty = isSameDutyLine(bus.routeName, cleanDutyCode);
+  // `inferred` = brygada dobrana po linii, operatorze i godzinie, nie z rozkładu.
+  // Pokazujemy kod, ale z jawnym „~”, żeby nikt nie wziął jej za potwierdzoną.
+  const inferredDuty = bus.dutyStatus === "inferred";
   // Kierunek z rozkładu ma pierwszeństwo nad tablicą kierunkową GPS (ta bywa
   // nieaktualna i pokazuje np. „Nowy Julianów” dla linii 11 jadącej do Kozic).
   const destination = tripStops.destination
@@ -1024,13 +1029,19 @@ export function LiveBusCard({
                 className="flex max-w-full flex-col items-start gap-1 rounded-[7px] text-left text-md font-extrabold leading-tight tracking-[-0.02em] text-ink outline-none transition-colors hover:bg-surface/50 focus-visible:ring-2 focus-visible:ring-brand/35 max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2 max-sm:text-2sm"
               >
                 {cleanDutyCode && sameLineDuty ? (
-                  <span className="text-brand-ink">Brygada {cleanDutyCode}</span>
+                  <span className={inferredDuty ? "text-warning" : "text-brand-ink"}>
+                    Brygada {cleanDutyCode}
+                    {inferredDuty ? " ~" : ""}
+                  </span>
                 ) : (
                   <>
                     <span className="max-sm:hidden">Linia {bus.routeName || "—"}</span>
                     {cleanDutyCode ? (
                       <>
-                        <span className="text-brand-ink">{cleanDutyCode}</span>
+                        <span className={inferredDuty ? "text-warning" : "text-brand-ink"}>
+                          {cleanDutyCode}
+                          {inferredDuty ? " ~" : ""}
+                        </span>
                       </>
                     ) : isPlanner ? (
                       <>
@@ -1063,8 +1074,8 @@ export function LiveBusCard({
                   </span>
                   <span className="rounded bg-raised px-1.5 py-0.5 font-mono text-tiny font-bold text-ink-soft ring-1 ring-line">
                     {cleanDutyCode && sameLineDuty
-                      ? `${cleanDutyCode} | ${vehNum || "—"}`
-                      : `${bus.routeName || "?"} | ${cleanDutyCode || "—"} | ${vehNum || "—"}`}
+                      ? `${cleanDutyCode}${inferredDuty ? " ~" : ""} | ${vehNum || "—"}`
+                      : `${bus.routeName || "?"} | ${cleanDutyCode || "—"}${inferredDuty ? " ~" : ""} | ${vehNum || "—"}`}
                   </span>
                 </div>
                 <dl className="mt-2 flex flex-col items-start gap-1">
