@@ -144,7 +144,11 @@ export function usePlannerRouting({
 
   const baseComparisons = useMemo(
     () => buildComparisons(activeRoute, undefined, avoid, speeds),
-    [activeRoute, avoid, speeds, fleet],
+    // `fleet` nie jest czytane w środku: `buildComparisons` bierze trasę,
+    // omijane typy dróg i prędkości. Wcześniej był tu z rozpędu i kazał
+    // przeliczać porównania po każdej zmianie floty (a `replaceFleet`
+    // tworzy nową tablicę przy każdym odświeżeniu profili).
+    [activeRoute, avoid, speeds],
   );
 
   const scheduleContext = useMemo(

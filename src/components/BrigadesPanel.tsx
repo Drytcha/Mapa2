@@ -193,6 +193,27 @@ export default function BrigadesPanel({
     () => resolveBrigadeReference(initialKursowkaId, initialKursowkaCode),
     [initialKursowkaId, initialKursowkaCode],
   );
+  /**
+   * Klucz zawartości `routes` (a nie referencji tablicy z propsa).
+   *
+   * Rodzic przekazuje nową tablicę przy każdym odświeżeniu GTFS, więc efekt
+   * ładujący katalog brygad odpalał się od nowa, mimo że zestaw linii się nie
+   * zmienił — a to pełne przeładowanie listy, utrata zaznaczenia i nowe
+   * zapytania. Klucz zmienia się tylko wtedy, gdy zmieni się naprawdę coś,
+   * co wpływa na wynik.
+   */
+  // `routes` czytane „na teraz” w efekcie ładującym: zależnością jest
+  // `routesKey` (zawartość), a nie referencja tablicy z propsa.
+  const routesRef = useRef(routes);
+  routesRef.current = routes;
+  const routesKey = useMemo(
+    () =>
+      routes
+        .map((route) => `${route.id ?? route.shortName}|${route.shortName}`)
+        .sort()
+        .join(","),
+    [routes],
+  );
   const [lineId, setLineId] = useState(requested.lineId ?? initial?.lineId ?? DEFAULT_LINE);
   const [operatorFilter, setOperatorFilter] = useState<"all" | "mzuk" | "ska">("all");
   const [dateId, setDateId] = useState(
@@ -203,6 +224,13 @@ export default function BrigadesPanel({
   const [pendingBrigade, setPendingBrigade] = useState<string | null>(
     requested.brigadeNumber ?? null,
   );
+  // Wartość „na teraz” dla efektu ładującego katalog: efekt nie ma prawa
+  // zależeć od `pendingBrigade` (to by przeładowywało całą listę brygad po
+  // każdym kliknięciu „pokaż brygadę”), ale musi wiedzieć, czy użytkownik
+  // przyszedł tu z konkretną brygadą, żeby nie nadpisać wyboru pierwszą
+  // pozycją listy.
+  const pendingBrigadeRef = useRef(pendingBrigade);
+  pendingBrigadeRef.current = pendingBrigade;
   const [missingBrigade, setMissingBrigade] = useState<string | null>(null);
   const [result, setResult] = useState<BrigadesResult | null>(null);
   const [manualEditorOpen, setManualEditorOpen] = useState(false);
@@ -364,6 +392,7 @@ export default function BrigadesPanel({
   }, [plannerItems, showTechnicalNotes, canLoadToPlanner]);
 
   useEffect(() => {
+    const routes = routesRef.current;
     if (!routes.length) return;
     let cancelled = false;
     setLoading(true);
@@ -395,7 +424,7 @@ export default function BrigadesPanel({
                   (!isPlannerOnlyLine(item.primaryLine) ||
                     item.lineIds.some((line) => !isPlannerOnlyLine(line))),
               );
-          if (firstVisible && !pendingBrigade) {
+          if (firstVisible && !pendingBrigadeRef.current) {
             setSelectedBlockId(firstVisible.blockId);
           }
         }
@@ -413,7 +442,8 @@ export default function BrigadesPanel({
     return () => {
       cancelled = true;
     };
-  }, [routes, lineId, dateId, reload, canLoadToPlanner, showTechnicalNotes]);
+    // `routes` to tablica z propsa — porównujemy zawartość, nie referencję.
+  }, [routesKey, lineId, dateId, reload, canLoadToPlanner, showTechnicalNotes]);
 
   useEffect(() => {
     const item = visibleItems.find((entry) => entry.blockId === selectedBlockId);
@@ -467,7 +497,10 @@ export default function BrigadesPanel({
       new Map(uniqueRoutes.map((route) => [route.shortName.trim().toUpperCase(), route] as const)),
     [uniqueRoutes],
   );
-  const dates = useMemo(() => getActiveDates(), [reload]);
+  // `getActiveDates()` bierze dzisiejszą datę z zegara — `reload` niczego tu
+  // nie zmienia, więc nie może unieważniać memo (każde odświeżenie listy
+  // tworzyło nową tablicę dat i nowe `Map`/`Set` w komponentach niżej).
+  const dates = useMemo(() => getActiveDates(), []);
 
   const vehicleFor = (item: BrigadeItem) =>
     liveVehicles.find(
