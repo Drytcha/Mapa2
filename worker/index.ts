@@ -449,9 +449,8 @@ async function storeStopVisits(
       });
       continue;
     }
-    // Line 30's vehicle feed omits upcomingStops. Record only a uniquely matched
-    // stop geofence from fresh GPS; do not invent a timetable time or delay.
-    if (line.toUpperCase() !== "30") continue;
+    // Some vehicle feeds omit upcomingStops. For any such line, record only a
+    // uniquely matched stop geofence from fresh GPS; never invent schedule data.
     const nearest = findNearestLineStop(line, lat, lon);
     if (!nearest) continue;
     const stopSequence = [...nearest.name].reduce(
