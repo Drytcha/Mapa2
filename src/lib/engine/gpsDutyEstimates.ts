@@ -10,6 +10,48 @@ import type { LiveBusVehicle } from "../types";
 const signature = (bus: LiveBusVehicle) =>
   `${bus.routeName.trim().toUpperCase()}|${(bus.rawBrigade ?? bus.brigade).trim()}|${DateTime.fromMillis(bus.timestamp, { zone: "Europe/Warsaw" }).toISODate()}`;
 
+/**
+ * Którym wozom przebieg GPS rozstrzyga brygadę.
+ *
+ * „Brak brygady” przy działającym dopasowaniu GPS jest mylący: user widzi
+ * w rozkładzie, że najbliższy kurs linii 12 o 21:38 to 12/02, a karta wozu
+ * pokazuje same „brak brygady”. Ten sam wóz ma przy tym trzy kolejne próbki
+ * dokładnie na trasie tego kursu — to nie zgadywanie po numerze, to dowód
+ * z przebiegu. Dlatego brygada z takiego dowodu trafia do wozu jako
+ * `inferred` (oznaczona „~”), ale tylko gdy:
+ *  - wóz nie ma brygady z rozkładu ani z kursu (nie nadpisujemy dowodu mocniejszego),
+ *  - żaden inny wóz nie ma tego kodu potwierdzonego z rozkładu,
+ *  - dokładnie jeden taki wóz wskazuje dany kod (inaczej remis, nie przydział).
+ */
+function promotedAssignments(
+  buses: readonly LiveBusVehicle[],
+  candidate: ReadonlyMap<string, GpsDutyEstimate>,
+): Map<string, string> {
+  const confirmed = new Set(
+    buses
+      .filter((bus) => bus.dutyStatus === "confirmed" && bus.dutyCode)
+      .map((bus) => bus.dutyCode as string),
+  );
+  const claims = new Map<string, string[]>();
+  for (const bus of buses) {
+    const e = candidate.get(bus.vehicleId);
+    if (!e) continue;
+    // `inferred` zostaje bez zmian: brygada dobrana z rozkładu (linia,
+    // operator, godzina) jest lepszym dowodem niż hipoteza z przebiegu.
+    if (bus.dutyCode) continue;
+    if (bus.dutyStatus === "confirmed" || bus.dutyStatus === "inferred") continue;
+    if (confirmed.has(e.code)) continue;
+    claims.set(e.code, [...(claims.get(e.code) ?? []), bus.vehicleId]);
+  }
+  const promoted = new Map<string, string>();
+  for (const [code, vehicleIds] of claims) {
+    // Dwa wozy z tym samym przebiegiem to sprzeczność — nie przypisujemy nikomu.
+    if (vehicleIds.length !== 1) continue;
+    promoted.set(vehicleIds[0], code);
+  }
+  return promoted;
+}
+
 /** Runs in the background: bounded concurrent requests, cached results, never blocks live GPS. */
 export function createGpsDutyUpdater(
   lookup: (bus: LiveBusVehicle, now: number) => Promise<GpsDutyEstimate | null>,
@@ -74,6 +116,11 @@ export function createGpsDutyUpdater(
         );
       }
     }
+    // Z którego dowodu GPS wynika przydział brygady, a nie tylko hipoteza kursu:
+    // wóz bez brygady z rozkładu, dla którego przebieg GPS wskazuje dokładnie
+    // jeden kurs i to kurs jednej brygady. Ten sam kod nie może przypaść dwóm
+    // wozom ani wozowi, którego brygadę rozkład już potwierdził.
+    const promoted = promotedAssignments(buses, candidate);
     return buses.map((bus) => {
       const e = candidate.get(bus.vehicleId);
       if (!e) return bus.gpsDutyEstimate ? { ...bus, gpsDutyEstimate: null } : bus;
@@ -84,6 +131,24 @@ export function createGpsDutyUpdater(
           ((other.dutyStatus === "confirmed" && other.dutyCode === e.code) ||
             candidate.get(other.vehicleId)?.code === e.code),
       );
+      const promotedCode = promoted.get(bus.vehicleId);
+      if (!conflict && promotedCode) {
+        return {
+          ...bus,
+          dutyCode: promotedCode,
+          dutyStatus: "inferred" as const,
+          dutySource: "history" as const,
+          dutyLine: promotedCode.split("/")[0] ?? null,
+          dutyTripStartMs: null,
+          dutyNote:
+            `Brygada ${promotedCode} z przebiegu GPS: ${e.matchedStops} punktów wozu pokrywa się z rozkładem tego kursu, ` +
+            `a wóz nie miał brygady z rozkładu ani z kursu. Źródło: historia pozycji + GTFS (dobrana, nie potwierdzona).`,
+          // Kursówka zostaje pusta — historia i statystyki nie dostają brygady
+          // wyliczonej z przebiegu, dopóki nie potwierdzi jej rozkład.
+          kursowka: "",
+          gpsDutyEstimate: e,
+        };
+      }
       if (conflict) return bus.gpsDutyEstimate ? { ...bus, gpsDutyEstimate: null } : bus;
       if (bus.dutyStatus === "confirmed" && bus.dutyCode !== e.code) {
         return {

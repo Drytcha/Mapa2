@@ -149,3 +149,100 @@ assert.ok(peak <= 4);
 assert.equal(liveFleet.filter((v) => v.gpsDutyEstimate).length, 9);
 const changed = update([{ ...liveFleet[0], routeName: "different" }]);
 assert.equal(changed[0].gpsDutyEstimate, null, "old evidence is removed when identity changes");
+
+/* 8.12.2026, 21:40 — #415 na linii 12: „brak brygady”, choć przebieg GPS
+ * pokrywał się z kursem brygady 12/02. Dowód z przebiegu musi dać brygadę. */
+const promoteNow = Date.now();
+const promoteBus = (vehicleId: string, over: Partial<LiveBusVehicle> = {}): LiveBusVehicle =>
+  ({
+    ...bus,
+    vehicleId,
+    timestamp: promoteNow,
+    brigade: "02",
+    rawBrigade: "02",
+    tripId: null,
+    headsign: null,
+    upcomingStops: [],
+    dutyCode: null,
+    dutyStatus: "unresolved",
+    dutySource: "none",
+    ...over,
+  }) as LiveBusVehicle;
+const promoteEstimate = (code: string) => ({
+  code,
+  tripId: `t-${code}`,
+  dayStartMs: day,
+  destination: "Wrocławska - Szczawienko (Końcowy)",
+  matchedStops: 3,
+  latestMs: promoteNow,
+});
+
+// Jeden wóz bez brygady z rozkładu, przebieg wskazuje 12/02 → brygada dobrana.
+let promoteFleet = [promoteBus("415")];
+const promoCalls: string[] = [];
+const promoteUpdate = createGpsDutyUpdater(
+  async (vehicle) => {
+    promoCalls.push(vehicle.vehicleId);
+    return promoteEstimate("12/02");
+  },
+  () => {
+    promoteFleet = promoteUpdate(promoteFleet);
+  },
+);
+promoteFleet = promoteUpdate(promoteFleet);
+await new Promise((resolve) => setTimeout(resolve, 60));
+promoteFleet = promoteUpdate(promoteFleet);
+assert.equal(promoteFleet[0].dutyStatus, "inferred", "przebieg GPS dobiera brygadę");
+assert.equal(promoteFleet[0].dutyCode, "12/02");
+assert.equal(promoteFleet[0].dutySource, "history");
+assert.equal(promoteFleet[0].kursowka, "", "dobrana brygada nie trafia do historii");
+assert.match(promoteFleet[0].dutyNote ?? "", /przebiegu GPS/);
+
+// Ta sama brygada potwierdzona z rozkładu u innego wozu → nie nadpisujemy i nie dublujemy.
+let conflictFleet = [
+  promoteBus("415"),
+  promoteBus("322", { dutyCode: "12/01", dutyStatus: "confirmed", dutySource: "schedule" }),
+];
+const conflictUpdate = createGpsDutyUpdater(
+  async (vehicle) => promoteEstimate(vehicle.vehicleId === "322" ? "12/01" : "12/01"),
+  () => {
+    conflictFleet = conflictUpdate(conflictFleet);
+  },
+);
+conflictFleet = conflictUpdate(conflictFleet);
+await new Promise((resolve) => setTimeout(resolve, 60));
+conflictFleet = conflictUpdate(conflictFleet);
+assert.equal(conflictFleet[0].dutyCode, null, "zajęta brygada nie może przypaść drugi raz");
+assert.equal(conflictFleet[1].dutyCode, "12/01");
+
+// Dwa wozy wskazują ten sam kod → sprzeczność, nikt nie dostaje brygady.
+let tieFleet = [promoteBus("415"), promoteBus("313")];
+const tieUpdate = createGpsDutyUpdater(
+  async () => promoteEstimate("12/02"),
+  () => {
+    tieFleet = tieUpdate(tieFleet);
+  },
+);
+tieFleet = tieUpdate(tieFleet);
+await new Promise((resolve) => setTimeout(resolve, 60));
+tieFleet = tieUpdate(tieFleet);
+assert.deepEqual(
+  tieFleet.map((v) => v.dutyCode ?? null),
+  [null, null],
+  "dwa wozy z tym samym przebiegiem to remis, nie przypisanie",
+);
+
+// Brygada dobrana już z rozkładu (inferred) jest mocniejszym dowodem — zostaje.
+let keepFleet = [
+  promoteBus("415", { dutyCode: "12/04", dutyStatus: "inferred", dutySource: "fallback" }),
+];
+const keepUpdate = createGpsDutyUpdater(
+  async () => promoteEstimate("12/02"),
+  () => {
+    keepFleet = keepUpdate(keepFleet);
+  },
+);
+keepFleet = keepUpdate(keepFleet);
+await new Promise((resolve) => setTimeout(resolve, 60));
+keepFleet = keepUpdate(keepFleet);
+assert.equal(keepFleet[0].dutyCode, "12/04", "nie nadpisujemy brygady dobranej z rozkładu");

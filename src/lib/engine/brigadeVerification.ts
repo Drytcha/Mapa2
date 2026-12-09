@@ -40,7 +40,7 @@ import type { VehicleTripDuty } from "./gtfsStore";
 export const DUTY_VERIFICATION_ZONE = WARSAW_ZONE;
 
 export type DutyStatus = "confirmed" | "inferred" | "unresolved" | "invalid";
-export type DutyEvidence = "trip" | "schedule" | "signal" | "memory" | "fallback";
+export type DutyEvidence = "trip" | "schedule" | "signal" | "memory" | "fallback" | "history";
 
 type TimeWindow = [number, number];
 
@@ -1528,6 +1528,7 @@ const EVIDENCE_LABEL: Record<DutyEvidence | "none", string> = {
   signal: "po numerze z wozu",
   memory: "po wcześniejszym kursie wozu",
   fallback: "po linii, operatorze i godzinie (dobrana)",
+  history: "z przebiegu GPS i rozkładu (dobrana)",
   none: "brak dopasowania",
 };
 

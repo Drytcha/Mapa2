@@ -1,5 +1,49 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0m. „Brak brygady” mimo działającego dopasowania GPS (#415, 12/02)
+
+**Objaw.** #415 na linii 12 pokazywał **brak brygady**, a chwilę niżej, w tej
+samej karcie, „Brygada 12/02 · dopasowanie GPS i rozkładu (17 punktów przy
+przystankach)”. W rozkładzie przystanku ten sam kurs o 21:38 ma „Kursówka 12/02
+(ŚKA)”. Trzy sprzeczne komunikaty o jednym wozie.
+
+**Przyczyna.** Dopasowanie z historii pozycji (`gpsDutyEstimate`) było liczone
+i pokazywane, ale **nigdy nie stawało się przydziałem brygady** — `dutyCode`
+zostawało puste, a karta czyta brygadę wyłącznie z `dutyCode`. Cztery niezależne
+powody, dla których tego dnia #415 nie dostał nic:
+
+1. `ensureDutyRosters()` jest wołane dopiero **po** `resolveFleetDuties()`
+   w tym samym ticku, więc pierwsze przypisanie liczyło się na pustym rozkładzie
+   i trafiało do memo (sygnatura nie zawiera stanu rozkładu, tylko jego numer
+   wersji) — wóz nie był liczony ponownie, dopóki nie zmienił kursu.
+2. #415 nie ma kursu GTFS-RT i nie ma `upcomingStops`, więc jedyne dowody to
+   „mieści się w oknie” — a tego dnia okno 12/02 było **spóźnione o 21 min**
+   (kurs 21:20–21:40 przy pozycji 21:41), czyli poza tolerancją 20 min
+   dla dowodu czasowego.
+3. Numer z wozu („02”) powtarzał się u #313 na tej samej linii, więc został
+   odrzucony jako licznik — poprawnie, ale wtedy jedynym dowodem było okno.
+4. Krok „zostaje jedna wolna brygada” z 0l **nie mógł zadziałać**: na linii 12
+   czekały dwa wozy (#313 i #415), więc reguła zgodnie z założeniem odmawiała.
+   Na linii 2 wolne były jeszcze 15-03, 20-01 i 2-07, więc #307 też odpadał.
+
+**Poprawka.** Brygada z **przebiegu GPS** staje się przydziałem ze statusem
+`inferred` i źródłem `history` („z przebiegu GPS i rozkładu (dobrana)”).
+`promotedAssignments()` w `gpsDutyEstimates.ts` przyznaje ją tylko wtedy, gdy:
+
+- wóz nie ma żadnej brygady (nie nadpisujemy dowodu z rozkładu ani brygady
+  dobranej w 0j/0l — mocniejszy dowód wygrywa),
+- kod nie jest potwierdzony z rozkładu u innego wozu,
+- **dokładnie jeden** wóz wskazuje dany kod (dwóch = sprzeczność, nikt nic nie
+  dostaje).
+
+Kursówka pozostaje pusta, więc historia i statystyki nadal liczą wyłącznie
+brygady potwierdzone; karta pokazuje kod z „~” i tonem ostrzegawczym.
+
+**Testy.** `scripts/test-gps-duty-matching.ts`: przebieg wskazuje 12/02 →
+`inferred` + `dutySource: "history"` + pusta kursówka; ten sam kod zajęty
+potwierdzony u innego wozu → brak przypisania; dwa wozy z tym samym przebiegiem
+→ brak przypisania; brygada dobrana z rozkładu nie jest nadpisywana.
+
 ## 0l. „Brak brygady” tam, gdzie została już tylko jedna wolna brygada
 
 **Objaw.** #415 na linii 12 i #307 na linii 2 nadal pokazywały **brak brygady**,
