@@ -60,6 +60,9 @@ src/
 ├── components/           # 38 komponentów (mapa, panele, sidebar, dialogi)
 │   ├── MapPlanerApp.tsx  # orkiestrator stanu (~3,4 k l.) — patrz „Dług techniczny”
 │   ├── MapView.tsx       # Leaflet: kafle, przystanki, pojazdy, kursy, edytor tras
+│   ├── MapOverlays.tsx   # cienka warstwa: karty nad mapą (leniwe) + MapControls
+│   ├── MapControls.tsx   # zoom/dopasowanie/styl/lokalizacja — jedyny eager fragment
+│   └── MapOverlaysLazy.tsx # karty i panele pobierane po pierwszym kliknięciu
 │   ├── MapInfoSidebar.tsx# jedyny panel boczny (wszystkie widoki, każda szerokość)
 │   └── PlanningPanel.tsx # planer tras w sidebarze
 ├── lib/
@@ -144,6 +147,39 @@ więc układ się nie rozsypuje.
 
 Test `test:text-size` pilnuje zgodności list stopni między plikami, clampu
 na końcach zakresu, zapisu oraz tego, że przyciski wyłączają się na maksa.
+
+### `cn()` i scalanie klas (dlaczego bez `tailwind-merge`)
+
+Klasy składamy przez `cn()` (`src/utils/cn.ts`): `clsx` + merge własności z
+`src/config/classMerge.ts`. **Nie** używamy `tailwind-merge` — ważył 94 kB kodu
+(8,6% wejściowego chunku) i nie znał naszej skali: `text-*` jest w Tailwindzie
+przeciążone (rozmiar i kolor), więc dla nazw spoza swojej listy usuwał rozmiar
+przy zderzeniu z kolorem (`cn("text-lg2 text-mute")` → `text-mute`). Trafiało to
+63 miejsca w projekcie.
+
+Zasada jest jedna: **późniejsza klasa tej samej własności wygrywa**
+(`text-tiny text-body` → `text-body`, `bg-brand bg-raised` → `bg-raised`), a
+`text-*` rozstrzyga lista stopni skali. Wyjątki: `border` (skrót, żyje razem
+z `border-line`) i `rounded` są cząstkami łańcucha i zostają w DOM.
+Nową własność/stopień skali dopisuj w `classMerge.ts` — pilnuje tego
+`test:utils-config`.
+
+### Budżet pierwszego ładowania
+
+| Co                                                 | gzip    |
+| -------------------------------------------------- | ------- |
+| `index.js` (aplikacja)                             | ~124 kB |
+| `vendor-react`                                     | 59 kB   |
+| `vendor-luxon`                                     | 22 kB   |
+| `vendor-icons`                                     | 11 kB   |
+| `cards-support` (zależności kart, `modulepreload`) | 15 kB   |
+| CSS                                                | ~28 kB  |
+
+Karty nad mapą (`LiveBusCard`, `BusStopCard`, `NavigationHud`…) jadą osobnym
+chunkiem i dochodzą **po pierwszym kliknięciu** — `test:lazy-overlays` pilnuje,
+że nie wrócą do chunku startowego. Prefetch migawek zależy od roli
+(`lib/startupPrefetch.ts`): pasażer nie pobiera sygnalizacji, zawracania ani
+migawki brygad (~22 kB gzip mniej).
 
 ### Fonty bez third-party CDN
 
@@ -345,10 +381,11 @@ Build Workera (`npm run build:worker`) ustawia `self` domyślnie.
 
 Znane ograniczenia:
 
-- `MapPlanerApp.tsx` ma ~3,3 k linii. Stan preferencji (rola, motyw, styl mapy,
+- `MapPlanerApp.tsx` ma ~3,5 k linii. Stan preferencji (rola, motyw, styl mapy,
   widoczność warstw, panel boczny) jest już w Zustandzie
-  (`src/lib/stores/`); pozostałe ~60 `useState` to stan mapy, trasy i kursówek —
+  (`src/lib/stores/`); pozostałe ~65 `useState` to stan mapy, trasy i kursówek —
   jego rozbicie wymaga testów wizualnych i jest osobnym krokiem.
+  Karty nad mapą są już wydzielone i leniwe (`MapOverlaysLazy.tsx`).
 - CSP działa przez `<meta>` (GitHub Pages nie pozwala na nagłówki HTTP):
   `script-src 'self'` bez `unsafe-inline`, bo skrypt motywu jest osobnym
   plikiem (`vite.config.ts` → `themeBootPlugin`).

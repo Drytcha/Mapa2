@@ -1,5 +1,47 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0n. Szybszy start i naprawiony rozmiar tekstu (optymalizacja, 12/09)
+
+**Objaw.** Część tekstu w kartach (m.in. w oknie różnic rozkładu i w analityce)
+nie reagowała na „A−” / „A+”, a pierwsze wejście pobierało ~255 kB gzip, z czego
+sporo kodu, który przydaje się dopiero po kliknięciu.
+
+**Przyczyna (rozmiar tekstu).** Klasy składamy przez `cn()` (`clsx` +
+`tailwind-merge`), a `tailwind-merge` znał tylko domyślne klasy Tailwinda.
+`text-*` jest przeciążone (rozmiar i kolor), więc dla naszych stopni
+(`text-tiny`, `text-body`, `text-lg2`…) uznawał klasę za kolor i **usuwał** ją
+przy zderzeniu z prawdziwym kolorem: `cn("text-lg2 text-mute")` → `"text-mute"`.
+Tekst dziedziczył rozmiar z rodzica — 63 miejsca w 44 komponentach.
+
+**Co zmienione.**
+
+1. **`cn()` zna skalę** — `src/config/classMerge.ts` dopisuje stopnie do grupy
+   `font-size`; grupy kolorów zostają domyślne (`bg-red-500`, `bg-[#123]`,
+   `bg-surface/60` działają bez zmian). Test `test:utils-config` sprawdza każdy
+   stopień skali obok każdego koloru, w obu kolejnościach.
+2. **Bez `tailwind-merge`** — 94 kB kodu (8,6% wejściowego chunku) w zamian za
+   jawną regułę „późniejsza klasa tej samej własności wygrywa”. Entry: 521 kB →
+   374 kB (166,6 → 124,2 kB gzip).
+3. **Karty nad mapą są leniwe** — `MapOverlays` (2,5 k linii, 113 kB) rozbite na
+   `MapOverlaysLazy` + cienką warstwę `MapOverlays`; `MapControls` został eager,
+   bo wisi na mapie zawsze. Ciężkie zależności tylko-kart (`delay`, `lineLegend`,
+   postęp/forecast trasy…) idą do `cards-support`. 113 kB → 17 kB w starcie.
+4. **Prefetch zależy od roli** (`lib/startupPrefetch.ts`) — pasażer nie pobiera
+   sygnalizacji, zawracania ani migawki brygad: ~22 kB gzip mniej w tle.
+5. **Higiena hooków** — mniej fałszywych przeładowań: katalog brygad zależy od
+   zawartości tras (`routesKey`), `pendingBrigade` przez ref, `dates` bez
+   `reload`, `journeys` w planerze podróży ze stabilną pustą tablicą,
+   usunięta zbędna zależność `fleet` w porównaniach tras. Warnings ESLint:
+   30 → 26. Usunięty nieużywany `UserLocationHud`.
+6. **Mapa dojeżdża leniwie** — akcje mapy (centrowanie na przystanku, wyszukiwarka)
+   czekają na zamontowanie mapy (`mapReady` + `runOnMap`) zamiast po cichu nic
+   nie robić.
+
+**Efekt.** Pierwsze wejście: ~255 → ~135 kB gzip zasobów krytycznych (−47%),
+CSS 28 kB gzip. Karty dochodzą po pierwszym kliknięciu. `npm test` zielony
+(51 skryptów), w tym nowe: `test:utils-config`, `test:startup-prefetch`,
+`test:lazy-overlays`.
+
 ## 0m. „Brak brygady” mimo działającego dopasowania GPS (#415, 12/02)
 
 **Objaw.** #415 na linii 12 pokazywał **brak brygady**, a chwilę niżej, w tej
