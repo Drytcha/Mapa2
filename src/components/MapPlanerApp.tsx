@@ -753,6 +753,33 @@ function MapPlanerWorkspace() {
   const autoCenteredRef = useRef(false);
 
   const mapRef = useRef<MapHandle | null>(null);
+  /**
+   * Czy `MapView` jest już zamontowany i ma uchwyt.
+   *
+   * `MapView` jest w `<Suspense>`, a od 2026-12 dochodzą do niego leniwe karty
+   * (`MapOverlays`) — przy wejściu od środka (np. z linku do kursu) mapa może
+   * zamontować się **po** pierwszym renderze panelu bocznego. Wcześniej
+   * `mapRef.current` było `null` tylko przez klatkę i nikt tego nie zauważał;
+   * teraz to realne okno, więc akcje mapy („dopasuj trasę”, „pokaż przystanek”,
+   * „śledź autobus”) czekają na ten stan zamiast po cichu nic nie robić.
+   */
+  const [mapReady, setMapReady] = useState(false);
+  const setMapHandle = (handle: MapHandle | null) => {
+    mapRef.current = handle;
+    setMapReady(Boolean(handle));
+  };
+  /**
+   * Akcja mapy wykonana **po** jej zamontowaniu.
+   *
+   * `MapView` dojeżdża jako leniwy chunk (`<Suspense>` wokół mapy + karty nad
+   * nią pobierane osobno). Przy wejściu od środka (link do kursu, przycisk
+   * „pokaż przystanek” z panelu, wybór autobusu z listy) użytkownik może
+   * kliknąć, zanim mapa istnieje — wcześniej takie `mapRef.current?.centerOn(...)`
+   * po cichu nic nie robiło i wyglądało to na zgubione kliknięcie.
+   */
+  const runOnMap = useCallback((action: (map: MapHandle) => void) => {
+    if (mapRef.current) action(mapRef.current);
+  }, []);
   const mapAreaRef = useRef<HTMLElement | null>(null);
   // HUD mapy jest poza panelem: jego odsunięcie musi śledzić faktyczną
   // szerokość panelu, także podczas przeciągania i po przywróceniu z pamięci.
@@ -1179,38 +1206,44 @@ function MapPlanerWorkspace() {
     void loadBusStops(bounds, "Wałbrzych i okolice + bieżący widok", true, true);
   }, [loadBusStops, visibility.stops]);
 
-  const selectBusStop = useCallback((stop: BusStop, center: boolean) => {
-    traceAction(`wybór przystanku ${stop.name}`);
-    // A late first GPS fix must not move the map away from the selected stop.
-    userPannedRef.current = true;
-    setFollowUser(false);
-    setSelectedLiveBus(null);
-    setSelectedStop((current) => {
-      const next = current?.id === stop.id ? null : stop;
-      if (next) {
-        sidebarActions.setView("stop");
-        sidebarActions.setOpen(true);
-      } else {
-        sidebarActions.setView("home");
-        if (!isRailViewportRef.current) sidebarActions.setOpen(false);
-      }
-      return next;
-    });
-    if (center) mapRef.current?.centerOn(stop.lat, stop.lon, 16);
-  }, []);
+  const selectBusStop = useCallback(
+    (stop: BusStop, center: boolean) => {
+      traceAction(`wybór przystanku ${stop.name}`);
+      // A late first GPS fix must not move the map away from the selected stop.
+      userPannedRef.current = true;
+      setFollowUser(false);
+      setSelectedLiveBus(null);
+      setSelectedStop((current) => {
+        const next = current?.id === stop.id ? null : stop;
+        if (next) {
+          sidebarActions.setView("stop");
+          sidebarActions.setOpen(true);
+        } else {
+          sidebarActions.setView("home");
+          if (!isRailViewportRef.current) sidebarActions.setOpen(false);
+        }
+        return next;
+      });
+      if (center) runOnMap((map) => map.centerOn(stop.lat, stop.lon, 16));
+    },
+    [runOnMap],
+  );
 
-  const selectStopFromFinder = useCallback((stop: BusStop) => {
-    userPannedRef.current = true;
-    setFollowUser(false);
-    busOverlayRequestRef.current = null;
-    setSelectedLiveBus(null);
-    setSelectedStop(stop);
-    sidebarActions.setView("stop");
-    sidebarActions.setOpen(true);
-    setBusQuery("");
-    rolePreferenceActions.updateVisibility({ stops: "all" });
-    mapRef.current?.centerOn(stop.lat, stop.lon, 16);
-  }, []);
+  const selectStopFromFinder = useCallback(
+    (stop: BusStop) => {
+      userPannedRef.current = true;
+      setFollowUser(false);
+      busOverlayRequestRef.current = null;
+      setSelectedLiveBus(null);
+      setSelectedStop(stop);
+      sidebarActions.setView("stop");
+      sidebarActions.setOpen(true);
+      setBusQuery("");
+      rolePreferenceActions.updateVisibility({ stops: "all" });
+      runOnMap((map) => map.centerOn(stop.lat, stop.lon, 16));
+    },
+    [runOnMap],
+  );
 
   const addBusStop = useCallback(
     (stop: BusStop, role: "via" | "start" | "end" = "via") => {
@@ -2376,13 +2409,18 @@ function MapPlanerWorkspace() {
         >
           <Suspense
             fallback={
-              <div className="flex h-full w-full items-center justify-center text-body text-mute">
+              <div
+                className="flex h-full w-full items-center justify-center text-body text-mute"
+                role="status"
+                aria-live="polite"
+                data-map-loading={mapReady ? "false" : "true"}
+              >
                 Ładowanie mapy…
               </div>
             }
           >
             <MapView
-              ref={mapRef}
+              ref={setMapHandle}
               route={activeRoute}
               waypoints={isPlanner ? waypoints : []}
               mapStyle={mapStyle}
