@@ -184,7 +184,8 @@ console.log(
    przystanków z 19.11.2026. Bez uzupełnienia ze źródła każdy przejazd tej linii
    byłby bez czasu — to była przyczyna braku historii kursu 30. */
 {
-  const { mergeFeedStops, resetStopIndexForTest } = await import("../worker/stopPassages");
+  const { findNearestLineStop, mergeFeedStops, resetStopIndexForTest } =
+    await import("../worker/stopPassages");
   resetStopIndexForTest();
   const swiebodzice = { lat: 50.8597, lon: 16.3208 };
   const name = "Świebodzice - Dworzec";
@@ -193,10 +194,17 @@ console.log(
     null,
     "snapshot nie zna przystanków linii 30",
   );
+  const nextStop = { name: "Świebodzice - Rynek", lat: 50.861, lon: 16.322 };
   const added = mergeFeedStops([
     { name, lat: swiebodzice.lat, lon: swiebodzice.lon, lines: ["30"] },
+    { ...nextStop, lines: ["30"] },
   ]);
-  assert.equal(added, 1, "przystanek ze źródła trafia do indeksu");
+  assert.equal(added, 2, "przystanki ze źródła trafiają do indeksu");
+  assert.equal(
+    findNearestLineStop("30", swiebodzice.lat, swiebodzice.lon)?.name,
+    name,
+    "najbliższy przystanek linii 30 można rozpoznać z GPS",
+  );
   assert.deepEqual(findStopPoint(name, "30", swiebodzice.lat, swiebodzice.lon), swiebodzice);
   assert.equal(
     findStopPoint(name, "5", swiebodzice.lat, swiebodzice.lon),
@@ -232,6 +240,34 @@ console.log(
       after.visit.arrivedMs <= now,
     "znany czas przejazdu, a nie sam przedział",
   );
+
+  // GPS-only fallback for line 30: capture stop-to-stop passage without making
+  // up an arrival schedule or delay when upcomingStops is absent.
+  const gpsBefore = detectStopVisit(null, {
+    vehicleId: "3002",
+    line: "30",
+    tripId: "gps-only:30:3002",
+    observedMs: now - 60_000,
+    lat: swiebodzice.lat,
+    lon: swiebodzice.lon,
+    nextSequence: 0,
+    nextStopName: name,
+    scheduledMs: null,
+  });
+  const gpsAfter = detectStopVisit(gpsBefore.progress, {
+    vehicleId: "3002",
+    line: "30",
+    tripId: "gps-only:30:3002",
+    observedMs: now,
+    lat: nextStop.lat,
+    lon: nextStop.lon,
+    nextSequence: 0,
+    nextStopName: nextStop.name,
+    scheduledMs: null,
+  });
+  assert.equal(gpsAfter.visit?.method, "gps_proximity");
+  assert.equal(gpsAfter.visit?.stopName, name);
+  assert.equal(gpsAfter.visit?.scheduledMs, null);
   resetStopIndexForTest();
 }
 console.log("OK: przystanki spoza snapshotu (linia 30) dostają czas przejazdu ze źródła");

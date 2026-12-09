@@ -1,6 +1,7 @@
 import { captureStopProximity } from "./stopProximity";
 import {
   detectStopVisit,
+  findNearestLineStop,
   lineStops,
   mergeFeedStops,
   passageDelayMinutes,
@@ -410,6 +411,7 @@ async function storeStopVisits(
   tripIds: Map<string, string>,
   cutoffDateId: string,
 ): Promise<number> {
+  await ensureFeedStops();
   const samples: TickSample[] = [];
   for (const pos of list) {
     const vehicleId = String(pos.vehicle?.id ?? "").trim();
@@ -423,29 +425,52 @@ async function storeStopVisits(
       typeof location[0] !== "number" ||
       typeof location[1] !== "number" ||
       location[0] === 0 ||
-      location[1] === 0 ||
-      typeof stop?.sequence !== "number"
+      location[1] === 0
     )
       continue;
+    const lat = location[1];
+    const lon = location[0];
+    if (typeof stop?.sequence === "number") {
+      samples.push({
+        vehicleId,
+        line,
+        tripId: tripIds.get(vehicleId) ?? null,
+        observedMs: Number(pos.timestamp),
+        lat,
+        lon,
+        nextSequence: stop.sequence,
+        nextStopName: typeof stop.name === "string" ? stop.name : null,
+        scheduledMs:
+          typeof stop.scheduledDeparture === "number"
+            ? stop.scheduledDeparture
+            : typeof stop.scheduledArrival === "number"
+              ? stop.scheduledArrival
+              : null,
+      });
+      continue;
+    }
+    // Line 30's vehicle feed omits upcomingStops. Record only a uniquely matched
+    // stop geofence from fresh GPS; do not invent a timetable time or delay.
+    if (line.toUpperCase() !== "30") continue;
+    const nearest = findNearestLineStop(line, lat, lon);
+    if (!nearest) continue;
+    const stopSequence = [...nearest.name].reduce(
+      (hash, char) => (hash * 31 + char.charCodeAt(0)) % 2_147_483_647,
+      0,
+    );
     samples.push({
       vehicleId,
       line,
-      tripId: tripIds.get(vehicleId) ?? null,
+      tripId: `gps-only:${line}:${vehicleId}`,
       observedMs: Number(pos.timestamp),
-      lat: location[1],
-      lon: location[0],
-      nextSequence: stop.sequence,
-      nextStopName: typeof stop.name === "string" ? stop.name : null,
-      scheduledMs:
-        typeof stop.scheduledDeparture === "number"
-          ? stop.scheduledDeparture
-          : typeof stop.scheduledArrival === "number"
-            ? stop.scheduledArrival
-            : null,
+      lat,
+      lon,
+      nextSequence: stopSequence,
+      nextStopName: nearest.name,
+      scheduledMs: null,
     });
   }
   if (!samples.length) return 0;
-  await ensureFeedStops();
 
   const ids = [...new Set(samples.map((sample) => sample.vehicleId))];
   const progressRows = await db
