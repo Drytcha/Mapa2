@@ -655,7 +655,7 @@ try {
             })),
             {
               vehicle: { id: "2" },
-              routeName: "5",
+              routeName: "30",
               timestamp: now,
               delay: 0,
               headsign: null,
@@ -690,6 +690,13 @@ try {
   assert.equal(positions.length, 2);
   assert.equal(positions[0].values[7], "03", "surowy numer pozostaje w próbce GPS");
   assert.equal(positions[1].values[0], "2", "pozycja bez wiarygodnego opóźnienia jest zapisywana");
+  assert.equal(positions[1].values[3], "30", "GPS linii 30 jest zachowywany bez upcomingStops");
+  assert.ok(
+    !writes.some(
+      (entry) => entry.sql.includes("INSERT INTO stop_visits") && entry.values.includes("2"),
+    ),
+    "brak sekwencji przystanku nie tworzy fikcyjnego przejazdu",
+  );
   assert.deepEqual(positions[0].values.slice(0, 6), [
     "1",
     now,
@@ -948,8 +955,9 @@ console.log("OK: przejazdy przystanków — stan wozu, postój, deduplikacja i r
     "cron sam uruchamia migrację — `worker/migrations/` nie jest wołane przy deployu",
   );
 
-  // Każda partia zapisu ma własne `try/catch`, więc awaria kursów nie zabiera GPS.
+  // Każda partia ma retry i własną obsługę błędu, więc awaria nie zabiera GPS.
   const flushBody = worker.match(/async function flushBatches[\s\S]*?\n}\n/)?.[0] ?? "";
+  assert.match(flushBody, /attempt < 3/, "każda partia ma trzy ograniczone próby zapisu");
   assert.match(
     flushBody,
     /try\s*\{[\s\S]*?await db\.batch\(slice\)[\s\S]*?catch/,
