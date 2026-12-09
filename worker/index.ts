@@ -1,7 +1,6 @@
 import { captureStopProximity } from "./stopProximity";
 import {
   detectStopVisit,
-  findNearestLineStop,
   lineStops,
   mergeFeedStops,
   passageDelayMinutes,
@@ -64,14 +63,23 @@ async function flushBatches(db: D1Database, groups: BatchGroup[]): Promise<void>
   for (const group of groups) {
     for (let i = 0; i < group.statements.length; i += D1_BATCH_CHUNK) {
       const slice = group.statements.slice(i, i + D1_BATCH_CHUNK);
-      try {
-        await db.batch(slice);
-      } catch (error) {
-        console.error(
-          `cron: zapis nie powiódł się (${group.label}, statementy ${i}–${i + slice.length - 1})`,
-          error,
-        );
+      let saved = false;
+      let lastError: unknown;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          await db.batch(slice);
+          saved = true;
+          break;
+        } catch (error) {
+          lastError = error;
+          if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 100 * 2 ** attempt));
+        }
       }
+      if (!saved)
+        console.error(
+          `cron: zapis nie powiódł się po 3 próbach (${group.label}, statementy ${i}–${i + slice.length - 1})`,
+          lastError,
+        );
     }
   }
 }
@@ -411,7 +419,6 @@ async function storeStopVisits(
   tripIds: Map<string, string>,
   cutoffDateId: string,
 ): Promise<number> {
-  await ensureFeedStops();
   const samples: TickSample[] = [];
   for (const pos of list) {
     const vehicleId = String(pos.vehicle?.id ?? "").trim();
@@ -425,52 +432,29 @@ async function storeStopVisits(
       typeof location[0] !== "number" ||
       typeof location[1] !== "number" ||
       location[0] === 0 ||
-      location[1] === 0
+      location[1] === 0 ||
+      typeof stop?.sequence !== "number"
     )
       continue;
-    const lat = location[1];
-    const lon = location[0];
-    if (typeof stop?.sequence === "number") {
-      samples.push({
-        vehicleId,
-        line,
-        tripId: tripIds.get(vehicleId) ?? null,
-        observedMs: Number(pos.timestamp),
-        lat,
-        lon,
-        nextSequence: stop.sequence,
-        nextStopName: typeof stop.name === "string" ? stop.name : null,
-        scheduledMs:
-          typeof stop.scheduledDeparture === "number"
-            ? stop.scheduledDeparture
-            : typeof stop.scheduledArrival === "number"
-              ? stop.scheduledArrival
-              : null,
-      });
-      continue;
-    }
-    // Line 30's vehicle feed omits upcomingStops. Record only a uniquely matched
-    // stop geofence from fresh GPS; do not invent a timetable time or delay.
-    if (line.toUpperCase() !== "30") continue;
-    const nearest = findNearestLineStop(line, lat, lon);
-    if (!nearest) continue;
-    const stopSequence = [...nearest.name].reduce(
-      (hash, char) => (hash * 31 + char.charCodeAt(0)) % 2_147_483_647,
-      0,
-    );
     samples.push({
       vehicleId,
       line,
-      tripId: `gps-only:${line}:${vehicleId}`,
+      tripId: tripIds.get(vehicleId) ?? null,
       observedMs: Number(pos.timestamp),
-      lat,
-      lon,
-      nextSequence: stopSequence,
-      nextStopName: nearest.name,
-      scheduledMs: null,
+      lat: location[1],
+      lon: location[0],
+      nextSequence: stop.sequence,
+      nextStopName: typeof stop.name === "string" ? stop.name : null,
+      scheduledMs:
+        typeof stop.scheduledDeparture === "number"
+          ? stop.scheduledDeparture
+          : typeof stop.scheduledArrival === "number"
+            ? stop.scheduledArrival
+            : null,
     });
   }
   if (!samples.length) return 0;
+  await ensureFeedStops();
 
   const ids = [...new Set(samples.map((sample) => sample.vehicleId))];
   const progressRows = await db
@@ -671,6 +655,9 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
     const line = String(pos.routeName ?? "").trim();
     if (!vehicleId) continue;
 
+    const observedMs = Number(pos.timestamp);
+    if (!Number.isFinite(observedMs) || observedMs <= 0 || observedMs > nowMs + 30_000) continue;
+
     const location = pos.location;
     if (
       Array.isArray(location) &&
@@ -684,7 +671,6 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
       location[1] <= 90 &&
       !(location[0] === 0 && location[1] === 0)
     ) {
-      const observedMs = pos.timestamp!;
       positionBatch.push(
         positionStmt.bind(
           vehicleId,
@@ -725,7 +711,6 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
     // GPS podaje tylko numer; bez dopasowania do rozkładu nie znamy brygady.
     const brigade = "—";
     const stops = Array.isArray(pos.upcomingStops) ? pos.upcomingStops : [];
-    const observedMs = Number(pos.timestamp);
     // Opóźnienie bywa nieznane (linia 30: `delay: 0` bez `headsign` i bez
     // rozkładu). Kurs nadal istnieje — zapisujemy go z `delay_min = NULL`,
     // zamiast gubić cały przejazd i zostawiać historię linii pustą.
@@ -924,12 +909,29 @@ export default {
       }
       try {
         await ensureSchema(db);
+        await ensurePositionSchema(db);
+        await ensureStopSchema(db);
+        await ensureVisitSchema(db);
         const row = await db
           .prepare(
             `SELECT (SELECT COUNT(*) FROM trip_observations) AS cnt,
               (SELECT MAX(observed_ms) FROM vehicle_position_observations) AS last`,
           )
           .first<{ cnt: number; last: number | null }>();
+        const sinceMs = Date.now() - 24 * 60 * 60_000;
+        const lineCoverage = await db
+          .prepare(
+            `SELECT p.line AS line,
+              COUNT(*) AS gpsFixes,
+              MAX(p.observed_ms) AS lastGpsMs,
+              (SELECT COUNT(*) FROM stop_visits v
+               WHERE v.line = p.line AND v.observed_ms >= ?) AS stopEvents
+             FROM vehicle_position_observations p
+             WHERE p.observed_ms >= ?
+             GROUP BY p.line ORDER BY p.line`,
+          )
+          .bind(sinceMs, sinceMs)
+          .all<{ line: string; gpsFixes: number; lastGpsMs: number | null; stopEvents: number }>();
         // Wiek najnowszej pozycji to najprostszy alarm: gdy kolektor stanie,
         // `lastWriteAgeMs` rośnie, mimo że `ok: true` i `dbConfigured: true`.
         const lastPositionMs = typeof row?.last === "number" ? row.last : null;
@@ -941,6 +943,13 @@ export default {
             retentionDays: MAX_HISTORY_DAYS,
             lastPositionMs,
             lastWriteAgeMs: lastPositionMs === null ? null : Date.now() - lastPositionMs,
+            coverage24h: (lineCoverage.results ?? []).map((entry) => ({
+              line: entry.line,
+              gpsFixes: entry.gpsFixes,
+              lastGpsMs: entry.lastGpsMs,
+              stopEvents: entry.stopEvents,
+              missingStopEvents: entry.gpsFixes > 0 && entry.stopEvents === 0,
+            })),
           },
           { headers: CORS_HEADERS },
         );

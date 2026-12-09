@@ -903,7 +903,7 @@ export interface StopVisit {
   windowToMs: number;
   dwellS: number | null;
   delayMin: number | null;
-  method: "next_advanced" | "jumped" | "coarse" | "dwell" | "gps_proximity";
+  method: "next_advanced" | "jumped" | "coarse" | "dwell";
 }
 
 export async function loadStopVisits(params: {
