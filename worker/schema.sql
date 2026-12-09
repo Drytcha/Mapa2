@@ -72,6 +72,7 @@ CREATE INDEX IF NOT EXISTS idx_vehicle_position_date ON vehicle_position_observa
 -- Faktyczny przejazd autobusu przez przystanek (nie prognoza).
 -- `next_advanced` / `jumped` / `coarse`: dowód z `upcomingStops[0].sequence`.
 -- `dwell`: dwa kolejne fixy w promieniu 25 m, więc znany jest też odjazd.
+-- `gps_proximity`: feed bez upcomingStops; unikalne dopasowanie geofencingu GPS, bez planu/opóźnienia.
 -- `date_id` stoi na początku klucza, żeby indeks daty nie kosztował zapisów.
 CREATE TABLE IF NOT EXISTS stop_visits (
   date_id TEXT NOT NULL,

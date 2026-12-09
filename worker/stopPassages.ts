@@ -35,7 +35,7 @@ const STOP_NAME_MATCH_M = 5_000;
 /** Tolerancja planu: przystanek o planie dalszym niż to nie pasuje do próbki. */
 const SCHEDULE_TOLERANCE_MS = 60 * 60_000;
 
-export type PassageMethod = "next_advanced" | "jumped" | "coarse" | "dwell";
+export type PassageMethod = "next_advanced" | "jumped" | "coarse" | "dwell" | "gps_proximity";
 
 /** Zapisany stan wozu z poprzedniego ticku (tabela `vehicle_progress`). */
 export interface VehicleProgress {
@@ -213,6 +213,33 @@ export function findStopPoint(
   return { lat: ranked[0].stop.lat, lon: ranked[0].stop.lon };
 }
 
+/** Find a unique feed stop near a GPS fix when the position feed has no upcomingStops. */
+export function findNearestLineStop(
+  line: string,
+  lat: number,
+  lon: number,
+  radiusM = NEAR_STOP_M,
+): { name: string; distanceM: number } | null {
+  const wanted = line.trim().toUpperCase();
+  if (!wanted || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const candidates: Array<{ name: string; distanceM: number }> = [];
+  for (const group of getStopIndex().values()) {
+    for (const stop of group) {
+      if (stop.lines.length && !stop.lines.includes(wanted)) continue;
+      const distanceM = distanceCoords(lat, lon, stop.lat, stop.lon);
+      if (distanceM <= radiusM) candidates.push({ name: stop.name, distanceM });
+    }
+  }
+  candidates.sort((a, b) => a.distanceM - b.distanceM);
+  // Adjacent platforms/stops are ambiguous; do not manufacture a stop match.
+  if (
+    !candidates.length ||
+    (candidates[1] && candidates[1].distanceM - candidates[0].distanceM < 8)
+  )
+    return null;
+  return candidates[0];
+}
+
 function sameTrip(previous: string | null, current: string | null): boolean {
   if (previous === null || current === null) return true;
   return previous === current;
@@ -267,6 +294,36 @@ export function detectStopVisit(
   // Nowy kurs (albo inny identyfikator kursu) to nie przejazd przystanku.
   if (!sameTrip(previous.tripId, sample.tripId))
     return { visit: null, progress: { ...progress, nearSinceMs: null } };
+
+  // Fallback for feeds (notably line 30) that provide GPS but omit upcomingStops.
+  // A transition between uniquely matched stop geofences is stored as an observed
+  // GPS-near-stop event; without a timetable sequence we intentionally leave the
+  // scheduled time and delay unknown.
+  if (sample.tripId?.startsWith("gps-only:") && previous.tripId?.startsWith("gps-only:")) {
+    if (sample.nextStopName === previous.nextStopName) {
+      const keptSince = previous.nearSinceMs ?? progress.nearSinceMs;
+      return { visit: null, progress: { ...progress, nearSinceMs: keptSince } };
+    }
+    const gap = sample.observedMs - previous.observedMs;
+    const arrivedMs = gap <= MAX_GAP_MS ? (previous.nearSinceMs ?? null) : null;
+    const visit: StopVisit = {
+      vehicleId: sample.vehicleId,
+      line: sample.line,
+      tripId: sample.tripId,
+      stopSequence: previous.nextSequence,
+      stopName: previous.nextStopName || "—",
+      scheduledMs: null,
+      observedMs: sample.observedMs,
+      arrivedMs,
+      departedMs: null,
+      windowFromMs: previous.observedMs,
+      windowToMs: sample.observedMs,
+      dwellS: null,
+      method: "gps_proximity",
+    };
+    return { visit, progress: { ...progress, nearSinceMs: null } };
+  }
+
   if (sample.nextSequence! <= previous.nextSequence) {
     // Ta sama kolejność: albo stoi przy przystanku, albo jedzie przed nim.
     const keptSince = previous.nearSinceMs ?? progress.nearSinceMs;
