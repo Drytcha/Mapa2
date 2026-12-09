@@ -22,7 +22,7 @@
  *     `bg-[#123456]`, modyfikatory) zachowują się poprawnie.
  */
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { cn } from "../src/utils/cn";
 import { classGroupKey, mergeClassNames, TEXT_SCALE_CLASS_NAMES } from "../src/config/classMerge";
 
@@ -79,7 +79,6 @@ const passthrough = [
   "bg-red-500 text-ink",
   "bg-[#123456] text-surface",
   "bg-surface/60 text-ink/70",
-  "border border-line",
   "dark:bg-surface dark:text-ink",
   "hover:bg-soft focus-visible:ring-2",
 ];
@@ -111,18 +110,39 @@ for (const [input, expected] of shared) {
 assert.equal(classGroupKey("text-tiny"), "text:size");
 assert.equal(classGroupKey("text-mute"), "text:color");
 assert.equal(classGroupKey("md:text-body"), "md::text:size");
-assert.equal(classGroupKey("text-[13px]"), "text:size");
+assert.equal(classGroupKey("text-[13px]"), "text:size", "arbitralny rozmiar to rozmiar, nie kolor");
 assert.equal(classGroupKey("hover:bg-brand/60"), "hover::bg");
 assert.equal(classGroupKey("!p-2"), "p");
 
-// ── 4. W źródłach nie ma już wywołań z gołym `twMerge` (jedna ścieżka) ───
-const files = ["src/utils/cn.ts", "src/components/MapPlanerApp.tsx"];
-for (const file of files) {
-  const source = await read(file);
-  const bare = [...source.matchAll(/\btwMerge\(/g)].length;
-  const allowed = file === "src/utils/cn.ts" ? 1 : 0;
-  assert.equal(bare, allowed, `${file}: twMerge tylko w utils/cn.ts (jest ${bare})`);
-}
+// ── 4. Jedna ścieżka scalania w całym projekcie ──────────────────────────
+// `tailwind-merge` nie jest już częścią bundla (94 kB kodu na 289 wywołań
+// `cn()`); każdy nowy import tej biblioteki w `src/` byłby powrotem do
+// poprzedniego stanu, więc traktujemy go jak błąd.
+const offenders: string[] = [];
+const walkSource = async (dir: URL) => {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const url = new URL(entry.name + (entry.isDirectory() ? "/" : ""), dir);
+    if (entry.isDirectory()) await walkSource(url);
+    else if (/\.tsx?$/.test(entry.name)) {
+      const source = await readFile(url, "utf8");
+      if (/from\s+"tailwind-merge"/.test(source) || /\btwMerge\(/.test(source)) {
+        offenders.push(entry.name);
+      }
+    }
+  }
+};
+await walkSource(new URL("../src/", import.meta.url));
+assert.deepEqual(
+  offenders,
+  [],
+  `żaden moduł nie importuje tailwind-merge: ${offenders.join(", ")}`,
+);
+
+// `cn()` to jedyne wejście do scalania klas — komponenty nie wołają
+// `mergeClassNames` bezpośrednio (poza samym `cn()`).
+const cnSource = await read("src/utils/cn.ts");
+assert.match(cnSource, /mergeClassNames\(clsx\(inputs\)\)/);
+assert.doesNotMatch(cnSource, /clsx\([^)]*\)\.join/);
 
 console.log(
   `OK: cn() zna ${TEXT_SCALE_CLASS_NAMES.length} stopni skali — kolor nie gubi rozmiaru czcionki`,

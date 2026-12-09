@@ -1,28 +1,26 @@
 /**
  * Jedno źródło prawdy o tym, jak `cn()` scala klasy Tailwinda.
  *
- * `tailwind-merge` (v3) zna klasy **domyślne** Tailwinda, ale nie nasze
- * rozszerzenia z `@theme` w `globals.css`. Efekt był cichy i groźny:
+ * **Dlaczego nie `tailwind-merge`.** Ta biblioteka waży 94 kB kodu — 8,6%
+ * wejściowego chunku (521 kB), czyli ~8 kB gzip w pierwszym ładowaniu — a jej
+ * zadaniem jest tu rozstrzyganie konfliktów w obrębie kilku własności. Do tego
+ * nie znała naszego `@theme`: `text-*` jest w Tailwindzie przeciążone
+ * (rozmiar i kolor), więc dla nazw spoza swojej listy (`tiny`, `mini`, `body`,
+ * `lg2`…) merge uznawał klasę za kolor i usuwał ją przy zderzeniu z prawdziwym
+ * kolorem:
  *
  * ```ts
- * cn("text-lg2 text-mute")  // -> "text-mute"       ← rozmiar czcionki GINIE
- * cn("text-tiny text-ink")  // -> "text-ink"
+ * cn("text-lg2 text-mute") // -> "text-mute"   ← rozmiar czcionki GINĄŁ
  * ```
  *
- * Klasa `text-*` jest w Tailwindzie przeciążona (rozmiar i kolor), a merge
- * rozstrzyga ją walidatorami. Dla nazw spoza swojej listy uznawał ją za kolor
- * i „wygrywał” z nią kolejną klasą koloru — więc stopnie `tiny`, `mini`,
- * `sm2`, `body`, `lg2`… trafiały do DOM-u bez rozmiaru (dziedziczony z rodzica)
- * i przyciski „A−” / „A+” w tych miejscach nic nie robiły.
+ * Skutek: 63 miejsca w projekcie renderowały tekst w rozmiarze dziedziczonym,
+ * a przyciski „A−” / „A+” w tych elementach nic nie robiły.
  *
- * Rozwiązanie: dopisujemy **nazwy** stopni skali do grupy `font-size`. Nie
- * ruszamy grup kolorów, bo kolory projektu (`bg-brand`, `text-mute`) są
- * rozpoznawane poprawnie — a ich nadpisanie własną listą zabrałoby merge'owi
- * obsługę `bg-red-500`, `bg-[#123]`, `bg-surface/60` itd.
- *
- * ⚠️ Lista musi odpowiadać skali `--text-*` z `globals.css`. Pilnuje tego
- * `test:utils-config` (`scripts/test-utils-class-merge.ts`), który czyta oba
- * pliki i sprawdza, że `cn()` zachowuje każdy stopień skali.
+ * Poniższa reguła jest wąska, ale **jawna** i pokryta testem
+ * (`test:utils-config`): każda klasa należy do grupy konfliktów (własność +
+ * modyfikatory), wygrywa późniejsza, a `text-*` rozstrzyga lista stopni skali.
+ * Klasy spoza wiedzy merge'a przechodzą bez zmian — to bezpieczniejsze niż
+ * zgadywanie.
  */
 export const TEXT_SCALE_CLASS_NAMES = [
   "3xs",
@@ -64,39 +62,16 @@ export const THEME_COLOR_NAMES = [
 ] as const;
 
 /**
- * Konfiguracja dla `extendTailwindMerge`.
+ * Reguła scalania, której używa `cn()` (patrz `src/utils/cn.ts`).
  *
- * Kształt `{ extend: { classGroups: { "font-size": [{ text: [...] }] } } }`
- * dopisuje nazwy do istniejącej grupy: `text-lg2` jest odtąd rozmiarem, więc
- * `text-mute` go nie usuwa, a dwa rozmiary nadal się nawzajem zastępują
- * (`text-lg2 text-body` → `text-body`).
- */
-export const CLASS_MERGE_CONFIG = {
-  extend: {
-    classGroups: {
-      "font-size": [{ text: [...TEXT_SCALE_CLASS_NAMES] }],
-    },
-  },
-} as const;
-
-/**
- * Minimalna implementacja merge'owania dla okresu, w którym `tailwind-merge`
- * nie jest częścią bundla (jest ciężki — ~94 kB kodu, 8% wejściowego chunku,
- * a używamy go wyłącznie do rozstrzygania konfliktów między klasami *naszej*
- * skali i podstawowych grup układu).
+ * Każda klasa należy do **grupy konfliktów**: własność (`p`, `bg`, `rounded`)
+ * plus ewentualne modyfikatory (`md:`, `hover:`). Z dwóch klas w tej samej
+ * grupie zostaje **późniejsza** — dokładnie tak, jak działa kaskada w CSS.
  *
- * Reguła jest jedna i celowo prosta: **późniejsza klasa tego samego
- * przedrostka wygrywa**. Wcześniej robił to `tailwind-merge` z pełną wiedzą o
- * Tailwindzie; dla 289 wywołań `cn()` w tym projekcie wystarcza grupowanie po
- * przedrostku, bo konflikty dotyczą zawsze tej samej własności
- * (`rounded-lg` vs `rounded-md`, `bg-brand` vs `bg-raised`, `text-tiny` vs
- * `text-body`).
- *
- * Świadome różnice względem `tailwind-merge` (bez wpływu na ten projekt, ale
- * warte zapisania):
- *  - `text-[13px]` i `text-red-500` są w osobnych grupach (rozmiar vs kolor),
- *  - klasy z modyfikatorem (`dark:`, `hover:`, `focus-visible:`) są porównywane
- *    w obrębie tego samego modyfikatora — `dark:bg-x dark:bg-y` → `dark:bg-y`.
+ * Jedyny wyjątek to `text-*`, które w Tailwindzie znaczy dwie rzeczy
+ * (rozmiar czcionki i kolor). Rozstrzygamy to listą stopni ze skali, więc
+ * `text-tiny text-ink` zostaje w całości, a `text-lg2 text-body` redukuje się
+ * do `text-body`.
  */
 export function mergeClassNames(...values: Array<string | false | null | undefined>): string {
   const tokens = values.flatMap((value) => (value ? value.split(/\s+/) : [])).filter(Boolean);
@@ -141,6 +116,6 @@ export function classGroupKey(token: string): string {
 function isTextSizeValue(value: string): boolean {
   if ((TEXT_SCALE_CLASS_NAMES as readonly string[]).includes(value)) return true;
   if (DEFAULT_TEXT_SIZES.has(value)) return true;
-  // Arbitralne rozmiary: `text-[13px]`, `text-[1.1rem]`, `text-[clamp(...)]`.
+  // Arbitralne rozmiary: `text-[Npx]`, `text-[1.1rem]`, `text-[clamp(...)]`.
   return value.startsWith("[") && /(?:px|rem|em|%)/.test(value);
 }

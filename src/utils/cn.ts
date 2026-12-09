@@ -1,26 +1,23 @@
 import { clsx, type ClassValue } from "clsx";
-import { extendTailwindMerge } from "tailwind-merge";
-import { CLASS_MERGE_CONFIG } from "@/config/classMerge";
+import { mergeClassNames } from "@/config/classMerge";
 
 /**
- * Scalanie klas z wiedzą o **naszym** motywie.
+ * Scalanie klas: `clsx` (wartości warunkowe) + merge własności z `@/config/classMerge`.
  *
- * Sam `twMerge` z domyślną konfiguracją nie zna stopni skali z `@theme`
- * (`text-tiny`, `text-body`, `text-lg2`…). Ponieważ `text-*` jest w
- * Tailwindzie przeciążone (rozmiar i kolor), merge traktował te klasy jak
- * kolor i usuwał je, gdy obok stał prawdziwy kolor:
+ * Do 2026-12 robił to `tailwind-merge`, który ważył **94 kB kodu** — 8,6%
+ * wejściowego chunku, czyli ~8 kB gzip w pierwszym ładowaniu — a używany był
+ * wyłącznie do rozstrzygania konfliktów w obrębie naszych klas (`text-tiny`
+ * vs `text-body`, `rounded-lg` vs `rounded`, `bg-brand` vs `bg-raised`).
  *
- * ```ts
- * cn("text-lg2 text-mute") // -> "text-mute"  ← rozmiar czcionki ginął
- * ```
+ * `tailwind-merge` był tu wręcz szkodliwy: nie znał skali z `@theme`, więc
+ * `cn("text-lg2 text-mute")` zwracało samo `text-mute` — rozmiar czcionki
+ * ginął w 63 miejscach projektu. Nasza reguła jest wąska, ale **jawna**
+ * i pokryta testem: późniejsza klasa tej samej własności wygrywa, a `text-*`
+ * rozstrzyga się na rozmiar vs kolor według listy ze skali.
  *
- * Konfiguracja w `@/config/classMerge` dopisuje nazwy stopni do grupy
- * `font-size`, więc `text-tiny text-ink` zostaje w całości, a dwa różne
- * rozmiary nadal się zastępują (`text-body text-lg2` → `text-lg2`).
- * Regresję pilnuje `test:utils-config`.
+ * Klasy spoza wiedzy merge'a (np. `sm:shadow-lg`, `before:content-[""]`)
+ * przechodzą bez zmian — to bezpieczniejsze niż zgadywanie.
  */
-const twMerge = extendTailwindMerge(CLASS_MERGE_CONFIG);
-
 export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
+  return mergeClassNames(clsx(inputs));
 }
