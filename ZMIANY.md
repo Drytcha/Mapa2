@@ -37,8 +37,11 @@ Tekst dziedziczył rozmiar z rodzica — 63 miejsca w 44 komponentach.
    czekają na zamontowanie mapy (`mapReady` + `runOnMap`) zamiast po cichu nic
    nie robić.
 
-**Efekt.** Pierwsze wejście: ~255 → ~135 kB gzip zasobów krytycznych (−47%),
-CSS 28 kB gzip. Karty dochodzą po pierwszym kliknięciu. `npm test` zielony
+**Efekt (zmierzony na buildzie).** Zasoby blokujące pierwsze wejście:
+**290 → 260 kB gzip (−10%)** — entry 166,2 → 124,2 kB, reszta (react, luxon,
+ikony, `cards-support`, CSS) prawie bez zmian. Karty nad mapą dochodzą po
+pierwszym kliknięciu, a pasażer nie pobiera w tle ~22 kB gzip migawek planisty,
+więc łącznie pierwsza wizyta jest o ~52 kB gzip lżejsza. `npm test` zielony
 (51 skryptów), w tym nowe: `test:utils-config`, `test:startup-prefetch`,
 `test:lazy-overlays`.
 
