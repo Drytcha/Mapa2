@@ -924,12 +924,29 @@ export default {
       }
       try {
         await ensureSchema(db);
+        await ensurePositionSchema(db);
+        await ensureStopSchema(db);
+        await ensureVisitSchema(db);
         const row = await db
           .prepare(
             `SELECT (SELECT COUNT(*) FROM trip_observations) AS cnt,
               (SELECT MAX(observed_ms) FROM vehicle_position_observations) AS last`,
           )
           .first<{ cnt: number; last: number | null }>();
+        const sinceMs = Date.now() - 24 * 60 * 60_000;
+        const lineCoverage = await db
+          .prepare(
+            `SELECT p.line AS line,
+              COUNT(*) AS gpsFixes,
+              MAX(p.observed_ms) AS lastGpsMs,
+              (SELECT COUNT(*) FROM stop_visits v
+               WHERE v.line = p.line AND v.observed_ms >= ?) AS stopEvents
+             FROM vehicle_position_observations p
+             WHERE p.observed_ms >= ?
+             GROUP BY p.line ORDER BY p.line`,
+          )
+          .bind(sinceMs, sinceMs)
+          .all<{ line: string; gpsFixes: number; lastGpsMs: number | null; stopEvents: number }>();
         // Wiek najnowszej pozycji to najprostszy alarm: gdy kolektor stanie,
         // `lastWriteAgeMs` rośnie, mimo że `ok: true` i `dbConfigured: true`.
         const lastPositionMs = typeof row?.last === "number" ? row.last : null;
@@ -941,6 +958,13 @@ export default {
             retentionDays: MAX_HISTORY_DAYS,
             lastPositionMs,
             lastWriteAgeMs: lastPositionMs === null ? null : Date.now() - lastPositionMs,
+            coverage24h: (lineCoverage.results ?? []).map((entry) => ({
+              line: entry.line,
+              gpsFixes: entry.gpsFixes,
+              lastGpsMs: entry.lastGpsMs,
+              stopEvents: entry.stopEvents,
+              missingStopEvents: entry.gpsFixes > 0 && entry.stopEvents === 0,
+            })),
           },
           { headers: CORS_HEADERS },
         );

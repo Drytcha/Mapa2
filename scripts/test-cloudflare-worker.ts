@@ -973,7 +973,11 @@ console.log("OK: przejazdy przystanków — stan wozu, postój, deduplikacja i r
       const statement = {
         bind: () => statement,
         async all() {
-          return { results: [] };
+          return {
+            results: sql.includes("GROUP BY p.line")
+              ? [{ line: "30", gpsFixes: 500, lastGpsMs: 2_000, stopEvents: 0 }]
+              : [],
+          };
         },
         async first() {
           return sql.includes("MAX(observed_ms)") ? { cnt: 7, last: 1_000 } : null;
@@ -997,12 +1001,29 @@ console.log("OK: przejazdy przystanków — stan wozu, postój, deduplikacja i r
     count: number;
     lastPositionMs: number | null;
     lastWriteAgeMs: number | null;
+    coverage24h: Array<{
+      line: string;
+      gpsFixes: number;
+      stopEvents: number;
+      missingStopEvents: boolean;
+    }>;
   };
   assert.equal(health.count, 7);
   assert.equal(health.lastPositionMs, 1_000);
   assert.ok(
     typeof health.lastWriteAgeMs === "number" && health.lastWriteAgeMs > 0,
     "health podaje wiek ostatniej pozycji — po nim widać zatrzymany kolektor",
+  );
+  assert.deepEqual(
+    health.coverage24h.find((entry) => entry.line === "30"),
+    {
+      line: "30",
+      gpsFixes: 500,
+      lastGpsMs: 2_000,
+      stopEvents: 0,
+      missingStopEvents: true,
+    },
+    "health wykrywa, gdy linia ma GPS, ale nie ma obserwacji przystanków",
   );
 }
 console.log("OK: migracja NOT NULL→NULL sama się uruchamia, partie zapisu są niezależne");
