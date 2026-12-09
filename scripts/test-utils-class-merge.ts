@@ -79,6 +79,10 @@ const passthrough = [
   "bg-red-500 text-ink",
   "bg-[#123456] text-surface",
   "bg-surface/60 text-ink/70",
+  // `border` (szerokość) i `border-line` (kolor) to różne własności — merge
+  // nie może wyrzucić żadnej z nich. Dwa odcienie tego samego koloru to
+  // natomiast prawdziwy konflikt (wygrywa późniejszy, jak w CSS).
+  "border border-line",
   "dark:bg-surface dark:text-ink",
   "hover:bg-soft focus-visible:ring-2",
 ];

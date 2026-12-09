@@ -78,15 +78,38 @@ export function mergeClassNames(...values: Array<string | false | null | undefin
   if (tokens.length < 2) return tokens.join(" ");
 
   // Grupa = własność (+ rozstrzygnięcie `text-*`) + modyfikatory.
+  //
+  // Wyjątek: klasy, które nie są pełną wartością, tylko **cząstką łańcucha**
+  // kilku własności — w projekcie `border` i `border-b` (szerokość i kolor
+  // ramki używane razem, `border border-b border-line/55`) oraz `rounded`.
+  // `border` to skrót (`border-width` + `border-style` + `border-color`), więc
+  // w CSS nie „wygrywa” z `border-line` — a nasza reguła oparta wyłącznie na
+  // przedrostku wyrzuciłaby jedno z nich. Dla tych klas nie scalamy wcale:
+  // zostaje oba, a kolejność w CSS rozstrzyga, kto wygrywa.
   // Kolejność w wyniku zachowujemy jak w oryginale, żeby nie zmieniać
   // czytelności klas w devtoolsach; usuwamy tylko te, które zostały wyparte.
   const lastIndexByGroup = new Map<string, number>();
-  tokens.forEach((token, index) => lastIndexByGroup.set(classGroupKey(token), index));
+  tokens.forEach((token, index) => {
+    const group = classGroupKey(token);
+    if (group !== null) lastIndexByGroup.set(group, index);
+  });
 
   return tokens
-    .filter((token, index) => lastIndexByGroup.get(classGroupKey(token)) === index)
+    .filter((token, index) => {
+      const group = classGroupKey(token);
+      return group === null || lastIndexByGroup.get(group) === index;
+    })
     .join(" ");
 }
+
+/**
+ * Klasy, które są cząstką łańcucha „skrót + konkret”, a nie pełną wartością.
+ * `border` (skrót) żyje w CSS razem z `border-line` (kolor) i `border-b`
+ * (krawędź) — oba muszą zostać w DOM. `rounded` bez wartości jest w projekcie
+ * nadpisywane przez `rounded-lg`/`rounded-xl`, więc „późniejszy wygrywa”
+ * działa tam poprawnie i nie ma po co go wyłączać.
+ */
+const PARTIAL_UTILITIES = new Set(["border"]);
 
 /** Stopnie skali, które `text-*` czynią rozmiarem, a nie kolorem. */
 const DEFAULT_TEXT_SIZES = new Set(["xs", "sm", "base", "lg", "xl", "2xl", "3xl", "4xl", "5xl"]);
@@ -97,13 +120,34 @@ const DEFAULT_TEXT_SIZES = new Set(["xs", "sm", "base", "lg", "xl", "2xl", "3xl"
  * `text-tiny` → `text:size`, `text-mute` → `text:color`, `md:text-body` →
  * `md::text:size`, `hover:bg-brand/60` → `hover::bg`, `!p-2` → `p`.
  */
-export function classGroupKey(token: string): string {
+export function classGroupKey(token: string): string | null {
+  // `!p-2` i `[&>svg]:p-2` to nadal `padding` z innym modyfikatorem.
   const withoutBang = token.replace(/^!/, "");
+  if (PARTIAL_UTILITIES.has(withoutBang)) return null;
   const parts = withoutBang.split(":");
   const utility = parts.pop() ?? withoutBang;
-  const variants = parts.join("|");
-  const property = utility.split(/[-/[]/)[0] ?? utility;
-  let group = property;
+  let variants = parts.join("|");
+  // Warianty złożone (`[&>svg]`, `[@supports(display:grid)]`, `group-hover`)
+  // mogą zawierać myślnik — traktujemy cały blok jako jedną etykietę.
+  const bracketVariant = /^\[[^\]]*\]/.exec(utility);
+  const raw = bracketVariant ? utility : utility;
+  // Nazwa własności: wszystko przed pierwszą wartością, ale **z prefiksami**
+  // (`max-h`, `min-w`, `grid-cols`). Wcześniej cięcie na pierwszym myślniku
+  // dawało `max` dla `max-h-[...]` i `max-w-[...]` — a to dwie różne
+  // własności, więc jedna z nich znikała (`cn` wyrzucał `max-h`).
+  const property = utilityProperty(raw);
+  let group: string;
+  if (variants.includes("[") && property.includes("]")) {
+    // np. `[&>svg]:p-2` — modyfikator zawierał dwukropek, więc `parts`
+    // rozjechało się na kawałki; bierzemy wszystko przed ostatnim `:`.
+    const lastColon = withoutBang.lastIndexOf(":");
+    variants = withoutBang.slice(0, lastColon).replace(/:/g, "|");
+    const realUtility = withoutBang.slice(lastColon + 1);
+    const realProperty = utilityProperty(realUtility);
+    group = realProperty;
+  } else {
+    group = property;
+  }
   if (property === "text") {
     // `text-*` jest w Tailwindzie przeciążone — bez tego rozróżnienia
     // `text-tiny` i `text-ink` wpadłyby do jednej grupy i pierwszy zniknął.
@@ -111,6 +155,24 @@ export function classGroupKey(token: string): string {
     group = isTextSizeValue(value) ? "text:size" : "text:color";
   }
   return variants ? `${variants}::${group}` : group;
+}
+
+/**
+ * Własność CSS z nazwy klasy: `max-h-[10px]` → `max-h`, `w-40` → `w`,
+ * `grid-cols-3` → `grid-cols`, `p-2` → `p`. Zostawiamy prefiksy (max/min/
+ * grid/flex/aspect/translate…), bo `max-h` i `max-w` to różne rzeczy.
+ */
+function utilityProperty(utility: string): string {
+  const value = utility.split("/")[0] ?? utility;
+  const prefix = /^(max|min)-([a-z]+)/.exec(value);
+  if (prefix) return `${prefix[1]}-${prefix[2]}`;
+  // `rounded-lg` i `rounded-md` to **ta sama** własność (promień), tak samo
+  // `shadow-sm`/`shadow-lg`. Te prefiksy nie tworzą więc pod-grup.
+  const compound =
+    /^(grid|flex|place|object|aspect|translate|inset|scroll|overflow|overscroll|border|ring|divide|space|gap|outline|transition|transform|origin|filter|backdrop|animation|columns|order|col|row)-([a-z]+)/.exec(
+      value,
+    );
+  return compound ? `${compound[1]}-${compound[2]}` : (value.split("-")[0] ?? value);
 }
 
 function isTextSizeValue(value: string): boolean {
