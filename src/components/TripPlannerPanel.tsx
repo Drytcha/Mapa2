@@ -42,6 +42,12 @@ import { searchGtfsStops, type GtfsStopRecord } from "@/lib/engine/gtfsStore";
 
 const clock = formatWarsawClock;
 
+/**
+ * Stała pusta tablica dla stanu „brak wyniku” — musi mieć tę samą referencję
+ * przy każdym renderze, bo jest zależnością `useMemo` sortującego wyniki.
+ */
+const EMPTY_JOURNEYS: Journey[] = [];
+
 const minutesLabel = (seconds: number) => {
   if (seconds < 60) return "< 1 min";
   return `${Math.ceil(seconds / 60)} min`;
@@ -764,7 +770,15 @@ export default function TripPlannerPanel({
   };
 
   const ready = Boolean(origin && destination);
-  const journeys = plan.status === "done" ? plan.plan.journeys : [];
+  // `journeys` musi mieć stabilną referencję: to tablica z wyniku planera i
+  // jest zależnością `useMemo` niżej. Wyciągnięta w locie (`plan.status ===
+  // "done" ? plan.plan.journeys : []`) dawała **nową** pustą tablicę przy
+  // każdym renderze, więc sortowanie przeliczało się zawsze — sortowanie
+  // listy wyników to dokładnie ta praca, którą `useMemo` miał oszczędzić.
+  const journeys = useMemo(
+    () => (plan.status === "done" ? plan.plan.journeys : EMPTY_JOURNEYS),
+    [plan],
+  );
   const fastestId = journeys.length
     ? journeys.reduce((best, j) => (j.arriveMs < best.arriveMs ? j : best), journeys[0]).id
     : null;

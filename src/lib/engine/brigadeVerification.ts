@@ -78,6 +78,17 @@ export function prefetchDutySnapshot(): void {
 }
 
 /**
+ * Migawka brygad (`live-duty-snapshot.json`, 83 kB / 19 kB gz) jest potrzebna
+ * tylko rolom służbowym — pasażer nie widzi kursówek. `main.tsx` woła to
+ * warunkowo (`startupPrefetchKeys`), więc moduł nie decyduje o polityce
+ * startu; ta funkcja tylko „dogrzewa” to, co i tak zostałoby pobrane.
+ */
+export function prefetchDutySnapshotForRole(role: string): void {
+  if (role !== "planner" && role !== "dispatcher") return;
+  prefetchDutySnapshot();
+}
+
+/**
  * Przewoźnicy per kursówka (`387_NH|15/02` → ska/mzuk). To mały, stabilny plik
  * (7 kB), więc jedzie w głównym chunku — dzięki temu dopasowanie operatora
  * jest synchroniczne i działa od pierwszej klatki. Pełna migawka rozkładu

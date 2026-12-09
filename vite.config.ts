@@ -350,6 +350,22 @@ export default defineConfig({
               if (id.includes("/node_modules/lucide-react/")) {
                 return "vendor-icons";
               }
+              // Moduły, które trafiają do bundla **wyłącznie** przez
+              // `MapOverlaysLazy` (karty nad mapą) — a nie przez `MapPlanerApp`.
+              // Bez tego Rollup wrzucał je do wejściowego chunku i cały podział
+              // na leniwe karty był pozorny (402 kB, z czego karty to 67 kB).
+              //
+              // Świadomie **nie** ruszamy `gtfsStore` ani `brigadeVerification`:
+              // `MapPlanerApp` importuje je statycznie, więc wydzielenie ich
+              // dałoby cykliczne chunki („Circular chunk”), a nie mniejszy start.
+              if (
+                /\/src\/lib\/(delay|lineLegend|departureGroups|schedule|routeProgress|routeForecast|lotsForecast|dutyWindowMileage)\.ts$/.test(
+                  id,
+                ) ||
+                /\/src\/lib\/engine\/(lineSevenDuty|dutyPdfDays)\.ts$/.test(id)
+              ) {
+                return "cards-support";
+              }
               if (!id.includes("node_modules")) return undefined;
               if (
                 id.includes("/react/") ||

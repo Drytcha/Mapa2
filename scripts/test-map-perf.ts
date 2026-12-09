@@ -27,7 +27,7 @@ assert.doesNotMatch(css, /\.basemap-layer--dark/, "brak klasy filtra warstwy kaf
 //    nad ruchomą mapą to koszt w każdej klatce, a panele są prawie kryjące.
 assert.match(css, /backdrop-filter: none !important/, "backdrop-filter wyłączony globalnie");
 assert.ok(
-  !/backdrop-blur/.test(read("src/components/MapOverlays.tsx") + app),
+  !/backdrop-blur/.test(read("src/components/LazyOverlays.tsx") + app),
   "panele nad mapą nie używają klas backdrop-blur",
 );
 assert.doesNotMatch(
