@@ -1655,7 +1655,8 @@ assert.ok(
 // warstw poza `src/config/ui.ts`. Wszystkie panele biorą numer z LAYERS.
 const uiSources = await Promise.all(
   [
-    "../src/components/MapOverlays.tsx",
+    "../src/components/MapOverlaysLazy.tsx",
+    "../src/components/MapControls.tsx",
     "../src/components/MapPlanerApp.tsx",
     "../src/components/MapInfoSidebar.tsx",
     "../src/components/MapView.tsx",

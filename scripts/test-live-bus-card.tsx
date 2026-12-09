@@ -2,7 +2,7 @@ import React from "react";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import LiveBusRunPanel from "../src/components/LiveBusRunPanel";
-import { LiveBusCard } from "../src/components/MapOverlays";
+import { LiveBusCard } from "../src/components/MapOverlaysLazy";
 import FleetOperatorPanel from "../src/components/FleetOperatorPanel";
 import type { VehicleTripStop } from "../src/lib/engine/gtfsStore";
 
