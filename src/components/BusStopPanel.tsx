@@ -147,7 +147,7 @@ export default function BusStopPanel({
                 onClick={() => onScope(item.id)}
                 aria-pressed={scope === item.id}
                 className={cn(
-                  "flex h-6 flex-1 items-center justify-center gap-1 rounded-md text-mini font-bold transition-all",
+                  "flex ctl-h-6 flex-1 items-center justify-center gap-1 rounded-md text-mini font-bold transition-all",
                   scope === item.id
                     ? "bg-surface text-brand-ink shadow-[0_1px_3px_rgba(13,42,28,0.12)]"
                     : "text-mute hover:text-ink",
@@ -162,7 +162,7 @@ export default function BusStopPanel({
 
           <div
             className={cn(
-              "mt-1.5 flex h-[30px] items-center gap-1.5 rounded-lg border bg-raised px-2 transition-colors focus-within:border-brand/50 focus-within:bg-surface",
+              "mt-1.5 flex ctl-h-7.5 items-center gap-1.5 rounded-lg border bg-raised px-2 transition-colors focus-within:border-brand/50 focus-within:bg-surface",
               query ? "border-line-strong" : "border-transparent",
             )}
           >
@@ -261,7 +261,7 @@ export default function BusStopPanel({
                     >
                       <span
                         className={cn(
-                          "mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border text-tiny font-extrabold",
+                          "mt-0.5 grid ctl-h-5 min-w-5 shrink-0 place-items-center rounded-md border text-tiny font-extrabold",
                           inRoute
                             ? "border-brand bg-brand text-on-brand"
                             : isSelected

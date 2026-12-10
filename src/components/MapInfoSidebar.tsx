@@ -169,7 +169,7 @@ function SidebarNavItem({
       data-testid={testId}
       onClick={onClick}
       disabled={disabled}
-      className="sidebar-nav-item group flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-body font-semibold text-ink transition-colors hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-40"
+      className="sidebar-nav-item group flex ctl-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-body font-semibold text-ink transition-colors hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-40"
     >
       <span
         className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-soft text-brand-ink"
@@ -214,7 +214,7 @@ function RailButton({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "relative flex min-h-9 shrink-0 items-center rounded-[10px] text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-ink-soft",
+        "relative flex ctl-h-9 shrink-0 items-center rounded-[10px] text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-ink-soft",
         expanded ? "w-full" : "w-9",
         active ? "bg-brand-soft text-brand-ink" : "text-ink-soft hover:bg-soft hover:text-ink",
       )}
@@ -1104,7 +1104,7 @@ function MapInfoSidebarInner({
             aria-label="Menu"
             className="pointer-events-auto fixed left-1.5 top-1.5 z-40 flex h-[calc(100dvh-12px)] w-[min(320px,86vw)] flex-col overflow-hidden rounded-2xl border border-line/55 bg-surface shadow-[0_8px_30px_rgba(15,23,42,0.18)]"
           >
-            <div className="flex min-h-14 shrink-0 items-center justify-between border-b border-line/45 pl-16 pr-3">
+            <div className="flex ctl-h-14 shrink-0 items-center justify-between border-b border-line/45 pl-16 pr-3">
               <span className="text-lg2 font-extrabold text-ink">Mapa · Menu</span>
               <button
                 type="button"
@@ -1713,7 +1713,7 @@ function MapInfoSidebarInner({
                         aria-pressed={active}
                         onClick={() => onVisibilityChange({ stops: option.id })}
                         className={cn(
-                          "flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-body font-bold leading-tight transition-colors",
+                          "flex ctl-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-body font-bold leading-tight transition-colors",
                           active
                             ? "bg-surface text-brand-ink shadow-xs"
                             : "text-mute hover:text-ink",
@@ -1731,7 +1731,7 @@ function MapInfoSidebarInner({
                   onClick={onRefreshBusStops}
                   disabled={busLoading}
                   aria-label="Pobierz przystanki dla bieżącego widoku mapy"
-                  className="mt-2.5 flex min-h-9.5 w-full items-center justify-center gap-2 rounded-xl bg-soft/80 px-3 py-1.5 text-body font-semibold leading-tight text-ink transition-colors hover:bg-soft disabled:opacity-45"
+                  className="mt-2.5 flex ctl-h-9.5 w-full items-center justify-center gap-2 rounded-xl bg-soft/80 px-3 py-1.5 text-body font-semibold leading-tight text-ink transition-colors hover:bg-soft disabled:opacity-45"
                 >
                   {busLoading ? (
                     <Loader2 className="h-4 w-4 animate-spin text-brand-ink" />
@@ -1808,7 +1808,7 @@ function MapInfoSidebarInner({
                 onClick={onLocate}
                 aria-label="Wycentruj na mojej lokalizacji w panelu"
                 className={cn(
-                  "flex h-10 w-full items-center justify-center gap-2 rounded-xl text-body font-bold transition-colors",
+                  "flex ctl-h-10 w-full items-center justify-center gap-2 rounded-xl text-body font-bold transition-colors",
                   followingUser ? "bg-brand text-on-brand" : "bg-soft/85 text-ink hover:bg-soft",
                 )}
               >

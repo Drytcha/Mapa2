@@ -176,7 +176,7 @@ export default function CoursePreviewCard({
           >
             <ChevronLeft className="h-4 w-4 text-brand-ink" strokeWidth={2.5} />
             <span
-              className="metric grid h-6 min-w-[26px] place-items-center rounded-md px-1 text-2sm font-extrabold"
+              className="metric grid ctl-h-6 min-w-[26px] place-items-center rounded-md px-1 text-2sm font-extrabold"
               style={{ backgroundColor: course.color, color: course.textColor }}
             >
               {course.routeShort}
@@ -193,7 +193,7 @@ export default function CoursePreviewCard({
             onClick={onClose}
             aria-label="Zamknij podgląd kursu"
             title="Zamknij podgląd kursu"
-            className="grid h-7 place-items-center border-t border-line/70 bg-raised/60 text-mute transition-colors hover:bg-warning-soft hover:text-warning"
+            className="grid ctl-h-7 place-items-center border-t border-line/70 bg-raised/60 text-mute transition-colors hover:bg-warning-soft hover:text-warning"
           >
             <X className="h-3.5 w-3.5" strokeWidth={2.3} />
           </button>
@@ -229,7 +229,7 @@ export default function CoursePreviewCard({
               onClick={() => setDrawerOpen(false)}
               aria-label="Zwiń panel kursu do prawej krawędzi"
               title="Zwiń panel i pokaż mapę"
-              className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg border border-line bg-surface px-2 text-tiny font-extrabold text-brand-ink transition-colors hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              className="flex ctl-h-7 shrink-0 items-center gap-0.5 rounded-lg border border-line bg-surface px-2 text-tiny font-extrabold text-brand-ink transition-colors hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               Mapa
               <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
@@ -248,7 +248,7 @@ export default function CoursePreviewCard({
         <div className="shrink-0 border-b border-line/60 px-2.5 py-2">
           <div className="flex items-start gap-2">
             <span
-              className="metric grid h-7 min-w-[30px] shrink-0 place-items-center rounded-md px-1.5 text-sm2 font-extrabold"
+              className="metric grid ctl-h-7 min-w-[30px] shrink-0 place-items-center rounded-md px-1.5 text-sm2 font-extrabold"
               style={{ backgroundColor: course.color, color: course.textColor }}
             >
               {course.routeShort}
@@ -511,7 +511,7 @@ export default function CoursePreviewCard({
                 onStartNavigation();
                 collapseOnMobile();
               }}
-              className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-body font-extrabold text-on-brand shadow-xs transition-opacity hover:opacity-92"
+              className="flex ctl-h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-body font-extrabold text-on-brand shadow-xs transition-opacity hover:opacity-92"
             >
               <Navigation className="h-3.5 w-3.5" strokeWidth={2.3} />
               Nawiguj po trasie kursu
@@ -524,7 +524,7 @@ export default function CoursePreviewCard({
                 data-testid="course-target-clear"
                 onClick={() => selectTarget(null)}
                 title="Wróć do przebiegu całego kursu"
-                className="flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2 text-mini font-extrabold text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+                className="flex ctl-h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2 text-mini font-extrabold text-ink-soft transition-colors hover:bg-soft hover:text-ink"
               >
                 <Undo2 className="h-3 w-3" strokeWidth={2.4} />
                 Cała trasa
@@ -538,7 +538,7 @@ export default function CoursePreviewCard({
                 collapseOnMobile();
               }}
               className={cn(
-                "flex h-8 flex-1 items-center justify-center gap-1 rounded-lg px-2 text-mini font-extrabold transition-colors",
+                "flex ctl-h-8 flex-1 items-center justify-center gap-1 rounded-lg px-2 text-mini font-extrabold transition-colors",
                 onStartNavigation
                   ? "border border-line bg-surface text-ink-soft hover:bg-soft hover:text-ink"
                   : "bg-brand text-on-brand hover:opacity-90",
@@ -551,7 +551,7 @@ export default function CoursePreviewCard({
               type="button"
               onClick={onBack}
               title="Wróć do listy kursów tej brygady"
-              className="flex h-8 items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-mini font-bold text-ink-soft transition-colors hover:bg-soft hover:text-ink"
+              className="flex ctl-h-8 items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-mini font-bold text-ink-soft transition-colors hover:bg-soft hover:text-ink"
             >
               <ArrowLeft className="h-3 w-3" /> Kursówki
             </button>

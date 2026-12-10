@@ -125,7 +125,7 @@ function CourseNavigationHudInner({
       {/* Górny wiersz sterownika: linia, kierunek, punktualność i zamknięcie */}
       <div className="flex items-center gap-2 border-b border-line/50 bg-raised/70 px-3 py-2">
         <span
-          className="metric grid h-7 min-w-[34px] shrink-0 place-items-center rounded-lg px-2 text-md font-extrabold shadow-xs"
+          className="metric grid ctl-h-7 min-w-[34px] shrink-0 place-items-center rounded-lg px-2 text-md font-extrabold shadow-xs"
           style={{ backgroundColor: route.color, color: route.textColor }}
         >
           {route.routeShort}
@@ -286,7 +286,7 @@ function CourseNavigationHudInner({
                   title="Wycentruj mapę na tym przystanku"
                 >
                   <span
-                    className="metric grid h-6 min-w-[24px] shrink-0 place-items-center rounded-full px-1.5 text-sm2 font-black text-white shadow-xs"
+                    className="metric grid ctl-h-6 min-w-[24px] shrink-0 place-items-center rounded-full px-1.5 text-sm2 font-black text-white shadow-xs"
                     style={{ backgroundColor: route.color }}
                   >
                     {nextStop.number}
@@ -330,7 +330,7 @@ function CourseNavigationHudInner({
                 data-testid="course-nav-mode-gps"
                 onClick={() => onModeChange("gps")}
                 className={cn(
-                  "flex h-7 items-center gap-1 rounded-lg px-2.5 text-sm2 font-bold transition-colors",
+                  "flex ctl-h-7 items-center gap-1 rounded-lg px-2.5 text-sm2 font-bold transition-colors",
                   mode === "gps"
                     ? "bg-surface text-brand-ink shadow-xs"
                     : "text-mute hover:text-ink",
@@ -349,7 +349,7 @@ function CourseNavigationHudInner({
                 data-testid="course-nav-mode-sim"
                 onClick={() => onModeChange("sim")}
                 className={cn(
-                  "flex h-7 items-center gap-1 rounded-lg px-2.5 text-sm2 font-bold transition-colors",
+                  "flex ctl-h-7 items-center gap-1 rounded-lg px-2.5 text-sm2 font-bold transition-colors",
                   mode === "sim"
                     ? "bg-surface text-brand-ink shadow-xs"
                     : "text-mute hover:text-ink",
@@ -368,7 +368,7 @@ function CourseNavigationHudInner({
                     data-testid="course-nav-sim-play"
                     onClick={onToggleSimPlay}
                     aria-label={simPlaying ? "Wstrzymaj symulację" : "Wznów symulację"}
-                    className="flex h-7 items-center gap-1 rounded-lg bg-brand px-2.5 text-sm2 font-bold text-on-brand"
+                    className="flex ctl-h-7 items-center gap-1 rounded-lg bg-brand px-2.5 text-sm2 font-bold text-on-brand"
                   >
                     {simPlaying ? (
                       <Pause className="h-3 w-3" fill="currentColor" strokeWidth={0} />
@@ -382,7 +382,7 @@ function CourseNavigationHudInner({
                     data-testid="course-nav-sim-speed"
                     onClick={onCycleSimSpeed}
                     title="Prędkość symulacji przejazdu"
-                    className="metric h-7 rounded-lg bg-soft px-2 text-sm2 font-extrabold text-ink-soft hover:text-ink"
+                    className="metric ctl-h-7 items-center rounded-lg bg-soft px-2 text-sm2 font-extrabold text-ink-soft hover:text-ink"
                   >
                     {simSpeedMultiplier}×
                   </button>
@@ -416,7 +416,7 @@ function CourseNavigationHudInner({
                 title="Podążaj kamerą za pojazdem"
                 aria-label="Podążaj kamerą za pojazdem"
                 className={cn(
-                  "flex h-7 items-center gap-1 rounded-lg px-2 text-sm2 font-bold transition-colors",
+                  "flex ctl-h-7 items-center gap-1 rounded-lg px-2 text-sm2 font-bold transition-colors",
                   followingCamera
                     ? "bg-brand-soft text-brand-ink"
                     : "bg-soft text-ink-soft hover:text-ink",

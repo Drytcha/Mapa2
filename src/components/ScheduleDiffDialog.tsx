@@ -554,7 +554,7 @@ export default function ScheduleDiffDialog({
             data-testid="schedule-diff-export-csv"
             disabled={!diff}
             onClick={handleExportCsv}
-            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2.5 text-mini font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-ink disabled:opacity-45"
+            className="flex ctl-h-7 items-center gap-1 rounded-md border border-line bg-raised px-2.5 text-mini font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-ink disabled:opacity-45"
           >
             <Download className="h-3 w-3" />
             Eksport CSV
@@ -682,7 +682,7 @@ export default function ScheduleDiffDialog({
                         next.services.find((s) => s.dayType === "RS") ?? next.services[0];
                       if (firstSvc) setServiceIdA(firstSvc.serviceId);
                     }}
-                    className="mt-1 h-7 w-full rounded border border-line bg-raised px-2 text-mini font-semibold text-ink outline-none"
+                    className="mt-1 ctl-h-7 w-full rounded border border-line bg-raised px-2 text-mini font-semibold text-ink outline-none"
                   >
                     {archives.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -701,7 +701,7 @@ export default function ScheduleDiffDialog({
                     setTripPageLimit(INITIAL_TRIP_PAGE_SIZE);
                     setExpandedBrigadeKey(null);
                   }}
-                  className="mt-1 h-8 w-full rounded-md border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none focus:border-brand/60"
+                  className="mt-1 ctl-h-8 w-full rounded-md border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none focus:border-brand/60"
                 >
                   {(archiveA?.services ?? []).map((svc) => (
                     <option key={svc.serviceId} value={svc.serviceId}>
@@ -772,7 +772,7 @@ export default function ScheduleDiffDialog({
                         next.services.find((s) => s.dayType === "RS") ?? next.services[0];
                       if (firstSvc) setServiceIdB(firstSvc.serviceId);
                     }}
-                    className="mt-1 h-7 w-full rounded border border-line bg-raised px-2 text-mini font-semibold text-ink outline-none"
+                    className="mt-1 ctl-h-7 w-full rounded border border-line bg-raised px-2 text-mini font-semibold text-ink outline-none"
                   >
                     {archives.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -791,7 +791,7 @@ export default function ScheduleDiffDialog({
                     setTripPageLimit(INITIAL_TRIP_PAGE_SIZE);
                     setExpandedBrigadeKey(null);
                   }}
-                  className="mt-1 h-8 w-full rounded-md border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none focus:border-brand/60"
+                  className="mt-1 ctl-h-8 w-full rounded-md border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none focus:border-brand/60"
                 >
                   {(archiveB?.services ?? []).map((svc) => (
                     <option key={svc.serviceId} value={svc.serviceId}>
@@ -893,7 +893,7 @@ export default function ScheduleDiffDialog({
                             )}
                           >
                             <span
-                              className="inline-flex h-4 min-w-[20px] items-center justify-center rounded px-1 text-tiny font-black"
+                              className="inline-flex ctl-h-4 min-w-[20px] items-center justify-center rounded px-1 text-tiny font-black"
                               style={{
                                 backgroundColor: line.color,
                                 color: line.textColor,
@@ -941,7 +941,7 @@ export default function ScheduleDiffDialog({
                           className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-semibold text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-200"
                         >
                           <span
-                            className="inline-flex h-3.5 min-w-[16px] items-center justify-center rounded px-1 text-tiny font-black"
+                            className="inline-flex ctl-h-3.5 min-w-[16px] items-center justify-center rounded px-1 text-tiny font-black"
                             style={{
                               backgroundColor: rel.color,
                               color: rel.textColor,
@@ -1095,7 +1095,7 @@ export default function ScheduleDiffDialog({
                         data-testid={`schedule-diff-tab-${tab.id}`}
                         onClick={() => setActiveTab(tab.id)}
                         className={cn(
-                          "flex h-7 items-center gap-1 rounded-md px-2.5 text-2sm font-extrabold transition-colors",
+                          "flex ctl-h-7 items-center gap-1 rounded-md px-2.5 text-2sm font-extrabold transition-colors",
                           active ? "bg-brand text-on-brand" : "text-ink-soft hover:text-ink",
                         )}
                       >
@@ -1115,7 +1115,7 @@ export default function ScheduleDiffDialog({
                     setLineFilter(e.target.value);
                     setTripPageLimit(INITIAL_TRIP_PAGE_SIZE);
                   }}
-                  className="h-7 rounded-md border border-line bg-surface px-2 text-2sm font-bold text-ink outline-none focus:border-brand/60"
+                  className="ctl-h-7 items-center rounded-md border border-line bg-surface px-2 text-2sm font-bold text-ink outline-none focus:border-brand/60"
                 >
                   <option value="ALL">Wszystkie linie ({diff.lines.length})</option>
                   {diff.lines.map((line) => (
@@ -1149,7 +1149,7 @@ export default function ScheduleDiffDialog({
                           setTripPageLimit(INITIAL_TRIP_PAGE_SIZE);
                         }}
                         className={cn(
-                          "h-7 rounded-md border px-2 text-tiny font-bold transition-colors",
+                          "ctl-h-7 items-center rounded-md border px-2 text-tiny font-bold transition-colors",
                           tripKindFilter === f.id
                             ? "border-brand bg-brand/12 text-brand-ink"
                             : "border-line bg-surface text-ink-soft hover:text-ink",
@@ -1167,7 +1167,7 @@ export default function ScheduleDiffDialog({
                     aria-label="Sortuj brygady"
                     value={brigadeSort}
                     onChange={(e) => setBrigadeSort(e.target.value as BrigadeSortKey)}
-                    className="h-7 rounded-md border border-line bg-surface px-2 text-mini font-bold text-ink outline-none"
+                    className="ctl-h-7 items-center rounded-md border border-line bg-surface px-2 text-mini font-bold text-ink outline-none"
                   >
                     <option value="km-abs">Sortuj: największa różnica wzkm</option>
                     <option value="km-desc">Sortuj: przyrost wzkm malejąco</option>
@@ -1190,7 +1190,7 @@ export default function ScheduleDiffDialog({
                 )}
 
                 {/* Wyszukiwarka */}
-                <div className="ml-auto flex h-7 min-w-[170px] items-center gap-1.5 rounded-md border border-line bg-surface px-2 focus-within:border-brand/60">
+                <div className="ml-auto flex ctl-h-7 min-w-[170px] items-center gap-1.5 rounded-md border border-line bg-surface px-2 focus-within:border-brand/60">
                   <Search className="h-3 w-3 shrink-0 text-mute" />
                   <input
                     data-search-field
@@ -1241,7 +1241,7 @@ export default function ScheduleDiffDialog({
                             className="flex flex-wrap items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2 transition-colors hover:border-line-strong"
                           >
                             <span
-                              className="metric grid h-8 min-w-[38px] shrink-0 place-items-center rounded-md px-2 text-body font-extrabold"
+                              className="metric grid ctl-h-8 min-w-[38px] shrink-0 place-items-center rounded-md px-2 text-body font-extrabold"
                               style={{
                                 backgroundColor: line.color,
                                 color: line.textColor,
@@ -1307,7 +1307,7 @@ export default function ScheduleDiffDialog({
                               <button
                                 type="button"
                                 onClick={() => drillIntoLine(line.routeShort, "trips")}
-                                className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
+                                className="flex ctl-h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
                               >
                                 <Clock className="h-3 w-3" />
                                 Kursy
@@ -1315,7 +1315,7 @@ export default function ScheduleDiffDialog({
                               <button
                                 type="button"
                                 onClick={() => drillIntoLine(line.routeShort, "brigades")}
-                                className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
+                                className="flex ctl-h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
                               >
                                 <Bus className="h-3 w-3" />
                                 Brygady
@@ -1347,7 +1347,7 @@ export default function ScheduleDiffDialog({
                           <button
                             type="button"
                             onClick={() => setTripPageLimit((prev) => prev + 200)}
-                            className="flex h-8 w-full items-center justify-center rounded-lg border border-line bg-raised text-2sm font-bold text-brand-ink hover:border-brand/50"
+                            className="flex ctl-h-8 w-full items-center justify-center rounded-lg border border-line bg-raised text-2sm font-bold text-brand-ink hover:border-brand/50"
                           >
                             Pokaż kolejne kursy (pozostało{" "}
                             {filteredTrips.length - visibleTrips.length})
@@ -1419,7 +1419,7 @@ function TripDiffRow({ item }: { item: TripDiffItem }) {
       </span>
 
       <span
-        className="metric grid h-6 min-w-[28px] shrink-0 place-items-center rounded px-1.5 text-2sm font-extrabold"
+        className="metric grid ctl-h-6 min-w-[28px] shrink-0 place-items-center rounded px-1.5 text-2sm font-extrabold"
         style={{
           backgroundColor: item.routeColor,
           color: item.routeTextColor,
@@ -1544,7 +1544,7 @@ function BrigadeDiffCard({
         )}
       >
         <span
-          className="metric grid h-7 min-w-[34px] shrink-0 place-items-center rounded px-1.5 text-sm2 font-extrabold"
+          className="metric grid ctl-h-7 min-w-[34px] shrink-0 place-items-center rounded px-1.5 text-sm2 font-extrabold"
           style={{
             backgroundColor: brigade.routeColor,
             color: brigade.routeTextColor,

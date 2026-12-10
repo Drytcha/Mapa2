@@ -368,7 +368,7 @@ export default function LinesDialog({
             )}
           >
             <div className="shrink-0 px-3 pb-2 pt-2.5">
-              <div className="flex h-9 items-center gap-2 rounded-xl bg-soft/80 px-3 transition-colors focus-within:bg-soft focus-within:ring-2 focus-within:ring-brand/30">
+              <div className="flex ctl-h-9 items-center gap-2 rounded-xl bg-soft/80 px-3 transition-colors focus-within:bg-soft focus-within:ring-2 focus-within:ring-brand/30">
                 <Search className="h-3.5 w-3.5 shrink-0 text-mute" />
                 <input
                   data-search-field
@@ -431,7 +431,7 @@ export default function LinesDialog({
                         )}
                       >
                         <span
-                          className="metric grid h-9 min-w-[42px] shrink-0 place-items-center rounded-lg px-2 text-lg2 font-extrabold shadow-xs"
+                          className="metric grid ctl-h-9 min-w-[42px] shrink-0 place-items-center rounded-lg px-2 text-lg2 font-extrabold shadow-xs"
                           style={{ backgroundColor: entry.color, color: entry.textColor }}
                         >
                           {entry.shortName}
@@ -521,7 +521,7 @@ export default function LinesDialog({
               <div className="mx-auto max-w-[760px] space-y-3">
                 <div className="flex items-start gap-3">
                   <span
-                    className="metric grid h-11 min-w-[52px] shrink-0 place-items-center rounded-lg px-2 text-2xl2 font-extrabold"
+                    className="metric grid ctl-h-11 min-w-[52px] shrink-0 place-items-center rounded-lg px-2 text-2xl2 font-extrabold"
                     style={{ backgroundColor: selected.color, color: selected.textColor }}
                   >
                     {selected.shortName}
@@ -562,7 +562,7 @@ export default function LinesDialog({
                         "all",
                       )
                     }
-                    className="flex h-8 items-center gap-1.5 rounded-lg bg-brand px-3 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-60"
+                    className="flex ctl-h-8 items-center gap-1.5 rounded-lg bg-brand px-3 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-60"
                   >
                     {busyKey === "all" ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -582,7 +582,7 @@ export default function LinesDialog({
                         );
                         onClose();
                       }}
-                      className="flex h-8 items-center gap-1.5 rounded-lg border border-brand/40 bg-brand-soft px-3 text-2sm font-extrabold text-brand-ink transition-colors hover:border-brand"
+                      className="flex ctl-h-8 items-center gap-1.5 rounded-lg border border-brand/40 bg-brand-soft px-3 text-2sm font-extrabold text-brand-ink transition-colors hover:border-brand"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       Edytuj przebieg linii
@@ -592,7 +592,7 @@ export default function LinesDialog({
                     <button
                       type="button"
                       onClick={() => setSelectedKey(null)}
-                      className="h-8 rounded-lg border border-line bg-surface px-2.5 text-2sm font-bold text-ink-soft hover:bg-soft hover:text-ink"
+                      className="ctl-h-8 items-center rounded-lg border border-line bg-surface px-2.5 text-2sm font-bold text-ink-soft hover:bg-soft hover:text-ink"
                     >
                       Pokaż wszystkie warianty na szkicu
                     </button>
@@ -693,7 +693,7 @@ export default function LinesDialog({
                                   if (!embedded) onClose();
                                 }}
                                 title="Edytuj przebieg tego wariantu na mapie"
-                                className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-brand/35 bg-brand-soft px-2.5 text-2sm font-extrabold text-brand-ink transition-colors hover:border-brand"
+                                className="flex ctl-h-7 shrink-0 items-center gap-1 rounded-md border border-brand/35 bg-brand-soft px-2.5 text-2sm font-extrabold text-brand-ink transition-colors hover:border-brand"
                               >
                                 <Pencil className="h-3 w-3" />
                                 <span className={cn(!embedded && "hidden sm:inline")}>Edytuj</span>
@@ -712,7 +712,7 @@ export default function LinesDialog({
                                 )
                               }
                               title="Pokaż przebieg tego wariantu i numery przystanków na mapie"
-                              className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-2.5 text-2sm font-extrabold text-brand-ink transition-colors hover:border-brand/50 disabled:opacity-60"
+                              className="flex ctl-h-7 shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-2.5 text-2sm font-extrabold text-brand-ink transition-colors hover:border-brand/50 disabled:opacity-60"
                             >
                               {busyKey === variant.key ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -736,7 +736,7 @@ export default function LinesDialog({
                                   )
                                 }
                                 title="Włącz nawigację GPS po całym przebiegu tego wariantu linii"
-                                className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-brand px-2.5 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-60"
+                                className="flex ctl-h-7 shrink-0 items-center gap-1 rounded-md bg-brand px-2.5 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-60"
                               >
                                 {busyKey === `nav:${variant.key}` ? (
                                   <Loader2 className="h-3 w-3 animate-spin" />

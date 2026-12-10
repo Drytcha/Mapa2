@@ -128,8 +128,10 @@ function OperatorBadge({
   return (
     <span
       className={cn(
+        // `ctl-h-*` rośnie ze skalą: 10-pikselowa etykieta „MZUK” wydostawała
+        // się z 20-pikselowego pudełka przy „A+”.
         "inline-flex shrink-0 items-center justify-center rounded font-extrabold tracking-[0.03em]",
-        compact ? "h-4 px-1 text-tiny" : "h-5 px-1.5 text-tiny",
+        compact ? "ctl-h-4 items-center px-1 text-tiny" : "ctl-h-5 items-center px-1.5 text-tiny",
       )}
       style={{ backgroundColor: style.bg, color: style.fg }}
     >
@@ -643,7 +645,9 @@ export default function BrigadesPanel({
       <span
         className={cn(
           "metric inline-flex shrink-0 items-center justify-center rounded font-extrabold",
-          small ? "h-5 min-w-[22px] px-1 text-mini" : "h-6 min-w-[26px] px-1 text-2sm",
+          small
+            ? "ctl-h-5 items-center min-w-[22px] px-1 text-mini"
+            : "ctl-h-6 items-center min-w-[26px] px-1 text-2sm",
         )}
         style={{
           backgroundColor: route?.color ?? "#0d4f3b",
@@ -834,25 +838,34 @@ export default function BrigadesPanel({
     return hours ? `${hours}h ${String(rest).padStart(2, "0")}m` : `${rest}m`;
   };
 
+  /*
+   * Kolumny w `em`, nie w `px` (2026-12).
+   *
+   * Przy „A+” nagłówki tabeli (BRYG. / FIRMA / KURS / LINIE) rosły, a kolumny
+   * zostawały na 48/36/26 px — litery nachodziły na siebie („FIRMAKURS”).
+   * `em` liczy się od rozmiaru tekstu nagłówka i wierszy, więc kolumny rosną
+   * razem z literami. Nagłówek jest o stopień mniejszy (`text-2xs` = 8 px)
+   * niż wiersze (`text-2sm` = 12 px), stąd przelicznik 1,5×.
+   */
   const listColumns = showTechnicalNotes
     ? compact
-      ? "grid-cols-[44px_34px_26px_minmax(0,1fr)_48px_42px]"
-      : "grid-cols-[48px_36px_26px_minmax(0,1fr)_52px_46px]"
-    : "grid-cols-[48px_36px_26px_minmax(0,1fr)]";
+      ? "grid-cols-[5.5em_4.25em_3.25em_minmax(0,1fr)_6em_5.25em]"
+      : "grid-cols-[6em_4.5em_3.25em_minmax(0,1fr)_6.5em_5.75em]"
+    : "grid-cols-[6em_4.5em_3.25em_minmax(0,1fr)]";
 
   const tripColumns = compact
     ? showTechnicalNotes
-      ? "grid-cols-[28px_78px_minmax(0,1fr)_auto]"
+      ? "grid-cols-[3.5em_9.5em_minmax(0,1fr)_auto]"
       : onPreviewCourse
-        ? "grid-cols-[28px_78px_minmax(0,1fr)_auto]"
-        : "grid-cols-[28px_78px_minmax(0,1fr)]"
+        ? "grid-cols-[3.5em_9.5em_minmax(0,1fr)_auto]"
+        : "grid-cols-[3.5em_9.5em_minmax(0,1fr)]"
     : showTechnicalNotes
       ? canLoadToPlanner
-        ? "grid-cols-[28px_74px_1fr_1fr] sm:grid-cols-[28px_74px_minmax(0,1fr)_44px_44px_42px_54px]"
-        : "grid-cols-[28px_74px_1fr_1fr] sm:grid-cols-[28px_74px_minmax(0,1fr)_46px_46px_42px]"
+        ? "grid-cols-[3.5em_9em_1fr_1fr] sm:grid-cols-[3.5em_9em_minmax(0,1fr)_5.5em_5.5em_5.25em_6.75em]"
+        : "grid-cols-[3.5em_9em_1fr_1fr] sm:grid-cols-[3.5em_9em_minmax(0,1fr)_5.75em_5.75em_5.25em]"
       : onPreviewCourse
-        ? "grid-cols-[28px_74px_1fr_68px] sm:grid-cols-[28px_74px_minmax(0,1fr)_48px_68px]"
-        : "grid-cols-[28px_74px_1fr] sm:grid-cols-[28px_74px_minmax(0,1fr)_48px]";
+        ? "grid-cols-[3.5em_9em_1fr_8.5em] sm:grid-cols-[3.5em_9em_minmax(0,1fr)_6em_8.5em]"
+        : "grid-cols-[3.5em_9em_1fr] sm:grid-cols-[3.5em_9em_minmax(0,1fr)_6em]";
 
   const feedRange = (value: number) => String(value).replace(/^(\d{4})(\d{2})(\d{2})$/, "$3.$2.$1");
 
@@ -865,12 +878,12 @@ export default function BrigadesPanel({
     >
       {/* ── Pasek narzędzi: data, filtr firm MZUK/ŚKA, wyszukiwarka ─────── */}
       <div className="flex flex-wrap items-center gap-1.5">
-        <div className="flex h-7 items-center rounded-md border border-line bg-raised p-0.5">
+        <div className="flex ctl-h-7 items-center rounded-md border border-line bg-raised p-0.5">
           <button
             type="button"
             onClick={() => setDateId(shiftDateId(dateId, -1))}
             aria-label="Poprzedni dzień"
-            className="grid h-6 w-5 place-items-center rounded text-mute hover:bg-surface hover:text-ink"
+            className="grid ctl-h-6 min-w-5 place-items-center rounded text-mute hover:bg-surface hover:text-ink"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
@@ -882,7 +895,7 @@ export default function BrigadesPanel({
               aria-pressed={date.id === dateId}
               title={date.shortDate}
               className={cn(
-                "h-6 rounded px-2 text-2sm font-bold transition-colors",
+                "ctl-h-6 items-center rounded px-2 text-2sm font-bold transition-colors",
                 date.id === dateId
                   ? "bg-brand text-on-brand shadow-sm"
                   : "text-mute hover:bg-surface hover:text-ink",
@@ -900,13 +913,13 @@ export default function BrigadesPanel({
             type="button"
             onClick={() => setDateId(shiftDateId(dateId, 1))}
             aria-label="Następny dzień"
-            className="grid h-6 w-5 place-items-center rounded text-mute hover:bg-surface hover:text-ink"
+            className="grid ctl-h-6 min-w-5 place-items-center rounded text-mute hover:bg-surface hover:text-ink"
           >
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <label className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-1.5">
+        <label className="flex ctl-h-7 items-center gap-1 rounded-md border border-line bg-raised px-1.5">
           <CalendarDays className="h-3 w-3 shrink-0 text-mute" />
           <input
             type="date"
@@ -930,7 +943,13 @@ export default function BrigadesPanel({
               });
               if (parsed.isValid) setDateId(parsed.toFormat("yyyyLLdd"));
             }}
-            className="w-[104px] bg-transparent text-2sm font-bold text-ink outline-none"
+            /*
+             * Szerokość w `em`, nie w `px`: data `12/09/2026` przy „A+”
+             * (18 px) nie mieściła się w 104 px i ostatnia cyfra wychodziła
+             * za pudełko. `8.7em` = 104 px przy 12 px, czyli bez zmian przy
+             * stopniu standardowym.
+             */
+            className="w-[8.7em] bg-transparent text-2sm font-bold text-ink outline-none"
           />
         </label>
 
@@ -938,14 +957,14 @@ export default function BrigadesPanel({
         <div
           role="group"
           aria-label="Filtr przewoźnika (firmy)"
-          className="flex h-7 items-center gap-0.5 rounded-md border border-line bg-raised p-0.5"
+          className="flex ctl-h-7 items-center gap-0.5 rounded-md border border-line bg-raised p-0.5"
         >
           <button
             type="button"
             aria-pressed={operatorFilter === "all"}
             onClick={() => setOperatorFilter("all")}
             className={cn(
-              "flex h-6 items-center gap-1 rounded px-2 text-2sm font-extrabold transition-colors",
+              "flex ctl-h-6 items-center gap-1 rounded px-2 text-2sm font-extrabold transition-colors",
               operatorFilter === "all"
                 ? "bg-surface text-ink shadow-xs"
                 : "text-mute hover:text-ink",
@@ -960,7 +979,7 @@ export default function BrigadesPanel({
             aria-pressed={operatorFilter === "mzuk"}
             onClick={() => setOperatorFilter((cur) => (cur === "mzuk" ? "all" : "mzuk"))}
             className={cn(
-              "flex h-6 items-center gap-1 rounded px-2 text-2sm font-extrabold transition-colors",
+              "flex ctl-h-6 items-center gap-1 rounded px-2 text-2sm font-extrabold transition-colors",
               operatorFilter === "mzuk"
                 ? "bg-raised text-ink shadow-xs"
                 : "text-mute hover:text-ink",
@@ -975,7 +994,7 @@ export default function BrigadesPanel({
             aria-pressed={operatorFilter === "ska"}
             onClick={() => setOperatorFilter((cur) => (cur === "ska" ? "all" : "ska"))}
             className={cn(
-              "flex h-6 items-center gap-1 rounded px-2 text-2sm font-extrabold transition-colors",
+              "flex ctl-h-6 items-center gap-1 rounded px-2 text-2sm font-extrabold transition-colors",
               operatorFilter === "ska"
                 ? "bg-raised text-ink shadow-xs"
                 : "text-mute hover:text-ink",
@@ -987,7 +1006,7 @@ export default function BrigadesPanel({
           </button>
         </div>
 
-        <div className="flex h-7 min-w-[140px] flex-1 items-center gap-1.5 rounded-md border border-line bg-raised px-2 focus-within:border-brand/60">
+        <div className="flex ctl-h-7 min-w-[140px] flex-1 items-center gap-1.5 rounded-md border border-line bg-raised px-2 focus-within:border-brand/60">
           <Search className="h-3 w-3 shrink-0 text-mute" />
           <input
             data-search-field
@@ -1015,7 +1034,7 @@ export default function BrigadesPanel({
 
         {result?.serviceLabel && (
           <span
-            className="hidden h-7 items-center rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft lg:inline-flex"
+            className="hidden ctl-h-7 items-center rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft lg:inline-flex"
             title={`Aktywne rozkłady GTFS: ${(result.serviceIds ?? []).join(", ")}`}
           >
             {result.serviceLabel}
@@ -1027,7 +1046,7 @@ export default function BrigadesPanel({
             type="button"
             onClick={handleExportCsv}
             title="Pobierz rozliczenie CSV brygad (firmy, km, godziny, podział linii)"
-            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-mini font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
+            className="flex ctl-h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-mini font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
           >
             <FileDown className="h-3 w-3" />
             <span className="hidden sm:inline">CSV</span>
@@ -1082,7 +1101,7 @@ export default function BrigadesPanel({
           aria-pressed={lineId === "all"}
           onClick={() => setLineId("all")}
           className={cn(
-            "h-6 shrink-0 rounded-md border px-2 text-2sm font-bold",
+            "ctl-h-6 items-center shrink-0 rounded-md border px-2 text-2sm font-bold",
             lineId === "all"
               ? "border-brand bg-brand-soft text-brand-ink"
               : "border-line bg-raised text-ink-soft hover:text-ink",
@@ -1102,7 +1121,7 @@ export default function BrigadesPanel({
               onClick={() => setLineId(key)}
               title={`${route.shortName}: ${route.longName}`}
               className={cn(
-                "metric grid h-6 min-w-7 shrink-0 place-items-center rounded-md px-1 text-2sm font-extrabold transition",
+                "metric grid ctl-h-6 min-w-7 shrink-0 place-items-center rounded-md px-1 text-2sm font-extrabold transition",
                 active
                   ? "ring-2 ring-brand ring-offset-1 ring-offset-surface"
                   : "opacity-80 hover:opacity-100",
@@ -1135,7 +1154,7 @@ export default function BrigadesPanel({
                 setPdfError("");
               }}
               className={cn(
-                "h-7 max-w-full rounded-md border border-line bg-surface px-2 text-2sm font-semibold text-ink",
+                "ctl-h-7 items-center max-w-full rounded-md border border-line bg-surface px-2 text-2sm font-semibold text-ink",
                 compact && "min-w-0 flex-1",
               )}
             >
@@ -1166,7 +1185,7 @@ export default function BrigadesPanel({
                 setPdfError("");
               }}
               className={cn(
-                "h-7 max-w-full rounded-md border border-line bg-surface px-2 text-2sm font-semibold text-ink",
+                "ctl-h-7 items-center max-w-full rounded-md border border-line bg-surface px-2 text-2sm font-semibold text-ink",
                 compact && "min-w-0 flex-1",
               )}
             >
@@ -1190,7 +1209,7 @@ export default function BrigadesPanel({
                   }}
                   disabled={!pdfDateChoices.length}
                   className={cn(
-                    "h-7 max-w-full rounded-md border border-line bg-surface px-2 text-2sm font-semibold text-ink",
+                    "ctl-h-7 items-center max-w-full rounded-md border border-line bg-surface px-2 text-2sm font-semibold text-ink",
                     compact && "min-w-0 flex-1",
                   )}
                 >
@@ -1217,7 +1236,7 @@ export default function BrigadesPanel({
                 (pdfScope === "duty" && !selected) ||
                 (pdfScope === "line" && lineId === "all")
               }
-              className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-brand px-2.5 text-2sm font-extrabold text-on-brand hover:opacity-90 disabled:opacity-40"
+              className="flex ctl-h-7 shrink-0 items-center gap-1 rounded-md bg-brand px-2.5 text-2sm font-extrabold text-on-brand hover:opacity-90 disabled:opacity-40"
             >
               {pdfBusy ? (
                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -1548,7 +1567,7 @@ export default function BrigadesPanel({
                     >
                       <span className="relative inline-flex">
                         <span
-                          className="metric grid h-5 w-full place-items-center rounded px-0.5 text-2sm font-extrabold"
+                          className="metric grid ctl-h-5 w-full place-items-center rounded px-0.5 text-2sm font-extrabold"
                           style={badgeStyle(item)}
                         >
                           {item.unassigned ? "?" : displayDuty(item.number)}
@@ -1611,7 +1630,7 @@ export default function BrigadesPanel({
                   <button
                     type="button"
                     onClick={() => setListLimit((current) => current + 100)}
-                    className="h-7 w-full border-t border-line text-2sm font-bold text-brand-ink hover:bg-brand-soft"
+                    className="ctl-h-7 items-center w-full border-t border-line text-2sm font-bold text-brand-ink hover:bg-brand-soft"
                   >
                     Pokaż kolejne ({filtered.length - shown.length})
                   </button>
@@ -1667,7 +1686,7 @@ export default function BrigadesPanel({
               <div className="shrink-0 border-b border-line px-2.5 py-1.5">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
-                    className="metric grid h-6 min-w-[46px] place-items-center rounded px-1.5 text-body font-extrabold"
+                    className="metric grid ctl-h-6 min-w-[46px] place-items-center rounded px-1.5 text-body font-extrabold"
                     style={badgeStyle(selected)}
                   >
                     {selected.unassigned ? "?" : displayDuty(selected.number)}
@@ -1696,7 +1715,7 @@ export default function BrigadesPanel({
                           const bus = vehicleFor(selected);
                           if (bus) onSelectBus(bus);
                         }}
-                        className="flex h-6 items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/12 px-1.5 text-mini font-extrabold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                        className="flex ctl-h-6 items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/12 px-1.5 text-mini font-extrabold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
                       >
                         <Crosshair className="h-3 w-3" /> Wóz #{vehicleFor(selected)?.vehicleId}
                       </button>
@@ -1707,7 +1726,7 @@ export default function BrigadesPanel({
                         onClick={() => void handlePreviewShapeOnMap(selected)}
                         disabled={shapeLoading || !detail.length}
                         title="Narysuj wszystkie warianty trasy (shapes.txt) tej brygady na mapie"
-                        className="flex h-6 items-center gap-1 rounded-md border border-line bg-raised px-1.5 text-mini font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink disabled:opacity-45"
+                        className="flex ctl-h-6 items-center gap-1 rounded-md border border-line bg-raised px-1.5 text-mini font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink disabled:opacity-45"
                       >
                         {shapeLoading ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -1722,7 +1741,7 @@ export default function BrigadesPanel({
                         type="button"
                         onClick={() => loadBrigadeTerminalsToPlanner(selected)}
                         disabled={detail.length < 1}
-                        className="flex h-6 items-center gap-1 rounded-md bg-brand px-1.5 text-mini font-bold text-on-brand disabled:cursor-not-allowed disabled:opacity-40"
+                        className="flex ctl-h-6 items-center gap-1 rounded-md bg-brand px-1.5 text-mini font-bold text-on-brand disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Navigation className="h-3 w-3" /> Wczytaj do Planera
                       </button>
@@ -2025,7 +2044,7 @@ export default function BrigadesPanel({
                                 onClick={() => void handlePreviewCourse(trip.id)}
                                 disabled={previewingTripId !== null}
                                 title="Pokaż przebieg tego kursu na mapie"
-                                className="inline-flex h-6 items-center gap-1 rounded-md border border-brand/30 bg-brand-soft px-2 text-tiny font-extrabold text-brand-ink transition-colors hover:bg-brand hover:text-on-brand disabled:opacity-50"
+                                className="inline-flex ctl-h-6 items-center gap-1 rounded-md border border-brand/30 bg-brand-soft px-2 text-tiny font-extrabold text-brand-ink transition-colors hover:bg-brand hover:text-on-brand disabled:opacity-50"
                               >
                                 {previewingTripId === trip.id ? (
                                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -2041,7 +2060,7 @@ export default function BrigadesPanel({
                                 onClick={() => void loadSingleTripToPlanner(selected, trip)}
                                 disabled={loadingTripId === trip.id}
                                 title="Wczytaj wszystkie przystanki i godzinę tego kursu do Planera tras"
-                                className="inline-flex h-6 items-center rounded-md border border-line bg-raised px-2 text-tiny font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:bg-brand-soft hover:text-brand-ink disabled:opacity-50"
+                                className="inline-flex ctl-h-6 items-center rounded-md border border-line bg-raised px-2 text-tiny font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:bg-brand-soft hover:text-brand-ink disabled:opacity-50"
                               >
                                 {loadingTripId === trip.id ? "…" : "Kurs →"}
                               </button>
@@ -2169,7 +2188,7 @@ export default function BrigadesPanel({
                               onClick={() => void handlePreviewCourse(trip.id)}
                               disabled={previewingTripId !== null}
                               title="Pokaż przebieg tego kursu i włącz nawigację po trasie"
-                              className="inline-flex h-5 items-center gap-0.5 rounded border border-brand/30 bg-brand-soft px-1.5 text-tiny font-extrabold text-brand-ink transition-colors hover:bg-brand hover:text-on-brand disabled:opacity-50"
+                              className="inline-flex ctl-h-5 items-center gap-0.5 rounded border border-brand/30 bg-brand-soft px-1.5 text-tiny font-extrabold text-brand-ink transition-colors hover:bg-brand hover:text-on-brand disabled:opacity-50"
                             >
                               {previewingTripId === trip.id ? (
                                 <Loader2 className="h-2.5 w-2.5 animate-spin" />
@@ -2201,7 +2220,7 @@ export default function BrigadesPanel({
                             onClick={() => void handlePreviewCourse(trip.id)}
                             disabled={previewingTripId !== null}
                             title="Pokaż przebieg tego kursu i wszystkie przystanki na mapie"
-                            className="inline-flex h-6 items-center gap-1 rounded-md border border-brand/30 bg-brand-soft px-1.5 text-tiny font-extrabold text-brand-ink transition-colors hover:bg-brand hover:text-on-brand disabled:opacity-50"
+                            className="inline-flex ctl-h-6 items-center gap-1 rounded-md border border-brand/30 bg-brand-soft px-1.5 text-tiny font-extrabold text-brand-ink transition-colors hover:bg-brand hover:text-on-brand disabled:opacity-50"
                           >
                             {previewingTripId === trip.id ? (
                               <Loader2 className="h-3 w-3 animate-spin" />

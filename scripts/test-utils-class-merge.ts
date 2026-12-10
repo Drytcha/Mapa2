@@ -116,6 +116,12 @@ assert.equal(classGroupKey("text-mute"), "text:color");
 assert.equal(classGroupKey("md:text-body"), "md::text:size");
 assert.equal(classGroupKey("text-[13px]"), "text:size", "arbitralny rozmiar to rozmiar, nie kolor");
 assert.equal(classGroupKey("hover:bg-brand/60"), "hover::bg");
+// `ctl-h-*` (skalowana wysokość) to ta sama własność CSS co `h-*` — inaczej
+// `cn("ctl-h-10 …", "h-9")` w `<Button className="h-9">` zostawiałoby obie
+// klasy i stałe 36 px wygrywało przy „A−”.
+assert.equal(classGroupKey("ctl-h-10"), "h");
+assert.equal(cn("ctl-h-10", "h-9"), "h-9");
+assert.equal(cn("h-9", "ctl-h-10"), "ctl-h-10");
 assert.equal(classGroupKey("!p-2"), "p");
 
 // ── 4. Jedna ścieżka scalania w całym projekcie ──────────────────────────

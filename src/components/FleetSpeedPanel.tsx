@@ -100,7 +100,7 @@ export default function FleetSpeedPanel({
                   aria-pressed={selected}
                   onClick={() => onVehicleChange(profile.id)}
                   className={cn(
-                    "group flex h-12 min-w-[82px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 text-mini font-bold transition-all",
+                    "group flex ctl-h-12 min-w-[82px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 text-mini font-bold transition-all",
                     selected
                       ? "border-brand bg-brand text-on-brand shadow-[0_3px_10px_rgba(13,79,59,0.17)]"
                       : "border-line bg-raised text-ink-soft hover:border-line-strong hover:bg-soft hover:text-ink",
@@ -129,7 +129,7 @@ export default function FleetSpeedPanel({
               type="button"
               onClick={onOpenFleet}
               aria-label="Dodaj pojazd do floty"
-              className="flex h-12 min-w-[40px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line-strong text-mute transition-colors hover:border-brand/50 hover:bg-brand-soft hover:text-brand-ink"
+              className="flex ctl-h-12 min-w-[2.6em] shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line-strong px-1.5 text-mute transition-colors hover:border-brand/50 hover:bg-brand-soft hover:text-brand-ink"
             >
               <Plus className="h-4 w-4" strokeWidth={2.5} />
               <span className="text-tiny font-bold">Dodaj</span>

@@ -225,7 +225,7 @@ export default function TripsHistoryPanel({
                 type="button"
                 onClick={() => setSelectedTrip(null)}
                 aria-label="Lista kursów"
-                className="flex min-h-9 items-center gap-1 text-2sm font-bold text-brand-ink"
+                className="flex ctl-h-9 items-center gap-1 text-2sm font-bold text-brand-ink"
               >
                 <ArrowLeft className="h-4 w-4" /> Historia kursów
               </button>
@@ -288,7 +288,7 @@ export default function TripsHistoryPanel({
               onClick={() => setMode("line")}
               aria-pressed={mode === "line"}
               className={cn(
-                "min-h-8 flex-1 rounded-lg px-3 py-1 text-2sm font-extrabold leading-tight transition-colors",
+                "ctl-h-8 items-center flex-1 rounded-lg px-3 py-1 text-2sm font-extrabold leading-tight transition-colors",
                 mode === "line"
                   ? "bg-brand text-on-brand shadow-xs"
                   : "text-mute hover:bg-soft hover:text-ink",
@@ -301,7 +301,7 @@ export default function TripsHistoryPanel({
               onClick={() => setMode("vehicle")}
               aria-pressed={mode === "vehicle"}
               className={cn(
-                "min-h-8 flex-1 rounded-lg px-3 py-1 text-2sm font-extrabold leading-tight transition-colors",
+                "ctl-h-8 items-center flex-1 rounded-lg px-3 py-1 text-2sm font-extrabold leading-tight transition-colors",
                 mode === "vehicle"
                   ? "bg-brand text-on-brand shadow-xs"
                   : "text-mute hover:bg-soft hover:text-ink",
@@ -334,7 +334,7 @@ export default function TripsHistoryPanel({
                       setSelectedKey(line);
                       setSelectedBrigade("all");
                     }}
-                    className="metric min-h-9 rounded-lg bg-brand px-2 py-1.5 text-body font-extrabold leading-tight text-on-brand transition-opacity hover:opacity-90"
+                    className="metric ctl-h-9 items-center rounded-lg bg-brand px-2 py-1.5 text-body font-extrabold leading-tight text-on-brand transition-opacity hover:opacity-90"
                   >
                     {line}
                   </button>
@@ -356,7 +356,7 @@ export default function TripsHistoryPanel({
                       setSelectedKey(veh);
                       setSelectedBrigade("all");
                     }}
-                    className="metric min-h-9 rounded-lg border border-line bg-raised px-2 py-1.5 text-2sm font-extrabold leading-tight text-ink transition-colors hover:border-brand hover:bg-brand-soft/60 hover:text-brand-ink"
+                    className="metric ctl-h-9 items-center rounded-lg border border-line bg-raised px-2 py-1.5 text-2sm font-extrabold leading-tight text-ink transition-colors hover:border-brand hover:bg-brand-soft/60 hover:text-brand-ink"
                   >
                     #{veh}
                   </button>
@@ -375,13 +375,13 @@ export default function TripsHistoryPanel({
                 setSelectedKey(null);
                 setSelectedBrigade("all");
               }}
-              className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-raised px-2.5 py-1 text-2sm font-bold text-ink hover:bg-soft"
+              className="inline-flex ctl-h-8 items-center gap-1 rounded-lg bg-raised px-2.5 py-1 text-2sm font-bold text-ink hover:bg-soft"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Lista
             </button>
             <div className="min-w-0 flex-1 text-center">
-              <span className="metric inline-flex min-h-6 items-center rounded-md bg-brand px-2 py-0.5 text-2sm font-extrabold text-on-brand">
+              <span className="metric inline-flex ctl-h-6 items-center rounded-md bg-brand px-2 py-0.5 text-2sm font-extrabold text-on-brand">
                 {mode === "line" ? `Linia ${selectedKey}` : `Pojazd #${selectedKey}`}
               </span>
             </div>
@@ -389,7 +389,7 @@ export default function TripsHistoryPanel({
               <button
                 type="button"
                 onClick={() => onOpenAnalytics(mode === "line" ? selectedKey : undefined)}
-                className="min-h-8 rounded-lg border border-line px-2.5 py-1 text-tiny font-extrabold text-brand-ink hover:bg-brand-soft/50"
+                className="ctl-h-8 items-center rounded-lg border border-line px-2.5 py-1 text-tiny font-extrabold text-brand-ink hover:bg-brand-soft/50"
               >
                 Analityka
               </button>
@@ -411,7 +411,7 @@ export default function TripsHistoryPanel({
                   }}
                   aria-pressed={active}
                   className={cn(
-                    "flex min-h-10 flex-1 flex-col items-center justify-center rounded-xl border px-2 py-1 text-center leading-tight transition-colors",
+                    "flex ctl-h-10 flex-1 flex-col items-center justify-center rounded-xl border px-2 py-1 text-center leading-tight transition-colors",
                     active
                       ? "border-brand bg-brand text-on-brand"
                       : "border-line bg-surface text-ink hover:bg-raised",
@@ -424,7 +424,7 @@ export default function TripsHistoryPanel({
                 </button>
               );
             })}
-            <label className="flex min-h-10 items-center gap-1 rounded-xl border border-line bg-surface px-2 py-1 text-tiny font-bold text-ink">
+            <label className="flex ctl-h-10 items-center gap-1 rounded-xl border border-line bg-surface px-2 py-1 text-tiny font-bold text-ink">
               <Calendar className="h-3.5 w-3.5 shrink-0 text-mute" />
               <input
                 type="date"
@@ -451,7 +451,7 @@ export default function TripsHistoryPanel({
                 onClick={() => setSelectedBrigade("all")}
                 aria-pressed={selectedBrigade === "all"}
                 className={cn(
-                  "min-h-7 shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
+                  "ctl-h-7 items-center shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
                   selectedBrigade === "all"
                     ? "bg-brand text-on-brand"
                     : "border border-line bg-surface text-ink-soft hover:bg-raised",
@@ -466,7 +466,7 @@ export default function TripsHistoryPanel({
                   onClick={() => setSelectedBrigade(b)}
                   aria-pressed={selectedBrigade === b}
                   className={cn(
-                    "metric min-h-7 shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
+                    "metric ctl-h-7 items-center shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
                     selectedBrigade === b
                       ? "bg-brand text-on-brand"
                       : "border border-line bg-surface text-ink-soft hover:bg-raised",
@@ -561,7 +561,7 @@ export default function TripsHistoryPanel({
                       ]
                         .filter((stop) => hasHistoryTripText(stop.name))
                         .map((stop) => (
-                          <div key={stop.key} className="relative flex min-h-6 items-center gap-2">
+                          <div key={stop.key} className="relative flex ctl-h-6 items-center gap-2">
                             {hasHistoryTripText(trip.firstStop) &&
                               hasHistoryTripText(trip.lastStop) && (
                                 <span

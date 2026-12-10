@@ -148,6 +148,28 @@ więc układ się nie rozsypuje.
 Test `test:text-size` pilnuje zgodności list stopni między plikami, clampu
 na końcach zakresu, zapisu oraz tego, że przyciski wyłączają się na maksa.
 
+**Kontrolki też rosną ze skalą.** Samo `font-size` nie wystarcza: przy „A+”
+tekst bywa wyższy niż stałe `h-7` (28 px), więc przeglądarka obcina dół linii,
+a przy `leading-none` glify osuwają się do dolnej krawędzi. Dlatego każda
+kontrolka **z własnym rozmiarem tekstu** ma `ctl-h-*` zamiast `h-*`:
+
+- `ctl-h-7` = `min-height: 28px × --text-scale` (dolna granica 16 px), czyli
+  28 px przy „Standardowy” i 42 px przy „Największy”;
+- `h-*` zostaje tam, gdzie chodzi o kwadrat z ikoną (`h-8 w-8`), bo tam
+  rozmiar ma pasować do ikony, nie do liter;
+- wyśrodkowanie w pionie daje jedna reguła w `@layer components` (selektor po
+  `class*="ctl-h-"`), więc nie trzeba dopisywać `items-center` w 200 miejscach —
+  własne `justify-between`/`justify-end` w kontrolce nadal wygrywa;
+- pola formularzy (`input`/`select`) centrują tekst same, więc wystarcza im
+  skalowana wysokość;
+- `ctl-h-*` to jedyna droga także dla **`min-h-*`**: stałe `min-h-7` nie rośnie
+  z literą i nie maleje przy „A−” (test pilnuje obu wariantów).
+
+Kolumny tabel z tekstem trzymaj w `em`, nie w `px` (`grid-cols-[6em_4.5em…]`,
+`w-[8.7em]`): przy „A+” piksele nie rosną i nagłówki zaczynają na siebie
+nachodzić. Test `test:text-controls` wyłapuje powrót `h-*`/`min-h-*` na kontrolce
+z tekstem, brak `items-center` oraz utratę `flex` w `cn()`.
+
 ### `cn()` i scalanie klas (dlaczego bez `tailwind-merge`)
 
 Klasy składamy przez `cn()` (`src/utils/cn.ts`): `clsx` + merge własności z

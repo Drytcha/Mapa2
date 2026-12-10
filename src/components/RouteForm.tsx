@@ -248,7 +248,7 @@ function WaypointField({
             onClick={onPick}
             aria-pressed={isPicking}
             className={cn(
-              "mt-1 flex h-7 w-full items-center justify-center gap-1.5 rounded-md border text-2sm font-extrabold transition-colors",
+              "mt-1 flex ctl-h-7 w-full items-center justify-center gap-1.5 rounded-md border text-2sm font-extrabold transition-colors",
               isPicking
                 ? "border-brand bg-brand text-on-brand"
                 : "border-brand/30 bg-brand-soft text-brand-ink hover:border-brand/60",
@@ -534,7 +534,7 @@ export default function RouteForm({
             aria-pressed={addMode}
             disabled={waypoints.length >= MAX_WAYPOINTS && !addMode}
             className={cn(
-              "mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] border text-2sm font-bold transition-colors disabled:opacity-50",
+              "mt-2 flex ctl-h-8 w-full items-center justify-center gap-1.5 rounded-[10px] border text-2sm font-bold transition-colors disabled:opacity-50",
               addMode
                 ? "border-brand bg-brand text-on-brand"
                 : "border-brand/25 bg-brand-soft text-brand-ink hover:border-brand/50",

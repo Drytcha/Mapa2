@@ -45,6 +45,92 @@ więc łącznie pierwsza wizyta jest o ~52 kB gzip lżejsza. `npm test` zielony
 (51 skryptów), w tym nowe: `test:utils-config`, `test:startup-prefetch`,
 `test:lazy-overlays`.
 
+## 0o. Kontrolki rosną i maleją razem z „A−” / „A+” (12/09)
+
+**Objaw.** „Nie wszystkie guziki są dopasowane do wielkości A+ / A− — w niektórych
+guzikach zostaje ten sam height, mimo że litery są małe i przesunięte do dolnej
+krawędzi, zamiast do środka.”
+
+**Przyczyna (zmierzona w przeglądarce, 92 kontrolki × 5 stopni skali).** Skala
+`--text-scale` zmieniała tylko `font-size`; wysokość została na sztywnych
+`h-5…h-12` (20–48 px). Przy 1,5× `text-2sm` ma 18 px i `line-height` 27 px,
+czyli **więcej niż 28-pikselowe pudełko** `h-7`:
+
+- 39 kontrolek miało tekst wyższy niż pudełko — przeglądarka malowała linię od
+  góry i obcinała dół,
+- 34 kontrolki miały tekst osunięty w dół o 1,5–6,5 px (brak centrowania
+  w pionie, a w plakietkach dodatkowo `leading-none`),
+- kolumny tabel były w `px` (`grid-cols-[48px_36px_26px…]`), więc przy „A+”
+  nagłówki nachodziły na siebie („FIRMAKURS”), a pole daty `w-[104px]` ucinało
+  ostatnią cyfrę.
+
+**Co zmienione.**
+
+1. **`ctl-h-*` zamiast `h-*` na kontrolkach z tekstem** — nowa utilita
+   w `globals.css`: `min-height: 28px × --text-scale` (dolny limit 16 px).
+   Objęła 205 kontrolek w 27 plikach — dokładnie te, które mają własny rozmiar
+   tekstu. `h-*` zostaje na kwadratowych przyciskach z ikoną, gdzie rozmiar ma
+   pasować do ikony, nie do liter.
+2. **Wyśrodkowanie w pionie** — jedna reguła w `@layer components` dla
+   `button/a/summary/label[class*="ctl-h-"]`: `display: inline-flex;
+   align-items: center`, a `justify-content: center` tylko tam, gdzie kontrolka
+   nie ma własnego `justify-*`. Dzięki temu `justify-between` w wierszach
+   ustawień działa dalej, a `grid place-items-center` w kwadratach wygrywa
+   (warstwa components jest przed utilities).
+3. **Kolumny i szerokości w `em`** — `BrigadesPanel` (tabela brygad i kursów),
+   `TripSummary` (porównanie pojazdów), `CustomGtfsBuilderDialog` (tabela
+   przystanków), `TripPlannerPanel` (oś czasu), pole daty `w-[8.7em]`.
+   Przy stopniu standardowym wymiary są identyczne jak wcześniej.
+4. **Przyciski „A−” / „A+”** — `TextSizeGlyph` nie używa już `leading-none`
+   + `items-baseline` (linia była niższa niż największy glif), a sam przycisk ma
+   `ctl-h-*` + `min-w-*`, bo „A” przy 1,5× ma 19,5 px i nie mieściło się w 32 px.
+5. **Ukryty bug w `cn()`** — `flex` (`display`) i `flex-1` (`flex: 1 1 0%`)
+   wpadały do jednej grupy, więc `cn("flex min-w-0 flex-1 …")` **gubiło
+   `display: flex`**. Na liście linii karta przestawała być flexboxem (chip
+   numeru rozciągał się na całą szerokość, tytuł łamał się na dwie linie).
+   `flex` dołączył do `border` w `PARTIAL_UTILITIES`.
+6. **Druga tura, po pomiarze scalonego drzewa** — pomiar pokazał 14 przycisków,
+   które przy zmianie skali **nie zmieniły wysokości ani o piksel**: miały
+   `min-h-*` (stałe) zamiast `h-*`. Stąd:
+   - `min-h-5…min-h-14` na kontrolkach z tekstem → `ctl-h-*` (53 podmiany
+     w 11 plikach); strażnik pilnuje teraz **obu** wariantów,
+   - `--value(integer)` → `--value(number)`: przy `integer` Tailwind generuje
+     tylko klasy całkowite, więc `ctl-h-3.5` (plakietki, kropki statusu)
+     **wypadało z arkusza** i nie skalowało się wcale,
+   - `ctl-h-*` trafił do grupy `h` w `classMerge.ts` — bez tego
+     `cn("ctl-h-10 …", "h-9")` w `<Button className="h-9">` zostawiał obie
+     klasy i stałe 36 px wygrywało przy „A−”,
+   - pudełka-pola (`div` z `focus-within` wokół `input`) i paski narzędzi
+     dostały `ctl-h-*`, bo ich stała wysokość obcinała rosnący tekst:
+     wyszukiwarki (Brygady, różnice rozkładu, audyt tras, edytor trasy, linie,
+     przystanki krańcowe, prędkość), przełącznik dni, filtr firm MZUK/ŚKA,
+     pole zapasu czasu, pola floty (`ctl-h-9` × 7), kafel „Dodaj” we flocie,
+     HUD mapy i pasek nagłówka menu,
+   - szerokości zależne od tekstu w `em`: `w-24` → `w-[6.5em]` (pole zapasu),
+     `min-w-[40px]` → `min-w-[2.6em]` (kafel „Dodaj”).
+
+**Efekt (ten sam pomiar, po zmianie).** Tekst ucięty przy „A+”:
+**39 → 0**; tekst poza pionem: **34 → 0**. Wysokości przy „A+”: `ctl-h-7`
+28 → 42 px, `ctl-h-9` 36 → 54 px. Przy „A−” pudełka maleją razem z literami
+(28 → 25,2 px), a kwadraty z ikoną zostają w starym rozmiarze.
+
+Po drugiej turze, na scalonym drzewie (6 paneli, 92 kontrolki × 5 stopni):
+
+| pomiar | przed | po |
+| --- | --- | --- |
+| przyciski, które nie rosną z „A−” do „A+” | 14 z 62 | **0 z 62** |
+| mediana wysokości kontrolki (A− → A+) | 21,6 → 36 px | 21,6 → **54 px** |
+| „A−” / „A+” w panelu bocznym przy 1,5× | 36 px | **54 px** |
+| przełącznik „Wg linii / Wg pojazdu” przy 1,5× | 32 px | **48 px** |
+| kontrolek pod strażnikiem `test:text-controls` | 205 | **245** |
+
+Jedyny pozostały ubytek to 1 px na przycisku „Odśwież przystanki w kadrze”
+(`min-h-9.5` + `py-1.5` + `leading-tight`) przy dwóch największych stopniach —
+świadomie zostawiony, bo alternatywą jest zmiana proporcji tego przycisku.
+
+Nowy test `test:text-controls` (w `npm test`) wyłapuje powrót `h-*`
+i `min-h-*` na tekście, brak `items-center` i utratę `flex` w `cn()`.
+
 ## 0m. „Brak brygady” mimo działającego dopasowania GPS (#415, 12/02)
 
 **Objaw.** #415 na linii 12 pokazywał **brak brygady**, a chwilę niżej, w tej

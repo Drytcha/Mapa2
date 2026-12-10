@@ -127,7 +127,7 @@ export function Button({
     <button
       type="button"
       className={cn(
-        `inline-flex h-10 items-center justify-center gap-2 ${CONTROL_RADIUS} px-3.5 text-body font-bold transition-all disabled:cursor-wait disabled:opacity-80`,
+        `inline-flex ctl-h-10 items-center justify-center gap-2 ${CONTROL_RADIUS} px-3.5 text-body font-bold transition-all disabled:cursor-wait disabled:opacity-80`,
         CONTROL_FOCUS,
         variant === "primary" &&
           "bg-brand text-on-brand shadow-[0_5px_14px_rgba(13,79,59,0.16)] hover:brightness-[1.06] active:translate-y-px",

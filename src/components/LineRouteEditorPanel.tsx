@@ -1324,7 +1324,7 @@ export default function LineRouteEditorPanel({
           <button
             type="button"
             onClick={handleRequestClose}
-            className="flex h-8 items-center gap-1.5 rounded-[10px] border border-line bg-raised px-2.5 text-sm2 font-bold text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
+            className="flex ctl-h-8 items-center gap-1.5 rounded-[10px] border border-line bg-raised px-2.5 text-sm2 font-bold text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Planer
@@ -1381,7 +1381,7 @@ export default function LineRouteEditorPanel({
                 <span className="text-2sm font-semibold text-mute">{entries.length} linii</span>
               </div>
 
-              <div className="mt-2 flex h-8 items-center gap-1.5 rounded-[10px] border border-line bg-raised/60 px-2.5 focus-within:border-brand/60">
+              <div className="mt-2 flex ctl-h-8 items-center gap-1.5 rounded-[10px] border border-line bg-raised/60 px-2.5 focus-within:border-brand/60">
                 <Search className="h-3.5 w-3.5 shrink-0 text-mute" />
                 <input
                   data-search-field
@@ -1418,7 +1418,7 @@ export default function LineRouteEditorPanel({
                       data-testid={`editor-line-${entry.shortName}`}
                       onClick={() => selectLine(entry.shortName)}
                       className={cn(
-                        "relative flex h-7 min-w-[34px] items-center justify-center rounded-md px-2 text-2sm font-extrabold transition-all",
+                        "relative flex ctl-h-7 min-w-[34px] items-center justify-center rounded-md px-2 text-2sm font-extrabold transition-all",
                         active
                           ? "ring-2 ring-brand ring-offset-1 ring-offset-surface"
                           : "opacity-80 hover:opacity-100",
@@ -1454,7 +1454,7 @@ export default function LineRouteEditorPanel({
                         data-testid="editor-scope-direction"
                         onClick={() => switchScope("direction")}
                         className={cn(
-                          "flex h-7 items-center justify-center gap-1 rounded-md px-2 text-mini font-extrabold transition-colors",
+                          "flex ctl-h-7 items-center justify-center gap-1 rounded-md px-2 text-mini font-extrabold transition-colors",
                           editScope === "direction"
                             ? "bg-brand text-on-brand shadow-xs"
                             : "text-ink-soft hover:text-ink",
@@ -1473,7 +1473,7 @@ export default function LineRouteEditorPanel({
                           )
                         }
                         className={cn(
-                          "flex h-7 items-center justify-center gap-1 rounded-md px-2 text-mini font-extrabold transition-colors",
+                          "flex ctl-h-7 items-center justify-center gap-1 rounded-md px-2 text-mini font-extrabold transition-colors",
                           editScope === "variant"
                             ? "bg-brand text-on-brand shadow-xs"
                             : "text-ink-soft hover:text-ink",
@@ -1653,7 +1653,7 @@ export default function LineRouteEditorPanel({
                                     );
                                     if (picked) handleLoadBaseFromVariant(picked);
                                   }}
-                                  className="h-6 min-w-0 flex-1 rounded border border-line bg-raised px-1.5 text-tiny font-semibold text-ink outline-none"
+                                  className="ctl-h-6 min-w-0 flex-1 rounded border border-line bg-raised px-1.5 text-tiny font-semibold text-ink outline-none"
                                 >
                                   <option value="">
                                     Wczytaj punkty startowe z innego wariantu…
@@ -1693,7 +1693,7 @@ export default function LineRouteEditorPanel({
                               type="button"
                               data-testid="editor-copy-opposite-osrm"
                               onClick={() => void handleCopyFromOppositeDirection(true)}
-                              className="flex h-7 items-center justify-center gap-1 rounded-md bg-brand px-1.5 text-tiny font-extrabold text-on-brand hover:opacity-90"
+                              className="flex ctl-h-7 items-center justify-center gap-1 rounded-md bg-brand px-1.5 text-tiny font-extrabold text-on-brand hover:opacity-90"
                             >
                               <Sparkles className="h-2.5 w-2.5 shrink-0" />
                               Po drogach (OSRM)
@@ -1702,7 +1702,7 @@ export default function LineRouteEditorPanel({
                               type="button"
                               data-testid="editor-copy-opposite-exact"
                               onClick={() => void handleCopyFromOppositeDirection(false)}
-                              className="flex h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface px-1.5 text-tiny font-bold text-ink hover:border-brand/50"
+                              className="flex ctl-h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface px-1.5 text-tiny font-bold text-ink hover:border-brand/50"
                             >
                               <ArrowLeftRight className="h-2.5 w-2.5 shrink-0" />
                               Odwróć dokładnie
@@ -1723,7 +1723,7 @@ export default function LineRouteEditorPanel({
                           onChange={(e) =>
                             selectLineAndVariant(selectedLine.shortName, e.target.value)
                           }
-                          className="mt-1 h-8 w-full rounded-[10px] border border-line bg-surface px-2 text-2sm font-bold text-ink outline-none focus:border-brand/60"
+                          className="mt-1 ctl-h-8 w-full rounded-[10px] border border-line bg-surface px-2 text-2sm font-bold text-ink outline-none focus:border-brand/60"
                         >
                           {selectedLine.variants.map((variant) => {
                             const scopeTag =
@@ -1862,7 +1862,7 @@ export default function LineRouteEditorPanel({
                             }
                           }}
                           className={cn(
-                            "flex h-8 items-center justify-center gap-1.5 rounded-[10px] border px-2 text-2sm font-bold transition-colors",
+                            "flex ctl-h-8 items-center justify-center gap-1.5 rounded-[10px] border px-2 text-2sm font-bold transition-colors",
                             tool.spanFull && "col-span-2",
                             active
                               ? tool.id === "box-delete"
@@ -1919,7 +1919,7 @@ export default function LineRouteEditorPanel({
                               type="button"
                               data-testid="editor-delete-selected"
                               onClick={handleDeleteSelectedVertices}
-                              className="flex h-7 items-center gap-1 rounded-md bg-red-600 px-2.5 text-mini font-extrabold text-white hover:bg-red-700"
+                              className="flex ctl-h-7 items-center gap-1 rounded-md bg-red-600 px-2.5 text-mini font-extrabold text-white hover:bg-red-700"
                             >
                               <Trash2 className="h-3 w-3" /> Usuń zaznaczone (
                               {selectedVertexIndices.length})
@@ -1927,7 +1927,7 @@ export default function LineRouteEditorPanel({
                             <button
                               type="button"
                               onClick={() => setSelectedVertexIndices([])}
-                              className="h-7 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:text-ink"
+                              className="ctl-h-7 items-center rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:text-ink"
                             >
                               Odznacz
                             </button>
@@ -1960,7 +1960,7 @@ export default function LineRouteEditorPanel({
                                 data-testid="editor-apply-segment"
                                 onClick={applySegmentReplacement}
                                 disabled={segmentPreviewPath.length < 2}
-                                className="flex h-7 items-center gap-1 rounded-md bg-emerald-600 px-2.5 text-mini font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                className="flex ctl-h-7 items-center gap-1 rounded-md bg-emerald-600 px-2.5 text-mini font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50"
                               >
                                 <Check className="h-3 w-3" /> Zastosuj fragment
                               </button>
@@ -1968,7 +1968,7 @@ export default function LineRouteEditorPanel({
                                 <button
                                   type="button"
                                   onClick={() => setSegmentDraftPoints((prev) => prev.slice(0, -1))}
-                                  className="h-7 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:text-ink"
+                                  className="ctl-h-7 items-center rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:text-ink"
                                 >
                                   Cofnij punkt
                                 </button>
@@ -1981,7 +1981,7 @@ export default function LineRouteEditorPanel({
                                   setSegmentDraftPoints([]);
                                   setSegmentPreviewPath([]);
                                 }}
-                                className="h-7 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:text-ink"
+                                className="ctl-h-7 items-center rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:text-ink"
                               >
                                 Anuluj
                               </button>
@@ -2027,7 +2027,7 @@ export default function LineRouteEditorPanel({
                       onClick={undo}
                       disabled={!history.length}
                       title="Cofnij (Ctrl+Z)"
-                      className="flex h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface text-mini font-bold text-ink-soft hover:text-ink disabled:opacity-40"
+                      className="flex ctl-h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface text-mini font-bold text-ink-soft hover:text-ink disabled:opacity-40"
                     >
                       <Undo2 className="h-3 w-3" /> Cofnij ({history.length})
                     </button>
@@ -2036,7 +2036,7 @@ export default function LineRouteEditorPanel({
                       onClick={redo}
                       disabled={!future.length}
                       title="Ponów (Ctrl+Y)"
-                      className="flex h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface text-mini font-bold text-ink-soft hover:text-ink disabled:opacity-40"
+                      className="flex ctl-h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface text-mini font-bold text-ink-soft hover:text-ink disabled:opacity-40"
                     >
                       <Redo2 className="h-3 w-3" /> Ponów ({future.length})
                     </button>
@@ -2045,7 +2045,7 @@ export default function LineRouteEditorPanel({
                       onClick={() => void handleRouteThroughStops()}
                       disabled={Boolean(busyMessage) || stops.length < 2}
                       title="Poprowadź całą trasę po drogach przez przystanki rozkładowe"
-                      className="col-span-2 flex h-7 items-center justify-center gap-1.5 rounded-md border border-brand/30 bg-brand-soft text-mini font-extrabold text-brand-ink hover:border-brand/60 disabled:opacity-50"
+                      className="col-span-2 flex ctl-h-7 items-center justify-center gap-1.5 rounded-md border border-brand/30 bg-brand-soft text-mini font-extrabold text-brand-ink hover:border-brand/60 disabled:opacity-50"
                     >
                       <Wand2 className="h-3 w-3" /> Poprowadź po przystankach (OSRM)
                     </button>
@@ -2055,7 +2055,7 @@ export default function LineRouteEditorPanel({
                       onClick={handleSimplify}
                       disabled={draftPath.length <= 4}
                       title="Zredukuj gęste wierzchołki GTFS (tolerancja 8 m)"
-                      className="flex h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface text-tiny font-bold text-ink-soft hover:text-ink disabled:opacity-40"
+                      className="flex ctl-h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface text-tiny font-bold text-ink-soft hover:text-ink disabled:opacity-40"
                     >
                       <Sparkles className="h-3 w-3" /> Uprość punkty
                     </button>
@@ -2064,7 +2064,7 @@ export default function LineRouteEditorPanel({
                       onClick={handleSnapEnds}
                       disabled={draftPath.length < 2 || stops.length < 2}
                       title="Dociągnij pierwszy i ostatni punkt do skrajnych przystanków"
-                      className="flex h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface text-tiny font-bold text-ink-soft hover:text-ink disabled:opacity-40"
+                      className="flex ctl-h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface text-tiny font-bold text-ink-soft hover:text-ink disabled:opacity-40"
                     >
                       <MapPin className="h-3 w-3" /> Końce do przyst.
                     </button>
@@ -2072,14 +2072,14 @@ export default function LineRouteEditorPanel({
                       type="button"
                       onClick={handleReverse}
                       disabled={draftPath.length < 2}
-                      className="flex h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface text-tiny font-bold text-ink-soft hover:text-ink disabled:opacity-40"
+                      className="flex ctl-h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface text-tiny font-bold text-ink-soft hover:text-ink disabled:opacity-40"
                     >
                       <ArrowLeftRight className="h-3 w-3" /> Odwróć
                     </button>
                     <button
                       type="button"
                       onClick={handleClearToDraw}
-                      className="flex h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface text-tiny font-bold text-ink-soft hover:text-warning"
+                      className="flex ctl-h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface text-tiny font-bold text-ink-soft hover:text-warning"
                     >
                       <Trash2 className="h-3 w-3" /> Rysuj od zera
                     </button>
@@ -2120,7 +2120,7 @@ export default function LineRouteEditorPanel({
                     maxLength={240}
                     placeholder="Notatka (np. prosto ul. Żeromskiego bez objazdu)"
                     aria-label="Notatka do zmiany trasy"
-                    className="mt-2 h-8 w-full rounded-[10px] border border-line bg-raised/60 px-2.5 text-2sm font-semibold text-ink outline-none placeholder:font-normal placeholder:text-mute focus:border-brand/60"
+                    className="mt-2 ctl-h-8 w-full rounded-[10px] border border-line bg-raised/60 px-2.5 text-2sm font-semibold text-ink outline-none placeholder:font-normal placeholder:text-mute focus:border-brand/60"
                   />
 
                   <div className="mt-2 space-y-1.5">
@@ -2131,7 +2131,7 @@ export default function LineRouteEditorPanel({
                           data-testid="editor-save-publish"
                           disabled={saving || publishing || draftPath.length < 2}
                           onClick={() => void handleSave(true)}
-                          className="flex h-9 w-full items-center justify-center gap-1.5 rounded-[10px] bg-brand px-3 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-50"
+                          className="flex ctl-h-9 w-full items-center justify-center gap-1.5 rounded-[10px] bg-brand px-3 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-50"
                         >
                           {saving || publishing ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2147,7 +2147,7 @@ export default function LineRouteEditorPanel({
                           data-testid="editor-save-local"
                           disabled={saving || publishing || draftPath.length < 2}
                           onClick={() => void handleSave(false)}
-                          className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] border border-line bg-surface px-3 text-2sm font-bold text-ink-soft hover:text-ink disabled:opacity-50"
+                          className="flex ctl-h-8 w-full items-center justify-center gap-1.5 rounded-[10px] border border-line bg-surface px-3 text-2sm font-bold text-ink-soft hover:text-ink disabled:opacity-50"
                         >
                           <Save className="h-3 w-3" /> Zapisz lokalnie (roboczo)
                         </button>
@@ -2158,7 +2158,7 @@ export default function LineRouteEditorPanel({
                         data-testid="editor-save"
                         disabled={saving || draftPath.length < 2}
                         onClick={() => void handleSave(false)}
-                        className="flex h-9 w-full items-center justify-center gap-1.5 rounded-[10px] bg-brand px-3 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-50"
+                        className="flex ctl-h-9 w-full items-center justify-center gap-1.5 rounded-[10px] bg-brand px-3 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-50"
                       >
                         {saving ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2188,7 +2188,7 @@ export default function LineRouteEditorPanel({
                         <button
                           type="button"
                           onClick={() => selectDirection(justSavedOppositeDirId)}
-                          className="mt-1.5 flex h-7 w-full items-center justify-center gap-1 rounded-md bg-emerald-600 px-2 text-tiny font-extrabold text-white hover:bg-emerald-700"
+                          className="mt-1.5 flex ctl-h-7 w-full items-center justify-center gap-1 rounded-md bg-emerald-600 px-2 text-tiny font-extrabold text-white hover:bg-emerald-700"
                         >
                           <ArrowLeftRight className="h-3 w-3" />
                           Przejdź do kierunku powrotnego →
@@ -2201,7 +2201,7 @@ export default function LineRouteEditorPanel({
                         type="button"
                         data-testid="editor-restore-gtfs"
                         onClick={() => void handleRestoreGtfs()}
-                        className="flex h-7 w-full items-center justify-center gap-1 rounded-[10px] border border-warning/30 bg-warning-soft text-mini font-bold text-warning hover:border-warning/60"
+                        className="flex ctl-h-7 w-full items-center justify-center gap-1 rounded-[10px] border border-warning/30 bg-warning-soft text-mini font-bold text-warning hover:border-warning/60"
                       >
                         <RotateCcw className="h-3 w-3" />
                         {editScope === "direction"
@@ -2249,7 +2249,7 @@ export default function LineRouteEditorPanel({
                         type="button"
                         data-testid="editor-export-shapes"
                         onClick={() => handleExportGeometry("shapes")}
-                        className="flex h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface px-1.5 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
+                        className="flex ctl-h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface px-1.5 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
                       >
                         <Download className="h-2.5 w-2.5 shrink-0" />
                         shapes.txt
@@ -2258,7 +2258,7 @@ export default function LineRouteEditorPanel({
                         type="button"
                         data-testid="editor-export-geojson"
                         onClick={() => handleExportGeometry("geojson")}
-                        className="flex h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface px-1.5 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
+                        className="flex ctl-h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface px-1.5 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
                       >
                         <Download className="h-2.5 w-2.5 shrink-0" />
                         GeoJSON
@@ -2267,7 +2267,7 @@ export default function LineRouteEditorPanel({
                         type="button"
                         data-testid="editor-export-gpx"
                         onClick={() => handleExportGeometry("gpx")}
-                        className="flex h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface px-1.5 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
+                        className="flex ctl-h-7 items-center justify-center gap-1 rounded-md border border-line bg-surface px-1.5 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
                       >
                         <Download className="h-2.5 w-2.5 shrink-0" />
                         GPX
@@ -2324,7 +2324,7 @@ export default function LineRouteEditorPanel({
                       onClick={() => void handleRefreshRemote()}
                       disabled={refreshingRemote}
                       title="Pobierz najnowsze opublikowane trasy"
-                      className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:text-ink"
+                      className="flex ctl-h-7 shrink-0 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:text-ink"
                     >
                       <RefreshCw className={cn("h-3 w-3", refreshingRemote && "animate-spin")} />
                       Odśwież
@@ -2354,7 +2354,7 @@ export default function LineRouteEditorPanel({
                         onChange={(e) => setGhConfig((c) => ({ ...c, owner: e.target.value }))}
                         placeholder="Owner (Drytcha)"
                         aria-label="Właściciel repozytorium GitHub"
-                        className="h-7 rounded-md border border-line bg-raised px-2 text-mini font-semibold text-ink outline-none focus:border-brand/60"
+                        className="ctl-h-7 rounded-md border border-line bg-raised px-2 text-mini font-semibold text-ink outline-none focus:border-brand/60"
                       />
                       <input
                         type="text"
@@ -2362,7 +2362,7 @@ export default function LineRouteEditorPanel({
                         onChange={(e) => setGhConfig((c) => ({ ...c, repo: e.target.value }))}
                         placeholder="Repo (Mapa2)"
                         aria-label="Nazwa repozytorium GitHub"
-                        className="h-7 rounded-md border border-line bg-raised px-2 text-mini font-semibold text-ink outline-none focus:border-brand/60"
+                        className="ctl-h-7 rounded-md border border-line bg-raised px-2 text-mini font-semibold text-ink outline-none focus:border-brand/60"
                       />
                     </div>
 
@@ -2378,7 +2378,7 @@ export default function LineRouteEditorPanel({
                         placeholder="github_pat_… (token zapisu)"
                         aria-label="Token GitHub Personal Access Token"
                         autoComplete="off"
-                        className="h-7 min-w-0 flex-1 rounded-md border border-line bg-raised px-2 text-mini font-semibold text-ink outline-none focus:border-brand/60"
+                        className="ctl-h-7 min-w-0 flex-1 rounded-md border border-line bg-raised px-2 text-mini font-semibold text-ink outline-none focus:border-brand/60"
                       />
                       {ghConfig.token && (
                         <button
@@ -2389,7 +2389,7 @@ export default function LineRouteEditorPanel({
                             onToast("Usunięto token GitHub z tej przeglądarki.");
                           }}
                           title="Zapomnij token"
-                          className="h-7 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-mute hover:text-warning"
+                          className="ctl-h-7 items-center rounded-md border border-line bg-raised px-2 text-tiny font-bold text-mute hover:text-warning"
                         >
                           Usuń
                         </button>
@@ -2423,7 +2423,7 @@ export default function LineRouteEditorPanel({
                       data-testid="editor-publish-github"
                       disabled={publishing || !ghConfig.token.trim()}
                       onClick={() => void handlePublishAllToGitHub()}
-                      className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] bg-brand px-2.5 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-45"
+                      className="flex ctl-h-8 w-full items-center justify-center gap-1.5 rounded-[10px] bg-brand px-2.5 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-45"
                     >
                       {publishing ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -2443,21 +2443,21 @@ export default function LineRouteEditorPanel({
                       <button
                         type="button"
                         onClick={handleDownloadJson}
-                        className="flex h-7 items-center justify-center gap-1 rounded-md border border-line bg-raised text-tiny font-bold text-ink-soft hover:text-ink"
+                        className="flex ctl-h-7 items-center justify-center gap-1 rounded-md border border-line bg-raised text-tiny font-bold text-ink-soft hover:text-ink"
                       >
                         <Download className="h-3 w-3" /> Pobierz JSON
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleCopyJson()}
-                        className="flex h-7 items-center justify-center gap-1 rounded-md border border-line bg-raised text-tiny font-bold text-ink-soft hover:text-ink"
+                        className="flex ctl-h-7 items-center justify-center gap-1 rounded-md border border-line bg-raised text-tiny font-bold text-ink-soft hover:text-ink"
                       >
                         <Copy className="h-3 w-3" /> Kopiuj JSON
                       </button>
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="flex h-7 items-center justify-center gap-1 rounded-md border border-line bg-raised text-tiny font-bold text-ink-soft hover:text-ink"
+                        className="flex ctl-h-7 items-center justify-center gap-1 rounded-md border border-line bg-raised text-tiny font-bold text-ink-soft hover:text-ink"
                       >
                         <Upload className="h-3 w-3" /> Importuj JSON
                       </button>
@@ -2465,7 +2465,7 @@ export default function LineRouteEditorPanel({
                         href={githubWebEditUrl(ghConfig)}
                         target="_blank"
                         rel="noreferrer"
-                        className="flex h-7 items-center justify-center gap-1 rounded-md border border-line bg-raised text-tiny font-bold text-brand-ink hover:border-brand/50"
+                        className="flex ctl-h-7 items-center justify-center gap-1 rounded-md border border-line bg-raised text-tiny font-bold text-brand-ink hover:border-brand/50"
                       >
                         <ExternalLink className="h-3 w-3" /> Edytuj w GitHub
                       </a>
@@ -2522,7 +2522,7 @@ export default function LineRouteEditorPanel({
                               className="flex w-full items-start gap-2 rounded-[10px] border border-line bg-raised/50 px-2.5 py-2 text-left transition-colors hover:border-brand/50"
                             >
                               <span
-                                className="metric mt-0.5 grid h-6 min-w-[28px] shrink-0 place-items-center rounded px-1 text-2sm font-extrabold"
+                                className="metric mt-0.5 grid ctl-h-6 min-w-[28px] shrink-0 place-items-center rounded px-1 text-2sm font-extrabold"
                                 style={{
                                   backgroundColor: lineMeta?.color ?? "#0d4f3b",
                                   color: lineMeta?.textColor ?? "#ffffff",

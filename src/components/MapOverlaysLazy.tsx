@@ -280,7 +280,7 @@ export const MapQuickBar = memo(function MapQuickBar({
       }}
       className={cn(
         MAP_HUD_SURFACE,
-        "flex h-10 max-w-full items-center gap-1.5 px-1.5",
+        "flex ctl-h-10 max-w-full items-center gap-1.5 px-1.5",
         searchExpanded ? "w-[min(330px,calc(100vw-72px))]" : "w-fit",
       )}
     >
@@ -502,7 +502,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                 aria-pressed={showLiveBuses}
                 onClick={onToggleLiveBuses}
                 className={cn(
-                  "flex min-h-7 items-center gap-1 rounded-[10px] px-2.5 py-1 text-2sm font-extrabold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                  "flex ctl-h-7 items-center gap-1 rounded-[10px] px-2.5 py-1 text-2sm font-extrabold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
                   showLiveBuses ? "bg-brand text-on-brand" : "bg-soft text-mute hover:text-ink",
                 )}
               >
@@ -537,7 +537,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                     aria-pressed={operatorFilter[item.id]}
                     onClick={() => onOperatorFilter(item.id)}
                     className={cn(
-                      "min-h-8 w-full rounded-[10px] px-2 py-1 text-left text-2sm font-bold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                      "ctl-h-8 items-center w-full rounded-[10px] px-2 py-1 text-left text-2sm font-bold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
                       operatorFilter[item.id]
                         ? "bg-brand-soft text-brand-ink"
                         : "text-mute hover:bg-soft hover:text-ink",
@@ -589,7 +589,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                   onClick={() => setLegendExpanded((v) => !v)}
                   title="Pokaż / ukryj legendę punktualności GPS"
                   aria-expanded={legendExpanded}
-                  className="flex min-h-8 w-full items-center gap-1.5 rounded-[10px] px-2 text-left text-2sm font-bold text-mute transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                  className="flex ctl-h-8 w-full items-center gap-1.5 rounded-[10px] px-2 text-left text-2sm font-bold text-mute transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                 >
                   {(["late-high", "late", "early-small", "early-big"] as DelayTone[]).map(
                     (tone) => (
@@ -634,7 +634,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           type="button"
           onClick={onToggleTrafficSignals}
           className={cn(
-            "pointer-events-auto flex h-8 w-fit shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-tiny font-extrabold shadow-[0_8px_24px_rgba(13,42,28,0.12)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+            "pointer-events-auto flex ctl-h-8 w-fit shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-tiny font-extrabold shadow-[0_8px_24px_rgba(13,42,28,0.12)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
             showTrafficSignals
               ? "border-amber-500/40 bg-surface/94 text-amber-700 dark:text-amber-300"
               : "border-line/80 bg-surface/94 text-mute",
@@ -651,7 +651,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           onClick={onToggleTurnarounds}
           title="Miejsca na zawrócenie wozu ≥ 12 m: ronda i duże skrzyżowania"
           className={cn(
-            "pointer-events-auto flex h-8 w-fit shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-tiny font-extrabold shadow-[0_8px_24px_rgba(13,42,28,0.12)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+            "pointer-events-auto flex ctl-h-8 w-fit shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-tiny font-extrabold shadow-[0_8px_24px_rgba(13,42,28,0.12)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
             showTurnarounds
               ? "border-sky-500/40 bg-surface/94 text-sky-700 dark:text-sky-300"
               : "border-line/80 bg-surface/94 text-mute",
@@ -981,7 +981,7 @@ export function LiveBusCard({
           )}
         >
           <span
-            className="metric mt-px grid min-h-8 min-w-[34px] shrink-0 place-items-center rounded-lg px-1.5 py-0.5 text-body font-extrabold leading-tight shadow-xs"
+            className="metric mt-px grid ctl-h-8 min-w-[34px] shrink-0 place-items-center rounded-lg px-1.5 py-0.5 text-body font-extrabold leading-tight shadow-xs"
             style={{
               backgroundColor: style.bg,
               color: style.fg,
@@ -1036,7 +1036,7 @@ export function LiveBusCard({
                 <span className="font-mono text-brand-ink">{vehNum}</span>
                 <span
                   aria-hidden="true"
-                  className="grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full border border-line-strong bg-surface/80 text-tiny font-extrabold leading-none text-mute transition-colors group-hover/identity:border-brand/45 group-hover/identity:text-brand-ink"
+                  className="grid ctl-h-3.5 min-w-3.5 shrink-0 place-items-center rounded-full border border-line-strong bg-surface/80 text-tiny font-extrabold leading-none text-mute transition-colors group-hover/identity:border-brand/45 group-hover/identity:text-brand-ink"
                 >
                   i
                 </span>
@@ -1205,7 +1205,7 @@ export function LiveBusCard({
                         : undefined
                     }
                     className={cn(
-                      "min-h-6 rounded-[7px] border px-2 py-1 text-mini font-extrabold leading-tight transition-colors",
+                      "ctl-h-6 items-center rounded-[7px] border px-2 py-1 text-mini font-extrabold leading-tight transition-colors",
                       bus.operatorKey === operator.key
                         ? "border-transparent"
                         : "border-line bg-surface text-ink-soft hover:bg-raised",
@@ -1347,7 +1347,7 @@ export function LiveBusCard({
             <button
               type="button"
               onClick={() => onOpenKursowka(bus.dutyCode!)}
-              className="flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-brand px-2 py-1 text-2sm font-extrabold leading-tight text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              className="flex ctl-h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-brand px-2 py-1 text-2sm font-extrabold leading-tight text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               <BusFront className="h-3.5 w-3.5" />
               Wszystkie kursy {bus.dutyCode}
@@ -1362,7 +1362,7 @@ export function LiveBusCard({
               title={isFavorite ? "Usuń z ulubionych" : "Dodaj do ulubionych"}
               data-testid="favorite-bus-toggle"
               className={cn(
-                "flex min-h-8 w-full shrink-0 items-center gap-2 rounded-[10px] border border-line bg-surface px-2 text-left transition-colors hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                "flex ctl-h-8 w-full shrink-0 items-center gap-2 rounded-[10px] border border-line bg-surface px-2 text-left transition-colors hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
                 isFavorite ? "text-rose-600" : "text-ink-soft hover:text-rose-600",
               )}
             >
@@ -1373,7 +1373,7 @@ export function LiveBusCard({
           <button
             type="button"
             onClick={onCenter}
-            className="flex min-h-8 w-full shrink-0 items-center gap-2 rounded-[10px] border border-line bg-surface px-2 text-left text-ink-soft hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+            className="flex ctl-h-8 w-full shrink-0 items-center gap-2 rounded-[10px] border border-line bg-surface px-2 text-left text-ink-soft hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             title="Wyśrodkuj na autobusie"
             aria-label="Wyśrodkuj na autobusie"
           >
@@ -1529,7 +1529,7 @@ export const MapContextMenu = forwardRef<
         role="menuitem"
         data-testid="context-set-start"
         onClick={onSetStart}
-        className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm2 font-bold text-ink transition-colors hover:bg-raised focus-visible:bg-raised focus-visible:outline-none"
+        className="flex ctl-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm2 font-bold text-ink transition-colors hover:bg-raised focus-visible:bg-raised focus-visible:outline-none"
       >
         {isPlanner ? (
           <Crosshair className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
@@ -1551,7 +1551,7 @@ export const MapContextMenu = forwardRef<
         role="menuitem"
         data-testid="context-set-destination"
         onClick={onSetEnd}
-        className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm2 font-bold text-ink transition-colors hover:bg-raised focus-visible:bg-raised focus-visible:outline-none"
+        className="flex ctl-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm2 font-bold text-ink transition-colors hover:bg-raised focus-visible:bg-raised focus-visible:outline-none"
       >
         {isPlanner ? (
           <Flag className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
@@ -1579,7 +1579,7 @@ export const MapContextMenu = forwardRef<
               role="menuitem"
               data-testid="context-save-place"
               onClick={onSavePlace}
-              className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-2sm font-semibold text-ink-soft transition-colors hover:bg-raised hover:text-ink focus-visible:bg-raised focus-visible:outline-none"
+              className="flex ctl-h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-2sm font-semibold text-ink-soft transition-colors hover:bg-raised hover:text-ink focus-visible:bg-raised focus-visible:outline-none"
             >
               <Bookmark className="h-3.5 w-3.5 shrink-0 text-brand-ink" strokeWidth={2.2} />
               <span className="min-w-0 flex-1 truncate">Zapisz w moich miejscach</span>
@@ -1591,7 +1591,7 @@ export const MapContextMenu = forwardRef<
               role="menuitem"
               data-testid="context-swap-points"
               onClick={onSwap}
-              className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-2sm font-semibold text-ink-soft transition-colors hover:bg-raised hover:text-ink focus-visible:bg-raised focus-visible:outline-none"
+              className="flex ctl-h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-2sm font-semibold text-ink-soft transition-colors hover:bg-raised hover:text-ink focus-visible:bg-raised focus-visible:outline-none"
             >
               <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-mute" strokeWidth={2.2} />
               <span className="min-w-0 flex-1 truncate">Zamień start z celem</span>
@@ -1603,7 +1603,7 @@ export const MapContextMenu = forwardRef<
               role="menuitem"
               data-testid="context-clear-points"
               onClick={onClear}
-              className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-2sm font-semibold text-danger transition-colors hover:bg-raised focus-visible:bg-raised focus-visible:outline-none"
+              className="flex ctl-h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-2sm font-semibold text-danger transition-colors hover:bg-raised focus-visible:bg-raised focus-visible:outline-none"
             >
               <Trash2 className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} />
               <span className="min-w-0 flex-1 truncate">Wyczyść start i cel</span>
@@ -1688,7 +1688,7 @@ export function MapDrawingBanner({
       <button
         type="button"
         onClick={onDone}
-        className="mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-2sm font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+        className="mt-2 flex ctl-h-8 w-full items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-2sm font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
       >
         <Check className="h-3 w-3" /> Gotowe, wyznacz trasę
       </button>
@@ -1766,7 +1766,7 @@ export function NavigationHud({
           <button
             type="button"
             onClick={active ? onToggle : onStart}
-            className="flex h-5 items-center gap-1 rounded bg-highlight px-2 text-tiny font-extrabold text-[#16240f]"
+            className="flex ctl-h-5 items-center gap-1 rounded bg-highlight px-2 text-tiny font-extrabold text-[#16240f]"
           >
             {active && playing ? (
               <Pause className="h-2.5 w-2.5" fill="currentColor" strokeWidth={0} />
@@ -1827,7 +1827,7 @@ export function NavigationHud({
             <button
               type="button"
               onClick={active ? onToggle : onStart}
-              className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-mini font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              className="flex ctl-h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-mini font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               {active && playing ? (
                 <Pause className="h-3 w-3" fill="currentColor" strokeWidth={0} />
@@ -2169,7 +2169,7 @@ export function BusStopCard({
                 <button
                   type="button"
                   onClick={onSetEnd}
-                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-2sm font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 active:translate-y-px"
+                  className="flex ctl-h-8 w-full items-center justify-center gap-1.5 rounded-[10px] bg-highlight text-2sm font-extrabold text-[#16240f] transition-all hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 active:translate-y-px"
                 >
                   <Flag className="h-3.5 w-3.5" strokeWidth={2.4} />
                   Jedź tutaj
@@ -2178,7 +2178,7 @@ export function BusStopCard({
                   <button
                     type="button"
                     onClick={onSetStart}
-                    className="flex h-8 items-center justify-center gap-1 rounded-[10px] border border-line bg-surface text-mini font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                    className="flex ctl-h-8 items-center justify-center gap-1 rounded-[10px] border border-line bg-surface text-mini font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                   >
                     <Crosshair className="h-2.5 w-2.5" /> Start stąd
                   </button>
@@ -2186,7 +2186,7 @@ export function BusStopCard({
                     type="button"
                     onClick={onAddVia}
                     disabled={!canAdd}
-                    className="flex h-8 items-center justify-center gap-1 rounded-[10px] border border-line bg-surface text-mini font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-45"
+                    className="flex ctl-h-8 items-center justify-center gap-1 rounded-[10px] border border-line bg-surface text-mini font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <Plus className="h-2.5 w-2.5" /> Dodaj jako punkt trasy
                   </button>
@@ -2195,7 +2195,7 @@ export function BusStopCard({
                   <button
                     type="button"
                     onClick={onCenter}
-                    className="flex h-8 items-center justify-center gap-1 rounded-[10px] border border-line bg-surface text-mini font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                    className="flex ctl-h-8 items-center justify-center gap-1 rounded-[10px] border border-line bg-surface text-mini font-bold text-ink-soft transition-colors hover:border-line-strong hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                   >
                     <Maximize2 className="h-2.5 w-2.5" /> Pokaż na mapie
                   </button>
@@ -2210,7 +2210,7 @@ export function BusStopCard({
               <button
                 type="button"
                 onClick={onSetTripStart}
-                className="flex h-7 min-w-0 items-center justify-center gap-1 rounded-lg border border-line bg-raised px-2 text-mini font-bold text-ink transition-colors hover:border-cyan-500/50 hover:bg-cyan-500/10"
+                className="flex ctl-h-7 min-w-0 items-center justify-center gap-1 rounded-lg border border-line bg-raised px-2 text-mini font-bold text-ink transition-colors hover:border-cyan-500/50 hover:bg-cyan-500/10"
               >
                 <span className="h-2 w-2 shrink-0 rounded-full bg-cyan-600" />
                 <span className="truncate">Start stąd</span>
@@ -2220,7 +2220,7 @@ export function BusStopCard({
               <button
                 type="button"
                 onClick={onSetTripEnd}
-                className="flex h-8 min-w-0 items-center justify-center gap-1 rounded-[10px] border border-line bg-raised px-2 text-mini font-bold text-ink transition-colors hover:border-rose-500/50 hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                className="flex ctl-h-8 min-w-0 items-center justify-center gap-1 rounded-[10px] border border-line bg-raised px-2 text-mini font-bold text-ink transition-colors hover:border-rose-500/50 hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
               >
                 <span className="h-2 w-2 shrink-0 rounded-full bg-rose-600" />
                 <span className="truncate">Cel tutaj</span>

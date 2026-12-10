@@ -87,7 +87,7 @@ export default function BrigadePanel({
                 placeholder="np. 2"
                 aria-label="Numer linii"
                 autoComplete="off"
-                className="mt-1 h-8 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2.5 font-mono text-body font-bold text-ink outline-none placeholder:font-sans placeholder:font-medium placeholder:text-mute focus:border-brand/50 focus:bg-surface"
+                className="mt-1 ctl-h-8 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2.5 font-mono text-body font-bold text-ink outline-none placeholder:font-sans placeholder:font-medium placeholder:text-mute focus:border-brand/50 focus:bg-surface"
               />
             </label>
             <label className="min-w-0">
@@ -101,7 +101,7 @@ export default function BrigadePanel({
                 placeholder="np. 02/01"
                 aria-label="Numer służby / brygady"
                 autoComplete="off"
-                className="mt-1 h-8 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2.5 font-mono text-body font-bold text-ink outline-none placeholder:font-sans placeholder:font-medium placeholder:text-mute focus:border-brand/50 focus:bg-surface"
+                className="mt-1 ctl-h-8 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2.5 font-mono text-body font-bold text-ink outline-none placeholder:font-sans placeholder:font-medium placeholder:text-mute focus:border-brand/50 focus:bg-surface"
               />
             </label>
           </div>
@@ -127,7 +127,7 @@ export default function BrigadePanel({
                     ? "Najpierw wyznacz trasę"
                     : `Zapisz trasę jako ${title}`
               }
-              className="flex h-7 shrink-0 items-center gap-1 rounded-[10px] border border-brand/25 bg-brand-soft px-2.5 text-2sm font-bold text-brand-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-45"
+              className="flex ctl-h-7 shrink-0 items-center gap-1 rounded-[10px] border border-brand/25 bg-brand-soft px-2.5 text-2sm font-bold text-brand-ink transition-colors hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <BookmarkPlus className="h-3 w-3" />
               Zapisz brygadę

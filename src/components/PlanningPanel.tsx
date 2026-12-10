@@ -215,7 +215,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
           type="button"
           onClick={props.onOpenPdf}
           disabled={!props.exportReady}
-          className="mb-2.5 flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-brand/30 bg-brand-soft px-3.5 py-2 text-left text-body font-bold text-brand-ink transition-colors hover:border-brand/55 disabled:cursor-not-allowed disabled:opacity-50"
+          className="mb-2.5 flex ctl-h-10 w-full items-center justify-between gap-2 rounded-xl border border-brand/30 bg-brand-soft px-3.5 py-2 text-left text-body font-bold text-brand-ink transition-colors hover:border-brand/55 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <span className="flex items-center gap-2">
             <FileDown className="h-4 w-4 shrink-0" /> Pobierz trasę PDF
@@ -241,7 +241,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
                   type="button"
                   data-testid="open-line-route-editor"
                   onClick={props.onOpenLineEditor}
-                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
+                  className="flex ctl-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <Pencil className="h-4 w-4 shrink-0 text-brand-ink" />
@@ -260,7 +260,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
                   type="button"
                   data-testid="open-schedule-diff"
                   onClick={props.onOpenScheduleDiff}
-                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
+                  className="flex ctl-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <GitCompareArrows className="h-4 w-4 shrink-0 text-brand-ink" />
@@ -277,7 +277,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
                   type="button"
                   data-testid="open-ns-nh-diff"
                   onClick={props.onOpenNsNhDiff}
-                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-amber-500/35 bg-amber-500/8 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-amber-500/60 hover:bg-amber-500/15"
+                  className="flex ctl-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-amber-500/35 bg-amber-500/8 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-amber-500/60 hover:bg-amber-500/15"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <ShoppingBag className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
@@ -294,7 +294,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
                   type="button"
                   data-testid="open-route-audit"
                   onClick={props.onOpenRouteAudit}
-                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-rose-500/50 hover:bg-rose-500/8"
+                  className="flex ctl-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-rose-500/50 hover:bg-rose-500/8"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <ShieldAlert className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
@@ -311,7 +311,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
                   type="button"
                   data-testid="open-custom-gtfs-builder"
                   onClick={props.onOpenCustomGtfsBuilder}
-                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
+                  className="flex ctl-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <FileArchive className="h-4 w-4 shrink-0 text-brand-ink" />
@@ -357,7 +357,7 @@ export default function PlanningPanel(props: PlanningPanelProps) {
               type="button"
               onClick={props.onFit}
               aria-label="Dopasuj trasę do widoku"
-              className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-soft/80 px-3 text-body font-bold text-ink transition-colors hover:bg-soft"
+              className="flex ctl-h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-soft/80 px-3 text-body font-bold text-ink transition-colors hover:bg-soft"
             >
               <Maximize2 className="h-4 w-4 text-brand-ink" />
               Dopasuj trasę do widoku mapy

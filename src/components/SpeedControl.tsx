@@ -63,7 +63,7 @@ export default function SpeedControl({
           <div className="mt-2 flex items-center gap-2">
             <div
               className={cn(
-                "flex h-9 w-[106px] shrink-0 items-center gap-1 rounded-lg border bg-raised px-2 focus-within:border-brand/50",
+                "flex ctl-h-9 w-[106px] shrink-0 items-center gap-1 rounded-lg border bg-raised px-2 focus-within:border-brand/50",
                 valid ? "border-line" : "border-danger",
               )}
             >

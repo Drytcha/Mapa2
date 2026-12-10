@@ -116,7 +116,7 @@ export default function KursowkiDialog({
                 data-testid="kursowki-open-ns-nh-diff"
                 onClick={onOpenNsNhDiff}
                 title="Porównaj rozkład niedzieli niehandlowej (NS) z niedzielą handlową (NH)"
-                className="flex h-7 items-center gap-1 rounded-lg bg-amber-500/12 px-2.5 text-2sm font-bold text-amber-800 transition-colors hover:bg-amber-500/20 dark:text-amber-200"
+                className="flex ctl-h-7 items-center gap-1 rounded-lg bg-amber-500/12 px-2.5 text-2sm font-bold text-amber-800 transition-colors hover:bg-amber-500/20 dark:text-amber-200"
               >
                 <ShoppingBag className="h-3.5 w-3.5" />
                 <span>NS vs NH</span>
@@ -126,7 +126,7 @@ export default function KursowkiDialog({
               type="button"
               onClick={handleSyncGtfs}
               disabled={syncing}
-              className="flex h-7 items-center gap-1 rounded-lg bg-soft px-2.5 text-2sm font-bold text-ink-soft transition-colors hover:text-brand-ink disabled:opacity-50"
+              className="flex ctl-h-7 items-center gap-1 rounded-lg bg-soft px-2.5 text-2sm font-bold text-ink-soft transition-colors hover:text-brand-ink disabled:opacity-50"
             >
               {syncing ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -200,7 +200,7 @@ export default function KursowkiDialog({
               data-testid="kursowki-open-ns-nh-diff"
               onClick={onOpenNsNhDiff}
               title="Porównaj rozkład niedzieli niehandlowej (NS) z niedzielą handlową (NH)"
-              className="flex h-6 items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 text-mini font-bold text-amber-800 transition-colors hover:border-amber-500 hover:bg-amber-500/20 dark:text-amber-200"
+              className="flex ctl-h-6 items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 text-mini font-bold text-amber-800 transition-colors hover:border-amber-500 hover:bg-amber-500/20 dark:text-amber-200"
             >
               <ShoppingBag className="h-3 w-3" />
               <span>NS vs NH</span>
@@ -213,7 +213,7 @@ export default function KursowkiDialog({
               disabled={syncing}
               title="Pobierz najnowsze archiwa GTFS (full, 1 - SKA, 2 - MZUK) prosto z gtfs.walbrzych.eu"
               className={cn(
-                "flex h-6 items-center gap-1 rounded-md border border-line bg-raised px-2 text-mini font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink disabled:opacity-50",
+                "flex ctl-h-6 items-center gap-1 rounded-md border border-line bg-raised px-2 text-mini font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink disabled:opacity-50",
               )}
             >
               {syncing ? (

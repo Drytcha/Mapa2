@@ -226,7 +226,7 @@ export default function RouteAuditDialog({
             data-testid="audit-show-map-all"
             disabled={!problematicFiltered.length}
             onClick={handleShowAllErrorsOnMap}
-            className="flex h-7 items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/10 px-2.5 text-mini font-extrabold text-rose-700 transition-colors hover:border-rose-500/60 disabled:opacity-45 dark:text-rose-300"
+            className="flex ctl-h-7 items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/10 px-2.5 text-mini font-extrabold text-rose-700 transition-colors hover:border-rose-500/60 disabled:opacity-45 dark:text-rose-300"
           >
             <MapPinned className="h-3 w-3" />
             Mapa błędów ({problematicFiltered.length})
@@ -236,7 +236,7 @@ export default function RouteAuditDialog({
             data-testid="audit-rescan"
             disabled={loading}
             onClick={() => void scan()}
-            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-mini font-bold text-ink-soft hover:border-brand/50 hover:text-ink disabled:opacity-45"
+            className="flex ctl-h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-mini font-bold text-ink-soft hover:border-brand/50 hover:text-ink disabled:opacity-45"
           >
             <RefreshCw className={cn("h-3 w-3", loading && "animate-spin")} />
             Skanuj
@@ -246,7 +246,7 @@ export default function RouteAuditDialog({
             data-testid="audit-export-csv"
             disabled={!report}
             onClick={handleExportCsv}
-            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-mini font-bold text-ink-soft hover:border-brand/50 hover:text-ink disabled:opacity-45"
+            className="flex ctl-h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-mini font-bold text-ink-soft hover:border-brand/50 hover:text-ink disabled:opacity-45"
           >
             <Download className="h-3 w-3" />
             CSV
@@ -435,7 +435,7 @@ export default function RouteAuditDialog({
                 type="button"
                 onClick={() => setLineFilter("ALL")}
                 className={cn(
-                  "h-6 rounded-md border px-2 text-tiny font-extrabold transition-colors",
+                  "ctl-h-6 items-center rounded-md border px-2 text-tiny font-extrabold transition-colors",
                   lineFilter === "ALL"
                     ? "border-brand bg-brand text-on-brand"
                     : "border-line bg-surface text-ink-soft hover:text-ink",
@@ -453,7 +453,7 @@ export default function RouteAuditDialog({
                     data-testid={`audit-line-${line.lineShort}`}
                     onClick={() => setLineFilter(active ? "ALL" : line.lineShort)}
                     className={cn(
-                      "relative flex h-6 min-w-[30px] items-center justify-center gap-1 rounded-md px-1.5 text-2sm font-extrabold transition-all",
+                      "relative flex ctl-h-6 min-w-[30px] items-center justify-center gap-1 rounded-md px-1.5 text-2sm font-extrabold transition-all",
                       active
                         ? "ring-2 ring-brand ring-offset-1 ring-offset-surface"
                         : issueCount === 0
@@ -499,7 +499,7 @@ export default function RouteAuditDialog({
                     data-testid={`audit-kind-${pill.id}`}
                     onClick={() => setKindFilter(pill.id)}
                     className={cn(
-                      "h-6 rounded-md border px-2 text-tiny font-bold transition-colors",
+                      "ctl-h-6 items-center rounded-md border px-2 text-tiny font-bold transition-colors",
                       kindFilter === pill.id
                         ? "border-brand bg-brand/12 text-brand-ink"
                         : "border-line bg-surface text-ink-soft hover:text-ink",
@@ -540,7 +540,7 @@ export default function RouteAuditDialog({
                 Ukryj poprawione
               </label>
 
-              <div className="ml-auto flex h-7 min-w-[170px] items-center gap-1.5 rounded-md border border-line bg-surface px-2 focus-within:border-brand/60">
+              <div className="ml-auto flex ctl-h-7 min-w-[170px] items-center gap-1.5 rounded-md border border-line bg-surface px-2 focus-within:border-brand/60">
                 <Search className="h-3 w-3 shrink-0 text-mute" />
                 <input
                   data-search-field
@@ -602,7 +602,7 @@ export default function RouteAuditDialog({
                   >
                     <div className="flex flex-wrap items-start gap-2.5">
                       <span
-                        className="metric grid h-8 min-w-[36px] shrink-0 place-items-center rounded-md px-2 text-body font-extrabold"
+                        className="metric grid ctl-h-8 min-w-[36px] shrink-0 place-items-center rounded-md px-2 text-body font-extrabold"
                         style={{
                           backgroundColor: variant.lineColor,
                           color: variant.lineTextColor,
@@ -702,7 +702,7 @@ export default function RouteAuditDialog({
                           type="button"
                           data-testid="audit-show-on-map"
                           onClick={() => handleShowVariantOnMap(variant)}
-                          className="flex h-8 items-center gap-1 rounded-lg border border-line bg-raised px-2.5 text-mini font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
+                          className="flex ctl-h-8 items-center gap-1 rounded-lg border border-line bg-raised px-2.5 text-mini font-bold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
                         >
                           <Eye className="h-3 w-3" />
                           Mapa
@@ -714,7 +714,7 @@ export default function RouteAuditDialog({
                             onFixInEditor(variant.lineShort, variant.variantKey);
                             onClose();
                           }}
-                          className="flex h-8 items-center gap-1 rounded-lg bg-brand px-2.5 text-mini font-extrabold text-on-brand transition-opacity hover:opacity-90"
+                          className="flex ctl-h-8 items-center gap-1 rounded-lg bg-brand px-2.5 text-mini font-extrabold text-on-brand transition-opacity hover:opacity-90"
                         >
                           <Pencil className="h-3 w-3" />
                           Napraw w edytorze

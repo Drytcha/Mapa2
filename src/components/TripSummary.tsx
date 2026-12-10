@@ -354,7 +354,7 @@ export function VehicleComparison({
       {!collapsed && (
         <>
           <div className="px-2 pt-1">
-            <div className="grid grid-cols-[minmax(0,1fr)_61px_72px_54px] items-center gap-1 px-1.5 py-1.5 text-tiny font-extrabold uppercase tracking-[0.12em] text-mute">
+            <div className="grid grid-cols-[minmax(0,1fr)_5.08em_6em_4.5em] items-center gap-1 px-1.5 py-1.5 text-tiny font-extrabold uppercase tracking-[0.12em] text-mute">
               <span>Pojazd</span>
               <span className="text-right">Czas</span>
               <span className="text-right">Dystans</span>
@@ -376,7 +376,7 @@ export function VehicleComparison({
                     aria-pressed={selected}
                     title={`${metric.profile?.description ?? profileName} · ${metric.profile?.note ?? "Własna flota"}`}
                     className={cn(
-                      "grid grid-cols-[minmax(0,1fr)_61px_72px_54px] items-center gap-1 rounded-md px-1.5 py-[5.5px] text-left transition-colors",
+                      "grid grid-cols-[minmax(0,1fr)_5.08em_6em_4.5em] items-center gap-1 rounded-md px-1.5 py-[5.5px] text-left transition-colors",
                       selected ? "bg-brand-soft" : "hover:bg-raised",
                     )}
                   >

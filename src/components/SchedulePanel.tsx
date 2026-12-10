@@ -194,7 +194,7 @@ export default function SchedulePanel({
                 onClick={() => update({ mode: mode.id })}
                 aria-pressed={settings.mode === mode.id}
                 className={cn(
-                  "h-8 flex-1 rounded-md text-sm2 font-bold transition-colors",
+                  "ctl-h-8 flex-1 items-center rounded-md text-sm2 font-bold transition-colors",
                   settings.mode === mode.id
                     ? "bg-brand text-on-brand shadow-sm"
                     : "text-mute hover:text-ink",
@@ -226,7 +226,7 @@ export default function SchedulePanel({
                   value={settings.date}
                   onChange={(e) => update({ date: e.target.value })}
                   aria-label="Data przejazdu"
-                  className="mt-1 h-9 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2 text-sm2 font-bold text-ink outline-none focus:border-brand"
+                  className="mt-1 ctl-h-9 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2 text-sm2 font-bold text-ink outline-none focus:border-brand"
                 />
               </label>
               <label className="min-w-0">
@@ -241,7 +241,7 @@ export default function SchedulePanel({
                   aria-label={
                     settings.mode === "arrival" ? "Godzina przyjazdu na metę" : "Godzina wyjazdu"
                   }
-                  className="mt-1 h-9 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2 text-md font-bold text-ink outline-none focus:border-brand"
+                  className="mt-1 ctl-h-9 w-full min-w-0 rounded-[10px] border border-line bg-raised px-2 text-md font-bold text-ink outline-none focus:border-brand"
                 />
               </label>
             </div>
@@ -256,7 +256,7 @@ export default function SchedulePanel({
                 onChange={(e) =>
                   update({ occurrence: e.target.value as ScheduleSettings["occurrence"] })
                 }
-                className="mt-1 h-9 w-full rounded-[10px] border border-line bg-raised px-2 text-2sm text-ink"
+                className="mt-1 ctl-h-9 w-full rounded-[10px] border border-line bg-raised px-2 text-2sm text-ink"
               >
                 <option value="earlier">Pierwsze wystąpienie (czas letni)</option>
                 <option value="later">Drugie wystąpienie (czas zimowy)</option>
@@ -269,7 +269,7 @@ export default function SchedulePanel({
               <span className="flex items-center gap-1.5 text-2sm font-semibold text-ink-soft">
                 <Timer className="h-3 w-3 text-mute" /> Zapas przed terminem
               </span>
-              <span className="flex h-8 w-24 items-center gap-1 rounded-md border border-line bg-raised px-2">
+              <span className="flex ctl-h-8 w-[6.5em] items-center gap-1 rounded-md border border-line bg-raised px-2">
                 <input
                   type="number"
                   min="0"

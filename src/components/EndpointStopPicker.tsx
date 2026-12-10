@@ -57,7 +57,7 @@ export default function EndpointStopPicker({
           setLimit(30);
         }}
         className={cn(
-          "flex min-h-8 w-full items-center justify-between gap-1.5 rounded-md border px-2 text-left text-2sm font-bold transition-colors",
+          "flex ctl-h-8 w-full items-center justify-between gap-1.5 rounded-md border px-2 text-left text-2sm font-bold transition-colors",
           open
             ? "border-brand/40 bg-brand-soft text-brand-ink"
             : "border-line text-ink-soft hover:bg-raised hover:text-brand-ink",
@@ -79,7 +79,7 @@ export default function EndpointStopPicker({
             isEnd ? "Przystanki do wyboru jako meta B" : "Przystanki do wyboru jako start A"
           }
         >
-          <div className="flex h-9 items-center gap-1.5 rounded-lg border border-line bg-raised px-2 focus-within:border-brand/50">
+          <div className="flex ctl-h-9 items-center gap-1.5 rounded-lg border border-line bg-raised px-2 focus-within:border-brand/50">
             <Search className="h-3 w-3 shrink-0 text-mute" />
             <input
               data-search-field
@@ -192,7 +192,7 @@ export default function EndpointStopPicker({
                 <button
                   type="button"
                   onClick={() => setLimit((current) => current + 30)}
-                  className="my-2 h-8 w-full rounded-md bg-soft text-2sm font-bold text-brand-ink"
+                  className="my-2 ctl-h-8 items-center w-full rounded-md bg-soft text-2sm font-bold text-brand-ink"
                 >
                   Pokaż kolejne przystanki ({filtered.length - limit})
                 </button>

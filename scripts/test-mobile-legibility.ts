@@ -71,7 +71,9 @@ const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 
 // ── 3. Godziny nie mogą się nakładać: brak ucięcia wysokości ─────────────
 {
   const source = await read("src/components/GtfsSchedule.tsx");
-  // `h-5` bez `min-h-5` obcina tekst wyższy od 20 px (badge linii).
+  // `h-5` obcinało tekst wyższy od 20 px (badge linii). Od 2026-12 badge ma
+  // `ctl-h-5`: ta sama baza 20 px, ale wysokość rośnie z „A+” — sam
+  // `min-h-5` (stałe 20 px) nie wystarczał przy skali 1,5×.
   const badges = [...source.matchAll(/className="metric[^"]*h-5 min-w-5[^"]*"/g)].map(
     (match) => match[0],
   );
@@ -79,8 +81,8 @@ const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 
   for (const badge of badges) {
     assert.match(
       badge,
-      /min-h-5/,
-      `badge linii musi mieć min-h-5, żeby nie uciąć powiększonej cyfry: ${badge}`,
+      /(min-h-5|ctl-h-5)/,
+      `badge linii musi mieć skalowaną wysokość (ctl-h-5), żeby nie uciąć powiększonej cyfry: ${badge}`,
     );
   }
 }
