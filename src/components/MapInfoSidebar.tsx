@@ -64,7 +64,7 @@ import {
 } from "@/lib/favorites";
 import { Logo } from "./UI";
 import { SidebarViewBoundary } from "./SidebarViewBoundary";
-import { TextSizeGlyph, TextSizeStepButton } from "./TextSizeControls";
+import { TextSizeGlyph, TextSizeStepButton, textSizeStepLabel } from "./TextSizeControls";
 import type { TextSizeStepDirection } from "./TextSizeControls";
 import { TEXT_SCALE_LABELS, canStepTextScale, type TextScaleLevel } from "@/lib/textScale";
 
@@ -1039,14 +1039,14 @@ function MapInfoSidebarInner({
                   <>
                     <RailButton
                       testId="rail-text-size-down"
-                      label={`Zmniejsz rozmiar tekstu (teraz: ${TEXT_SCALE_LABELS[textScale]})`}
+                      label={textSizeStepLabel(-1, TEXT_SCALE_LABELS[textScale])}
                       disabled={!canStepTextScale(textScale, -1)}
                       onClick={() => onStepTextScale(-1)}
                       icon={<TextSizeGlyph direction={-1} />}
                     />
                     <RailButton
                       testId="rail-text-size-up"
-                      label={`Powiększ rozmiar tekstu (teraz: ${TEXT_SCALE_LABELS[textScale]})`}
+                      label={textSizeStepLabel(1, TEXT_SCALE_LABELS[textScale])}
                       disabled={!canStepTextScale(textScale, 1)}
                       onClick={() => onStepTextScale(1)}
                       icon={<TextSizeGlyph direction={1} />}
@@ -1730,7 +1730,7 @@ function MapInfoSidebarInner({
                   type="button"
                   onClick={onRefreshBusStops}
                   disabled={busLoading}
-                  aria-label="Pobierz przystanki dla bieżącego widoku mapy"
+                  aria-label={`Odśwież przystanki w kadrze (${mapStopCount}) — bieżący widok mapy`}
                   className="mt-2.5 flex ctl-h-9.5 w-full items-center justify-center gap-2 rounded-xl bg-soft/80 px-3 py-1.5 text-body font-semibold leading-tight text-ink transition-colors hover:bg-soft disabled:opacity-45"
                 >
                   {busLoading ? (

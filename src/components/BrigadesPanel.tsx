@@ -883,7 +883,7 @@ export default function BrigadesPanel({
             type="button"
             onClick={() => setDateId(shiftDateId(dateId, -1))}
             aria-label="Poprzedni dzień"
-            className="grid ctl-h-6 min-w-5 place-items-center rounded text-mute hover:bg-surface hover:text-ink"
+            className="grid ctl-h-6 min-w-6 place-items-center rounded text-mute hover:bg-surface hover:text-ink"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
@@ -913,7 +913,7 @@ export default function BrigadesPanel({
             type="button"
             onClick={() => setDateId(shiftDateId(dateId, 1))}
             aria-label="Następny dzień"
-            className="grid ctl-h-6 min-w-5 place-items-center rounded text-mute hover:bg-surface hover:text-ink"
+            className="grid ctl-h-6 min-w-6 place-items-center rounded text-mute hover:bg-surface hover:text-ink"
           >
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
@@ -987,7 +987,7 @@ export default function BrigadesPanel({
           >
             <span className="h-2 w-2 rounded-full bg-[#94a3b8]" />
             MZUK
-            <span className="metric text-tiny opacity-80">({operatorCounts.mzuk})</span>
+            <span className="metric text-tiny text-ink-soft">({operatorCounts.mzuk})</span>
           </button>
           <button
             type="button"
@@ -1002,7 +1002,7 @@ export default function BrigadesPanel({
           >
             <span className="h-2 w-2 rounded-full bg-[#94a3b8]" />
             ŚKA
-            <span className="metric text-tiny opacity-80">({operatorCounts.ska})</span>
+            <span className="metric text-tiny text-ink-soft">({operatorCounts.ska})</span>
           </button>
         </div>
 

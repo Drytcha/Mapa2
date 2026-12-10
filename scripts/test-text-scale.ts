@@ -292,7 +292,9 @@ assert.equal(isTextScaleLevel("__proto__"), false);
   assert.ok(!isDisabled(buttonTag(railMax, "rail-text-size-down")), "na „Największy” A− działa");
   assert.match(
     buttonTag(railMax, "rail-text-size-up"),
-    /aria-label="Powiększ rozmiar tekstu \(teraz: Największy\)"/,
+    // Widoczny glif („A+”) musi być częścią nazwy dostępnej — WCAG 2.5.3,
+    // inaczej sterowanie głosem „A plus” nie trafi w przycisk.
+    /aria-label="Powiększ rozmiar tekstu, A\+ \(teraz: Największy\)"/,
     "etykieta nazywa bieżący stopień",
   );
   const mobileMax = render({ showRail: false, textScale: "xxlarge", onStepTextScale: noop });

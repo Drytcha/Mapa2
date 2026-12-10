@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { APP_NAME, routeFilename } from "../config/branding";
 import {
   ArrowUp,
@@ -42,6 +42,7 @@ import type {
 } from "../lib/types";
 import { formatBrigadeTitle } from "../lib/brigade";
 import { isWaypointSet } from "../lib/data";
+import { initialFocusTarget, rememberFocus, trapTabKey } from "../lib/dialogFocus";
 import { createFleetProfile, fleetSpec, type FleetDraft } from "../lib/fleet";
 import {
   formatDelta,
@@ -61,15 +62,46 @@ import { ScheduleReadout } from "./SchedulePanel";
 /*  Shared shells                                                            */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Zachowanie okna modalnego: `Escape` zamyka, `Tab` nie wychodzi poza okno,
+ * fokus wchodzi do środka po otwarciu i **wraca** do przycisku, który okno
+ * otworzył. Bez tego `aria-modal="true"` kłamało: fokus zostawał na `<body>`,
+ * a po tabulacji wchodził w tło pod oknem.
+ */
 function useDialog(open: boolean, onClose: () => void) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!open) return;
+    // Kolejność ma znaczenie: najpierw zapamiętujemy, co miało fokus (przycisk,
+    // który otworzył okno), potem przenosimy go do środka.
+    const restoreFocus = rememberFocus();
+    const panel = panelRef.current;
+    initialFocusTarget(panel)?.focus?.({ preventScroll: true });
+
     const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        // Przywracamy fokus **przed** zamknięciem: `Escape` może paść na
+        // elemencie wewnątrz okna (np. w polu), a po odmontowaniu okna nie ma
+        // już czego przywracać — przeglądarka przenosi fokus na `<body>`.
+        restoreFocus();
+        onClose();
+        return;
+      }
+      trapTabKey(event, panel);
     };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
+    // `capture` — zamykanie `Escape`-em ma pierwszeństwo przed skrótami mapy.
+    window.addEventListener("keydown", handler, true);
+    return () => {
+      window.removeEventListener("keydown", handler, true);
+      // Fokus wraca tam, gdzie był — także przy zamknięciu z przycisku
+      // „Zamknij” czy tła. Jeśli okno otworzyło kolejne okno, to ono ma już
+      // własny fokus, a `restoreFocus` widzi, że poprzedni element zniknął.
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || active === document.body) restoreFocus();
+    };
   }, [open, onClose]);
+  return panelRef;
 }
 
 function Backdrop({ onClose }: { onClose: () => void }) {
@@ -95,7 +127,7 @@ export function Dialog({
   className?: string;
   label: string;
 }) {
-  useDialog(open, onClose);
+  const panelRef = useDialog(open, onClose);
   if (!open) return null;
   return (
     <div
@@ -107,8 +139,10 @@ export function Dialog({
     >
       <Backdrop onClose={onClose} />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className={cn(
-          "relative max-h-[90dvh] w-full min-w-0 overflow-hidden rounded-[20px] border border-line bg-surface shadow-[0_30px_100px_rgba(0,0,0,0.32)] animate-rise-in",
+          "relative max-h-[90dvh] w-full min-w-0 overflow-hidden rounded-[20px] border border-line bg-surface shadow-[0_30px_100px_rgba(0,0,0,0.32)] animate-rise-in focus:outline-none",
           className ?? "max-w-[720px]",
         )}
       >
@@ -129,7 +163,7 @@ function Drawer({
   children: ReactNode;
   label: string;
 }) {
-  useDialog(open, onClose);
+  const panelRef = useDialog(open, onClose);
   if (!open) return null;
   return (
     <div
@@ -140,7 +174,11 @@ function Drawer({
       aria-label={label}
     >
       <Backdrop onClose={onClose} />
-      <div className="absolute inset-y-0 right-0 flex w-full max-w-[455px] flex-col border-l border-line bg-surface shadow-[-30px_0_80px_rgba(0,0,0,0.18)] animate-slide-right">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="absolute inset-y-0 right-0 flex w-full max-w-[455px] flex-col border-l border-line bg-surface shadow-[-30px_0_80px_rgba(0,0,0,0.18)] animate-slide-right focus:outline-none"
+      >
         {children}
       </div>
     </div>

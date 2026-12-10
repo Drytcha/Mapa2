@@ -45,6 +45,61 @@ więc łącznie pierwsza wizyta jest o ~52 kB gzip lżejsza. `npm test` zielony
 (51 skryptów), w tym nowe: `test:utils-config`, `test:startup-prefetch`,
 `test:lazy-overlays`.
 
+## 0p. Dostępność: nazwa = widoczny tekst, kontrast, fokus w oknach (12/10)
+
+**Jak znalezione.** Pomiar `axe-core` (WCAG 2.1 AA) na zbudowanej aplikacji —
+6 paneli × {1600×1000 jasny, 1600×1000 ciemny, 390×844}. Trzy powtarzalne
+naruszenia „serious”, wszystkie w kontrolkach, plus jedno, którego `axe` nie
+sprawdza (fokus w oknach modalnych):
+
+1. **`label-content-name-mismatch` (WCAG 2.5.3).** Przyciski „A−” / „A+” mają
+   widoczny glif („A+”), a `aria-label` brzmiał „Powiększ rozmiar tekstu”.
+   Sterowanie głosem („A plus”) nie trafiało w przycisk, a czytnik czytał nazwę,
+   której na ekranie nie ma. To samo w „Odśwież przystanki w kadrze (N)” vs
+   „Pobierz przystanki dla bieżącego widoku mapy”.
+2. **`color-contrast`.** Liczniki `(N)` przy filtrach MZUK/ŚKA w ciemnym
+   motywie: `text-mute` + `opacity-80` na `bg-raised` = **4,37:1** przy
+   wymaganych 4,5:1 (tekst 10 px, więc marginesu nie ma).
+3. **`target-size`.** Strzałki „Poprzedni/Następny dzień” w Brygadach miały
+   **20 × 24 px** — `h-6 w-5`: wysokość rosła ze skalą, a szerokość została.
+4. **Fokus w oknach modalnych** (poza zasięgiem `axe`): po otwarciu okna
+   `document.activeElement` to `<body>`, więc do środka trzeba było dojść
+   `Tab`-em; z ostatniej kontrolki fokus wychodził **w tło pod oknem**, mimo
+   `aria-modal="true"`; po zamknięciu nie wracał na przycisk, który okno
+   otworzył.
+
+**Co zmienione.**
+
+- `STEP_GLYPHS` + `textSizeStepLabel()` w `TextSizeControls.tsx`: nazwa dostępna
+  to „Powiększ rozmiar tekstu, A+ (teraz: Duży)”. Jedno źródło dla szyny
+  i paska telefonu, więc oba warianty nie mogą się rozjechać.
+- „Odśwież przystanki w kadrze (N) — bieżący widok mapy” jako `aria-label` —
+  widoczny tekst jest częścią nazwy.
+- Liczniki operatorów: `opacity-80` → `text-ink-soft` (9,2:1 w ciemnym,
+  7,65:1 w jasnym motywie); wygląd ten sam, kontrast z zapasem.
+- Strzałki dni: `min-w-5` → `min-w-6`, czyli kwadrat 24 × 24 px (przy „A+”
+  rośnie dalej razem z `ctl-h-6`).
+- `src/lib/dialogFocus.ts` (nowy, bez Reacta): `focusableWithin()`,
+  `trapTabKey()`, `initialFocusTarget()`. `useDialog` w `Modals.tsx` przenosi
+  fokus do środka okna (pole formularza przed „Zamknij”), zawija `Tab`
+  i `Shift+Tab`, zamyka `Escape`-em w fazie `capture` (przed skrótami mapy)
+  i **przywraca** fokus na przycisk otwierający — a gdy ten zniknął w międzyczasie
+  („Logowanie służbowe” siedzi w panelu, który przy otwieraniu okna się zamyka),
+  na stały punkt zaczepienia: przełącznik panelu / „Otwórz menu”. Dzięki temu
+  fokus nigdy nie spada na `<body>`, czyli na początek strony.
+
+**Efekt (ten sam pomiar).** `axe` na 6 panelach × 3 konfiguracjach:
+**9 → 0 naruszeń** (widok startowy i każdy panel, jasny i ciemny, desktop
+i telefon). W przeglądarce: fokus po otwarciu okna logowania → `INPUT`
+w środku okna, po 25×`Tab` i 5×`Shift+Tab` ani razu poza oknem, po `Escape`
+okno zamknięte, a fokus na `BUTTON[Otwórz menu]` (wcześniej `<body>`).
+
+**Strażnicy.** `test:a11y` (nowy) pilnuje nazw z widocznym tekstem, kontrastu
+liczników, celów 24 px i nazw okien; `test:dialog-focus` (nowy, `jsdom`)
+sprawdza zawijanie `Tab`, pierwszy fokus w polu i powrót fokusu na przycisk po
+zamknięciu. Oba w `npm test`; sprawdzone przez cofnięcie każdej poprawki —
+każde cofnięcie wywala test.
+
 ## 0o. Kontrolki rosną i maleją razem z „A−” / „A+” (12/09)
 
 **Objaw.** „Nie wszystkie guziki są dopasowane do wielkości A+ / A− — w niektórych

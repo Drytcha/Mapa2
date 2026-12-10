@@ -55,6 +55,30 @@ const STEP_LABELS: Record<TextSizeStepDirection, string> = {
   [-1]: "Zmniejsz rozmiar tekstu",
 };
 
+/**
+ * Widoczny glif jako tekst dla czytnika: „A+”, „A−”.
+ *
+ * WCAG 2.5.3 (Label in Name): nazwa dostępna kontrolki musi **zawierać** jej
+ * widoczny tekst. Samo `aria-label="Powiększ rozmiar tekstu"` przy widocznym
+ * „A+” sprawiało, że użytkownik sterowania głosem mówił „A plus”, a przycisk
+ * nie reagował (axe: `label-content-name-mismatch`). Teraz widoczny glif jest
+ * w nazwie, a słowny opis zostaje na początku — czytnik ekranu czyta
+ * „Powiększ rozmiar tekstu, A+”.
+ */
+export const STEP_GLYPHS: Record<TextSizeStepDirection, string> = {
+  1: "A+",
+  [-1]: "A−",
+};
+
+/**
+ * Pełna nazwa dostępna przycisku kroku: „Powiększ rozmiar tekstu, A+ (teraz:
+ * Średni)”. Jedno źródło dla szyny (`RailButton`) i paska telefonu, żeby oba
+ * warianty nie rozjechały się w nazwie — oba mają ten sam widoczny glif.
+ */
+export function textSizeStepLabel(direction: TextSizeStepDirection, current: string): string {
+  return `${STEP_LABELS[direction]}, ${STEP_GLYPHS[direction]} (teraz: ${current})`;
+}
+
 export function TextSizeStepButton({
   direction,
   textScale,
@@ -77,8 +101,8 @@ export function TextSizeStepButton({
     <button
       type="button"
       data-testid={testId}
-      aria-label={STEP_LABELS[direction]}
-      title={`${STEP_LABELS[direction]} (teraz: ${current})`}
+      aria-label={textSizeStepLabel(direction, current)}
+      title={`${STEP_LABELS[direction]} ${STEP_GLYPHS[direction]} (teraz: ${current})`}
       disabled={disabled}
       onClick={() => onStep(direction)}
       className={cn(

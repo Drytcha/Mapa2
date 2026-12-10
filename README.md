@@ -31,7 +31,7 @@ i `import.meta.glob` w wersjach dostępnych od Node 20.3+/22).
 | `npm run format:fix`    | Prettier `--write`                                                     |
 | `npm run check:env`     | Sprawdzenie, że kod czyta tylko zadeklarowane zmienne env              |
 | `npm test`              | `typecheck` + `check:env` + `test:unit`                                |
-| `npm run test:unit`     | 34 zestawy testów jednostkowych (bez przeglądarki i sieci) — bramka CI |
+| `npm run test:unit`     | 54 zestawy testów jednostkowych (bez przeglądarki i sieci) — bramka CI |
 | `npm run test:vitest`   | Vitest: te same testy, ~4× szybciej, z filtrowaniem                    |
 | `npm run test:watch`    | Vitest w trybie watch (zmiana w `src/` odpala powiązane testy)         |
 | `npm run test:coverage` | Pokrycie V8 (progi: 50% linii, 40% gałęzi)                             |
@@ -170,6 +170,26 @@ Kolumny tabel z tekstem trzymaj w `em`, nie w `px` (`grid-cols-[6em_4.5em…]`,
 nachodzić. Test `test:text-controls` wyłapuje powrót `h-*`/`min-h-*` na kontrolce
 z tekstem, brak `items-center` oraz utratę `flex` w `cn()`.
 
+### Dostępność: nazwa, kontrast, fokus
+
+Trzy rzeczy psują się „po cichu”, bo wygląd zostaje poprawny — dlatego mają
+testy (`test:a11y`, `test:dialog-focus`):
+
+- **Nazwa zawiera widoczny tekst** (WCAG 2.5.3). Przycisk „A+” ma
+  `aria-label` „Powiększ rozmiar tekstu, A+ (teraz: Duży)” — bez glifu
+  sterowanie głosem nie trafiałoby w przycisk. Ten sam wzorzec dla każdej
+  kontrolki, której widoczny tekst różni się od nazwy akcji.
+- **Kontrast liczony z warstw**, nie z palety: `text-mute` + `opacity-80`
+  dawało 4,37:1 (za mało). Małe teksty (10–11 px) trzymaj na `text-ink-soft`
+  albo bez `opacity-*`.
+- **Fokus w oknach**: `Dialog`/`Drawer` przenoszą fokus do środka (pole
+  formularza przed „Zamknij”), zawijają `Tab`/`Shift+Tab` i przywracają fokus
+  po zamknięciu — na przycisk, który okno otworzył, a gdy ten zdążył zniknąć
+  (panel zamyka się razem z oknem), na `[data-testid="map-sidebar-toggle"]`.
+  Logika w `src/lib/dialogFocus.ts`, bez Reacta, więc testowalna w `jsdom`.
+  Nowe okno modalne buduj na `Dialog`/`Drawer`, a nie na własnym `div`
+  z `role="dialog"`.
+
 ### `cn()` i scalanie klas (dlaczego bez `tailwind-merge`)
 
 Klasy składamy przez `cn()` (`src/utils/cn.ts`): `clsx` + merge własności z
@@ -241,7 +261,7 @@ Nowe żądania sieciowe przepuszczaj przez `fetchWithRetry` (`lib/core/fetchRetr
 
 ## Testy i CI
 
-`npm run test:unit` uruchamia **34 zestawy** bez sieci i bez przeglądarki —
+`npm run test:unit` uruchamia **54 zestawy** bez sieci i bez przeglądarki (`test:dialog-focus` renderuje okna w `jsdom`) —
 GTFS budujemy syntetycznie w pamięci (`scripts/test-journey-planner.ts`),
 a `fetch` jest stubowany. Testy są dopasowane do zachowania, nie do implementacji:
 sprawdzają np., że kurs po północy (24:10) jest widoczny przed północą, że
