@@ -56,16 +56,23 @@ assert.match(
   /button\[class\*="ctl-h-"\][\s\S]{0,300}?align-items:\s*center/,
   "przyciski z `ctl-h-*` muszą centrować tekst w pionie (problem „przesunięte do dołu”)",
 );
-assert.match(
-  rules,
-  /justify-content:\s*center/,
-  "kontrolki bez własnego `justify-*` centrują tekst",
-);
-assert.match(
-  rules,
-  /:not\(\[class\*="justify-"\]\)/,
-  "własne `justify-between`/`justify-end` w kontrolce musi wygrywać z regułą globalną",
-);
+// **Nie** centrujemy w poziomie globalnie. Próba dodania
+// `justify-content: center` dla kontrolek bez własnego `justify-*` (2026-12)
+// rozsypała szynę menu: 10 przycisków „ikona + etykieta” wyrównanych do lewej
+// zaczęło centrować treść, ikony odkleiły się od krawędzi, a etykiety łamały
+// się na 2–4 wiersze (np. „Wyznacz dojazd” i „(A → B)” w dwóch liniach).
+// W poziomie decyduje klasa kontrolki; globalnie pilnujemy tylko pionu.
+{
+  const start = rules.indexOf('button[class*="ctl-h-"]');
+  assert.ok(start > -1, "reguła dla kontrolek z `ctl-h-` istnieje");
+  const block = rules.slice(start, rules.indexOf("}", start) + 1);
+  assert.match(block, /align-items:\s*center/, "kontrolki z `ctl-h-` centrują treść w pionie");
+  assert.doesNotMatch(
+    block,
+    /justify-content/,
+    "reguła kontrolek **nie** ustawia `justify-content` — centrowanie w poziomie psuje wiersze „ikona + etykieta” (szyna menu)",
+  );
+}
 
 // Reguła **musi** siedzieć w `@layer components`: Tailwind układa warstwy
 // `theme → base → components → utilities`, więc utilities (czyli `grid`,

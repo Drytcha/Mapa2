@@ -188,6 +188,7 @@ const RailExpandedContext = createContext(false);
 function RailButton({
   icon,
   label,
+  ariaLabel,
   active,
   dotColor,
   onClick,
@@ -195,7 +196,14 @@ function RailButton({
   disabled,
 }: {
   icon: ReactNode;
+  /** Widoczny tekst wiersza (i domyślna nazwa dostępna). */
   label: string;
+  /**
+   * Pełna nazwa dostępna, gdy widoczny tekst jest skrótem („A+”). Musi
+   * **zawierać** widoczny tekst — inaczej czytnik i sterowanie głosem
+   * rozjeżdżają się z tym, co widać (WCAG 2.5.3).
+   */
+  ariaLabel?: string;
   active?: boolean;
   dotColor?: string;
   onClick: () => void;
@@ -208,9 +216,9 @@ function RailButton({
     <button
       type="button"
       data-testid={testId}
-      aria-label={label}
+      aria-label={ariaLabel ?? label}
       aria-pressed={active}
-      title={label}
+      title={ariaLabel ?? label}
       onClick={onClick}
       disabled={disabled}
       className={cn(
@@ -226,8 +234,17 @@ function RailButton({
         />
       )}
       <span className="grid h-9 w-9 shrink-0 place-items-center">{icon}</span>
+      {/*
+        Etykieta wiersza w **jednej linii**: przy „A+” napisy typu „Historia
+        kursów (do 30 dni)” łamały się na 3–4 wiersze, a ikona zostawała
+        w pionie na środku wysokiego pudełka — panel wyglądał jak rozsypany.
+        `truncate` trzyma stałą wysokość wiersza; pełna treść jest w `title`
+        i `aria-label`.
+      */}
       {expanded && (
-        <span className="pr-2 text-sm2 font-semibold">{label.replace(/^Panel: /, "")}</span>
+        <span className="min-w-0 flex-1 truncate pr-2 text-sm2 font-semibold">
+          {label.replace(/^Panel: /, "")}
+        </span>
       )}
       {dotColor && (
         <span

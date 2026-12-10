@@ -120,4 +120,23 @@ const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 
   );
 }
 
+// ── 5. Etykieta wiersza szyny w jednej linii ─────────────────────────────
+// Przy „A+” napisy łamały się na 3–4 wiersze, a ikona zostawała w pionie na
+// środku wysokiego pudełka — panel wyglądał jak rozsypany. `truncate` trzyma
+// stałą wysokość wiersza; pełna treść jest w `title`/`aria-label`.
+{
+  const sidebar = await read("src/components/MapInfoSidebar.tsx");
+  assert.match(
+    sidebar,
+    /className="min-w-0 flex-1 truncate pr-2 text-sm2 font-semibold"/,
+    "etykieta wiersza szyny ma `truncate` (bez zawijania na wiele linii przy „A+”)",
+  );
+  // Nazwa dostępna szyny nie może zależeć od przyciętego tekstu.
+  assert.match(
+    sidebar,
+    /aria-label=\{ariaLabel \?\? label\}/,
+    "szyna przyjmuje pełną nazwę niezależną od widocznego, uciętego tekstu",
+  );
+}
+
 console.log("OK: a11y — nazwa zawiera widoczny tekst, kontrast liczników, cele 24 px");

@@ -1,5 +1,39 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0o. Szyna menu znów wyrównana do lewej (poprawka, 12/09)
+
+**Objaw.** Na komputerze po rozwinięciu menu ikony i podpisy w szynie były
+wyśrodkowane, a przy „A+” podpisy łamały się na 2–3 linie („Wyznacz dojazd” /
+„(A → B)”), więc wiersze skakały z 36 px na 88 px i całość wyglądała na
+rozsypaną.
+
+**Przyczyna.** Reguła z 0m/0n (`button[class*="ctl-h-"]:not([class*="justify-"])`)
+dodawała `justify-content: center` **wszystkim** kontrolkom bez własnej klasy
+`justify-*`. Wiersz szyny ma tylko `items-center`, więc wpadał w tę regułę:
+ikona odklejała się od lewej krawędzi (odsunięcie 0–72 px, losowo zależnie od
+szerokości tekstu), a podpis dostawał węższą linię i się zawijał.
+
+**Co zmienione.**
+
+1. **Bez globalnego centrowania w poziomie** — w `src/app/globals.css` reguła
+   ustawia już tylko `display: inline-flex` i `align-items: center`. W poziomie
+   decyduje klasa kontrolki. Test `test:text-controls` pilnuje, że reguła
+   **nie** zawiera `justify-content` (mutacja: dodanie tej linii → test pada).
+2. **Podpis wiersza szyny w jednej linii** — `min-w-0 flex-1 truncate`:
+   przy „A+” wiersz ma stałe 54 px zamiast 54/59/88 px, pełna treść zostaje
+   w `title` i `aria-label` (nazwa dostępna bez zależności od uciętego tekstu).
+
+**Pomiar** (1440×900, 10 wierszy szyny, przed → po):
+
+| skala | `justify-content` | odsunięcie ikony | wiersze > 1 linii | wysokości |
+| --- | --- | --- | --- | --- |
+| Standardowy | `center` → `normal` | 0–72 px → **0 px** | 1 → **0** | 36/39 → **36** |
+| Duży | `center` → `normal` | 0–63 px → **0 px** | 2 → **0** | 47/51 → **47** |
+| Bardzo duży | `center` → `normal` | 0–58 px → **0 px** | 4 (do 3 linii) → **0** | 54/59/88 → **54** |
+
+Telefon (390×844, drawer) bez zmian: 5 przycisków, 0 przyciętych, 0 zawiniętych;
+`test:a11y` i `test:dialog-focus` nadal zielone.
+
 ## 0n. Szybszy start i naprawiony rozmiar tekstu (optymalizacja, 12/09)
 
 **Objaw.** Część tekstu w kartach (m.in. w oknie różnic rozkładu i w analityce)

@@ -352,12 +352,17 @@ button {
  */
 @layer components {
   /*
-   * Przyciski i etykiety, które dostają skalowaną wysokość, zawsze centrują
-   * treść. `justify-content` celowo **nie** jest tu ustawiany: części przycisków
-   * układa treść inaczej (`justify-between` w wierszach ustawień,
-   * `justify-end`, `justify-start`) i ich własna klasa ma zostać. Brak
-   * `justify-*` w Tailwindzie oznacza `flex-start`, więc te, które nic nie
-   * mówią, wyrównujemy osobno — tylko gdy nie mają żadnej klasy `justify-`.
+   * Tylko wyrównanie **w pionie** (`align-items: center`) — to naprawia
+   * „tekst przy dolnej krawędzi”.
+   *
+   * `justify-content` jest tu świadomie **pominięty**. Wcześniejsza wersja
+   * tej reguły dodawała `justify-content: center` wszystkim kontrolkom bez
+   * własnej klasy `justify-*` i to zepsuło układ: przyciski szyny menu
+   * (ikona + etykieta, wyrównane do lewej) zaczęły centrować treść, przez co
+   * ikony odkleiły się od krawędzi, tekst łamał się na dwie linie i przy
+   * krótkich etykietach wszystko wyglądało na „przesunięte donikąd”.
+   * W poziomie decyduje wyłącznie klasa kontrolki (`justify-*`, `text-left`,
+   * domyślne `flex-start`).
    */
   button[class*="ctl-h-"],
   a[class*="ctl-h-"],
@@ -365,12 +370,6 @@ button {
   label[class*="ctl-h-"] {
     display: inline-flex;
     align-items: center;
-  }
-  button[class*="ctl-h-"]:not([class*="justify-"]),
-  a[class*="ctl-h-"]:not([class*="justify-"]),
-  summary[class*="ctl-h-"]:not([class*="justify-"]),
-  label[class*="ctl-h-"]:not([class*="justify-"]) {
-    justify-content: center;
   }
 }
 
