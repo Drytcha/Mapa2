@@ -150,7 +150,7 @@ export default function TripStopTimeline({
             return (
               <li
                 key={`${stop.id}-${stop.sequence}-${index}`}
-                className="relative min-h-[60px] pb-3 last:pb-0"
+                className="relative ctl-h-15 pb-3 last:pb-0"
                 data-testid="trip-stop-row"
               >
                 <span

@@ -297,7 +297,7 @@ export function StepsDrawer({
           return (
             <div key={legIndex} className="mb-4 last:mb-0">
               <div className="mb-2 flex items-center gap-2 rounded-lg bg-brand-soft px-2.5 py-1.5">
-                <span className="grid h-4 w-4 place-items-center rounded-full bg-brand font-mono text-tiny font-bold text-on-brand">
+                <span className="grid ctl-h-4 min-w-4 place-items-center rounded-full bg-brand font-mono text-tiny font-bold text-on-brand">
                   {leg + 1}
                 </span>
                 <span className="truncate text-2sm font-extrabold text-brand-ink">
@@ -374,7 +374,7 @@ export function StepsDrawer({
             onStartNavigation();
             onClose();
           }}
-          className="h-10 w-full"
+          className="ctl-h-10 w-full"
         >
           <Play className="h-3.5 w-3.5" fill="currentColor" />
           Rozpocznij podgląd nawigacji
@@ -399,7 +399,7 @@ const emptyFleetDraft: FleetDraft = {
 };
 
 const fleetInput =
-  "mt-1 h-9 w-full min-w-0 rounded-lg border border-line bg-raised px-2 text-sm2 font-bold text-ink outline-none focus:border-brand";
+  "mt-1 ctl-h-9 w-full min-w-0 rounded-lg border border-line bg-raised px-2 text-sm2 font-bold text-ink outline-none focus:border-brand";
 
 export function FleetDialog({
   open,
@@ -608,7 +608,7 @@ export function FleetDialog({
                 {notice}
               </p>
             )}
-            <Button onClick={submit} className="mt-3 h-9 w-full">
+            <Button onClick={submit} className="mt-3 ctl-h-9 w-full">
               {draft.id ? <Save className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
               {draft.id ? "Zapisz zmiany" : "Dodaj pojazd"}
             </Button>
@@ -658,7 +658,7 @@ export function FleetDialog({
                         onClose();
                       }}
                       aria-label={`Użyj ${profile.name}`}
-                      className="h-7 rounded-md border border-line bg-surface px-2 text-mini font-bold text-brand-ink hover:border-brand/50"
+                      className="ctl-h-7 items-center rounded-md border border-line bg-surface px-2 text-mini font-bold text-brand-ink hover:border-brand/50"
                     >
                       Użyj
                     </button>
@@ -694,7 +694,7 @@ export function FleetDialog({
           <span className="text-tiny text-mute">
             Flota i ustawienia zapisują się automatycznie.
           </span>
-          <Button onClick={onClose} variant="secondary" className="h-9">
+          <Button onClick={onClose} variant="secondary" className="ctl-h-9">
             Gotowe
           </Button>
         </div>
@@ -828,7 +828,7 @@ export function SettingsDialog({
           <p className="mt-3 text-2sm font-semibold text-ink-soft">Aktywny silnik: {engine}</p>
         </div>
         <div className="flex justify-end border-t border-line bg-raised px-5 py-3">
-          <Button onClick={onClose} className="h-9">
+          <Button onClick={onClose} className="ctl-h-9">
             Rozumiem
           </Button>
         </div>
@@ -1146,18 +1146,23 @@ export function ReportDialog({
                 onOpenPdf();
               }}
               disabled={pdfDisabled}
-              className="h-9"
+              className="ctl-h-9"
             >
               <FileDown className="h-3 w-3" /> Trasa PDF
             </Button>
-            <Button variant="secondary" onClick={makeCsv} disabled={pdfDisabled} className="h-9">
+            <Button
+              variant="secondary"
+              onClick={makeCsv}
+              disabled={pdfDisabled}
+              className="ctl-h-9"
+            >
               <Download className="h-3 w-3" /> Eksport CSV
             </Button>
             <Button
               variant="secondary"
               onClick={copySummary}
               disabled={pdfDisabled}
-              className="h-9"
+              className="ctl-h-9"
             >
               {copied ? (
                 <Check className="h-3 w-3 text-emerald-600" />
@@ -1167,7 +1172,7 @@ export function ReportDialog({
               {copied ? "Skopiowano" : "Kopiuj"}
             </Button>
           </div>
-          <Button onClick={onClose} className="h-9">
+          <Button onClick={onClose} className="ctl-h-9">
             Zamknij raport
           </Button>
         </div>
@@ -1280,7 +1285,7 @@ export function PlanistLoginDialog({
               autoFocus
               autoComplete="username"
               spellCheck={false}
-              className="mt-1 h-9 w-full rounded-lg border border-line bg-raised px-3 text-body font-semibold text-ink outline-none focus:border-brand/50 focus:bg-surface"
+              className="mt-1 ctl-h-9 w-full rounded-lg border border-line bg-raised px-3 text-body font-semibold text-ink outline-none focus:border-brand/50 focus:bg-surface"
             />
           </label>
           <label className="block">
@@ -1292,7 +1297,7 @@ export function PlanistLoginDialog({
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               autoComplete="current-password"
-              className="mt-1 h-9 w-full rounded-lg border border-line bg-raised px-3 text-body font-semibold text-ink outline-none focus:border-brand/50 focus:bg-surface"
+              className="mt-1 ctl-h-9 w-full rounded-lg border border-line bg-raised px-3 text-body font-semibold text-ink outline-none focus:border-brand/50 focus:bg-surface"
             />
           </label>
         </div>
@@ -1310,14 +1315,14 @@ export function PlanistLoginDialog({
           <button
             type="button"
             onClick={onClose}
-            className="h-9 flex-1 rounded-lg border border-line bg-surface text-sm2 font-bold text-ink-soft transition-colors hover:bg-raised"
+            className="ctl-h-9 items-center flex-1 rounded-lg border border-line bg-surface text-sm2 font-bold text-ink-soft transition-colors hover:bg-raised"
           >
             Anuluj
           </button>
           <button
             type="submit"
             disabled={checking || !login.trim() || !password}
-            className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand text-sm2 font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex ctl-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand text-sm2 font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {checking ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

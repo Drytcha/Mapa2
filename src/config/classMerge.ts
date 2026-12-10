@@ -109,7 +109,14 @@ export function mergeClassNames(...values: Array<string | false | null | undefin
  * nadpisywane przez `rounded-lg`/`rounded-xl`, więc „późniejszy wygrywa”
  * działa tam poprawnie i nie ma po co go wyłączać.
  */
-const PARTIAL_UTILITIES = new Set(["border"]);
+/**
+ * `flex` (2026-12) to ta sama pułapka: `flex` to `display: flex`, a `flex-1`
+ * to `flex: 1 1 0%`. Grupa `flex-*` (zob. `utilityProperty`) brała oba pod
+ * jeden klucz, więc `cn("flex min-w-0 flex-1 …")` **gubiło `display: flex`**.
+ * Skutek widoczny tylko przy „A+”: karta linii przestawała być flexboxem,
+ * chip z numerem linii rozciągał się na całą szerokość i ściskał tytuł.
+ */
+const PARTIAL_UTILITIES = new Set(["border", "flex"]);
 
 /** Stopnie skali, które `text-*` czynią rozmiarem, a nie kolorem. */
 const DEFAULT_TEXT_SIZES = new Set(["xs", "sm", "base", "lg", "xl", "2xl", "3xl", "4xl", "5xl"]);
@@ -164,6 +171,11 @@ export function classGroupKey(token: string): string | null {
  */
 function utilityProperty(utility: string): string {
   const value = utility.split("/")[0] ?? utility;
+  // `ctl-h-*` to nasza własna, **skalowana** wysokość: ta sama własność CSS co
+  // `h-*`/`min-h-*`. Bez tego `cn("ctl-h-10 …", "h-9")` zostawiałoby obie klasy
+  // i stałe `h-9` (36 px) wygrywało przy „A−” — a `<Button className="h-9">`
+  // ma dostawać skalowany odpowiednik, nie sztywne 36 px.
+  if (value.startsWith("ctl-h-")) return "h";
   const prefix = /^(max|min)-([a-z]+)/.exec(value);
   if (prefix) return `${prefix[1]}-${prefix[2]}`;
   // `rounded-lg` i `rounded-md` to **ta sama** własność (promień), tak samo

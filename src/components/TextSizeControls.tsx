@@ -32,10 +32,17 @@ export function TextSizeGlyph({
   direction: TextSizeStepDirection;
   className?: string;
 }) {
+  /*
+   * `leading-none` + `items-baseline` dawało linię o wysokości równej samemu
+   * „A” (19,5 px przy „A+”), więc największe litery („+”, 16,5 px) wystawały
+   * ponad linię i pudełko przycisku. `leading-tight` (1,25) obejmuje oba
+   * stopnie, a `items-center` trzyma je w pionie — bez tego glify osuwały się
+   * do dolnej krawędzi przy każdym stopniu skali.
+   */
   return (
     <span
       aria-hidden="true"
-      className={cn("inline-flex items-baseline font-black leading-none tracking-tight", className)}
+      className={cn("inline-flex items-center font-black leading-tight tracking-tight", className)}
     >
       <span className="text-sm2">A</span>
       <span className="text-mini">{direction === 1 ? "+" : "−"}</span>
@@ -76,7 +83,11 @@ export function TextSizeStepButton({
       onClick={() => onStep(direction)}
       className={cn(
         "grid shrink-0 place-items-center text-ink-soft transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-ink-soft",
-        size === "md" ? "h-9 w-9 rounded-[10px] bg-soft/70" : "h-8 w-8 rounded-lg bg-soft/60",
+        // `ctl-h-*` zamiast `h-*`: przy „A+” glif „A” rośnie do 19,5 px i nie
+        // mieścił się w 32 px pudełka (tekst wychodził poza przycisk).
+        size === "md"
+          ? "ctl-h-9 min-w-9 rounded-[10px] bg-soft/70"
+          : "ctl-h-8 min-w-8 rounded-lg bg-soft/60",
         className,
       )}
     >

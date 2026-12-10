@@ -67,7 +67,7 @@ function LineDepartures({
     >
       <div className="flex items-start gap-1">
         <span
-          className="metric mt-[3px] grid h-5 min-h-5 min-w-5 shrink-0 place-items-center rounded px-1 text-mini font-extrabold leading-none"
+          className="metric mt-[3px] grid ctl-h-5 min-w-5 shrink-0 place-items-center rounded px-1 text-mini font-extrabold leading-none"
           style={{ background: group.color, color: group.textColor }}
           title={`Linia ${group.line} · ${entries.length} odjazdów`}
         >
@@ -98,7 +98,7 @@ function LineDepartures({
                     onClick={() => setSelected(key === selected ? null : key)}
                     data-testid="compact-departure"
                     className={cn(
-                      "relative min-h-[26px] min-w-0 rounded px-0.5 text-center font-mono font-semibold tabular-nums leading-[26px] transition-colors focus-visible:outline-2 focus-visible:outline-brand",
+                      "relative ctl-h-6.5 min-w-0 rounded px-0.5 text-center font-mono font-semibold tabular-nums leading-[1.625em] transition-colors focus-visible:outline-2 focus-visible:outline-brand",
                       key === selected
                         ? "bg-brand text-on-brand"
                         : "hover:bg-brand-soft hover:text-brand-ink",
@@ -230,7 +230,7 @@ export function NextDeparturesBoard({
               )}
             >
               <span
-                className="metric grid h-5 min-h-5 min-w-5 shrink-0 place-items-center rounded px-1 text-mini font-extrabold leading-none"
+                className="metric grid ctl-h-5 min-w-5 shrink-0 place-items-center rounded px-1 text-mini font-extrabold leading-none"
                 style={{ background: row.color, color: row.textColor }}
               >
                 {row.line}
@@ -558,7 +558,7 @@ export default function GtfsSchedule({
             type="button"
             onClick={() => changeDay(-1)}
             aria-label="Poprzedni dzień"
-            className="grid h-6 w-5 place-items-center rounded hover:bg-raised"
+            className="grid ctl-h-6 min-w-5 place-items-center rounded hover:bg-raised"
           >
             <ChevronLeft className="h-3 w-3" />
           </button>
@@ -572,13 +572,13 @@ export default function GtfsSchedule({
                 setTab("day");
               }
             }}
-            className="h-6 min-w-0 rounded border border-line bg-surface px-0.5 text-mini text-ink"
+            className="ctl-h-6 min-w-0 rounded border border-line bg-surface px-0.5 text-mini text-ink"
           />
           <button
             type="button"
             onClick={() => changeDay(1)}
             aria-label="Następny dzień"
-            className="grid h-6 w-5 place-items-center rounded hover:bg-raised"
+            className="grid ctl-h-6 min-w-5 place-items-center rounded hover:bg-raised"
           >
             <ChevronRight className="h-3 w-3" />
           </button>
@@ -587,7 +587,7 @@ export default function GtfsSchedule({
           aria-label="Filtr linii"
           value={activeFilter ?? ""}
           onChange={(e) => setFilter(e.target.value || null)}
-          className="h-6 min-w-0 max-w-[92px] rounded border border-line bg-surface px-0.5 text-tiny text-ink"
+          className="ctl-h-6 min-w-0 max-w-[92px] rounded border border-line bg-surface px-0.5 text-tiny text-ink"
         >
           <option value="">Wszystkie linie</option>
           {filterLines.map((line) => (

@@ -976,7 +976,7 @@ export default function CustomGtfsBuilderDialog({
             onClick={handleBackupJson}
             disabled={!lines.length}
             title="Zapisz kopię projektów linii do JSON"
-            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:text-ink disabled:opacity-45"
+            className="flex ctl-h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:text-ink disabled:opacity-45"
           >
             <Save className="h-3 w-3" />
             Kopia JSON
@@ -985,7 +985,7 @@ export default function CustomGtfsBuilderDialog({
             type="button"
             onClick={() => jsonImportRef.current?.click()}
             title="Wczytaj projekty linii z JSON"
-            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:text-ink"
+            className="flex ctl-h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:text-ink"
           >
             <Upload className="h-3 w-3" />
             Wczytaj JSON
@@ -1039,7 +1039,7 @@ export default function CustomGtfsBuilderDialog({
                 type="button"
                 data-testid="custom-gtfs-new-line"
                 onClick={() => void handleCreateNewLine()}
-                className="flex h-7 items-center gap-1 rounded-md bg-brand px-2 text-mini font-extrabold text-on-brand hover:opacity-90"
+                className="flex ctl-h-7 items-center gap-1 rounded-md bg-brand px-2 text-mini font-extrabold text-on-brand hover:opacity-90"
               >
                 <Plus className="h-3 w-3" />
                 Nowa linia
@@ -1097,7 +1097,7 @@ export default function CustomGtfsBuilderDialog({
                         className="flex min-w-0 flex-1 items-center gap-2 text-left"
                       >
                         <span
-                          className="metric grid h-7 min-w-[32px] shrink-0 place-items-center rounded px-1.5 text-2sm font-extrabold"
+                          className="metric grid ctl-h-7 min-w-[32px] shrink-0 place-items-center rounded px-1.5 text-2sm font-extrabold"
                           style={{
                             backgroundColor: line.color,
                             color: line.textColor,
@@ -1150,7 +1150,7 @@ export default function CustomGtfsBuilderDialog({
                 type="button"
                 data-testid="custom-gtfs-goto-export"
                 onClick={() => setActiveTab("export")}
-                className="mt-1.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-2.5 text-2sm font-extrabold text-on-brand hover:opacity-90"
+                className="mt-1.5 flex ctl-h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-2.5 text-2sm font-extrabold text-on-brand hover:opacity-90"
               >
                 <FileArchive className="h-3.5 w-3.5" />
                 Połącz i eksportuj GTFS (.zip)
@@ -1183,7 +1183,7 @@ export default function CustomGtfsBuilderDialog({
                     data-testid={`custom-gtfs-tab-${tab.id}`}
                     onClick={() => setActiveTab(tab.id)}
                     className={cn(
-                      "flex h-8 items-center gap-1.5 rounded-lg px-3 text-2sm font-extrabold transition-colors",
+                      "flex ctl-h-8 items-center gap-1.5 rounded-lg px-3 text-2sm font-extrabold transition-colors",
                       active
                         ? "bg-brand text-on-brand"
                         : "border border-line bg-raised text-ink-soft hover:text-ink",
@@ -1212,7 +1212,7 @@ export default function CustomGtfsBuilderDialog({
                   <button
                     type="button"
                     onClick={() => void handleCreateNewLine()}
-                    className="mt-2 flex h-9 items-center gap-1.5 rounded-lg bg-brand px-4 text-2sm font-extrabold text-on-brand hover:opacity-90"
+                    className="mt-2 flex ctl-h-9 items-center gap-1.5 rounded-lg bg-brand px-4 text-2sm font-extrabold text-on-brand hover:opacity-90"
                   >
                     <Plus className="h-4 w-4" />
                     Utwórz nową linię
@@ -1227,7 +1227,7 @@ export default function CustomGtfsBuilderDialog({
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-2sm font-extrabold text-ink">Dane linii (routes.txt)</h3>
                       <span
-                        className="metric inline-flex h-8 min-w-[44px] items-center justify-center rounded-md px-2.5 text-md font-extrabold"
+                        className="metric inline-flex ctl-h-8 min-w-[44px] items-center justify-center rounded-md px-2.5 text-md font-extrabold"
                         style={{
                           backgroundColor: activeLine.color,
                           color: activeLine.textColor,
@@ -1253,7 +1253,7 @@ export default function CustomGtfsBuilderDialog({
                               shortName: val,
                             }));
                           }}
-                          className="mt-1 h-8 w-full rounded-md border border-line bg-raised px-2.5 text-2sm font-extrabold text-ink outline-none focus:border-brand/60"
+                          className="mt-1 ctl-h-8 w-full rounded-md border border-line bg-raised px-2.5 text-2sm font-extrabold text-ink outline-none focus:border-brand/60"
                         />
                       </label>
 
@@ -1271,7 +1271,7 @@ export default function CustomGtfsBuilderDialog({
                             }))
                           }
                           placeholder="np. Szczawienko – Podzamcze – Sobięcin"
-                          className="mt-1 h-8 w-full rounded-md border border-line bg-raised px-2.5 text-2sm font-semibold text-ink outline-none focus:border-brand/60"
+                          className="mt-1 ctl-h-8 w-full rounded-md border border-line bg-raised px-2.5 text-2sm font-semibold text-ink outline-none focus:border-brand/60"
                         />
                       </label>
 
@@ -1288,7 +1288,7 @@ export default function CustomGtfsBuilderDialog({
                               routeId: e.target.value,
                             }))
                           }
-                          className="mt-1 h-8 w-full rounded-md border border-line bg-raised px-2.5 font-mono text-2sm font-semibold text-ink outline-none focus:border-brand/60"
+                          className="mt-1 ctl-h-8 w-full rounded-md border border-line bg-raised px-2.5 font-mono text-2sm font-semibold text-ink outline-none focus:border-brand/60"
                         />
                       </label>
 
@@ -1304,7 +1304,7 @@ export default function CustomGtfsBuilderDialog({
                               routeType: Number(e.target.value),
                             }))
                           }
-                          className="mt-1 h-8 w-full rounded-md border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none"
+                          className="mt-1 ctl-h-8 w-full rounded-md border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none"
                         >
                           <option value={3}>3 — Autobus</option>
                           <option value={0}>0 — Tramwaj</option>
@@ -1366,7 +1366,7 @@ export default function CustomGtfsBuilderDialog({
                               ? `Auto: ${activeSourceMeta.agencyIds[0]}`
                               : "Auto ze źródła"
                           }
-                          className="mt-1 h-8 w-full rounded-md border border-line bg-raised px-2.5 text-2sm font-semibold text-ink outline-none"
+                          className="mt-1 ctl-h-8 w-full rounded-md border border-line bg-raised px-2.5 text-2sm font-semibold text-ink outline-none"
                         />
                       </label>
                     </div>
@@ -1390,7 +1390,7 @@ export default function CustomGtfsBuilderDialog({
                             type="button"
                             data-testid="custom-gtfs-add-opposite"
                             onClick={handleAddOppositeVariant}
-                            className="flex h-7 items-center gap-1 rounded-md border border-brand/40 bg-brand-soft px-2.5 text-tiny font-extrabold text-brand-ink hover:border-brand"
+                            className="flex ctl-h-7 items-center gap-1 rounded-md border border-brand/40 bg-brand-soft px-2.5 text-tiny font-extrabold text-brand-ink hover:border-brand"
                           >
                             <ArrowLeftRight className="h-3 w-3" />
                             Utwórz kierunek powrotny
@@ -1399,7 +1399,7 @@ export default function CustomGtfsBuilderDialog({
                         <button
                           type="button"
                           onClick={handleAddBlankVariant}
-                          className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2.5 text-tiny font-bold text-ink hover:border-brand/50"
+                          className="flex ctl-h-7 items-center gap-1 rounded-md border border-line bg-raised px-2.5 text-tiny font-bold text-ink hover:border-brand/50"
                         >
                           <Plus className="h-3 w-3" />
                           Dodaj wariant
@@ -1438,7 +1438,7 @@ export default function CustomGtfsBuilderDialog({
                                       ),
                                     }))
                                   }
-                                  className="mt-0.5 h-7 w-full rounded border border-line bg-surface px-2 text-2sm font-bold text-ink outline-none"
+                                  className="mt-0.5 ctl-h-7 w-full rounded border border-line bg-surface px-2 text-2sm font-bold text-ink outline-none"
                                 />
                               </label>
                               <label className="block">
@@ -1460,7 +1460,7 @@ export default function CustomGtfsBuilderDialog({
                                       ),
                                     }))
                                   }
-                                  className="mt-0.5 h-7 w-full rounded border border-line bg-surface px-2 text-mini font-bold text-ink outline-none"
+                                  className="mt-0.5 ctl-h-7 w-full rounded border border-line bg-surface px-2 text-mini font-bold text-ink outline-none"
                                 >
                                   <option value={0}>0 — Tam</option>
                                   <option value={1}>1 — Powrót</option>
@@ -1484,7 +1484,7 @@ export default function CustomGtfsBuilderDialog({
                                     }))
                                   }
                                   placeholder="np. Sobięcin"
-                                  className="mt-0.5 h-7 w-full rounded border border-line bg-surface px-2 text-2sm font-semibold text-ink outline-none"
+                                  className="mt-0.5 ctl-h-7 w-full rounded border border-line bg-surface px-2 text-2sm font-semibold text-ink outline-none"
                                 />
                               </label>
                             </div>
@@ -1545,7 +1545,7 @@ export default function CustomGtfsBuilderDialog({
                         type="button"
                         onClick={() => setActiveVariantId(v.id)}
                         className={cn(
-                          "h-7 rounded-md border px-2.5 text-mini font-extrabold",
+                          "ctl-h-7 items-center rounded-md border px-2.5 text-mini font-extrabold",
                           v.id === activeVariant.id
                             ? "border-brand bg-brand text-on-brand"
                             : "border-line bg-surface text-ink-soft hover:text-ink",
@@ -1596,7 +1596,7 @@ export default function CustomGtfsBuilderDialog({
                             value={newStopName}
                             onChange={(e) => setNewStopName(e.target.value)}
                             placeholder="Nazwa przystanku (np. Park Nauki)"
-                            className="h-7 w-full rounded border border-line bg-surface px-2 text-mini font-semibold text-ink outline-none"
+                            className="ctl-h-7 items-center w-full rounded border border-line bg-surface px-2 text-mini font-semibold text-ink outline-none"
                           />
                           <div className="grid grid-cols-2 gap-1.5">
                             <input
@@ -1604,14 +1604,14 @@ export default function CustomGtfsBuilderDialog({
                               value={newStopLat}
                               onChange={(e) => setNewStopLat(e.target.value)}
                               placeholder="Lat (50.7714)"
-                              className="h-7 rounded border border-line bg-surface px-2 text-mini font-semibold text-ink outline-none"
+                              className="ctl-h-7 items-center rounded border border-line bg-surface px-2 text-mini font-semibold text-ink outline-none"
                             />
                             <input
                               type="text"
                               value={newStopLon}
                               onChange={(e) => setNewStopLon(e.target.value)}
                               placeholder="Lon (16.2843)"
-                              className="h-7 rounded border border-line bg-surface px-2 text-mini font-semibold text-ink outline-none"
+                              className="ctl-h-7 items-center rounded border border-line bg-surface px-2 text-mini font-semibold text-ink outline-none"
                             />
                           </div>
                           <div className="flex gap-1.5">
@@ -1620,12 +1620,12 @@ export default function CustomGtfsBuilderDialog({
                               value={newStopCode}
                               onChange={(e) => setNewStopCode(e.target.value)}
                               placeholder="Kod słupka (opc.)"
-                              className="h-7 min-w-0 flex-1 rounded border border-line bg-surface px-2 text-mini font-semibold text-ink outline-none"
+                              className="ctl-h-7 items-center min-w-0 flex-1 rounded border border-line bg-surface px-2 text-mini font-semibold text-ink outline-none"
                             />
                             <button
                               type="button"
                               onClick={handleAddCustomStop}
-                              className="h-7 rounded bg-brand px-2.5 text-tiny font-extrabold text-on-brand hover:opacity-90"
+                              className="ctl-h-7 items-center rounded bg-brand px-2.5 text-tiny font-extrabold text-on-brand hover:opacity-90"
                             >
                               Dodaj
                             </button>
@@ -1633,7 +1633,7 @@ export default function CustomGtfsBuilderDialog({
                         </div>
                       )}
 
-                      <div className="mt-2 flex h-8 items-center gap-1.5 rounded-md border border-line bg-raised px-2 focus-within:border-brand/60">
+                      <div className="mt-2 flex ctl-h-8 items-center gap-1.5 rounded-md border border-line bg-raised px-2 focus-within:border-brand/60">
                         <Search className="h-3.5 w-3.5 shrink-0 text-mute" />
                         <input
                           data-search-field
@@ -1737,7 +1737,7 @@ export default function CustomGtfsBuilderDialog({
                                     Math.max(5, Math.min(80, Number(e.target.value) || 22)),
                                   )
                                 }
-                                className="metric h-6 w-12 rounded border border-line bg-surface px-1 text-center text-tiny font-extrabold text-ink outline-none"
+                                className="metric ctl-h-6 w-12 rounded border border-line bg-surface px-1 text-center text-tiny font-extrabold text-ink outline-none"
                               />
                             </label>
                             <label className="flex items-center gap-1 text-tiny font-bold text-ink-soft">
@@ -1753,14 +1753,14 @@ export default function CustomGtfsBuilderDialog({
                                     Math.max(0, Math.min(180, Number(e.target.value) || 0)),
                                   )
                                 }
-                                className="metric h-6 w-12 rounded border border-line bg-surface px-1 text-center text-tiny font-extrabold text-ink outline-none"
+                                className="metric ctl-h-6 w-12 rounded border border-line bg-surface px-1 text-center text-tiny font-extrabold text-ink outline-none"
                               />
                             </label>
                             <button
                               type="button"
                               data-testid="custom-gtfs-estimate-times"
                               onClick={handleEstimateStopTimes}
-                              className="ml-auto flex h-7 items-center gap-1 rounded-md bg-brand px-2.5 text-tiny font-extrabold text-on-brand hover:opacity-90"
+                              className="ml-auto flex ctl-h-7 items-center gap-1 rounded-md bg-brand px-2.5 text-tiny font-extrabold text-on-brand hover:opacity-90"
                             >
                               <Clock className="h-3 w-3" />
                               Wylicz czasy (auto)
@@ -1775,7 +1775,7 @@ export default function CustomGtfsBuilderDialog({
                           </div>
                         ) : (
                           <div className="mt-2.5 space-y-1">
-                            <div className="grid grid-cols-[24px_1fr_76px_64px_72px] items-center gap-1.5 px-1.5 text-tiny font-extrabold uppercase text-mute">
+                            <div className="grid grid-cols-[24px_1fr_6.33em_5.33em_6em] items-center gap-1.5 px-1.5 text-tiny font-extrabold uppercase text-mute">
                               <span>#</span>
                               <span>Przystanek</span>
                               <span className="text-center">Min. od startu</span>
@@ -1789,7 +1789,7 @@ export default function CustomGtfsBuilderDialog({
                               return (
                                 <div
                                   key={stop.id}
-                                  className="grid grid-cols-[24px_1fr_76px_64px_72px] items-center gap-1.5 rounded-lg border border-line bg-raised/50 px-1.5 py-1 text-mini"
+                                  className="grid grid-cols-[24px_1fr_6.33em_5.33em_6em] items-center gap-1.5 rounded-lg border border-line bg-raised/50 px-1.5 py-1 text-mini"
                                 >
                                   <span className="metric text-center font-extrabold text-mute">
                                     {idx + 1}
@@ -1823,7 +1823,7 @@ export default function CustomGtfsBuilderDialog({
                                     onChange={(e) =>
                                       handleUpdateStopOffset(idx, Number(e.target.value))
                                     }
-                                    className="metric h-7 w-full rounded border border-line bg-surface px-1.5 text-center text-2sm font-extrabold text-ink outline-none focus:border-brand/60"
+                                    className="metric ctl-h-7 w-full rounded border border-line bg-surface px-1.5 text-center text-2sm font-extrabold text-ink outline-none focus:border-brand/60"
                                   />
                                   <input
                                     type="number"
@@ -1834,7 +1834,7 @@ export default function CustomGtfsBuilderDialog({
                                     onChange={(e) =>
                                       handleUpdateStopDwell(idx, Number(e.target.value))
                                     }
-                                    className="metric h-7 w-full rounded border border-line bg-surface px-1.5 text-center text-mini font-semibold text-ink outline-none"
+                                    className="metric ctl-h-7 w-full rounded border border-line bg-surface px-1.5 text-center text-mini font-semibold text-ink outline-none"
                                   />
                                   <div className="flex items-center justify-end gap-0.5">
                                     <button
@@ -1890,7 +1890,7 @@ export default function CustomGtfsBuilderDialog({
                             disabled={
                               activeVariant.path.length < 2 && activeVariant.stops.length < 2
                             }
-                            className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2.5 text-tiny font-bold text-brand-ink hover:border-brand/50 disabled:opacity-45"
+                            className="flex ctl-h-7 items-center gap-1 rounded-md border border-line bg-raised px-2.5 text-tiny font-bold text-brand-ink hover:border-brand/50 disabled:opacity-45"
                           >
                             <Eye className="h-3 w-3" />
                             Podgląd na mapie
@@ -1910,7 +1910,7 @@ export default function CustomGtfsBuilderDialog({
                               type="button"
                               data-testid="custom-gtfs-draw-on-map"
                               onClick={() => void handleStartDrawOnMap()}
-                              className="flex h-8 items-center gap-1.5 rounded-lg bg-brand px-3 text-2sm font-extrabold text-on-brand hover:opacity-90"
+                              className="flex ctl-h-8 items-center gap-1.5 rounded-lg bg-brand px-3 text-2sm font-extrabold text-on-brand hover:opacity-90"
                             >
                               <Pencil className="h-3.5 w-3.5" />
                               {activeVariant.path.length >= 2
@@ -1923,7 +1923,7 @@ export default function CustomGtfsBuilderDialog({
                             data-testid="custom-gtfs-route-osrm"
                             disabled={Boolean(routingBusy) || activeVariant.stops.length < 2}
                             onClick={() => void handleRouteVariantViaOsrm()}
-                            className="flex h-8 items-center gap-1.5 rounded-lg border border-brand/40 bg-brand-soft px-3 text-mini font-extrabold text-brand-ink hover:border-brand disabled:opacity-45"
+                            className="flex ctl-h-8 items-center gap-1.5 rounded-lg border border-brand/40 bg-brand-soft px-3 text-mini font-extrabold text-brand-ink hover:border-brand disabled:opacity-45"
                           >
                             <Wand2 className="h-3.5 w-3.5" />
                             Poprowadź przez przystanki (OSRM)
@@ -1932,7 +1932,7 @@ export default function CustomGtfsBuilderDialog({
                             type="button"
                             disabled={activeVariant.stops.length < 2}
                             onClick={handleConnectStopsStraight}
-                            className="flex h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-2.5 text-mini font-bold text-ink-soft hover:text-ink disabled:opacity-45"
+                            className="flex ctl-h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-2.5 text-mini font-bold text-ink-soft hover:text-ink disabled:opacity-45"
                           >
                             <Sparkles className="h-3 w-3" />
                             Połącz prosto
@@ -1957,7 +1957,7 @@ export default function CustomGtfsBuilderDialog({
                         <select
                           value={activeVariant.id}
                           onChange={(e) => setActiveVariantId(e.target.value)}
-                          className="mt-1 h-8 w-full rounded-md border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none"
+                          className="mt-1 ctl-h-8 w-full rounded-md border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none"
                         >
                           {activeLine.variants.map((v) => (
                             <option key={v.id} value={v.id}>
@@ -1985,7 +1985,7 @@ export default function CustomGtfsBuilderDialog({
                           data-testid="custom-gtfs-service-select"
                           value={activeServiceId}
                           onChange={(e) => setActiveServiceId(e.target.value)}
-                          className="mt-1 h-8 w-full rounded-md border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none"
+                          className="mt-1 ctl-h-8 w-full rounded-md border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none"
                         >
                           {availableServiceIds.map((s) => (
                             <option key={s.id} value={s.id}>
@@ -2007,28 +2007,28 @@ export default function CustomGtfsBuilderDialog({
                             value={newCalId}
                             onChange={(e) => setNewCalId(e.target.value)}
                             placeholder="service_id (np. CUSTOM_RS)"
-                            className="h-7 rounded border border-line bg-surface px-2 text-mini font-bold text-ink outline-none"
+                            className="ctl-h-7 items-center rounded border border-line bg-surface px-2 text-mini font-bold text-ink outline-none"
                           />
                           <input
                             type="text"
                             value={newCalLabel}
                             onChange={(e) => setNewCalLabel(e.target.value)}
                             placeholder="Opis (np. Robocze)"
-                            className="h-7 rounded border border-line bg-surface px-2 text-mini font-semibold text-ink outline-none"
+                            className="ctl-h-7 items-center rounded border border-line bg-surface px-2 text-mini font-semibold text-ink outline-none"
                           />
                           <input
                             type="text"
                             value={newCalStart}
                             onChange={(e) => setNewCalStart(e.target.value)}
                             placeholder="Od YYYYMMDD"
-                            className="h-7 rounded border border-line bg-surface px-2 text-mini font-semibold text-ink outline-none"
+                            className="ctl-h-7 items-center rounded border border-line bg-surface px-2 text-mini font-semibold text-ink outline-none"
                           />
                           <input
                             type="text"
                             value={newCalEnd}
                             onChange={(e) => setNewCalEnd(e.target.value)}
                             placeholder="Do YYYYMMDD"
-                            className="h-7 rounded border border-line bg-surface px-2 text-mini font-semibold text-ink outline-none"
+                            className="ctl-h-7 items-center rounded border border-line bg-surface px-2 text-mini font-semibold text-ink outline-none"
                           />
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -2063,7 +2063,7 @@ export default function CustomGtfsBuilderDialog({
                           <button
                             type="button"
                             onClick={handleAddCustomCalendar}
-                            className="ml-auto h-7 rounded bg-brand px-3 text-tiny font-extrabold text-on-brand"
+                            className="ml-auto ctl-h-7 items-center rounded bg-brand px-3 text-tiny font-extrabold text-on-brand"
                           >
                             Dodaj kalendarz
                           </button>
@@ -2087,7 +2087,7 @@ export default function CustomGtfsBuilderDialog({
                             value={headwayStart}
                             onChange={(e) => setHeadwayStart(e.target.value)}
                             placeholder="05:30"
-                            className="metric mt-0.5 h-7 w-full rounded border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none"
+                            className="metric mt-0.5 ctl-h-7 w-full rounded border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none"
                           />
                         </label>
                         <label className="block">
@@ -2097,7 +2097,7 @@ export default function CustomGtfsBuilderDialog({
                             value={headwayEnd}
                             onChange={(e) => setHeadwayEnd(e.target.value)}
                             placeholder="22:30"
-                            className="metric mt-0.5 h-7 w-full rounded border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none"
+                            className="metric mt-0.5 ctl-h-7 w-full rounded border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none"
                           />
                         </label>
                         <label className="block">
@@ -2108,7 +2108,7 @@ export default function CustomGtfsBuilderDialog({
                             max={240}
                             value={headwayInterval}
                             onChange={(e) => setHeadwayInterval(e.target.value)}
-                            className="metric mt-0.5 h-7 w-full rounded border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none"
+                            className="metric mt-0.5 ctl-h-7 w-full rounded border border-line bg-raised px-2 text-2sm font-bold text-ink outline-none"
                           />
                         </label>
                         <label className="block">
@@ -2120,7 +2120,7 @@ export default function CustomGtfsBuilderDialog({
                             value={headwayBlock}
                             onChange={(e) => setHeadwayBlock(e.target.value)}
                             placeholder={`${activeLine.shortName}/01`}
-                            className="mt-0.5 h-7 w-full rounded border border-line bg-raised px-2 text-mini font-semibold text-ink outline-none"
+                            className="mt-0.5 ctl-h-7 w-full rounded border border-line bg-raised px-2 text-mini font-semibold text-ink outline-none"
                           />
                         </label>
                       </div>
@@ -2128,7 +2128,7 @@ export default function CustomGtfsBuilderDialog({
                         type="button"
                         data-testid="custom-gtfs-generate-headway"
                         onClick={handleAddHeadwaySeries}
-                        className="mt-2 flex h-7 w-full items-center justify-center gap-1 rounded-md bg-brand text-mini font-extrabold text-on-brand hover:opacity-90"
+                        className="mt-2 flex ctl-h-7 w-full items-center justify-center gap-1 rounded-md bg-brand text-mini font-extrabold text-on-brand hover:opacity-90"
                       >
                         <Plus className="h-3 w-3" />
                         Generuj serię kursów
@@ -2152,7 +2152,7 @@ export default function CustomGtfsBuilderDialog({
                           type="button"
                           data-testid="custom-gtfs-add-pasted"
                           onClick={handleAddPastedTimes}
-                          className="flex h-7 items-center gap-1 rounded-md bg-brand px-2.5 text-tiny font-extrabold text-on-brand hover:opacity-90"
+                          className="flex ctl-h-7 items-center gap-1 rounded-md bg-brand px-2.5 text-tiny font-extrabold text-on-brand hover:opacity-90"
                         >
                           <Plus className="h-3 w-3" />
                           Dodaj wklejone
@@ -2163,19 +2163,19 @@ export default function CustomGtfsBuilderDialog({
                           value={singleTime}
                           onChange={(e) => setSingleTime(e.target.value)}
                           placeholder="06:00"
-                          className="metric h-7 w-16 rounded border border-line bg-raised px-1.5 text-center text-mini font-bold text-ink outline-none"
+                          className="metric ctl-h-7 w-16 rounded border border-line bg-raised px-1.5 text-center text-mini font-bold text-ink outline-none"
                         />
                         <input
                           type="text"
                           value={singleBlock}
                           onChange={(e) => setSingleBlock(e.target.value)}
                           placeholder="Bryg."
-                          className="h-7 w-16 rounded border border-line bg-raised px-1.5 text-mini font-semibold text-ink outline-none"
+                          className="ctl-h-7 items-center w-16 rounded border border-line bg-raised px-1.5 text-mini font-semibold text-ink outline-none"
                         />
                         <button
                           type="button"
                           onClick={handleAddSingleTrip}
-                          className="h-7 rounded border border-line bg-raised px-2 text-tiny font-bold text-ink hover:border-brand/50"
+                          className="ctl-h-7 items-center rounded border border-line bg-raised px-2 text-tiny font-bold text-ink hover:border-brand/50"
                         >
                           +1
                         </button>
@@ -2403,7 +2403,7 @@ export default function CustomGtfsBuilderDialog({
                                 className="h-4 w-4 accent-brand"
                               />
                               <span
-                                className="metric grid h-7 min-w-[34px] shrink-0 place-items-center rounded px-1.5 text-sm2 font-extrabold"
+                                className="metric grid ctl-h-7 min-w-[34px] shrink-0 place-items-center rounded px-1.5 text-sm2 font-extrabold"
                                 style={{
                                   backgroundColor: line.color,
                                   color: line.textColor,
@@ -2476,7 +2476,7 @@ export default function CustomGtfsBuilderDialog({
                           data-testid="custom-gtfs-restore-original"
                           disabled={previewLoading}
                           onClick={() => void handleRestoreOriginalGtfs()}
-                          className="flex h-7 items-center gap-1 rounded-md border border-amber-600/40 bg-surface px-2.5 text-tiny font-extrabold text-amber-900 hover:bg-raised dark:text-amber-200"
+                          className="flex ctl-h-7 items-center gap-1 rounded-md border border-amber-600/40 bg-surface px-2.5 text-tiny font-extrabold text-amber-900 hover:bg-raised dark:text-amber-200"
                         >
                           <RotateCcw className="h-3 w-3" />
                           Wróć do oryginalnego GTFS
@@ -2559,7 +2559,7 @@ export default function CustomGtfsBuilderDialog({
                         data-testid="custom-gtfs-live-preview"
                         disabled={previewLoading || exporting}
                         onClick={() => void handleLoadMergedGtfsPreview()}
-                        className="flex h-10 items-center justify-center gap-2 rounded-lg border border-emerald-600/40 bg-emerald-600 px-3.5 text-2sm font-extrabold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                        className="flex ctl-h-10 items-center justify-center gap-2 rounded-lg border border-emerald-600/40 bg-emerald-600 px-3.5 text-2sm font-extrabold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
                       >
                         {previewLoading ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -2574,7 +2574,7 @@ export default function CustomGtfsBuilderDialog({
                         data-testid="custom-gtfs-export-zip"
                         disabled={exporting || previewLoading}
                         onClick={handleExportMergedGtfs}
-                        className="flex h-10 items-center justify-center gap-2 rounded-lg bg-brand px-3.5 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-50"
+                        className="flex ctl-h-10 items-center justify-center gap-2 rounded-lg bg-brand px-3.5 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-50"
                       >
                         {exporting ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -2594,7 +2594,7 @@ export default function CustomGtfsBuilderDialog({
                         <button
                           type="button"
                           onClick={() => handleExportSelectedGeometry("shapes")}
-                          className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
+                          className="flex ctl-h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
                         >
                           <Download className="h-3 w-3" />
                           shapes.txt
@@ -2602,7 +2602,7 @@ export default function CustomGtfsBuilderDialog({
                         <button
                           type="button"
                           onClick={() => handleExportSelectedGeometry("geojson")}
-                          className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
+                          className="flex ctl-h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
                         >
                           <Download className="h-3 w-3" />
                           GeoJSON
@@ -2610,7 +2610,7 @@ export default function CustomGtfsBuilderDialog({
                         <button
                           type="button"
                           onClick={() => handleExportSelectedGeometry("gpx")}
-                          className="flex h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
+                          className="flex ctl-h-7 items-center gap-1 rounded-md border border-line bg-raised px-2 text-tiny font-bold text-ink-soft hover:border-brand/50 hover:text-brand-ink"
                         >
                           <Download className="h-3 w-3" />
                           GPX

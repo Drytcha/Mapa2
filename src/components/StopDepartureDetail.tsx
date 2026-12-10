@@ -94,7 +94,7 @@ export default function StopDepartureDetail({
             }
           }}
           disabled={previewing}
-          className="mt-1.5 flex h-7 w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-2 text-mini font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-50"
+          className="mt-1.5 flex ctl-h-7 w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-2 text-mini font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           {previewing ? (
             <Loader2 className="h-3 w-3 animate-spin" />

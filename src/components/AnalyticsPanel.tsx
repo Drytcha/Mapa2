@@ -507,7 +507,7 @@ export default function AnalyticsPanel({
             aria-pressed={tab === "live"}
             onClick={() => setTab("live")}
             className={cn(
-              "flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 text-2sm font-extrabold leading-tight transition-colors",
+              "flex ctl-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 text-2sm font-extrabold leading-tight transition-colors",
               tab === "live" ? "bg-surface text-brand-ink shadow-sm" : "text-mute hover:text-ink",
             )}
           >
@@ -519,7 +519,7 @@ export default function AnalyticsPanel({
             aria-pressed={tab === "history"}
             onClick={() => setTab("history")}
             className={cn(
-              "flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 text-2sm font-extrabold leading-tight transition-colors",
+              "flex ctl-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 text-2sm font-extrabold leading-tight transition-colors",
               tab === "history"
                 ? "bg-surface text-brand-ink shadow-sm"
                 : "text-mute hover:text-ink",
@@ -628,7 +628,7 @@ export default function AnalyticsPanel({
                     Dotknij wozu, aby otworzyć go na mapie.
                   </p>
                 </div>
-                <label className="flex min-h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-2 py-1">
+                <label className="flex ctl-h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-2 py-1">
                   <Search className="h-3.5 w-3.5 shrink-0 text-mute" aria-hidden="true" />
                   <input
                     data-search-field
@@ -719,7 +719,7 @@ export default function AnalyticsPanel({
                               </button>
                             </td>
                             <td className="px-2 py-1.5">
-                              <span className="metric inline-flex min-h-5 items-center rounded bg-brand px-1.5 py-0.5 text-tiny font-extrabold text-on-brand">
+                              <span className="metric inline-flex ctl-h-5 items-center rounded bg-brand px-1.5 py-0.5 text-tiny font-extrabold text-on-brand">
                                 {row.line}
                               </span>
                             </td>
@@ -782,7 +782,7 @@ export default function AnalyticsPanel({
                       setHistoryRecords([]);
                     }}
                     title="Wyczyść lokalną historię GPS"
-                    className="inline-flex min-h-7 items-center gap-1 rounded-lg border border-line px-2 py-1 text-tiny font-bold text-mute hover:text-danger"
+                    className="inline-flex ctl-h-7 items-center gap-1 rounded-lg border border-line px-2 py-1 text-tiny font-bold text-mute hover:text-danger"
                   >
                     <Trash2 className="h-3 w-3" />
                     Wyczyść
@@ -803,7 +803,7 @@ export default function AnalyticsPanel({
                     }}
                     aria-pressed={daysRange === d}
                     className={cn(
-                      "min-h-7 rounded-lg px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
+                      "ctl-h-7 items-center rounded-lg px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
                       daysRange === d
                         ? "bg-brand text-on-brand"
                         : "bg-raised text-ink-soft hover:bg-soft hover:text-ink",
@@ -820,7 +820,7 @@ export default function AnalyticsPanel({
                   }}
                   aria-pressed={daysRange === null}
                   className={cn(
-                    "min-h-7 rounded-lg px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
+                    "ctl-h-7 items-center rounded-lg px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
                     daysRange === null
                       ? "bg-brand text-on-brand"
                       : "bg-raised text-ink-soft hover:bg-soft hover:text-ink",
@@ -841,7 +841,7 @@ export default function AnalyticsPanel({
                     setSelectedLine(e.target.value);
                     setSelectedHour(null);
                   }}
-                  className="min-h-8 min-w-0 flex-1 rounded-lg border border-line bg-raised px-2 py-1 text-2sm font-bold text-ink outline-none focus:border-brand"
+                  className="ctl-h-8 min-w-0 flex-1 rounded-lg border border-line bg-raised px-2 py-1 text-2sm font-bold text-ink outline-none focus:border-brand"
                 >
                   <option value="all">Wszystkie linie</option>
                   {availableLines.map((line) => (
@@ -992,7 +992,7 @@ export default function AnalyticsPanel({
                 <button
                   type="button"
                   onClick={() => onOpenHistory(selectedLine)}
-                  className="mt-2 min-h-9 w-full rounded-lg border border-line bg-raised px-3 text-2sm font-bold text-brand-ink hover:bg-soft"
+                  className="mt-2 ctl-h-9 items-center w-full rounded-lg border border-line bg-raised px-3 text-2sm font-bold text-brand-ink hover:bg-soft"
                   data-testid="analytics-open-line-history"
                 >
                   Historia kursów linii {selectedLine}
@@ -1106,7 +1106,7 @@ export default function AnalyticsPanel({
                   <button
                     type="button"
                     onClick={() => setSelectedHour(null)}
-                    className="min-h-9 shrink-0 rounded-lg border border-brand/40 bg-brand-soft px-3 text-2sm font-bold text-brand-ink"
+                    className="ctl-h-9 items-center shrink-0 rounded-lg border border-brand/40 bg-brand-soft px-3 text-2sm font-bold text-brand-ink"
                   >
                     Pierwsza obserwacja {String(selectedHour).padStart(2, "0")}:00 · pokaż wszystkie
                     godziny

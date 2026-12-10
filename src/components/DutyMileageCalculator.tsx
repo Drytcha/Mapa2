@@ -382,12 +382,12 @@ export default function DutyMileageCalculator({
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <div className="flex min-h-8 items-center rounded-[10px] border border-line bg-raised p-0.5">
+                <div className="flex ctl-h-8 items-center rounded-[10px] border border-line bg-raised p-0.5">
                   <button
                     type="button"
                     onClick={() => setDateId(shiftDateId(dateId, -1))}
                     aria-label="Poprzedni dzień"
-                    className="grid h-7 w-6 place-items-center rounded-md text-mute hover:bg-surface hover:text-ink"
+                    className="grid ctl-h-7 min-w-6 place-items-center rounded-md text-mute hover:bg-surface hover:text-ink"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
                   </button>
@@ -398,7 +398,7 @@ export default function DutyMileageCalculator({
                       onClick={() => setDateId(d.id)}
                       aria-pressed={d.id === dateId}
                       className={cn(
-                        "min-h-7 rounded-md px-2 py-1 text-2sm font-bold leading-tight transition-colors",
+                        "ctl-h-7 items-center rounded-md px-2 py-1 text-2sm font-bold leading-tight transition-colors",
                         d.id === dateId
                           ? "bg-brand text-on-brand shadow-xs"
                           : "text-mute hover:bg-surface hover:text-ink",
@@ -411,13 +411,13 @@ export default function DutyMileageCalculator({
                     type="button"
                     onClick={() => setDateId(shiftDateId(dateId, 1))}
                     aria-label="Następny dzień"
-                    className="grid h-7 w-6 place-items-center rounded-md text-mute hover:bg-surface hover:text-ink"
+                    className="grid ctl-h-7 min-w-6 place-items-center rounded-md text-mute hover:bg-surface hover:text-ink"
                   >
                     <ChevronRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
-                <label className="flex h-8 flex-1 items-center gap-1.5 rounded-[10px] border border-line bg-raised px-2.5">
+                <label className="flex ctl-h-8 flex-1 items-center gap-1.5 rounded-[10px] border border-line bg-raised px-2.5">
                   <CalendarDays className="h-3.5 w-3.5 shrink-0 text-mute" />
                   <input
                     type="date"
@@ -453,7 +453,7 @@ export default function DutyMileageCalculator({
             </div>
 
             {!selectedBrigade && (
-              <div className="flex h-8 items-center gap-1.5 rounded-[10px] border border-line bg-raised/70 px-2.5 focus-within:border-brand/60">
+              <div className="flex ctl-h-8 items-center gap-1.5 rounded-[10px] border border-line bg-raised/70 px-2.5 focus-within:border-brand/60">
                 <Search className="h-3.5 w-3.5 shrink-0 text-mute" />
                 <input
                   data-search-field
@@ -486,7 +486,7 @@ export default function DutyMileageCalculator({
                 setInternalBlockId(e.target.value);
                 if (picked && onSelectBrigade) onSelectBrigade(picked);
               }}
-              className="min-h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 py-1.5 text-body font-bold text-ink outline-none focus:border-brand/60 focus:bg-surface disabled:opacity-50"
+              className="ctl-h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 py-1.5 text-body font-bold text-ink outline-none focus:border-brand/60 focus:bg-surface disabled:opacity-50"
             >
               {filteredDuties.length === 0 ? (
                 <option value="">
@@ -576,7 +576,7 @@ export default function DutyMileageCalculator({
                       : "04:00"
                   }
                   onChange={(e) => setFromClock(e.target.value)}
-                  className="metric mt-1 h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 text-md font-extrabold text-ink outline-none focus:border-brand/60 focus:bg-surface"
+                  className="metric mt-1 ctl-h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 text-md font-extrabold text-ink outline-none focus:border-brand/60 focus:bg-surface"
                 />
               </label>
 
@@ -593,7 +593,7 @@ export default function DutyMileageCalculator({
                     toClock.length === 5 && Number(toClock.slice(0, 2)) < 24 ? toClock : "23:59"
                   }
                   onChange={(e) => setToClock(e.target.value)}
-                  className="metric mt-1 h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 text-md font-extrabold text-ink outline-none focus:border-brand/60 focus:bg-surface"
+                  className="metric mt-1 ctl-h-9 w-full rounded-[10px] border border-line bg-raised px-2.5 text-md font-extrabold text-ink outline-none focus:border-brand/60 focus:bg-surface"
                 />
               </label>
             </div>
@@ -647,7 +647,7 @@ export default function DutyMileageCalculator({
                     data-testid="duty-mileage-export-csv"
                     onClick={handleExportCsv}
                     title="Pobierz szczegółowe wyliczenie kursów w przedziale czasu do CSV"
-                    className="flex min-h-8 shrink-0 items-center gap-1 rounded-[10px] border border-line bg-surface px-2.5 py-1 text-2sm font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
+                    className="flex ctl-h-8 shrink-0 items-center gap-1 rounded-[10px] border border-line bg-surface px-2.5 py-1 text-2sm font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
                   >
                     <Download className="h-3.5 w-3.5" />
                     CSV
@@ -765,7 +765,7 @@ export default function DutyMileageCalculator({
                                   );
                                 }}
                                 title="Pokaż przebieg kursu na mapie"
-                                className="inline-flex min-h-5 items-center gap-0.5 rounded border border-line bg-raised px-1.5 py-0.5 text-tiny font-bold text-brand-ink hover:border-brand/50"
+                                className="inline-flex ctl-h-5 items-center gap-0.5 rounded border border-line bg-raised px-1.5 py-0.5 text-tiny font-bold text-brand-ink hover:border-brand/50"
                               >
                                 {previewBusyId === slice.tripId ? (
                                   <Loader2 className="h-2.5 w-2.5 animate-spin" />

@@ -285,6 +285,95 @@ button {
   letter-spacing: -0.035em;
 }
 
+/*
+ * Wysokość kontrolek sprzężona z rozmiarem tekstu („A−” / „A+”).
+ *
+ * Zgłoszenie (2026-12): przy „A+” etykiety rosły, a przyciski, pola i selecty
+ * zostawały w starym rozmiarze — tekst wychodził poza pudełko i osuwał się do
+ * dolnej krawędzi. Przy „A−” było odwrotnie: puste pudełko wokół drobnych liter.
+ *
+ * Przyczyna (zmierzona w przeglądarce, 107 kontrolek × 5 stopni skali):
+ * wysokość była stała (`h-7` = 28 px), a rozmiar tekstu zmienny
+ * (12 px × `--text-scale`). Przy 1,5× `text-2sm` ma 18 px i `line-height`
+ * 27 px — więcej niż 28 px pudełka, więc przeglądarka malowała linię od góry
+ * i obcinała dół; w 39 kontrolkach tekst był wyższy niż pudełko, a w 34
+ * osunięty w dół o 1,5–6,5 px.
+ *
+ * Rozwiązanie ma dwie części i obie są potrzebne:
+ *
+ * 1. Wysokość **skaluje się w obie strony** razem z literą:
+ *    `min-height: 28px × --text-scale`. Stałego `height` nie ustawiamy celowo:
+ *    przy „A+” długa etykieta może się zawinąć do dwóch linii i pudełko musi
+ *    wtedy urosnąć, a nie obciąć tekst. Przy „A−” pudełko maleje razem
+ *    z literą (`h-7`: 28 → 25,2 px), a nie zostaje rozdęte wokół drobnego
+ *    tekstu. Dolna granica `4 × --spacing` (16 px) pilnuje, żeby najmniejsze
+ *    plakietki nie zniknęły całkiem — poniżej tego nic w interfejsie nie
+ *    schodzi.
+ *
+ * 2. Tekst jest **wyśrodkowany w pionie**, a nie „przyklejony” do linii —
+ *    patrz reguła `[class*="ctl-h-"]` niżej. Sama wysokość nie wystarcza:
+ *    przy `leading-none` glify i tak siedzą na dole linii.
+ *
+ * Nazwy `ctl-h-*` są celowo **inne** niż `h-*`: `h-7` zostaje w kodzie tam,
+ * gdzie chodzi o kwadratowy przycisk z ikoną (tam rozmiar ma pasować do
+ * ikony, nie do liter), a kontrolki z tekstem mają jawny, skalowany
+ * odpowiednik. Dzięki temu `test-text-controls` odróżnia jedno od drugiego
+ * i wyłapuje powrót `h-*` na tekście.
+ *
+ * `--spacing` to 4 px z Tailwinda, więc `ctl-h-7` = 28 px bazowo — dokładnie
+ * tyle, ile dawało `h-7`, i tyle, ile zakładają istniejące odstępy w panelach.
+ */
+@utility ctl-h-* {
+  /*
+   * Rośnie i maleje razem z „A+” / „A−”, ale nigdy poniżej 16 px.
+   *
+   * `--value(number)` zamiast `--value(integer)`: przy `integer` Tailwind
+   * generuje tylko klasy całkowite, a `ctl-h-3.5` (14 px — plakietki
+   * i mikro-kropki) wypadały po cichu z arkusza i nie skalowały się wcale.
+   * `number` obejmuje oba warianty, bez zmiany wyniku dla całkowitych.
+   */
+  min-height: max(
+    calc(var(--spacing) * --value(number) * var(--text-scale)),
+    calc(var(--spacing) * 4)
+  );
+}
+
+/*
+ * Wyśrodkowanie tekstu w kontrolkach ze skalowaną wysokością.
+ *
+ * Reguła siedzi w `@layer components`, czyli **przed** utilities: jeśli
+ * kontrolka ma własne `flex`/`grid`/`justify-*`/`items-*`, jej klasa wygrywa
+ * (`justify-between` zostaje `justify-between`). Nasza reguła działa tylko
+ * tam, gdzie nic nie zostało powiedziane — a to właśnie te przyciski, w których
+ * tekst osuwał się na dół.
+ *
+ * `input`/`select` są poza regułą: nie są flexboxem, a przeglądarka i tak
+ * centruje w nich tekst w pionie; u nich wystarcza rosnący `min-height`.
+ */
+@layer components {
+  /*
+   * Przyciski i etykiety, które dostają skalowaną wysokość, zawsze centrują
+   * treść. `justify-content` celowo **nie** jest tu ustawiany: części przycisków
+   * układa treść inaczej (`justify-between` w wierszach ustawień,
+   * `justify-end`, `justify-start`) i ich własna klasa ma zostać. Brak
+   * `justify-*` w Tailwindzie oznacza `flex-start`, więc te, które nic nie
+   * mówią, wyrównujemy osobno — tylko gdy nie mają żadnej klasy `justify-`.
+   */
+  button[class*="ctl-h-"],
+  a[class*="ctl-h-"],
+  summary[class*="ctl-h-"],
+  label[class*="ctl-h-"] {
+    display: inline-flex;
+    align-items: center;
+  }
+  button[class*="ctl-h-"]:not([class*="justify-"]),
+  a[class*="ctl-h-"]:not([class*="justify-"]),
+  summary[class*="ctl-h-"]:not([class*="justify-"]),
+  label[class*="ctl-h-"]:not([class*="justify-"]) {
+    justify-content: center;
+  }
+}
+
 .scroll-area {
   scrollbar-width: thin;
   scrollbar-color: var(--color-line-strong) transparent;

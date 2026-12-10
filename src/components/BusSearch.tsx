@@ -264,7 +264,7 @@ export default function BusSearch({
           }
           className={cn(
             "min-w-0 flex-1 select-text bg-transparent text-sm2 text-ink outline-none placeholder:text-mute sm:text-body",
-            embedded ? "h-7" : compact ? "h-8" : "h-11",
+            embedded ? "ctl-h-7" : compact ? "ctl-h-8" : "ctl-h-11",
           )}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -354,7 +354,7 @@ export default function BusSearch({
                     setActive(0);
                   }}
                   className={cn(
-                    "flex min-h-6 flex-1 items-center justify-center rounded-md px-1.5 py-1 text-center text-tiny font-extrabold leading-tight transition-colors",
+                    "flex ctl-h-6 flex-1 items-center justify-center rounded-md px-1.5 py-1 text-center text-tiny font-extrabold leading-tight transition-colors",
                     scope === tab.id
                       ? "bg-surface text-brand-ink shadow-[0_1px_3px_rgba(13,42,28,0.12)]"
                       : "text-mute hover:text-ink",

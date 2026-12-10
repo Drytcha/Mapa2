@@ -204,7 +204,7 @@ export default function StopHistoryPanel({
                     setChosenRoute("all");
                     setActive("");
                   }}
-                  className={`min-h-8 rounded-full border px-2.5 text-tiny font-bold ${
+                  className={`ctl-h-8 items-center rounded-full border px-2.5 text-tiny font-bold ${
                     selectedRoute === "all"
                       ? "border-brand bg-brand text-white"
                       : "border-line bg-raised text-ink hover:bg-soft"
@@ -222,7 +222,7 @@ export default function StopHistoryPanel({
                       setChosenRoute(route.key);
                       setActive("");
                     }}
-                    className={`min-h-8 rounded-full border px-2.5 text-tiny font-bold ${
+                    className={`ctl-h-8 items-center rounded-full border px-2.5 text-tiny font-bold ${
                       selectedRoute === route.key
                         ? "border-brand bg-brand text-white"
                         : "border-line bg-raised text-ink hover:bg-soft"

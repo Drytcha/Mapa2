@@ -244,7 +244,7 @@ export default function PdfExportDialog({
                 value={options.customBrandName ?? ""}
                 onChange={(e) => patch({ customBrandName: e.target.value.slice(0, 48) })}
                 placeholder={`${APP_NAME} (zmień na własną nazwę)`}
-                className="mt-1.5 h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-sm2 font-bold text-ink outline-none placeholder:font-medium placeholder:text-mute focus:border-brand"
+                className="mt-1.5 ctl-h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-sm2 font-bold text-ink outline-none placeholder:font-medium placeholder:text-mute focus:border-brand"
               />
               <span className="mt-1 block text-tiny leading-snug text-mute">
                 Zastępuje placeholder „{APP_NAME}” w nagłówku każdej strony PDF, metadanych i nazwie
@@ -257,7 +257,7 @@ export default function PdfExportDialog({
                 aria-label="Format papieru PDF"
                 value={options.format}
                 onChange={(e) => patch({ format: e.target.value as PdfOptions["format"] })}
-                className="mt-1.5 h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-sm2 font-bold text-ink outline-none focus:border-brand"
+                className="mt-1.5 ctl-h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-sm2 font-bold text-ink outline-none focus:border-brand"
               >
                 <option value="a4">A4 (210 × 297 mm)</option>
                 <option value="a3">A3 (297 × 420 mm)</option>
@@ -271,7 +271,7 @@ export default function PdfExportDialog({
                 onChange={(e) =>
                   patch({ orientation: e.target.value as PdfOptions["orientation"] })
                 }
-                className="mt-1.5 h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-sm2 font-bold text-ink outline-none focus:border-brand"
+                className="mt-1.5 ctl-h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-sm2 font-bold text-ink outline-none focus:border-brand"
               >
                 <option value="auto">Auto (dopasuj do trasy)</option>
                 <option value="portrait">Pionowa</option>
@@ -347,14 +347,14 @@ export default function PdfExportDialog({
             </p>
           )}
           <div className="flex items-center justify-between gap-3">
-            <Button onClick={close} variant="secondary" className="h-9">
+            <Button onClick={close} variant="secondary" className="ctl-h-9">
               {busy ? "Anuluj eksport" : "Zamknij"}
             </Button>
             <Button
               onClick={() => void download()}
               loading={busy}
               disabled={busy || !routeReady}
-              className="h-9"
+              className="ctl-h-9"
             >
               {!busy && <Download className="h-3.5 w-3.5" />}
               {busy ? "Tworzę PDF..." : "Pobierz PDF"}

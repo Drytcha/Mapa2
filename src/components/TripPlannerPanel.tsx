@@ -101,7 +101,7 @@ function WalkRow({ leg }: { leg: JourneyWalkLeg }) {
         ? "do celu"
         : `przejdź na przystanek ${leg.to.name}`;
   return (
-    <div className="grid grid-cols-[30px_14px_1fr] items-start gap-x-1.5">
+    <div className="grid grid-cols-[3em_1.4em_1fr] items-start gap-x-1.5">
       <span className="metric pt-px text-right text-tiny font-bold text-mute">
         {clock(leg.departMs)}
       </span>
@@ -129,7 +129,7 @@ function WaitRow({
   transfer: boolean;
 }) {
   return (
-    <div className="grid grid-cols-[30px_14px_1fr] items-start gap-x-1.5">
+    <div className="grid grid-cols-[3em_1.4em_1fr] items-start gap-x-1.5">
       <span />
       <span className="flex h-full justify-center">
         <span className="h-full w-0 border-l-2 border-dotted border-line-strong" />
@@ -162,7 +162,7 @@ function BusRow({
   const rideMinutes = Math.max(1, Math.round((leg.arriveMs - leg.departMs) / 60_000));
   const stopsRidden = leg.stops.length - 1;
   return (
-    <div className="grid grid-cols-[30px_14px_1fr] gap-x-1.5">
+    <div className="grid grid-cols-[3em_1.4em_1fr] gap-x-1.5">
       {/* wsiadanie */}
       <span className="metric text-right text-mini font-extrabold text-ink">
         {clock(leg.departMs)}
@@ -180,7 +180,7 @@ function BusRow({
       <div className="min-w-0">
         <div className="flex items-start gap-1.5">
           <span
-            className="metric grid min-h-5 min-w-[22px] shrink-0 place-items-center rounded-md px-1 py-0.5 text-2sm font-extrabold leading-tight"
+            className="metric grid ctl-h-5 min-w-[22px] shrink-0 place-items-center rounded-md px-1 py-0.5 text-2sm font-extrabold leading-tight"
             style={{
               backgroundColor: leg.routeColor,
               color: leg.routeTextColor,
@@ -1253,14 +1253,14 @@ export default function TripPlannerPanel({
             // i tak by się nie odbyła). Zostawiamy dzisiejszy dzień jako granicę.
             min={DateTime.now().setZone(JOURNEY_ZONE).toFormat("yyyy-LL-dd")}
             max={DateTime.now().setZone(JOURNEY_ZONE).plus({ days: 60 }).toFormat("yyyy-LL-dd")}
-            className="h-6 rounded-md border border-line bg-surface px-1.5 font-mono text-tiny font-bold text-ink outline-none focus:border-brand/60"
+            className="ctl-h-6 rounded-md border border-line bg-surface px-1.5 font-mono text-tiny font-bold text-ink outline-none focus:border-brand/60"
           />
           <input
             type="time"
             value={departInput}
             onChange={(event) => setDepartInput(event.target.value)}
             aria-label="Godzina odjazdu"
-            className="h-6 rounded-md border border-line bg-surface px-1.5 font-mono text-tiny font-bold text-ink outline-none focus:border-brand/60"
+            className="ctl-h-6 rounded-md border border-line bg-surface px-1.5 font-mono text-tiny font-bold text-ink outline-none focus:border-brand/60"
           />
           {travelDateLabel && (
             <span className="text-2xs font-semibold text-mute">{travelDateLabel}</span>
