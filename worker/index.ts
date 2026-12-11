@@ -127,6 +127,8 @@ interface RawZbiorkomPosition {
   timestamp?: number;
   /** Opóźnienie w MILISEKUNDACH (jak w `gtfsRt.ts`). */
   delay?: number;
+  /** Azymut jazdy w stopniach (0 = północ) — dowód kierunku dla linii bez rozkładu. */
+  bearing?: number;
   headsign?: string | null;
   upcomingStops?: Array<{
     sequence?: number;
@@ -559,6 +561,7 @@ export async function storeStopVisits(
       { lat: location[1], lon: location[0] },
       startMs,
       startMs + ESTIMATED_TRIP_MS,
+      typeof pos.bearing === "number" ? pos.bearing : null,
     );
     if (!schedule) continue;
     estimated.set(vehicleId, { stops: schedule, startMs });

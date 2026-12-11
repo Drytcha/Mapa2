@@ -18,7 +18,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { FEED_STOPS_URL, ensureFeedStops, storeStopVisits } from "../worker/index";
-import { NEAR_STOP_M, estimateLineSchedule, lineStops } from "../worker/stopPassages";
+import {
+  NEAR_STOP_M,
+  detectStopVisit,
+  estimateLineSchedule,
+  lineStops,
+} from "../worker/stopPassages";
 import { distanceCoords } from "../src/lib/core/spatial";
 import { foldStopKey } from "../src/lib/core/text";
 
@@ -255,6 +260,55 @@ const tick = (offsetMs: number, lat: number, lon: number) => ({
     delayMinute === null || Number.isFinite(Number(delayMinute)),
     "opoznienie jest liczba albo jawnym brakiem pomiaru",
   );
+}
+
+// ── 2b. Trasa-pętla: kierunek z azymutu, nie z „najbliższego początku” ─────
+{
+  /*
+   * Realna trasa linii 30 z `line-route-overrides.json` jest pętlą: wóz w środku
+   * trasy stoi 16 m od jej odcinka, ale 10 km od punktu startowego. Wybór trasy
+   * po odległości od początku brał zły kierunek i plan zaczynał się w Świebodzicach,
+   * a nie tam, gdzie wóz naprawdę był — w pomiarze dawało to opóźnienia „5–11 min”
+   * zamiast 1–3 min.
+   */
+  const onLoop = { lat: 50.85656, lon: 16.33025 };
+  const plan = estimateLineSchedule("30", onLoop, 0, 45 * 60_000, 288) ?? [];
+  assert.ok(plan.length >= 10, "plan liczy się z prawdziwej trasy (nie z pasa)");
+  assert.equal(plan[0].name, "Wolności", "plan zaczyna się tam, gdzie stoi wóz");
+  assert.ok(
+    !plan.some((entry) => entry.name === "Wrocławska - Wilcza"),
+    "plan nie zaczyna się w Świebodzicach (zły kierunek pętli)",
+  );
+  // Azymut przeciwny (jazda w drugą stronę) daje inny plan — dowód, że jest używany.
+  const reverse = estimateLineSchedule("30", onLoop, 0, 45 * 60_000, 108) ?? [];
+  assert.notEqual(
+    reverse.map((entry) => entry.name).join(">"),
+    plan.map((entry) => entry.name).join(">"),
+    "azymut zmienia kierunek planu",
+  );
+}
+
+// ── 2c. Nieruchomy wóz nie tworzy przejazdu kursu szacowanego ──────────────
+{
+  const parked = detectStopVisit(null, {
+    vehicleId: "24",
+    line: "30",
+    tripId: "estimated:30:1",
+    observedMs: startTimeMs,
+    lat: 50.85656,
+    lon: 16.33025,
+    nextSequence: 0,
+    nextStopName: "Wolności",
+    scheduledMs: startTimeMs,
+  });
+  assert.ok(parked.progress);
+  // Ten sam punkt 2 minuty później, ale plan przesunął numer przystanku.
+  const still = detectStopVisit({ ...parked.progress!, nearSinceMs: startTimeMs }, {
+    ...parked.progress!,
+    nextSequence: 1,
+    observedMs: startTimeMs + 120_000,
+  } as never);
+  assert.equal(still.visit, null, "postój na pętli to nie przejazd przystanku");
 }
 
 // ── 3b. Opóźnienie jest liczbą, gdy wóz stoi przy przystanku i odjeżdża ────
