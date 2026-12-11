@@ -107,3 +107,10 @@ CREATE TABLE IF NOT EXISTS vehicle_progress (
   lon REAL NOT NULL,
   near_since_ms INTEGER
 );
+-- Plan kursu bez rozkładu (linia 30): liczony raz z geometrii linii i zapisany,
+-- żeby numeracja przystanków nie przesuwała się przy każdym ticku zbieracza.
+CREATE TABLE IF NOT EXISTS estimated_trip_plans (
+  trip_id TEXT PRIMARY KEY,
+  plan_json TEXT NOT NULL,
+  created_ms INTEGER NOT NULL
+);

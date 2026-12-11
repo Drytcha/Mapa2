@@ -159,9 +159,36 @@ const proximityMarkup = renderToStaticMarkup(
     proximity={new Map([[0, { observedMs: now, distanceMeters: 12 }]])}
   />,
 );
-assert.match(proximityMarkup, /GPS w pobliżu/);
-assert.match(proximityMarkup, /To nie jest potwierdzenie odjazdu/);
+/*
+ * Gdy plan jest znany, sam odczyt GPS przy przystanku daje opóźnienie — dla
+ * linii 30 (brak kursu i przystanków w źródle) to jedyny dowód, więc panel
+ * musi pokazać „Punktualnie/Opóźnienie X min", a nie tylko „GPS w pobliżu".
+ * Odczyt dokładnie w planie to „Punktualnie", nie „Opóźnienie 0 min".
+ */
+// Godzina zależy od `now` w teście — sprawdzamy strukturę, nie konkretną minutę.
+assert.match(proximityMarkup, /Punktualnie · <span class="metric">\d{2}:\d{2}<\/span>/);
+assert.match(proximityMarkup, /nie potwierdzony odjazd/);
+assert.match(proximityMarkup, /~12 m od przystanku/);
 assert.doesNotMatch(proximityMarkup, /Opóźnienie 0 min/);
+// Bez planu (departureMs = 0) nie zmyślamy opóźnienia — zostaje sam odczyt GPS.
+const noPlanMarkup = renderToStaticMarkup(
+  <TripStopTimeline
+    stops={[{ id: "742", name: "Plac", departureMs: 0, sequence: 1 }]}
+    observations={null}
+    proximity={new Map([[0, { observedMs: now, distanceMeters: 12 }]])}
+  />,
+);
+assert.match(noPlanMarkup, /GPS w pobliżu/);
+assert.doesNotMatch(noPlanMarkup, /Punktualnie|Opóźnienie/);
+// Odczyt 3 minuty po planie to opóźnienie, a nie „GPS w pobliżu".
+const lateMarkup = renderToStaticMarkup(
+  <TripStopTimeline
+    stops={plan}
+    observations={null}
+    proximity={new Map([[0, { observedMs: now + 180_000, distanceMeters: 10 }]])}
+  />,
+);
+assert.match(lateMarkup, /Opóźnienie <span class="metric">3<\/span> min|Opóźnienie 3 min/);
 const sample: StopObservation = {
   dateId: record.dateId,
   hour: 8,

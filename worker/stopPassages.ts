@@ -162,6 +162,12 @@ export interface LineStop {
   name: string;
   lat: number;
   lon: number;
+  /**
+   * Planowy czas odjazdu z tego przystanku dla obserwowanego kursu — liczony
+   * z `startMs` (początek kursu) i geometrii, nie z rozkładu. `null`, gdy nie ma
+   * z czego go policzyć (brak `startMs` albo za mało przystanków na linii).
+   */
+  scheduledMs?: number | null;
 }
 
 const lineStopCache = new Map<string, LineStop[]>();
@@ -186,6 +192,95 @@ export function lineStops(line: string): LineStop[] {
   }
   lineStopCache.set(wanted, stops);
   return stops;
+}
+
+/**
+ * Kolejność i plan przystanków linii bez rozkładu.
+ *
+ * Linia 30 to nowe połączenie: w paczce GTFS nie ma jeszcze `stop_times`, a
+ * źródło pozycji nie podaje ani kursu, ani listy nadchodzących przystanków.
+ * Zostaje geometria: przystanki linii leżą wzdłuż trasy, więc rzutowanie ich na
+ * kierunek jazdy daje kolejność, a podział czasu kursu proporcjonalnie do
+ * odległości — plan. To **szacunek**, ale policzalny i sprawdzalny: przy
+ * prędkości 15–30 km/h błąd planu jest mniejszy niż rozdzielczość „opóźnienia”
+ * w minutach, a zapis oznacza metodę jako `estimated` zamiast udawać rozkład.
+ *
+ * `startMs` to pierwszy fix wozu na tej linii w tym kursie (początek obserwacji),
+ * a `endMs` — ostatni. Zwracamy `null`, gdy kierunek jest nieoznaczony (wszystkie
+ * przystanki w jednym punkcie) albo trasa jest krótsza niż 200 m.
+ */
+export function estimateLineSchedule(
+  line: string,
+  from: { lat: number; lon: number },
+  startMs: number,
+  endMs: number,
+): LineStop[] | null {
+  const stops = lineStops(line);
+  if (stops.length < 2 || !Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
+  if (endMs - startMs < 60_000) return null;
+  // Kierunek: od pozycji startowej do najdalszego przystanku (koniec trasy).
+  let farthest = stops[0];
+  let bestDistance = -1;
+  for (const stop of stops) {
+    const distance = distanceCoords(from.lat, from.lon, stop.lat, stop.lon);
+    if (distance > bestDistance) {
+      bestDistance = distance;
+      farthest = stop;
+    }
+  }
+  if (bestDistance < 200) return null;
+  const heading = Math.atan2(farthest.lon - from.lon, farthest.lat - from.lat);
+  /*
+   * Rzut na kierunek jazdy daje kolejność, ale sam w sobie wpuszcza przystanki
+   * **obok** trasy: linia 30 łączy dwa miasta, więc przystanki innych linii
+   * leżące w tym samym pasie (ale np. 3 km w bok) mają podobne „wzdłuż”.
+   * Dlatego odrzucamy wszystko, co jest dalej niż `LINE_CORRIDOR_M` od osi
+   * przejazdu — trasa ma być pasem, nie połową województwa.
+   */
+  const metresPerDegLat = 111_320;
+  const metresPerDegLon = 111_320 * Math.cos((from.lat * Math.PI) / 180);
+  const LINE_CORRIDOR_M = 700;
+  const projected = stops
+    .map((stop) => {
+      const dy = stop.lat - from.lat;
+      const dx = stop.lon - from.lon;
+      const along = dy * Math.cos(heading) + dx * Math.sin(heading);
+      // Składowa prostopadła do kierunku jazdy — odległość od osi trasy.
+      const cross = Math.abs(dx * Math.cos(heading) - dy * Math.sin(heading));
+      const offAxisM =
+        cross * Math.hypot(metresPerDegLat * Math.cos(heading), metresPerDegLon * Math.sin(heading));
+      return { stop, along, offAxisM };
+    })
+    .filter((entry) => entry.along >= -0.0005 && entry.offAxisM <= LINE_CORRIDOR_M)
+    .sort((a, b) => a.along - b.along);
+  if (projected.length < 2) return null;
+  /*
+   * Ten sam przystanek bywa w źródle dwa razy („Armii Krajowej -Dworzec Miasto"
+   * i „Armii Krajowej - Dworzec Miasto" — 60 m różnicy). W planie to jeden
+   * postój, inaczej kurs miałby dwa razy ten sam przystanek pod rząd i liczył
+   * podwójne opóźnienie. Sklejamy po złożonej nazwie w promieniu 250 m.
+   */
+  const unique: typeof projected = [];
+  for (const entry of projected) {
+    // Ten sam słupek bywa opisany dwiema nazwami („szpital" i „końcowy" w jednym
+    // miejscu), a GPS i tak ich nie rozróżni — 25 m promienia nie rozdzieli 0 m.
+    const duplicate = unique.some(
+      (kept) =>
+        foldStopKey(kept.stop.name) === foldStopKey(entry.stop.name) ||
+        distanceCoords(kept.stop.lat, kept.stop.lon, entry.stop.lat, entry.stop.lon) < 60,
+    );
+    if (!duplicate) unique.push(entry);
+  }
+  if (unique.length < 2) return null;
+  const total = unique[unique.length - 1].along - unique[0].along;
+  if (total <= 0) return null;
+  const span = endMs - startMs;
+  return unique.map(({ stop, along }) => ({
+    name: stop.name,
+    lat: stop.lat,
+    lon: stop.lon,
+    scheduledMs: Math.round(startMs + ((along - unique[0].along) / total) * span),
+  }));
 }
 
 /**

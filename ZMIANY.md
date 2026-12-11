@@ -1,5 +1,80 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0t. Linia 30: opóźnienia na przystankach i cały przebieg kursu (12/12)
+
+**Objaw.** Dla linii 30 historia nie miała ani jednego zdarzenia przystankowego,
+więc karta kursu pokazywała plan bez opóźnień i bez pełnego przebiegu. Reszta linii
+miała ich setki.
+
+**Pomiar przed (produkcja, `/api/history/health`, 11–12.12.2026).**
+
+| linia | pozycje GPS / 24 h | zdarzenia przystankowe | `missingStopEvents` |
+| ----- | ------------------ | ---------------------- | ------------------- |
+| 30    | 728                | **0**                  | **true**            |
+| S3    | 136                | 0                      | true                |
+| S4    | 189                | 0                      | true                |
+| 2/8/A | setki              | 80–2700                | false               |
+
+`rawJson` woza #24 (linia 30) — przyczyna źródłowa:
+
+```json
+{"vehicle":{"id":"24"},"routeName":"30","brigade":"01","timestamp":…,
+ "delay":0,"headsign":null,"upcomingStops":[],"tripId":null,
+ "_stopProximity":null,"_gtfsRtEvidence":null}
+```
+
+Cały potok opierał się na `upcomingStops[0].sequence` i `tripId`, więc dla linii 30
+**każde** ogniwo zwracało `null`: `stopObservationCandidate`, `captureStopProximity`,
+`storeStopVisits`. To nie był błąd SQL ani brak przystanków (linia 30 jest w bazie,
+49 przystanków) — po prostu żaden wóz tej linii nie wchodził do zbieracza.
+
+**Poprawki (cztery niezależne dziury, każda zamyka inną drogę do braku danych)**
+
+1. **Zbieracz przyjmuje wóz bez kursu i bez `upcomingStops`**
+   (`worker/stopPassages.ts`, `estimateLineSchedule()`). Kolejność przystanków
+   wynika z rzutowania ich na kierunek jazdy, plan — z podziału czasu kursu
+   proporcjonalnie do drogi. Pas trasy 700 m i odrzucenie przystanków „za” wozem
+   odcinają przystanki drugiego kierunku (bez tego plan wciągał Wałbrzych jadąc
+   do Świebodzic); przystanki bliżej niż 60 m od siebie to jeden postój
+   („Wałbrzyska - szpital” i „Wałbrzyska - końcowy” stoją w tym samym miejscu).
+   Kurs dostaje `tripId = estimated:<linia>:<start>` i jest tak oznaczony w D1.
+2. **Plan kursu jest stały, nie liczony od bieżącej pozycji**
+   (tabela `estimated_trip_plans` w `worker/schema.sql`). Pierwsza wersja liczyła
+   plan przy każdym ticku od aktualnego miejsca wozu — numer „następnego
+   przystanku” przesuwał się razem z wozem, więc `detectStopVisit()` nigdy nie
+   zobaczył wzrostu kolejności i zapisał **zero** przejazdów. Plan liczymy raz na
+   kurs i trzymamy w D1 (retencja 7 dni).
+3. **Karta kursu dopasowuje kurs z rozkładu po linii, kierunku i godzinie**
+   (`matchHistoricalScheduledStopsByLine()` w `src/lib/historyTripStops.ts`).
+   Klucz wiersza w D1 to `30_<kierunek>_<slot>`, więc dopasowanie po `tripId`
+   nie mogło zadziałać. Fallback: ta sama linia + dzień obsługi, pierwszy
+   przystanek kursu w promieniu 600 m od pierwszej pozycji wozu, start w ±25 min,
+   przy remisie — brak dopasowania (lepiej nie pokazać planu niż obcy).
+   Dopiero gdy i to zawiedzie, zostaje dawny szacunek (`matchObservedTrip`).
+4. **Odczyt GPS przy przystanku pokazuje opóźnienie**
+   (`src/components/TripStopTimeline.tsx`). Wcześniej `<stop-gps-proximity>`
+   wyświetlał tylko „GPS w pobliżu o 08:21 · ~12 m” — bez planu i bez różnicy.
+   Teraz liczy `roundedGpsMinutes(observed − plan)` i pokazuje
+   „Punktualnie / Opóźnienie 3 min”; bez planu zostaje sam odczyt (bez zmyślania).
+   `matchStopProximity()` dostał drugi tryb: pozycja bez `tripId` (linia 30) jest
+   przypisywana po wozie, dniu, linii i oknie planu ±30 min, a nie odrzucana.
+
+**Pomiar po (testy, `npm run test:unit`, `npm run test:worker`).**
+`scripts/test-line30-stop-passages.ts` odtwarza produkcję: przystanki linii 30,
+wóz #24 z `upcomingStops: []` i `tripId: null`, stan wozów w D1. Wynik: przejazd
+trafia do `stop_visits` z `trip_id = estimated:30:…`, `stop_name` z planu,
+`scheduled_ms` ≠ NULL, a przy postoju `delay_min` = różnica planu i przyjazdu
+(1 minuta postoju → 1, nie `NULL` i nie 0). `test-history-trip-stops.ts` dokłada:
+kurs bez numeru dopasowany z rozkładu (3/3 przystanki), odrzucenie kierunku
+przeciwnego, odległej godziny i innej linii. Reszta zestawu bez zmian — zielona.
+
+**Czego to nie robi.** Plan kursów bez rozkładu jest **szacunkiem** (45 min na
+przejazd, proporcjonalnie do drogi) i tak jest oznaczony (`tripId: estimated:…`,
+`method` z detektora). Nie podstawia się pod rozkład w karcie kursu: tam pierwszeństwo
+ma prawdziwy GTFS, a szacunek pojawia się tylko jako ostatnia deska ratunku.
+Poprawka działa od pierwszego cyklu crona po wdrożeniu Workera; wpisy sprzed
+wdrożenia zostają bez zdarzeń przystankowych.
+
 ## 0s. Numery 21+ to Mercedesy eCitaro fuel cell, nie Solarisy (12/11)
 
 **Objaw.** Karta autobusu pokazywała „Solaris Urbino 12 Hydrogen” dla wozów

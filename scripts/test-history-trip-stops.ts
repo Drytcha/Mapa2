@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { DateTime } from "luxon";
 import { buildSyntheticGtfs } from "./lib/syntheticGtfs";
 import { parseArchiveBytesDirect } from "../src/lib/engine/gtfsArchiveParser";
-import { matchHistoricalScheduledStops } from "../src/lib/historyTripStops";
+import {
+  matchHistoricalScheduledStops,
+  matchHistoricalScheduledStopsByLine,
+} from "../src/lib/historyTripStops";
 import type { HistoricalTripRecord } from "../src/lib/analyticsHistoryStore";
 
 const base = await parseArchiveBytesDirect(
@@ -143,6 +146,50 @@ assert.equal(
   0,
   "sam numer z GPS nie potwierdza brygady",
 );
+/*
+ * Kurs bez numeru w źródle (linia 30): klucz w D1 to `30_<kierunek>_<slot>`,
+ * więc dopasowania po `tripId` nie ma i karta kursu zostawała bez przystanków.
+ * Fallback musi wybrać kurs z rozkładu po linii, kierunku i godzinie startu.
+ */
+const firstStop = base.stopsById.get(trip.firstStopId)!;
+const byLineRow: HistoricalTripRecord = {
+  ...row,
+  id: `2026-12-02|404|${row.line}_Kierunek_12345`,
+  firstSeenMs: start + 4 * 60_000,
+};
+const byLine = matchHistoricalScheduledStopsByLine(byLineRow, base, {
+  lat: firstStop.lat,
+  lon: firstStop.lon,
+});
+assert.ok(byLine, "kurs bez numeru dopasowany po linii, kierunku i godzinie");
+assert.equal(byLine!.length, 3, "cały przebieg kursu, nie pojedynczy przystanek");
+assert.equal(byLine![0].departureMs, start, "plan z rozkładu, nie z pozycji GPS");
+// Kierunek: początek trasy po drugiej stronie miasta nie pasuje.
+const far = { lat: firstStop.lat + 0.2, lon: firstStop.lon };
+assert.equal(
+  matchHistoricalScheduledStopsByLine(byLineRow, base, far),
+  null,
+  "nie wybieramy kursu jadącego w przeciwną stronę",
+);
+// Godzina: dwie godziny od planu to inny kurs (albo brak kursu), nie ten.
+assert.equal(
+  matchHistoricalScheduledStopsByLine({ ...byLineRow, firstSeenMs: start + 120 * 60_000 }, base, {
+    lat: firstStop.lat,
+    lon: firstStop.lon,
+  }),
+  null,
+  "odległa godzina nie jest przypisywana do kursu",
+);
+// Inna linia nie może przejąć kursu — nawet z tym samym kierunkiem i godziną.
+assert.equal(
+  matchHistoricalScheduledStopsByLine({ ...byLineRow, line: "999" }, base, {
+    lat: firstStop.lat,
+    lon: firstStop.lon,
+  }),
+  null,
+  "linia musi się zgadzać",
+);
+console.log("OK: kurs bez numeru dopasowany z rozkładu po linii, kierunku i godzinie startu");
 console.log(
   "OK: obserwacje przypisywane tylko do tego kursu, dnia, linii i czasu GTFS; możliwa zmiana wozu",
 );

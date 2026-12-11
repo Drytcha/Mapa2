@@ -1,10 +1,14 @@
+import { distanceCoords } from "../src/lib/core/spatial";
 import { captureStopProximity } from "./stopProximity";
 import {
+  NEAR_STOP_M,
   detectStopVisit,
+  estimateLineSchedule,
   lineStops,
   mergeFeedStops,
   passageDelayMinutes,
   progressChanged,
+  type LineStop,
   type TickSample,
   type VehicleProgress,
 } from "./stopPassages";
@@ -89,6 +93,8 @@ const API_BASE = "https://api.zbiorkom.live/api6-open/walbrzych";
 const POSITIONS_URL = `${API_BASE}/positions/16.00,50.55,16.60,50.95`;
 const GTFS_RT_URL = `${API_BASE}/gtfsRealtime/default/vehiclePositions,tripUpdates`;
 const STOPS_URL = `${API_BASE}/stops`;
+/** Do testów: adres, pod który zbieracz uderza po przystanki linii. */
+export const FEED_STOPS_URL = STOPS_URL;
 
 interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
@@ -129,6 +135,14 @@ interface RawZbiorkomPosition {
     scheduledDeparture?: number;
   }>;
 }
+
+/**
+ * Długość szacowanego kursu dla woza bez rozkładu (linia 30). Przeciętny
+ * przejazd Wałbrzych – Świebodzice to ~35–40 min; bierzemy 45 min, bo plan
+ * zbyt krótki sztucznie zawyżałby opóźnienia. Wartość jest oznaczona jako
+ * szacunek w `method`, więc nie udaje rozkładu.
+ */
+const ESTIMATED_TRIP_MS = 45 * 60_000;
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -183,7 +197,7 @@ function shiftDateId(dateId: string, deltaDays: number): string {
 let feedStopsAt = 0;
 const FEED_STOPS_TTL_MS = 24 * 60 * 60_000;
 
-async function ensureFeedStops(): Promise<void> {
+export async function ensureFeedStops(): Promise<void> {
   if (Date.now() - feedStopsAt < FEED_STOPS_TTL_MS) return;
   try {
     const res = await fetch(STOPS_URL, {
@@ -387,6 +401,19 @@ async function ensureVisitSchema(db: D1Database): Promise<void> {
   )`,
     )
     .run();
+  /*
+   * Plan kursu bez rozkładu (linia 30) liczymy **raz na kurs** i zapisujemy.
+   * Wcześniej plan powstawał przy każdym ticku od bieżącej pozycji wozu, więc
+   * numer „następnego przystanku” przesuwał się razem z wozem i detektor nigdy
+   * nie widział wzrostu kolejności — czyli nie zapisywał żadnego przejazdu.
+   */
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS estimated_trip_plans (
+    trip_id TEXT PRIMARY KEY, plan_json TEXT NOT NULL, created_ms INTEGER NOT NULL
+  )`,
+    )
+    .run();
   visitSchemaReady = true;
 }
 
@@ -418,18 +445,134 @@ async function ensurePositionSchema(db: D1Database): Promise<void> {
  * wzrosło (przejazd), czy wóz stoi przy przystanku (postój z przyjazdem i
  * odjazdem). Stan zapisujemy tylko wtedy, gdy naprawdę się zmienił.
  */
-async function storeStopVisits(
+export async function storeStopVisits(
   db: D1Database,
   list: RawZbiorkomPosition[],
   tripIds: Map<string, string>,
   cutoffDateId: string,
 ): Promise<number> {
+  const vehicleIds = [...new Set(list.map((pos) => String(pos.vehicle?.id ?? "").trim()))].filter(
+    Boolean,
+  );
+  const progressRows = vehicleIds.length
+    ? await db
+        .prepare(
+          `SELECT vehicle_id AS vehicleId, trip_id AS tripId, next_sequence AS nextSequence,
+           next_stop_name AS nextStopName, scheduled_ms AS scheduledMs, observed_ms AS observedMs,
+           lat, lon, near_since_ms AS nearSinceMs, date_id AS dateId
+           FROM vehicle_progress WHERE vehicle_id IN (${vehicleIds.map(() => "?").join(",")})`,
+        )
+        .bind(...vehicleIds)
+        .all<VehicleProgress & { dateId: string }>()
+    : { results: [] as Array<VehicleProgress & { dateId: string }> };
+  const previous = new Map(
+    (progressRows.results ?? []).map((row) => [String(row.vehicleId), row] as const),
+  );
+
+  /*
+   * Kurs szacowany ma **trwały** identyfikator i plan: gdyby `startMs` pochodził
+   * z bieżącego ticku, każde wywołanie dawałoby nowe `tripId`, `detectStopVisit()`
+   * widziałby „nowy kurs” i nie zapisałby ani jednego przejazdu. Dlatego plan
+   * z poprzednich ticków czytamy tutaj, zanim policzymy cokolwiek nowego.
+   */
+  const wantedPlans = list
+    .map((pos) => {
+      const vehicleId = String(pos.vehicle?.id ?? "").trim();
+      const state = previous.get(vehicleId) ?? null;
+      const tripId = state?.tripId ?? "";
+      return /^estimated:.*:\d+$/.test(tripId) ? tripId : "";
+    })
+    .filter(Boolean);
+  const storedPlans = new Map<string, LineStop[]>();
+  const planIds = [...new Set(wantedPlans)];
+  if (planIds.length) {
+    const rows = await db
+      .prepare(
+        `SELECT trip_id AS tripId, plan_json AS planJson FROM estimated_trip_plans
+         WHERE trip_id IN (${planIds.map(() => "?").join(",")})`,
+      )
+      .bind(...planIds)
+      .all<{ tripId: string; planJson: string }>();
+    for (const row of rows.results ?? []) {
+      try {
+        const plan = JSON.parse(row.planJson) as LineStop[];
+        if (Array.isArray(plan) && plan.length >= 2) storedPlans.set(String(row.tripId), plan);
+      } catch {
+        // Uszkodzony plan to brak planu — policzymy go od nowa.
+      }
+    }
+  }
+
+  /*
+   * Wozy bez `upcomingStops` (linia 30: Mercedesy eCitaro fuel cell nie dostają
+   * z feedu ani kursu, ani listy przystanków) wcześniej wypadały z zbieracza
+   * w całości, więc `stop_visits` nie miało dla nich **ani jednego** wiersza —
+   * panel pokazywał zero opóźnień i żaden przebieg kursu. Dla nich kolejność
+   * i plan liczymy z geometrii linii (`estimateLineSchedule`), a wynik jest
+   * oznaczony jako szacunek (`estimated:<linia>:<start>`).
+   */
+  const estimated = new Map<string, { stops: LineStop[]; startMs: number }>();
+  const plansToStore: Array<{ tripId: string; plan: LineStop[]; createdMs: number }> = [];
+  for (const pos of list) {
+    const vehicleId = String(pos.vehicle?.id ?? "").trim();
+    const line = String(pos.routeName ?? "").trim();
+    const location = pos.location;
+    const observedMs = Number(pos.timestamp);
+    if (
+      !vehicleId ||
+      !line ||
+      (pos.upcomingStops?.length ?? 0) > 0 ||
+      tripIds.has(vehicleId) ||
+      !Array.isArray(location) ||
+      typeof location[0] !== "number" ||
+      typeof location[1] !== "number" ||
+      !Number.isFinite(observedMs)
+    )
+      continue;
+    if (estimated.has(vehicleId)) continue;
+    /*
+     * Kontynuacja kursu: jeśli wóz ma już stan z kursem szacowanym na tej samej
+     * linii i w tym samym dniu, plan liczymy od **tamtego** początku. Inaczej
+     * każdy tick tworzyłby nowy kurs i detektor przejazdów nigdy by nie zadziałał.
+     * Nowy kurs zaczynamy dopiero po ciszy dłuższej niż `ESTIMATED_TRIP_MS`.
+     * Plan liczymy zawsze od pozycji z tego ticku, ale identyfikator kursu
+     * (`startMs`) zostaje z początku kursu — inaczej detektor widziałby nowy kurs
+     * co minutę i nie zapisałby żadnego przejazdu.
+     */
+    const state = previous.get(vehicleId) ?? null;
+    const previousStart = Number(/^estimated:.*:(\d+)$/.exec(state?.tripId ?? "")?.[1] ?? NaN);
+    const continues =
+      Number.isFinite(previousStart) &&
+      state?.dateId === formatWarsawDateId(observedMs).dateId &&
+      observedMs >= previousStart &&
+      observedMs - previousStart <= ESTIMATED_TRIP_MS * 1.5;
+    const startMs = continues ? previousStart : observedMs;
+    const tripId = `estimated:${line}:${startMs}`;
+    const stored = continues ? storedPlans.get(tripId) : undefined;
+    if (stored) {
+      estimated.set(vehicleId, { stops: stored, startMs });
+      continue;
+    }
+    // Nowy kurs: plan od miejsca pierwszej obserwacji, stały do końca kursu.
+    const schedule = estimateLineSchedule(
+      line,
+      { lat: location[1], lon: location[0] },
+      startMs,
+      startMs + ESTIMATED_TRIP_MS,
+    );
+    if (!schedule) continue;
+    estimated.set(vehicleId, { stops: schedule, startMs });
+    plansToStore.push({ tripId, plan: schedule, createdMs: observedMs });
+  }
+
   const samples: TickSample[] = [];
   for (const pos of list) {
     const vehicleId = String(pos.vehicle?.id ?? "").trim();
     const line = String(pos.routeName ?? "").trim();
     const location = pos.location;
+    const observedMs = Number(pos.timestamp);
     const stop = pos.upcomingStops?.[0];
+    const estimate = estimated.get(vehicleId);
     if (
       !vehicleId ||
       !line ||
@@ -438,9 +581,50 @@ async function storeStopVisits(
       typeof location[1] !== "number" ||
       location[0] === 0 ||
       location[1] === 0 ||
-      typeof stop?.sequence !== "number"
+      (typeof stop?.sequence !== "number" && !estimate)
     )
       continue;
+    if (typeof stop?.sequence !== "number" && estimate) {
+      /*
+       * Przystanek „następny" wyznaczamy geometrycznie: pierwszy przystanek
+       * szacowanego planu, który jest jeszcze przed wozem (albo przy nim).
+       * `sequence` jest indeksem w tym planie, więc detektor działa bez zmian.
+       */
+      /*
+       * Następny przystanek to **najbliższy** przystanek planu, a nie pierwszy
+       * w promieniu: przystanki linii 30 bywają 200 m od siebie, więc „pierwszy
+       * w promieniu 400 m” trzymałoby się przystanku, który wóz już minął,
+       * i kolejność nigdy by nie wzrosła (czyli zero przejazdów).
+       */
+      let ahead = -1;
+      let bestDistance = Number.POSITIVE_INFINITY;
+      estimate.stops.forEach((candidate, index) => {
+        const distance = distanceCoords(
+          location[1],
+          location[0],
+          candidate.lat,
+          candidate.lon,
+        );
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          ahead = index;
+        }
+      });
+      // Poza trasą (albo daleko od każdego przystanku) nie zgadujemy kolejności.
+      if (ahead < 0 || bestDistance > Math.max(NEAR_STOP_M, 400)) continue;
+      samples.push({
+        vehicleId,
+        line,
+        tripId: `estimated:${line}:${estimate.startMs}`,
+        observedMs,
+        lat: location[1],
+        lon: location[0],
+        nextSequence: ahead,
+        nextStopName: estimate.stops[ahead].name,
+        scheduledMs: estimate.stops[ahead].scheduledMs ?? null,
+      });
+      continue;
+    }
     samples.push({
       vehicleId,
       line,
@@ -448,32 +632,23 @@ async function storeStopVisits(
       observedMs: Number(pos.timestamp),
       lat: location[1],
       lon: location[0],
-      nextSequence: stop.sequence,
-      nextStopName: typeof stop.name === "string" ? stop.name : null,
+      // Tu wiemy, że `stop.sequence` jest liczbą: inaczej próbka nie weszłaby wyżej.
+      nextSequence: stop!.sequence!,
+      nextStopName: typeof stop?.name === "string" ? stop.name : null,
       scheduledMs:
-        typeof stop.scheduledDeparture === "number"
+        typeof stop?.scheduledDeparture === "number"
           ? stop.scheduledDeparture
-          : typeof stop.scheduledArrival === "number"
+          : typeof stop?.scheduledArrival === "number"
             ? stop.scheduledArrival
             : null,
     });
   }
   if (!samples.length) return 0;
   await ensureFeedStops();
-
-  const ids = [...new Set(samples.map((sample) => sample.vehicleId))];
-  const progressRows = await db
-    .prepare(
-      `SELECT vehicle_id AS vehicleId, trip_id AS tripId, next_sequence AS nextSequence,
-       next_stop_name AS nextStopName, scheduled_ms AS scheduledMs, observed_ms AS observedMs,
-       lat, lon, near_since_ms AS nearSinceMs
-       FROM vehicle_progress WHERE vehicle_id IN (${ids.map(() => "?").join(",")})`,
-    )
-    .bind(...ids)
-    .all<VehicleProgress>();
-  const previous = new Map(
-    (progressRows.results ?? []).map((row) => [String(row.vehicleId), row] as const),
-  );
+  // Tabele stanu i przejazdów: `pollAndStore()` woła to przed nami, ale funkcja
+  // jest też używana samodzielnie (testy, przyszłe wywołania), a bez tabeli
+  // `stop_visits` zapis przejazdów kończy się błędem i cicho ginie.
+  await ensureVisitSchema(db);
 
   const visitStmt = db.prepare(`INSERT INTO stop_visits
     (date_id, hour, line, vehicle_id, trip_id, stop_sequence, stop_name, scheduled_ms,
@@ -539,12 +714,27 @@ async function storeStopVisits(
   }
   // Przejazdy i stan wozów w osobnych transakcjach: nieudany przejazd nie może
   // skasować zapisu stanu, od którego zależy wykrycie kolejnego postoju.
+  const planStmt = db.prepare(
+    `INSERT INTO estimated_trip_plans (trip_id, plan_json, created_ms) VALUES (?, ?, ?)
+     ON CONFLICT(trip_id) DO NOTHING`,
+  );
   await flushBatches(db, [
     { label: "przejazdy przystanków", statements: visitBatch },
     { label: "stan wozów", statements: progressBatch },
     {
+      label: "plany kursów bez rozkładu",
+      statements: plansToStore.map((entry) =>
+        planStmt.bind(entry.tripId, JSON.stringify(entry.plan), entry.createdMs),
+      ),
+    },
+    {
       label: "retencja przejazdów",
-      statements: [db.prepare("DELETE FROM stop_visits WHERE date_id < ?").bind(cutoffDateId)],
+      statements: [
+        db.prepare("DELETE FROM stop_visits WHERE date_id < ?").bind(cutoffDateId),
+        db.prepare("DELETE FROM estimated_trip_plans WHERE created_ms < ?").bind(
+          Date.now() - 7 * 24 * 3600_000,
+        ),
+      ],
     },
   ]);
   return visits;
@@ -870,7 +1060,6 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   // Przejazdy przystanków: dowód z `upcomingStops[0].sequence`, nie prognoza.
   // Osobna transakcja i własny `catch`, żeby awaria tej kolekcji nie zatrzymała historii.
   try {
-    await ensureVisitSchema(db);
     const visitCount = await storeStopVisits(db, list, tripIds, cutoffDateId);
     if (visitCount) console.log(`cron: przejazdów przystanków ${visitCount}`);
   } catch (error) {
@@ -1393,6 +1582,10 @@ export default {
       if (!db)
         return Response.json({ records: [], dbConfigured: false }, { headers: CORS_HEADERS });
       const vehicle = (url.searchParams.get("vehicle") ?? "").trim();
+      // `line` jest opcjonalne: ten sam wóz jeździ kilkoma liniami w ciągu dnia,
+      // a karta kursu potrzebuje tylko jednej. Bez parametru zachowanie jak dotąd.
+      const requestedLine = (url.searchParams.get("line") ?? "").trim();
+      if (requestedLine.length > 100) return jsonError(400, "Invalid line");
       const date = url.searchParams.get("date") ?? "";
       const parsed = new Date(`${date}T12:00:00Z`);
       const today = formatWarsawDateId(Date.now()).dateId;
@@ -1420,10 +1613,11 @@ export default {
           .prepare(
             `SELECT vehicle_id AS vehicleId, observed_ms AS observedMs,
           date_id AS dateId, line, latitude, longitude, trip_id AS tripId, brigade, delay_ms AS delayMs${compact ? "" : ", raw_json AS rawJson"}
-          FROM vehicle_position_observations WHERE vehicle_id = ? AND date_id = ? AND observed_ms >= ? AND ${historyRouteSql("line")}
+          FROM vehicle_position_observations WHERE vehicle_id = ? AND date_id = ? AND observed_ms >= ?
+            AND (? = '' OR UPPER(TRIM(line)) = ?) AND ${historyRouteSql("line")}
           ORDER BY observed_ms ASC LIMIT ? OFFSET ?`,
           )
-          .bind(vehicle, date, fromParam, limit, offset)
+          .bind(vehicle, date, fromParam, requestedLine.toUpperCase(), requestedLine.toUpperCase(), limit, offset)
           .all();
         return Response.json(
           { records: rows.results ?? [], dbConfigured: true, limit },
