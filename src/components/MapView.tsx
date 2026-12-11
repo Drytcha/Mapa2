@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { MAP_CENTER, MAP_BOUNDS } from "../config/env";
-import type { BusStop, LiveBusVehicle, MapStyle } from "../lib/types";
+import type { BusStop, LiveBusVehicle, MapStyle, TrafficSignalIntersection } from "../lib/types";
 import { delayColor } from "../lib/core/time";
 
 interface MapViewProps {
@@ -11,12 +11,16 @@ interface MapViewProps {
   mapStyle: MapStyle;
   showStops: boolean;
   showBuses: boolean;
+  showSignals: boolean;
   selectedVehicleId: string | null;
   selectedStopId: string | null;
   routeCoords: Array<[number, number]>;
+  waypoints: Array<[number, number]>;
+  signals: TrafficSignalIntersection[];
   onSelectStop: (stop: BusStop) => void;
   onSelectVehicle: (vehicle: LiveBusVehicle) => void;
   onMapClick?: (lat: number, lon: number) => void;
+  onMoveWaypoint?: (index: number, lat: number, lon: number) => void;
   mapRef: React.MutableRefObject<L.Map | null>;
 }
 
@@ -34,12 +38,16 @@ export function MapView({
   mapStyle,
   showStops,
   showBuses,
+  showSignals,
   selectedVehicleId,
   selectedStopId,
   routeCoords,
+  waypoints,
+  signals,
   onSelectStop,
   onSelectVehicle,
   onMapClick,
+  onMoveWaypoint,
   mapRef,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -47,8 +55,10 @@ export function MapView({
   const stopsLayerRef = useRef<L.LayerGroup | null>(null);
   const vehiclesLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.Polyline | null>(null);
-  const callbacksRef = useRef({ onSelectStop, onSelectVehicle, onMapClick });
-  callbacksRef.current = { onSelectStop, onSelectVehicle, onMapClick };
+  const waypointLayerRef = useRef<L.LayerGroup | null>(null);
+  const signalLayerRef = useRef<L.LayerGroup | null>(null);
+  const callbacksRef = useRef({ onSelectStop, onSelectVehicle, onMapClick, onMoveWaypoint });
+  callbacksRef.current = { onSelectStop, onSelectVehicle, onMapClick, onMoveWaypoint };
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -63,6 +73,8 @@ export function MapView({
     }).addTo(map);
     stopsLayerRef.current = L.layerGroup().addTo(map);
     vehiclesLayerRef.current = L.layerGroup().addTo(map);
+    waypointLayerRef.current = L.layerGroup().addTo(map);
+    signalLayerRef.current = L.layerGroup().addTo(map);
     map.on("click", (e: L.LeafletMouseEvent) => {
       callbacksRef.current.onMapClick?.(e.latlng.lat, e.latlng.lng);
     });
@@ -147,6 +159,46 @@ export function MapView({
       map.fitBounds(routeLayerRef.current.getBounds(), { padding: [30, 30] });
     }
   }, [routeCoords, mapRef]);
+
+  // Waypointy edytora tras (przeciągalne, numerowane).
+  useEffect(() => {
+    const layer = waypointLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    waypoints.forEach(([lat, lon], i) => {
+      const icon = L.divIcon({
+        className: "",
+        html: `<div style="width:16px;height:16px;border-radius:50%;background:#0b1220;border:3px solid #f59e0b;box-shadow:0 0 0 2px rgba(245,158,11,.35);display:flex;align-items:center;justify-content:center;color:#f59e0b;font:700 9px system-ui;">${i + 1}</div>`,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
+      });
+      const marker = L.marker([lat, lon], { icon, draggable: true });
+      marker.on("dragend", () => {
+        const p = marker.getLatLng();
+        callbacksRef.current.onMoveWaypoint?.(i, p.lat, p.lng);
+      });
+      marker.addTo(layer);
+    });
+  }, [waypoints]);
+
+  // Sygnalizacja świetlna (Overpass) — subtelne kropki pod trasą.
+  useEffect(() => {
+    const layer = signalLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    if (!showSignals) return;
+    signals.forEach((s) => {
+      L.circleMarker([s.lat, s.lon], {
+        radius: 3,
+        color: "#f97316",
+        weight: 1,
+        fillColor: "#f97316",
+        fillOpacity: 0.7,
+      })
+        .bindTooltip("Sygnalizacja", { direction: "top", offset: [0, -4] })
+        .addTo(layer);
+    });
+  }, [signals, showSignals]);
 
   return (
     <div

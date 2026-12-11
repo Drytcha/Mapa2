@@ -1,5 +1,11 @@
 // Magazyn rozkładu: seed -> parse -> IndexedDB (gtfs_parsed_*), statusy, zapytania.
-import type { GtfsMemoryStore, GtfsLineItem, StopDepartureItem, BusStop } from "../types";
+import type {
+  GtfsMemoryStore,
+  GtfsLineItem,
+  StopDepartureItem,
+  BusStop,
+  ScheduleTripSnapshot,
+} from "../types";
 import { parseGtfsArchive, isServiceActive } from "./gtfsArchiveParser";
 import { idbGetKv, idbSetKv } from "../core/storage";
 import { GTFS_PRIMARY_URL, GTFS_FALLBACK_URL } from "../../config/env";
@@ -216,6 +222,52 @@ export function getLineRouteGeometry(
     }
   }
   return coords;
+}
+
+/** Migawka rozkładu (do diffu 5.10): wszystkie kursy aktywnego dnia rozkładowego. */
+export function gtfsScheduleSnapshots(
+  store: GtfsMemoryStore,
+  serviceDate: string,
+): ScheduleTripSnapshot[] {
+  const out: ScheduleTripSnapshot[] = [];
+  for (const [tripId, times] of store.stopTimes) {
+    if (times.length === 0) continue;
+    const trip = store.trips.get(tripId);
+    if (!trip) continue;
+    if (!isServiceActive(store, trip.serviceId, serviceDate)) continue;
+    const route = store.routes.get(trip.routeId);
+    const line = route?.routeShortName || trip.routeId;
+    if (isTechnicalLine(line)) continue;
+    out.push({
+      tripId,
+      line,
+      startMs: gtfsTimeToMs(serviceDate, times[0].departure),
+      endMs: gtfsTimeToMs(serviceDate, times[times.length - 1].arrival),
+    });
+  }
+  return out.sort((a, b) => a.startMs - b.startMs);
+}
+
+/** Przystanki linii (w kolejności pierwszego kursu) — baza audytu jakości trasy. */
+export function getLineStops(
+  store: GtfsMemoryStore,
+  line: string,
+): Array<{ name: string; lat: number; lon: number }> {
+  for (const [tripId, times] of store.stopTimes) {
+    const trip = store.trips.get(tripId);
+    if (!trip) continue;
+    const route = store.routes.get(trip.routeId);
+    if ((route?.routeShortName || trip.routeId) !== line) continue;
+    return times.map((t) => {
+      const s = store.stops.get(t.stopId);
+      return {
+        name: s?.stopName || t.stopId,
+        lat: s?.stopLat ?? 0,
+        lon: s?.stopLon ?? 0,
+      };
+    });
+  }
+  return [];
 }
 
 export function gtfsStopsToBusStops(store: GtfsMemoryStore): BusStop[] {

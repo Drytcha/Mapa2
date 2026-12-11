@@ -30,6 +30,7 @@ import {
   type SidebarView,
 } from "./lib/stores/sidebarNavigation";
 import { ensureGtfsSeeded, getGtfsStore, getLineRouteGeometry } from "./lib/engine/gtfsStore";
+import { fetchTrafficSignals } from "./lib/engine/overpass";
 import { upsertHistoryRecords } from "./lib/core/storage";
 import { warsawDateId, warsawHour, formatClock } from "./lib/core/time";
 import type { BusStop, LiveBusVehicle, StopDepartureItem, Journey } from "./lib/types";
@@ -180,6 +181,15 @@ export function App() {
 
   const handleMapClick = useCallback(
     (lat: number, lon: number) => {
+      if (workspace.routePick) {
+        const ok = workspace.addWaypoint(lat, lon);
+        showToast(
+          ok
+            ? `Dodano punkt ${workspace.waypoints.length + 1} (kliknij dalej lub zakończ)`
+            : "Osiągnięto limit 50 punktów trasy.",
+        );
+        return;
+      }
       if (workspace.pickTarget) {
         workspace.setPicked({ target: workspace.pickTarget, lat, lon });
         workspace.setPickTarget(null);
@@ -188,6 +198,48 @@ export function App() {
     },
     [workspace, showToast],
   );
+
+  // Esc: anuluje wybór na mapie / tryb dodawania punktów trasy.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (workspace.pickTarget) {
+        workspace.setPickTarget(null);
+        showToast("Anulowano wybór punktu.");
+      } else if (workspace.routePick) {
+        workspace.setRoutePick(false);
+        showToast("Zakończono dodawanie punktów trasy.");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [workspace, showToast]);
+
+  // Sygnalizacja (Overpass) dla włączonej warstwy — cache 7 dni.
+  const routeCoords = workspace.routeCoords;
+  const setSignals = workspace.setSignals;
+  useEffect(() => {
+    if (!visibility.signals) {
+      setSignals([]);
+      return;
+    }
+    if (routeCoords.length < 2) return;
+    let cancelled = false;
+    const lats = routeCoords.map((c) => c[0]);
+    const lons = routeCoords.map((c) => c[1]);
+    const pad = 0.005;
+    void fetchTrafficSignals({
+      minLat: Math.min(...lats) - pad,
+      maxLat: Math.max(...lats) + pad,
+      minLon: Math.min(...lons) - pad,
+      maxLon: Math.max(...lons) + pad,
+    }).then((s) => {
+      if (!cancelled) setSignals(s);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [visibility.signals, routeCoords, setSignals]);
 
   const handleShowLine = useCallback(
     async (line: string) => {
@@ -239,9 +291,13 @@ export function App() {
         selectedVehicleId={selectedVehicle?.vehicleId ?? null}
         selectedStopId={selectedStop?.id ?? null}
         routeCoords={workspace.routeCoords}
+        waypoints={workspace.waypoints}
+        signals={workspace.signals}
+        showSignals={visibility.signals}
         onSelectStop={handleSelectStop}
         onSelectVehicle={handleSelectVehicle}
         onMapClick={handleMapClick}
+        onMoveWaypoint={workspace.moveWaypoint}
         mapRef={mapRef}
       />
 
@@ -314,7 +370,20 @@ export function App() {
       )}
 
       <MapInfoSidebar onNavigate={handleNavigate}>
-        {panelView === "planner" && <PlannerPanel onRoute={workspace.showRoute} />}
+        {panelView === "planner" && (
+          <PlannerPanel
+            onRoute={workspace.showRoute}
+            waypoints={workspace.waypoints}
+            pickActive={workspace.routePick}
+            onTogglePick={() => workspace.setRoutePick(!workspace.routePick)}
+            onClear={() => {
+              workspace.clearWaypoints();
+              workspace.clearRoute();
+              workspace.setSignals([]);
+            }}
+            signals={workspace.signals}
+          />
+        )}
         {panelView === "trip" && (
           <TripPlannerPanel
             onPickOnMap={(target) => {

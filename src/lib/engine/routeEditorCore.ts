@@ -1,0 +1,226 @@
+// Edytor tras (5.9): tryby edycji, klucze nadpisań, diff, walidacja, kompaktowanie.
+// Czyste funkcje (localStorage tylko przez jawne load/save) — testowalne w node.
+import type { LineRouteOverride, LineRouteOverridesFile } from "../types";
+import { distanceM } from "../core/geo";
+
+export type EditorMode = "vertices" | "draw" | "segment" | "delete" | "box-delete";
+
+export const MAX_OVERRIDE_POINTS = 6000;
+export const COMPACT_MAX_POINTS = 6000;
+
+export interface EditBox {
+  minLat: number;
+  minLon: number;
+  maxLat: number;
+  maxLon: number;
+}
+
+/** Klucz nadpisania: variant:<shape_id> albo direction:<dirId> (nigdy nazwa linii sama). */
+export function overrideKey(k: {
+  shapeId?: string | null;
+  directionId?: number | null;
+  lineShort: string;
+  variantKey?: string | null;
+}): string {
+  if (k.shapeId) return `variant:${k.shapeId}`;
+  if (k.directionId !== null && k.directionId !== undefined && k.directionId !== 0) {
+    return `direction:${k.directionId}`;
+  }
+  if (k.variantKey) return `variant:${k.variantKey}`;
+  return `direction:${k.lineShort}`;
+}
+
+/** Ścieżka -> ["lat,lon", ...] z 6 miejscami po przecinku (stabilny zapis JSON). */
+export function encodePath(coords: Array<[number, number]>): string[] {
+  return coords.map(([lat, lon]) => `${lat.toFixed(6)},${lon.toFixed(6)}`);
+}
+
+export function decodePath(fields: string[]): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (const f of fields) {
+    const [a, b] = f.split(",").map(Number);
+    if (Number.isFinite(a) && Number.isFinite(b)) out.push([a, b]);
+  }
+  return out;
+}
+
+export function insertVertex(
+  coords: Array<[number, number]>,
+  index: number,
+  lat: number,
+  lon: number,
+): Array<[number, number]> {
+  const out = [...coords];
+  const at = Math.max(0, Math.min(out.length, index));
+  out.splice(at, 0, [lat, lon]);
+  return out;
+}
+
+export function moveVertex(
+  coords: Array<[number, number]>,
+  index: number,
+  lat: number,
+  lon: number,
+): Array<[number, number]> {
+  if (index < 0 || index >= coords.length) return coords;
+  const out = [...coords];
+  out[index] = [lat, lon];
+  return out;
+}
+
+export function deleteVertex(
+  coords: Array<[number, number]>,
+  index: number,
+): Array<[number, number]> {
+  if (coords.length <= 2) return coords; // min. 2 punkty
+  if (index < 0 || index >= coords.length) return coords;
+  return coords.filter((_, i) => i !== index);
+}
+
+/** Usuń odcinek między wierzchołkami [from, to] (inclusive), zostawiając resztę trasy. */
+export function deleteSegment(
+  coords: Array<[number, number]>,
+  from: number,
+  to: number,
+): Array<[number, number]> {
+  const a = Math.min(from, to);
+  const b = Math.max(from, to);
+  if (coords.length <= 2 || a < 0 || b >= coords.length || a === b) return coords;
+  const kept = coords.filter((_, i) => i < a || i > b);
+  return kept.length >= 2 ? kept : coords;
+}
+
+export function deleteInBox(
+  coords: Array<[number, number]>,
+  box: EditBox,
+): Array<[number, number]> {
+  const kept = coords.filter(
+    ([lat, lon]) => lat < box.minLat || lat > box.maxLat || lon < box.minLon || lon > box.maxLon,
+  );
+  return kept.length >= 2 ? kept : coords;
+}
+
+/** Różnica ścieżek względem oryginału (status nadpisania: lokalna zmiana itd.). */
+export function diffPaths(
+  original: Array<[number, number]>,
+  edited: Array<[number, number]>,
+): { added: number; removed: number; changed: number; unchanged: number } {
+  const n = Math.min(original.length, edited.length);
+  let changed = 0;
+  let unchanged = 0;
+  for (let i = 0; i < n; i++) {
+    const d = distanceM(original[i], edited[i]);
+    if (d > 0.5) changed++;
+    else unchanged++;
+  }
+  return {
+    added: Math.max(0, edited.length - n),
+    removed: Math.max(0, original.length - n),
+    changed,
+    unchanged,
+  };
+}
+
+export function pathLengthKm(coords: Array<[number, number]>): number {
+  let m = 0;
+  for (let i = 1; i < coords.length; i++) m += distanceM(coords[i - 1], coords[i]);
+  return m / 1000;
+}
+
+/** Kompaktowanie: maks. `max` punktów (co N-ty), zachowując oba krańce. */
+export function compactRoute(
+  coords: Array<[number, number]>,
+  max: number = COMPACT_MAX_POINTS,
+): Array<[number, number]> {
+  if (coords.length <= max) return coords;
+  const step = Math.ceil(coords.length / max);
+  const out: Array<[number, number]> = [];
+  for (let i = 0; i < coords.length; i += step) out.push(coords[i]);
+  const last = coords[coords.length - 1];
+  if (out[out.length - 1] !== last) out.push(last);
+  return out;
+}
+
+/** Walidacja nadpisania zgodna z limitem punktów i zakresami geograficznymi. */
+export function validateOverride(o: Partial<LineRouteOverride>): string[] {
+  const errors: string[] = [];
+  if (!o.lineShort || !o.lineShort.trim()) errors.push("Brak oznaczenia linii.");
+  if (!o.variantKey || !o.variantKey.trim()) errors.push("Brak klucza wariantu.");
+  const path = o.path ?? [];
+  if (path.length < 2) errors.push("Trasa musi mieć co najmniej 2 punkty.");
+  if (path.length > MAX_OVERRIDE_POINTS)
+    errors.push(`Za dużo punktów (${path.length} > ${MAX_OVERRIDE_POINTS}).`);
+  for (const [lat, lon] of path) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      errors.push("Niekoncentryczny punkt trasy.");
+      break;
+    }
+    if (lat < 49.0 || lat > 52.0 || lon < 14.0 || lon > 19.0) {
+      errors.push(`Punkt poza dopuszczalnym zakresem Polski: ${lat}, ${lon}`);
+      break;
+    }
+    const dec = String(lon).split(".")[1]?.length ?? 0;
+    const decLat = String(lat).split(".")[1]?.length ?? 0;
+    if (dec > 6 || decLat > 6) {
+      errors.push("Współrzędne maksymalnie 6 miejsc po przecinku.");
+      break;
+    }
+  }
+  return errors;
+}
+
+export function buildOverride(input: {
+  lineShort: string;
+  shapeId?: string | null;
+  directionId?: number | null;
+  variantKey?: string | null;
+  path: Array<[number, number]>;
+  note?: string;
+  updatedBy?: string;
+  nowIso?: string;
+}): LineRouteOverride {
+  return {
+    lineShort: input.lineShort,
+    variantKey: overrideKey(input),
+    directionId: input.directionId ?? undefined,
+    path: compactRoute(input.path),
+    note: input.note,
+    updatedAt: input.nowIso ?? new Date().toISOString(),
+    updatedBy: input.updatedBy,
+  };
+}
+
+const OVERRIDES_KEY = "mapplaner.lineOverrides.v1";
+
+export function loadOverridesFile(): LineRouteOverridesFile {
+  try {
+    const raw = localStorage.getItem(OVERRIDES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as LineRouteOverridesFile;
+      if (parsed && parsed.version === 1 && parsed.overrides) return parsed;
+    }
+  } catch {
+    /* ignore */
+  }
+  return { version: 1, updatedAt: new Date().toISOString(), overrides: {} };
+}
+
+export function saveOverridesFile(file: LineRouteOverridesFile): void {
+  localStorage.setItem(OVERRIDES_KEY, JSON.stringify(file));
+}
+
+export function upsertOverride(o: LineRouteOverride): LineRouteOverridesFile {
+  const file = loadOverridesFile();
+  file.overrides[`${o.lineShort}|${o.variantKey}`] = o;
+  file.updatedAt = new Date().toISOString();
+  saveOverridesFile(file);
+  return file;
+}
+
+export function removeOverride(lineShort: string, variantKey: string): LineRouteOverridesFile {
+  const file = loadOverridesFile();
+  delete file.overrides[`${lineShort}|${variantKey}`];
+  file.updatedAt = new Date().toISOString();
+  saveOverridesFile(file);
+  return file;
+}
