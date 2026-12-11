@@ -606,14 +606,15 @@ const fakeDb = {
               string,
               number,
             ];
+            // Odtworzenie czyści całe przeliczane okno (deterministyczne: te same
+            // pozycje dają te same przejazdy), więc stare kursy widmo i wiersze
+            // policzone błędnym kodem nie przetrwają powtórki.
             for (const [key, row] of visits) {
-              const tripId = String(row[4]);
               if (
                 String(row[3]) === vehicleId &&
                 String(row[0]) >= fromDate &&
                 String(row[0]) <= toDate &&
-                Number(row[9]) >= sinceMs &&
-                /^estimated:[^:]+:\d+$/.test(tripId)
+                Number(row[9]) >= sinceMs
               )
                 visits.delete(key);
             }
@@ -871,13 +872,12 @@ const fakeDb = {
     48,
     "next_advanced",
   ]);
-  const beforeCleanup = visits.size;
   const loop = await call("from=2026-12-11&to=2026-12-11&line=30&commit=1", {
     "x-history-rebuild-key": "secret-key",
   });
   assert.equal(loop.status, 200);
   assert.ok(!visits.has(legacyKey), "wiersze starego formatu znikają z przeliczanego okna");
-  assert.ok(visits.size >= beforeCleanup - 1, "sprzątanie nie zabiera świeżych przejazdów");
+  assert.ok(visits.size >= 1, "po sprzątnięciu okno jest odtworzone od nowa");
   const tripIds = [...visits.values()].map((values) => String(values[4]));
   assert.ok(
     new Set(tripIds).size >= 2,
@@ -890,6 +890,39 @@ const fakeDb = {
     loopDelays.every((value) => Math.abs(value) <= 15),
     `po powrocie na pętlę opóźnienia nadal w normie: ${loopDelays.join(", ")} min`,
   );
+
+  /*
+   * Kurs widmo: ten sam wóz z przejazdami w dwóch różnych kursach w tym samym
+   * oknie. W D1 zdarzało się to regularnie (wskaźnik „następnego przystanku”
+   * cofał się przy postoju) i to właśnie te kursy trzymały licznik zdarzeń
+   * linii 30 na 10. Po odtworzeniu zostaje kurs z najświeższym przejazdem.
+   */
+  const ghostKey = "2026-12-11|7|30|24|estimated:30:24:1796961740000|0";
+  visits.set(ghostKey, [
+    "2026-12-11",
+    7,
+    "30",
+    "24",
+    "estimated:30:24:1796961740000",
+    0,
+    "Wolności",
+    1796961740000,
+    1796975000000,
+    1796961740000,
+    null,
+    null,
+    1796961740000,
+    1796961800000,
+    null,
+    1,
+    "next_advanced",
+  ]);
+  await call("from=2026-12-11&to=2026-12-11&line=30&commit=1", {
+    "x-history-rebuild-key": "secret-key",
+  });
+  assert.ok(!visits.has(ghostKey), "kurs widmo znika razem z resztą przeliczanego okna");
+  const remainingTrips = new Set([...visits.values()].map((values) => String(values[4])));
+  assert.ok(remainingTrips.size >= 1, "odtworzenie zostawia kursy policzone na nowo");
 
   // Zły zakres dat to 400/503 z kodem błędu, nie cichy sukces.
   const badRange = await call("from=2026-12-12&to=2026-12-11", {

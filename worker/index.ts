@@ -561,44 +561,44 @@ export async function storeStopVisits(
       state?.dateId === formatWarsawDateId(observedMs).dateId &&
       observedMs >= previousStart &&
       observedMs - previousStart <= ESTIMATED_TRIP_MS * 1.5;
-    const startMs = continues ? previousStart : observedMs;
-    const continuingId = `estimated:${line}:${vehicleId}:${startMs}`;
+    const continuingId = `estimated:${line}:${vehicleId}:${previousStart}`;
     const stored = continues ? storedPlans.get(continuingId) : undefined;
     /*
-     * Kurs kończy się też wtedy, gdy wóz **zawrócił**: plan jest monotoniczny
-     * wzdłuż trasy, więc jeśli najbliższy przystanek planu leży teraz wyraźnie
-     * *przed* tym, do którego wóz ostatnio się zbliżał, to jest już druga strona
-     * pętli. Bez tego autobus na pętli jechał jednym kursem przez godzinę,
-     * a przejazd po zawróceniu dostawał +48 min opóźnienia.
+     * Zawrócenie: wóz jest znowu przy przystanku, który ma **wyraźnie** przed
+     * sobą (nie tuż za sobą — 30 m za słupkiem to wciąż ten sam przystanek).
+     * Plan jest monotoniczny tylko w obrębie jednego kursu, więc tutaj kurs się
+     * kończy, a nowy liczy od bieżącej pozycji (w produkcji brak tego dawał
+     * opóźnienia ±50 min i `dwell` 3540 s po powrocie z pętli).
      */
+    const own = { lat: location[1], lon: location[0] };
+    let nearestStored = -1;
+    let nearestStoredDistance = Number.POSITIVE_INFINITY;
+    stored?.forEach((stop, index) => {
+      const distance = distanceCoords(own.lat, own.lon, stop.lat, stop.lon);
+      if (distance < nearestStoredDistance) {
+        nearestStoredDistance = distance;
+        nearestStored = index;
+      }
+    });
     const reversed =
       Boolean(stored) &&
       state !== null &&
-      (() => {
-        const own = { lat: location[1], lon: location[0] };
-        let nearest = -1;
-        let bestDistance = Number.POSITIVE_INFINITY;
-        stored!.forEach((stop, index) => {
-          const distance = distanceCoords(own.lat, own.lon, stop.lat, stop.lon);
-          if (distance < bestDistance) {
-            bestDistance = distance;
-            nearest = index;
-          }
-        });
-        return nearest >= 0 && bestDistance <= TURNAROUND_M && nearest < state!.nextSequence - 1;
-      })();
+      nearestStored >= 0 &&
+      nearestStored < state.nextSequence - 1 &&
+      nearestStoredDistance <= TURNAROUND_M;
+    const startMs = continues && !reversed ? previousStart : observedMs;
     /*
      * Wóz jest częścią identyfikatora. Dwa wozy tej samej linii, ruszające
      * w tej samej minucie w przeciwne strony, dzieliły wcześniej jeden
      * `estimated:30:<start>` — a z nim **jeden plan**. Plan kierunku A trafiał
      * do wozu jadącego w kierunku B, więc „opóźnienia” wychodziły po ±30–50 min.
      */
-    const tripId = reversed ? `estimated:${line}:${vehicleId}:${observedMs}` : continuingId;
+    const tripId = `estimated:${line}:${vehicleId}:${startMs}`;
     if (reversed && state !== null) {
       /*
-       * Nowy kurs po zawróceniu liczymy od bieżącej pozycji, ale ten sam
-       * identyfikator zostaje zapisany w `vehicle_progress` — inaczej kolejny
-       * tick policzyłby go jeszcze raz i detektor nigdy nie zobaczyłby ruchu.
+       * Nowy kurs liczy się od bieżącej pozycji **i z nowym planem** — kurs
+       * dostaje własny identyfikator, który trafia też do `vehicle_progress`,
+       * więc kolejny tick go odziedziczy i detektor zobaczy ruch w jego obrębie.
        */
       estimated.set(vehicleId, {
         stops:
@@ -654,9 +654,8 @@ export async function storeStopVisits(
       continue;
     if (typeof stop?.sequence !== "number" && estimate) {
       /*
-       * Przystanek „następny" wyznaczamy geometrycznie: pierwszy przystanek
-       * szacowanego planu, który jest jeszcze przed wozem (albo przy nim).
-       * `sequence` jest indeksem w tym planie, więc detektor działa bez zmian.
+       * Przystanek „następny” wyznaczamy geometrycznie: `sequence` jest indeksem
+       * w szacowanym planie, więc detektor działa bez zmian.
        */
       /*
        * Następny przystanek to **najbliższy** przystanek planu, a nie pierwszy
@@ -673,8 +672,10 @@ export async function storeStopVisits(
           ahead = index;
         }
       });
-      // Poza trasą (albo daleko od każdego przystanku) nie zgadujemy kolejności.
-      if (ahead < 0 || bestDistance > Math.max(NEAR_STOP_M, 400)) continue;
+      if (ahead < 0) continue;
+      const aheadDistance = bestDistance;
+      // Poza trasą (albo daleko od każdego przystanku) nie zgubujemy kolejności.
+      if (aheadDistance > Math.max(NEAR_STOP_M, 400)) continue;
       samples.push({
         vehicleId,
         line,
@@ -911,6 +912,21 @@ async function rebuildStopVisits(
           `DELETE FROM stop_visits
            WHERE vehicle_id = ? AND date_id BETWEEN ? AND ? AND observed_ms >= ?
              AND trip_id GLOB 'estimated:*' AND trip_id NOT GLOB 'estimated:*:*:*'`,
+        )
+        .bind(vehicleId, fromDate, toDate, options.sinceMs ?? 0)
+        .run();
+      /*
+       * Okno, które przeliczamy, czyścimy **przed** zapisem. Odtworzenie jest
+       * deterministyczne (te same pozycje → te same przejazdy), więc wynik jest
+       * identyczny, a wiersze policzone starym, błędnym kodem znikają: kursy
+       * widmo (wskaźnik „następnego przystanku” cofał się przy postoju) i ich
+       * opóźnienia ±50 min. Poza oknem nic nie ruszamy — tamte wiersze są
+       * jedynym śladem jazdy.
+       */
+      await db
+        .prepare(
+          `DELETE FROM stop_visits
+           WHERE vehicle_id = ? AND date_id BETWEEN ? AND ? AND observed_ms >= ?`,
         )
         .bind(vehicleId, fromDate, toDate, options.sinceMs ?? 0)
         .run();
