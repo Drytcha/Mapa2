@@ -768,7 +768,14 @@ function safeEqual(a: string, b: string): boolean {
  */
 async function rebuildStopVisits(
   db: D1Database,
-  options: { fromDate: string; toDate: string; line: string; commit: boolean },
+  options: {
+    fromDate: string;
+    toDate: string;
+    line: string;
+    commit: boolean;
+    /** Odetnij starsze pozycje (np. tylko ostatnie 90 min przy awarii feedu). */
+    sinceMs?: number;
+  },
 ): Promise<{
   fromDate: string;
   toDate: string;
@@ -796,10 +803,15 @@ async function rebuildStopVisits(
               line, latitude, longitude, trip_id AS tripId, brigade, delay_ms AS delayMs,
               raw_json AS rawJson
        FROM vehicle_position_observations
-       WHERE date_id BETWEEN ? AND ?${line ? " AND UPPER(TRIM(line)) = ?" : ""}
+       WHERE date_id BETWEEN ? AND ?${line ? " AND UPPER(TRIM(line)) = ?" : ""}${
+         options.sinceMs ? " AND observed_ms >= ?" : ""
+       }
        ORDER BY vehicle_id, observed_ms`,
     )
-    .bind(...(line ? [fromDate, toDate, line] : [fromDate, toDate]))
+    .bind(
+      ...(line ? [fromDate, toDate, line] : [fromDate, toDate]),
+      ...(options.sinceMs ? [options.sinceMs] : []),
+    )
     .all<{ rawJson: string }>();
 
   /*
@@ -844,6 +856,52 @@ async function rebuildStopVisits(
     visits,
     committed: options.commit,
   };
+}
+
+/**
+ * Przejazdy z pozycji, które są już w D1, gdy feed milczy.
+ *
+ * Awaria źródła (11.12.2026, ponad 4 h bez odpowiedzi) nie może kasować historii:
+ * pozycje GPS są w bazie, więc jazda jest odtwarzalna. Bierzemy okno ostatnich
+ * 90 minut i przepuszczamy je przez `storeStopVisits()`. Zapis jest idempotentny
+ * (`stop_visits` ma klucz główny), więc powtórka nie dubluje wierszy.
+ *
+ * Dławik 5 minut: cron chodzi co minutę, a bez niego każdy tick czytałby ten sam
+ * zakres — poprawnie, ale niepotrzebnie. Dodatkowo zapamiętujemy najnowszą
+ * pozycję, którą już przetworzyliśmy: dopóki D1 nie rośnie, nie ma czego robić,
+ * więc martwy feed nie generuje pracy w nieskończoność.
+ */
+let lastFallbackRebuildMs = 0;
+let lastFallbackPositionMs = 0;
+const FALLBACK_REBUILD_EVERY_MS = 5 * 60_000;
+
+async function rebuildRecentStopVisits(db: D1Database, nowMs: number): Promise<number> {
+  if (nowMs - lastFallbackRebuildMs < FALLBACK_REBUILD_EVERY_MS) return 0;
+  lastFallbackRebuildMs = nowMs;
+  /*
+   * Zakres bierzemy z danych, nie z zegara: feed bywa martwy godzinami, więc
+   * „ostatnie 90 minut od teraz” trafiałoby w pustkę. `sinceMs` to najnowsza
+   * pozycja w D1 — odtwarzamy to, co naprawdę jest, i tylko ostatnie 90 minut
+   * tego zapisu (starsze przejazdy już powstały albo są poza oknem cronu).
+   */
+  await ensurePositionSchema(db);
+  await ensureVisitSchema(db);
+  const newest = await db
+    .prepare("SELECT MAX(observed_ms) AS lastMs FROM vehicle_position_observations")
+    .first<{ lastMs: number | null }>();
+  const lastMs = Number(newest?.lastMs);
+  if (!Number.isFinite(lastMs) || lastMs <= 0) return 0;
+  if (lastMs === lastFallbackPositionMs) return 0;
+  lastFallbackPositionMs = lastMs;
+  const summary = await rebuildStopVisits(db, {
+    fromDate: formatWarsawDateId(lastMs - 3 * 3600_000).dateId,
+    toDate: formatWarsawDateId(lastMs).dateId,
+    line: "",
+    commit: true,
+    sinceMs: lastMs - 90 * 60_000,
+  });
+  if (summary.visits) console.log(`cron: przejazdów odtworzonych z D1 ${summary.visits}`);
+  return summary.visits;
 }
 
 /* ------------------------------ Zbieracz GPS ------------------------------ */
@@ -891,6 +949,21 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   // parsuje ją `src/lib/engine/gtfsRt.ts`.
   const allPositions = Array.isArray(payload?.positions) ? payload.positions : [];
   const nowMs = Date.now();
+  /*
+   * Puste `positions` to nie „nic się nie dzieje”, tylko brak danych ze źródła.
+   * Pozycje, które już są w D1, zostają wtedy bez przejazdów przystanków — a to
+   * one są dowodem jazdy. Przetwarzamy je tym samym detektorem, więc wynik jest
+   * taki, jakby przyszły na żywo. Tylko ostatnie 90 min i z dławikiem, żeby
+   * awaria feedu nie zamieniła się w pętlę zapisów.
+   */
+  if (!allPositions.length) {
+    try {
+      await rebuildRecentStopVisits(db, nowMs);
+    } catch (error) {
+      console.error("cron: odtworzenie przejazdów z D1 nie powiodło się", error);
+    }
+    return { saved: 0, parsed: 0 };
+  }
   const list = allPositions.filter((position) => {
     const timestamp = position.timestamp;
     return (

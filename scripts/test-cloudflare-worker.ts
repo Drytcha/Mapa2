@@ -768,6 +768,138 @@ const fakeDb = {
   assert.equal(otherBody.positions, 0, "filtr linii działa");
 
   console.log("OK: odtworzenie przejazdów z zapisanych pozycji — klucz, podgląd, idempotencja");
+
+  /*
+   * Cron przy pustym feedzie: `positions: []` nie może oznaczać „nic nie rób”.
+   * Pozycje w D1 są dowodem jazdy, więc zbieracz ma je przetworzyć sam — bez
+   * klucza, bez ręcznego workflow i bez czekania, aż źródło wróci.
+   */
+  {
+    const freshDb = () => {
+      const state = {
+        visits: new Map<string, unknown[]>(),
+        progress: new Map<string, unknown[]>(),
+      };
+      return {
+        state,
+        db: {
+          prepare(sql: string) {
+            let values: unknown[] = [];
+            const statement = {
+              bind(...args: unknown[]) {
+                values = args;
+                return statement;
+              },
+              async all() {
+                if (sql.includes("FROM vehicle_position_observations"))
+                  return { results: positions };
+                if (sql.includes("FROM vehicle_progress"))
+                  return {
+                    results: (values as string[])
+                      .map((id) => state.progress.get(id))
+                      .filter(Boolean) as unknown[],
+                  };
+                return { results: [] as unknown[] };
+              },
+              async first() {
+                if (sql.includes("MAX(observed_ms)"))
+                  return {
+                    lastMs: Math.max(...positions.map((row) => Number(row.observedMs))),
+                  };
+                return null;
+              },
+              async run() {
+                return {};
+              },
+            };
+            return Object.assign(statement, {
+              __kind: sql.includes("INSERT INTO stop_visits")
+                ? "visit"
+                : sql.includes("INSERT INTO vehicle_progress")
+                  ? "progress"
+                  : "other",
+              __values: () => values,
+            });
+          },
+          async batch(statements: unknown[]) {
+            for (const statement of statements as Array<{
+              __kind?: string;
+              __values?: () => unknown[];
+            }>) {
+              if (statement.__kind === "visit") {
+                const values = statement.__values!();
+                state.visits.set(values.slice(0, 6).join("|"), values);
+              }
+              if (statement.__kind === "progress") {
+                // D1 zwraca wiersze z nazwami kolumn, nie krotki — stub musi
+                // robić to samo, inaczej detektor nie widzi poprzedniego stanu.
+                const [
+                  vehicleId,
+                  dateId,
+                  tripId,
+                  nextSequence,
+                  nextStopName,
+                  scheduledMs,
+                  observedMs,
+                  lat,
+                  lon,
+                ] = statement.__values!() as [
+                  string,
+                  string,
+                  string | null,
+                  number,
+                  string,
+                  number | null,
+                  number,
+                  number,
+                  number,
+                ];
+                state.progress.set(vehicleId, {
+                  vehicleId,
+                  dateId,
+                  tripId,
+                  nextSequence,
+                  nextStopName,
+                  scheduledMs,
+                  observedMs,
+                  lat,
+                  lon,
+                  nearSinceMs: null,
+                });
+              }
+            }
+            return [];
+          },
+        },
+      };
+    };
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      // Feed pozycji jest martwy, ale przystanki muszą się wczytać — inaczej
+      // detektor nie ma do czego dopasować nazw (i to jest realny scenariusz).
+      if (String(input).includes("/stops")) return originalFetch(input, init);
+      return Response.json({ positions: [] });
+    }) as typeof fetch;
+    try {
+      const { default: cron } = await import("../worker/index");
+      const cold = freshDb();
+      await cron.scheduled({} as never, { DB: cold.db } as never);
+      assert.ok(
+        cold.state.visits.size >= 1,
+        "pusty feed: przejazdy powstają z pozycji, które już są w D1",
+      );
+      const firstCount = cold.state.visits.size;
+      assert.ok(firstCount >= 1, "fallback faktycznie zapisał przejazdy");
+
+      // Drugi tick bez nowych pozycji: nic do roboty, zero zapisów i zero dubli.
+      await cron.scheduled({} as never, { DB: cold.db } as never);
+      assert.equal(cold.state.visits.size, firstCount, "drugi tick nie dubluje przejazdów");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    console.log("OK: pusty feed nie blokuje historii — przejazdy powstają z zapisanych pozycji");
+  }
 }
 
 const today = new Intl.DateTimeFormat("sv-SE", {
