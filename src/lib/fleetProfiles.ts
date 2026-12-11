@@ -1,0 +1,36 @@
+import type { VehicleProfile } from "./types";
+
+export const DEFAULT_FLEET: VehicleProfile[] = [
+  {
+    id: "bus-12",
+    name: "Autobus 12 m",
+    short: "12 m",
+    description: "Standardowy autobus miejski",
+    lengthM: 12,
+    weightT: 12,
+    heightM: 3.1,
+    widthM: 2.55,
+    averageSpeed: 32,
+    timeFactor: 1,
+    distanceFactor: 1,
+    icon: "bus",
+    limits: { motorway: 90, expressway: 80, rural: 70, urban: 50 },
+    note: "",
+  },
+  {
+    id: "bus-18",
+    name: "Autobus 18 m",
+    short: "18 m",
+    description: "Przegubowy autobus miejski",
+    lengthM: 18,
+    weightT: 20,
+    heightM: 3.2,
+    widthM: 2.55,
+    averageSpeed: 30,
+    timeFactor: 1.08,
+    distanceFactor: 1.03,
+    icon: "bus",
+    limits: { motorway: 80, expressway: 70, rural: 60, urban: 50 },
+    note: "",
+  },
+];
