@@ -1,3 +1,4 @@
+import routeOverridesFile from "../src/data/line-route-overrides.json";
 import officialStops from "../src/data/walbrzych-official-stops.json";
 import { foldStopKey } from "../src/lib/core/text";
 import { distanceCoords } from "../src/lib/core/spatial";
@@ -32,6 +33,15 @@ export const LEFT_STOP_M = 40;
  * Limit jest tylko zabezpieczeniem przed absurdalnymi współrzędnymi.
  */
 const STOP_NAME_MATCH_M = 5_000;
+/**
+ * Minimalne przesunięcie wozu między dwoma tickami, przy którym wolno zamknąć
+ * poprzedni przystanek **kursu szacowanego** (`estimated:*`). W tym trybie numer
+ * przystanku bierze się z planu, więc postój na pętli z przesuwającym się planem
+ * dawał „przejazd” z dwuminutowym opóźnieniem, choć wóz stał. Dla kursów z feedu
+ * kolejność przychodzi z zewnątrz i jest dowodem sama w sobie — tam ten warunek
+ * nie obowiązuje (postój 90 s przy jednym przystanku to nadal jeden przejazd).
+ */
+export const MIN_MOVE_M = 30;
 /** Tolerancja planu: przystanek o planie dalszym niż to nie pasuje do próbki. */
 const SCHEDULE_TOLERANCE_MS = 60 * 60_000;
 
@@ -195,76 +205,219 @@ export function lineStops(line: string): LineStop[] {
 }
 
 /**
+ * Geometria linii, jeśli jest znana (plik `src/data/line-route-overrides.json`,
+ * ten sam, z którego korzysta edytor tras i mapa). Linia 30 ma tam pełną trasę
+ * (177 punktów, 47 z 49 przystanków w promieniu 60 m), więc kolejność przystanków
+ * liczymy **wzdłuż rzeczywistej trasy**, a nie po prostej od startu.
+ */
+interface RouteOverride {
+  lineShort: string;
+  path: number[][];
+}
+// JSON z pliku ma `path: number[][]` (para współrzędnych bez typu krotki).
+const routeOverrides = (
+  routeOverridesFile as unknown as { overrides: Record<string, RouteOverride> }
+).overrides;
+
+const routeCache = new Map<string, RouteOverride[]>();
+
+function lineRoutes(line: string): RouteOverride[] {
+  const wanted = line.trim().toUpperCase();
+  if (!wanted) return [];
+  const cached = routeCache.get(wanted);
+  if (cached) return cached;
+  const routes = Object.values(routeOverrides ?? {}).filter(
+    (route) => route.lineShort?.trim().toUpperCase() === wanted && Array.isArray(route.path),
+  );
+  routeCache.set(wanted, routes);
+  return routes;
+}
+
+/** Rzut punktu na łamaną trasy: numer odcinka i odległość wzdłuż trasy (w metrach). */
+function projectOnPath(
+  path: readonly number[][],
+  point: { lat: number; lon: number },
+): { alongM: number; distanceM: number } | null {
+  if (path.length < 2) return null;
+  const metresPerDegLat = 111_320;
+  const metresPerDegLon = 111_320 * Math.cos((point.lat * Math.PI) / 180);
+  let along = 0;
+  let best = { alongM: 0, distanceM: Number.POSITIVE_INFINITY };
+  for (let i = 0; i < path.length - 1; i += 1) {
+    const [aLat, aLon] = path[i];
+    const [bLat, bLon] = path[i + 1];
+    // Lokalny układ metryczny wokół punktu — wystarcza dla odległości miejskich.
+    const ax = (aLon - point.lon) * metresPerDegLon;
+    const ay = (aLat - point.lat) * metresPerDegLat;
+    const bx = (bLon - point.lon) * metresPerDegLon;
+    const by = (bLat - point.lat) * metresPerDegLat;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lengthSq = dx * dx + dy * dy;
+    const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lengthSq));
+    const closest = Math.hypot(ax + t * dx, ay + t * dy);
+    if (closest < best.distanceM) {
+      best = { alongM: along + t * Math.sqrt(lengthSq), distanceM: closest };
+    }
+    along += Math.sqrt(lengthSq);
+  }
+  return best;
+}
+
+/** Punkt trasy oddalony o `alongM` metrów od jej początku (do porównania azymutów). */
+function pointAlongPath(
+  path: readonly number[][],
+  alongM: number,
+): { lat: number; lon: number } | null {
+  if (path.length < 2 || alongM < 0) return null;
+  let travelled = 0;
+  for (let i = 0; i < path.length - 1; i += 1) {
+    const [aLat, aLon] = path[i];
+    const [bLat, bLon] = path[i + 1];
+    const segment = distanceCoords(aLat, aLon, bLat, bLon);
+    if (travelled + segment >= alongM) {
+      const t = segment === 0 ? 0 : (alongM - travelled) / segment;
+      return { lat: aLat + (bLat - aLat) * t, lon: aLon + (bLon - aLon) * t };
+    }
+    travelled += segment;
+  }
+  return null;
+}
+
+/** Różnica azymutów w stopniach (0–180). */
+function angleDiff(a: number, b: number): number {
+  const diff = Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+  return diff;
+}
+
+/**
  * Kolejność i plan przystanków linii bez rozkładu.
  *
  * Linia 30 to nowe połączenie: w paczce GTFS nie ma jeszcze `stop_times`, a
  * źródło pozycji nie podaje ani kursu, ani listy nadchodzących przystanków.
- * Zostaje geometria: przystanki linii leżą wzdłuż trasy, więc rzutowanie ich na
- * kierunek jazdy daje kolejność, a podział czasu kursu proporcjonalnie do
- * odległości — plan. To **szacunek**, ale policzalny i sprawdzalny: przy
- * prędkości 15–30 km/h błąd planu jest mniejszy niż rozdzielczość „opóźnienia”
- * w minutach, a zapis oznacza metodę jako `estimated` zamiast udawać rozkład.
+ * Zostaje geometria trasy (plik `line-route-overrides.json`): przystanki leżą
+ * **wzdłuż łamanej**, więc kolejność to odległość wzdłuż trasy, a plan — podział
+ * czasu kursu proporcjonalnie do tej odległości. Wcześniejsza wersja rzutowała
+ * przystanki na jedną prostą od startu; na trasie, która skręca o 90°, gubiła
+ * 36 z 49 przystanków. Teraz w planie jest 47 (dwa odrzucone są 78 m od osi).
  *
- * `startMs` to pierwszy fix wozu na tej linii w tym kursie (początek obserwacji),
- * a `endMs` — ostatni. Zwracamy `null`, gdy kierunek jest nieoznaczony (wszystkie
- * przystanki w jednym punkcie) albo trasa jest krótsza niż 200 m.
+ * To **szacunek**, ale policzalny: przy prędkości 15–30 km/h błąd planu jest
+ * mniejszy niż rozdzielczość „opóźnienia” w minutach, a `tripId` kursu jest
+ * oznaczony jako `estimated:<linia>:<start>`, więc nie udaje rozkładu.
+ *
+ * `startMs` to pierwsza obserwacja kursu, `endMs` — przewidywany koniec.
+ * Zwracamy `null`, gdy trasa jest nieznana albo kierunek jest nieoznaczony.
  */
 export function estimateLineSchedule(
   line: string,
   from: { lat: number; lon: number },
   startMs: number,
   endMs: number,
+  /**
+   * Kierunek jazdy z feedu (stopnie, 0 = północ). Linia 30 ma trasę w kształcie
+   * pętli: dwa przystanki tej samej linii leżą 100 m od wozu, więc „najbliższy
+   * początek trasy” nie mówi, w którą stronę jedzie. Azymut mówi.
+   */
+  bearing?: number | null,
 ): LineStop[] | null {
   const stops = lineStops(line);
   if (stops.length < 2 || !Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
   if (endMs - startMs < 60_000) return null;
-  // Kierunek: od pozycji startowej do najdalszego przystanku (koniec trasy).
-  let farthest = stops[0];
-  let bestDistance = -1;
-  for (const stop of stops) {
-    const distance = distanceCoords(from.lat, from.lon, stop.lat, stop.lon);
-    if (distance > bestDistance) {
-      bestDistance = distance;
-      farthest = stop;
+
+  /*
+   * Wybór kierunku: trasa (jeśli jest znana) jest przypięta do pary
+   * „pierwszy → ostatni przystanek”. Bierzemy tę, której początek leży najbliżej
+   * pierwszej pozycji wozu — bez tego plan mógłby iść w przeciwną stronę.
+   * Gdy trasy nie ma w pliku, zostaje dawny kierunek „do najdalszego przystanku”.
+   */
+  let path: readonly number[][] | null = null;
+  let bestDistanceM = Number.POSITIVE_INFINITY;
+  for (const route of lineRoutes(line)) {
+    // Odległość od **całej łamanej**, nie od jej pierwszego punktu: linia 30
+    // jest pętlą, więc wóz w środku trasy stoi 16 m od jej odcinka, ale 10 km
+    // od punktu startowego. Wcześniejszy wybór po początku brał zły kierunek.
+    const projection = projectOnPath(route.path, from);
+    if (!projection) continue;
+    if (projection.distanceM < bestDistanceM) {
+      bestDistanceM = projection.distanceM;
+      path = route.path;
     }
   }
-  if (bestDistance < 200) return null;
-  const heading = Math.atan2(farthest.lon - from.lon, farthest.lat - from.lat);
-  /*
-   * Rzut na kierunek jazdy daje kolejność, ale sam w sobie wpuszcza przystanki
-   * **obok** trasy: linia 30 łączy dwa miasta, więc przystanki innych linii
-   * leżące w tym samym pasie (ale np. 3 km w bok) mają podobne „wzdłuż”.
-   * Dlatego odrzucamy wszystko, co jest dalej niż `LINE_CORRIDOR_M` od osi
-   * przejazdu — trasa ma być pasem, nie połową województwa.
-   */
-  const metresPerDegLat = 111_320;
-  const metresPerDegLon = 111_320 * Math.cos((from.lat * Math.PI) / 180);
-  const LINE_CORRIDOR_M = 700;
-  const projected = stops
-    .map((stop) => {
+  // Trasa „obok” wozu (np. inny wariant linii) nie jest dowodem kierunku.
+  if (path && bestDistanceM > 1_500) path = null;
+  if (path && typeof bearing === "number" && Number.isFinite(bearing)) {
+    const own = projectOnPath(path, from);
+    if (own) {
+      // Azymut wozu vs azymut trasy w miejscu, gdzie wóz jest. Przy jeździe
+      // „w drugą stronę” różnica jest bliska 180°, więc odwracamy trasę.
+      const ahead = pointAlongPath(path, own.alongM + 60);
+      if (ahead) {
+        const routeBearing =
+          (Math.atan2(ahead.lon - from.lon, ahead.lat - from.lat) * 180) / Math.PI;
+        if (angleDiff(routeBearing, bearing) > 90) path = [...path].reverse();
+      }
+    }
+  }
+
+  const ordered: Array<{ stop: LineStop; alongM: number }> = [];
+  if (path) {
+    for (const stop of stops) {
+      const projection = projectOnPath(path, stop);
+      // Przystanek poza trasą (inny wariant, inna linia w nazwie) nie jest na niej.
+      if (!projection || projection.distanceM > 120) continue;
+      ordered.push({ stop, alongM: projection.alongM });
+    }
+    ordered.sort((a, b) => a.alongM - b.alongM);
+    /*
+     * Wóz mógł wjechać na trasę w środku (np. po przerwie): odcinamy przystanki
+     * wyraźnie „za” nim, zostawiając 300 m zapasu na pozycję GPS.
+     */
+    const own = projectOnPath(path, from);
+    if (own) {
+      const startIndex = ordered.findIndex((entry) => entry.alongM >= own.alongM - 300);
+      if (startIndex > 0) ordered.splice(0, startIndex);
+    }
+    /*
+     * Koniec trasy za ostatnim przystankiem (zjazd do zajezdni) nie należy do
+     * kursu — plan kończy się na ostatnim przystanku, który obsługuje linia.
+     */
+  } else {
+    // Dawny wariant: prosta od wozu do najdalszego przystanku.
+    let farthest = stops[0];
+    let bestDistance = -1;
+    for (const stop of stops) {
+      const distance = distanceCoords(from.lat, from.lon, stop.lat, stop.lon);
+      if (distance > bestDistance) {
+        bestDistance = distance;
+        farthest = stop;
+      }
+    }
+    if (bestDistance < 200) return null;
+    const heading = Math.atan2(farthest.lon - from.lon, farthest.lat - from.lat);
+    for (const stop of stops) {
       const dy = stop.lat - from.lat;
       const dx = stop.lon - from.lon;
       const along = dy * Math.cos(heading) + dx * Math.sin(heading);
-      // Składowa prostopadła do kierunku jazdy — odległość od osi trasy.
       const cross = Math.abs(dx * Math.cos(heading) - dy * Math.sin(heading));
       const offAxisM =
         cross *
-        Math.hypot(metresPerDegLat * Math.cos(heading), metresPerDegLon * Math.sin(heading));
-      return { stop, along, offAxisM };
-    })
-    .filter((entry) => entry.along >= -0.0005 && entry.offAxisM <= LINE_CORRIDOR_M)
-    .sort((a, b) => a.along - b.along);
-  if (projected.length < 2) return null;
+        Math.hypot(
+          111_320 * Math.cos(heading),
+          111_320 * Math.cos((from.lat * Math.PI) / 180) * Math.sin(heading),
+        );
+      if (along >= -0.0005 && offAxisM <= 700) ordered.push({ stop, alongM: along * 111_320 });
+    }
+    ordered.sort((a, b) => a.alongM - b.alongM);
+  }
+  if (ordered.length < 2) return null;
+
   /*
-   * Ten sam przystanek bywa w źródle dwa razy („Armii Krajowej -Dworzec Miasto"
-   * i „Armii Krajowej - Dworzec Miasto" — 60 m różnicy). W planie to jeden
-   * postój, inaczej kurs miałby dwa razy ten sam przystanek pod rząd i liczył
-   * podwójne opóźnienie. Sklejamy po złożonej nazwie w promieniu 250 m.
+   * Ten sam słupek bywa w źródle dwa razy, pod dwiema nazwami („Wałbrzyska -
+   * szpital” i „Wałbrzyska - końcowy” stoją w tym samym miejscu). GPS ich nie
+   * rozróżni — 25 m promienia nie rozdzieli 0 m — więc w planie to jeden postój.
    */
-  const unique: typeof projected = [];
-  for (const entry of projected) {
-    // Ten sam słupek bywa opisany dwiema nazwami („szpital" i „końcowy" w jednym
-    // miejscu), a GPS i tak ich nie rozróżni — 25 m promienia nie rozdzieli 0 m.
+  const unique: typeof ordered = [];
+  for (const entry of ordered) {
     const duplicate = unique.some(
       (kept) =>
         foldStopKey(kept.stop.name) === foldStopKey(entry.stop.name) ||
@@ -273,14 +426,15 @@ export function estimateLineSchedule(
     if (!duplicate) unique.push(entry);
   }
   if (unique.length < 2) return null;
-  const total = unique[unique.length - 1].along - unique[0].along;
+
+  const total = unique[unique.length - 1].alongM - unique[0].alongM;
   if (total <= 0) return null;
   const span = endMs - startMs;
-  return unique.map(({ stop, along }) => ({
+  return unique.map(({ stop, alongM }) => ({
     name: stop.name,
     lat: stop.lat,
     lon: stop.lon,
-    scheduledMs: Math.round(startMs + ((along - unique[0].along) / total) * span),
+    scheduledMs: Math.round(startMs + ((alongM - unique[0].alongM) / total) * span),
   }));
 }
 
@@ -370,7 +524,19 @@ export function detectStopVisit(
     return { visit: null, progress: { ...progress, nearSinceMs: keptSince } };
   }
 
-  // Kolejność wzrosła → poprzedni przystanek został minięty.
+  /*
+   * Kurs szacowany: kolejność pochodzi z planu, nie z feedu, więc rosnąć może
+   * także wtedy, gdy wóz stoi (plan „przesuwa się” pod nim). Bez ruchu nie ma
+   * dowodu przejazdu — zapisujemy stan, ale nie tworzymy zdarzenia.
+   */
+  if (
+    sample.tripId?.startsWith("estimated:") &&
+    distanceCoords(previous.lat, previous.lon, lat, lon) < MIN_MOVE_M
+  ) {
+    return { visit: null, progress: { ...progress, nearSinceMs: progress.nearSinceMs } };
+  }
+
+  // Kolejność wzrosła i wóz się przemieścił → poprzedni przystanek został minięty.
   const gap = sample.observedMs - previous.observedMs;
   const jumped = sample.nextSequence! - previous.nextSequence > 1;
   const previousPoint =
