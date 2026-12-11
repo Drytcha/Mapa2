@@ -981,7 +981,15 @@ async function rebuildStopVisits(
  */
 let lastFallbackRebuildMs = 0;
 let lastFallbackPositionMs = 0;
+let lastFallbackVersion = 0;
 const FALLBACK_REBUILD_EVERY_MS = 5 * 60_000;
+/**
+ * Wersja logiki odtwarzania. Zmiana w sposobie liczenia przejazdów musi
+ * unieważnić „już przetworzone”, inaczej martwy feed (D1 się nie zmienia)
+ * zostawia w bazie wiersze policzone starym, błędnym kodem — dokładnie tak
+ * przetrwały kursy z opóźnieniami +58 min.
+ */
+const FALLBACK_LOGIC_VERSION = 3;
 
 async function rebuildRecentStopVisits(db: D1Database, nowMs: number): Promise<number> {
   if (nowMs - lastFallbackRebuildMs < FALLBACK_REBUILD_EVERY_MS) return 0;
@@ -999,8 +1007,9 @@ async function rebuildRecentStopVisits(db: D1Database, nowMs: number): Promise<n
     .first<{ lastMs: number | null }>();
   const lastMs = Number(newest?.lastMs);
   if (!Number.isFinite(lastMs) || lastMs <= 0) return 0;
-  if (lastMs === lastFallbackPositionMs) return 0;
+  if (lastMs === lastFallbackPositionMs && lastFallbackVersion === FALLBACK_LOGIC_VERSION) return 0;
   lastFallbackPositionMs = lastMs;
+  lastFallbackVersion = FALLBACK_LOGIC_VERSION;
   const summary = await rebuildStopVisits(db, {
     fromDate: formatWarsawDateId(lastMs - 3 * 3600_000).dateId,
     toDate: formatWarsawDateId(lastMs).dateId,

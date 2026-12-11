@@ -27,6 +27,12 @@ Dlatego odtworzenie usuwa też wiersze z `trip_id` starszym niż `sinceMs`
 (`CAST(substr(trip_id, -13) AS INTEGER) < sinceMs`). Nowe przeliczenie i tak
 zaczyna kurs od początku okna, więc nic wartościowego nie ginie.
 
+**Wersjonowanie.** Fallback dławi się na „ta sama najnowsza pozycja = nic do
+roboty”, a przy martwym feedzie D1 się nie zmienia — więc po deployu poprawki
+odtwarzanie **nie** ruszało i w bazie zostawały wiersze policzone błędnym kodem.
+`FALLBACK_LOGIC_VERSION` unieważnia ten warunek przy każdej zmianie logiki:
+nowy deploy = jedno przeliczenie okna na nowo.
+
 **Pomiar** (48 prawdziwych pozycji wozu #24, ten sam przebieg co w 0w):
 
 |       | Przejazdy | Ten sam przystanek ×N    | Opóźnienia |
