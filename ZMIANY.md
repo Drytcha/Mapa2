@@ -1,5 +1,37 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0s. Numery 21+ to Mercedesy eCitaro fuel cell, nie Solarisy (12/11)
+
+**Objaw.** Karta autobusu pokazywała „Solaris Urbino 12 Hydrogen” dla wozów
+o numerach 21 i wyższych.
+
+**Przyczyna.** Tabela floty w `src/lib/engine/fleetOperators.ts` obejmowała
+całą pulę `01–45` modelem Solaris wodorowy, bo tak wyglądała pierwotna lista
+zakupowa (01–20 dostarczone, 21–45 opcja). Potem plany się skonkretyzowały:
+14 kolejnych wozów wodorowych to **Mercedes-Benz eCitaro fuel cell** (umowa
+z Daimler Buses z 16.12.2025, dostawy od października 2026), a 1.12.2026 dwa
+pierwsze — „Jan Matejko” i „Ignacy Paderewski” — wyjechały na linię 30.
+
+**Poprawka**
+
+- `[1, 20]` → „Solaris Urbino 12 Hydrogen” (20 wodorowych Solarisów z NFOŚiGW),
+- `[21, 45]` → „Mercedes-Benz eCitaro Fuel Cell” (realnie flota kończy się na 34,
+  górna granica zostaje na wypadek dalszych dostaw),
+- etykieta „(wodorowy)” przy przewoźniku obejmuje teraz oba napędy wodorowe,
+  a klasyfikacja MZUK rozpoznaje model także wtedy, gdy feed pisze samo
+  „fuel cell” bez słowa „hydrogen”.
+
+**Pomiar** (`scripts/test-vehicle-model.ts`):
+
+| numer | przed | po |
+| --- | --- | --- |
+| 07, 20 | Solaris Urbino 12 Hydrogen | Solaris Urbino 12 Hydrogen |
+| 21, 24, 30, 34, 45 | Solaris Urbino 12 Hydrogen | **Mercedes-Benz eCitaro Fuel Cell** |
+| 46 | `null` | `null` (bez zmian) |
+
+Test przechodzi pętlę po 21–45 i nie pozwala wrócić żadnemu „Solarisowi”; mutacja
+(stara tabela `01–45`) wywala test. Model z feedu nadal ma pierwszeństwo.
+
 ## 0r. Planer nowych tras: grupa „nieautoryzowane”, link i kod QR (12/11)
 
 **Cel.** Planista rysuje trasę po przystankach, zapisuje ją, a chętny dostaje
@@ -766,7 +798,8 @@ numer” — prawdziwa brygada 5/01 przegrywała przez licznik.
 **Klik w autobus — model.** Niektóre wozy nie miały modelu, bo feed go nie podawał.
 
 - `src/lib/engine/fleetOperators.ts` – `inferVehicleModel(vehicleId, feedModel)`: model z feedu
-  ma pierwszeństwo; bez niego numer taborowy z tabeli floty (01–45 Solaris Urbino 12 Hydrogen,
+  ma pierwszeństwo; bez niego numer taborowy z tabeli floty (01–20 Solaris Urbino 12 Hydrogen,
+  21–34 Mercedes-Benz eCitaro Fuel Cell — patrz wpis 0s,
   301–352 Urbino 12 z wyjątkami 344–348 Conecto / 346 eCitaro / 350–351 Güleryüz Ecoline 12LF,
   401–406 Urbino 18, 407–416 O530G C2, 501–503 Urbino 8.9 LE — stan floty zweryfikowany na
   fototrans). Numery spoza listy (np. nieopublikowane eCitaro Fuel Cell) → `null`, etykieta

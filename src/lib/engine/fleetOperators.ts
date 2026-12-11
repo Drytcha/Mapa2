@@ -14,7 +14,8 @@ const OVERRIDES_STORAGE_KEY = "mapplaner.operator-overrides.v1";
 
 /**
  * Automatic assignment by fleet (side) number, based on the published fleet lists:
- *  - MZUK:  01–45 Solaris Urbino 12 hydrogen (01–20 delivered, 21–45 purchase option),
+ *  - MZUK:  01–20 Solaris Urbino 12 hydrogen (dostawa 2024–2025),
+ *           21–34 Mercedes-Benz eCitaro fuel cell (14 szt., dostawy od X 2026),
  *           201–203 Solaris Urbino 12, 204 Mercedes Conecto LF (2025)
  *  - ŚKA:   301–352 Solaris Urbino 12 (339+ IV gen), 401–406 Urbino 18,
  *           407–416 Mercedes O530G C2, 501–503 Urbino 8.9 LE
@@ -24,7 +25,9 @@ export function classifyVehicleNumber(
   vehicleId: string,
   model?: string | null,
 ): WalbrzychOperatorKey {
-  if (model?.toLowerCase().includes("hydrogen")) return "mzuk";
+  // Oba wodorowe typy jeżdżą dla MZUK: Solaris Urbino 12 hydrogen i Mercedes
+  // eCitaro fuel cell (napis „fuel cell” bywa bez „hydrogen” w feedzie).
+  if (model && /hydrogen|fuel cell/i.test(model)) return "mzuk";
   const num = Number.parseInt(vehicleId, 10);
   if (!Number.isFinite(num)) return "other";
   if (num >= 1 && num <= 45) return "mzuk";
@@ -36,12 +39,23 @@ export function classifyVehicleNumber(
 /**
  * Model wozu z numeru taborowego, gdy feed (GTFS-RT / zbiorkom) go nie podaje —
  * dzięki temu karta autobusu pokazuje model dla każdego wozu. Tabela zweryfikowana
- * na fototrans (stan floty 2026). Liczby spoza listy (np. nieopublikowane numery
- * eCitaro Fuel Cell) zwracają `null` — wtedy obowiązuje model z feedu albo
- * etykieta modelu zostaje ukryta.
+ * na fototrans i komunikatach MZUK (stan floty 2026). Liczby spoza listy zwracają
+ * `null` — wtedy obowiązuje model z feedu albo etykieta modelu zostaje ukryta.
  */
 const VEHICLE_MODEL_RANGES: ReadonlyArray<readonly [number, number, string]> = [
-  [1, 45, "Solaris Urbino 12 Hydrogen"],
+  /*
+   * Tylko 01–20 to Solarisy wodorowe (20 szt. z programu NFOŚiGW, dostawa
+   * 2024–2025). Wcześniejsza tabela obejmowała tym modelem całe 01–45, ale
+   * numery od 21 wzwyż dostały **Mercedes-Benz eCitaro fuel cell** — 14 sztuk
+   * z umowy z Daimler Buses z grudnia 2025, dostawy od października 2026,
+   * a dwa pierwsze („Jan Matejko” i „Ignacy Paderewski”) wyjechały na linię 30
+   * 1 grudnia 2026. Mylenie ich z Solarisem to błąd w karcie każdego wozu 21+.
+   *
+   * Górna granica 45 zostaje: gdyby dostawy poszły dalej, lepiej pokazać model
+   * eCitaro niż żaden — ale realna flota kończy się na 34 (20 + 14).
+   */
+  [1, 20, "Solaris Urbino 12 Hydrogen"],
+  [21, 45, "Mercedes-Benz eCitaro Fuel Cell"],
   [101, 103, "Solaris Urbino 18"],
   [104, 120, "Solaris Urbino 12"],
   [201, 203, "Solaris Urbino 12"],
@@ -85,7 +99,8 @@ export function resolveWalbrzychOperator(
   const manual = overrides?.get(vehicleId);
   if (manual) return { key: manual, name: OPERATOR_NAMES[manual], source: "manual" };
   const key = classifyVehicleNumber(vehicleId, model);
-  const hydrogen = key === "mzuk" && model?.toLowerCase().includes("hydrogen");
+  // Etykieta „(wodorowy)” dotyczy obu napędów wodorowych, nie tylko Solarisa.
+  const hydrogen = key === "mzuk" && Boolean(model && /hydrogen|fuel cell/i.test(model));
   return {
     key,
     name: hydrogen ? `${OPERATOR_NAMES.mzuk} (wodorowy)` : OPERATOR_NAMES[key],
