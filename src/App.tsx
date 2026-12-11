@@ -298,6 +298,7 @@ export function App() {
         onSelectVehicle={handleSelectVehicle}
         onMapClick={handleMapClick}
         onMoveWaypoint={workspace.moveWaypoint}
+        onRemoveWaypoint={workspace.removeWaypoint}
         mapRef={mapRef}
       />
 

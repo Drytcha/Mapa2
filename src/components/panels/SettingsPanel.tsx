@@ -1,8 +1,18 @@
+import { useState } from "react";
 import { useRolePreferences, TEXT_SCALES, type TextScale } from "../../lib/stores/rolePreferences";
 import type { AppRole, MapStyle } from "../../lib/types";
 import { Button, FieldLabel } from "../UI";
 import { APP_NAME, APP_TAGLINE, APP_VERSION } from "../../config/branding";
 import { clearAllLocalData } from "../../lib/core/storage";
+import {
+  loadPublishConfig,
+  savePublishConfig,
+  clearPublishConfig,
+  savePublishToken,
+} from "../../lib/engine/githubPublish";
+import { loadOverridesFile, saveOverridesFile } from "../../lib/engine/routeEditorCore";
+import { downloadText } from "../../lib/engine/dutyRoster";
+import type { LineRouteOverridesFile } from "../../lib/types";
 
 export function SettingsPanel({
   onRoleChange,
@@ -17,6 +27,13 @@ export function SettingsPanel({
   const setTheme = useRolePreferences((s) => s.setTheme);
   const setMapStyle = useRolePreferences((s) => s.setMapStyle);
   const setTextScale = useRolePreferences((s) => s.setTextScale);
+
+  const [ghOwner, setGhOwner] = useState(() => loadPublishConfig()?.owner ?? "");
+  const [ghRepo, setGhRepo] = useState(() => loadPublishConfig()?.repo ?? "");
+  const [ghBranch, setGhBranch] = useState(() => loadPublishConfig()?.branch ?? "main");
+  const [ghPath, setGhPath] = useState(() => loadPublishConfig()?.path ?? "routes/overrides.json");
+  const [ghToken, setGhToken] = useState("");
+  const [ghMsg, setGhMsg] = useState<string | null>(null);
 
   const changeRole = (r: AppRole) => {
     setRole(r);
@@ -118,6 +135,138 @@ export function SettingsPanel({
       >
         Wyczyść dane lokalne
       </Button>
+
+      {role === "planner" && (
+        <div className="flex flex-col gap-2 rounded-[10px] border border-white/10 bg-white/5 p-3">
+          <FieldLabel>Publikacja nadpisań tras (GitHub)</FieldLabel>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              value={ghOwner}
+              onChange={(e) => setGhOwner(e.target.value)}
+              placeholder="właściciel/repo np. Drytcha"
+              aria-label="Właściciel repozytorium"
+              className="ctl-h-9 rounded-[8px] border border-white/15 bg-white/5 px-2 text-mini"
+            />
+            <input
+              value={ghRepo}
+              onChange={(e) => setGhRepo(e.target.value)}
+              placeholder="nazwa repo np. Mapa2"
+              aria-label="Nazwa repozytorium"
+              className="ctl-h-9 rounded-[8px] border border-white/15 bg-white/5 px-2 text-mini"
+            />
+            <input
+              value={ghBranch}
+              onChange={(e) => setGhBranch(e.target.value)}
+              placeholder="gałąź np. main"
+              aria-label="Gałąź"
+              className="ctl-h-9 rounded-[8px] border border-white/15 bg-white/5 px-2 text-mini"
+            />
+            <input
+              value={ghPath}
+              onChange={(e) => setGhPath(e.target.value)}
+              placeholder="ścieżka pliku"
+              aria-label="Ścieżka pliku"
+              className="ctl-h-9 rounded-[8px] border border-white/15 bg-white/5 px-2 text-mini"
+            />
+          </div>
+          <input
+            type="password"
+            value={ghToken}
+            onChange={(e) => setGhToken(e.target.value)}
+            placeholder="PAT GitHub (zapis tylko w tej karcie sesji)"
+            aria-label="Token GitHub"
+            className="ctl-h-9 rounded-[8px] border border-white/15 bg-white/5 px-2 text-mini"
+            autoComplete="off"
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (!ghOwner.trim() || !ghRepo.trim()) {
+                  setGhMsg("Podaj właściciela i nazwę repozytorium.");
+                  return;
+                }
+                savePublishConfig({
+                  owner: ghOwner.trim(),
+                  repo: ghRepo.trim(),
+                  branch: ghBranch.trim() || "main",
+                  path: ghPath.trim() || "routes/overrides.json",
+                });
+                savePublishToken(ghToken.trim());
+                setGhToken("");
+                setGhMsg("Zapisano konfigurację. Token trzymany wyłącznie w sessionStorage.");
+              }}
+            >
+              Zapisz konfigurację
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                clearPublishConfig();
+                savePublishToken("");
+                setGhMsg("Wyczyszczono konfigurację publikacji.");
+              }}
+            >
+              Wyczyść
+            </Button>
+          </div>
+          {ghMsg && <p className="text-mini text-emerald-300">{ghMsg}</p>}
+          <p className="text-tiny text-slate-500">
+            Publikacja nadpisań: GET sha + merge → PUT (komunikaty o 401/403/409 po polsku, timeout
+            15 s). Token nigdy nie trafia do repo ani do localStorage.
+          </p>
+        </div>
+      )}
+
+      {role === "planner" && (
+        <div className="flex flex-col gap-2 rounded-[10px] border border-white/10 bg-white/5 p-3">
+          <FieldLabel>Nadpisania tras (JSON)</FieldLabel>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                const file = loadOverridesFile();
+                downloadText(
+                  "nadpisania-tras.json",
+                  JSON.stringify(file, null, 2),
+                  "application/json",
+                );
+              }}
+            >
+              Eksport JSON
+            </Button>
+            <label className="ctl-h-9 flex cursor-pointer items-center gap-2 rounded-[8px] border border-white/15 bg-white/5 px-3 text-mini">
+              Import JSON
+              <input
+                type="file"
+                accept="application/json,.json"
+                aria-label="Import nadpisań JSON"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  try {
+                    const parsed = JSON.parse(await f.text()) as LineRouteOverridesFile;
+                    if (parsed.version !== 1 || typeof parsed.overrides !== "object") {
+                      setGhMsg("Nieprawidłowy plik nadpisań (oczekiwano wersji 1).");
+                      return;
+                    }
+                    saveOverridesFile(parsed);
+                    setGhMsg(`Zaimportowano ${Object.keys(parsed.overrides).length} nadpisań.`);
+                  } catch {
+                    setGhMsg("Nie udało się sparsować pliku JSON.");
+                  }
+                }}
+              />
+            </label>
+          </div>
+          <p className="text-tiny text-slate-500">
+            Nadpisania geometrii linii (klucze variant:*) — eksport/import do backupu lub przeglądu
+            na innym urządzeniu.
+          </p>
+        </div>
+      )}
+
       <p className="text-tiny text-slate-500">
         Informacje o aplikacji dostępne dla wszystkich; logowanie służbowe osobno.
       </p>

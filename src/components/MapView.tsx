@@ -21,6 +21,7 @@ interface MapViewProps {
   onSelectVehicle: (vehicle: LiveBusVehicle) => void;
   onMapClick?: (lat: number, lon: number) => void;
   onMoveWaypoint?: (index: number, lat: number, lon: number) => void;
+  onRemoveWaypoint?: (index: number) => void;
   mapRef: React.MutableRefObject<L.Map | null>;
 }
 
@@ -48,6 +49,7 @@ export function MapView({
   onSelectVehicle,
   onMapClick,
   onMoveWaypoint,
+  onRemoveWaypoint,
   mapRef,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -57,8 +59,20 @@ export function MapView({
   const routeLayerRef = useRef<L.Polyline | null>(null);
   const waypointLayerRef = useRef<L.LayerGroup | null>(null);
   const signalLayerRef = useRef<L.LayerGroup | null>(null);
-  const callbacksRef = useRef({ onSelectStop, onSelectVehicle, onMapClick, onMoveWaypoint });
-  callbacksRef.current = { onSelectStop, onSelectVehicle, onMapClick, onMoveWaypoint };
+  const callbacksRef = useRef({
+    onSelectStop,
+    onSelectVehicle,
+    onMapClick,
+    onMoveWaypoint,
+    onRemoveWaypoint,
+  });
+  callbacksRef.current = {
+    onSelectStop,
+    onSelectVehicle,
+    onMapClick,
+    onMoveWaypoint,
+    onRemoveWaypoint,
+  };
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -176,6 +190,9 @@ export function MapView({
       marker.on("dragend", () => {
         const p = marker.getLatLng();
         callbacksRef.current.onMoveWaypoint?.(i, p.lat, p.lng);
+      });
+      marker.on("contextmenu", () => {
+        callbacksRef.current.onRemoveWaypoint?.(i);
       });
       marker.addTo(layer);
     });

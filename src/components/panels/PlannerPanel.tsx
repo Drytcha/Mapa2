@@ -247,7 +247,7 @@ export function PlannerPanel({
       </div>
       {pickActive && (
         <p className="text-mini text-amber-300">
-          Tryb aktywny: klikaj trasę na mapie. Esc kończy tryb.
+          Tryb aktywny: klikaj trasę na mapie. PPM na punkt usuwa go, Esc kończy tryb.
         </p>
       )}
 
