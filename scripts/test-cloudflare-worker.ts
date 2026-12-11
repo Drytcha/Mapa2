@@ -549,7 +549,8 @@ const request = (query: string) =>
     DB: fakeDb,
   });
 assert.equal((await request(`from=${today}&to=${today}`)).status, 200);
-assert.deepEqual(selected, [today, today, 20_000, 0]);
+// LIMIT = limit + 1, bo z nadmiarowego wiersza wynika kursor następnej strony.
+assert.deepEqual(selected, [today, today, 20_001, 0]);
 assert.equal((await request("from=2026-02-30")).status, 400);
 assert.equal((await request("to=bogus")).status, 400);
 const positionRequest = (query: string) =>
@@ -560,6 +561,72 @@ assert.equal((await positionRequest(`vehicle=1&date=${today}`)).status, 200);
 assert.equal((await positionRequest("vehicle=1&date=2026-02-30")).status, 400);
 assert.equal((await positionRequest(`date=${today}`)).status, 400);
 assert.equal((await positionRequest("vehicle=1&date=2000-01-01")).status, 400);
+/*
+ * Paginacja: frontend pobiera strony, dopóki backend podaje `nextCursor`.
+ * Worker nie zwracał kursora w ogóle, więc pełna strona (20 000 wierszy) kończyła
+ * się wyjątkiem „Brak kursora następnej strony historii” i CAŁA zdalna historia
+ * była po cichu odrzucana — w panelu brakowało kursów, które w D1 są
+ * (np. linia 30, której kursy mają `delay_min = NULL`). Ten blok pilnuje, żeby
+ * każda strona niosła `nextCursor`, a ostatnia `null`.
+ */
+const rowsDb = (rows: unknown[]) => ({
+  prepare() {
+    let index = 0;
+    const statement = {
+      bind(...args: unknown[]) {
+        // args: [minDateId, maxDateId, limit, offset] dla /trips.
+        index = Number(args[3] ?? 0);
+        return statement;
+      },
+      async all() {
+        return { results: rows.slice(index) };
+      },
+      async first() {
+        return null;
+      },
+      async run() {
+        return {};
+      },
+    };
+    return statement;
+  },
+  async batch() {
+    return [];
+  },
+});
+const pageOf = async (rows: unknown[], query: string) => {
+  const res = await workerHandler.fetch(
+    new Request(`https://example.test/api/history/trips?${query}`),
+    { DB: rowsDb(rows) },
+  );
+  assert.equal(res.status, 200);
+  return (await res.json()) as { records: unknown[]; nextCursor: unknown; limit: number };
+};
+const line30 = Array.from({ length: 5 }, (_, i) => ({ id: `t${i}`, line: "30" }));
+const firstPage = await pageOf(line30, `from=${today}&to=${today}&limit=2`);
+assert.equal(firstPage.records.length, 2, "strona nie przekracza `limit`");
+assert.equal(firstPage.nextCursor, "2", "pełna strona zwraca kursor następnej (offset)");
+assert.equal(firstPage.limit, 2);
+const secondPage = await pageOf(line30, `from=${today}&to=${today}&limit=2&cursor=2`);
+assert.equal(secondPage.records.length, 2);
+assert.equal(secondPage.nextCursor, "4", "kolejna strona też niesie kursor");
+const lastPage = await pageOf(line30, `from=${today}&to=${today}&limit=2&cursor=4`);
+assert.equal(lastPage.nextCursor, null, "ostatnia strona ma `nextCursor: null`");
+// Pusta historia nie może udawać, że jest następna strona.
+const emptyPage = await pageOf([], `from=${today}&to=${today}`);
+assert.deepEqual(
+  [emptyPage.records.length, emptyPage.nextCursor],
+  [0, null],
+  "brak kursów => brak kursora",
+);
+// Nagłówek musi dać się skompilować z tym samym kontraktem.
+const store = read("src/lib/analyticsHistoryStore.ts");
+assert.match(
+  store,
+  /nextCursor/,
+  "frontend nadal czyta `nextCursor` — kontrakt strony jest wspólny",
+);
+
 console.log("OK: API historii filtruje zakres dat i odrzuca niepoprawne daty");
 
 const pagesWorkflow = read(".github/workflows/deploy.yml");

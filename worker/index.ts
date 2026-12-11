@@ -880,6 +880,46 @@ function jsonError(status: number, message: string): Response {
   return Response.json({ ok: false, error: message }, { status, headers: CORS_HEADERS });
 }
 
+/**
+ * Paginacja API historii.
+ *
+ * Frontend (`fetchHistoryPages()`) pobiera strony, dopóki backend podaje
+ * `nextCursor`; strona bez kursora kończy zbiór. Worker **nie** zwracał kursora
+ * wcale, więc przy pełnej stronie (20 000 wierszy) frontend kończył pracę
+ * wyjątkiem „Brak kursora następnej strony historii” i po cichu odrzucał CAŁĄ
+ * zdalną historię — zostawało lokalne IndexedDB z jednej przeglądarki. Skutek
+ * widoczny w praktyce: kursy linii 30 (które są w D1, np. 05:02 i 05:10) nie
+ * pojawiały się w panelu, a reszta historii była niepełna.
+ *
+ * Kursor to po prostu następny `offset` — dla `ORDER BY` z unikalnym ostatnim
+ * kluczem (`id` w tripeach, `vehicle_id` w godzinach) strony są rozłączne.
+ */
+function readHistoryPage(url: URL, maxRows: number): { offset: number; limit: number } {
+  // Starsze wdrożenia frontendu wysyłają `days`; limit nadal ogranicza rozmiar odpowiedzi.
+  const limitParam = Number(url.searchParams.get("limit") ?? maxRows);
+  const limit = Math.min(
+    maxRows,
+    Math.max(1, Number.isFinite(limitParam) ? Math.floor(limitParam) : maxRows),
+  );
+  const cursorParam = Number(url.searchParams.get("cursor") ?? NaN);
+  const offsetParam = Number(url.searchParams.get("offset") ?? 0);
+  const cursor = Number.isFinite(cursorParam) ? cursorParam : null;
+  const raw = cursor ?? (Number.isFinite(offsetParam) ? offsetParam : 0);
+  return { offset: Math.max(0, Math.floor(raw)), limit };
+}
+
+/** Dzieli wiersze na stronę `limit` i kursor następnej strony (`null` = koniec). */
+function historyPage<T>(
+  rows: T[] | undefined,
+  offset: number,
+  limit: number,
+): { records: T[]; nextCursor: string | null } {
+  const all = rows ?? [];
+  const hasMore = all.length > limit;
+  const records = hasMore ? all.slice(0, limit) : all;
+  return { records, nextCursor: hasMore ? String(offset + records.length) : null };
+}
+
 export default {
   async scheduled(_event: unknown, env: Env): Promise<void> {
     try {
@@ -1127,19 +1167,22 @@ export default {
           MAX_HISTORY_DAYS,
           Math.max(1, Number.isFinite(daysParam) ? Math.floor(daysParam) : MAX_HISTORY_DAYS),
         );
-        const offsetParam = Number(url.searchParams.get("offset") ?? 0);
-        const offset = Number.isFinite(offsetParam) ? Math.max(0, Math.floor(offsetParam)) : 0;
+        const page = readHistoryPage(url, MAX_ROWS_PER_RESPONSE);
         const date = shiftDateId(formatWarsawDateId(Date.now()).dateId, -(days - 1));
+        const limit = page.limit;
+        // Jedno wiersze więcej niż `limit` — dzięki temu wiemy, czy jest
+        // następna strona, nawet gdy `offset` wyjdzie poza zbiór.
         const result = await db
           .prepare(
             `SELECT date_id as dateId, hour, line, vehicle_id as vehicleId,
           delay_min as delayMin, observed_ms as observedMs FROM hourly_observations
           WHERE date_id >= ? AND ${historyRouteSql("line")} ORDER BY date_id DESC, hour DESC, line, vehicle_id LIMIT ? OFFSET ?`,
           )
-          .bind(date, MAX_ROWS_PER_RESPONSE, offset)
+          .bind(date, limit + 1, page.offset)
           .all();
+        const { records, nextCursor } = historyPage(result.results, page.offset, limit);
         return Response.json(
-          { records: result.results ?? [], dbConfigured: true, limit: MAX_ROWS_PER_RESPONSE },
+          { records, nextCursor, dbConfigured: true, limit },
           { headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } },
         );
       } catch (error) {
@@ -1160,13 +1203,8 @@ export default {
           MAX_HISTORY_DAYS,
           Math.max(1, Number.isFinite(daysParam) ? daysParam : MAX_HISTORY_DAYS),
         );
-        const limitParam = Number(url.searchParams.get("limit") ?? MAX_ROWS_PER_RESPONSE);
-        const limit = Math.min(
-          MAX_ROWS_PER_RESPONSE,
-          Math.max(1, Number.isFinite(limitParam) ? limitParam : MAX_ROWS_PER_RESPONSE),
-        );
-        const offsetParam = Number(url.searchParams.get("offset") ?? 0);
-        const offset = Number.isFinite(offsetParam) ? Math.max(0, Math.floor(offsetParam)) : 0;
+        const page = readHistoryPage(url, MAX_ROWS_PER_RESPONSE);
+        const { limit, offset } = page;
         const { dateId } = formatWarsawDateId(Date.now());
         const retentionStart = shiftDateId(dateId, -(MAX_HISTORY_DAYS - 1));
         const requestedFrom = url.searchParams.get("from");
@@ -1202,11 +1240,13 @@ export default {
             ORDER BY first_seen_ms DESC, id DESC
             LIMIT ? OFFSET ?`,
           )
-          .bind(minDateId, maxDateId, limit, offset)
+          // Jedno wiersze więcej niż `limit` — z tego wynika kursor następnej strony.
+          .bind(minDateId, maxDateId, limit + 1, offset)
           .all();
+        const { records, nextCursor } = historyPage(res.results, offset, limit);
 
         return Response.json(
-          { records: res.results ?? [], dbConfigured: true, days, limit },
+          { records, nextCursor, dbConfigured: true, days, limit },
           { headers: { ...CORS_HEADERS, "Cache-Control": "public, max-age=30" } },
         );
       } catch (error) {

@@ -234,7 +234,33 @@ assert.match(detailSource, /sample\.tripId === sourceTripId/);
 assert.match(detailSource, /matchObservedTrip\(base, matching\)/);
 assert.match(detailSource, /<TripStopTimeline\s+stops=\{stops\}\s+observations=\{observations\}/);
 const tripSource = readFileSync("src/components/TripsHistoryPanel.tsx", "utf8");
-assert.match(tripSource, /records\.filter\([\s\S]*hasHistoryTripDetails\(r\)/);
+/*
+ * Kurs bez rozkładu (linia 30) ma `destination`/`firstStop`/`lastStop` = „—”,
+ * ale konkretny wóz — to zapisany przejazd, nie pusta próbka GPS. Filtr listy
+ * musi go wpuścić, inaczej historia linii 30 jest pusta mimo danych w D1.
+ */
+assert.match(
+  tripSource,
+  /hasHistoryTripDetails\(r\) \|\| hasHistoryTripText\(r\.vehicleId\)/,
+  "lista kursów pokazuje przejazdy bez nazw przystanków, ale z konkretnym pojazdem",
+);
+assert.doesNotMatch(
+  tripSource,
+  /records\.filter\(\(r\) => \(isPlanner \|\| !isPlannerOnlyLine\(r\.line\)\) && hasHistoryTripDetails\(r\)\)/,
+  "stara reguła „tylko rekordy z nazwami” już nie obowiązuje",
+);
+// Brak wspólnej historii ≠ brak kursów: panel musi to powiedzieć wprost.
+assert.match(
+  tripSource,
+  /loadHistoryWithStatus\(\)/,
+  "panel zna status odpowiedzi serwera, nie tylko listę rekordów",
+);
+assert.match(
+  tripSource,
+  /data-testid="history-remote-unavailable"/,
+  "panel ostrzega, gdy wspólna historia nie odpowiedziała",
+);
+assert.match(tripSource, /Spróbuj ponownie/, "ostrzeżenie daje ponowienie bez przeładowania");
 assert.match(tripSource, /history-selection-summary/);
 assert.match(tripSource, /history-trip-card/);
 assert.match(tripSource, /Poprzedni kurs/);

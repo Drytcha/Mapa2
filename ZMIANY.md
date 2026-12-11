@@ -1,5 +1,56 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0q. Linia 30: przejazdy są w D1, ale panel ich nie pokazywał (12/11)
+
+**Objaw.** „Nadal nie ma zapisu z linii numer 30” — panel „Historia kursów”
+pokazywał pusto, choć autobusy jeżdżą.
+
+**Co pokazały dane produkcyjne (odczyt `GET /api/history/trips`).** Zapis
+**działa**: w D1 są kursy linii 30, np. `2026-12-11|24|30_Konopnickej, końcowy_665541`
+(05:02 → 05:10) i `2026-12-10|4|30_Konopnickej, końcowy_665533` (22:45 → 22:58),
+a `/api/history/visits?line=30` ma przejazdy przez przystanki. Problem leżał
+w tym, co panel z tych danych robi — w dwóch miejscach po cichu je gubił:
+
+1. **Filtr „tylko rekordy z nazwami”** — `hasHistoryTripDetails()` odrzucał kurs,
+   którego `destination`/`firstStop`/`lastStop` to „—”. Linia 30 nie ma rozkładu
+   w paczce GTFS, więc gdy nie da się wyliczyć kierunku z pozycji, rekord ma
+   same „—”. Taki kurs jest jednak zapisanym przejazdem (konkretny wóz, dzień,
+   godzina) i musi zostać na liście.
+2. **Brak informacji o nieudanym pobraniu** — `loadAllHistoryRecords()` zwraca
+   tylko listę rekordów. Gdy wspólna historia z serwera nie odpowiada, panel
+   widzi wyłącznie lokalne IndexedDB tej przeglądarki, czyli zwykle nic —
+   i pokazuje „Brak kursów z danymi o trasie”, identycznie jak przy braku kursów.
+   Ten stan odtworzyłem w przeglądarce (serwer 503): lista linii pusta, zero
+   ostrzeżenia.
+
+**Poprawki**
+
+- `src/components/TripsHistoryPanel.tsx` — lista pokazuje rekord także wtedy, gdy
+  trasa jest nieznana, ale znany jest pojazd (`hasHistoryTripDetails(r) ||
+  hasHistoryTripText(r.vehicleId)`); odsiewane zostają tylko puste próbki GPS.
+- `src/components/TripsHistoryPanel.tsx` — panel czyta `loadHistoryWithStatus()`
+  i przy `remoteAvailable === false` pokazuje ostrzeżenie („Widzisz tylko zapisy
+  z tej przeglądarki…”) z przyciskiem „Spróbuj ponownie”; komunikat pustej listy
+  mówi wprost, że serwer nie odpowiedział.
+- `worker/index.ts` — `GET /api/history/trips` i `/hours` honorują `cursor`
+  (kolejny `offset`) i zwracają `nextCursor`, kończąc zbiór dopiero stroną bez
+  kursora. Frontend od zawsze wysyłał `offset`, więc to nie było przyczyną tego
+  zgłoszenia, ale brak kursora łamał udokumentowany kontrakt paginacji.
+
+**Pomiar** (build z `VITE_HISTORY_API_URL=self`, rekordy w kształcie produkcyjnym):
+
+| scenariusz | przed | po |
+| --- | --- | --- |
+| kurs 30 z `destination` = „—” | niewidoczny (0 kart) | **1 karta**, pozycja „#24” |
+| 2 kursy 30 (kierunek + bez kierunku), „Dziś” | 1 karta | **2 karty** |
+| kurs 30 z wczoraj | 1 karta | **1 karta** (05:30 → 05:46) |
+| serwer historii 503 | 0 kart, **bez ostrzeżenia** | 0 kart + **ostrzeżenie z „Spróbuj ponownie”** |
+
+Testy: `test:history-ui` pilnuje nowego filtra i ostrzeżenia (mutacja: powrót do
+starej reguły → test pada), `test:trip-direction` — że kurs bez kierunku zostaje
+w historii, `test:worker` — że każda strona API niesie `nextCursor`, a ostatnia
+`null` (mutacja: brak kursora → test pada).
+
 ## 0o. Szyna menu znów wyrównana do lewej (poprawka, 12/09)
 
 **Objaw.** Na komputerze po rozwinięciu menu ikony i podpisy w szynie były
