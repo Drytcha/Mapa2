@@ -113,6 +113,20 @@ jobs:
           fi
           printf '%s' "$PLANNER_WRITE_KEY" | npx --yes wrangler@4 secret put PLANNER_WRITE_KEY
 
+      # Klucz do jednorazowego odtworzenia przejazdów z pozycji, które już są
+      # w D1 (`/api/history/rebuild`). Osobny od planisty: odtworzenie historii
+      # nie może dawać prawa do zapisu tras.
+      - name: Klucz odtworzenia historii (sekret Workera)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        env:
+          HISTORY_REBUILD_KEY: ${{ secrets.HISTORY_REBUILD_KEY }}
+        run: |
+          if [ -z "$HISTORY_REBUILD_KEY" ]; then
+            echo "::notice title=Historia::Brak sekretu HISTORY_REBUILD_KEY — odtwarzanie przejazdów z zapisanych pozycji pozostaje wyłączone."
+            exit 0
+          fi
+          printf '%s' "$HISTORY_REBUILD_KEY" | npx --yes wrangler@4 secret put HISTORY_REBUILD_KEY
+
       - name: Deploy (wrangler)
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: npx --yes wrangler@4 deploy

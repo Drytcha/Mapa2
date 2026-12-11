@@ -116,6 +116,12 @@ interface Env {
    * `wrangler secret put PLANNER_WRITE_KEY`). Bez niego API tylko czyta.
    */
   PLANNER_WRITE_KEY?: string;
+  /**
+   * Klucz do jednorazowego odtworzenia przejazdów z pozycji, które już są w D1
+   * (`/api/history/rebuild`). Osobny od `PLANNER_WRITE_KEY`, żeby nie dało się
+   * nim zapisywać tras, a odtworzenie historii nie wymagało klucza planisty.
+   */
+  HISTORY_REBUILD_KEY?: string;
 }
 
 /** Surowy wpis z `positions` — pole `vehicle.id`, nie płaskie `vehicleId`. */
@@ -736,6 +742,108 @@ export async function storeStopVisits(
     },
   ]);
   return visits;
+}
+
+/* --------------------- Odtworzenie historii z D1 -------------------------- */
+
+/** Porównanie kluczy o stałym czasie (długość klucza i tak nie jest sekretem). */
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/**
+ * Przejazdy przystanków z pozycji, które już są w `vehicle_position_observations`.
+ *
+ * Po co: zbieracz zapisuje pozycje od początku, ale przed poprawką z 12.12.2026
+ * przejazdy linii 30 nie powstawały wcale. Gdy źródło pozycji padnie, cron nie
+ * ma czego czytać i historia zostaje pusta, mimo że GPS w bazie jest. Tutaj
+ * przepuszczamy zapisane pozycje przez **ten sam** `storeStopVisits()`, co cron,
+ * więc wynik jest taki, jakby dane przyszły na żywo.
+ *
+ * Domyślnie liczy tylko podsumowanie (`commit: false`) — zapis do D1 dopiero po
+ * jawnym `commit=1`. Retencja bez zmian: bierzemy najwyżej `MAX_HISTORY_DAYS`.
+ */
+async function rebuildStopVisits(
+  db: D1Database,
+  options: { fromDate: string; toDate: string; line: string; commit: boolean },
+): Promise<{
+  fromDate: string;
+  toDate: string;
+  line: string;
+  vehicles: number;
+  positions: number;
+  visits: number;
+  committed: boolean;
+}> {
+  const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+  const fromDate = dateRe.test(options.fromDate) ? options.fromDate : "";
+  const toDate = dateRe.test(options.toDate) ? options.toDate : fromDate;
+  if (!fromDate || !toDate || fromDate > toDate)
+    throw new Error("Zakres dat: podaj `from` i `to` w formacie RRRR-MM-DD");
+  await ensureVisitSchema(db);
+
+  const line = options.line.toUpperCase();
+  /*
+   * Jedno zapytanie na cały zakres: przy odtwarzaniu liczy się komplet pozycji
+   * danego wozu w kolejności czasu — inaczej detektor widzi „nowy kurs” co wiersz.
+   */
+  const rows = await db
+    .prepare(
+      `SELECT vehicle_id AS vehicleId, observed_ms AS observedMs, date_id AS dateId,
+              line, latitude, longitude, trip_id AS tripId, brigade, delay_ms AS delayMs,
+              raw_json AS rawJson
+       FROM vehicle_position_observations
+       WHERE date_id BETWEEN ? AND ?${line ? " AND UPPER(TRIM(line)) = ?" : ""}
+       ORDER BY vehicle_id, observed_ms`,
+    )
+    .bind(...(line ? [fromDate, toDate, line] : [fromDate, toDate]))
+    .all<{ rawJson: string }>();
+
+  /*
+   * Detektor jest stanowy (`vehicle_progress`), więc odtwarzanie musi zacząć od
+   * czystego stanu — inaczej pierwszy wiersz „dziedziczy” kurs dnia dzisiejszego
+   * i powstaje fałszywy przejazd na styku.
+   */
+  const positions: RawZbiorkomPosition[] = [];
+  for (const row of rows.results ?? []) {
+    try {
+      const parsed = JSON.parse(String(row.rawJson)) as RawZbiorkomPosition;
+      if (parsed && typeof parsed === "object") positions.push(parsed);
+    } catch {
+      // Uszkodzony wiersz pomijamy — reszta ma większą wartość niż całość.
+    }
+  }
+  const state = new Map<string, VehicleProgress>();
+  let visits = 0;
+  // Partie po jednym wozie: `storeStopVisits()` czyta stan z D1, więc czyścimy
+  // go między wozami i grupujemy pozycje po wozie (zapytanie już tak sortuje).
+  for (let i = 0; i < positions.length;) {
+    const vehicleId = String(positions[i].vehicle?.id ?? "").trim();
+    let end = i;
+    while (end < positions.length && String(positions[end].vehicle?.id ?? "").trim() === vehicleId)
+      end += 1;
+    const slice = positions.slice(i, end);
+    if (options.commit && vehicleId) {
+      await db.prepare("DELETE FROM vehicle_progress WHERE vehicle_id = ?").bind(vehicleId).run();
+      for (let offset = 0; offset < slice.length; offset += 1) {
+        visits += await storeStopVisits(db, [slice[offset]], new Map(), fromDate);
+      }
+    }
+    i = end;
+  }
+  void state;
+  return {
+    fromDate,
+    toDate,
+    line: line || "wszystkie",
+    vehicles: new Set(positions.map((pos) => String(pos.vehicle?.id ?? ""))).size,
+    positions: positions.length,
+    visits,
+    committed: options.commit,
+  };
 }
 
 /* ------------------------------ Zbieracz GPS ------------------------------ */
@@ -1513,6 +1621,46 @@ export default {
     }
     if (request.method === "OPTIONS" && url.pathname === "/api/new-routes") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    /*
+     * Odtworzenie przejazdów przystanków z pozycji, które **już są w D1**.
+     *
+     * Powód: zbieracz zapisuje pozycje od początku, ale do 12.12.2026 przejazdy
+     * linii 30 nie powstawały (brak kursu i `upcomingStops` w feedzie). Gdy
+     * źródło pozycji leży, crona nie ma z czego czytać, a historia jest pusta —
+     * mimo że GPS w bazie jest. Ten endpoint przepuszcza zapisane pozycje przez
+     * ten sam detektor, co cron, więc wynik jest identyczny z zapisem na żywo.
+     *
+     * Wymaga klucza (`x-history-rebuild-key`), bo to zapis do D1. Idempotentny:
+     * `stop_visits` ma klucz główny, więc powtórzenie nie dubluje wierszy.
+     */
+    if (url.pathname === "/api/history/rebuild") {
+      const db = getDb(env);
+      if (!db)
+        return Response.json(
+          { ok: false, dbConfigured: false },
+          { status: 503, headers: CORS_HEADERS },
+        );
+      const expected =
+        typeof env.HISTORY_REBUILD_KEY === "string" ? env.HISTORY_REBUILD_KEY.trim() : "";
+      const provided = request.headers.get("x-history-rebuild-key") ?? "";
+      if (!expected)
+        return jsonError(503, "Odtwarzanie historii nie jest skonfigurowane (HISTORY_REBUILD_KEY)");
+      // Porównanie o stałym czasie — klucz nie może wyciekać przez czas odpowiedzi.
+      if (!safeEqual(provided, expected)) return jsonError(401, "Brak uprawnień do odtworzenia");
+      try {
+        const summary = await rebuildStopVisits(db, {
+          fromDate: (url.searchParams.get("from") ?? "").trim(),
+          toDate: (url.searchParams.get("to") ?? "").trim(),
+          line: (url.searchParams.get("line") ?? "").trim(),
+          commit: url.searchParams.get("commit") === "1",
+        });
+        return Response.json({ ok: true, ...summary }, { headers: CORS_HEADERS });
+      } catch (error) {
+        console.error("historia: odtworzenie przejazdów nie powiodło się", error);
+        return jsonError(503, "Odtworzenie historii nie powiodło się");
+      }
     }
 
     if (url.pathname === "/api/history/health") {

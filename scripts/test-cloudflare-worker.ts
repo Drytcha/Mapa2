@@ -538,6 +538,238 @@ const fakeDb = {
     return [];
   },
 };
+/*
+ * Odtworzenie przejazdów z pozycji, które już są w D1 (`/api/history/rebuild`).
+ * Baza jest stanowa: `vehicle_progress` i `stop_visits` pamiętają zapisy między
+ * wywołaniami, bo od tego zależy detektor. `upsert` po kluczu głównym jest
+ * tu naśladowany tak samo jak w D1.
+ */
+{
+  const positions: Array<Record<string, unknown>> = [];
+  const progress = new Map<string, Record<string, unknown>>();
+  const visits = new Map<string, unknown[]>();
+  const rebuildDb = {
+    prepare(sql: string) {
+      let values: unknown[] = [];
+      const statement = {
+        bind(...args: unknown[]) {
+          values = args;
+          return statement;
+        },
+        async all() {
+          if (sql.includes("FROM vehicle_position_observations")) {
+            const [from, to, line] = values as string[];
+            const wanted = String(line ?? "").toUpperCase();
+            const rows = positions
+              .filter((row) => {
+                const dateId = String(row.dateId);
+                if (dateId < from || dateId > to) return false;
+                return !wanted || String(row.line).toUpperCase() === wanted;
+              })
+              .sort(
+                (a, b) =>
+                  String(a.vehicleId).localeCompare(String(b.vehicleId)) ||
+                  Number(a.observedMs) - Number(b.observedMs),
+              );
+            return { results: rows };
+          }
+          if (sql.includes("FROM vehicle_progress")) {
+            return {
+              results: (values as string[])
+                .map((id) => progress.get(id))
+                .filter(Boolean) as unknown[],
+            };
+          }
+          return { results: [] as unknown[] };
+        },
+        async first() {
+          return null;
+        },
+        async run() {
+          if (sql.includes("DELETE FROM vehicle_progress")) progress.delete(String(values[0]));
+          return {};
+        },
+      };
+      return Object.assign(statement, {
+        __kind: sql.includes("INSERT INTO stop_visits")
+          ? "visit"
+          : sql.includes("INSERT INTO vehicle_progress")
+            ? "progress"
+            : "other",
+        __values: () => values,
+      });
+    },
+    async batch(statements: unknown[]) {
+      for (const statement of statements as Array<{
+        __kind?: string;
+        __values?: () => unknown[];
+      }>) {
+        if (statement.__kind === "visit") {
+          const values = statement.__values!();
+          const key = values.slice(0, 6).join("|");
+          if (!visits.has(key)) visits.set(key, values);
+        }
+        if (statement.__kind === "progress") {
+          const values = statement.__values!() as unknown[];
+          progress.set(String(values[0]), {
+            vehicleId: values[0],
+            dateId: values[1],
+            tripId: values[2],
+            nextSequence: values[3],
+            nextStopName: values[4],
+            scheduledMs: values[5],
+            observedMs: values[6],
+            lat: values[7],
+            lon: values[8],
+            nearSinceMs: null,
+          });
+        }
+      }
+      return [];
+    },
+  };
+  // Wiersze dokładnie jak w D1: `raw_json` jest źródłem prawdy dla odtworzenia.
+  // To prawdziwy przejazd wozu #24 linii 30 z 11.12.2026 (48 próbek, co minutę).
+  const drive: Array<[number, number, number, number]> = [
+    [1796961740000, 50.85656, 16.33025, 288],
+    [1796961800000, 50.85656, 16.33025, 288],
+    [1796961860000, 50.85868, 16.32819, 328],
+    [1796961920000, 50.86109, 16.32398, 312],
+    [1796961980000, 50.86232, 16.32358, 348],
+    [1796962040000, 50.86484, 16.3244, 11],
+    [1796962100000, 50.86517, 16.31997, 276],
+    [1796962160000, 50.86408, 16.31771, 221],
+    [1796962220000, 50.86261, 16.31305, 309],
+    [1796962280000, 50.86418, 16.30983, 308],
+    [1796962340000, 50.86341, 16.30749, 242],
+    [1796962400000, 50.86018, 16.31332, 136],
+    [1796962460000, 50.85992, 16.31374, 134],
+    [1796962520000, 50.85804, 16.31963, 119],
+    [1796962580000, 50.85475, 16.31936, 123],
+    [1796962640000, 50.85167, 16.31789, 180],
+    [1796962700000, 50.85099, 16.31971, 217],
+    [1796962760000, 50.84528, 16.31573, 222],
+    [1796962820000, 50.83954, 16.31071, 225],
+    [1796962880000, 50.83783, 16.30907, 230],
+    [1796962940000, 50.83233, 16.30566, 240],
+    [1796963000000, 50.82799, 16.30475, 248],
+    [1796963060000, 50.82623, 16.30449, 252],
+    [1796963120000, 50.82353, 16.30211, 258],
+    [1796963180000, 50.82519, 16.29568, 264],
+    [1796963240000, 50.82556, 16.29017, 270],
+    [1796963300000, 50.82185, 16.28426, 275],
+    [1796963360000, 50.8205, 16.28201, 280],
+    [1796963420000, 50.8182, 16.27791, 285],
+    [1796963480000, 50.81416, 16.27391, 290],
+    [1796963540000, 50.81264, 16.27665, 300],
+    [1796963600000, 50.81212, 16.27968, 305],
+    [1796963660000, 50.80882, 16.28188, 320],
+    [1796963720000, 50.80721, 16.28193, 330],
+    [1796963780000, 50.80448, 16.28041, 340],
+    [1796963840000, 50.80175, 16.27951, 350],
+    [1796963900000, 50.80431, 16.28035, 10],
+    [1796963960000, 50.80383, 16.28252, 20],
+    [1796964020000, 50.8033, 16.28861, 45],
+    [1796964080000, 50.80376, 16.29303, 60],
+    [1796964140000, 50.80357, 16.29307, 75],
+    [1796964200000, 50.7978, 16.28987, 90],
+    [1796964260000, 50.79328, 16.28755, 110],
+    [1796964320000, 50.79063, 16.28748, 130],
+    [1796964380000, 50.78638, 16.28691, 150],
+    [1796964440000, 50.7857, 16.28694, 170],
+    [1796964500000, 50.78458, 16.28585, 190],
+    [1796964560000, 50.78316, 16.28347, 200],
+  ];
+  for (const [observedMs, lat, lon, bearing] of drive) {
+    positions.push({
+      vehicleId: "24",
+      observedMs,
+      dateId: "2026-12-11",
+      line: "30",
+      latitude: lat,
+      longitude: lon,
+      tripId: null,
+      brigade: "01",
+      delayMs: null,
+      rawJson: JSON.stringify({
+        vehicle: { id: "24", type: "3", agency: "default" },
+        routeName: "30",
+        brigade: "01",
+        location: [lon, lat],
+        timestamp: observedMs,
+        bearing,
+        delay: 0,
+        headsign: null,
+        upcomingStops: [],
+      }),
+    });
+  }
+
+  const call = (query: string, headers: Record<string, string> = {}) =>
+    workerHandler.fetch(
+      new Request(`https://example.test/api/history/rebuild?${query}`, { headers }),
+      {
+        DB: rebuildDb as never,
+        HISTORY_REBUILD_KEY: "secret-key",
+      } as never,
+    );
+
+  // Bez sekretu w Workerze: jawna odmowa, nie cichy zapis.
+  const noSecret = await workerHandler.fetch(
+    new Request("https://example.test/api/history/rebuild?from=2026-12-11&to=2026-12-11"),
+    { DB: rebuildDb as never } as never,
+  );
+  assert.equal(noSecret.status, 503, "brak HISTORY_REBUILD_KEY wyłącza odtworzenie");
+  assert.equal((await call("from=2026-12-11&to=2026-12-11")).status, 401, "zły klucz to 401");
+
+  // Sam podgląd (`commit` domyślnie 0) nie dotyka D1.
+  const preview = await call("from=2026-12-11&to=2026-12-11", {
+    "x-history-rebuild-key": "secret-key",
+  });
+  assert.equal(preview.status, 200);
+  const previewBody = (await preview.json()) as {
+    positions: number;
+    visits: number;
+    committed: boolean;
+  };
+  assert.equal(previewBody.committed, false);
+  assert.equal(previewBody.positions, drive.length, "podgląd widzi wszystkie zapisane pozycje");
+  assert.equal(previewBody.visits, 0, "bez `commit=1` nic nie zapisujemy");
+  assert.equal(visits.size, 0);
+
+  // Zapis: te same przejazdy, co przy zbieraniu na żywo.
+  const commit = await call("from=2026-12-11&to=2026-12-11&line=30&commit=1", {
+    "x-history-rebuild-key": "secret-key",
+  });
+  const committed = (await commit.json()) as { visits: number; vehicles: number };
+
+  assert.ok(committed.visits >= 1, "odtworzenie zapisuje przejazdy przystanków");
+  assert.equal(committed.vehicles, 1);
+  const after = visits.size;
+  assert.ok(after >= 1, "wiersze trafiły do `stop_visits`");
+
+  // Powtórzenie jest idempotentne — klucz główny `stop_visits` nie dubluje.
+  await call("from=2026-12-11&to=2026-12-11&line=30&commit=1", {
+    "x-history-rebuild-key": "secret-key",
+  });
+  assert.equal(visits.size, after, "drugie odtworzenie nie dubluje przejazdów");
+
+  // Zły zakres dat to 400/503 z kodem błędu, nie cichy sukces.
+  const badRange = await call("from=2026-12-12&to=2026-12-11", {
+    "x-history-rebuild-key": "secret-key",
+  });
+  assert.ok(badRange.status >= 400, "odwrócony zakres dat jest odrzucany");
+
+  // Inna linia: zero pozycji, zero zapisów.
+  const otherLine = await call("from=2026-12-11&to=2026-12-11&line=99", {
+    "x-history-rebuild-key": "secret-key",
+  });
+  const otherBody = (await otherLine.json()) as { positions: number };
+  assert.equal(otherBody.positions, 0, "filtr linii działa");
+
+  console.log("OK: odtworzenie przejazdów z zapisanych pozycji — klucz, podgląd, idempotencja");
+}
+
 const today = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Warsaw",
   year: "numeric",
