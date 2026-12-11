@@ -45,6 +45,14 @@ export const MIN_MOVE_M = 30;
 /** Tolerancja planu: przystanek o planie dalszym niż to nie pasuje do próbki. */
 const SCHEDULE_TOLERANCE_MS = 60 * 60_000;
 
+/**
+ * Najdłuższy postój, który jest jeszcze „obsługą przystanku”. Autobus na pętli
+ * stoi tam i 40 minut (przerwa kierowcy), a wtedy `dwell` z poprzedniego ticku
+ * dawał 3540 s i opóźnienie +48 min z planu, który dawno się skończył. Dłuższy
+ * postój to przerwa, nie przejazd — moment przyjazdu jest nieznany.
+ */
+const MAX_DWELL_MS = 15 * 60_000;
+
 export type PassageMethod = "next_advanced" | "jumped" | "coarse" | "dwell";
 
 /** Zapisany stan wozu z poprzedniego ticku (tabela `vehicle_progress`). */
@@ -550,7 +558,11 @@ export function detectStopVisit(
   if (gap > MAX_GAP_MS) {
     // Dziura w danych: znamy tylko przedział, nie moment.
     method = "coarse";
-  } else if (previous.nearSinceMs !== null && previousPoint) {
+  } else if (
+    previous.nearSinceMs !== null &&
+    previousPoint &&
+    sample.observedMs - previous.nearSinceMs <= MAX_DWELL_MS
+  ) {
     // Wóz stał przy przystanku w poprzednim ticku → mamy przyjazd i odjazd.
     arrivedMs = previous.nearSinceMs;
     departedMs = sample.observedMs;

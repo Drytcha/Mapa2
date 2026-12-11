@@ -548,6 +548,7 @@ const fakeDb = {
   const positions: Array<Record<string, unknown>> = [];
   const progress = new Map<string, Record<string, unknown>>();
   const visits = new Map<string, unknown[]>();
+  const plans = new Map<string, string>();
   const rebuildDb = {
     prepare(sql: string) {
       let values: unknown[] = [];
@@ -573,6 +574,15 @@ const fakeDb = {
               );
             return { results: rows };
           }
+          // Plan kursu szacowanego żyje w D1 między tickami. Bez tego stub dawał
+          // detektorowi nowy plan co minutę, a „opóźnienia” były jego artefaktem.
+          if (sql.includes("FROM estimated_trip_plans")) {
+            return {
+              results: (values as string[])
+                .filter((id) => plans.has(id))
+                .map((id) => ({ tripId: id, planJson: plans.get(id) })),
+            };
+          }
           if (sql.includes("FROM vehicle_progress")) {
             return {
               results: (values as string[])
@@ -595,7 +605,9 @@ const fakeDb = {
           ? "visit"
           : sql.includes("INSERT INTO vehicle_progress")
             ? "progress"
-            : "other",
+            : sql.includes("INSERT INTO estimated_trip_plans")
+              ? "plan"
+              : "other",
         __values: () => values,
       });
     },
@@ -606,8 +618,14 @@ const fakeDb = {
       }>) {
         if (statement.__kind === "visit") {
           const values = statement.__values!();
+          // Klucz główny `stop_visits`: ten sam przejazd drugi raz nie wchodzi,
+          // ale ten sam przystanek w **nowym kursie** (inny `trip_id`) już tak.
           const key = values.slice(0, 6).join("|");
           if (!visits.has(key)) visits.set(key, values);
+        }
+        if (statement.__kind === "plan") {
+          const [tripId, planJson] = statement.__values!() as [string, string];
+          if (!plans.has(tripId)) plans.set(tripId, planJson);
         }
         if (statement.__kind === "progress") {
           const values = statement.__values!() as unknown[];
@@ -748,11 +766,81 @@ const fakeDb = {
   const after = visits.size;
   assert.ok(after >= 1, "wiersze trafiły do `stop_visits`");
 
+  /*
+   * Opóźnienia muszą być opóźnieniami, nie artefaktem planu. Autobus na pętli
+   * stoi tam i 40 minut; dopóki kurs szacowany „jechał” dalej, przejazd po
+   * powrocie dostawał +48 min, a `dwell` 3540 s. Strażnik pilnuje obu granic.
+   */
+  const delays = [...visits.values()]
+    .map((values) => values[14])
+    .filter((value): value is number => typeof value === "number");
+  assert.ok(delays.length >= 3, `odtworzenie liczy opóźnienia (jest ${delays.length})`);
+  assert.ok(
+    delays.every((value) => Math.abs(value) <= 15),
+    `opóźnienie poza rozsądkiem: ${delays.join(", ")} min`,
+  );
+  const dwells = [...visits.values()]
+    .map((values) => values[13])
+    .filter((value): value is number => typeof value === "number");
+  assert.ok(
+    dwells.every((value) => value <= 15 * 60),
+    "postój dłuższy niż 15 min to przerwa na pętli, nie obsługa przystanku",
+  );
+
   // Powtórzenie jest idempotentne — klucz główny `stop_visits` nie dubluje.
   await call("from=2026-12-11&to=2026-12-11&line=30&commit=1", {
     "x-history-rebuild-key": "secret-key",
   });
   assert.equal(visits.size, after, "drugie odtworzenie nie dubluje przejazdów");
+
+  /*
+   * Pętla: ten sam wóz wraca tą samą trasą 40 minut później (tak jeździ linia 30
+   * — Wolności → Świebodzice i z powrotem). Plan jest monotoniczny wzdłuż trasy,
+   * więc bez wykrycia zawrócenia kurs „jechałby” dalej i przejazd po powrocie
+   * dostawał opóźnienie +40–50 min. Po zawróceniu musi to być **nowy** kurs.
+   */
+  const backLegStart = drive[drive.length - 1][0] + 40 * 60_000;
+  [...drive].reverse().forEach(([, lat, lon, bearing], index) => {
+    const observedMs = backLegStart + index * 60_000;
+    positions.push({
+      vehicleId: "24",
+      observedMs,
+      dateId: "2026-12-11",
+      line: "30",
+      latitude: lat,
+      longitude: lon,
+      tripId: null,
+      brigade: "01",
+      delayMs: null,
+      rawJson: JSON.stringify({
+        vehicle: { id: "24", type: "3", agency: "default" },
+        routeName: "30",
+        brigade: "01",
+        location: [lon, lat],
+        timestamp: observedMs,
+        bearing: (bearing + 180) % 360,
+        delay: 0,
+        headsign: null,
+        upcomingStops: [],
+      }),
+    });
+  });
+  const loop = await call("from=2026-12-11&to=2026-12-11&line=30&commit=1", {
+    "x-history-rebuild-key": "secret-key",
+  });
+  assert.equal(loop.status, 200);
+  const tripIds = [...visits.values()].map((values) => String(values[4]));
+  assert.ok(
+    new Set(tripIds).size >= 2,
+    `powrót na pętli to nowy kurs (kursy: ${new Set(tripIds).size})`,
+  );
+  const loopDelays = [...visits.values()]
+    .map((values) => values[14])
+    .filter((value): value is number => typeof value === "number");
+  assert.ok(
+    loopDelays.every((value) => Math.abs(value) <= 15),
+    `po powrocie na pętlę opóźnienia nadal w normie: ${loopDelays.join(", ")} min`,
+  );
 
   // Zły zakres dat to 400/503 z kodem błędu, nie cichy sukces.
   const badRange = await call("from=2026-12-12&to=2026-12-11", {
