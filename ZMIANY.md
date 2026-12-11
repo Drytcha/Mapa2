@@ -1,5 +1,42 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0u. Odtworzenie przejazdów z pozycji, które już są w D1 (12/12)
+
+**Objaw.** Linia 30 nie miała w historii ani jednego zdarzenia przystankowego,
+a po poprawce z 0t nadal nie mogła ich mieć „na żywo”, bo 11.12.2026 około
+08:02 UTC **źródło pozycji padło** (`api.zbiorkom.live` → `{"positions":[]}`).
+Wszystkie linie stanęły: `/api/history/health` pokazywał rosnący
+`lastWriteAgeMs` (po 4 h: 14,5 mln ms), a cron nie miał czego czytać.
+
+**Problem.** Poprawka detektora działa, ale historia zostaje pusta, dopóki feed
+nie wróci — mimo że w D1 leżą tysiące pozycji GPS z całego dnia.
+
+**Poprawka.** Endpoint `GET /api/history/rebuild?from=&to=&line=&commit=1`
+przepuszcza **zapisane** pozycje przez ten sam `storeStopVisits()`, co cron,
+więc wynik jest identyczny z zapisem na żywo:
+
+- `commit` domyślnie `0` — endpoint tylko liczy („ile przejazdów by powstało”),
+  zapis do D1 wyłącznie po jawnym `commit=1`;
+- idempotentny: `stop_visits` ma klucz główny, więc powtórzenie nie dubluje wierszy;
+- stan detektora (`vehicle_progress`) jest czyszczony per wóz, bo inaczej pierwszy
+  wiersz „dziedziczy” kurs dnia dzisiejszego i powstaje fałszywy przejazd na styku;
+- osobny sekret `HISTORY_REBUILD_KEY` (nie `PLANNER_WRITE_KEY`) — odtworzenie
+  historii nie może dawać prawa do zapisu tras; porównanie o stałym czasie.
+
+**Uruchomienie.** `.github/workflows/history-rebuild.yml` (`workflow_dispatch`):
+podgląd zawsze, zapis tylko po wpisaniu `commit`. Klucz siedzi w sekretach
+repozytorium, nie w rozmowie ani w kodzie.
+
+**Pomiar** (`scripts/test-cloudflare-worker.ts`, fałszywa D1 ze stanem):
+48 prawdziwych pozycji wozu #24 (11.12.2026, cały przejazd Mieszka I → Konopicka)
+→ podgląd widzi `positions: 48`, `visits: 0`; po `commit=1` **5 przejazdów**;
+drugie uruchomienie nie zwiększa liczby wierszy; zły klucz → 401, brak sekretu
+→ 503, odwrócony zakres dat → błąd, inna linia → 0 pozycji.
+
+**Czego to nie robi.** Nie zmyśla przejazdów z samych punktów: bez ruchu wozu
+(nowy warunek `MIN_MOVE_M` dla kursów szacowanych) i bez rozkładu nie powstaje
+zdarzenie. Odtworzenie nie nadpisuje istniejących wierszy — dokłada brakujące.
+
 ## 0t. Linia 30: opóźnienia na przystankach i cały przebieg kursu (12/12)
 
 **Objaw.** Dla linii 30 historia nie miała ani jednego zdarzenia przystankowego,
