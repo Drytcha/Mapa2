@@ -248,7 +248,8 @@ export function estimateLineSchedule(
       // Składowa prostopadła do kierunku jazdy — odległość od osi trasy.
       const cross = Math.abs(dx * Math.cos(heading) - dy * Math.sin(heading));
       const offAxisM =
-        cross * Math.hypot(metresPerDegLat * Math.cos(heading), metresPerDegLon * Math.sin(heading));
+        cross *
+        Math.hypot(metresPerDegLat * Math.cos(heading), metresPerDegLon * Math.sin(heading));
       return { stop, along, offAxisM };
     })
     .filter((entry) => entry.along >= -0.0005 && entry.offAxisM <= LINE_CORRIDOR_M)

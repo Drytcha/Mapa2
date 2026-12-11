@@ -17,11 +17,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import {
-  FEED_STOPS_URL,
-  ensureFeedStops,
-  storeStopVisits,
-} from "../worker/index";
+import { FEED_STOPS_URL, ensureFeedStops, storeStopVisits } from "../worker/index";
 import { NEAR_STOP_M, estimateLineSchedule, lineStops } from "../worker/stopPassages";
 import { distanceCoords } from "../src/lib/core/spatial";
 import { foldStopKey } from "../src/lib/core/text";
@@ -120,8 +116,17 @@ function recordingDb() {
   const progress = new Map<string, Record<string, unknown>>();
   const plans = new Map<string, string>();
   const runProgress = async (values: unknown[]) => {
-    const [vehicleId, dateId, tripId, nextSequence, nextStopName, scheduledMs, observedMs, lat, lon] =
-      values as [string, string, string, number, string, number, number, number, number];
+    const [
+      vehicleId,
+      dateId,
+      tripId,
+      nextSequence,
+      nextStopName,
+      scheduledMs,
+      observedMs,
+      lat,
+      lon,
+    ] = values as [string, string, string, number, string, number, number, number, number];
     progress.set(vehicleId, {
       vehicleId,
       dateId,
@@ -218,7 +223,7 @@ const tick = (offsetMs: number, lat: number, lon: number) => ({
 });
 
 {
-  const { db, visits, progress } = recordingDb();
+  const { db, visits } = recordingDb();
   const skipped = schedule![2];
   // Tick 1: wóz stoi przy pierwszym przystanku planu → stan „przy przystanku”.
   const first = await storeStopVisits(
@@ -243,10 +248,7 @@ const tick = (offsetMs: number, lat: number, lon: number) => ({
   assert.equal(visit[2], "30", "linia");
   assert.equal(visit[3], "24", "woz");
   assert.match(String(visit[4]), /^estimated:30:/, "kurs oznaczony jako szacowany");
-  assert.ok(
-    String(visit[6]).startsWith("Wałbrzyska"),
-    "minięty przystanek to pierwszy z planu",
-  );
+  assert.ok(String(visit[6]).startsWith("Wałbrzyska"), "minięty przystanek to pierwszy z planu");
   assert.ok(Number(visit[7]) > 0, "przejazd ma plan (inaczej opoznienie byloby puste)");
   const delayMinute = visit[14];
   assert.ok(
@@ -261,7 +263,12 @@ const tick = (offsetMs: number, lat: number, lon: number) => ({
   // Kurs zaczyna się tam, gdzie wóz pojawił się po raz pierwszy.
   const first = schedule![1];
   const base = first.scheduledMs! - startTimeMs;
-  await storeStopVisits(db as never, [tick(base + 120_000, first.lat, first.lon)], new Map(), "2026-01-01");
+  await storeStopVisits(
+    db as never,
+    [tick(base + 120_000, first.lat, first.lon)],
+    new Map(),
+    "2026-01-01",
+  );
   // Dwie próbki w tym samym miejscu = postój; dopiero następny przystanek go zamyka.
   await storeStopVisits(
     db as never,

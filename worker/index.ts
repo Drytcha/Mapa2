@@ -599,12 +599,7 @@ export async function storeStopVisits(
       let ahead = -1;
       let bestDistance = Number.POSITIVE_INFINITY;
       estimate.stops.forEach((candidate, index) => {
-        const distance = distanceCoords(
-          location[1],
-          location[0],
-          candidate.lat,
-          candidate.lon,
-        );
+        const distance = distanceCoords(location[1], location[0], candidate.lat, candidate.lon);
         if (distance < bestDistance) {
           bestDistance = distance;
           ahead = index;
@@ -731,9 +726,9 @@ export async function storeStopVisits(
       label: "retencja przejazdów",
       statements: [
         db.prepare("DELETE FROM stop_visits WHERE date_id < ?").bind(cutoffDateId),
-        db.prepare("DELETE FROM estimated_trip_plans WHERE created_ms < ?").bind(
-          Date.now() - 7 * 24 * 3600_000,
-        ),
+        db
+          .prepare("DELETE FROM estimated_trip_plans WHERE created_ms < ?")
+          .bind(Date.now() - 7 * 24 * 3600_000),
       ],
     },
   ]);
@@ -1617,7 +1612,15 @@ export default {
             AND (? = '' OR UPPER(TRIM(line)) = ?) AND ${historyRouteSql("line")}
           ORDER BY observed_ms ASC LIMIT ? OFFSET ?`,
           )
-          .bind(vehicle, date, fromParam, requestedLine.toUpperCase(), requestedLine.toUpperCase(), limit, offset)
+          .bind(
+            vehicle,
+            date,
+            fromParam,
+            requestedLine.toUpperCase(),
+            requestedLine.toUpperCase(),
+            limit,
+            offset,
+          )
           .all();
         return Response.json(
           { records: rows.results ?? [], dbConfigured: true, limit },

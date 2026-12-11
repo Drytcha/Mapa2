@@ -98,11 +98,11 @@ pierwsze — „Jan Matejko” i „Ignacy Paderewski” — wyjechały na lini�
 
 **Pomiar** (`scripts/test-vehicle-model.ts`):
 
-| numer | przed | po |
-| --- | --- | --- |
-| 07, 20 | Solaris Urbino 12 Hydrogen | Solaris Urbino 12 Hydrogen |
+| numer              | przed                      | po                                  |
+| ------------------ | -------------------------- | ----------------------------------- |
+| 07, 20             | Solaris Urbino 12 Hydrogen | Solaris Urbino 12 Hydrogen          |
 | 21, 24, 30, 34, 45 | Solaris Urbino 12 Hydrogen | **Mercedes-Benz eCitaro Fuel Cell** |
-| 46 | `null` | `null` (bez zmian) |
+| 46                 | `null`                     | `null` (bez zmian)                  |
 
 Test przechodzi pętlę po 21–45 i nie pozwala wrócić żadnemu „Solarisowi”; mutacja
 (stara tabela `01–45`) wywala test. Model z feedu nadal ma pierwszeństwo.
@@ -155,15 +155,15 @@ wszystko poza zapisem działa — listy, linki i kody QR.
 
 **Pomiar** (build `VITE_HISTORY_API_URL=self`, trasa Wałbrzych → Świebodzice):
 
-| scenariusz | wynik |
-| --- | --- |
-| wejście z linku `/nowe-trasy/7K3M9QXB2T4A` | baner „NOWE TRASY, NIEAUTORYZOWANE”, trasa, link, kod QR |
-| lista tras | 1 karta, grupa „Nowe trasy (nieautoryzowane)” |
-| klik w trasę | linia na mapie + 5 numerowanych przystanków, długość 11,1 km |
-| rysowanie (planista) + zapis | 3 przystanki → `POST` z `x-planner-key`, status `nieautoryzowana`, link i QR po zapisie |
-| ponowne kliknięcie tego samego przystanku | punkt nie dubluje się |
-| zapis bez klucza | 0 żądań do serwera (blokada w przeglądarce); API: 401 |
-| brak sekretu w Workerze | 503, trasa nie powstaje |
+| scenariusz                                 | wynik                                                                                   |
+| ------------------------------------------ | --------------------------------------------------------------------------------------- |
+| wejście z linku `/nowe-trasy/7K3M9QXB2T4A` | baner „NOWE TRASY, NIEAUTORYZOWANE”, trasa, link, kod QR                                |
+| lista tras                                 | 1 karta, grupa „Nowe trasy (nieautoryzowane)”                                           |
+| klik w trasę                               | linia na mapie + 5 numerowanych przystanków, długość 11,1 km                            |
+| rysowanie (planista) + zapis               | 3 przystanki → `POST` z `x-planner-key`, status `nieautoryzowana`, link i QR po zapisie |
+| ponowne kliknięcie tego samego przystanku  | punkt nie dubluje się                                                                   |
+| zapis bez klucza                           | 0 żądań do serwera (blokada w przeglądarce); API: 401                                   |
+| brak sekretu w Workerze                    | 503, trasa nie powstaje                                                                 |
 
 Testy: `test:new-routes` (API na fałszywej D1: klucz, status, edycja pod tym
 samym linkiem, 400/401/404/503, link z QR po odświeżeniu) i `test:qr-code`
@@ -198,7 +198,7 @@ w tym, co panel z tych danych robi — w dwóch miejscach po cichu je gubił:
 
 - `src/components/TripsHistoryPanel.tsx` — lista pokazuje rekord także wtedy, gdy
   trasa jest nieznana, ale znany jest pojazd (`hasHistoryTripDetails(r) ||
-  hasHistoryTripText(r.vehicleId)`); odsiewane zostają tylko puste próbki GPS.
+hasHistoryTripText(r.vehicleId)`); odsiewane zostają tylko puste próbki GPS.
 - `src/components/TripsHistoryPanel.tsx` — panel czyta `loadHistoryWithStatus()`
   i przy `remoteAvailable === false` pokazuje ostrzeżenie („Widzisz tylko zapisy
   z tej przeglądarki…”) z przyciskiem „Spróbuj ponownie”; komunikat pustej listy
@@ -210,12 +210,12 @@ w tym, co panel z tych danych robi — w dwóch miejscach po cichu je gubił:
 
 **Pomiar** (build z `VITE_HISTORY_API_URL=self`, rekordy w kształcie produkcyjnym):
 
-| scenariusz | przed | po |
-| --- | --- | --- |
-| kurs 30 z `destination` = „—” | niewidoczny (0 kart) | **1 karta**, pozycja „#24” |
-| 2 kursy 30 (kierunek + bez kierunku), „Dziś” | 1 karta | **2 karty** |
-| kurs 30 z wczoraj | 1 karta | **1 karta** (05:30 → 05:46) |
-| serwer historii 503 | 0 kart, **bez ostrzeżenia** | 0 kart + **ostrzeżenie z „Spróbuj ponownie”** |
+| scenariusz                                   | przed                       | po                                            |
+| -------------------------------------------- | --------------------------- | --------------------------------------------- |
+| kurs 30 z `destination` = „—”                | niewidoczny (0 kart)        | **1 karta**, pozycja „#24”                    |
+| 2 kursy 30 (kierunek + bez kierunku), „Dziś” | 1 karta                     | **2 karty**                                   |
+| kurs 30 z wczoraj                            | 1 karta                     | **1 karta** (05:30 → 05:46)                   |
+| serwer historii 503                          | 0 kart, **bez ostrzeżenia** | 0 kart + **ostrzeżenie z „Spróbuj ponownie”** |
 
 Testy: `test:history-ui` pilnuje nowego filtra i ostrzeżenia (mutacja: powrót do
 starej reguły → test pada), `test:trip-direction` — że kurs bez kierunku zostaje
@@ -247,10 +247,10 @@ szerokości tekstu), a podpis dostawał węższą linię i się zawijał.
 
 **Pomiar** (1440×900, 10 wierszy szyny, przed → po):
 
-| skala | `justify-content` | odsunięcie ikony | wiersze > 1 linii | wysokości |
-| --- | --- | --- | --- | --- |
-| Standardowy | `center` → `normal` | 0–72 px → **0 px** | 1 → **0** | 36/39 → **36** |
-| Duży | `center` → `normal` | 0–63 px → **0 px** | 2 → **0** | 47/51 → **47** |
+| skala       | `justify-content`   | odsunięcie ikony   | wiersze > 1 linii      | wysokości         |
+| ----------- | ------------------- | ------------------ | ---------------------- | ----------------- |
+| Standardowy | `center` → `normal` | 0–72 px → **0 px** | 1 → **0**              | 36/39 → **36**    |
+| Duży        | `center` → `normal` | 0–63 px → **0 px** | 2 → **0**              | 47/51 → **47**    |
 | Bardzo duży | `center` → `normal` | 0–58 px → **0 px** | 4 (do 3 linii) → **0** | 54/59/88 → **54** |
 
 Telefon (390×844, drawer) bez zmian: 5 przycisków, 0 przyciętych, 0 zawiniętych;
@@ -384,7 +384,7 @@ czyli **więcej niż 28-pikselowe pudełko** `h-7`:
    pasować do ikony, nie do liter.
 2. **Wyśrodkowanie w pionie** — jedna reguła w `@layer components` dla
    `button/a/summary/label[class*="ctl-h-"]`: `display: inline-flex;
-   align-items: center`, a `justify-content: center` tylko tam, gdzie kontrolka
+align-items: center`, a `justify-content: center` tylko tam, gdzie kontrolka
    nie ma własnego `justify-*`. Dzięki temu `justify-between` w wierszach
    ustawień działa dalej, a `grid place-items-center` w kwadratach wygrywa
    (warstwa components jest przed utilities).
@@ -393,8 +393,8 @@ czyli **więcej niż 28-pikselowe pudełko** `h-7`:
    przystanków), `TripPlannerPanel` (oś czasu), pole daty `w-[8.7em]`.
    Przy stopniu standardowym wymiary są identyczne jak wcześniej.
 4. **Przyciski „A−” / „A+”** — `TextSizeGlyph` nie używa już `leading-none`
-   + `items-baseline` (linia była niższa niż największy glif), a sam przycisk ma
-   `ctl-h-*` + `min-w-*`, bo „A” przy 1,5× ma 19,5 px i nie mieściło się w 32 px.
+   - `items-baseline` (linia była niższa niż największy glif), a sam przycisk ma
+     `ctl-h-*` + `min-w-*`, bo „A” przy 1,5× ma 19,5 px i nie mieściło się w 32 px.
 5. **Ukryty bug w `cn()`** — `flex` (`display`) i `flex-1` (`flex: 1 1 0%`)
    wpadały do jednej grupy, więc `cn("flex min-w-0 flex-1 …")` **gubiło
    `display: flex`**. Na liście linii karta przestawała być flexboxem (chip
@@ -427,13 +427,13 @@ czyli **więcej niż 28-pikselowe pudełko** `h-7`:
 
 Po drugiej turze, na scalonym drzewie (6 paneli, 92 kontrolki × 5 stopni):
 
-| pomiar | przed | po |
-| --- | --- | --- |
-| przyciski, które nie rosną z „A−” do „A+” | 14 z 62 | **0 z 62** |
-| mediana wysokości kontrolki (A− → A+) | 21,6 → 36 px | 21,6 → **54 px** |
-| „A−” / „A+” w panelu bocznym przy 1,5× | 36 px | **54 px** |
-| przełącznik „Wg linii / Wg pojazdu” przy 1,5× | 32 px | **48 px** |
-| kontrolek pod strażnikiem `test:text-controls` | 205 | **245** |
+| pomiar                                         | przed        | po               |
+| ---------------------------------------------- | ------------ | ---------------- |
+| przyciski, które nie rosną z „A−” do „A+”      | 14 z 62      | **0 z 62**       |
+| mediana wysokości kontrolki (A− → A+)          | 21,6 → 36 px | 21,6 → **54 px** |
+| „A−” / „A+” w panelu bocznym przy 1,5×         | 36 px        | **54 px**        |
+| przełącznik „Wg linii / Wg pojazdu” przy 1,5×  | 32 px        | **48 px**        |
+| kontrolek pod strażnikiem `test:text-controls` | 205          | **245**          |
 
 Jedyny pozostały ubytek to 1 px na przycisku „Odśwież przystanki w kadrze”
 (`min-h-9.5` + `py-1.5` + `leading-tight`) przy dwóch największych stopniach —
