@@ -899,6 +899,21 @@ async function rebuildStopVisits(
     const slice = positions.slice(i, end);
     if (options.commit && vehicleId) {
       await db.prepare("DELETE FROM vehicle_progress WHERE vehicle_id = ?").bind(vehicleId).run();
+      /*
+       * Sprzątanie po starym formacie kursu szacowanego (`estimated:<linia>:<start>`
+       * bez wozu). Takie wiersze powstały, gdy dwa wozy dzieliły jeden plan i gdy
+       * kurs nie kończył się po zawróceniu — czyli niosą opóźnienia ±50 min.
+       * Usuwamy je tylko w oknie, które właśnie odtwarzamy: poza nim są jedynym
+       * śladem jazdy i kasowanie ich byłoby utratą historii.
+       */
+      await db
+        .prepare(
+          `DELETE FROM stop_visits
+           WHERE vehicle_id = ? AND date_id BETWEEN ? AND ? AND observed_ms >= ?
+             AND trip_id GLOB 'estimated:*' AND trip_id NOT GLOB 'estimated:*:*:*'`,
+        )
+        .bind(vehicleId, fromDate, toDate, options.sinceMs ?? 0)
+        .run();
       for (let offset = 0; offset < slice.length; offset += 1) {
         visits += await storeStopVisits(db, [slice[offset]], new Map(), fromDate);
       }

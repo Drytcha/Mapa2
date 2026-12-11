@@ -30,6 +30,11 @@ a nie „wczoraj”.
 | przed poprawką | 20                 | 1–6 min, po powrocie **+23 min** i rosnące |
 | po poprawce    | 20 + kurs powrotny | 1–6 min na obu nogach, drugi kurs osobny   |
 
+**Sprzątanie.** Odtworzenie usuwa z przeliczanego okna wiersze **starego**
+formatu kursu (`estimated:<linia>:<start>` bez wozu) — tylko one powstały przy
+dzielonym planie i tylko one niosą opóźnienia ±50 min. Wiersze poza oknem
+zostają: to jedyny ślad jazdy, więc kasowanie ich byłoby utratą historii.
+
 Test regresyjny dokłada nogę powrotną (ten sam przebieg w drugą stronę, 40 min
 później) i pilnuje, że opóźnienia zostają w granicach ±15 min oraz że powstaje
 **nowy** kurs. Weryfikacja wstecz: po wyłączeniu wykrywania zawrócenia test
