@@ -78,6 +78,7 @@ export type SidebarView =
   | "kursowki"
   | "analytics"
   | "history"
+  | "newRoutes"
   | "stop"
   | "bus"
   | "course"
@@ -100,6 +101,7 @@ const VIEW_TITLES: Record<Exclude<SidebarView, "home">, string> = {
   kursowki: "Kursówki i brygady",
   analytics: "Analityka",
   history: "Historia kursów",
+  newRoutes: "Nowe trasy (nieautoryzowane)",
   stop: "Przystanek",
   bus: "Autobus na żywo",
   course: "Przebieg kursu",
@@ -354,6 +356,7 @@ export interface MapInfoSidebarProps {
   kursowkiContent?: ReactNode;
   analyticsContent?: ReactNode;
   historyContent?: ReactNode;
+  newRoutesContent?: ReactNode;
   stopContent?: ReactNode;
   busContent?: ReactNode;
   courseContent?: ReactNode;
@@ -462,6 +465,7 @@ function MapInfoSidebarInner({
   kursowkiContent,
   analyticsContent,
   historyContent,
+  newRoutesContent,
   stopContent,
   busContent,
   courseContent,
@@ -674,6 +678,12 @@ function MapInfoSidebarInner({
             icon={<History className="h-4 w-4" />}
             title="Historia kursów"
             onClick={() => setView("history")}
+          />
+          <SidebarNavItem
+            testId="sidebar-nav-new-routes"
+            icon={<RouteIcon className="h-4 w-4" />}
+            title="Nowe trasy (nieautoryzowane)"
+            onClick={() => setView("newRoutes")}
           />
           <SidebarNavItem
             testId="sidebar-favorite-stops"
@@ -936,6 +946,14 @@ function MapInfoSidebarInner({
                 active={open && view === "history"}
                 onClick={() => handleRailSelect("history")}
                 icon={<History className="h-4.5 w-4.5" strokeWidth={2} />}
+              />
+
+              <RailButton
+                testId="rail-new-routes"
+                label="Panel: Nowe trasy (nieautoryzowane)"
+                active={open && view === "newRoutes"}
+                onClick={() => handleRailSelect("newRoutes")}
+                icon={<RouteIcon className="h-4.5 w-4.5" strokeWidth={2} />}
               />
 
               <RailButton
@@ -1660,6 +1678,11 @@ function MapInfoSidebarInner({
           {view === "history" && historyContent && (
             <SidebarViewBoundary scope="history" onClose={() => setView("home")}>
               {historyContent}
+            </SidebarViewBoundary>
+          )}
+          {view === "newRoutes" && newRoutesContent && (
+            <SidebarViewBoundary scope="newRoutes" onClose={() => setView("home")}>
+              {newRoutesContent}
             </SidebarViewBoundary>
           )}
           {view === "stop" && stopContent}

@@ -105,6 +105,11 @@ interface D1Database {
 interface Env {
   DB?: D1Database;
   ASSETS?: { fetch(request: Request): Promise<Response> };
+  /**
+   * Klucz do zapisu tras w planerze nowych tras (sekret Workera:
+   * `wrangler secret put PLANNER_WRITE_KEY`). Bez niego API tylko czyta.
+   */
+  PLANNER_WRITE_KEY?: string;
 }
 
 /** Surowy wpis z `positions` — pole `vehicle.id`, nie płaskie `vehicleId`. */
@@ -920,6 +925,378 @@ function historyPage<T>(
   return { records, nextCursor: hasMore ? String(offset + records.length) : null };
 }
 
+/**
+ * ───────────────────────── Planer nowych tras ─────────────────────────
+ *
+ * Trasy rysowane przez planistę (punkty = przystanki) trafiają do D1, żeby dało
+ * się je udostępnić krótkim linkiem — a nie tylko w pamięci autora. Dwie zasady:
+ *
+ * 1. **Nic nie jest „autoryzowane” samo z siebie.** Każda trasa startuje jako
+ *    `status = 'nieautoryzowana'` i publiczna lista mówi to wprost („NOWE TRASY,
+ *    NIEAUTORYZOWANE”). Bez tego użytkownik mógłby pomyśleć, że to oficjalny
+ *    rozkład przewoźnika.
+ * 2. **Zapis wymaga klucza planisty** (`env.PLANNER_WRITE_KEY`). Link do trasy
+ *    jest publiczny, klucz — nie; bez klucza API przyjmuje tylko odczyt.
+ *
+ * `slug` jest losowy (12 znaków base32), nie jest numerem linii: link ma się
+ * dać wysłać osobno od nazwy, a odgadnięcie kolejnego nie może być trywialne.
+ */
+
+export const NEW_ROUTES_TABLE = "new_routes";
+export const NEW_ROUTES_STATUS = "nieautoryzowana" as const;
+/** Bez `0/O/1/I/L`, żeby slug dało się przeczytać z ekranu i przepisać. */
+const SLUG_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+const MAX_NEW_ROUTE_STOPS = 400;
+const MAX_NEW_ROUTE_NAME = 120;
+const MAX_NEW_ROUTE_NOTE = 600;
+const MAX_NEW_ROUTES_RESPONSE = 50;
+
+export interface NewRoutePoint {
+  /** Nazwa przystanku z bazy — punkt zawsze jest przystankiem, nie dowolnym miejscem. */
+  name: string;
+  lat: number;
+  lon: number;
+  /** Identyfikator przystanku w bazie (do ponownego podpięcia trasy). */
+  stopId?: string | null;
+}
+
+export interface NewRouteRecord {
+  slug: string;
+  groupName: string;
+  line: string;
+  label: string;
+  note: string;
+  status: string;
+  points: NewRoutePoint[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export function newRouteSlug(length = 12): string {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  let slug = "";
+  for (const byte of bytes) slug += SLUG_ALPHABET[byte % SLUG_ALPHABET.length];
+  return slug;
+}
+
+/**
+ * Slug trafia do adresu i do SQL, więc akceptujemy wyłącznie własny alfabet.
+ * Bez tego `?slug='; DROP…` albo `slug=../../` byłoby osobnym problemem.
+ */
+export function isNewRouteSlug(value: unknown): value is string {
+  return typeof value === "string" && /^[2-9A-HJKMNP-Z]{6,24}$/.test(value);
+}
+
+function clampText(value: unknown, max: number): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+/**
+ * Normalizacja punktów przed zapisem. Odrzucamy wszystko, co nie jest
+ * przystankiem z sensownymi współrzędnymi: trasa z punktem (0, 0) albo bez
+ * nazwy nie da się później pokazać na mapie ani opisać w rozkładzie.
+ */
+export function sanitizeNewRoutePoints(raw: unknown): NewRoutePoint[] {
+  if (!Array.isArray(raw)) return [];
+  const points: NewRoutePoint[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const entry = item as Record<string, unknown>;
+    const lat = Number(entry.lat);
+    const lon = Number(entry.lon);
+    const name = clampText(entry.name, 120);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+    if (!name) continue;
+    points.push({
+      name,
+      lat: Math.round(lat * 1e6) / 1e6,
+      lon: Math.round(lon * 1e6) / 1e6,
+      stopId: typeof entry.stopId === "string" && entry.stopId.trim() ? entry.stopId.trim() : null,
+    });
+    if (points.length >= MAX_NEW_ROUTE_STOPS) break;
+  }
+  return points;
+}
+
+export function newRouteRowToRecord(row: Record<string, unknown>): NewRouteRecord {
+  let points: NewRoutePoint[] = [];
+  try {
+    points = sanitizeNewRoutePoints(JSON.parse(String(row.points_json ?? "[]")));
+  } catch {
+    points = [];
+  }
+  return {
+    slug: String(row.slug ?? ""),
+    groupName: String(row.group_name ?? NEW_ROUTES_GROUP),
+    line: String(row.line ?? ""),
+    label: String(row.label ?? ""),
+    note: String(row.note ?? ""),
+    status: String(row.status ?? NEW_ROUTES_STATUS),
+    points,
+    createdAt: Number(row.created_at ?? 0),
+    updatedAt: Number(row.updated_at ?? 0),
+  };
+}
+
+export const NEW_ROUTES_GROUP = "Nowe trasy (nieautoryzowane)";
+
+/**
+ * Schemat planera tras. `CREATE TABLE IF NOT EXISTS` jest operacją zapisu
+ * w D1, więc wołamy to raz na izolat i tylko przy pierwszym użyciu tabeli.
+ */
+let newRoutesSchemaReady: Promise<void> | null = null;
+async function ensureNewRoutesSchema(db: D1Database): Promise<void> {
+  if (newRoutesSchemaReady) return newRoutesSchemaReady;
+  newRoutesSchemaReady = (async () => {
+    await db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS ${NEW_ROUTES_TABLE} (
+          slug TEXT PRIMARY KEY,
+          group_name TEXT NOT NULL,
+          line TEXT NOT NULL,
+          label TEXT NOT NULL,
+          note TEXT NOT NULL,
+          status TEXT NOT NULL,
+          points_json TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        )`,
+      )
+      .run();
+    await db
+      .prepare(
+        `CREATE INDEX IF NOT EXISTS idx_new_routes_created ON ${NEW_ROUTES_TABLE} (created_at DESC)`,
+      )
+      .run();
+  })().catch((error) => {
+    // Nieudana migracja nie może zostać zapamiętana jako sukces — następne
+    // żądanie spróbuje ponownie.
+    newRoutesSchemaReady = null;
+    throw error;
+  });
+  return newRoutesSchemaReady;
+}
+
+/** Klucz planisty trzymamy w sekretach Workera, nie w kodzie frontendu. */
+function plannerWriteKey(env: Env): string {
+  return typeof env.PLANNER_WRITE_KEY === "string" ? env.PLANNER_WRITE_KEY.trim() : "";
+}
+
+async function readJsonBody(request: Request): Promise<Record<string, unknown> | null> {
+  try {
+    const body = (await request.json()) as unknown;
+    return body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Response> {
+  const db = getDb(env);
+  if (!db) {
+    return Response.json(
+      { ok: false, error: "D1 nie jest skonfigurowana", dbConfigured: false },
+      { status: 503, headers: CORS_HEADERS },
+    );
+  }
+  await ensureNewRoutesSchema(db);
+
+  // ── odczyt jednej trasy: to robi każdy, kto zeskanuje kod QR ──
+  if (request.method === "GET") {
+    const slug = url.searchParams.get("slug");
+    if (!slug) {
+      const rows = await db
+        .prepare(
+          `SELECT slug, group_name, line, label, note, status, points_json, created_at, updated_at
+           FROM ${NEW_ROUTES_TABLE} ORDER BY created_at DESC LIMIT ?`,
+        )
+        .bind(MAX_NEW_ROUTES_RESPONSE)
+        .all<Record<string, unknown>>();
+      const routes = (rows.results ?? []).map(newRouteRowToRecord);
+      return Response.json(
+        {
+          ok: true,
+          dbConfigured: true,
+          status: NEW_ROUTES_STATUS,
+          groupName: NEW_ROUTES_GROUP,
+          routes,
+        },
+        { headers: CORS_HEADERS },
+      );
+    }
+    if (!isNewRouteSlug(slug)) {
+      return Response.json(
+        { ok: false, error: "Nieprawidłowy link trasy" },
+        {
+          status: 400,
+          headers: CORS_HEADERS,
+        },
+      );
+    }
+    const row = await db
+      .prepare(
+        `SELECT slug, group_name, line, label, note, status, points_json, created_at, updated_at
+         FROM ${NEW_ROUTES_TABLE} WHERE slug = ?`,
+      )
+      .bind(slug)
+      .first<Record<string, unknown>>();
+    if (!row) {
+      return Response.json(
+        { ok: false, error: "Nie ma takiej trasy" },
+        {
+          status: 404,
+          headers: CORS_HEADERS,
+        },
+      );
+    }
+    return Response.json(
+      { ok: true, dbConfigured: true, route: newRouteRowToRecord(row) },
+      {
+        headers: CORS_HEADERS,
+      },
+    );
+  }
+
+  // ── zapis: tylko z kluczem planisty ──
+  if (request.method === "POST" || request.method === "DELETE") {
+    const expected = plannerWriteKey(env);
+    const provided = request.headers.get("x-planner-key") ?? "";
+    if (!expected) {
+      // Brak sekretu w Workerze = zapis wyłączony. Lepiej odmówić niż przyjąć
+      // dowolny klucz, bo wtedy każdy mógłby dopisywać trasy.
+      return Response.json(
+        { ok: false, error: "Zapis tras nie jest skonfigurowany (PLANNER_WRITE_KEY)" },
+        { status: 503, headers: CORS_HEADERS },
+      );
+    }
+    if (provided !== expected) {
+      return Response.json(
+        { ok: false, error: "Brak uprawnień do zapisu tras" },
+        {
+          status: 401,
+          headers: CORS_HEADERS,
+        },
+      );
+    }
+
+    if (request.method === "DELETE") {
+      const slug = url.searchParams.get("slug");
+      if (!isNewRouteSlug(slug)) {
+        return Response.json(
+          { ok: false, error: "Nieprawidłowy link trasy" },
+          {
+            status: 400,
+            headers: CORS_HEADERS,
+          },
+        );
+      }
+      await db.prepare(`DELETE FROM ${NEW_ROUTES_TABLE} WHERE slug = ?`).bind(slug).run();
+      return Response.json({ ok: true, dbConfigured: true, slug }, { headers: CORS_HEADERS });
+    }
+
+    const body = await readJsonBody(request);
+    if (!body) {
+      return Response.json(
+        { ok: false, error: "Treść żądania musi być JSON-em" },
+        {
+          status: 400,
+          headers: CORS_HEADERS,
+        },
+      );
+    }
+    const line = clampText(body.line, 24);
+    const points = sanitizeNewRoutePoints(body.points);
+    if (!line) {
+      return Response.json(
+        { ok: false, error: "Podaj numer lub nazwę linii" },
+        {
+          status: 400,
+          headers: CORS_HEADERS,
+        },
+      );
+    }
+    if (points.length < 2) {
+      return Response.json(
+        { ok: false, error: "Trasa musi mieć co najmniej dwa przystanki" },
+        {
+          status: 400,
+          headers: CORS_HEADERS,
+        },
+      );
+    }
+    const label = clampText(body.label, MAX_NEW_ROUTE_NAME) || `Linia ${line}`;
+    const note = clampText(body.note, MAX_NEW_ROUTE_NOTE);
+    const groupName = clampText(body.groupName, MAX_NEW_ROUTE_NAME) || NEW_ROUTES_GROUP;
+    const now = Date.now();
+    const requested = body.slug;
+    // Edycja istniejącej trasy pod tym samym linkiem albo nowa trasa.
+    const slug = isNewRouteSlug(requested) ? requested : newRouteSlug();
+    const existing = isNewRouteSlug(requested)
+      ? await db
+          .prepare(`SELECT created_at FROM ${NEW_ROUTES_TABLE} WHERE slug = ?`)
+          .bind(slug)
+          .first<{ created_at: number }>()
+      : null;
+    const createdAt = existing?.created_at ?? now;
+    await db
+      .prepare(
+        `INSERT INTO ${NEW_ROUTES_TABLE}
+          (slug, group_name, line, label, note, status, points_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(slug) DO UPDATE SET
+           group_name = excluded.group_name,
+           line = excluded.line,
+           label = excluded.label,
+           note = excluded.note,
+           points_json = excluded.points_json,
+           updated_at = excluded.updated_at`,
+      )
+      .bind(
+        slug,
+        groupName,
+        line,
+        label,
+        note,
+        // Statusu nie da się ustawić z żądania: trasa jest nieautoryzowana,
+        // dopóki ktoś nie zrobi osobnego, świadomego kroku zatwierdzenia.
+        NEW_ROUTES_STATUS,
+        JSON.stringify(points),
+        createdAt,
+        now,
+      )
+      .run();
+    return Response.json(
+      {
+        ok: true,
+        dbConfigured: true,
+        slug,
+        route: newRouteRowToRecord({
+          slug,
+          group_name: groupName,
+          line,
+          label,
+          note,
+          status: NEW_ROUTES_STATUS,
+          points_json: JSON.stringify(points),
+          created_at: createdAt,
+          updated_at: now,
+        }),
+      },
+      { headers: CORS_HEADERS },
+    );
+  }
+
+  return Response.json(
+    { ok: false, error: "Metoda nieobsługiwana" },
+    {
+      status: 405,
+      headers: CORS_HEADERS,
+    },
+  );
+}
+
 export default {
   async scheduled(_event: unknown, env: Env): Promise<void> {
     try {
@@ -936,6 +1313,18 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === "OPTIONS" && url.pathname.startsWith("/api/history")) {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    if (url.pathname === "/api/new-routes") {
+      try {
+        return await handleNewRoutes(request, env, url);
+      } catch (error) {
+        console.error("planer tras: żądanie nie powiodło się", error);
+        return jsonError(503, "Planer tras: D1 unavailable");
+      }
+    }
+    if (request.method === "OPTIONS" && url.pathname === "/api/new-routes") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 

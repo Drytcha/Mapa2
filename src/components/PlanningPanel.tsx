@@ -6,6 +6,7 @@ import {
   GitCompareArrows,
   MousePointer2,
   Pencil,
+  Route as RouteIcon,
   Share2,
   ShieldAlert,
   ShoppingBag,
@@ -160,6 +161,11 @@ interface PlanningPanelProps {
   onOpenNsNhDiff?: () => void;
   onOpenRouteAudit?: () => void;
   onOpenCustomGtfsBuilder?: () => void;
+  /**
+   * Planer nowych tras: rysowanie po przystankach + udostępnianie linkiem/QR.
+   * Trasy z tego planera są zawsze oznaczone jako nieautoryzowane.
+   */
+  onOpenNewRoutes?: () => void;
   onPreviewCourse?: (tripId: string, dateId: string) => Promise<boolean>;
   /**
    * Przewoźnicy floty (MZUK / ŚKA). Panel planisty dostaje w ten sposób
@@ -302,6 +308,23 @@ export default function PlanningPanel(props: PlanningPanelProps) {
                   </span>
                   <span className="shrink-0 text-2sm font-semibold text-rose-600 dark:text-rose-400">
                     Mapa błędów
+                  </span>
+                </button>
+              )}
+
+              {props.onOpenNewRoutes && (
+                <button
+                  type="button"
+                  data-testid="open-new-routes"
+                  onClick={props.onOpenNewRoutes}
+                  className="flex ctl-h-10 w-full items-center justify-between gap-2 rounded-[10px] border border-line/70 bg-raised/70 px-3 py-2 text-left text-body font-bold text-ink transition-colors hover:border-brand/50 hover:bg-brand-soft/50"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <RouteIcon className="h-4 w-4 shrink-0 text-brand-ink" />
+                    <span className="leading-snug">Planer nowych tras</span>
+                  </span>
+                  <span className="shrink-0 text-2sm font-semibold text-amber-600 dark:text-amber-400">
+                    Nieautoryzowane
                   </span>
                 </button>
               )}

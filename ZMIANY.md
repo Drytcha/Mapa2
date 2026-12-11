@@ -1,5 +1,69 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0r. Planer nowych tras: grupa „nieautoryzowane”, link i kod QR (12/11)
+
+**Cel.** Planista rysuje trasę po przystankach, zapisuje ją, a chętny dostaje
+link (albo kod QR), wchodzi i widzi komunikat **„NOWE TRASY, NIEAUTORYZOWANE”**,
+wybiera trasę z listy i ogląda jej przebieg na mapie.
+
+**Przebieg dla użytkownika**
+
+1. Menu → „Nowe trasy (nieautoryzowane)” (widok `/nowe-trasy`, także na telefonie).
+2. Planista: „Narysuj nową trasę”, wpisuje linię, włącza „Zaznacz przystanki na
+   mapie” i klika przystanki w kolejności przejazdu. Punkt zawsze jest
+   przystankiem z bazy, więc trasa ma nazwy i da się ją później rozpisać.
+3. „Zapisz i utwórz link” → od razu widać trasę, gotowy link i kod QR („Pobierz QR”
+   daje SVG do wydruku).
+4. Każdy z linkiem (`/nowe-trasy/<kod>`) widzi tę samą trasę, ostrzeżenie
+   o braku autoryzacji, listę przystanków i linię na mapie.
+
+**Decyzje, które mają znaczenie**
+
+- **Status jest stałą serwera, nie polem żądania.** Klient może przysłać
+  `status: "autoryzowana"` — do bazy i tak trafia `nieautoryzowana`. Inaczej
+  „nowa trasa” mogłaby udawać zatwierdzony rozkład.
+- **Zapis wymaga klucza planisty** (`PLANNER_WRITE_KEY`, sekret Workera).
+  Bez sekretu API zwraca 503 (zapis wyłączony), z obcym kluczem 401.
+  Przeglądarka nie wysyła nawet żądania, gdy klucza nie ma.
+- **Podgląd jest publiczny, ale nieoznaczony jako oficjalny** — lista i link
+  niosą status i grupę w każdym miejscu, gdzie pojawia się trasa.
+- **Kod QR bez nowej zależności w bundle** — `src/lib/qrCode.ts` (wersje 1–10,
+  poziom L, ~274 B). Link do trasy ma ~60 znaków, więc kod jest rzadki i czytelny.
+- **Rysowanie po ulicach przez OSRM z bezpiecznym fallbackiem**: gdy OSRM nie
+  odpowie, trasa jest rysowana odcinkami prostymi, a panel mówi o tym wprost.
+
+**API (Cloudflare Worker + D1)**
+
+`GET  /api/new-routes` — lista tras (publiczna).
+`GET  /api/new-routes?slug=<kod>` — jedna trasa (publiczna; 404 gdy nie ma).
+`POST /api/new-routes` — zapis/edycja, nagłówek `x-planner-key`.
+`DELETE /api/new-routes?slug=<kod>` — usunięcie, nagłówek `x-planner-key`.
+
+Odpowiedź zawsze niesie `status: "nieautoryzowana"`; tabela `new_routes`
+tworzy się sama przy pierwszym żądaniu (jak pozostałe tabele historii).
+
+**Uruchomienie wdrożenia.** `gh secret set PLANNER_WRITE_KEY` (dowolny długi
+losowy ciąg). Workflow `deploy-cloudflare.yml` wgrywa go do Workera. Bez sekretu
+wszystko poza zapisem działa — listy, linki i kody QR.
+
+**Pomiar** (build `VITE_HISTORY_API_URL=self`, trasa Wałbrzych → Świebodzice):
+
+| scenariusz | wynik |
+| --- | --- |
+| wejście z linku `/nowe-trasy/7K3M9QXB2T4A` | baner „NOWE TRASY, NIEAUTORYZOWANE”, trasa, link, kod QR |
+| lista tras | 1 karta, grupa „Nowe trasy (nieautoryzowane)” |
+| klik w trasę | linia na mapie + 5 numerowanych przystanków, długość 11,1 km |
+| rysowanie (planista) + zapis | 3 przystanki → `POST` z `x-planner-key`, status `nieautoryzowana`, link i QR po zapisie |
+| ponowne kliknięcie tego samego przystanku | punkt nie dubluje się |
+| zapis bez klucza | 0 żądań do serwera (blokada w przeglądarce); API: 401 |
+| brak sekretu w Workerze | 503, trasa nie powstaje |
+
+Testy: `test:new-routes` (API na fałszywej D1: klucz, status, edycja pod tym
+samym linkiem, 400/401/404/503, link z QR po odświeżeniu) i `test:qr-code`
+(bity formatu i wersji wg normy, odczyt zwrotny oraz odczyt niezależnym
+dekoderem `jsqr`). Oba sprawdzone mutacją: powrót do statusu z żądania, brak
+sprawdzenia klucza i zamiana osi informacji formatu powodują błąd testu.
+
 ## 0q. Linia 30: przejazdy są w D1, ale panel ich nie pokazywał (12/11)
 
 **Objaw.** „Nadal nie ma zapisu z linii numer 30” — panel „Historia kursów”
