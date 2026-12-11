@@ -1,5 +1,32 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0x. Plan kursu pod właściwym identyfikatorem i czyszczenie okna (12/12)
+
+**Objaw.** Panel pokazywał 6 przejazdów tego samego przystanku w 15 minut oraz
+opóźnienia skaczące `-31…+50 min`, choć pojedynczy przebieg liczył się dobrze.
+
+**Problem.** Plan kursu zapisywałem pod identyfikatorem złożonym z **poprzedniego**
+startu kursu, a nie z bieżącego. W D1 lądowało `estimated:30:<woz>:NaN`, więc każdy
+tick dostawał świeży plan liczony od bieżącej pozycji — numer „następnego przystanku”
+przesuwał się razem z planem i ten sam przystanek wracał jako nowy przejazd.
+
+**Poprawka.**
+
+- identyfikator kursu i klucz planu liczą się z tego samego `startMs` — plan jest
+  stały przez cały kurs;
+- odtworzenie **czyści przeliczane okno** przed zapisem (jest deterministyczne:
+  te same pozycje dają te same przejazdy), więc kursy widmo i wiersze policzone
+  starym kodem znikają; poza oknem nic nie ruszamy;
+- wykrywanie zawrócenia przeniesione tam, gdzie liczy się plan (wcześniej robiłem
+  to w pętli próbek, więc nowy kurs dostawał **stary** plan).
+
+**Pomiar** (48 prawdziwych pozycji wozu #24, ten sam przebieg co w 0w):
+
+|       | Przejazdy | Ten sam przystanek ×N    | Opóźnienia |
+| ----- | --------- | ------------------------ | ---------- |
+| przed | 27        | 4 przystanki po 2–3 razy | −6…+6 min  |
+| po    | 20        | 0                        | 1…6 min    |
+
 ## 0w. Opóźnienia na pętli: kurs kończy się po zawróceniu (12/12)
 
 **Objaw.** Linia 30 zaczęła wreszcie zapisywać przejazdy, ale w panelu widniały

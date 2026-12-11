@@ -229,7 +229,7 @@ const routeOverrides = (
 
 const routeCache = new Map<string, RouteOverride[]>();
 
-function lineRoutes(line: string): RouteOverride[] {
+export function lineRoutes(line: string): RouteOverride[] {
   const wanted = line.trim().toUpperCase();
   if (!wanted) return [];
   const cached = routeCache.get(wanted);
@@ -242,7 +242,7 @@ function lineRoutes(line: string): RouteOverride[] {
 }
 
 /** Rzut punktu na łamaną trasy: numer odcinka i odległość wzdłuż trasy (w metrach). */
-function projectOnPath(
+export function projectOnPath(
   path: readonly number[][],
   point: { lat: number; lon: number },
 ): { alongM: number; distanceM: number } | null {
