@@ -20,6 +20,13 @@ przesuwał się razem z planem i ten sam przystanek wracał jako nowy przejazd.
 - wykrywanie zawrócenia przeniesione tam, gdzie liczy się plan (wcześniej robiłem
   to w pętli próbek, więc nowy kurs dostawał **stary** plan).
 
+**Drugi przebieg (po wdrożeniu, na produkcji).** W D1 zostały jeszcze wiersze
+kursów, które **zaczęły się przed przeliczanym oknem** (start starszy niż 90 min,
+czyli kurs dawno skończony). Ich plan jest nieaktualny — to one dawały `+58 min`.
+Dlatego odtworzenie usuwa też wiersze z `trip_id` starszym niż `sinceMs`
+(`CAST(substr(trip_id, -13) AS INTEGER) < sinceMs`). Nowe przeliczenie i tak
+zaczyna kurs od początku okna, więc nic wartościowego nie ginie.
+
 **Pomiar** (48 prawdziwych pozycji wozu #24, ten sam przebieg co w 0w):
 
 |       | Przejazdy | Ten sam przystanek ×N    | Opóźnienia |

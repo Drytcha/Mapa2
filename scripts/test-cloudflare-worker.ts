@@ -599,6 +599,30 @@ const fakeDb = {
           if (sql.includes("DELETE FROM vehicle_progress")) progress.delete(String(values[0]));
           // Sprzątanie wierszy ze starego formatu kursu (`estimated:<linia>:<start>`
           // bez wozu) — dokładnie ten sam warunek, co w D1.
+          /*
+           * Wiersze kursów, które zaczęły się PRZED przeliczanym oknem (starszy
+           * `startMs` w `trip_id`), też znikają — ich plan jest nieaktualny.
+           */
+          if (sql.includes("DELETE FROM stop_visits") && sql.includes("substr(trip_id, -13)")) {
+            const [vehicleId, fromDate, toDate, sinceMs] = values as [
+              string,
+              string,
+              string,
+              number,
+            ];
+            for (const [key, row] of visits) {
+              const tripId = String(row[4]);
+              const startMs = Number(tripId.slice(-13));
+              if (
+                String(row[3]) === vehicleId &&
+                String(row[0]) >= fromDate &&
+                String(row[0]) <= toDate &&
+                /^estimated:.*:\d{13}$/.test(tripId) &&
+                startMs < sinceMs
+              )
+                visits.delete(key);
+            }
+          }
           if (sql.includes("DELETE FROM stop_visits")) {
             const [vehicleId, fromDate, toDate, sinceMs] = values as [
               string,
@@ -923,6 +947,46 @@ const fakeDb = {
   assert.ok(!visits.has(ghostKey), "kurs widmo znika razem z resztą przeliczanego okna");
   const remainingTrips = new Set([...visits.values()].map((values) => String(values[4])));
   assert.ok(remainingTrips.size >= 1, "odtworzenie zostawia kursy policzone na nowo");
+
+  /*
+   * Kurs zaczęty przed oknem: plan liczony był od startu starszego niż 90 min,
+   * więc jest nieaktualny (tak powstały opóźnienia +58 min w produkcji).
+   * Nowe przeliczenie zaczyna kurs od początku okna, więc stare wiersze znikają.
+   */
+  const oldStartKey = "2026-12-11|8|30|24|estimated:30:24:1796970740000|0";
+  visits.set(oldStartKey, [
+    "2026-12-11",
+    8,
+    "30",
+    "24",
+    "estimated:30:24:1796970740000",
+    0,
+    "Broniewskiego - Wyszyńskiego",
+    1796970740000,
+    1796975060000,
+    1796974980000,
+    null,
+    null,
+    1796975000000,
+    1796975060000,
+    null,
+    58,
+    "next_advanced",
+  ]);
+  await call("from=2026-12-11&to=2026-12-11&line=30&commit=1", {
+    "x-history-rebuild-key": "secret-key",
+  });
+  assert.ok(
+    !visits.has(oldStartKey),
+    "wiersze kursu zaczętego przed oknem znikają (nieaktualny plan)",
+  );
+  const staleDelays = [...visits.values()]
+    .map((values) => values[14])
+    .filter((value): value is number => typeof value === "number");
+  assert.ok(
+    staleDelays.every((value) => Math.abs(value) <= 23),
+    `po sprzątaniu nie ma opóźnień z nieaktualnego planu: ${staleDelays.join(", ")}`,
+  );
 
   // Zły zakres dat to 400/503 z kodem błędu, nie cichy sukces.
   const badRange = await call("from=2026-12-12&to=2026-12-11", {

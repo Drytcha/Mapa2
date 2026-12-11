@@ -930,6 +930,24 @@ async function rebuildStopVisits(
         )
         .bind(vehicleId, fromDate, toDate, options.sinceMs ?? 0)
         .run();
+      /*
+       * Kurs, który **zaczął się przed oknem**, ma nieaktualny plan: jego start
+       * jest starszy niż 90 min, czyli dawno powinien się skończyć. Takie wiersze
+       * powstały przy błędnym wykrywaniu zawrócenia i niosą opóźnienia ±50 min —
+       * a nowe przeliczenie i tak zaczyna kurs od początku okna (`sinceMs`).
+       * `trip_id` kończy się 13-cyfrowym `startMs`, więc porównanie tekstowe =
+       * porównanie liczb (do 2286 roku).
+       */
+      if (options.sinceMs) {
+        await db
+          .prepare(
+            `DELETE FROM stop_visits
+             WHERE vehicle_id = ? AND date_id BETWEEN ? AND ? AND trip_id GLOB 'estimated:*'
+               AND LENGTH(trip_id) > 13 AND CAST(substr(trip_id, -13) AS INTEGER) < ?`,
+          )
+          .bind(vehicleId, fromDate, toDate, options.sinceMs)
+          .run();
+      }
       for (let offset = 0; offset < slice.length; offset += 1) {
         visits += await storeStopVisits(db, [slice[offset]], new Map(), fromDate);
       }
