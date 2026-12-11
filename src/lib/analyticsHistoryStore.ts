@@ -1019,16 +1019,31 @@ export interface VehiclePositionObservation {
   rawJson: string;
 }
 
+/**
+ * Pozycje wozu z jednego dnia.
+ *
+ * `line` zawęża odpowiedź po stronie Workera (`/positions` przyjmuje `line`).
+ * To NIE jest filtr kosmetyczny: wóz zmienia linię w ciągu dnia, a bez zawężenia
+ * przy dużym zapisie trzeba pobrać wszystkie jego pozycje, żeby odsiać je niżej.
+ * Gdy Worker nie zna parametru, zapytanie i tak zwraca poprawny zbiór — nadmiar
+ * odsiewa `matchStopProximity` po linii.
+ */
 export async function loadVehiclePositions(
   vehicle: string,
   date: string,
+  line?: string,
 ): Promise<VehiclePositionObservation[] | null> {
   const base = historyApiBase();
   if (!base || typeof window === "undefined" || !vehicle) return null;
   try {
     const records: VehiclePositionObservation[] = [];
     for (let offset = 0; offset < 100_000;) {
-      const query = new URLSearchParams({ vehicle, date, offset: String(offset) });
+      const query = new URLSearchParams({
+        vehicle,
+        date,
+        offset: String(offset),
+        ...(line ? { line } : {}),
+      });
       const response = await fetchHistoryPage(`${base}/positions?${query}`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as {

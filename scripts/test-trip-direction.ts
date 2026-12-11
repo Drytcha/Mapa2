@@ -9,7 +9,9 @@
  * kierunek jest liczony z pozycji wozu i że nigdy nie jest zgadywany poza trasą.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import stopsData from "../src/data/walbrzych-official-stops.json";
+import { hasHistoryTripDetails, hasHistoryTripText } from "../src/lib/historyTripQuality";
 import { distanceToNearestStop, inferTripEnds, relationEnds } from "../src/lib/core/tripDirection";
 
 // Prawdziwa baza przystanków operatora — bez kopiowania współrzędnych, żeby test
@@ -89,3 +91,26 @@ assert.equal(
 );
 
 console.log("OK: kierunek kursu liczony z pozycji wozu, bez zgadywania poza trasą");
+
+/*
+ * Rekord historii dla wozu, którego nie da się przypisać do kierunku (pozycja
+ * poza trasą, brak `upcomingStops`) ma `destination`/`firstStop`/`lastStop`
+ * = „—”. Taki kurs MUSI zostać na liście „Historii kursów”, bo jest zapisanym
+ * przejazdem (konkretny wóz, dzień, godzina) — inaczej historia linii 30
+ * zniknęłaby w całości, gdy kierunku nie da się wyliczyć.
+ */
+const panelSource = readFileSync("src/components/TripsHistoryPanel.tsx", "utf8");
+assert.match(
+  panelSource,
+  /hasHistoryTripDetails\(r\) \|\| hasHistoryTripText\(r\.vehicleId\)/,
+  "panel pokazuje przejazd bez nazw przystanków, gdy znany jest pojazd",
+);
+const withoutText = { destination: "—", firstStop: "—", lastStop: "—", vehicleId: "24" };
+assert.equal(hasHistoryTripDetails(withoutText), false, "same „—” nie są opisem trasy");
+assert.equal(
+  hasHistoryTripText(withoutText.vehicleId),
+  true,
+  "konkretny wóz jest dowodem przejazdu",
+);
+
+console.log("OK: kurs bez kierunku zostaje w historii, gdy znamy pojazd");

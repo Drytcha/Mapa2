@@ -99,6 +99,20 @@ jobs:
           fi
           ls -lh dist/index.html
 
+      # Klucz planisty nowych tras. Bez niego Worker tylko czyta trasy —
+      # zapis odmawia (503), więc nikt nie dopisze trasy bez uprawnień.
+      # Sekret ustawiasz raz: `gh secret set PLANNER_WRITE_KEY`.
+      - name: Klucz zapisu tras (sekret Workera)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        env:
+          PLANNER_WRITE_KEY: ${{ secrets.PLANNER_WRITE_KEY }}
+        run: |
+          if [ -z "$PLANNER_WRITE_KEY" ]; then
+            echo "::notice title=Planer tras::Brak sekretu PLANNER_WRITE_KEY — zapis nowych tras pozostaje wyłączony (podgląd i linki działają)."
+            exit 0
+          fi
+          printf '%s' "$PLANNER_WRITE_KEY" | npx --yes wrangler@4 secret put PLANNER_WRITE_KEY
+
       - name: Deploy (wrangler)
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: npx --yes wrangler@4 deploy

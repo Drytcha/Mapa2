@@ -1,5 +1,227 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0t. Linia 30: opóźnienia na przystankach i cały przebieg kursu (12/12)
+
+**Objaw.** Dla linii 30 historia nie miała ani jednego zdarzenia przystankowego,
+więc karta kursu pokazywała plan bez opóźnień i bez pełnego przebiegu. Reszta linii
+miała ich setki.
+
+**Pomiar przed (produkcja, `/api/history/health`, 11–12.12.2026).**
+
+| linia | pozycje GPS / 24 h | zdarzenia przystankowe | `missingStopEvents` |
+| ----- | ------------------ | ---------------------- | ------------------- |
+| 30    | 728                | **0**                  | **true**            |
+| S3    | 136                | 0                      | true                |
+| S4    | 189                | 0                      | true                |
+| 2/8/A | setki              | 80–2700                | false               |
+
+`rawJson` woza #24 (linia 30) — przyczyna źródłowa:
+
+```json
+{"vehicle":{"id":"24"},"routeName":"30","brigade":"01","timestamp":…,
+ "delay":0,"headsign":null,"upcomingStops":[],"tripId":null,
+ "_stopProximity":null,"_gtfsRtEvidence":null}
+```
+
+Cały potok opierał się na `upcomingStops[0].sequence` i `tripId`, więc dla linii 30
+**każde** ogniwo zwracało `null`: `stopObservationCandidate`, `captureStopProximity`,
+`storeStopVisits`. To nie był błąd SQL ani brak przystanków (linia 30 jest w bazie,
+49 przystanków) — po prostu żaden wóz tej linii nie wchodził do zbieracza.
+
+**Poprawki (cztery niezależne dziury, każda zamyka inną drogę do braku danych)**
+
+1. **Zbieracz przyjmuje wóz bez kursu i bez `upcomingStops`**
+   (`worker/stopPassages.ts`, `estimateLineSchedule()`). Kolejność przystanków
+   wynika z rzutowania ich na kierunek jazdy, plan — z podziału czasu kursu
+   proporcjonalnie do drogi. Pas trasy 700 m i odrzucenie przystanków „za” wozem
+   odcinają przystanki drugiego kierunku (bez tego plan wciągał Wałbrzych jadąc
+   do Świebodzic); przystanki bliżej niż 60 m od siebie to jeden postój
+   („Wałbrzyska - szpital” i „Wałbrzyska - końcowy” stoją w tym samym miejscu).
+   Kurs dostaje `tripId = estimated:<linia>:<start>` i jest tak oznaczony w D1.
+2. **Plan kursu jest stały, nie liczony od bieżącej pozycji**
+   (tabela `estimated_trip_plans` w `worker/schema.sql`). Pierwsza wersja liczyła
+   plan przy każdym ticku od aktualnego miejsca wozu — numer „następnego
+   przystanku” przesuwał się razem z wozem, więc `detectStopVisit()` nigdy nie
+   zobaczył wzrostu kolejności i zapisał **zero** przejazdów. Plan liczymy raz na
+   kurs i trzymamy w D1 (retencja 7 dni).
+3. **Karta kursu dopasowuje kurs z rozkładu po linii, kierunku i godzinie**
+   (`matchHistoricalScheduledStopsByLine()` w `src/lib/historyTripStops.ts`).
+   Klucz wiersza w D1 to `30_<kierunek>_<slot>`, więc dopasowanie po `tripId`
+   nie mogło zadziałać. Fallback: ta sama linia + dzień obsługi, pierwszy
+   przystanek kursu w promieniu 600 m od pierwszej pozycji wozu, start w ±25 min,
+   przy remisie — brak dopasowania (lepiej nie pokazać planu niż obcy).
+   Dopiero gdy i to zawiedzie, zostaje dawny szacunek (`matchObservedTrip`).
+4. **Odczyt GPS przy przystanku pokazuje opóźnienie**
+   (`src/components/TripStopTimeline.tsx`). Wcześniej `<stop-gps-proximity>`
+   wyświetlał tylko „GPS w pobliżu o 08:21 · ~12 m” — bez planu i bez różnicy.
+   Teraz liczy `roundedGpsMinutes(observed − plan)` i pokazuje
+   „Punktualnie / Opóźnienie 3 min”; bez planu zostaje sam odczyt (bez zmyślania).
+   `matchStopProximity()` dostał drugi tryb: pozycja bez `tripId` (linia 30) jest
+   przypisywana po wozie, dniu, linii i oknie planu ±30 min, a nie odrzucana.
+
+**Pomiar po (testy, `npm run test:unit`, `npm run test:worker`).**
+`scripts/test-line30-stop-passages.ts` odtwarza produkcję: przystanki linii 30,
+wóz #24 z `upcomingStops: []` i `tripId: null`, stan wozów w D1. Wynik: przejazd
+trafia do `stop_visits` z `trip_id = estimated:30:…`, `stop_name` z planu,
+`scheduled_ms` ≠ NULL, a przy postoju `delay_min` = różnica planu i przyjazdu
+(1 minuta postoju → 1, nie `NULL` i nie 0). `test-history-trip-stops.ts` dokłada:
+kurs bez numeru dopasowany z rozkładu (3/3 przystanki), odrzucenie kierunku
+przeciwnego, odległej godziny i innej linii. Reszta zestawu bez zmian — zielona.
+
+**Czego to nie robi.** Plan kursów bez rozkładu jest **szacunkiem** (45 min na
+przejazd, proporcjonalnie do drogi) i tak jest oznaczony (`tripId: estimated:…`,
+`method` z detektora). Nie podstawia się pod rozkład w karcie kursu: tam pierwszeństwo
+ma prawdziwy GTFS, a szacunek pojawia się tylko jako ostatnia deska ratunku.
+Poprawka działa od pierwszego cyklu crona po wdrożeniu Workera; wpisy sprzed
+wdrożenia zostają bez zdarzeń przystankowych.
+
+## 0s. Numery 21+ to Mercedesy eCitaro fuel cell, nie Solarisy (12/11)
+
+**Objaw.** Karta autobusu pokazywała „Solaris Urbino 12 Hydrogen” dla wozów
+o numerach 21 i wyższych.
+
+**Przyczyna.** Tabela floty w `src/lib/engine/fleetOperators.ts` obejmowała
+całą pulę `01–45` modelem Solaris wodorowy, bo tak wyglądała pierwotna lista
+zakupowa (01–20 dostarczone, 21–45 opcja). Potem plany się skonkretyzowały:
+14 kolejnych wozów wodorowych to **Mercedes-Benz eCitaro fuel cell** (umowa
+z Daimler Buses z 16.12.2025, dostawy od października 2026), a 1.12.2026 dwa
+pierwsze — „Jan Matejko” i „Ignacy Paderewski” — wyjechały na linię 30.
+
+**Poprawka**
+
+- `[1, 20]` → „Solaris Urbino 12 Hydrogen” (20 wodorowych Solarisów z NFOŚiGW),
+- `[21, 45]` → „Mercedes-Benz eCitaro Fuel Cell” (realnie flota kończy się na 34,
+  górna granica zostaje na wypadek dalszych dostaw),
+- etykieta „(wodorowy)” przy przewoźniku obejmuje teraz oba napędy wodorowe,
+  a klasyfikacja MZUK rozpoznaje model także wtedy, gdy feed pisze samo
+  „fuel cell” bez słowa „hydrogen”.
+
+**Pomiar** (`scripts/test-vehicle-model.ts`):
+
+| numer              | przed                      | po                                  |
+| ------------------ | -------------------------- | ----------------------------------- |
+| 07, 20             | Solaris Urbino 12 Hydrogen | Solaris Urbino 12 Hydrogen          |
+| 21, 24, 30, 34, 45 | Solaris Urbino 12 Hydrogen | **Mercedes-Benz eCitaro Fuel Cell** |
+| 46                 | `null`                     | `null` (bez zmian)                  |
+
+Test przechodzi pętlę po 21–45 i nie pozwala wrócić żadnemu „Solarisowi”; mutacja
+(stara tabela `01–45`) wywala test. Model z feedu nadal ma pierwszeństwo.
+
+## 0r. Planer nowych tras: grupa „nieautoryzowane”, link i kod QR (12/11)
+
+**Cel.** Planista rysuje trasę po przystankach, zapisuje ją, a chętny dostaje
+link (albo kod QR), wchodzi i widzi komunikat **„NOWE TRASY, NIEAUTORYZOWANE”**,
+wybiera trasę z listy i ogląda jej przebieg na mapie.
+
+**Przebieg dla użytkownika**
+
+1. Menu → „Nowe trasy (nieautoryzowane)” (widok `/nowe-trasy`, także na telefonie).
+2. Planista: „Narysuj nową trasę”, wpisuje linię, włącza „Zaznacz przystanki na
+   mapie” i klika przystanki w kolejności przejazdu. Punkt zawsze jest
+   przystankiem z bazy, więc trasa ma nazwy i da się ją później rozpisać.
+3. „Zapisz i utwórz link” → od razu widać trasę, gotowy link i kod QR („Pobierz QR”
+   daje SVG do wydruku).
+4. Każdy z linkiem (`/nowe-trasy/<kod>`) widzi tę samą trasę, ostrzeżenie
+   o braku autoryzacji, listę przystanków i linię na mapie.
+
+**Decyzje, które mają znaczenie**
+
+- **Status jest stałą serwera, nie polem żądania.** Klient może przysłać
+  `status: "autoryzowana"` — do bazy i tak trafia `nieautoryzowana`. Inaczej
+  „nowa trasa” mogłaby udawać zatwierdzony rozkład.
+- **Zapis wymaga klucza planisty** (`PLANNER_WRITE_KEY`, sekret Workera).
+  Bez sekretu API zwraca 503 (zapis wyłączony), z obcym kluczem 401.
+  Przeglądarka nie wysyła nawet żądania, gdy klucza nie ma.
+- **Podgląd jest publiczny, ale nieoznaczony jako oficjalny** — lista i link
+  niosą status i grupę w każdym miejscu, gdzie pojawia się trasa.
+- **Kod QR bez nowej zależności w bundle** — `src/lib/qrCode.ts` (wersje 1–10,
+  poziom L, ~274 B). Link do trasy ma ~60 znaków, więc kod jest rzadki i czytelny.
+- **Rysowanie po ulicach przez OSRM z bezpiecznym fallbackiem**: gdy OSRM nie
+  odpowie, trasa jest rysowana odcinkami prostymi, a panel mówi o tym wprost.
+
+**API (Cloudflare Worker + D1)**
+
+`GET  /api/new-routes` — lista tras (publiczna).
+`GET  /api/new-routes?slug=<kod>` — jedna trasa (publiczna; 404 gdy nie ma).
+`POST /api/new-routes` — zapis/edycja, nagłówek `x-planner-key`.
+`DELETE /api/new-routes?slug=<kod>` — usunięcie, nagłówek `x-planner-key`.
+
+Odpowiedź zawsze niesie `status: "nieautoryzowana"`; tabela `new_routes`
+tworzy się sama przy pierwszym żądaniu (jak pozostałe tabele historii).
+
+**Uruchomienie wdrożenia.** `gh secret set PLANNER_WRITE_KEY` (dowolny długi
+losowy ciąg). Workflow `deploy-cloudflare.yml` wgrywa go do Workera. Bez sekretu
+wszystko poza zapisem działa — listy, linki i kody QR.
+
+**Pomiar** (build `VITE_HISTORY_API_URL=self`, trasa Wałbrzych → Świebodzice):
+
+| scenariusz                                 | wynik                                                                                   |
+| ------------------------------------------ | --------------------------------------------------------------------------------------- |
+| wejście z linku `/nowe-trasy/7K3M9QXB2T4A` | baner „NOWE TRASY, NIEAUTORYZOWANE”, trasa, link, kod QR                                |
+| lista tras                                 | 1 karta, grupa „Nowe trasy (nieautoryzowane)”                                           |
+| klik w trasę                               | linia na mapie + 5 numerowanych przystanków, długość 11,1 km                            |
+| rysowanie (planista) + zapis               | 3 przystanki → `POST` z `x-planner-key`, status `nieautoryzowana`, link i QR po zapisie |
+| ponowne kliknięcie tego samego przystanku  | punkt nie dubluje się                                                                   |
+| zapis bez klucza                           | 0 żądań do serwera (blokada w przeglądarce); API: 401                                   |
+| brak sekretu w Workerze                    | 503, trasa nie powstaje                                                                 |
+
+Testy: `test:new-routes` (API na fałszywej D1: klucz, status, edycja pod tym
+samym linkiem, 400/401/404/503, link z QR po odświeżeniu) i `test:qr-code`
+(bity formatu i wersji wg normy, odczyt zwrotny oraz odczyt niezależnym
+dekoderem `jsqr`). Oba sprawdzone mutacją: powrót do statusu z żądania, brak
+sprawdzenia klucza i zamiana osi informacji formatu powodują błąd testu.
+
+## 0q. Linia 30: przejazdy są w D1, ale panel ich nie pokazywał (12/11)
+
+**Objaw.** „Nadal nie ma zapisu z linii numer 30” — panel „Historia kursów”
+pokazywał pusto, choć autobusy jeżdżą.
+
+**Co pokazały dane produkcyjne (odczyt `GET /api/history/trips`).** Zapis
+**działa**: w D1 są kursy linii 30, np. `2026-12-11|24|30_Konopnickej, końcowy_665541`
+(05:02 → 05:10) i `2026-12-10|4|30_Konopnickej, końcowy_665533` (22:45 → 22:58),
+a `/api/history/visits?line=30` ma przejazdy przez przystanki. Problem leżał
+w tym, co panel z tych danych robi — w dwóch miejscach po cichu je gubił:
+
+1. **Filtr „tylko rekordy z nazwami”** — `hasHistoryTripDetails()` odrzucał kurs,
+   którego `destination`/`firstStop`/`lastStop` to „—”. Linia 30 nie ma rozkładu
+   w paczce GTFS, więc gdy nie da się wyliczyć kierunku z pozycji, rekord ma
+   same „—”. Taki kurs jest jednak zapisanym przejazdem (konkretny wóz, dzień,
+   godzina) i musi zostać na liście.
+2. **Brak informacji o nieudanym pobraniu** — `loadAllHistoryRecords()` zwraca
+   tylko listę rekordów. Gdy wspólna historia z serwera nie odpowiada, panel
+   widzi wyłącznie lokalne IndexedDB tej przeglądarki, czyli zwykle nic —
+   i pokazuje „Brak kursów z danymi o trasie”, identycznie jak przy braku kursów.
+   Ten stan odtworzyłem w przeglądarce (serwer 503): lista linii pusta, zero
+   ostrzeżenia.
+
+**Poprawki**
+
+- `src/components/TripsHistoryPanel.tsx` — lista pokazuje rekord także wtedy, gdy
+  trasa jest nieznana, ale znany jest pojazd (`hasHistoryTripDetails(r) ||
+hasHistoryTripText(r.vehicleId)`); odsiewane zostają tylko puste próbki GPS.
+- `src/components/TripsHistoryPanel.tsx` — panel czyta `loadHistoryWithStatus()`
+  i przy `remoteAvailable === false` pokazuje ostrzeżenie („Widzisz tylko zapisy
+  z tej przeglądarki…”) z przyciskiem „Spróbuj ponownie”; komunikat pustej listy
+  mówi wprost, że serwer nie odpowiedział.
+- `worker/index.ts` — `GET /api/history/trips` i `/hours` honorują `cursor`
+  (kolejny `offset`) i zwracają `nextCursor`, kończąc zbiór dopiero stroną bez
+  kursora. Frontend od zawsze wysyłał `offset`, więc to nie było przyczyną tego
+  zgłoszenia, ale brak kursora łamał udokumentowany kontrakt paginacji.
+
+**Pomiar** (build z `VITE_HISTORY_API_URL=self`, rekordy w kształcie produkcyjnym):
+
+| scenariusz                                   | przed                       | po                                            |
+| -------------------------------------------- | --------------------------- | --------------------------------------------- |
+| kurs 30 z `destination` = „—”                | niewidoczny (0 kart)        | **1 karta**, pozycja „#24”                    |
+| 2 kursy 30 (kierunek + bez kierunku), „Dziś” | 1 karta                     | **2 karty**                                   |
+| kurs 30 z wczoraj                            | 1 karta                     | **1 karta** (05:30 → 05:46)                   |
+| serwer historii 503                          | 0 kart, **bez ostrzeżenia** | 0 kart + **ostrzeżenie z „Spróbuj ponownie”** |
+
+Testy: `test:history-ui` pilnuje nowego filtra i ostrzeżenia (mutacja: powrót do
+starej reguły → test pada), `test:trip-direction` — że kurs bez kierunku zostaje
+w historii, `test:worker` — że każda strona API niesie `nextCursor`, a ostatnia
+`null` (mutacja: brak kursora → test pada).
+
 ## 0o. Szyna menu znów wyrównana do lewej (poprawka, 12/09)
 
 **Objaw.** Na komputerze po rozwinięciu menu ikony i podpisy w szynie były
@@ -25,10 +247,10 @@ szerokości tekstu), a podpis dostawał węższą linię i się zawijał.
 
 **Pomiar** (1440×900, 10 wierszy szyny, przed → po):
 
-| skala | `justify-content` | odsunięcie ikony | wiersze > 1 linii | wysokości |
-| --- | --- | --- | --- | --- |
-| Standardowy | `center` → `normal` | 0–72 px → **0 px** | 1 → **0** | 36/39 → **36** |
-| Duży | `center` → `normal` | 0–63 px → **0 px** | 2 → **0** | 47/51 → **47** |
+| skala       | `justify-content`   | odsunięcie ikony   | wiersze > 1 linii      | wysokości         |
+| ----------- | ------------------- | ------------------ | ---------------------- | ----------------- |
+| Standardowy | `center` → `normal` | 0–72 px → **0 px** | 1 → **0**              | 36/39 → **36**    |
+| Duży        | `center` → `normal` | 0–63 px → **0 px** | 2 → **0**              | 47/51 → **47**    |
 | Bardzo duży | `center` → `normal` | 0–58 px → **0 px** | 4 (do 3 linii) → **0** | 54/59/88 → **54** |
 
 Telefon (390×844, drawer) bez zmian: 5 przycisków, 0 przyciętych, 0 zawiniętych;
@@ -162,7 +384,7 @@ czyli **więcej niż 28-pikselowe pudełko** `h-7`:
    pasować do ikony, nie do liter.
 2. **Wyśrodkowanie w pionie** — jedna reguła w `@layer components` dla
    `button/a/summary/label[class*="ctl-h-"]`: `display: inline-flex;
-   align-items: center`, a `justify-content: center` tylko tam, gdzie kontrolka
+align-items: center`, a `justify-content: center` tylko tam, gdzie kontrolka
    nie ma własnego `justify-*`. Dzięki temu `justify-between` w wierszach
    ustawień działa dalej, a `grid place-items-center` w kwadratach wygrywa
    (warstwa components jest przed utilities).
@@ -171,8 +393,8 @@ czyli **więcej niż 28-pikselowe pudełko** `h-7`:
    przystanków), `TripPlannerPanel` (oś czasu), pole daty `w-[8.7em]`.
    Przy stopniu standardowym wymiary są identyczne jak wcześniej.
 4. **Przyciski „A−” / „A+”** — `TextSizeGlyph` nie używa już `leading-none`
-   + `items-baseline` (linia była niższa niż największy glif), a sam przycisk ma
-   `ctl-h-*` + `min-w-*`, bo „A” przy 1,5× ma 19,5 px i nie mieściło się w 32 px.
+   - `items-baseline` (linia była niższa niż największy glif), a sam przycisk ma
+     `ctl-h-*` + `min-w-*`, bo „A” przy 1,5× ma 19,5 px i nie mieściło się w 32 px.
 5. **Ukryty bug w `cn()`** — `flex` (`display`) i `flex-1` (`flex: 1 1 0%`)
    wpadały do jednej grupy, więc `cn("flex min-w-0 flex-1 …")` **gubiło
    `display: flex`**. Na liście linii karta przestawała być flexboxem (chip
@@ -205,13 +427,13 @@ czyli **więcej niż 28-pikselowe pudełko** `h-7`:
 
 Po drugiej turze, na scalonym drzewie (6 paneli, 92 kontrolki × 5 stopni):
 
-| pomiar | przed | po |
-| --- | --- | --- |
-| przyciski, które nie rosną z „A−” do „A+” | 14 z 62 | **0 z 62** |
-| mediana wysokości kontrolki (A− → A+) | 21,6 → 36 px | 21,6 → **54 px** |
-| „A−” / „A+” w panelu bocznym przy 1,5× | 36 px | **54 px** |
-| przełącznik „Wg linii / Wg pojazdu” przy 1,5× | 32 px | **48 px** |
-| kontrolek pod strażnikiem `test:text-controls` | 205 | **245** |
+| pomiar                                         | przed        | po               |
+| ---------------------------------------------- | ------------ | ---------------- |
+| przyciski, które nie rosną z „A−” do „A+”      | 14 z 62      | **0 z 62**       |
+| mediana wysokości kontrolki (A− → A+)          | 21,6 → 36 px | 21,6 → **54 px** |
+| „A−” / „A+” w panelu bocznym przy 1,5×         | 36 px        | **54 px**        |
+| przełącznik „Wg linii / Wg pojazdu” przy 1,5×  | 32 px        | **48 px**        |
+| kontrolek pod strażnikiem `test:text-controls` | 205          | **245**          |
 
 Jedyny pozostały ubytek to 1 px na przycisku „Odśwież przystanki w kadrze”
 (`min-h-9.5` + `py-1.5` + `leading-tight`) przy dwóch największych stopniach —
@@ -651,7 +873,8 @@ numer” — prawdziwa brygada 5/01 przegrywała przez licznik.
 **Klik w autobus — model.** Niektóre wozy nie miały modelu, bo feed go nie podawał.
 
 - `src/lib/engine/fleetOperators.ts` – `inferVehicleModel(vehicleId, feedModel)`: model z feedu
-  ma pierwszeństwo; bez niego numer taborowy z tabeli floty (01–45 Solaris Urbino 12 Hydrogen,
+  ma pierwszeństwo; bez niego numer taborowy z tabeli floty (01–20 Solaris Urbino 12 Hydrogen,
+  21–34 Mercedes-Benz eCitaro Fuel Cell — patrz wpis 0s,
   301–352 Urbino 12 z wyjątkami 344–348 Conecto / 346 eCitaro / 350–351 Güleryüz Ecoline 12LF,
   401–406 Urbino 18, 407–416 O530G C2, 501–503 Urbino 8.9 LE — stan floty zweryfikowany na
   fototrans). Numery spoza listy (np. nieopublikowane eCitaro Fuel Cell) → `null`, etykieta

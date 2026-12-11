@@ -7,7 +7,7 @@ import { ArrowLeft, BusFront, Calendar, ChevronLeft, ChevronRight, History } fro
 import {
   MAX_HISTORY_DAYS,
   formatLocalDateId,
-  loadAllHistoryRecords,
+  loadHistoryWithStatus,
   shiftDateIdDays,
   type HistoricalTripRecord,
 } from "@/lib/analyticsHistoryStore";
@@ -70,6 +70,15 @@ export default function TripsHistoryPanel({
   });
   const [records, setRecords] = useState<HistoricalTripRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  /**
+   * `false` = wspólna historia z serwera nie odpowiedziała. Wtedy panel pokazuje
+   * TYLKO to, co ta przeglądarka zapisała lokalnie (IndexedDB) — czyli np. nic,
+   * jeśli strona nie była otwarta podczas przejazdów. Wcześniej wyglądało to
+   * identycznie jak „ten kurs nie istnieje”, bez żadnej wskazówki.
+   */
+  const [remoteAvailable, setRemoteAvailable] = useState<boolean | null>(null);
+  /** „Spróbuj ponownie” — wymusza ponowne pobranie historii bez przeładowania strony. */
+  const [historyReload, setHistoryReload] = useState(0);
   const [mode, setMode] = useState<HistoryMode>(initialHistory.mode);
   const [selectedKey, setSelectedKey] = useState<string | null>(initialHistory.key);
   const [selectedDate, setSelectedDate] = useState<string>(initialHistory.date);
@@ -81,9 +90,11 @@ export default function TripsHistoryPanel({
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    loadAllHistoryRecords()
-      .then((all) => {
-        if (!cancelled) setRecords(all);
+    loadHistoryWithStatus()
+      .then((history) => {
+        if (cancelled) return;
+        setRecords(history.records);
+        setRemoteAvailable(history.remoteAvailable);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -91,15 +102,28 @@ export default function TripsHistoryPanel({
     return () => {
       cancelled = true;
     };
-  }, [liveCount]);
+  }, [liveCount, historyReload]);
 
   useEffect(() => {
     if (selectedTrip && scrollRef.current) scrollRef.current.scrollTop = 0;
   }, [selectedTrip]);
 
+  /**
+   * Kurs z konkretnym pojazdem i linią to udokumentowany przejazd, nawet gdy
+   * źródło nie podało kierunku ani przystanków (tak jeździ linia 30: rozkładu
+   * w paczce GTFS nie ma, `upcomingStops` są puste, a zapisany rekord ma
+   * `destination`/`firstStop`/`lastStop` = „—”). Wcześniej taki kurs był
+   * odrzucany przez `hasHistoryTripDetails()`, więc historia linii 30 bywała
+   * pusta mimo zapisanych przejazdów. Odsiewamy tylko rekordy bez pojazdu —
+   * czyli puste próbki GPS, których nie da się przypisać do kursu.
+   */
   const visibleRecords = useMemo(
     () =>
-      records.filter((r) => (isPlanner || !isPlannerOnlyLine(r.line)) && hasHistoryTripDetails(r)),
+      records.filter(
+        (r) =>
+          (isPlanner || !isPlannerOnlyLine(r.line)) &&
+          (hasHistoryTripDetails(r) || hasHistoryTripText(r.vehicleId)),
+      ),
     [records, isPlanner],
   );
 
@@ -311,12 +335,40 @@ export default function TripsHistoryPanel({
             </button>
           </div>
 
+          {/*
+            Brak wspólnej historii to NIE to samo, co brak kursów. Gdy serwer nie
+            odpowiada, panel widzi wyłącznie lokalne IndexedDB tej przeglądarki —
+            czyli zwykle nic, jeśli strona nie była otwarta podczas przejazdów
+            (dla linii 30 wyglądało to jak „zapisu nie ma”, mimo że w D1 są).
+          */}
+          {remoteAvailable === false && (
+            <div
+              role="alert"
+              data-testid="history-remote-unavailable"
+              className="rounded-xl border border-amber-500/70 bg-amber-50 p-3 text-tiny text-ink dark:bg-amber-950/40"
+            >
+              <p className="font-bold">Nie udało się pobrać wspólnej historii z serwera.</p>
+              <p className="mt-1">
+                Widzisz tylko zapisy z tej przeglądarki, więc kursy mogą brakować nawet wtedy, gdy
+                zostały zapisane na serwerze.
+              </p>
+              <button
+                type="button"
+                onClick={() => setHistoryReload((value) => value + 1)}
+                className="mt-2 underline"
+              >
+                Spróbuj ponownie
+              </button>
+            </div>
+          )}
           {visibleRecords.length === 0 ? (
             <div className="rounded-xl border border-line bg-surface p-5 text-center">
               <History className="mx-auto h-7 w-7 text-mute/60" />
               <p className="mt-2 text-2sm font-bold text-ink">Brak kursów z danymi o trasie</p>
               <p className="mt-1 text-tiny text-mute">
-                Nie pokazujemy pustych obserwacji GPS bez kierunku i nazw przystanków.
+                {remoteAvailable === false
+                  ? "Serwer historii nie odpowiedział, a ta przeglądarka nie ma własnych zapisów z tego dnia."
+                  : "Nie pokazujemy pustych obserwacji GPS bez kierunku i nazw przystanków."}
               </p>
             </div>
           ) : mode === "line" ? (

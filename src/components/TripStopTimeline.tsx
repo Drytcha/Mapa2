@@ -141,7 +141,9 @@ export default function TripStopTimeline({
       <p className="text-body leading-snug text-mute">
         {hasVisits
           ? "Faktyczny przejazd wykryty z kolejności przystanków. Postój (przyjazd i odjazd) tylko wtedy, gdy dwa pomiary trafiły przy przystanku."
-          : "GPS: pozycja przed przystankiem, nie potwierdzony odjazd."}
+          : proximity && proximity.size > 0
+            ? "Czas przy przystanku z odczytu GPS (≤ 25 m od słupka) wobec planu. To nie jest potwierdzony odjazd."
+            : "GPS: pozycja przed przystankiem, nie potwierdzony odjazd."}
       </p>
       {stops && (
         <ol className="ml-2 mt-3 border-l-[3px] border-brand pl-5">
@@ -219,13 +221,37 @@ export default function TripStopTimeline({
                     </p>
                   );
                 })}
-                {proximity?.get(index) && (
-                  <p className="mt-1 text-body text-mute" data-testid="stop-gps-proximity">
-                    GPS w pobliżu o {clock(proximity.get(index)!.observedMs)} · odległość GPS ~
-                    {Math.ceil(proximity.get(index)!.distanceMeters)} m od przystanku. To nie jest
-                    potwierdzenie odjazdu.
-                  </p>
-                )}
+                {proximity?.get(index) &&
+                  (() => {
+                    const sample = proximity.get(index)!;
+                    /*
+                     * Opóźnienie z GPS liczymy tylko wtedy, gdy plan jest znany
+                     * (kurs dopasowany do GTFS). Wcześniej pokazywaliśmy sam
+                     * „GPS w pobliżu o …" — dla linii 30, której źródło nie
+                     * podaje kursu ani przystanków, to była jedyna informacja
+                     * i wyglądało to jak brak opóźnień.
+                     */
+                    const minutes =
+                      stop.departureMs > 0
+                        ? roundedGpsMinutes(sample.observedMs - stop.departureMs)
+                        : null;
+                    return (
+                      <p className="mt-1 text-body" data-testid="stop-gps-proximity">
+                        {minutes !== null ? (
+                          <span className={tone(minutes)}>
+                            {delayText(minutes)} ·{" "}
+                            <span className="metric">{clock(sample.observedMs)}</span> (GPS)
+                          </span>
+                        ) : (
+                          <>GPS w pobliżu o {clock(sample.observedMs)}</>
+                        )}{" "}
+                        <span className="text-mute">
+                          · ~{Math.ceil(sample.distanceMeters)} m od przystanku, nie potwierdzony
+                          odjazd
+                        </span>
+                      </p>
+                    );
+                  })()}
               </li>
             );
           })}

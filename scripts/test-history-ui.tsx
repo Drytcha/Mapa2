@@ -159,9 +159,36 @@ const proximityMarkup = renderToStaticMarkup(
     proximity={new Map([[0, { observedMs: now, distanceMeters: 12 }]])}
   />,
 );
-assert.match(proximityMarkup, /GPS w pobliżu/);
-assert.match(proximityMarkup, /To nie jest potwierdzenie odjazdu/);
+/*
+ * Gdy plan jest znany, sam odczyt GPS przy przystanku daje opóźnienie — dla
+ * linii 30 (brak kursu i przystanków w źródle) to jedyny dowód, więc panel
+ * musi pokazać „Punktualnie/Opóźnienie X min", a nie tylko „GPS w pobliżu".
+ * Odczyt dokładnie w planie to „Punktualnie", nie „Opóźnienie 0 min".
+ */
+// Godzina zależy od `now` w teście — sprawdzamy strukturę, nie konkretną minutę.
+assert.match(proximityMarkup, /Punktualnie · <span class="metric">\d{2}:\d{2}<\/span>/);
+assert.match(proximityMarkup, /nie potwierdzony odjazd/);
+assert.match(proximityMarkup, /~12 m od przystanku/);
 assert.doesNotMatch(proximityMarkup, /Opóźnienie 0 min/);
+// Bez planu (departureMs = 0) nie zmyślamy opóźnienia — zostaje sam odczyt GPS.
+const noPlanMarkup = renderToStaticMarkup(
+  <TripStopTimeline
+    stops={[{ id: "742", name: "Plac", departureMs: 0, sequence: 1 }]}
+    observations={null}
+    proximity={new Map([[0, { observedMs: now, distanceMeters: 12 }]])}
+  />,
+);
+assert.match(noPlanMarkup, /GPS w pobliżu/);
+assert.doesNotMatch(noPlanMarkup, /Punktualnie|Opóźnienie/);
+// Odczyt 3 minuty po planie to opóźnienie, a nie „GPS w pobliżu".
+const lateMarkup = renderToStaticMarkup(
+  <TripStopTimeline
+    stops={plan}
+    observations={null}
+    proximity={new Map([[0, { observedMs: now + 180_000, distanceMeters: 10 }]])}
+  />,
+);
+assert.match(lateMarkup, /Opóźnienie <span class="metric">3<\/span> min|Opóźnienie 3 min/);
 const sample: StopObservation = {
   dateId: record.dateId,
   hour: 8,
@@ -234,7 +261,33 @@ assert.match(detailSource, /sample\.tripId === sourceTripId/);
 assert.match(detailSource, /matchObservedTrip\(base, matching\)/);
 assert.match(detailSource, /<TripStopTimeline\s+stops=\{stops\}\s+observations=\{observations\}/);
 const tripSource = readFileSync("src/components/TripsHistoryPanel.tsx", "utf8");
-assert.match(tripSource, /records\.filter\([\s\S]*hasHistoryTripDetails\(r\)/);
+/*
+ * Kurs bez rozkładu (linia 30) ma `destination`/`firstStop`/`lastStop` = „—”,
+ * ale konkretny wóz — to zapisany przejazd, nie pusta próbka GPS. Filtr listy
+ * musi go wpuścić, inaczej historia linii 30 jest pusta mimo danych w D1.
+ */
+assert.match(
+  tripSource,
+  /hasHistoryTripDetails\(r\) \|\| hasHistoryTripText\(r\.vehicleId\)/,
+  "lista kursów pokazuje przejazdy bez nazw przystanków, ale z konkretnym pojazdem",
+);
+assert.doesNotMatch(
+  tripSource,
+  /records\.filter\(\(r\) => \(isPlanner \|\| !isPlannerOnlyLine\(r\.line\)\) && hasHistoryTripDetails\(r\)\)/,
+  "stara reguła „tylko rekordy z nazwami” już nie obowiązuje",
+);
+// Brak wspólnej historii ≠ brak kursów: panel musi to powiedzieć wprost.
+assert.match(
+  tripSource,
+  /loadHistoryWithStatus\(\)/,
+  "panel zna status odpowiedzi serwera, nie tylko listę rekordów",
+);
+assert.match(
+  tripSource,
+  /data-testid="history-remote-unavailable"/,
+  "panel ostrzega, gdy wspólna historia nie odpowiedziała",
+);
+assert.match(tripSource, /Spróbuj ponownie/, "ostrzeżenie daje ponowienie bez przeładowania");
 assert.match(tripSource, /history-selection-summary/);
 assert.match(tripSource, /history-trip-card/);
 assert.match(tripSource, /Poprzedni kurs/);

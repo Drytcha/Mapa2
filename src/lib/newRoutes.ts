@@ -1,0 +1,331 @@
+/**
+ * Planer nowych tras — trasy rysowane przez planistę po przystankach.
+ *
+ * Grupa jest **jedna i nazwana wprost**: „Nowe trasy (nieautoryzowane)”.
+ * Status siedzi w danych (`status: "nieautoryzowana"`), a nie tylko w nazwie
+ * grupy, żeby żaden widok nie mógł przypadkiem pokazać takiej trasy jako
+ * oficjalnej. Autoryzacja to osobny, świadomy krok — nie efekt uboczny zapisu.
+ *
+ * Podgląd dostaje każdy z linkiem (albo po zeskanowaniu kodu QR). Zapis wymaga
+ * klucza planisty, który nigdy nie trafia do repozytorium.
+ */
+import { resolveHistoryApiBase } from "./analyticsHistoryStore";
+import { idbGetKv, idbSetKv } from "./engine/storage";
+
+export const NEW_ROUTES_GROUP = "Nowe trasy (nieautoryzowane)";
+export const NEW_ROUTES_NOTICE = "NOWE TRASY, NIEAUTORYZOWANE";
+export const NEW_ROUTE_STATUS = "nieautoryzowana";
+export const NEW_ROUTE_STATUS_LABEL = "Nowa trasa — nieautoryzowana";
+
+/** Punkt trasy = przystanek z bazy (nazwa jest obowiązkowa). */
+export interface NewRoutePoint {
+  name: string;
+  lat: number;
+  lon: number;
+  stopId?: string | null;
+}
+
+export interface NewRouteRecord {
+  slug: string;
+  groupName: string;
+  line: string;
+  label: string;
+  note: string;
+  status: string;
+  points: NewRoutePoint[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface NewRouteDraft {
+  slug?: string;
+  line: string;
+  label?: string;
+  note?: string;
+  points: readonly NewRoutePoint[];
+}
+
+/** Odpowiedź `GET /api/new-routes` (lista) oraz `?slug=` (jedna trasa). */
+export interface NewRouteListResult {
+  ok: boolean;
+  dbConfigured: boolean;
+  groupName: string;
+  status: string;
+  routes: NewRouteRecord[];
+}
+
+/*
+ * ── Zdarzenia między mapą a panelem ──
+ *
+ * Panel jest osadzony głęboko w drzewie (`MapInfoSidebar` → widok), a mapa
+ * siedzi w rodzeństwie — przekazywanie referencji przez pół aplikacji byłoby
+ * trudniejsze do prześledzenia niż jedno nazwane zdarzenie. Nazwy są stałymi,
+ * więc literówka w jednym miejscu wyjdzie w typach i w testach, a nie dopiero
+ * wtedy, gdy planista nie może dodać przystanku.
+ */
+export const NEW_ROUTE_POINT_EVENT = "mapa2:new-route-point";
+/** `false` = panel otworzył się ponownie i poprzednia trasa nie jest już podglądana. */
+export const NEW_ROUTE_POINT_INPUT_EVENT = "mapa2:new-route-point-input";
+/** `event.detail` = `{ active: boolean }` — mapa wie, czy klik przystanku to punkt trasy. */
+export const NEW_ROUTE_PICK_EVENT = "mapa2:new-route-pick";
+
+export function isNewRoutePoint(value: unknown): value is NewRoutePoint {
+  if (!value || typeof value !== "object") return false;
+  const entry = value as Record<string, unknown>;
+  return (
+    typeof entry.name === "string" &&
+    entry.name.trim().length > 0 &&
+    Number.isFinite(Number(entry.lat)) &&
+    Number.isFinite(Number(entry.lon))
+  );
+}
+
+/** Klucz planisty w `localStorage` — użytkownik wpisuje go raz na urządzeniu. */
+const PLANNER_KEY_STORAGE = "mapa2:new-routes:planner-key";
+
+export function readPlannerKey(): string {
+  try {
+    return localStorage.getItem(PLANNER_KEY_STORAGE)?.trim() ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function writePlannerKey(value: string): void {
+  try {
+    const trimmed = value.trim();
+    if (trimmed) localStorage.setItem(PLANNER_KEY_STORAGE, trimmed);
+    else localStorage.removeItem(PLANNER_KEY_STORAGE);
+  } catch {
+    /* tryb prywatny — klucz zostaje tylko w pamięci wywołującego */
+  }
+}
+
+/**
+ * Bazowy adres API historii/planera. Ten sam Worker obsługuje oba API, więc
+ * korzystamy z jednej konfiguracji zamiast dokładać drugą zmienną środowiskową,
+ * której nikt by nie ustawił na produkcji.
+ */
+export function newRoutesApiBase(historyBase?: string | null): string {
+  // Bazę liczymy tą samą funkcją co historia: ona zna wyjątki (`self`, `off`,
+  // domena Workera, build statyczny na GitHub Pages). Druga, własna reguła
+  // rozjechałaby się z nią przy pierwszej zmianie konfiguracji.
+  const fallback =
+    historyBase !== undefined
+      ? (historyBase ?? "")
+      : (resolveHistoryApiBase(
+          import.meta.env.VITE_HISTORY_API_URL ?? "",
+          import.meta.env.VITE_STATIC_PAGES === "1",
+          typeof window !== "undefined" ? window.location.hostname : "",
+        ) ?? "");
+  const raw = (historyBase !== undefined ? (historyBase ?? "") : fallback).trim();
+  if (!raw) return "/api/new-routes";
+  const base = raw.replace(/\/+$/, "");
+  // `VITE_HISTORY_API_URL` wskazuje na `/api/history`; obcinamy CAŁE `/api/history`,
+  // inaczej powstaje `/api/api/new-routes`.
+  const root = base.endsWith("/api/history")
+    ? base.slice(0, -"/api/history".length)
+    : base.endsWith("/api")
+      ? base.slice(0, -"/api".length)
+      : base;
+  return `${root}/api/new-routes`;
+}
+
+function apiUrl(base: string, query?: Record<string, string>): string {
+  if (!query) return base;
+  const params = new URLSearchParams(query).toString();
+  return params ? `${base}?${params}` : base;
+}
+
+function sanitizePoint(raw: unknown): NewRoutePoint | null {
+  if (!raw || typeof raw !== "object") return null;
+  const entry = raw as Record<string, unknown>;
+  const lat = Number(entry.lat);
+  const lon = Number(entry.lon);
+  const name = typeof entry.name === "string" ? entry.name.trim() : "";
+  if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return {
+    name,
+    lat,
+    lon,
+    stopId: typeof entry.stopId === "string" ? entry.stopId : null,
+  };
+}
+
+/** Normalizacja trasy z API/JSON-a — odrzuca punkty bez nazwy lub współrzędnych. */
+export function sanitizeNewRoute(raw: unknown): NewRouteRecord | null {
+  if (!raw || typeof raw !== "object") return null;
+  const entry = raw as Record<string, unknown>;
+  const slug = typeof entry.slug === "string" ? entry.slug.trim() : "";
+  if (!slug) return null;
+  const points = Array.isArray(entry.points)
+    ? entry.points.map(sanitizePoint).filter((point): point is NewRoutePoint => point !== null)
+    : [];
+  const line = typeof entry.line === "string" ? entry.line.trim() : "";
+  return {
+    slug,
+    groupName:
+      typeof entry.groupName === "string" && entry.groupName.trim()
+        ? entry.groupName.trim()
+        : NEW_ROUTES_GROUP,
+    line,
+    label: typeof entry.label === "string" && entry.label.trim() ? entry.label.trim() : line,
+    note: typeof entry.note === "string" ? entry.note : "",
+    // Nie ufamy statusowi z zewnątrz: trasa spoza listy autoryzowanych jest
+    // nieautoryzowana, cokolwiek by twierdził payload.
+    status: NEW_ROUTE_STATUS,
+    points,
+    createdAt: Number(entry.createdAt ?? 0) || 0,
+    updatedAt: Number(entry.updatedAt ?? 0) || 0,
+  };
+}
+
+export type NewRoutesFetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+export interface LoadedNewRoutes {
+  routes: NewRouteRecord[];
+  /** `false` = nie udało się pobrać listy z serwera (widok musi to powiedzieć). */
+  remoteAvailable: boolean;
+  /** `false` = Worker nie ma podpiętej bazy (trasy nie są nigdzie zapisane). */
+  dbConfigured: boolean;
+}
+
+export async function loadNewRoutes(
+  base: string,
+  fetchImpl: NewRoutesFetch = fetch,
+  timeoutMs = 12_000,
+): Promise<LoadedNewRoutes> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(apiUrl(base), {
+      signal: controller.signal,
+      headers: { accept: "application/json" },
+    });
+    if (!res.ok) return { routes: [], remoteAvailable: false, dbConfigured: false };
+    const payload = (await res.json()) as Partial<NewRouteListResult> & { routes?: unknown };
+    const routes = Array.isArray(payload.routes)
+      ? payload.routes
+          .map(sanitizeNewRoute)
+          .filter((route): route is NewRouteRecord => route !== null && route.points.length >= 2)
+      : [];
+    return {
+      routes,
+      remoteAvailable: true,
+      dbConfigured: payload.dbConfigured === true,
+    };
+  } catch {
+    return { routes: [], remoteAvailable: false, dbConfigured: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export type NewRouteLoad =
+  { state: "found"; route: NewRouteRecord } | { state: "missing" } | { state: "unavailable" };
+
+/** Jedna trasa po `slug` — to jest ścieżka użytkownika, który zeskanował QR. */
+export async function loadNewRoute(
+  base: string,
+  slug: string,
+  fetchImpl: NewRoutesFetch = fetch,
+  timeoutMs = 12_000,
+): Promise<NewRouteLoad> {
+  if (!isNewRouteSlug(slug)) return { state: "missing" };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(apiUrl(base, { slug }), {
+      signal: controller.signal,
+      headers: { accept: "application/json" },
+    });
+    if (res.status === 404) return { state: "missing" };
+    if (!res.ok) return { state: "unavailable" };
+    const payload = (await res.json()) as { route?: unknown };
+    const route = sanitizeNewRoute(payload.route);
+    if (!route || route.points.length < 2) return { state: "missing" };
+    return { state: "found", route };
+  } catch {
+    return { state: "unavailable" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function isNewRouteSlug(value: unknown): value is string {
+  return typeof value === "string" && /^[2-9A-HJKMNP-Z]{6,24}$/.test(value);
+}
+
+export type SaveNewRouteResult =
+  | { state: "saved"; route: NewRouteRecord }
+  | { state: "unauthorized" }
+  | { state: "not-configured" }
+  | { state: "error"; message: string };
+
+export async function saveNewRoute(
+  base: string,
+  draft: NewRouteDraft,
+  plannerKey: string,
+  fetchImpl: NewRoutesFetch = fetch,
+): Promise<SaveNewRouteResult> {
+  if (!plannerKey.trim()) return { state: "unauthorized" };
+  try {
+    const res = await fetchImpl(base, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-planner-key": plannerKey.trim(),
+      },
+      body: JSON.stringify({
+        slug: draft.slug,
+        groupName: NEW_ROUTES_GROUP,
+        line: draft.line,
+        label: draft.label,
+        note: draft.note ?? "",
+        status: NEW_ROUTE_STATUS,
+        points: draft.points,
+      }),
+    });
+    if (res.status === 401) return { state: "unauthorized" };
+    if (res.status === 503) return { state: "not-configured" };
+    if (!res.ok) {
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      return { state: "error", message: payload.error ?? `HTTP ${res.status}` };
+    }
+    const payload = (await res.json().catch(() => ({}))) as { route?: unknown };
+    const route = sanitizeNewRoute(payload.route);
+    if (!route) return { state: "error", message: "Serwer nie zwrócił zapisanej trasy" };
+    await rememberOwnSlug(route.slug);
+    return { state: "saved", route };
+  } catch (error) {
+    return { state: "error", message: error instanceof Error ? error.message : "Błąd sieci" };
+  }
+}
+
+/**
+ * Trasy zapisane z tej przeglądarki. Serwer może być nieosiągalny (albo trasa
+ * może zostać usunięta), a planista i tak musi widzieć, co już opublikował.
+ * To tylko spis linków — pełna trasa zawsze przychodzi z serwera.
+ */
+const OWN_SLUGS_KV = "new-routes:own-slugs";
+
+export async function loadOwnSlugs(): Promise<string[]> {
+  const stored = await idbGetKv<unknown>(OWN_SLUGS_KV);
+  return Array.isArray(stored) ? stored.filter(isNewRouteSlug) : [];
+}
+
+async function rememberOwnSlug(slug: string): Promise<void> {
+  const current = await loadOwnSlugs();
+  if (current.includes(slug)) return;
+  await idbSetKv(OWN_SLUGS_KV, [slug, ...current].slice(0, 200));
+}
+
+/** Link do udostępnienia — ścieżka `/nowe-trasy/<slug>` z zachowanym `base`. */
+export function newRouteSharePath(base: string, slug: string): string {
+  return `${base.replace(/\/+$/, "")}/nowe-trasy/${slug}`;
+}
+
+export function newRouteShareUrl(base: string, slug: string, origin = ""): string {
+  return `${origin}${newRouteSharePath(base, slug)}`;
+}

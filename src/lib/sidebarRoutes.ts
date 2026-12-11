@@ -10,6 +10,7 @@ export const SIDEBAR_PATHS = {
   kursowki: "kursowki",
   analytics: "analitycs", // Preserve existing links.
   history: "historia",
+  newRoutes: "nowe-trasy",
   settings: "ustawienia",
   visibility: "widocznosc",
   location: "lokalizacja",
@@ -24,6 +25,21 @@ export function sidebarViewFromPath(pathname: string, base: string): RoutableVie
     if (path === `${prefix}/${slug}`) return view as RoutableView;
   }
   return null;
+}
+
+/**
+ * Kod konkretnej trasy z adresu: `/nowe-trasy/<kod>` albo `/nowe-trasy/<kod>/`.
+ *
+ * Link jest jedyną rzeczą, którą dostaje osoba skanująca QR, więc musi działać
+ * także z ukośnikiem na końcu i z parametrami zapytania (np. `?utm_source=qr`).
+ */
+export function newRouteSlugFromPath(pathname: string, base: string): string | null {
+  const prefix = `${base.replace(/\/+$/, "")}/${SIDEBAR_PATHS.newRoutes}`;
+  const path = pathname.replace(/\/+$/, "");
+  if (!path.startsWith(`${prefix}/`)) return null;
+  const slug = path.slice(prefix.length + 1);
+  if (!slug || slug.includes("/")) return null;
+  return slug;
 }
 
 export function sidebarPath(base: string, view: RoutableView | "home"): string {

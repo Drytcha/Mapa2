@@ -6,14 +6,37 @@ import {
   type HistoricalTripRecord,
   type StopObservation,
   type StopVisit,
+  type VehiclePositionObservation,
 } from "@/lib/analyticsHistoryStore";
 import { matchObservedTrip } from "@/lib/observedTripMatch";
 import {
   matchHistoricalScheduledStops,
+  matchHistoricalScheduledStopsByLine,
   type HistoricalScheduledStop,
 } from "@/lib/historyTripStops";
 import { matchStopProximity, type StopProximity } from "@/lib/stopProximity";
 import TripStopTimeline from "./TripStopTimeline";
+
+/**
+ * Miejsce pierwszej obserwacji kursu — potrzebne, żeby wybrać kierunek kursu
+ * z rozkładu, gdy źródło nie podaje `headsign` (linia 30). Bierzemy najwcześniejszą
+ * pozycję z tego dnia; kurs zaczyna się tam, gdzie wóz pojawił się pierwszy raz.
+ */
+function firstOrigin(
+  positions: readonly VehiclePositionObservation[] | null,
+  record: HistoricalTripRecord,
+): { lat: number; lon: number } | null {
+  let best: VehiclePositionObservation | null = null;
+  for (const position of positions ?? []) {
+    if (position.dateId !== record.dateId) continue;
+    if (position.line.trim().toUpperCase() !== record.line.trim().toUpperCase()) continue;
+    if (!Number.isFinite(position.latitude) || !Number.isFinite(position.longitude)) continue;
+    if (position.observedMs < record.firstSeenMs - 30 * 60_000) continue;
+    if (position.observedMs > record.firstSeenMs + 30 * 60_000) continue;
+    if (!best || position.observedMs < best.observedMs) best = position;
+  }
+  return best ? { lat: best.latitude, lon: best.longitude } : null;
+}
 
 export default function HistoricalTripDetail({ record }: { record: HistoricalTripRecord }) {
   const [stops, setStops] = useState<HistoricalScheduledStop[] | null>(null);
@@ -34,7 +57,8 @@ export default function HistoricalTripDetail({ record }: { record: HistoricalTri
     const sourceTripId = record.id.startsWith(prefix) ? record.id.slice(prefix.length) : "";
     void Promise.allSettled([
       import("@/lib/engine/gtfsStore").then(({ ensureGtfsSeeded }) => ensureGtfsSeeded()),
-      loadVehiclePositions(record.vehicleId, record.dateId),
+      // Linia zawęża zapytanie: wóz zmienia linię w ciągu dnia, a kurs ma jedną.
+      loadVehiclePositions(record.vehicleId, record.dateId, record.line),
       loadStopObservations({
         fromDate: record.dateId,
         toDate: record.dateId,
@@ -64,19 +88,36 @@ export default function HistoricalTripDetail({ record }: { record: HistoricalTri
         );
         if (storeResult.status !== "fulfilled") return;
         const base = storeResult.value.base;
+        const positions = positionsResult.status === "fulfilled" ? positionsResult.value : null;
+        const attachProximity = (plan: HistoricalScheduledStop[]) => {
+          if (!positions) return;
+          setProximity(
+            matchStopProximity(plan, positions, {
+              tripId: sourceTripId,
+              vehicleId: record.vehicleId,
+              line: record.line,
+              dateId: record.dateId,
+            }),
+          );
+        };
         const direct = matchHistoricalScheduledStops(record, base);
         if (direct) {
-          if (positionsResult.status === "fulfilled" && positionsResult.value) {
-            setProximity(
-              matchStopProximity(direct, positionsResult.value, {
-                tripId: sourceTripId,
-                vehicleId: record.vehicleId,
-                line: record.line,
-                dateId: record.dateId,
-              }),
-            );
-          }
+          attachProximity(direct);
           setStops(direct);
+          return;
+        }
+        /*
+         * Kurs bez numeru w źródle (linia 30: `tripId: null`, `upcomingStops: []`).
+         * Identyfikator w D1 to `30_<kierunek>_<slot>`, więc dopasowania po
+         * numerze kursu nie ma i karta zostawała pusta. Bierzemy kurs z rozkładu
+         * po linii, kierunku (pierwszy przystanek przy pierwszej pozycji wozu)
+         * i godzinie startu — to wciąż rozkład, nie szacunek.
+         */
+        const origin = firstOrigin(positions, record);
+        const byLine = matchHistoricalScheduledStopsByLine(record, base, origin);
+        if (byLine) {
+          attachProximity(byLine);
+          setStops(byLine);
           return;
         }
         const candidate = matchObservedTrip(base, matching);
@@ -85,6 +126,7 @@ export default function HistoricalTripDetail({ record }: { record: HistoricalTri
           { ...record, id: `${prefix}${candidate}` },
           base,
         );
+        if (planned) attachProximity(planned);
         setStops(planned);
         setEstimated(Boolean(planned));
       })
