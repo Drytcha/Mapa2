@@ -106,7 +106,9 @@ export async function ensureGtfsSeeded(): Promise<GtfsMemoryStore | null> {
 }
 
 async function downloadGtfs(): Promise<Uint8Array | null> {
-  for (const url of [GTFS_PRIMARY_URL, GTFS_FALLBACK_URL]) {
+  // Kolejność: lokalna paczka (scripts/fetch-gtfs.sh) -> oficjalny full -> fallback.
+  const localUrl = `${import.meta.env.BASE_URL}gtfs/gtfs-full.zip`;
+  for (const url of [localUrl, GTFS_PRIMARY_URL, GTFS_FALLBACK_URL]) {
     try {
       const res = await fetchWithRetry(
         url,

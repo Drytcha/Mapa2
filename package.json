@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "postbuild": "node scripts/postbuild-static.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 5173",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src worker --max-warnings 35",
@@ -13,11 +14,15 @@
     "test": "npm run typecheck && npm run test:unit",
     "test:unit": "vitest run",
     "test:vitest": "vitest run",
-    "check:env": "node scripts/check-env.mjs"
+    "check:env": "node scripts/check-env.mjs",
+    "fetch:gtfs": "bash scripts/fetch-gtfs.sh"
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/manrope": "^5.3.2",
     "clsx": "2.1.1",
     "fflate": "0.8.2",
+    "jspdf": "^4.2.1",
     "leaflet": "1.9.4",
     "lucide-react": "1.75.0",
     "react": "19.2.3",
@@ -36,7 +41,6 @@
     "eslint": "9.39.1",
     "eslint-plugin-react-hooks": "5.2.0",
     "eslint-plugin-react-refresh": "0.4.20",
-    "jspdf": "4.2.1",
     "prettier": "3.6.2",
     "tailwindcss": "4.1.13",
     "tsx": "4.21.0",

@@ -1,0 +1,31 @@
+name: Odświeżenie przystanków (GTFS)
+
+on:
+  schedule:
+    - cron: "7 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pobranie migawki przystanków
+        run: bash scripts/fetch-gtfs.sh --stops-only
+      - name: Commit, jeśli coś się zmieniło
+        run: |
+          if git diff --quiet src/data/walbrzych-official-stops.json; then
+            echo "Bez zmian."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add src/data/walbrzych-official-stops.json
+            git commit -m "chore: odświeżono migawkę przystanków z GTFS"
+            git push
+          fi

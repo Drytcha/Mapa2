@@ -7,6 +7,7 @@ import {
   downloadText,
 } from "../../lib/engine/dutyRoster";
 import { serviceDateId, formatClock } from "../../lib/core/time";
+import { exportPdf } from "../../lib/pdfExport";
 import type { BrigadeItem } from "../../lib/types";
 import { Button, EmptyState, ErrorState, Pill } from "../UI";
 
@@ -120,7 +121,7 @@ export function KursowkiPanel() {
               </li>
             ))}
           </ul>
-          <div className="mt-2 flex gap-2">
+          <div className="mt-2 flex flex-wrap gap-2">
             <Pill>Źródło: GTFS block_id</Pill>
             <Button
               variant="secondary"
@@ -132,6 +133,32 @@ export function KursowkiPanel() {
               }
             >
               CSV brygady
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                void exportPdf({
+                  filename: `brygada-${detail.item.duty.replace("/", "-")}.pdf`,
+                  heading: `Brygada ${detail.item.duty} — linia ${detail.item.line}`,
+                  meta: [
+                    `Przewoźnik: ${detail.item.operator === "mzuk" ? "MZUK" : detail.item.operator === "ska" ? "ŚKA" : "Inny"}`,
+                    `Zakres: ${formatClock(detail.item.firstMs)} – ${formatClock(detail.item.lastMs)} · ${detail.item.trips} kursów · ${detail.item.km} km`,
+                    `Dzień rozkładowy: ${serviceDateId(Date.now())}`,
+                  ],
+                  sections: [
+                    {
+                      title: "Kursy",
+                      rows: detail.trips.map(
+                        (t) =>
+                          `${formatClock(t.startMs)} – ${formatClock(t.endMs)} · ${t.line} → ${t.headsign || "—"}`,
+                      ),
+                    },
+                  ],
+                  note: "Wygenerowano z własnego rostera MapPlaner (GTFS block_id). Hipotezy GPS nie są tu prezentowane jako potwierdzone.",
+                });
+              }}
+            >
+              PDF brygady
             </Button>
           </div>
         </div>
