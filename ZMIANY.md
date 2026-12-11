@@ -1,5 +1,40 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0w. Opóźnienia na pętli: kurs kończy się po zawróceniu (12/12)
+
+**Objaw.** Linia 30 zaczęła wreszcie zapisywać przejazdy, ale w panelu widniały
+„opóźnienia” rzędu **+48 min**, `dwell` 3540 s i kursy jadące godzinę.
+
+**Problem.** Linia 30 to pętla: wóz dojeżdża do Świebodzic, stoi tam 40 minut
+i wraca. Plan szacowany jest **monotoniczny wzdłuż trasy**, więc po zawróceniu
+detektor dalej „jechał” w tę samą stronę — plan uciekał do przodu, a każdy
+przejazd po powrocie dostawał opóźnienie równe postojowi na pętli.
+
+**Poprawka.** Kurs szacowany kończy się w dwóch nowych przypadkach:
+
+- **zawrócenie** — najbliższy przystanek planu leży teraz wyraźnie _przed_ tym,
+  do którego wóz ostatnio się zbliżał (w promieniu 100 m). Nowy kurs liczy się od
+  bieżącej pozycji i dostaje własny `trip_id`, więc jego opóźnienia startują od zera;
+- **nowy identyfikator zawiera wóz** (`estimated:<linia>:<woz>:<start>`) — dwa wozy
+  tej samej linii ruszające w tej samej minucie w przeciwne strony dzieliły jeden
+  plan, więc plan kierunku A trafiał do wozu jadącego w kierunku B (±30–50 min).
+
+Dodatkowo postój dłuższy niż 15 min nie jest już „obsługą przystanku”
+(`MAX_DWELL_MS`): to przerwa na pętli, więc moment przyjazdu jest nieznany,
+a nie „wczoraj”.
+
+**Pomiar** (`scripts/test-cloudflare-worker.ts`, 48 prawdziwych pozycji wozu #24):
+
+| Wariant        | Przejazdy          | Opóźnienia                                 |
+| -------------- | ------------------ | ------------------------------------------ |
+| przed poprawką | 20                 | 1–6 min, po powrocie **+23 min** i rosnące |
+| po poprawce    | 20 + kurs powrotny | 1–6 min na obu nogach, drugi kurs osobny   |
+
+Test regresyjny dokłada nogę powrotną (ten sam przebieg w drugą stronę, 40 min
+później) i pilnuje, że opóźnienia zostają w granicach ±15 min oraz że powstaje
+**nowy** kurs. Weryfikacja wstecz: po wyłączeniu wykrywania zawrócenia test
+czerwienieje (`+16…+23 min`), więc strażnik naprawdę pilnuje tej poprawki.
+
 ## 0v. Cron sam odtwarza historię, gdy feed milczy (12/12)
 
 **Objaw.** Po wdrożeniu 0u linia 30 nadal nie miała ani jednego zdarzenia

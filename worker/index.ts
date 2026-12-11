@@ -152,6 +152,13 @@ interface RawZbiorkomPosition {
  */
 const ESTIMATED_TRIP_MS = 45 * 60_000;
 
+/**
+ * Promień, w którym uznajemy, że wóz jest **przy** przystanku z planu — używany
+ * do wykrycia zawrócenia na pętli. Pętla w Świebodzicach ma peron i plac
+ * zawracania kilkadziesiąt metrów od siebie, a GPS w mieście dryfuje.
+ */
+const TURNAROUND_M = 100;
+
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
@@ -555,8 +562,60 @@ export async function storeStopVisits(
       observedMs >= previousStart &&
       observedMs - previousStart <= ESTIMATED_TRIP_MS * 1.5;
     const startMs = continues ? previousStart : observedMs;
-    const tripId = `estimated:${line}:${startMs}`;
-    const stored = continues ? storedPlans.get(tripId) : undefined;
+    const continuingId = `estimated:${line}:${vehicleId}:${startMs}`;
+    const stored = continues ? storedPlans.get(continuingId) : undefined;
+    /*
+     * Kurs kończy się też wtedy, gdy wóz **zawrócił**: plan jest monotoniczny
+     * wzdłuż trasy, więc jeśli najbliższy przystanek planu leży teraz wyraźnie
+     * *przed* tym, do którego wóz ostatnio się zbliżał, to jest już druga strona
+     * pętli. Bez tego autobus na pętli jechał jednym kursem przez godzinę,
+     * a przejazd po zawróceniu dostawał +48 min opóźnienia.
+     */
+    const reversed =
+      Boolean(stored) &&
+      state !== null &&
+      (() => {
+        const own = { lat: location[1], lon: location[0] };
+        let nearest = -1;
+        let bestDistance = Number.POSITIVE_INFINITY;
+        stored!.forEach((stop, index) => {
+          const distance = distanceCoords(own.lat, own.lon, stop.lat, stop.lon);
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            nearest = index;
+          }
+        });
+        return nearest >= 0 && bestDistance <= TURNAROUND_M && nearest < state!.nextSequence - 1;
+      })();
+    /*
+     * Wóz jest częścią identyfikatora. Dwa wozy tej samej linii, ruszające
+     * w tej samej minucie w przeciwne strony, dzieliły wcześniej jeden
+     * `estimated:30:<start>` — a z nim **jeden plan**. Plan kierunku A trafiał
+     * do wozu jadącego w kierunku B, więc „opóźnienia” wychodziły po ±30–50 min.
+     */
+    const tripId = reversed ? `estimated:${line}:${vehicleId}:${observedMs}` : continuingId;
+    if (reversed && state !== null) {
+      /*
+       * Nowy kurs po zawróceniu liczymy od bieżącej pozycji, ale ten sam
+       * identyfikator zostaje zapisany w `vehicle_progress` — inaczej kolejny
+       * tick policzyłby go jeszcze raz i detektor nigdy nie zobaczyłby ruchu.
+       */
+      estimated.set(vehicleId, {
+        stops:
+          estimateLineSchedule(
+            line,
+            { lat: location[1], lon: location[0] },
+            observedMs,
+            observedMs + ESTIMATED_TRIP_MS,
+            typeof pos.bearing === "number" ? pos.bearing : null,
+          ) ?? [],
+        startMs: observedMs,
+      });
+      if (!estimated.get(vehicleId)!.stops.length) estimated.delete(vehicleId);
+      else
+        plansToStore.push({ tripId, plan: estimated.get(vehicleId)!.stops, createdMs: observedMs });
+      continue;
+    }
     if (stored) {
       estimated.set(vehicleId, { stops: stored, startMs });
       continue;
@@ -619,7 +678,7 @@ export async function storeStopVisits(
       samples.push({
         vehicleId,
         line,
-        tripId: `estimated:${line}:${estimate.startMs}`,
+        tripId: `estimated:${line}:${vehicleId}:${estimate.startMs}`,
         observedMs,
         lat: location[1],
         lon: location[0],
