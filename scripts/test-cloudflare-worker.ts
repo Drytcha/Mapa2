@@ -597,6 +597,27 @@ const fakeDb = {
         },
         async run() {
           if (sql.includes("DELETE FROM vehicle_progress")) progress.delete(String(values[0]));
+          // Sprzątanie wierszy ze starego formatu kursu (`estimated:<linia>:<start>`
+          // bez wozu) — dokładnie ten sam warunek, co w D1.
+          if (sql.includes("DELETE FROM stop_visits")) {
+            const [vehicleId, fromDate, toDate, sinceMs] = values as [
+              string,
+              string,
+              string,
+              number,
+            ];
+            for (const [key, row] of visits) {
+              const tripId = String(row[4]);
+              if (
+                String(row[3]) === vehicleId &&
+                String(row[0]) >= fromDate &&
+                String(row[0]) <= toDate &&
+                Number(row[9]) >= sinceMs &&
+                /^estimated:[^:]+:\d+$/.test(tripId)
+              )
+                visits.delete(key);
+            }
+          }
           return {};
         },
       };
@@ -825,10 +846,38 @@ const fakeDb = {
       }),
     });
   });
+  /*
+   * Stary format kursu (`estimated:30:<start>` — bez wozu) niósł opóźnienia
+   * ±50 min, bo dwa wozy dzieliły jeden plan. Po odtworzeniu nie może zostać
+   * w oknie, które właśnie przeliczamy.
+   */
+  const legacyKey = "2026-12-11|8|30|24|estimated:30:1796964500000|3";
+  visits.set(legacyKey, [
+    "2026-12-11",
+    8,
+    "30",
+    "24",
+    "estimated:30:1796964500000",
+    3,
+    "Wrocławska - Szczawienko",
+    null,
+    1796964600000,
+    1796964600000,
+    null,
+    null,
+    1796964540000,
+    1796964600000,
+    null,
+    48,
+    "next_advanced",
+  ]);
+  const beforeCleanup = visits.size;
   const loop = await call("from=2026-12-11&to=2026-12-11&line=30&commit=1", {
     "x-history-rebuild-key": "secret-key",
   });
   assert.equal(loop.status, 200);
+  assert.ok(!visits.has(legacyKey), "wiersze starego formatu znikają z przeliczanego okna");
+  assert.ok(visits.size >= beforeCleanup - 1, "sprzątanie nie zabiera świeżych przejazdów");
   const tripIds = [...visits.values()].map((values) => String(values[4]));
   assert.ok(
     new Set(tripIds).size >= 2,
