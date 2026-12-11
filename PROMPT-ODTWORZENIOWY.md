@@ -14,6 +14,15 @@ architektoniczną. Jeśli coś jest niejednoznaczne — sekcje zawierają oznacz
 **[WERYFIKUJ]** (obecny kod robi tak, ale to warto świadomie potwierdzić) oraz
 **[DO POPRAWY]** (obecny kod robi to źle albo niespójnie — zbuduj docelowo).
 
+**Wymóg nadrzędny (czytaj przed sekcją 1):** aplikacja musi **sama pobierać
+surowe dane GPS autobusów z Wałbrzycha** z publicznego feedu i **z tych pozycji
+wyprowadzać dane pochodne** — brygadę/kursówkę, opóźnienie, prędkość, przebieg
+kursu, przejazdy przystanków — zamiast czekać, aż ktoś poda je gotowe. To jest
+sedno produktu, a nie dodatek: sekcja **5.3** opisuje pełny, sześcioetapowy potok
+„surowe GPS → brygada” wraz z regułami dowodowymi i progami. Żadna inna część
+aplikacji nie może tworzyć kodu brygady ani interpretować surowego sygnału
+samodzielnie.
+
 Wszystkie teksty interfejsu, komunikaty błędów, etykiety i nazwy plików eksportów
 pisz **po polsku** (z polskimi znakami diakrytycznymi). Kod, identyfikatory, nazwy
 zmiennych i komentarze w kodzie — po angielsku lub po polsku, konsekwentnie w obrębie
@@ -42,6 +51,29 @@ grup użytkowników:
    audyt jakości tras, porównanie rozkładów (diff NS/NH), eksport kursówek do PDF/CSV,
    eksport własnego GTFS (builder), analityka opóźnień, warianty S1–S4 („linie
    planistyczne”), publikacja korekt tras przez GitHub API, raporty, logowanie.
+
+### 1.1a Skąd biorą się dane (i co jest z czego wyprowadzane)
+
+Jedynym źródłem danych o pojazdach jest **publiczny strumień pozycji GPS**
+(`api.zbiorkom.live`, bbox Wałbrzycha) plus **GTFS** (rozkład) i **GTFS-RT**
+(podpisy kursów). Feed **nie podaje** brygady, przewoźnika, prędkości ani
+potwierdzonego kursu — te wartości aplikacja musi **wyprowadzić sama**:
+
+| Dana w UI | Skąd | Metoda |
+|---|---|---|
+| Pozycja, kierunek jazdy | feed `positions` | bezpośrednio (`location`, `bearing`) |
+| Linia i kolor | feed `routeName` + tabela barw | normalizacja + mapa kolorów |
+| **Brygada / kursówka** | **wyprowadzona** | 8 dowodów, rozstrzygnięcie 1:1 (sekcja 5.3) |
+| **Opóźnienie** | feed `delay` lub GTFS-RT | walidacja `hasUsableDelay`, milisekundy → sekundy |
+| **Prędkość** | **wyprowadzona** | dwa kolejne fixy GPS (sekcja 5.3, etap ③) |
+| **Przebieg kursu / następne przystanki** | feed `upcomingStops` + GTFS | scalenie z rozkładem |
+| **Przejazd przystanku (fakt)** | **wyprowadzony** | detektor `next_advanced`/`dwell` (sekcja 5.12) |
+| Przewoźnik (MZUK/ŚKA) | **wyprowadzony** | numer taborowy + nadpisania ręczne |
+| Model pojazdu | **wyprowadzony** | numer taborowy (heurystyka) |
+
+To rozróżnienie („co dostajemy” vs „co wyliczamy”) musi być widoczne w kodzie
+jako granica modułów: `gtfsRt.ts` (pobranie + walidacja), `fleetEnrich.ts`
+(wzbogacenie), `dutyResolver.ts` (brygady), `passageDetector.ts` (przejazdy).
 
 Aplikacja jest **statyczną stroną** (GitHub Pages lub Cloudflare Workers): cała logika,
 parsowanie GTFS, planowanie podróży i trwała baza działają w przeglądarce (Web Worker
@@ -344,6 +376,9 @@ Zasady (zachowaj dokładnie, opisane w `src/lib/sidebarRoutes.ts`):
 GTFS zip ──► gtfsWorker (parse) ──► IndexedDB (parsed maps) ──► gtfsStore (cache w RAM)
 GTFS-RT  ──► dekoder protobuf ──► runtimeHub (fleet snapshot) ──► useLiveFleetState ──► UI
 positions ──┘  (retry+timeout)     (event bus, LRU+TTL, dedupe)
+   │
+   └─► pipeline 6 etapów (sekcja 5.3): walidacja → wzbogacenie → dowody brygady
+       → przypisanie 1:1 → IndexedDB/D1 → UI (dutyCode + dutyStatus + dutyNote)
 OSRM/Nominatim/Overpass ──► PersistentCache (RAM+IDB, TTL) ──► geo/planer/Overpass
 localStorage ──► preferencje (rola, motyw, styl, widoczność, textScale, ulubione, ostatnia trasa)
 IndexedDB ──► historia kursów lokalna + obserwacje + cache ZTP
@@ -476,6 +511,8 @@ interface ProfileMetrics { id: VehicleId; name?: string; short?: string;
 
 type WalbrzychOperatorKey = "mzuk" | "ska" | "other";
 
+// Pola duty* wypełnia WYŁĄCZNIE resolver z sekcji 5.3; etap wzbogacenia zostawia
+// dutyCode: null, dutyStatus: "unresolved", kursowka: "".
 interface LiveBusVehicle {
   vehicleId: string; model: string | null;
   operatorKey: WalbrzychOperatorKey; operatorName: string;
@@ -729,8 +766,226 @@ dodatkowo wykrywa stary schemat i wykonuje migrację sam (`delayColumnsNeedMigra
 6. `recordLiveVehiclesToHistory` przy każdym snapshotcie: zapis/aktualizacja rekordu
    kursu (sekcja 4.3). Kursy techniczne (`PRZ`, `WY`, `ZJ`) wyłączone. Rekord
    z `delaySource === "trip-update"` nie tworzy pomiaru.
+7. **Krok 3 to tylko wzbogacenie** — brygada nie powstaje tutaj. Cały łańcuch
+   „surowe GPS → walidacja → dowody → rozstrzygnięcie 1:1 → persystencja” jest
+   opisany osobno i szczegółowo w **sekcji 5.3**; implementuj go jako jedyny
+   właściciel pola `dutyCode`/`dutyStatus`.
 
-### 5.3 Dokładność opóźnień (semantyka UI)
+### 5.3 Potok „surowe GPS → brygada” (najważniejsza logika domenowa)
+
+To jest sedno aplikacji: z **niczego więcej niż publiczny strumień pozycji GPS**
+(plus rozkład GTFS i GTFS-RT) system ma wyprowadzić, który wóz jedzie którą
+brygadą, jaka jest jego linia, opóźnienie, prędkość i przebieg kursu. Zbuduj to
+jako **jawny, testowalny łańcuch** o sześciu etapach. Każdy etap jest czystą
+funkcją (wejście → wyjście), każdy ma własne testy, a UI widzi wyłącznie wynik
+ostatniego — nigdy nie skleja pól samodzielnie.
+
+```
+① POBRANIE      HTTP → JSON/Protobuf (surowy rekord, zero interpretacji)
+② WALIDACJA     odrzuć śmieci, znormalizuj typy            → RawFix
+③ WZBOGACENIE   operator, model, kolor, opóźnienie, prędkość → LiveBusVehicle (bez brygady)
+④ DOWODY        GTFS-RT trip, okno rozkładu, sygnał wozu    → DutyEvidence[]
+⑤ ROZSTRZYGNIĘCIE  przypisanie 1:1 wóz↔brygada              → dutyCode + dutyStatus
+⑥ PERSYSTENCJA  IDB/D1 + historia + UI                      → wpis z dowodem
+```
+
+#### Etap ① Pobranie surowych danych
+
+Dwa niezależne źródła, pobierane **równolegle**, każde z własną polityką
+ponowień. Nie łącz ich w jeden `Promise.all` z jednym `catch` — awaria jednego
+nie może wyłączyć drugiego.
+
+| Źródło | URL | Format | Rola |
+|---|---|---|---|
+| Pozycje GPS | `https://api.zbiorkom.live/api6-open/walbrzych/positions/16.00,50.55,16.60,50.95` | JSON `{ positions: [...] }` | **obowiązkowe** — bez niego nie ma mapy |
+| Feed GTFS-RT | `https://api.zbiorkom.live/api6-open/walbrzych/gtfsRealtime/default/vehiclePositions,tripUpdates` | Protobuf (binarne) | opcjonalne — dowód kursu (tripId) |
+
+Zasady pobierania (dokładne wartości, przetestowane na tym feedzie):
+
+```ts
+// Pozycje: 3 próby, backoff 300 ms, timeout 7 s, nagłówek cache: "no-store"
+const pos = await fetchWithRetry(POSITIONS_URL, { cache: "no-store" },
+  { attempts: 3, baseDelayMs: 300, timeoutMs: 7_000 });
+// GTFS-RT: 3 próby, backoff 350 ms, timeout 6 s
+// (feed zwraca 429/503 przy burstach — bez ponowień giną podpisy kursów)
+```
+
+- **Cache pozycji 3 s** (`LIVE_CACHE_TTL_MS = 3_000`) i **deduplikacja
+  równoległych wywołań** jednym `Promise` (`liveInFlight`): interwał UI nie może
+  generować dwóch requestów HTTP.
+- **Osobny cache GTFS-RT 8 s** (`RT_CACHE_TTL_MS = 8_000`) — trip updates zmieniają
+  się rzadziej niż pozycje, więc jedno pobranie protobufu obsługuje ~3 cykle pozycji.
+- **Polityka pollingu sterowana popytem** (`setFleetDemand`): `2 500 ms` gdy
+  otwarta jest karta pojedynczego autobusu, `4 000 ms` gdy widoczna warstwa floty,
+  `20 000 ms` (heartbeat) gdy wszystko ukryte, `null` = pauza gdy karta w tle
+  (`document.hidden`). Backoff po błędach mnoży interwał; powrót z tła wymusza
+  natychmiastowe odświeżenie.
+- **Nie loguj pełnych URL-i** (bbox jest w ścieżce) ani nagłówków w `console.error`.
+
+#### Etap ② Walidacja i normalizacja (każdy rekord osobno)
+
+Odrzucenie jednego rekordu **nigdy** nie może wywalić całej partii. Reguły:
+
+| Pole źródła | Reguła | Wartość przy naruszeniu |
+|---|---|---|
+| `vehicle.id` | `String(...).trim()`, niepuste | odrzuć rekord |
+| `location` | tablica `[lon, lat]`, oba `Number.isFinite` | odrzuć rekord |
+| `location` (zakres) | `lon ∈ [-180,180]`, `lat ∈ [-90,90]`, nie `(0,0)` | odrzuć rekord |
+| `timestamp` | liczba skończona, `≥ now − 120 000`, `≤ now + 30 000` | rekord **nieświeży**: pokaż na mapie jako „brak łączności”, ale nie licz opóźnienia/prędkości/historii |
+| `routeName` | `trim()`, puste → `""` | wóz bez linii: widoczny, ale bez brygady |
+| `brigade` | `trim()`; `"0"`/`""`/`"null"` → brak sygnału | `brigade=""`, `rawBrigade=""` |
+| `delay` | **milisekundy**; konwersja `Math.round(delay / 1000)` | `delayKnown=false`, nie `0` |
+| `bearing` | liczba, w przeciwnym razie `null` | `null` |
+| `routeColor` | uzupełnij brakujący `#`, brak → `#0d4f3b` | fallback |
+| `upcomingStops` | tablica; sortuj po `sequence` rosnąco | `[]` |
+
+**`delay: 0` nie jest pomiarem.** Reguła `hasUsableDelay(pos)`: opóźnienie jest
+użyteczne tylko gdy `delay` jest liczbą **i** rekord ma `headsign` albo niepusty
+`upcomingStops`. Linia 30 wysyła `delay: 0` bez tych pól — wtedy opóźnienie jest
+**nieznane** (`null`), a nie „punktualnie”. To rozróżnienie MUSI przetrwać do UI,
+bazy i API (sekcja 5.4).
+
+Surowy rekord zachowuj **w całości** (`raw_json` w D1) — to jedyny sposób, żeby
+po zmianie logiki przeliczyć historię bez czekania na nowe dane.
+
+#### Etap ③ Wzbogacenie (deterministyczne, bez sieci)
+
+Wejście: `RawFix`. Wyjście: `LiveBusVehicle` **bez żadnego kodu brygady**.
+
+1. **Operator** — wyłącznie z numeru taborowego (feed nie podaje przewoźnika
+   rzetelnie): MZUK `01–20` (wodorowe) i `201–204`; ŚKA `3xx–5xx`; reszta `other`.
+   Nadpisanie ręczne użytkownika (`localStorage`, mapa `vehicleId → operator`)
+   ma pierwszeństwo i ustawia `operatorSource: "manual"`. Model pojazdu
+   wyprowadź z tego samego przedziału numerów (`inferVehicleModel`), ale pole
+   `vehicle.model` z feedu, gdy istnieje, wygrywa.
+2. **Kolor linii** — z tabeli `WALBRZYCH_ROUTE_COLORS` (22 linie + S1–S4),
+   fallback `#0d4f3b`; nigdy nie ufaj `routeColor` z feedu bez walidacji `#RRGGBB`.
+3. **Opóźnienie** — patrz etap ②; `delaySource: "positions" | "trip-update" | null`.
+4. **Prędkość** (`trackSpeed`) — feed **nie podaje prędkości**, więc licz ją z
+   dwóch kolejnych fixów **tego samego wozu**, po znacznikach czasu źródła
+   (nie po czasie żądania):
+   - pierwszy fix → `null`; `dt = (ts − prev.ts)/1000`;
+   - `dt > 180 s` → reset historii (nowy fix jako pierwszy) → `null`;
+   - `dt < 4 s` → zwróć poprzednią wartość (szum);
+   - `d = distanceCoords(prev, curr)`; `d < 6 m` → `0 km/h` (stoi na przystanku);
+   - `instant = min((d / dt) · 3,6, 90)`; wygładzanie
+     `smoothed = prev === null ? instant : 0.35·prev + 0.65·instant`;
+   - historia per wóz czyszczona po 10 min (`pruneSpeedHistory`), żeby mapa
+     `vehicleId → fix` nie rosła w nieskończoność przy dobowym przebiegu wozów.
+5. **Dowód GTFS-RT** — dopasuj rekord pozycji do encji protobufu **po etykiecie
+   pojazdu** (`VehicleDescriptor.label` albo ostatni segment `id` po `:`), nie po
+   numerze taborowym z JSON-a — to dwa różne identyfikatory. Dowód jest ważny
+   tylko gdy `isCurrentRtEvidence`: `|sourceMs − position.timestamp| ≤ 120 s`,
+   ten sam `tripId`, świeżość ≤ 120 s. W przeciwnym razie `tripId = null` —
+   **nie przypisuj kursu z innego wozu**.
+6. **Pochodne hipotezy** (oznaczone jako hipoteza, nigdy jako pomiar):
+   `liveGpsProximity` — fix ≤ 50 m od **jednego** przystanku kursu, odstęp do
+   drugiego kandydata ≥ 20 m, `|fix − planowana godzina| ≤ 8 min`, świeżość ≤ 90 s;
+   `modelForecast` / `modelDeparture` — prognoza najbliższego przystanku z
+   geometrii kursu.
+
+#### Etap ④ Dowody brygady (kolejność siły dowodu)
+
+Tu jest miejsce, w którym większość podobnych projektów robi błąd: skleja
+`linia` + `sygnał` w kod (`"19/01"`, `"8/WY/04"`). **Zakaz.** Sygnał wozu to
+licznik pomocniczy, a `WY/ZJ/PRZ` to kody przejazdów technicznych, nie linie.
+
+Zbierz wszystkie dowody i ponumeruj je od najmocniejszego:
+
+| # | Dowód (`dutySource`) | Warunek akceptacji | Punktacja |
+|---|---|---|---|
+| 1 | `trip` (kurs rozkładowy) | `tripId` z GTFS-RT istnieje w rozkładzie brygady **i** `|startRozkładowy − tripStartMs| ≤ 90 s` | 120 |
+| 2 | `trip` (kurs przybliżony) | ten sam `tripId`, różnica startu ≤ 15 min | `60 − min·2` |
+| 3 | `schedule` (następny przystanek) | rozkładowy czas `upcomingStops[0].scheduledDeparture` mieści się w oknie brygady ±30 min | 40 |
+| 4 | `schedule` (przybliżony) | odległość od okna ≤ 25 min | `25 − min` |
+| 5 | `signal` (numer wozu) | sygnał **nie powtarza się** na tej linii w tym ticku (`line\|suffix` unikalne) i równa się sufiksowi brygady | +45 |
+| 6 | `memory` (pamięć wozu) | ten sam wóz, ta sama data rozkładowa, ≤ 12 h, ten sam operator | +8 |
+| 7 | `history` (przebieg GPS) | co najmniej 3 punkty wozu pokrywają ≥ 3 przystanki **jednego** kursu (≤ 160 m, ±8 min), przewaga ≥ 2 przystanki nad drugim kandydatem | promocja do `inferred` |
+| 8 | `fallback` (przejazd techniczny) | `PRZ/WY/ZJ`: brygada potwierdzona wcześniej kursem tego wozu **albo** jedyna wolna brygada z tym numerem w przerwie | — |
+
+**Twarde filtry — kandydat odpada, zanim dostanie punkty:**
+- linia wozu musi być linią obsługiwaną przez brygadę w tym dniu
+  (`dutyServedLines`, wieloliniowe brygady są normą w Wałbrzychu);
+- **operator musi się zgadzać** (MZUK vs ŚKA). Bez tego numer „02” z wozu MZUK
+  wygrywał z prawdziwą brygadą ŚKA stojącą w tym samym oknie;
+- brygada musi być aktywna: trwa kurs albo przerwa ≤ 45 min od okna
+  (`MAX_GAP_MINUTES`), tolerancja 20 min na opóźnienie;
+- `tripId` wskazany przez dwa wozy jednocześnie = sprzeczność → **żaden** z nich
+  nie dostaje dowodu kursu;
+- powtórzony sygnał (`line|suffix` występuje > 1 raz w ticku) nie jest dowodem —
+  to licznik wozu, nie numer brygady.
+
+#### Etap ⑤ Rozstrzygnięcie: przypisanie 1:1 i status
+
+Dowody zbiera się w pary `(woz, brygada)` i rozwiązuje **obustronnie
+jednoznacznie**: para wygrywa tylko wtedy, gdy jest najlepsza zarówno dla tego
+wozu, jak i dla tej brygady, z **marginesem ≥ 15 punktów** nad drugim
+kandydatem (`unambiguousDutyAssignments`). Dwie brygady z podobnym wynikiem =
+brak przypisania, nie losowanie. Globalny warunek: **jedna brygada = jeden wóz,
+jeden wóz = jedna brygada** (w obrębie dnia rozkładowego).
+
+Wynik zapisuj w czterech polach, nigdy jako jeden string:
+
+| `dutyStatus` | Znaczenie | `dutyCode` | `kursowka` | Trafia do historii/statystyk? | UI |
+|---|---|---|---|---|---|
+| `confirmed` | dowód z rozkładu albo kursu | `"9/01"` | `"9/01"` | **tak** | pełny kod |
+| `inferred` | hipoteza z przebiegu GPS | `"9/01"` | `""` | **nie** | `~9/01` |
+| `unresolved` | za mało dowodów | `null` | `""` | nie | „brygada nieustalona” |
+| `invalid` | sprzeczność (np. operator) | `null` | `""` | nie | „brygada błędna” |
+
+Dodatkowo `dutyNote` — **jedno zdanie po polsku** wyjaśniające, który dowód
+zadziałał („Kurs linii 12 z 21:38 należy do brygady 12/02. Źródło: GTFS.”,
+„Brygada 9/01 z przebiegu GPS: 7 punktów wozu pokrywa się z rozkładem tego
+kursu… (dobrana, nie potwierdzona).”). Ta notka jest wymagana w UI karty wozu —
+użytkownik musi widzieć, **dlaczego** wierzyć numerowi.
+
+**Dzień rozkładowy**: `tripServiceDate` z GTFS-RT, inaczej data z `timestamp`
+w `Europe/Warsaw`, a **przed 03:00 — dzień poprzedni** (kursy nocne `25:xx`).
+Oba frontend i Worker muszą liczyć to identycznie, inaczej rekordy się rozjadą.
+
+**Migawka rostera vs sieć**: wzorce typów dni (roboczy, sobota, niedziela/święto)
+są wbudowane; dla pozostałych dni roster jest doczytywany w tle i zapisywany.
+Gdy kursy z GTFS-RT przestają pasować do wbudowanego wzorca (zmiana rozkładu),
+wzorzec jest **odrzucany** na rzecz bieżącego rostera — nie odwrotnie.
+
+#### Etap ⑥ Persystencja i pętla zwrotna
+
+1. **Pamięć wozu** (`localStorage`, wersjonowana): `{ vehicleId: { dateId, code, at } }`
+   — zapisywana tylko dla `confirmed`, TTL 12 h, podbicie wersji klucza
+   unieważnia złe wpisy ze starych wersji logiki.
+2. **Stan ticku** (D1 `vehicle_progress`, IDB): `nextSequence`, `nextStopName`,
+   `scheduledMs`, `nearSinceMs` — wejście do detektora przejazdów (sekcja 5.12).
+3. **Historia** — tylko `confirmed`; klucz `${dateId}|${vehicleId}|${tripKey}`.
+4. **Pętla zwrotna**: historia pozycji zasila dowód #7 (`history`) w kolejnych
+   tickach, ale wynik zawsze zostaje `inferred` i **nigdy** nie podnosi się do
+   `confirmed` bez rozkładu. Dowód z przebiegu może też **unieważnić** błędne
+   `confirmed` (konflikt kodów) — wtedy wóz wraca do `unresolved`.
+
+#### Zasady, których nie wolno złamać (testy regresyjne)
+
+1. Kod brygady powstaje **wyłącznie** w resolverze z dowodu; nigdy ze sklejenia
+   `routeName` + `brigade`.
+2. Brak dowodu → `null`, nigdy domysł „bo tylko ta jedna pasuje”, jeśli
+   jakikolwiek inny wóz tej linii jest nierozstrzygnięty.
+3. Dwa wozy nie mogą mieć tej samej brygady w tym samym dniu rozkładowym.
+4. `inferred` nigdy nie trafia do kursówki, CSV, PDF ani statystyk.
+5. Zmiana pozycji GPS (ten sam kurs, ten sam wóz) **nie może** zmienić brygady —
+   dopasowanie zależy od kursu, nie od współrzędnych (stąd memoizacja po
+   sygnaturze: `woz~linia~tripId~start~sygnał~następny przystanek~data`).
+6. Wóz bez `routeName` nie dostaje brygady, ale zostaje na mapie.
+7. `PRZ/WY/ZJ` są wykluczone z historii, ale nie z dopasowania brygad.
+
+#### Testy, które muszą istnieć dla tego potoku
+
+`test-gps-duty-matching` (dopasowanie przebiegu: próg 3 przystanków, remis
+2 przystanków = odrzucenie), `test-inferred-duty` (promocja i konflikt kodów),
+`test-brigade-signal` (sygnał powtórzony/nieprawidłowy/w formacie `WY/04`),
+`test-brigade-merge`, `test-duty-assignment` (jednoznaczność obustronna, margines),
+`test-technical-duty` (PRZ/WY/ZJ), `test-brigade-inference` (filtr operatora,
+okno 45 min), `test-live-delay` (brak użytecznego opóźnienia), `test-vehicle-model`,
+`test-fetch-retry`, `test-render-loop`.
+
+### 5.4 Dokładność opóźnień (semantyka UI)
 
 - Konwencja pasażerska (myBus 3.0): **minus = opóźnienie**, **plus = przyspieszenie**.
   `formatDelay(s)`: `>0` → `-M:SS`, `<0` → `+M:SS`, `0` → `0:00`.
@@ -740,7 +995,7 @@ dodatkowo wykrywa stary schemat i wykonuje migrację sam (`delayColumnsNeedMigra
 - Brak pomiaru: `null` + etykieta „brak danych”; **nigdy 0**.
 - Ujemne opóźnienia mogą wynikać z dławienia planu — pokazuj jawnie (zielony).
 
-### 5.4 Przystanki i odjazdy
+### 5.5 Przystanki i odjazdy
 
 1. Źródła przystanków: GTFS `stops.txt` (czynne), migawka operatora (522), OSM
    (fallback). Scalone po nazwie+odległości; id GTFS przypisane (`gtfsId`, `gtfsIds`),
@@ -758,7 +1013,13 @@ dodatkowo wykrywa stary schemat i wykonuje migrację sam (`delayColumnsNeedMigra
 5. Szczegóły odjazdu: wóz, przewoźnik, kursówka (jeśli potwierdzona), przebieg kursu
    (`canPreviewCourse`), „trasa do przystanku”.
 
-### 5.5 Kursówki i brygady
+### 5.6 Kursówki i brygady
+
+> Ten podrozdział opisuje **warstwę rozkładową** (jak zbudować roster brygad z GTFS
+> i żądań do `livetransport.eu`). Warstwa **runtime** — czyli jak z surowych pozycji
+> GPS przypisać konkretny wóz do brygady i kiedy wynik wolno nazwać dowodem —
+> jest w sekcji 5.3. Nie duplikuj tej logiki: resolver z 5.3 czyta roster z tego
+> podrozdziału, a nie odwrotnie.
 
 1. Źródła: GTFS (`block_id` kursów) + roster (SKI/MZUK) + `livetransport.eu`
    (rzeczywiste kursówki) + ręczne przypisania. Kolejność zaufania: GTFS-RT trip →
@@ -776,7 +1037,7 @@ dodatkowo wykrywa stary schemat i wykonuje migrację sam (`delayColumnsNeedMigra
 6. Eksport: CSV (średniki, cudzysłowy, BOM dla Excela) i PDF (kursówka per brygada/
    linia/przewoźnik, przystanki z godzinami, legenda wariantów, Lato PL subset).
 
-### 5.6 Planer podróży (RAPTOR w Workerze)
+### 5.7 Planer podróży (RAPTOR w Workerze)
 
 Parametry (dokładne, z `journeyPlannerCore.ts`):
 `WALK_SPEED_MPS = 1.3`, `ACCESS_RADIUS_FALLBACK_M = 1600`, `TRANSFER_RADIUS_M = 320`,
@@ -802,7 +1063,7 @@ Przepływ:
 8. Planer działa w Workerze; w środowiskach bez `Worker` (testy) fallback do
    `planJourneysFromBase` w wątku głównym.
 
-### 5.7 Planer tras (planista)
+### 5.8 Planer tras (planista)
 
 1. Waypointy (`MAX_WAYPOINTS = 50`), start/via/cel, drag&drop na mapie, wybór z
    wyszukiwarki (lokalne `PLACES` + Nominatim), kliknięcie prawym (menu kontekstowe),
@@ -828,7 +1089,7 @@ Przepływ:
 8. Eksport: PDF trasy (mapa narysowana na canvasie + tabela kroków, branding
    `{{APP_NAME}}`), CSV.
 
-### 5.8 Edytor przebiegu tras (planista)
+### 5.9 Edytor przebiegu tras (planista)
 
 Tryby: `vertices` (przesuwanie), `draw` (dorysuj po OSRM między punktami), `segment`
 (podmień odcinek), `delete`, `box-delete` (prostokąt). Zaznaczanie prostokątem,
@@ -843,7 +1104,7 @@ cofanie, podgląd oryginału GTFS, „przywróć oryginał”. Zapis:
   branch/path) w localStorage; po sukcesie `commitUrl` do podglądu.
 - import/eksport JSON całego pliku korekt; statusy `none/published/local-modified/local-deleted`.
 
-### 5.9 Audyt tras, diff rozkładów, builder GTFS
+### 5.10 Audyt tras, diff rozkładów, builder GTFS
 
 - **Audyt** (`routeQualityAudit`): 5 klas błędów (5. w tabeli 3.3) z lokacjami na
   mapie, severities, „napraw w edytorze”.
@@ -855,7 +1116,7 @@ cofanie, podgląd oryginału GTFS, „przywróć oryginał”. Zapis:
   podgląd w aplikacji (z możliwością przywrócenia oryginalnej paczki), nadawanie
   numerów kursów i godzin — walidacja kompletności przed eksportem.
 
-### 5.10 Nowe trasy (wspólne, w D1)
+### 5.11 Nowe trasy (wspólne, w D1)
 
 `/api/new-routes`: GET lista (max 50) lub `?slug=`; POST/PUT wymaga
 `x-planner-key` (stałe-czasowe porównanie `safeEqual`); DELETE wymaga klucza.
@@ -865,7 +1126,7 @@ nota ≤ 600, współrzędne w zakresach i zaokrąglone do 1e-6, punkty bez nazw
 domyślnie „Nowe trasy (nieautoryzowane)”. Slug: 12 znaków z alfabetu
 `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, regex `^[2-9A-HJKMNP-Z]{6,24}$`.
 
-### 5.11 Worker: cron i detekcja przejazdów
+### 5.12 Worker: cron i detekcja przejazdów
 
 Cron `* * * * *` (`scheduled`):
 1. Pobierz `positions` (bbox jak frontend). Puste → **odtwórz** przejazdy z pozycji
@@ -941,6 +1202,15 @@ zwróć `404 Asset unavailable` (nigdy nie udawaj HTML jako JS/CSS).
 
 `vehicle.id` może być number lub string → zawsze `String(...).trim()`.
 `location` bywa w złej kolejności w innych feedach — sprawdzaj zakresy.
+
+**Dwa różne identyfikatory pojazdu:** JSON `positions` podaje numery taborowe
+(`"24"`, `"415"`), a protobuf GTFS-RT podaje etykietę pojazdu
+(`VehicleDescriptor.label`, np. `"415"`, albo `id` w formacie `operator:415`).
+Dopasowanie pozycji do kursu rób **po etykiecie** (`label || id.split(":").pop()`),
+nie po `vehicle.id` z JSON-a — inaczej część wozów nigdy nie dostanie `tripId`.
+To ten sam problem, który w obecnej wersji powodował „brak kursu” u części floty.
+
+**Surowy `brigade` z JSON-a jest sygnałem, nie kodem** — patrz sekcja 5.3, etap ④.
 
 ### 6.3 OSRM (routing pojazdów)
 
@@ -1049,9 +1319,9 @@ uprawnieniach).
 | `planner` | planista | Planer tras: waypointy, unikanie, flota, prędkości, rozkład, brygada, nawigacja, podsumowanie (czas/dystans/myto/limity), eksport PDF/CSV |
 | `mileage` | planner+dispatcher | Kalkulator km kursówki: dzień, przedział godzin, kursówki, km, godziny pracy, postoje |
 | `favorites` | wszyscy | Ulubione przystanki/linie/autobusy (już w localStorage) |
-| `trip` | wszyscy | Planer podróży A→B (sekcja 5.6): pola, wybór na mapie (Esc anuluje), zapisane miejsca, lista połączeń, odświeżanie 30 s |
+| `trip` | wszyscy | Planer podróży A→B (sekcja 5.7): pola, wybór na mapie (Esc anuluje), zapisane miejsca, lista połączeń, odświeżanie 30 s |
 | `lines` | wszyscy (edycja: planista) | Katalog linii i wariantów, ulubione linie, „Pokaż przebieg”, „Edytuj”, nawigacja po kursie |
-| `kursowki` | wszyscy (edycja: służby) | Kursówki/brygady (sekcja 5.5), diff NS/NH (planista), eksport |
+| `kursowki` | wszyscy (edycja: służby) | Kursówki/brygady (sekcja 5.6), diff NS/NH (planista), eksport |
 | `analytics` | planista | KPI live + historia, wykresy, heatmapa, offline wozy, przedział godzin, wejście w kurs |
 | `history` | wszyscy | Historia kursów: filtr linii/dni, lista, szczegóły (oś przystanków, przejazdy vs prognozy, replay pozycji wozu) |
 | `newRoutes` | wszyscy (zapis: planista) | Nowe trasy: lista, edycja (kreator po przystankach), podgląd mapy, QR/link |
@@ -1326,69 +1596,94 @@ inaczej**, nie kopiuj.
     `fleetForecast`** — OK, ale utrzymuj jedną ścieżkę (żadnych dwóch implementacji
     „pierwszego przystanku”).
 
+### 9.2a Wyprowadzanie danych z surowego GPS
+
+21. **`brigade` z feedu traktowany jak gotowy numer brygady** — to był źródłowy
+    błąd całego projektu: sklejanie `routeName` + `brigade` dawało kody typu
+    `"19/01"`, `"8/WY/04"`, których nie ma w rozkładzie, a opóźnienia z nich
+    liczone sięgały ±50 min. W nowej wersji: sygnał jest tylko **jednym z ośmiu
+    dowodów**, a kod powstaje wyłącznie w resolverze (sekcja 5.3).
+22. **Brak rozdzielenia „pobranie” i „interpretacja”** — parsowanie JSON-a,
+    walidacja, wzbogacenie i dopasowanie brygad były w jednej funkcji `getLive…`.
+    Skutek: nie dało się przetestować dopasowania bez HTTP i nie dało się
+    przeliczyć historii po zmianie logiki. Rozbij na etapy ①–⑥ z czystymi
+    funkcjami; surowy rekord zapisuj w `raw_json`, żeby móc przeliczyć wstecz.
+23. **Prędkość brana z feedu** — feed jej nie podaje (albo podaje niepoprawną).
+    Zawsze licz z dwóch fixów; `d < 6 m` = 0, reset po 180 s, maks. 90 km/h.
+24. **`delay: 0` jako „punktualnie”** — linia 30 wysyła zero bez rozkładu; to
+    brak pomiaru, nie punktualność. `hasUsableDelay` + `null` w bazie.
+25. **Dopasowanie po `vehicle.id` zamiast po etykiecie GTFS-RT** — bez tego część
+    wozów nigdy nie dostaje `tripId`, a brygada spada do „nieustalona”.
+26. **Rezygnacja z wyprowadzania brygad na rzecz „brak brygady”** — pokazywanie
+    samego „brak” przy trzech fixach wozu na trasie kursu jest gorsze niż
+    hipoteza `inferred`. Wyprowadzaj, ale oznaczaj stopień pewności.
+27. **Przeliczanie dopasowania przy każdej zmianie pozycji** — 2,5 s polling
+    × pełny resolver = mielenie CPU. Memoizuj po sygnaturze kursu (bez
+    współrzędnych), a unieważniaj przy zmianie kursu, daty lub rostera.
+
 ### 9.3 Bezpieczeństwo
-21. **Hasła planisty/dyspozytora zapisane na sztywno w kodzie frontendu** (kilka
+28. **Hasła planisty/dyspozytora zapisane na sztywno w kodzie frontendu** (kilka
     par login/hasło w `Modals.tsx`, sprawdzane po stronie przeglądarki). To teatr
     bezpieczeństwa w aplikacji publicznej: każdy może ustawić rolę w konsoli, a
     hasła są w bundlu. Przy odbudowie: albo jawny tryb „demo” z ostrzeżeniem
     (i bez prawdziwych danych), albo prawdziwa autoryzacja (sesja podpisana przez
     Worker, rola z API, wrażliwe endpointy za tokenem). Nigdy nie udawaj, że to
     ochrona; nie umieszczaj żadnych realnych haseł w repozytorium.
-22. **PAT GitHub w `localStorage`** — trzymaj w `sessionStorage`, nie loguj, nie
+29. **PAT GitHub w `localStorage`** — trzymaj w `sessionStorage`, nie loguj, nie
     wysyłaj nigdzie poza `api.github.com`; rozważ publikację przez PR (review).
-23. **`connect-src` z trzema publicznymi proxy tekstowymi** (jina/allorigins/codetabs)
+30. **`connect-src` z trzema publicznymi proxy tekstowymi** (jina/allorigins/codetabs)
     — one widzą ruch i mogą modyfikować odpowiedź. Jeśli to możliwe, skieruj
     proxy przez własny Worker (ten sam origin) i usuń z CSP.
-24. **Klucze API po stronie Workera porównuj stałoczasowo** (`safeEqual`), oddziel
+31. **Klucze API po stronie Workera porównuj stałoczasowo** (`safeEqual`), oddziel
     `PLANNER_WRITE_KEY` od `HISTORY_REBUILD_KEY`.
-25. **Nie loguj tokenów i pełnych URL-i z parametrami** w `console.error`
+32. **Nie loguj tokenów i pełnych URL-i z parametrami** w `console.error`
     (diagnostyka ma redagować).
 
 ### 9.4 Wydajność
-26. **`preferCanvas: false` + ~520 przystanków w SVG** — przystanki też na
+33. **`preferCanvas: false` + ~520 przystanków w SVG** — przystanki też na
     `L.canvas` (drugi renderer; klikalność i tooltipy trzeba zachować), albo
     klastrowanie. Pojazdy już są na canvasie — to dobry wzorzec.
-27. **~80 permanentnych tooltipów przystanków** w DOM — ograniczaj do viewportu i
+34. **~80 permanentnych tooltipów przystanków** w DOM — ograniczaj do viewportu i
     zoomu (`stopsVisibleAtZoom`, pad 0.12), nie twórz wszystkich.
-28. **`vendor-luxon` 71 kB w initial load** mimo `Intl` w hot path — importuj luxon
+35. **`vendor-luxon` 71 kB w initial load** mimo `Intl` w hot path — importuj luxon
     dynamicznie w parserze i PDF; w UI tylko `core/time.ts`.
-29. **1018 arbitralnych `text-[Npx]`** → skala `@theme` od początku; test pilnuje.
-30. **`transit-data` 165 kB dla każdego** — prefetch per rola (5.1) i leniwy chunk.
-31. **Sklejanie stringów do porównania floty** — `isSameFleetVehicles` pole-po-polu.
-32. **Polling bez pauzy w tle** — `visibilitychange` + backoff (dzisiaj zrobione —
+36. **1018 arbitralnych `text-[Npx]`** → skala `@theme` od początku; test pilnuje.
+37. **`transit-data` 165 kB dla każdego** — prefetch per rola (5.1) i leniwy chunk.
+38. **Sklejanie stringów do porównania floty** — `isSameFleetVehicles` pole-po-polu.
+39. **Polling bez pauzy w tle** — `visibilitychange` + backoff (dzisiaj zrobione —
     nie regresuj).
-33. **Monkey-patch `window.fetch`** — patrz 9.2.14.
+40. **Monkey-patch `window.fetch`** — patrz 9.2.14.
 
 ### 9.5 Testy i proces
-34. **Vitest nie jest bramką** — `npm run test:coverage` ma 1 czerwony plik
+41. **Vitest nie jest bramką** — `npm run test:coverage` ma 1 czerwony plik
     (`test-analytics-history.ts` oczekuje `remoteAvailable === true` przy stubie,
     który tego nie spełnia) i próg 50%/45%/40%/50%. Przy odbudowie: testy muszą być
     zielone w **obu** runnerach, albo usuń drugi runner; nie zostawiaj „prawie
     zielonego” CI. (`test:unit` przez `tsx` jest zielony — to bramka.)
-35. **105 skryptów testowych poza Vitest** (asercje `node:assert/strict`, konwencja
+42. **105 skryptów testowych poza Vitest** (asercje `node:assert/strict`, konwencja
     „skrypt przechodzi = test zaliczony”) — to działa, ale utrudnia filtrowanie.
     Wybierz **jeden** styl: `vitest` z `describe/it` albo skrypty; nie utrzymuj
     setupu, który rejestruje pusty test dla każdego pliku.
-36. **`eslint --max-warnings 35` z 32 istniejącymi ostrzeżeniami** — zero zapasu,
+43. **`eslint --max-warnings 35` z 32 istniejącymi ostrzeżeniami** — zero zapasu,
     każdy nowy warning wywala CI. Ustaw budżet z zapasem albo wyzeruj ostrzeżenia.
-37. **Lint ostrzega, że pliki `.tsx` eksportują nie-komponenty** (`react-refresh`) —
+44. **Lint ostrzega, że pliki `.tsx` eksportują nie-komponenty** (`react-refresh`) —
     trzymaj stałe/typy w `.ts`, komponenty w `.tsx`.
-38. **E2E poza CI** (`test:*:e2e`, Playwright) — jeśli ich nie utrzymujesz, usuń je
+45. **E2E poza CI** (`test:*:e2e`, Playwright) — jeśli ich nie utrzymujesz, usuń je
     zamiast zostawiać martwe.
-39. **Dokumentacja-audyt (`AUDYT.md`, `AUDYT-2.md`, `ZMIANY.md` 131 kB) cytuje klasy
+46. **Dokumentacja-audyt (`AUDYT.md`, `AUDYT-2.md`, `ZMIANY.md` 131 kB) cytuje klasy
     CSS** — Tailwind 4 skanuje `.md` i generował `text-[7px]`; `@source not "**/*.md"`
     jest konieczny. Przy odbudowie nie duplikuj historii w README — jedno źródło zmian.
 
 ### 9.6 UX
-40. **Panel „Ustawienia” dostępny tylko po zalogowaniu** — informacje o aplikacji i
+47. **Panel „Ustawienia” dostępny tylko po zalogowaniu** — informacje o aplikacji i
     przełączniki powinny być dostępne dla wszystkich, logowanie osobno.
-41. **Dwa różne UI tego samego planowania** (dawniej planer w dolnej szufladzie i w
+48. **Dwa różne UI tego samego planowania** (dawniej planer w dolnej szufladzie i w
     panelu) — jeden panel boczny na każdej szerokości (dzisiaj tak jest; utrzymaj).
-42. **Toast zastępujący komunikaty błędów** — błąd sieci musi być trwały z akcją
+49. **Toast zastępujący komunikaty błędów** — błąd sieci musi być trwały z akcją
     ponowienia, toast tylko potwierdza sukces.
-43. **Brak jawnego „dane nieaktualne”** — każdy panel z cache musi pokazywać wiek
+50. **Brak jawnego „dane nieaktualne”** — każdy panel z cache musi pokazywać wiek
     danych („ostatnia kopia: 14:32, nieaktualne”).
-44. **Tekst bez polskich znaków w komunikatach** („Zalogowano jako Planista” — OK;
+51. **Tekst bez polskich znaków w komunikatach** („Zalogowano jako Planista” — OK;
     ale „wylogowano” pisane bez ogonków w kodzie) — pilnuj diakrytyków w UI.
 
 ---
@@ -1434,10 +1729,14 @@ i działającą aplikacją. Nie przechodź dalej z czerwonym CI.
   `fetchRetry`, `gtfsRt` (dekoder protobuf + polling + `LiveBusVehicle` +
   `LiveTrafficSummary`), `vehicleSpeed`, `fleetOperators`, `mapTiles` markery,
   `useLiveFleetState`, karta autobusu, `LiveBusRunPanel`/`TripStopTimeline`.
+- **Etapy ①–③ z sekcji 5.3** (pobranie, walidacja, wzbogacenie) — na tym etapie
+  `dutyCode` zawsze `null`; mapa i karta wozu pokazują „brygada nieustalona”.
 - Testy: `test-fetch-retry`, `test-live-bus-*`, `test-vehicle-model`,
-  `test-live-delay`, `test-render-loop`.
+  `test-live-delay`, `test-render-loop`, `test-speed-from-gps` (2 fixy, reset 180 s).
 
 ### M4 — Kursówki i brygady (3–4 dni)
+- **Etapy ④–⑥ z sekcji 5.3** (dowody, rozstrzygnięcie 1:1, persystencja) — to
+  najtrudniejszy i najbardziej ryzykowny fragment całej aplikacji; nie skracaj go.
 - `brigades`, `brigadeVerification` (resolver + roster + snapshot),
   `liveBrigades` (proxy, cache), `brigadeBuilder`, `dutyAssignment`, `brigadeInference`,
   `manualDutyAssignments`, `gpsDutyMatching`/`gpsDutyEstimates`; pan „Kursówki”,
@@ -1532,7 +1831,14 @@ i działającą aplikacją. Nie przechodź dalej z czerwonym CI.
 | `MAX_WAYPOINTS` | 50 |
 | Szukanie podróży | walk 1,3 m/s, dojście ≤ 1 600 m, przesiadka ≤ 320 m, ≥ 90 s, bufor wejścia 30 s, ≤ 2 przesiadki, 4 warianty, okno 4 h |
 | Przystanek „near” | 25 m (wejście), 40 m (wyjście), przerwa > 3 min = tylko przedział |
-| Prędkość z GPS | ≥ 2 fixy, reset po 180 s |
+| Prędkość z GPS | ≥ 2 fixy, reset po 180 s, `d < 6 m` → 0, maks. 90 km/h, wygładzanie 0,35/0,65 |
+| Świeżość pozycji | `now − 120 s … now + 30 s`; brak = „brak łączności” (nie starsze opóźnienie) |
+| Polling floty | 2,5 s (karta wozu) / 4 s (warstwa) / 20 s (heartbeat) / pauza w tle; cache 3 s; GTFS-RT cache 8 s |
+| Dowód brygady: kurs | `|rozkładowy start − tripStartMs| ≤ 90 s` = dokładny; ≤ 15 min = przybliżony |
+| Dowód brygady: sygnał | tylko gdy `line|suffix` unikalne w ticku; zgodność z sufiksem brygady |
+| Dowód brygady: przebieg | ≥ 3 punkty, ≥ 3 przystanki, ≤ 160 m, ± 8 min, przewaga ≥ 2 przystanki |
+| Pamięć brygady wozu | 12 h, wersjonowany klucz `localStorage` |
+| Margines jednoznaczności | ≥ 15 pkt; `MAX_GAP_MINUTES` = 45; tolerancja okna 20 min |
 | Opóźnienia | > 3 min = późno, 0–3 min = lekko późno, ≤ 0 = na czas/wcześniej |
 | Tekst | 5 stopni 0,9–1,5; skala 8–32 px; `ctl-h-*` skalowane |
 | Z-index | 500 … 4000 wg `LAYERS` |
@@ -1549,5 +1855,9 @@ i działającą aplikacją. Nie przechodź dalej z czerwonym CI.
 - **MZUK / ŚKA** — przewoźnicy w Wałbrzychu (miejscy i podmiejski).
 - **PRZ / WY / ZJ** — przejazdy techniczne (przejazd, wyjazd, zjazd), poza historią i analityką.
 - **S1–S4** — linie planistyczne (widoczne wyłącznie dla planisty).
+- **Sygnał brygady** (`rawBrigade`) — liczba podana przez wóz (np. `"02"`); to nie jest kod brygady, a jedynie dowód pomocniczy.
+- **Dowód brygady** — jedno z ośmiu źródeł (`trip`/`schedule`/`signal`/`memory`/`history`/`fallback`/`none`), z których resolver wyprowadza `dutyCode`.
+- **Rozstrzygnięcie jednoznaczne** — przypisanie wóz↔brygada wygrywające po obu stronach z marginesem ≥ 15 pkt; remis oznacza brak przypisania.
+- **Hipoteza z przebiegu** — brygada wyprowadzona z pokrycia punktów GPS z rozkładem kursu; zawsze `inferred`, nigdy `confirmed`.
 
 ```
