@@ -1,5 +1,33 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0v. Cron sam odtwarza historię, gdy feed milczy (12/12)
+
+**Objaw.** Po wdrożeniu 0u linia 30 nadal nie miała ani jednego zdarzenia
+przystankowego. Endpoint działał, ale wymagał ręcznego uruchomienia workflow
+z kluczem — a źródło pozycji było martwe już piątą godzinę.
+
+**Problem.** Cron kończył pracę komunikatem „pozycji 0, zapisanych kursów 0”.
+Puste `positions` traktował jak brak danych, choć dowód jazdy (pozycje GPS)
+leżał w D1. Historia zależała więc od tego, czy ktoś kliknie workflow.
+
+**Poprawka.** `pollAndStore()` przy pustym feedzie woła `rebuildRecentStopVisits()`:
+
+- zakres liczy z **danych**, nie z zegara: `MAX(observed_ms)` z D1 wyznacza
+  koniec okna, więc odtwarzamy ostatnie 90 minut **zapisanego** ruchu, nawet gdy
+  awaria trwa od rana (`nowMs - 90 min` trafiałby w pustkę);
+- ten sam `storeStopVisits()`, co przy zapisie na żywo — identyczny wynik, ta sama
+  idempotencja (`stop_visits` z kluczem głównym);
+- dławik 5 minut plus pamięć ostatniej przetworzonej pozycji: dopóki D1 nie rośnie,
+  martwy feed nie generuje pracy co minutę;
+- `rebuildStopVisits()` przyjmuje `sinceMs`, żeby odtworzenie dotykało tylko
+  świeżego okna, a nie całego dnia;
+- błąd fallbacku jest łapany osobno — awaria odtworzenia nie może wywalić crona
+  odpowiedzialnego za bieżący zapis.
+
+**Test** (`scripts/test-cloudflare-worker.ts`): feed zwraca `{"positions":[]}`,
+stub D1 ma 48 prawdziwych pozycji wozu #24 — cron zapisuje przejazdy bez klucza
+i bez workflow; drugi tick bez nowych pozycji nie dubluje wierszy.
+
 ## 0u. Odtworzenie przejazdów z pozycji, które już są w D1 (12/12)
 
 **Objaw.** Linia 30 nie miała w historii ani jednego zdarzenia przystankowego,
