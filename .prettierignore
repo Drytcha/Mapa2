@@ -1,7 +1,0 @@
-dist
-build
-node_modules
-coverage
-package-lock.json
-src/data/*.json
-scripts/fixtures

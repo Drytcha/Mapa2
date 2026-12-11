@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Mapa2">
-  <rect width="512" height="512" rx="112" fill="#0d4f3b"/>
-  <path d="M96 168 200 128v216L96 384V168Z" fill="#d7f36e" opacity=".92"/>
-  <path d="M200 128l112 40v216l-112-40V128Z" fill="#f1f3ee"/>
-  <path d="M312 168l104-40v216l-104 40V168Z" fill="#d7f36e" opacity=".72"/>
-  <circle cx="256" cy="212" r="34" fill="#083b2c"/>
-  <circle cx="256" cy="212" r="14" fill="#d7f36e"/>
-  <path d="M256 246v96" stroke="#083b2c" stroke-width="22" stroke-linecap="round"/>
-</svg>
