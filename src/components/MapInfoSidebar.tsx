@@ -64,7 +64,7 @@ import {
 } from "@/lib/favorites";
 import { Logo } from "./UI";
 import { SidebarViewBoundary } from "./SidebarViewBoundary";
-import { TextSizeGlyph, TextSizeStepButton } from "./TextSizeControls";
+import { TextSizeGlyph, TextSizeStepButton, textSizeStepLabel } from "./TextSizeControls";
 import type { TextSizeStepDirection } from "./TextSizeControls";
 import { TEXT_SCALE_LABELS, canStepTextScale, type TextScaleLevel } from "@/lib/textScale";
 
@@ -188,6 +188,7 @@ const RailExpandedContext = createContext(false);
 function RailButton({
   icon,
   label,
+  ariaLabel,
   active,
   dotColor,
   onClick,
@@ -195,7 +196,14 @@ function RailButton({
   disabled,
 }: {
   icon: ReactNode;
+  /** Widoczny tekst wiersza (i domyślna nazwa dostępna). */
   label: string;
+  /**
+   * Pełna nazwa dostępna, gdy widoczny tekst jest skrótem („A+”). Musi
+   * **zawierać** widoczny tekst — inaczej czytnik i sterowanie głosem
+   * rozjeżdżają się z tym, co widać (WCAG 2.5.3).
+   */
+  ariaLabel?: string;
   active?: boolean;
   dotColor?: string;
   onClick: () => void;
@@ -208,9 +216,9 @@ function RailButton({
     <button
       type="button"
       data-testid={testId}
-      aria-label={label}
+      aria-label={ariaLabel ?? label}
       aria-pressed={active}
-      title={label}
+      title={ariaLabel ?? label}
       onClick={onClick}
       disabled={disabled}
       className={cn(
@@ -226,8 +234,17 @@ function RailButton({
         />
       )}
       <span className="grid h-9 w-9 shrink-0 place-items-center">{icon}</span>
+      {/*
+        Etykieta wiersza w **jednej linii**: przy „A+” napisy typu „Historia
+        kursów (do 30 dni)” łamały się na 3–4 wiersze, a ikona zostawała
+        w pionie na środku wysokiego pudełka — panel wyglądał jak rozsypany.
+        `truncate` trzyma stałą wysokość wiersza; pełna treść jest w `title`
+        i `aria-label`.
+      */}
       {expanded && (
-        <span className="pr-2 text-sm2 font-semibold">{label.replace(/^Panel: /, "")}</span>
+        <span className="min-w-0 flex-1 truncate pr-2 text-sm2 font-semibold">
+          {label.replace(/^Panel: /, "")}
+        </span>
       )}
       {dotColor && (
         <span
@@ -1039,14 +1056,14 @@ function MapInfoSidebarInner({
                   <>
                     <RailButton
                       testId="rail-text-size-down"
-                      label={`Zmniejsz rozmiar tekstu (teraz: ${TEXT_SCALE_LABELS[textScale]})`}
+                      label={textSizeStepLabel(-1, TEXT_SCALE_LABELS[textScale])}
                       disabled={!canStepTextScale(textScale, -1)}
                       onClick={() => onStepTextScale(-1)}
                       icon={<TextSizeGlyph direction={-1} />}
                     />
                     <RailButton
                       testId="rail-text-size-up"
-                      label={`Powiększ rozmiar tekstu (teraz: ${TEXT_SCALE_LABELS[textScale]})`}
+                      label={textSizeStepLabel(1, TEXT_SCALE_LABELS[textScale])}
                       disabled={!canStepTextScale(textScale, 1)}
                       onClick={() => onStepTextScale(1)}
                       icon={<TextSizeGlyph direction={1} />}
@@ -1730,7 +1747,7 @@ function MapInfoSidebarInner({
                   type="button"
                   onClick={onRefreshBusStops}
                   disabled={busLoading}
-                  aria-label="Pobierz przystanki dla bieżącego widoku mapy"
+                  aria-label={`Odśwież przystanki w kadrze (${mapStopCount}) — bieżący widok mapy`}
                   className="mt-2.5 flex ctl-h-9.5 w-full items-center justify-center gap-2 rounded-xl bg-soft/80 px-3 py-1.5 text-body font-semibold leading-tight text-ink transition-colors hover:bg-soft disabled:opacity-45"
                 >
                   {busLoading ? (

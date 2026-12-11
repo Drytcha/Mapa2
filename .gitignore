@@ -11,3 +11,6 @@
 
 # Pliki robocze (diagnostyka lokalna, nie commitowac)
 scripts/.*.ts
+
+# Zrzuty porównawcze generowane lokalnie (nie commitować)
+.preview/
