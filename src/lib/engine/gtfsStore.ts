@@ -217,6 +217,42 @@ export function getStopDepartures(
   return out.sort((a, b) => a.atMs - b.atMs).slice(0, 60);
 }
 
+/** Przystanek kursu dla schematu przebiegu (stary typ VehicleTripStop). */
+export interface VehicleTripStop {
+  stopId?: string;
+  sequence: number;
+  name: string;
+  scheduledArrival: number;
+  scheduledDeparture: number;
+  /** Przystanek już za autobusem (na podstawie numeru przystanku z GPS). */
+  passed: boolean;
+  predictedDeparture?: number | null;
+  predictionSource?: "model" | "gtfs-rt";
+  /** Brak kotwicy GPS: pozycja w kursie jest nieznana. */
+  progressUnknown?: boolean;
+}
+
+/**
+ * Pełny rozkład przystanków kursu ze sklejonej paczki GTFS — baza schematu
+ * przystanków (przeniesione ze starej wersji). null = brak kursu w magazynie.
+ */
+export function getTripStops(
+  store: GtfsMemoryStore,
+  tripId: string,
+  serviceDate: string,
+): VehicleTripStop[] | null {
+  const times = store.stopTimes.get(tripId);
+  if (!times || times.length === 0) return null;
+  return times.map((t) => ({
+    stopId: t.stopId,
+    sequence: t.stopSequence,
+    name: store.stops.get(t.stopId)?.stopName || t.stopId,
+    scheduledArrival: gtfsTimeToMs(serviceDate, t.arrival),
+    scheduledDeparture: gtfsTimeToMs(serviceDate, t.departure),
+    passed: false,
+  }));
+}
+
 export function getLineRouteGeometry(
   store: GtfsMemoryStore,
   line: string,

@@ -15,7 +15,9 @@
     "test:unit": "vitest run",
     "test:vitest": "vitest run",
     "check:env": "node scripts/check-env.mjs",
-    "fetch:gtfs": "bash scripts/fetch-gtfs.sh"
+    "fetch:gtfs": "bash scripts/fetch-gtfs.sh",
+    "gtfs:updates": "node scripts/gtfs-updates.mjs",
+    "gtfs:compare": "node scripts/gtfs-compare.mjs"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
