@@ -94,7 +94,8 @@ export function viewFromPath(pathname: string): SidebarView | null {
 }
 
 export function navigateToView(view: SidebarView | null): void {
-  const base = import.meta.env.BASE_PATH || "/";
+  // BASE_URL = wartość `base` z vite.config ("/" lokalnie, "/Mapa2/" na Pages).
+  const base = import.meta.env.BASE_URL;
   const cleanBase = base === "/" ? "" : base.replace(/\/$/, "");
   if (!view || view === "home" || view === "stop" || view === "bus" || view === "course") {
     window.history.replaceState(null, "", `${cleanBase}/`);

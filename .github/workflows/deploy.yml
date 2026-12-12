@@ -51,7 +51,8 @@ jobs:
         run: npm run build
         env:
           VITE_STATIC_PAGES: "1"
-          NEXT_PUBLIC_BASE_PATH: /Mapa2
+          # vite.config czyta BASE_PATH (base serwisu na GitHub Pages)
+          BASE_PATH: /Mapa2/
           VITE_HISTORY_API_URL: ${{ vars.WORKERS_ORIGIN || '' }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
