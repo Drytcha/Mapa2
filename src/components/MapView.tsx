@@ -338,7 +338,7 @@ export function MapView({
       />
       <MapStyleSwitcher />
       {tileMode === "local" && (
-        <div className="absolute bottom-20 left-16 z-[560] flex items-center gap-2 rounded-[8px] border border-white/10 bg-[#0b1220]/95 px-3 py-1.5 text-tiny text-slate-300 shadow-card">
+        <div className="absolute bottom-20 left-14 z-[560] flex items-center gap-2 rounded-[8px] border border-white/10 bg-[#0b1220]/95 px-2.5 py-1 text-tiny text-slate-300 shadow-card">
           <span>Kafle niedostępne — mapa lokalna (siatka).</span>
           <button
             type="button"

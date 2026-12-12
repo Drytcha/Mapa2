@@ -42,7 +42,7 @@ export function MapStyleSwitcher() {
   return (
     <div
       ref={rootRef}
-      className="absolute bottom-[96px] right-3 z-[560] flex select-none flex-col items-end gap-1"
+      className="absolute bottom-[104px] right-3 z-[560] flex select-none flex-col items-end gap-1"
     >
       {open && (
         <div
@@ -61,7 +61,7 @@ export function MapStyleSwitcher() {
                 setOpen(false);
               }}
               className={cn(
-                "flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-mini transition-colors",
+                "flex w-full items-center gap-1.5 rounded-[7px] px-2 py-1 text-mini transition-colors",
                 isActive(id)
                   ? "bg-emerald-600/25 text-emerald-200"
                   : "text-slate-300 hover:bg-white/10",
@@ -79,9 +79,9 @@ export function MapStyleSwitcher() {
         aria-label="Warstwy mapy"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="grid h-9 w-9 place-items-center rounded-[10px] border border-white/10 bg-[#0b1220]/95 text-slate-200 shadow-card backdrop-blur transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+        className="grid h-8 w-8 place-items-center rounded-[8px] border border-white/10 bg-[#0b1220]/95 text-slate-200 shadow-card backdrop-blur transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
       >
-        <Layers size={16} aria-hidden />
+        <Layers size={14} aria-hidden />
       </button>
     </div>
   );

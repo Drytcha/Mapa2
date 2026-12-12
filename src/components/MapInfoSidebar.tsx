@@ -40,7 +40,7 @@ export function MapInfoSidebar({
     <>
       <nav
         aria-label="Pasek nawigacji"
-        className="fixed left-0 top-0 bottom-0 z-[660] flex w-14 flex-col items-center gap-1 border-r border-white/10 bg-[#0b1220]/95 py-2 backdrop-blur"
+        className="fixed left-0 top-0 bottom-0 z-[660] flex w-11 flex-col items-center gap-0.5 border-r border-white/10 bg-[#0b1220]/95 py-1.5 backdrop-blur"
         style={{ zIndex: LAYERS.sidebarRail }}
       >
         {railItems.map((item) => (
@@ -52,7 +52,7 @@ export function MapInfoSidebar({
             aria-pressed={view === item.view && open}
             onClick={() => onNavigate(item.view)}
             className={cn(
-              "flex h-10 w-10 items-center justify-center rounded-[10px] text-lg hover:bg-white/10",
+              "flex h-8 w-8 items-center justify-center rounded-[8px] text-sm hover:bg-white/10",
               view === item.view && open && "bg-emerald-600/30",
             )}
           >
@@ -64,7 +64,7 @@ export function MapInfoSidebar({
           aria-label={open ? "Zamknij panel" : "Otwórz panel"}
           data-testid="map-sidebar-toggle"
           onClick={() => setOpen(!open)}
-          className="mt-auto flex h-10 w-10 items-center justify-center rounded-[10px] hover:bg-white/10"
+          className="mt-auto flex h-8 w-8 items-center justify-center rounded-[8px] hover:bg-white/10"
         >
           {open ? "‹" : "›"}
         </button>
@@ -72,7 +72,7 @@ export function MapInfoSidebar({
       {open && (
         <aside
           aria-label="Panel boczny"
-          className="fixed top-0 bottom-0 left-14 z-[650] w-[min(380px,calc(100vw-3.5rem))] overflow-y-auto border-r border-white/10 bg-[#0b1220]/95 backdrop-blur"
+          className="fixed top-0 bottom-0 left-11 z-[650] w-[min(380px,calc(100vw-2.75rem))] overflow-y-auto border-r border-white/10 bg-[#0b1220]/95 backdrop-blur"
           style={{ zIndex: LAYERS.sidebar }}
         >
           {children}

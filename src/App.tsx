@@ -338,7 +338,7 @@ export function App() {
       {/* Dolna karta mobilna / pływający panel */}
       {(selectedVehicle || selectedStop || selectedDeparture) && (
         <div
-          className="fixed bottom-0 left-14 right-0 z-[620] max-h-[55vh] overflow-y-auto border-t border-white/10 bg-[#0b1220]/95 backdrop-blur md:left-auto md:right-3 md:bottom-3 md:w-[380px] md:rounded-[10px] md:border"
+          className="fixed bottom-0 left-11 right-0 z-[620] max-h-[55vh] overflow-y-auto border-t border-white/10 bg-[#0b1220]/95 backdrop-blur md:left-auto md:right-3 md:bottom-3 md:w-[380px] md:rounded-[10px] md:border"
           style={{ zIndex: LAYERS.mobileCard }}
         >
           {selectedVehicle && (
