@@ -4,6 +4,7 @@ import {
   dutySuffix,
   isTechnicalLine,
   dutySignature,
+  dutyCodeForTrip,
 } from "./dutyResolver";
 import { hasUsableDelay, trackSpeed, resetSpeedHistory } from "./fleetEnrich";
 import { formatDelay, delayTone } from "../core/time";
@@ -119,5 +120,15 @@ describe("parseCsv — cudzysłowy, BOM, CRLF", () => {
     const rows = parseCsv(csv);
     expect(rows).toHaveLength(2);
     expect(rows[0].a).toBe("x,y");
+  });
+});
+
+describe("dutyCodeForTrip", () => {
+  it("kod brygady zgodny z rosterem (block_id i fallback)", () => {
+    expect(dutyCodeForTrip("2", "WKD", "01")).toBe("2/01");
+    expect(dutyCodeForTrip("15", "WKD", "15_02")).toBe("15/02");
+    expect(dutyCodeForTrip("2", "WKD", "2-07")).toBe("2/07");
+    // Brak block_id — ten sam fallback co w buildDutyRoster.
+    expect(dutyCodeForTrip("2", "WKD", "")).toBe("2/01");
   });
 });

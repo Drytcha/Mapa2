@@ -51,6 +51,7 @@ export function App() {
   const view = useSidebarNavigation((s) => s.view);
   const setView = useSidebarNavigation((s) => s.setView);
   const setOpen = useSidebarNavigation((s) => s.setOpen);
+  const open = useSidebarNavigation((s) => s.open);
 
   const {
     vehicles,
@@ -151,11 +152,17 @@ export function App() {
         );
         return;
       }
+      // Kliknięcie aktywnej ikony z otwartym panelem zamyka panel (toggle) —
+      // nie trzeba sięgać po przycisk ‹ w rogu.
+      if (view === v && open) {
+        setOpen(false);
+        return;
+      }
       setView(v);
       setOpen(true);
       navigateToView(v);
     },
-    [role, setView, setOpen, showToast],
+    [role, view, open, setView, setOpen, showToast],
   );
 
   const handleSelectVehicle = useCallback(
@@ -273,13 +280,9 @@ export function App() {
     [handleShowLine, showToast],
   );
 
-  const panelView: SidebarView = selectedVehicle
-    ? "bus"
-    : selectedStop
-      ? "stop"
-      : selectedDeparture
-        ? "course"
-        : view;
+  // Widok z raila ma pierwszeństwo nad selekcją na mapie (przystanek/pojazd/
+  // odjazd) — wybór w panelu bocznym nie może blokować innych paneli.
+  const panelView: SidebarView = view;
 
   return (
     <div className="relative h-screen w-full overflow-hidden bg-[#0b1220] text-slate-100">
@@ -381,15 +384,7 @@ export function App() {
             </Pill>
           </div>
         )}
-        {panelView === "bus" && selectedVehicle && view === "course" && (
-          <CoursePanel
-            vehicle={
-              vehicles.find((v) => v.vehicleId === selectedVehicle.vehicleId) ?? selectedVehicle
-            }
-            onClose={() => setView("home")}
-          />
-        )}
-        {panelView === "bus" && selectedVehicle && view !== "course" && (
+        {panelView === "bus" && selectedVehicle && (
           <BusCard
             vehicle={
               vehicles.find((v) => v.vehicleId === selectedVehicle.vehicleId) ?? selectedVehicle
@@ -430,10 +425,11 @@ export function App() {
         )}
         {panelView === "course" && (
           <CoursePanel
+            vehicle={selectedVehicle ?? undefined}
             departure={selectedDeparture ?? undefined}
             onClose={() => {
               setSelectedDeparture(null);
-              setView("home");
+              setView(selectedVehicle ? "bus" : "home");
             }}
           />
         )}
