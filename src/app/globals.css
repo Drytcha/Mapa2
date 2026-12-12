@@ -77,3 +77,162 @@ body {
     transition: none !important;
   }
 }
+
+/* --------------------- Przystanki (stara wersja 2f961fc) ------------------
+   Niebieskie ikony autobusu zamiast kółek: glif, strzałka kierunku do
+   następnego przystanku, stany (wybrany/OSM), etykiety nazw od zoomu 16.
+   Kolory s = wariant ciemny starego motywu (.dark), bo aplikacja jest ciemna. */
+.leaflet-container .leaflet-pane,
+.bus-stop {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.pin-wrap {
+  background: transparent;
+  border: none;
+}
+
+.bus-stop {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: #075dcc;
+  border: 2px solid #ffffff;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 26%);
+  transition:
+    width 0.16s ease,
+    height 0.16s ease,
+    border-radius 0.16s ease,
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.16s ease,
+    box-shadow 0.16s ease;
+  animation: stopPop 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+/* Kierunek to przybliżenie do kolejnego przystanku; brak strzałki oznacza
+   brak jednoznacznych danych. */
+.bus-stop-direction {
+  position: absolute;
+  inset: -7px;
+  pointer-events: none;
+  transform: rotate(var(--stop-bearing));
+}
+.bus-stop-direction::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 8px solid #475569;
+  filter: drop-shadow(0 0 1px white) drop-shadow(0 0 1px white);
+}
+/* Bez kropek i nieklikalnych hitboxów na oddalonej mapie. */
+[data-zoom-tier="city"] .leaflet-stops-pane,
+[data-zoom-tier="far"] .leaflet-stops-pane {
+  visibility: hidden;
+  pointer-events: none;
+}
+/* Keep the hitbox tight to the visible icon so map panning is not blocked. */
+.bus-stop:hover {
+  transform: scale(1.3);
+  background: #36432b;
+  color: #13221b;
+  box-shadow:
+    0 0 0 1px rgb(5 23 51 / 68%),
+    0 4px 12px rgb(8 35 24 / 30%);
+}
+.leaflet-marker-icon.pin-wrap:focus-visible .bus-stop {
+  outline: 3px solid #fbbf24;
+  outline-offset: 3px;
+}
+.bus-stop--on {
+  background: #d7f36e;
+  border-color: #17240f;
+  color: #17240f;
+  transform: scale(1.24);
+}
+.bus-stop--on::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1.5px solid rgb(23 36 15 / 38%);
+  animation: pinPulse 2.2s ease-out infinite;
+}
+.bus-stop--used:not(.bus-stop--on) {
+  background: #b7ed8c;
+  border-color: #d0f5b3;
+  color: #172510;
+}
+.bus-stop--route {
+  border-color: #17240f;
+  box-shadow:
+    0 0 0 2.5px #d7f36e,
+    0 2px 7px rgb(8 35 24 / 26%);
+}
+.bus-stop--osm {
+  background: #64748b;
+}
+
+/* Etykieta nazwy przystanku (tooltip otwierany od zoomu 16). */
+.leaflet-tooltip.stop-name-label {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #9ecbff;
+  font-family: var(--font-sans);
+  font-size: calc(11.6px * var(--text-scale, 1));
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  padding: 0;
+  text-shadow:
+    0 0 3px #07110c,
+    0 0 4px #07110c,
+    1px 0 0 #07110c,
+    -1px 0 0 #07110c,
+    0 1px 0 #07110c,
+    0 -1px 0 #07110c;
+}
+.leaflet-tooltip-right.stop-name-label::before {
+  display: none;
+}
+
+/* Podczas przesuwania mapy pulsowanie wybranego przystanku i tak nie jest
+   widoczne, a kosztuje klatki. */
+.leaflet-container.map-busy .bus-stop--on::after {
+  animation-play-state: paused;
+}
+
+@keyframes stopPop {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pinPulse {
+  0% {
+    transform: scale(0.65);
+    opacity: 0.8;
+  }
+  75%,
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
