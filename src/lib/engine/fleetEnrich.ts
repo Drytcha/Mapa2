@@ -136,7 +136,8 @@ export function enrichVehicle(
   feedModel: string | null,
 ): LiveBusVehicle {
   const op = resolveOperator(base.vehicleId, manualOperators);
-  const speed = trackSpeed(base.vehicleId, base.lat, base.lon, base.timestamp);
+  const speed =
+    trackSpeed(base.vehicleId, base.lat, base.lon, base.timestamp) ?? base.speedKmh ?? null;
   return {
     ...base,
     operatorKey: op.key,

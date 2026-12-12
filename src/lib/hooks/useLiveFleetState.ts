@@ -5,6 +5,7 @@ import {
   buildLiveVehicles,
   summarizeFleet,
   isSameFleetVehicles,
+  type RawFix,
 } from "../../lib/engine/gtfsRt";
 import {
   resolveFleetDuties,
@@ -14,7 +15,12 @@ import {
 } from "../../lib/engine/dutyResolver";
 import { operatorForLine } from "../../lib/engine/dutyRoster";
 import { ensureGtfsSeeded, getGtfsStore } from "../../lib/engine/gtfsStore";
-import { buildScheduleFleetCached } from "../../lib/engine/offlineFleet";
+import {
+  startLiveTransport,
+  getLiveTransportSnapshot,
+  subscribeLiveTransport,
+  type LiveTransportSnapshot,
+} from "../../lib/engine/liveTransport";
 import { bus, setFleetDemand, fleetIntervalMs, onFleetDemand } from "../../lib/core/runtimeHub";
 import { serviceDateId } from "../../lib/core/time";
 import type { LiveBusVehicle, LiveTrafficSummary, WalbrzychOperatorKey } from "../types";
@@ -25,7 +31,7 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastFetchAt, setLastFetchAt] = useState<number | null>(null);
-  const [fallbackMode, setFallbackMode] = useState<"schedule" | "demo" | null>(null);
+  const [liveGps, setLiveGps] = useState<LiveTransportSnapshot>(() => getLiveTransportSnapshot());
   const [operatorFilter, setOperatorFilter] = useState<Record<WalbrzychOperatorKey, boolean>>(
     () => {
       try {
@@ -43,50 +49,20 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stoppedRef = useRef(false);
 
-  // Gdy GPS nieosiągalny (lub pusty) — autobusy z lokalnego rozkładu, wyraźnie oznaczone.
-  const applyScheduleFleet = useCallback(async (now: number): Promise<boolean> => {
-    try {
-      const store = getGtfsStore() ?? (await ensureGtfsSeeded());
-      if (!store) return false;
-      const serviceDate = serviceDateId(now);
-      let built = buildScheduleFleetCached(store, now);
-      if (!built.length) return false;
-      built = resolveFleetDuties({
-        vehicles: built,
-        roster: [],
-        store,
-        serviceDate,
-        memory: loadVehicleMemory(),
-      });
-      if (built.every((v) => v.dutyStatus === "unresolved")) {
-        const roster = buildDutyRoster(store, serviceDate, operatorForLine);
-        if (roster.length) {
-          built = resolveFleetDuties({
-            vehicles: buildScheduleFleetCached(store, now),
-            roster,
-            store,
-            serviceDate,
-            memory: loadVehicleMemory(),
-          });
-        }
-      }
-      vehiclesRef.current = built;
-      setVehicles(built);
-      setSummary(summarizeFleet(built, now));
-      bus.emit("fleet:updated", built);
-      setFallbackMode("schedule");
-      return true;
-    } catch {
-      return false;
-    }
-  }, []);
-
   const poll = useCallback(async () => {
     if (stoppedRef.current) return;
     try {
       setLoading(true);
       const now = Date.now();
       const [fixes, rt] = await Promise.all([fetchPositions(now), fetchRtEvidence(now)]);
+      const ltSnapshot = getLiveTransportSnapshot();
+      setLiveGps((prev) =>
+        prev.status === ltSnapshot.status &&
+        prev.lastMessageAt === ltSnapshot.lastMessageAt &&
+        prev.vehicles.length === ltSnapshot.vehicles.length
+          ? prev
+          : ltSnapshot,
+      );
       const manual: Record<string, WalbrzychOperatorKey> = (() => {
         try {
           return JSON.parse(localStorage.getItem("mapplaner.operator-overrides.v1") || "{}");
@@ -94,6 +70,30 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
           return {};
         }
       })();
+      // Pozycje GPS z Livetransport (WS): lokalizacja + prędkość + brygada.
+      const ltFixes: RawFix[] = ltSnapshot.vehicles.map((v) => ({
+        vehicleId: v.vehicleId,
+        routeName: v.routeName,
+        brigade: v.brigade,
+        lat: v.lat,
+        lon: v.lon,
+        timestamp: v.timestamp,
+        delayMs: v.delayMs,
+        delayKnown: v.delayMs !== null,
+        bearing: v.bearing,
+        headsign: v.destination || null,
+        upcomingStops: [],
+        model: null,
+        raw: v,
+      }));
+      for (const f of ltFixes) {
+        if (!manual[f.vehicleId] && f.routeName) {
+          manual[f.vehicleId] = operatorForLine(f.routeName, "");
+        }
+      }
+      const seenFixIds = new Set(fixes.map((f) => f.vehicleId));
+      const mergedFixes = [...fixes, ...ltFixes.filter((f) => !seenFixIds.has(f.vehicleId))];
+
       const store = getGtfsStore() ?? (await ensureGtfsSeeded());
       // Nazwa linii dla pojazdów z GTFS-RT, gdy feed nie podaje route_id.
       const routeOfTrip = (tripId: string): string | null => {
@@ -102,7 +102,7 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
         if (!t) return null;
         return store.routes.get(t.routeId)?.routeShortName ?? null;
       };
-      let built = buildLiveVehicles(fixes, rt, manual, routeOfTrip);
+      let built = buildLiveVehicles(mergedFixes, rt, manual, routeOfTrip);
       // Kierunek (headsign) z rozkładu dla pojazdów z samego GTFS-RT.
       if (store) {
         built = built.map((v) => {
@@ -128,7 +128,7 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
           const roster = buildDutyRoster(store, serviceDate, operatorForLine);
           if (roster.length) {
             built = resolveFleetDuties({
-              vehicles: buildLiveVehicles(fixes, rt, manual, routeOfTrip),
+              vehicles: buildLiveVehicles(mergedFixes, rt, manual, routeOfTrip),
               roster,
               store,
               serviceDate,
@@ -146,13 +146,8 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
       }
       setLastFetchAt(now);
       setError(null);
-      if (built.length) {
-        setFallbackMode(null);
-      } else {
-        // GPS odpowiada, ale 0 pojazdów (np. poza godzinami kursowania) → rozkład.
-        setFallbackMode(null);
-        void applyScheduleFleet(now);
-      }
+      //0 pojazdów z GPS = pusta mapa. Żadnych pozycji „wg rozkładu” —
+      // użytkownik chce widzieć tylko prawdziwe, aktualne lokalizacje.
     } catch (e) {
       // Błędy sieci fetch() to TypeError "Failed to fetch" — po polsku, bez technikaliów.
       const raw = e instanceof Error ? e.message : "";
@@ -162,7 +157,6 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
           ? "Brak połączenia z serwerem GPS — dane mogą być nieaktualne."
           : raw || "Nie udało się pobrać pozycji GPS.",
       );
-      void applyScheduleFleet(Date.now());
     } finally {
       setLoading(false);
       if (!stoppedRef.current) {
@@ -174,6 +168,8 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
 
   useEffect(() => {
     stoppedRef.current = false;
+    startLiveTransport();
+    const unsubLive = subscribeLiveTransport(setLiveGps);
     void poll();
     const onVis = () => {
       if (document.hidden) setFleetDemand("hidden");
@@ -191,6 +187,7 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
       if (timerRef.current) clearTimeout(timerRef.current);
       document.removeEventListener("visibilitychange", onVis);
       off();
+      unsubLive();
     };
   }, [poll, selectedVehicleId]);
 
@@ -208,7 +205,7 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
     lastFetchAt,
     operatorFilter,
     setOperatorFilter,
-    fallbackMode,
+    liveGps,
     refresh: poll,
   };
 }

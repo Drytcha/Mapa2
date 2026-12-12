@@ -4,6 +4,8 @@ import "leaflet/dist/leaflet.css";
 import { MAP_CENTER, MAP_BOUNDS } from "../config/env";
 import type { BusStop, LiveBusVehicle, MapStyle, TrafficSignalIntersection } from "../lib/types";
 import { delayColor } from "../lib/core/time";
+import { createDarkTileLayer } from "../lib/mapTiles";
+import { MapStyleSwitcher } from "./MapStyleSwitcher";
 
 interface MapViewProps {
   stops: BusStop[];
@@ -26,7 +28,9 @@ interface MapViewProps {
 }
 
 const TILE_URLS: Record<MapStyle, string> = {
-  dark: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+  // Ciemna = OSM przyciemnione przez createDarkTileLayer (jak stara aplikacja);
+  // CARTO dark nie odpowiadało u użytkowników.
+  dark: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   light: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   osm: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   satellite:
@@ -88,6 +92,7 @@ export function MapView({
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const tileRef = useRef<L.TileLayer | null>(null);
+  const makeTileLayerRef = useRef<(() => L.TileLayer) | null>(null);
   const localLayerRef = useRef<L.GridLayer | null>(null);
   const tileModeRef = useRef<TileMode>("primary");
   const tileErrorsRef = useRef(0);
@@ -148,22 +153,23 @@ export function MapView({
       }
     };
     const makeTileLayer = () => {
-      const layer = L.tileLayer(TILE_URLS[styleRef.current], {
-        attribution: "© OpenStreetMap, © CARTO",
-      });
+      const style = styleRef.current;
+      const url = tileModeRef.current === "osm" ? OSM_URL : TILE_URLS[style];
+      const layer =
+        style === "dark" && tileModeRef.current !== "osm"
+          ? createDarkTileLayer(url, { attribution: "© OpenStreetMap" })
+          : L.tileLayer(url, { attribution: "© OpenStreetMap, © CARTO" });
       layer.on("tileerror", onTileError);
       return layer;
     };
+    makeTileLayerRef.current = makeTileLayer;
     tileRef.current = makeTileLayer().addTo(map);
     retryTilesRef.current = () => {
       tileErrorsRef.current = 0;
       localLayerRef.current?.remove();
       localLayerRef.current = null;
-      if (!tileRef.current) {
-        tileRef.current = makeTileLayer().addTo(map);
-      } else {
-        tileRef.current.setUrl(TILE_URLS[styleRef.current]);
-      }
+      tileRef.current?.remove();
+      tileRef.current = makeTileLayer().addTo(map);
       tileModeRef.current = "primary";
       setTileMode("primary");
     };
@@ -182,10 +188,21 @@ export function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const prevStyleRef = useRef<MapStyle | null>(null);
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !tileRef.current || tileModeRef.current === "local") return;
-    tileRef.current.setUrl(tileModeRef.current === "osm" ? OSM_URL : TILE_URLS[mapStyle]);
+    if (!map || tileModeRef.current === "local") return;
+    if (prevStyleRef.current === null) {
+      prevStyleRef.current = mapStyle; // pierwszy montaż — warstwa już jest
+      return;
+    }
+    if (prevStyleRef.current === mapStyle) return;
+    prevStyleRef.current = mapStyle;
+    const build = makeTileLayerRef.current;
+    if (!build) return;
+    tileRef.current?.remove();
+    tileErrorsRef.current = 0;
+    tileRef.current = build().addTo(map);
   }, [mapStyle, mapRef]);
 
   useEffect(() => {
@@ -228,9 +245,13 @@ export function MapView({
       const color = v.delayKnown ? delayColor(v.delaySeconds) : "#94a3b8";
       const selected = v.vehicleId === selectedVehicleId;
       const dash = v.simulated ? ";border-style:dashed" : "";
+      const speedChip =
+        v.speedKmh != null
+          ? `<span style="color:#94a3b8;font-weight:500">${Math.round(v.speedKmh)} km/h</span>`
+          : "";
       const icon = L.divIcon({
         className: "bus-marker",
-        html: `<div style="display:flex;align-items:center;gap:2px;background:#0b1220;border:2px solid ${selected ? "#f59e0b" : color};${dash}border-radius:8px;padding:2px 6px;color:#fff;font:600 11px system-ui;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.5)"><span style="background:${v.routeColor};border-radius:4px;padding:0 4px">${v.routeName || "?"}</span><span>${v.vehicleId}</span></div>`,
+        html: `<div style="display:flex;align-items:center;gap:2px;background:#0b1220;border:2px solid ${selected ? "#f59e0b" : color};${dash}border-radius:8px;padding:2px 6px;color:#fff;font:600 11px system-ui;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.5)"><span style="background:${v.routeColor};border-radius:4px;padding:0 4px">${v.routeName || "?"}</span><span>${v.vehicleId}</span>${speedChip}</div>`,
         iconSize: undefined,
         iconAnchor: [20, 14],
       });
@@ -315,6 +336,7 @@ export function MapView({
         role="application"
         aria-label="Mapa Wałbrzycha — autobusy na żywo"
       />
+      <MapStyleSwitcher />
       {tileMode === "local" && (
         <div className="absolute bottom-20 left-16 z-[560] flex items-center gap-2 rounded-[8px] border border-white/10 bg-[#0b1220]/95 px-3 py-1.5 text-tiny text-slate-300 shadow-card">
           <span>Kafle niedostępne — mapa lokalna (siatka).</span>
