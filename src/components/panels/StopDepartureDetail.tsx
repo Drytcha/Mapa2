@@ -75,6 +75,16 @@ export default function StopDepartureDetail({
       ) : departure.operatorName ? (
         <p className="text-slate-300">Przewoźnik: {departure.operatorName}</p>
       ) : null}
+      {departure.kursowka && (
+        <p className="text-slate-300">
+          Brygada: <span className="font-bold text-emerald-400">{departure.kursowka}</span>
+          {departure.operatorKey === "mzuk"
+            ? " · MZUK"
+            : departure.operatorKey === "ska"
+              ? " · ŚKA"
+              : ""}
+        </p>
+      )}
       {onPreviewCourse && departure.canPreviewCourse !== false && (
         <button
           type="button"

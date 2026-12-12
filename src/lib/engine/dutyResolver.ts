@@ -103,6 +103,12 @@ function extractDutyNumber(blockId: string, line: string): string {
   return "01";
 }
 
+/** Kod brygady (kursówki) tripu — dokładnie jak w rosterze z block_id. */
+export function dutyCodeForTrip(line: string, serviceId: string, blockId: string): string {
+  const block = blockId.trim() || `${line}-${serviceId}`;
+  return `${line}/${extractDutyNumber(block, line)}`;
+}
+
 export function dutySuffix(duty: string): string {
   const parts = duty.split("/");
   return (parts[1] || "").trim();

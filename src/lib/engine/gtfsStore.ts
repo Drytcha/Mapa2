@@ -12,7 +12,8 @@ import { GTFS_PRIMARY_URL, GTFS_FALLBACK_URL } from "../../config/env";
 import { fetchWithRetry } from "../core/fetchRetry";
 import { gtfsTimeToMs, formatClock } from "../core/time";
 import { routeColorFor } from "./fleetEnrich";
-import { isTechnicalLine } from "./dutyResolver";
+import { isTechnicalLine, dutyCodeForTrip } from "./dutyResolver";
+import { operatorForLine } from "./dutyRoster";
 
 export const DUTY_SCHEMA_VERSION = "walbrzych-full-v1-own-roster";
 const ARCHIVE_MAX_AGE_MS = 12 * 3600 * 1000;
@@ -198,7 +199,7 @@ export function getStopDepartures(
       canPreviewCourse: true,
       serviceDateId: ymd,
       kursowkaId: trip.blockId || "",
-      kursowka: "",
+      kursowka: dutyCodeForTrip(line, trip.serviceId, trip.blockId),
       brigadeSource: "gtfs",
       routeShort: line,
       routeColor: routeColorFor(line),
@@ -215,7 +216,7 @@ export function getStopDepartures(
       delaySeconds: 0,
       vehicleId: null,
       operatorName: null,
-      operatorKey: null,
+      operatorKey: operatorForLine(line, trip.serviceId),
     });
     void firstStop;
   }
