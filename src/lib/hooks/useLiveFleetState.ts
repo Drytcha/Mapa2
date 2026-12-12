@@ -15,7 +15,6 @@ import {
 import { operatorForLine } from "../../lib/engine/dutyRoster";
 import { ensureGtfsSeeded, getGtfsStore } from "../../lib/engine/gtfsStore";
 import { buildScheduleFleetCached } from "../../lib/engine/offlineFleet";
-import { buildDemoFleetFromSeed } from "../../lib/engine/demoFleet";
 import { bus, setFleetDemand, fleetIntervalMs, onFleetDemand } from "../../lib/core/runtimeHub";
 import { serviceDateId } from "../../lib/core/time";
 import type { LiveBusVehicle, LiveTrafficSummary, WalbrzychOperatorKey } from "../types";
@@ -82,25 +81,6 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
     }
   }, []);
 
-  // Poz. 3: dane demonstracyjne z oficjalnej migawki przystanków (bez GPS i bez GTFS).
-  const applyDemoFleet = (now: number) => {
-    const built = buildDemoFleetFromSeed(now);
-    if (!built.length) return;
-    vehiclesRef.current = built;
-    setVehicles(built);
-    setSummary(summarizeFleet(built, now));
-    bus.emit("fleet:updated", built);
-    setFallbackMode("demo");
-  };
-
-  // Najpierw rozkład z GTFS, na końcu dane demonstracyjne.
-  const applyFallbackChain = useCallback(
-    async (now: number) => {
-      if (!(await applyScheduleFleet(now))) applyDemoFleet(now);
-    },
-    [applyScheduleFleet],
-  );
-
   const poll = useCallback(async () => {
     if (stoppedRef.current) return;
     try {
@@ -114,9 +94,24 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
           return {};
         }
       })();
-      let built = buildLiveVehicles(fixes, rt, manual);
-      // Etapy ④-⑥: brygady wyłącznie z resolvera
       const store = getGtfsStore() ?? (await ensureGtfsSeeded());
+      // Nazwa linii dla pojazdów z GTFS-RT, gdy feed nie podaje route_id.
+      const routeOfTrip = (tripId: string): string | null => {
+        if (!store) return null;
+        const t = store.trips.get(tripId);
+        if (!t) return null;
+        return store.routes.get(t.routeId)?.routeShortName ?? null;
+      };
+      let built = buildLiveVehicles(fixes, rt, manual, routeOfTrip);
+      // Kierunek (headsign) z rozkładu dla pojazdów z samego GTFS-RT.
+      if (store) {
+        built = built.map((v) => {
+          if (v.headsign || !v.tripId) return v;
+          const t = store.trips.get(v.tripId);
+          return t?.headsign ? { ...v, headsign: t.headsign } : v;
+        });
+      }
+      // Etapy ④-⑥: brygady wyłącznie z resolvera
       if (store) {
         const serviceDate = serviceDateId(now);
         built = resolveFleetDuties({
@@ -133,7 +128,7 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
           const roster = buildDutyRoster(store, serviceDate, operatorForLine);
           if (roster.length) {
             built = resolveFleetDuties({
-              vehicles: buildLiveVehicles(fixes, rt, manual),
+              vehicles: buildLiveVehicles(fixes, rt, manual, routeOfTrip),
               roster,
               store,
               serviceDate,
@@ -154,9 +149,9 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
       if (built.length) {
         setFallbackMode(null);
       } else {
-        // GPS odpowiada, ale 0 pojazdów (np. poza godzinami kursowania) → rozkład/demo.
+        // GPS odpowiada, ale 0 pojazdów (np. poza godzinami kursowania) → rozkład.
         setFallbackMode(null);
-        void applyFallbackChain(now);
+        void applyScheduleFleet(now);
       }
     } catch (e) {
       // Błędy sieci fetch() to TypeError "Failed to fetch" — po polsku, bez technikaliów.
@@ -167,7 +162,7 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
           ? "Brak połączenia z serwerem GPS — dane mogą być nieaktualne."
           : raw || "Nie udało się pobrać pozycji GPS.",
       );
-      void applyFallbackChain(Date.now());
+      void applyScheduleFleet(Date.now());
     } finally {
       setLoading(false);
       if (!stoppedRef.current) {

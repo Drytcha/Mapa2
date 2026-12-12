@@ -313,9 +313,7 @@ export function App() {
             ? "Pobieranie GPS…"
             : fallbackMode === "schedule"
               ? `Rozkład: ${vehicles.length} kursów`
-              : fallbackMode === "demo"
-                ? `Demo: ${vehicles.length} autobusów`
-                : `GPS: ${vehicles.length} wozów`}
+              : `GPS: ${vehicles.length} wozów`}
         </Pill>
         {summary && (
           <Pill>
@@ -336,15 +334,6 @@ export function App() {
         {fallbackMode === "schedule" && (
           <div className="max-w-[320px] rounded-[10px] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-mini text-amber-200">
             GPS niedostępne — autobusy pokazane wg rozkładu jazdy (pozycje szacowane, nie na żywo).{" "}
-            <button type="button" onClick={() => void refresh()} className="underline">
-              Odśwież
-            </button>
-          </div>
-        )}
-        {fallbackMode === "demo" && (
-          <div className="max-w-[340px] rounded-[10px] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-mini text-amber-200">
-            Brak dostępu do GPS i rozkładu — pokazane dane demonstracyjne z oficjalnej listy
-            przystanków (to nie są prawdziwe kursy).{" "}
             <button type="button" onClick={() => void refresh()} className="underline">
               Odśwież
             </button>

@@ -202,8 +202,6 @@ export interface LiveBusVehicle {
   delaySource?: "positions" | "trip-update" | null;
   /** true = pozycja wyliczona z rozkładu (tryb offline), nie z GPS. */
   simulated?: boolean;
-  /** true = dane demonstracyjne (brak GPS i brak rozkładu — tylko seed przystanków). */
-  demo?: boolean;
   rtStopUpdates?: RtStopUpdate[];
   rtUpdateMs?: number | null;
   liveGpsProximity?: { observedMs: number; delaySeconds: number; stopSequence: number } | null;

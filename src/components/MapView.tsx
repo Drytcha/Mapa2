@@ -236,12 +236,10 @@ export function MapView({
       });
       const marker = L.marker([v.lat, v.lon], { icon });
       if (v.simulated) {
-        marker.bindTooltip(
-          v.demo
-            ? "Dane demonstracyjne — nie jest to prawdziwy kurs"
-            : "Pozycja wg rozkładu (tryb offline)",
-          { direction: "top", offset: [0, -14] },
-        );
+        marker.bindTooltip("Pozycja wg rozkładu (tryb offline)", {
+          direction: "top",
+          offset: [0, -14],
+        });
       }
       marker.on("click", () => callbacksRef.current.onSelectVehicle(v));
       marker.addTo(layer);

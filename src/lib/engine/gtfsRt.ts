@@ -1,5 +1,16 @@
 // Własny dekoder protobuf GTFS-RT (varint, wire types) + polling floty. Zero zależności.
 // Etapy ① POBRANIE i ② WALIDACJA + ③ WZBOGACENIE (bez brygady — brygada w dutyResolver).
+//
+// UWAGA SCHEMAT: obsługujemy WERSJE "1.0" i "2.0" oficjalnego gtfs-realtime.proto
+// (google/transit: "The current version is 2.0"). zbiorkom.live serwuje nagłówek "2.0".
+// Wspólne: FeedEntity { id=1, is_deleted=2, trip_update=3, vehicle=4 },
+// TripUpdate { trip=1, stop_time_update=2, vehicle=3, timestamp=4, delay=5 },
+// StopTimeUpdate { stop_sequence=1, arrival=2, departure=3 },
+// StopTimeEvent { delay=1 (int32), time=2 }, Position { lat=1, lon=2, bearing=3 } (float32),
+// VehicleDescriptor { id=1, label=2 }.
+// Zmienne między wersjami (rozpoznajemy po FeedHeader.gtfs_realtime_version):
+//   VehiclePosition: v1 { vehicle=2, position=3, timestamp=6 } / v2 { position=2, timestamp=5, vehicle=8 }
+//   TripDescriptor:  v1 { route_id=2 } / v2 { route_id=5 }
 import { fetchWithRetry } from "../core/fetchRetry";
 import { runDeduped, bus } from "../core/runtimeHub";
 import { POSITIONS_URL, GTFS_RT_URL } from "../../config/env";
@@ -9,12 +20,25 @@ import type { LiveBusVehicle, LiveTrafficSummary, WalbrzychOperatorKey } from ".
 
 export const LIVE_CACHE_TTL_MS = 3000;
 export const RT_CACHE_TTL_MS = 8000;
+/** Po tym czasie pozycja z RT uznawana jest za nieaktualną (nie pokazujemy autobusu). */
+export const RT_POSITION_MAX_AGE_MS = 180_000;
 
 export interface RtEvidence {
   tripId: string;
   vehicleLabel: string;
   stopDelays: Map<number, number>;
   sourceMs: number;
+  /** Surowy VehicleDescriptor.id (np. "urn:vehicle:24"). */
+  vehicleId?: string;
+  lat?: number;
+  lon?: number;
+  bearing?: number | null;
+  /** VehiclePosition.timestamp [ms]. */
+  positionMs?: number;
+  /** TripDescriptor.route_id (jeśli podany). */
+  routeId?: string;
+  /** TripUpdate.delay [s] lub pierwsze opóźnienie ze stop_time_update. */
+  tripDelaySeconds?: number | null;
 }
 
 // --- Minimalny dekoder protobuf ---
@@ -32,6 +56,24 @@ class Reader {
       if (shift > 63) break;
     }
     return result >>> 0;
+  }
+  /** int32 (protobuf: ujemne wartości jako10-bajtowy varint dopełnienia do 2^64). */
+  varintSigned32(): number {
+    let result = 0n;
+    let shift = 0n;
+    while (this.pos < this.buf.length) {
+      const b = this.buf[this.pos++];
+      result |= BigInt(b & 0x7f) << shift;
+      if ((b & 0x80) === 0) break;
+      shift += 7n;
+      if (shift > 63n) break;
+    }
+    return Number(BigInt.asIntN(32, result));
+  }
+  float32(): number {
+    const dv = new DataView(this.buf.buffer, this.buf.byteOffset + this.pos, 4);
+    this.pos += 4;
+    return dv.getFloat32(0, true);
   }
   bytes(): Uint8Array {
     const len = this.varint();
@@ -61,15 +103,226 @@ function decodeString(bytes: Uint8Array): string {
   return new TextDecoder().decode(bytes);
 }
 
-/** Dekoduje FeedMessage -> dowody RT (tripId per etykieta pojazdu). */
+/** TripDescriptor: trip_id=1; route_id=2 (v1.0) / route_id=5 (v2.0). */
+function decodeTripDescriptor(bytes: Uint8Array, v2: boolean): { tripId: string; routeId: string } {
+  let tripId = "";
+  let routeId = "";
+  try {
+    const r = new Reader(bytes);
+    let g: { field: number; wire: number } | null;
+    while ((g = r.readField())) {
+      if (g.field === 1 && g.wire === 2) tripId = decodeString(r.bytes());
+      else if (g.field === (v2 ? 5 : 2) && g.wire === 2) routeId = decodeString(r.bytes());
+      else r.skip(g.wire);
+    }
+  } catch {
+    /* ignore */
+  }
+  return { tripId, routeId };
+}
+
+/** VehicleDescriptor: id=1, label=2. */
+function decodeVehicleDescriptor(bytes: Uint8Array): { id: string; label: string } {
+  let id = "";
+  let label = "";
+  try {
+    const r = new Reader(bytes);
+    let g: { field: number; wire: number } | null;
+    while ((g = r.readField())) {
+      if (g.field === 1 && g.wire === 2) id = decodeString(r.bytes());
+      else if (g.field === 2 && g.wire === 2) label = decodeString(r.bytes());
+      else r.skip(g.wire);
+    }
+  } catch {
+    /* ignore */
+  }
+  return { id, label };
+}
+
+/** StopTimeEvent: delay=1 (int32 [s]), time=2 (uint64 [s]). */
+function decodeStopTimeEvent(bytes: Uint8Array): { delay: number | null; time: number | null } {
+  let delay: number | null = null;
+  let time: number | null = null;
+  try {
+    const r = new Reader(bytes);
+    let h: { field: number; wire: number } | null;
+    while ((h = r.readField())) {
+      if (h.field === 1 && h.wire === 0) delay = r.varintSigned32();
+      else if (h.field === 2 && h.wire === 0) time = r.varint();
+      else r.skip(h.wire);
+    }
+  } catch {
+    /* ignore */
+  }
+  return { delay, time };
+}
+
+/** StopTimeUpdate: stop_sequence=1, arrival=2, departure=3. */
+function decodeStopTimeUpdate(bytes: Uint8Array): { seq: number; delay: number | null } {
+  let seq = 0;
+  let delay: number | null = null;
+  try {
+    const r = new Reader(bytes);
+    let g: { field: number; wire: number } | null;
+    while ((g = r.readField())) {
+      if (g.field === 1 && g.wire === 0) seq = r.varint();
+      else if (g.field === 2 && g.wire === 2) delay = decodeStopTimeEvent(r.bytes()).delay;
+      else if (g.field === 3 && g.wire === 2) {
+        const d = decodeStopTimeEvent(r.bytes()).delay;
+        if (delay === null) delay = d;
+      } else r.skip(g.wire);
+    }
+  } catch {
+    /* ignore */
+  }
+  return { seq, delay };
+}
+
+/** TripUpdate: trip=1, stop_time_update=2, vehicle=3, timestamp=4, delay=5. */
+function decodeTripUpdate(
+  bytes: Uint8Array,
+  v2: boolean,
+): {
+  tripId: string;
+  routeId: string;
+  stopDelays: Map<number, number>;
+  delay: number | null;
+} {
+  let tripId = "";
+  let routeId = "";
+  let delay: number | null = null;
+  const stopDelays = new Map<number, number>();
+  try {
+    const r = new Reader(bytes);
+    let f: { field: number; wire: number } | null;
+    while ((f = r.readField())) {
+      if (f.field === 1 && f.wire === 2) {
+        const td = decodeTripDescriptor(r.bytes(), v2);
+        if (td.tripId) tripId = td.tripId;
+        if (td.routeId) routeId = td.routeId;
+      } else if (f.field === 2 && f.wire === 2) {
+        const stu = decodeStopTimeUpdate(r.bytes());
+        if (stu.seq && stu.delay !== null) stopDelays.set(stu.seq, stu.delay);
+      } else if (f.field === 5 && f.wire === 0) {
+        delay = r.varintSigned32();
+      } else r.skip(f.wire);
+    }
+  } catch {
+    /* ignore */
+  }
+  return { tripId, routeId, stopDelays, delay };
+}
+
+/** Position: latitude=1, longitude=2, bearing=3 (float32). */
+function decodePosition(bytes: Uint8Array): {
+  lat: number;
+  lon: number;
+  bearing: number | null;
+} {
+  let lat = Number.NaN;
+  let lon = Number.NaN;
+  let bearing: number | null = null;
+  try {
+    const r = new Reader(bytes);
+    let g: { field: number; wire: number } | null;
+    while ((g = r.readField())) {
+      if (g.field === 1 && g.wire === 5) lat = r.float32();
+      else if (g.field === 2 && g.wire === 5) lon = r.float32();
+      else if (g.field === 3 && g.wire === 5) bearing = r.float32();
+      else r.skip(g.wire);
+    }
+  } catch {
+    /* ignore */
+  }
+  return { lat, lon, bearing };
+}
+
+/**
+ * VehiclePosition — pola zależne od wersji schematu:
+ *   v1.0: trip=1, vehicle=2, position=3, timestamp=6
+ *   v2.0: trip=1, position=2, current_stop_sequence=3, stop_id=7, current_status=4, timestamp=5, vehicle=8
+ */
+function decodeVehiclePosition(
+  bytes: Uint8Array,
+  v2: boolean,
+): {
+  tripId: string;
+  routeId: string;
+  vehicleId: string;
+  label: string;
+  lat?: number;
+  lon?: number;
+  bearing?: number | null;
+  positionMs?: number;
+} {
+  let tripId = "";
+  let routeId = "";
+  let vehicleId = "";
+  let label = "";
+  let lat: number | undefined;
+  let lon: number | undefined;
+  let bearing: number | null = null;
+  let positionMs: number | undefined;
+  try {
+    const r = new Reader(bytes);
+    let f: { field: number; wire: number } | null;
+    while ((f = r.readField())) {
+      if (f.field === 1 && f.wire === 2) {
+        const td = decodeTripDescriptor(r.bytes(), v2);
+        if (td.tripId) tripId = td.tripId;
+        if (td.routeId) routeId = td.routeId;
+      } else if ((v2 && f.field === 8) || (!v2 && f.field === 2)) {
+        if (f.wire === 2) {
+          const vd = decodeVehicleDescriptor(r.bytes());
+          if (vd.id) vehicleId = vd.id;
+          if (vd.label) label = vd.label;
+        } else r.skip(f.wire);
+      } else if ((v2 && f.field === 2) || (!v2 && f.field === 3)) {
+        if (f.wire === 2) {
+          const p = decodePosition(r.bytes());
+          if (Number.isFinite(p.lat)) lat = p.lat;
+          if (Number.isFinite(p.lon)) lon = p.lon;
+          bearing = p.bearing;
+        } else r.skip(f.wire);
+      } else if ((v2 && f.field === 5) || (!v2 && f.field === 6)) {
+        if (f.wire === 0) positionMs = r.varint() * 1000;
+        else r.skip(f.wire);
+      } else r.skip(f.wire);
+    }
+  } catch {
+    /* ignore */
+  }
+  return { tripId, routeId, vehicleId, label, lat, lon, bearing, positionMs };
+}
+
+/** FeedHeader: gtfs_realtime_version=1 (np. "1.0" / "2.0"). */
+function decodeFeedHeaderVersion(bytes: Uint8Array): string {
+  try {
+    const r = new Reader(bytes);
+    let g: { field: number; wire: number } | null;
+    while ((g = r.readField())) {
+      if (g.field === 1 && g.wire === 2) return decodeString(r.bytes());
+      else r.skip(g.wire);
+    }
+  } catch {
+    /* ignore */
+  }
+  return "";
+}
+
+/** Dekoduje FeedMessage -> dowody RT (pozycje, tripId, opóźnienia per etykieta pojazdu). */
 export function decodeGtfsRt(buf: Uint8Array): RtEvidence[] {
   const out: RtEvidence[] = [];
+  let v2 = false; // wersja schematu z nagłówka; domyślnie "1.0"
   try {
     const r = new Reader(buf);
     let f: { field: number; wire: number } | null;
     while ((f = r.readField())) {
-      if (f.field === 2 && f.wire === 2) {
-        const entity = decodeEntity(r.bytes());
+      if (f.field === 1 && f.wire === 2) {
+        const version = decodeFeedHeaderVersion(r.bytes());
+        v2 = version.startsWith("2");
+      } else if (f.field === 2 && f.wire === 2) {
+        const entity = decodeEntity(r.bytes(), v2);
         if (entity) out.push(entity);
       } else r.skip(f.wire);
     }
@@ -79,98 +332,85 @@ export function decodeGtfsRt(buf: Uint8Array): RtEvidence[] {
   return out;
 }
 
-function decodeEntity(bytes: Uint8Array): RtEvidence | null {
-  // Entity: field 1 = id, field 2 = trip_update, field 3 = vehicle
+function decodeEntity(bytes: Uint8Array, v2: boolean): RtEvidence | null {
+  // FeedEntity: id=1, is_deleted=2, trip_update=3, vehicle=4 (oficjalny schemat).
+  // Tolerancja: trip_update może też siedzieć na polu2 (wire=2) wariantu starszego.
   let tripId = "";
+  let routeId = "";
   let label = "";
+  let vehicleIdRaw = "";
+  let lat: number | undefined;
+  let lon: number | undefined;
+  let bearing: number | null = null;
+  let positionMs: number | undefined;
+  let tripDelay: number | null = null;
+  let tripDelaySet = false;
   const stopDelays = new Map<number, number>();
   const sourceMs = Date.now();
+
+  const mergeTrip = (tu: ReturnType<typeof decodeTripUpdate>) => {
+    if (tu.tripId) tripId = tu.tripId;
+    if (tu.routeId) routeId = tu.routeId;
+    tu.stopDelays.forEach((v, k) => stopDelays.set(k, v));
+    if (tu.delay !== null) {
+      tripDelay = tu.delay;
+      tripDelaySet = true;
+    }
+  };
+  const mergeVehicle = (vp: ReturnType<typeof decodeVehiclePosition>) => {
+    if (vp.tripId) tripId = tripId || vp.tripId;
+    if (vp.routeId) routeId = routeId || vp.routeId;
+    if (vp.vehicleId) vehicleIdRaw = vp.vehicleId;
+    if (vp.label) label = vp.label;
+    if (vp.lat !== undefined) lat = vp.lat;
+    if (vp.lon !== undefined) lon = vp.lon;
+    if (vp.bearing !== undefined) bearing = vp.bearing;
+    if (vp.positionMs !== undefined) positionMs = vp.positionMs;
+  };
+
   try {
     const r = new Reader(bytes);
     let f: { field: number; wire: number } | null;
     while ((f = r.readField())) {
-      if (f.field === 2 && f.wire === 2) {
-        const tu = decodeTripUpdate(r.bytes());
-        tripId = tu.tripId;
-        tu.stopDelays.forEach((v, k) => stopDelays.set(k, v));
-      } else if (f.field === 3 && f.wire === 2) {
-        label = decodeVehicleLabel(r.bytes());
-      } else if (f.field === 1 && f.wire === 2) {
+      if (f.field === 1 && f.wire === 2) {
         r.bytes(); // id encji
+      } else if (f.field === 2 && f.wire === 0) {
+        r.varint(); // is_deleted
+      } else if (f.field === 2 && f.wire === 2) {
+        mergeTrip(decodeTripUpdate(r.bytes(), v2)); // wariant starszy (pole2)
+      } else if (f.field === 3 && f.wire === 2) {
+        mergeTrip(decodeTripUpdate(r.bytes(), v2)); // oficjalne: trip_update=3
+      } else if (f.field === 4 && f.wire === 2) {
+        mergeVehicle(decodeVehiclePosition(r.bytes(), v2)); // oficjalne: vehicle=4
       } else r.skip(f.wire);
     }
   } catch {
     return null;
   }
-  if (!tripId) return null;
-  return { tripId, vehicleLabel: label, stopDelays, sourceMs };
-}
 
-function decodeTripUpdate(bytes: Uint8Array): { tripId: string; stopDelays: Map<number, number> } {
-  let tripId = "";
-  const stopDelays = new Map<number, number>();
-  try {
-    const r = new Reader(bytes);
-    let f: { field: number; wire: number } | null;
-    while ((f = r.readField())) {
-      if (f.field === 1 && f.wire === 2) {
-        // TripDescriptor: field 1 = trip_id
-        const inner = new Reader(r.bytes());
-        let g: { field: number; wire: number } | null;
-        while ((g = inner.readField())) {
-          if (g.field === 1 && g.wire === 2) tripId = decodeString(inner.bytes());
-          else inner.skip(g.wire);
-        }
-      } else if (f.field === 2 && f.wire === 2) {
-        // StopTimeUpdate: field 1 = stop_sequence, field 2 = arrival, field 3 = departure
-        const inner = new Reader(r.bytes());
-        let seq = 0;
-        let delay = 0;
-        let g: { field: number; wire: number } | null;
-        while ((g = inner.readField())) {
-          if (g.field === 1 && g.wire === 0) seq = inner.varint();
-          else if ((g.field === 2 || g.field === 3) && g.wire === 2) {
-            const ev = new Reader(inner.bytes());
-            let h: { field: number; wire: number } | null;
-            while ((h = ev.readField())) {
-              if (h.field === 2 && h.wire === 0)
-                delay = ev.varint(); // delay (sint? varint)
-              else ev.skip(h.wire);
-            }
-          } else inner.skip(g.wire);
-        }
-        if (seq) stopDelays.set(seq, delay);
-      } else r.skip(f.wire);
-    }
-  } catch {
-    /* ignore */
+  if (!tripDelaySet && stopDelays.size) {
+    tripDelay = [...stopDelays.entries()].sort((a, b) => a[0] - b[0])[0][1];
   }
-  return { tripId, stopDelays };
-}
+  const hasPos = lat !== undefined && lon !== undefined;
+  if (!tripId && !hasPos) return null;
 
-function decodeVehicleLabel(bytes: Uint8Array): string {
-  // VehiclePosition: field 1 = vehicle (VehicleDescriptor: 1=id, 2=label)
-  let label = "";
-  try {
-    const r = new Reader(bytes);
-    let f: { field: number; wire: number } | null;
-    while ((f = r.readField())) {
-      if (f.field === 1 && f.wire === 2) {
-        const inner = new Reader(r.bytes());
-        let g: { field: number; wire: number } | null;
-        while ((g = inner.readField())) {
-          if (g.field === 1 && g.wire === 2) {
-            const id = decodeString(inner.bytes());
-            label = id.split(":").pop() || id;
-          } else if (g.field === 2 && g.wire === 2) label = decodeString(inner.bytes());
-          else inner.skip(g.wire);
-        }
-      } else r.skip(f.wire);
-    }
-  } catch {
-    /* ignore */
-  }
-  return label;
+  // Etykieta: label → ostatni segment surowego id (np. "urn:vehicle:24" → "24").
+  const cleanLabel =
+    label.trim() || (vehicleIdRaw ? (vehicleIdRaw.split(":").pop() || vehicleIdRaw).trim() : "");
+
+  return {
+    tripId,
+    vehicleLabel: cleanLabel,
+    stopDelays,
+    sourceMs,
+    vehicleId: vehicleIdRaw || undefined,
+    lat,
+    lon,
+    bearing,
+    positionMs,
+    routeId: routeId || undefined,
+    tripDelaySeconds: tripDelay,
+  };
 }
 
 export function isCurrentRtEvidence(
@@ -298,16 +538,28 @@ export async function fetchRtEvidence(now = Date.now()): Promise<RtEvidence[]> {
   });
 }
 
+/**
+ * Buduje flotę z dwóch źródeł: JSON positions (brygada, headsign, upcomingStops)
+ * oraz GTFS-RT vehiclePositions — **RT samodzielnie wystarcza**, gdy JSON zwraca
+ * pustą listę (aktualna awaria endpointu positions). `routeOfTrip` uzupełnia nazwę
+ * linii z rozkładu, gdy feed RT nie podaje route_id.
+ */
 export function buildLiveVehicles(
   fixes: RawFix[],
   rt: RtEvidence[],
   manualOperators: Record<string, WalbrzychOperatorKey>,
+  routeOfTrip?: (tripId: string) => string | null,
 ): LiveBusVehicle[] {
   const byLabel = new Map<string, RtEvidence>();
   rt.forEach((e) => {
     if (e.vehicleLabel) byLabel.set(e.vehicleLabel, e);
   });
-  return fixes.map((fix) => {
+  const out: LiveBusVehicle[] = [];
+  const seen = new Set<string>();
+
+  // 1) Pozycje JSON — źródło podstawowe, gdy dostępne.
+  for (const fix of fixes) {
+    seen.add(fix.vehicleId);
     const ev = byLabel.get(fix.vehicleId);
     const tripId = ev && isCurrentRtEvidence(ev, fix.timestamp, ev.tripId) ? ev.tripId : null;
     const delaySeconds = fix.delayMs !== null ? Math.round(fix.delayMs / 1000) : 0;
@@ -338,8 +590,49 @@ export function buildLiveVehicles(
       operatorName: "Inny",
       operatorSource: "auto",
     };
-    return enrichVehicle(base, manualOperators, fix.model);
-  });
+    out.push(enrichVehicle(base, manualOperators, fix.model));
+  }
+
+  // 2) Pojazdy widoczne TYLKO w GTFS-RT (JSON pusty/niepełny) — pozycja z VehiclePosition.
+  for (const ev of rt) {
+    const label = ev.vehicleLabel;
+    if (!label || seen.has(label)) continue;
+    if (ev.lat === undefined || ev.lon === undefined) continue;
+    const posMs = ev.positionMs ?? ev.sourceMs;
+    if (Date.now() - posMs > RT_POSITION_MAX_AGE_MS) continue; // świeże tylko
+    seen.add(label);
+    const routeName = ev.routeId || routeOfTrip?.(ev.tripId) || "";
+    const delayKnown = ev.tripDelaySeconds !== null && ev.tripDelaySeconds !== undefined;
+    const base: EnrichInput = {
+      vehicleId: label,
+      routeName,
+      brigade: "",
+      rawBrigade: "",
+      dutyCode: null,
+      dutyStatus: "unresolved",
+      dutyLine: null,
+      dutySource: "none",
+      kursowka: "",
+      tripId: ev.tripId || null,
+      lat: ev.lat,
+      lon: ev.lon,
+      bearing: ev.bearing ?? null,
+      delaySeconds: ev.tripDelaySeconds ?? 0,
+      delayKnown,
+      delaySource: delayKnown ? "trip-update" : null,
+      speedKmh: null,
+      headsign: null,
+      timestamp: posMs,
+      upcomingStops: [],
+      routeColor: "#0d4f3b",
+      model: null,
+      operatorKey: "other",
+      operatorName: "Inny",
+      operatorSource: "auto",
+    };
+    out.push(enrichVehicle(base, manualOperators, null));
+  }
+  return out;
 }
 
 export function summarizeFleet(vehicles: LiveBusVehicle[], fetchedAt: number): LiveTrafficSummary {
@@ -359,7 +652,7 @@ export function summarizeFleet(vehicles: LiveBusVehicle[], fetchedAt: number): L
     totalVehicles: vehicles.length,
     trackedOnTripCount: vehicles.filter((v) => v.tripId).length,
     avgDelaySeconds: Math.round(avg),
-    maxDelaySeconds: max,
+    maxDelaySeconds: Math.round(max),
     delayedCount: delayed,
     onTimeCount: onTime,
     congestionLevel,
