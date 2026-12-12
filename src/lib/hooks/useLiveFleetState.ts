@@ -5,6 +5,7 @@ import {
   buildLiveVehicles,
   summarizeFleet,
   isSameFleetVehicles,
+  type RawFix,
 } from "../../lib/engine/gtfsRt";
 import {
   resolveFleetDuties,
@@ -14,7 +15,12 @@ import {
 } from "../../lib/engine/dutyResolver";
 import { operatorForLine } from "../../lib/engine/dutyRoster";
 import { ensureGtfsSeeded, getGtfsStore } from "../../lib/engine/gtfsStore";
-import { buildScheduleFleetCached } from "../../lib/engine/offlineFleet";
+import {
+  fetchMybusVehicles,
+  mybusToRawFix,
+  type MybusSnapshot,
+  type MybusVehicle,
+} from "../../lib/engine/mybus";
 import { bus, setFleetDemand, fleetIntervalMs, onFleetDemand } from "../../lib/core/runtimeHub";
 import { serviceDateId } from "../../lib/core/time";
 import type { LiveBusVehicle, LiveTrafficSummary, WalbrzychOperatorKey } from "../types";
@@ -25,7 +31,13 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastFetchAt, setLastFetchAt] = useState<number | null>(null);
-  const [fallbackMode, setFallbackMode] = useState<"schedule" | "demo" | null>(null);
+  const [mybus, setMybus] = useState<MybusSnapshot>({
+    status: "idle",
+    vehicles: [],
+    updatedAt: null,
+    error: null,
+  });
+  const mybusRef = useRef<MybusVehicle[]>([]);
   const [operatorFilter, setOperatorFilter] = useState<Record<WalbrzychOperatorKey, boolean>>(
     () => {
       try {
@@ -43,44 +55,6 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stoppedRef = useRef(false);
 
-  // Gdy GPS nieosiągalny (lub pusty) — autobusy z lokalnego rozkładu, wyraźnie oznaczone.
-  const applyScheduleFleet = useCallback(async (now: number): Promise<boolean> => {
-    try {
-      const store = getGtfsStore() ?? (await ensureGtfsSeeded());
-      if (!store) return false;
-      const serviceDate = serviceDateId(now);
-      let built = buildScheduleFleetCached(store, now);
-      if (!built.length) return false;
-      built = resolveFleetDuties({
-        vehicles: built,
-        roster: [],
-        store,
-        serviceDate,
-        memory: loadVehicleMemory(),
-      });
-      if (built.every((v) => v.dutyStatus === "unresolved")) {
-        const roster = buildDutyRoster(store, serviceDate, operatorForLine);
-        if (roster.length) {
-          built = resolveFleetDuties({
-            vehicles: buildScheduleFleetCached(store, now),
-            roster,
-            store,
-            serviceDate,
-            memory: loadVehicleMemory(),
-          });
-        }
-      }
-      vehiclesRef.current = built;
-      setVehicles(built);
-      setSummary(summarizeFleet(built, now));
-      bus.emit("fleet:updated", built);
-      setFallbackMode("schedule");
-      return true;
-    } catch {
-      return false;
-    }
-  }, []);
-
   const poll = useCallback(async () => {
     if (stoppedRef.current) return;
     try {
@@ -94,6 +68,16 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
           return {};
         }
       })();
+      // Pozycje z własnego API mybus (Worker): lokalizacja + prędkość + brygada.
+      const mybusFixes: RawFix[] = mybusRef.current.map(mybusToRawFix);
+      for (const f of mybusFixes) {
+        if (!manual[f.vehicleId] && f.routeName) {
+          manual[f.vehicleId] = operatorForLine(f.routeName, "");
+        }
+      }
+      const seenFixIds = new Set(fixes.map((f) => f.vehicleId));
+      const mergedFixes = [...fixes, ...mybusFixes.filter((f) => !seenFixIds.has(f.vehicleId))];
+
       const store = getGtfsStore() ?? (await ensureGtfsSeeded());
       // Nazwa linii dla pojazdów z GTFS-RT, gdy feed nie podaje route_id.
       const routeOfTrip = (tripId: string): string | null => {
@@ -102,7 +86,7 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
         if (!t) return null;
         return store.routes.get(t.routeId)?.routeShortName ?? null;
       };
-      let built = buildLiveVehicles(fixes, rt, manual, routeOfTrip);
+      let built = buildLiveVehicles(mergedFixes, rt, manual, routeOfTrip);
       // Kierunek (headsign) z rozkładu dla pojazdów z samego GTFS-RT.
       if (store) {
         built = built.map((v) => {
@@ -128,7 +112,7 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
           const roster = buildDutyRoster(store, serviceDate, operatorForLine);
           if (roster.length) {
             built = resolveFleetDuties({
-              vehicles: buildLiveVehicles(fixes, rt, manual, routeOfTrip),
+              vehicles: buildLiveVehicles(mergedFixes, rt, manual, routeOfTrip),
               roster,
               store,
               serviceDate,
@@ -146,13 +130,8 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
       }
       setLastFetchAt(now);
       setError(null);
-      if (built.length) {
-        setFallbackMode(null);
-      } else {
-        // GPS odpowiada, ale 0 pojazdów (np. poza godzinami kursowania) → rozkład.
-        setFallbackMode(null);
-        void applyScheduleFleet(now);
-      }
+      //0 pojazdów z GPS = pusta mapa. Żadnych pozycji „wg rozkładu” —
+      // użytkownik chce widzieć tylko prawdziwe, aktualne lokalizacje.
     } catch (e) {
       // Błędy sieci fetch() to TypeError "Failed to fetch" — po polsku, bez technikaliów.
       const raw = e instanceof Error ? e.message : "";
@@ -162,7 +141,6 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
           ? "Brak połączenia z serwerem GPS — dane mogą być nieaktualne."
           : raw || "Nie udało się pobrać pozycji GPS.",
       );
-      void applyScheduleFleet(Date.now());
     } finally {
       setLoading(false);
       if (!stoppedRef.current) {
@@ -194,6 +172,39 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
     };
   }, [poll, selectedVehicleId]);
 
+  // mybus: własny GPS — odświeżanie /api/mybus/vehicles co5 s (osobny cykl).
+  useEffect(() => {
+    mybusRef.current = mybus.vehicles;
+  }, [mybus.vehicles]);
+
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const tick = async () => {
+      try {
+        const vehicles = await fetchMybusVehicles();
+        if (!alive) return;
+        setMybus({ status: "ok", vehicles, updatedAt: Date.now(), error: null });
+      } catch (e) {
+        if (!alive) return;
+        const msg = e instanceof Error ? e.message : String(e);
+        setMybus((prev) => ({
+          status: "error",
+          vehicles: prev.vehicles,
+          updatedAt: prev.updatedAt,
+          error: msg,
+        }));
+      } finally {
+        if (alive) timer = setTimeout(tick, 5000);
+      }
+    };
+    void tick();
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
+
   useEffect(() => {
     setFleetDemand(selectedVehicleId ? "fast" : "slow");
   }, [selectedVehicleId]);
@@ -208,7 +219,7 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
     lastFetchAt,
     operatorFilter,
     setOperatorFilter,
-    fallbackMode,
+    mybus,
     refresh: poll,
   };
 }

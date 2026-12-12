@@ -58,7 +58,7 @@ export function App() {
     loading: fleetLoading,
     error: fleetError,
     lastFetchAt,
-    fallbackMode,
+    mybus,
     refresh,
   } = useLiveFleetState(selectedVehicle?.vehicleId ?? null);
   const { stops } = useBusStops();
@@ -308,12 +308,14 @@ export function App() {
         className="fixed right-3 top-3 z-[500] flex flex-col items-end gap-1"
         style={{ zIndex: LAYERS.mapHud }}
       >
+        <Pill>{fleetLoading ? "Pobieranie GPS…" : `GPS: ${vehicles.length} wozów`}</Pill>
         <Pill>
-          {fleetLoading
-            ? "Pobieranie GPS…"
-            : fallbackMode === "schedule"
-              ? `Rozkład: ${vehicles.length} kursów`
-              : `GPS: ${vehicles.length} wozów`}
+          Mybus:{" "}
+          {mybus.status === "ok"
+            ? `połączono · ${mybus.vehicles.length} pojazdów`
+            : mybus.status === "error"
+              ? "błąd połączenia"
+              : "łączę…"}
         </Pill>
         {summary && (
           <Pill>
@@ -323,19 +325,11 @@ export function App() {
         )}
         {lastFetchAt && <Pill>Ostatnia kopia: {formatClock(lastFetchAt)}</Pill>}
         {!online && <Pill>Dane z ostatniej kopii (nieaktualne) — brak sieci</Pill>}
-        {fleetError && !fallbackMode && (
+        {fleetError && (
           <div className="rounded-[10px] border border-red-500/40 bg-red-500/10 px-3 py-2 text-mini">
             {fleetError}{" "}
             <button type="button" onClick={() => void refresh()} className="underline">
               Spróbuj ponownie
-            </button>
-          </div>
-        )}
-        {fallbackMode === "schedule" && (
-          <div className="max-w-[320px] rounded-[10px] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-mini text-amber-200">
-            GPS niedostępne — autobusy pokazane wg rozkładu jazdy (pozycje szacowane, nie na żywo).{" "}
-            <button type="button" onClick={() => void refresh()} className="underline">
-              Odśwież
             </button>
           </div>
         )}
@@ -344,7 +338,7 @@ export function App() {
       {/* Dolna karta mobilna / pływający panel */}
       {(selectedVehicle || selectedStop || selectedDeparture) && (
         <div
-          className="fixed bottom-0 left-14 right-0 z-[620] max-h-[55vh] overflow-y-auto border-t border-white/10 bg-[#0b1220]/95 backdrop-blur md:left-auto md:right-3 md:bottom-3 md:w-[380px] md:rounded-[10px] md:border"
+          className="fixed bottom-0 left-11 right-0 z-[620] max-h-[55vh] overflow-y-auto border-t border-white/10 bg-[#0b1220]/95 backdrop-blur md:left-auto md:right-3 md:bottom-3 md:w-[380px] md:rounded-[10px] md:border"
           style={{ zIndex: LAYERS.mobileCard }}
         >
           {selectedVehicle && (

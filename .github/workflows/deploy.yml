@@ -53,7 +53,7 @@ jobs:
           VITE_STATIC_PAGES: "1"
           # vite.config czyta BASE_PATH (base serwisu na GitHub Pages)
           BASE_PATH: /Mapa2/
-          VITE_HISTORY_API_URL: ${{ vars.WORKERS_ORIGIN || '' }}
+          VITE_HISTORY_API_URL: ${{ vars.WORKERS_ORIGIN || 'https://mapa2.xdrytcha.workers.dev' }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
