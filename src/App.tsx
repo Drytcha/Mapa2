@@ -341,7 +341,15 @@ export function App() {
           className="fixed bottom-0 left-11 right-0 z-[620] max-h-[55vh] overflow-y-auto border-t border-white/10 bg-[#0b1220]/95 backdrop-blur md:left-auto md:right-3 md:bottom-3 md:w-[380px] md:rounded-[10px] md:border"
           style={{ zIndex: LAYERS.mobileCard }}
         >
-          {selectedVehicle && (
+          {selectedVehicle && view === "course" && (
+            <CoursePanel
+              vehicle={
+                vehicles.find((v) => v.vehicleId === selectedVehicle.vehicleId) ?? selectedVehicle
+              }
+              onClose={() => setView("home")}
+            />
+          )}
+          {selectedVehicle && view !== "course" && (
             <BusCard
               vehicle={
                 vehicles.find((v) => v.vehicleId === selectedVehicle.vehicleId) ?? selectedVehicle
@@ -369,12 +377,19 @@ export function App() {
               }}
               onPreviewCourse={(item) => {
                 setSelectedDeparture(item);
+                setSelectedStop(null);
                 setView("course");
               }}
             />
           )}
           {selectedDeparture && !selectedVehicle && !selectedStop && (
-            <CoursePanel departure={selectedDeparture} onClose={() => setSelectedDeparture(null)} />
+            <CoursePanel
+              departure={selectedDeparture}
+              onClose={() => {
+                setSelectedDeparture(null);
+                setView("home");
+              }}
+            />
           )}
         </div>
       )}
