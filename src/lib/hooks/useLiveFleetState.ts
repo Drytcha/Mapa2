@@ -16,11 +16,11 @@ import {
 import { operatorForLine } from "../../lib/engine/dutyRoster";
 import { ensureGtfsSeeded, getGtfsStore } from "../../lib/engine/gtfsStore";
 import {
-  startLiveTransport,
-  getLiveTransportSnapshot,
-  subscribeLiveTransport,
-  type LiveTransportSnapshot,
-} from "../../lib/engine/liveTransport";
+  fetchMybusVehicles,
+  mybusToRawFix,
+  type MybusSnapshot,
+  type MybusVehicle,
+} from "../../lib/engine/mybus";
 import { bus, setFleetDemand, fleetIntervalMs, onFleetDemand } from "../../lib/core/runtimeHub";
 import { serviceDateId } from "../../lib/core/time";
 import type { LiveBusVehicle, LiveTrafficSummary, WalbrzychOperatorKey } from "../types";
@@ -31,7 +31,13 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastFetchAt, setLastFetchAt] = useState<number | null>(null);
-  const [liveGps, setLiveGps] = useState<LiveTransportSnapshot>(() => getLiveTransportSnapshot());
+  const [mybus, setMybus] = useState<MybusSnapshot>({
+    status: "idle",
+    vehicles: [],
+    updatedAt: null,
+    error: null,
+  });
+  const mybusRef = useRef<MybusVehicle[]>([]);
   const [operatorFilter, setOperatorFilter] = useState<Record<WalbrzychOperatorKey, boolean>>(
     () => {
       try {
@@ -55,14 +61,6 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
       setLoading(true);
       const now = Date.now();
       const [fixes, rt] = await Promise.all([fetchPositions(now), fetchRtEvidence(now)]);
-      const ltSnapshot = getLiveTransportSnapshot();
-      setLiveGps((prev) =>
-        prev.status === ltSnapshot.status &&
-        prev.lastMessageAt === ltSnapshot.lastMessageAt &&
-        prev.vehicles.length === ltSnapshot.vehicles.length
-          ? prev
-          : ltSnapshot,
-      );
       const manual: Record<string, WalbrzychOperatorKey> = (() => {
         try {
           return JSON.parse(localStorage.getItem("mapplaner.operator-overrides.v1") || "{}");
@@ -70,29 +68,15 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
           return {};
         }
       })();
-      // Pozycje GPS z Livetransport (WS): lokalizacja + prędkość + brygada.
-      const ltFixes: RawFix[] = ltSnapshot.vehicles.map((v) => ({
-        vehicleId: v.vehicleId,
-        routeName: v.routeName,
-        brigade: v.brigade,
-        lat: v.lat,
-        lon: v.lon,
-        timestamp: v.timestamp,
-        delayMs: v.delayMs,
-        delayKnown: v.delayMs !== null,
-        bearing: v.bearing,
-        headsign: v.destination || null,
-        upcomingStops: [],
-        model: null,
-        raw: v,
-      }));
-      for (const f of ltFixes) {
+      // Pozycje z własnego API mybus (Worker): lokalizacja + prędkość + brygada.
+      const mybusFixes: RawFix[] = mybusRef.current.map(mybusToRawFix);
+      for (const f of mybusFixes) {
         if (!manual[f.vehicleId] && f.routeName) {
           manual[f.vehicleId] = operatorForLine(f.routeName, "");
         }
       }
       const seenFixIds = new Set(fixes.map((f) => f.vehicleId));
-      const mergedFixes = [...fixes, ...ltFixes.filter((f) => !seenFixIds.has(f.vehicleId))];
+      const mergedFixes = [...fixes, ...mybusFixes.filter((f) => !seenFixIds.has(f.vehicleId))];
 
       const store = getGtfsStore() ?? (await ensureGtfsSeeded());
       // Nazwa linii dla pojazdów z GTFS-RT, gdy feed nie podaje route_id.
@@ -168,8 +152,6 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
 
   useEffect(() => {
     stoppedRef.current = false;
-    startLiveTransport();
-    const unsubLive = subscribeLiveTransport(setLiveGps);
     void poll();
     const onVis = () => {
       if (document.hidden) setFleetDemand("hidden");
@@ -187,9 +169,41 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
       if (timerRef.current) clearTimeout(timerRef.current);
       document.removeEventListener("visibilitychange", onVis);
       off();
-      unsubLive();
     };
   }, [poll, selectedVehicleId]);
+
+  // mybus: własny GPS — odświeżanie /api/mybus/vehicles co5 s (osobny cykl).
+  useEffect(() => {
+    mybusRef.current = mybus.vehicles;
+  }, [mybus.vehicles]);
+
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const tick = async () => {
+      try {
+        const vehicles = await fetchMybusVehicles();
+        if (!alive) return;
+        setMybus({ status: "ok", vehicles, updatedAt: Date.now(), error: null });
+      } catch (e) {
+        if (!alive) return;
+        const msg = e instanceof Error ? e.message : String(e);
+        setMybus((prev) => ({
+          status: "error",
+          vehicles: prev.vehicles,
+          updatedAt: prev.updatedAt,
+          error: msg,
+        }));
+      } finally {
+        if (alive) timer = setTimeout(tick, 5000);
+      }
+    };
+    void tick();
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     setFleetDemand(selectedVehicleId ? "fast" : "slow");
@@ -205,7 +219,7 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
     lastFetchAt,
     operatorFilter,
     setOperatorFilter,
-    liveGps,
+    mybus,
     refresh: poll,
   };
 }

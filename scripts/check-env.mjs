@@ -20,11 +20,8 @@ for (const file of walk("src")) {
     console.error(`process.env w ${file} — dozwolony tylko w src/config/env.ts`);
     errors++;
   }
-  // Livetransport: własny roster obowiązuje (zakazane w rosterze/brygadach),
-  // ale pozycje GPS na żywo z tego źródła (WebSocket) są dozwolone —
-  // to jedyne żywe źródło lokalizacji i prędkości autobusów.
-  if (text.includes("livetransport") && !file.endsWith("engine/liveTransport.ts")) {
-    console.error(`livetransport w ${file} — zakazane (własny roster; wyjątek: GPS na żywo)`);
+  if (text.includes("livetransport")) {
+    console.error(`livetransport w ${file} — zakazane (własny roster)`);
     errors++;
   }
 }

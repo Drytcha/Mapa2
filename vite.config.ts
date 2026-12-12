@@ -40,6 +40,10 @@ export default defineConfig(({ mode }) => {
       host: "0.0.0.0",
       port: 5173,
       allowedHosts: [".e2b.app", "localhost"],
+      proxy: {
+        // mybus: /api/* z dev serwera trafia do naszego Workera (Worker API).
+        "/api": { target: "https://mapa2.xdrytcha.workers.dev", changeOrigin: true },
+      },
     },
     preview: {
       host: "0.0.0.0",

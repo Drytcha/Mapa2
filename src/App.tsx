@@ -58,7 +58,7 @@ export function App() {
     loading: fleetLoading,
     error: fleetError,
     lastFetchAt,
-    liveGps,
+    mybus,
     refresh,
   } = useLiveFleetState(selectedVehicle?.vehicleId ?? null);
   const { stops } = useBusStops();
@@ -309,16 +309,14 @@ export function App() {
         style={{ zIndex: LAYERS.mapHud }}
       >
         <Pill>{fleetLoading ? "Pobieranie GPS…" : `GPS: ${vehicles.length} wozów`}</Pill>
-        {liveGps.status !== "idle" && (
-          <Pill>
-            LiveTransport:{" "}
-            {liveGps.status === "connected"
-              ? `połączono · ${liveGps.vehicles.length} pojazdów`
-              : liveGps.status === "connecting"
-                ? "łączę…"
-                : "przerywane"}
-          </Pill>
-        )}
+        <Pill>
+          Mybus:{" "}
+          {mybus.status === "ok"
+            ? `połączono · ${mybus.vehicles.length} pojazdów`
+            : mybus.status === "error"
+              ? "błąd połączenia"
+              : "łączę…"}
+        </Pill>
         {summary && (
           <Pill>
             Śr. opóźnienie: {Math.round(summary.avgDelaySeconds / 60)} min · korki:{" "}

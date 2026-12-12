@@ -441,6 +441,7 @@ export interface RawFix {
     scheduledDeparture: number;
   }>;
   model: string | null;
+  speedKmh?: number | null;
   raw: unknown;
 }
 
@@ -580,7 +581,7 @@ export function buildLiveVehicles(
       delaySeconds,
       delayKnown: fix.delayKnown,
       delaySource: fix.delayKnown ? "positions" : null,
-      speedKmh: null,
+      speedKmh: fix.speedKmh ?? null,
       headsign: fix.headsign,
       timestamp: fix.timestamp,
       upcomingStops: fix.upcomingStops,
