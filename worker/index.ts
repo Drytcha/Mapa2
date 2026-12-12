@@ -271,10 +271,50 @@ async function fetchZbiorkomPositions(): Promise<Array<Record<string, unknown>>>
   return Array.isArray(data.positions) ? (data.positions as Array<Record<string, unknown>>) : [];
 }
 
+/** Pozycje z ODT (api.odt.org.pl — planer, odświeżanie co10 s): drugie źródło mybus. */
+const ODT_VEHICLES_URL =
+  "https://api.odt.org.pl/api/planner/v1/vehicles/?organizations=11&bbox=16.00,50.55,16.60,50.95&page_size=100";
+
+async function fetchOdtVehicles(): Promise<Array<Record<string, unknown>>> {
+  const out: Array<Record<string, unknown>> = [];
+  let url: string | null = ODT_VEHICLES_URL;
+  for (let page = 0; url && page < 3; page++) {
+    const res = await fetch(url, {
+      headers: { Accept: "application/json", "Cache-Control": "no-store" },
+    });
+    if (!res.ok) throw new Error(`ODT HTTP ${res.status}`);
+    const data = (await res.json()) as { results?: unknown[]; next?: string | null };
+    for (const item of data.results ?? []) {
+      const v = item as Record<string, unknown>;
+      const lat = Number(v.lat);
+      const lon = Number(v.lon);
+      const ts = Date.parse(String(v.updated_at ?? ""));
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(ts)) continue;
+      const route = (v.route ?? {}) as Record<string, unknown>;
+      const speed = Number(v.speed_m_s);
+      out.push({
+        vehicle: { id: String(v.id ?? v.label ?? "").trim() },
+        location: [lon, lat],
+        routeName: typeof route.short_name === "string" ? route.short_name : "",
+        delay: null,
+        timestamp: ts,
+        bearing: Number.isFinite(Number(v.heading)) ? Number(v.heading) : null,
+        brigade: typeof v.block_id === "string" ? v.block_id : "",
+        destination: typeof v.headsign === "string" ? v.headsign : "",
+        speedKmh: Number.isFinite(speed) ? Math.round(speed * 3.6 * 10) / 10 : null,
+        source: "odt-vehicles",
+      });
+    }
+    url = typeof data.next === "string" && data.next ? data.next : null;
+  }
+  return out;
+}
+
 async function upsertMybus(
   env: Env,
   positions: Array<Record<string, unknown>>,
   now: number,
+  opts: { guardMs?: number } = {},
 ): Promise<number> {
   if (!env.DB) return 0;
   await ensureMybusTable(env);
@@ -311,9 +351,12 @@ async function upsertMybus(
     if (!Number.isFinite(ts) || ts < now - 120000 || ts > now + 30000) continue;
     const delayMs = typeof p.delay === "number" ? p.delay : null;
     const brigade = typeof p.brigade === "string" ? p.brigade.trim() : "";
+    const destination = typeof p.destination === "string" ? p.destination.trim() : "";
     const bearing = typeof p.bearing === "number" && Number.isFinite(p.bearing) ? p.bearing : null;
-    // Prędkość z dwóch ostatnich pozycji (wygładzanie0.6/0.4).
-    let speedKmh: number | null = null;
+    const source = typeof p.source === "string" && p.source ? p.source : "zbiorkom-positions";
+    const directSpeed = Number(p.speedKmh);
+    // Prędkość: prosto ze źródła (ODT) albo z dwóch ostatnich pozycji (wygładzanie0.6/0.4).
+    let speedKmh: number | null = Number.isFinite(directSpeed) ? Math.round(directSpeed * 10) / 10 : null;
     const old = prev.get(vehicleId);
     if (old && old.lat !== null && old.lon !== null && old.ts && ts > old.ts) {
       const dtH = (ts - old.ts) / 3_600_000;
@@ -327,17 +370,21 @@ async function upsertMybus(
       env.DB.prepare(
         "INSERT INTO mybus_vehicles (vehicle_id, line, direction, destination, brigade, latitude, longitude, bearing, delay_ms, speed_kmh, last_position_ms, last_seen_ms, source)" +
           " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)" +
-          " ON CONFLICT(vehicle_id) DO UPDATE SET line=excluded.line, destination=excluded.destination," +
-          " brigade=excluded.brigade, latitude=excluded.latitude, longitude=excluded.longitude," +
+          " ON CONFLICT(vehicle_id) DO UPDATE SET line=COALESCE(excluded.line, mybus_vehicles.line)," +
+          " destination=COALESCE(excluded.destination, mybus_vehicles.destination)," +
+          " brigade=COALESCE(excluded.brigade, mybus_vehicles.brigade)," +
+          " latitude=excluded.latitude, longitude=excluded.longitude," +
           " bearing=excluded.bearing, delay_ms=excluded.delay_ms," +
           " speed_kmh=COALESCE(excluded.speed_kmh, mybus_vehicles.speed_kmh)," +
-          " last_position_ms=excluded.last_position_ms, last_seen_ms=excluded.last_seen_ms, source=excluded.source",
+          " last_position_ms=excluded.last_position_ms, last_seen_ms=excluded.last_seen_ms, source=excluded.source" +
+          // Źródło drugorzędne (ODT) nadpisze tylko nieświeży wiersz — pierwszeństwo ma zbiorkom.
+          (opts.guardMs ? " WHERE mybus_vehicles.last_seen_ms < " + String(now - opts.guardMs) : ""),
       ).bind(
         vehicleId,
-        line,
+        line || null,
         "",
-        "",
-        brigade,
+        destination || null,
+        brigade || null,
         lat,
         lon,
         bearing,
@@ -345,7 +392,7 @@ async function upsertMybus(
         speedKmh,
         ts,
         now,
-        "zbiorkom-positions",
+        source,
       ),
     );
   }
@@ -369,11 +416,13 @@ async function handleMybusVehicles(env: Env): Promise<Response> {
       m: number | null;
     }>();
     if (!last?.m || last.m < now - MYBUS_REFRESH_MS) {
+      let zb: Array<Record<string, unknown>> | null = null;
       try {
-        await upsertMybus(env, await fetchZbiorkomPositions(), now);
+        zb = await fetchZbiorkomPositions();
       } catch (e) {
-        console.error("mybus: odswiezanie nieudane", e);
+        console.error("mybus: odswiezanie zbiorkom nieudane", e);
       }
+      await collectMybus(env, now, zb);
     }
     const res = await env.DB.prepare(
       "SELECT * FROM mybus_vehicles WHERE last_seen_ms >= ? ORDER BY line, vehicle_id",
@@ -415,7 +464,7 @@ async function handleMybusStatus(env: Env): Promise<Response> {
       vehicleCount: 0,
       freshCount: 0,
       lastCollectMs: null,
-      sources: ["zbiorkom-positions"],
+      sources: ["zbiorkom-positions", "odt-vehicles"],
     });
   }
   try {
@@ -434,10 +483,31 @@ async function handleMybusStatus(env: Env): Promise<Response> {
       vehicleCount: agg?.total ?? 0,
       freshCount: agg?.fresh ?? 0,
       lastCollectMs: agg?.last ?? null,
-      sources: ["zbiorkom-positions"],
+      sources: ["zbiorkom-positions", "odt-vehicles"],
     });
   } catch {
     return json({ ok: false, error: "D1 unavailable", dbConfigured: false }, 503);
+  }
+}
+
+/** Mybus: zbiorkom (źródło główne) + ODT (drugie źródło — nadpisuje tylko nieświeże wiersze). */
+async function collectMybus(
+  env: Env,
+  now: number,
+  zbiorkom: Array<Record<string, unknown>> | null,
+): Promise<void> {
+  if (zbiorkom) {
+    try {
+      await upsertMybus(env, zbiorkom, now);
+    } catch (e) {
+      console.error("mybus: zapis zbiorkom nieudany", e);
+    }
+  }
+  try {
+    const odt = await fetchOdtVehicles();
+    await upsertMybus(env, odt, now, { guardMs: 45_000 });
+  } catch (e) {
+    console.error("mybus: ODT niedostepny", e);
   }
 }
 
@@ -449,14 +519,11 @@ async function runCron(env: Env): Promise<void> {
     positions = await fetchZbiorkomPositions();
   } catch (e) {
     console.error("cron: błąd pobierania pozycji", e);
+    await collectMybus(env, now, null);
     return;
   }
   // mybus: zapisz "latest" w D1 (także przy pustej odpowiedzi — wtedy monitor czyści nieświeże).
-  try {
-    await upsertMybus(env, positions, now);
-  } catch (e) {
-    console.error("mybus: zapis nieudany", e);
-  }
+  await collectMybus(env, now, positions);
   if (positions.length === 0) {
     // Odtwórz przejazdy z pozycji w D1 (dławione, wersjonowane) — tu: logika fallback
 
