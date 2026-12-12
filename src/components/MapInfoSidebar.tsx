@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 import { LAYERS } from "../config/ui";
-import { useSidebarNavigation, type SidebarView } from "../lib/stores/sidebarNavigation";
+import {
+  canAccessView,
+  useSidebarNavigation,
+  type SidebarView,
+} from "../lib/stores/sidebarNavigation";
+import { useRolePreferences } from "../lib/stores/rolePreferences";
 import { cn } from "../config/classMerge";
 
 const RAIL: Array<{ view: SidebarView; label: string; icon: string }> = [
@@ -27,6 +32,9 @@ export function MapInfoSidebar({
   const open = useSidebarNavigation((s) => s.open);
   const view = useSidebarNavigation((s) => s.view);
   const setOpen = useSidebarNavigation((s) => s.setOpen);
+  const role = useRolePreferences((s) => s.role);
+  // Pokazujemy tylko widoki dostępne dla roli — nieużywalne guziki ukrywamy.
+  const railItems = RAIL.filter((item) => canAccessView(item.view, role));
 
   return (
     <>
@@ -35,7 +43,7 @@ export function MapInfoSidebar({
         className="fixed left-0 top-0 bottom-0 z-[660] flex w-14 flex-col items-center gap-1 border-r border-white/10 bg-[#0b1220]/95 py-2 backdrop-blur"
         style={{ zIndex: LAYERS.sidebarRail }}
       >
-        {RAIL.map((item) => (
+        {railItems.map((item) => (
           <button
             key={item.view}
             type="button"

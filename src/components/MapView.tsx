@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { MAP_CENTER, MAP_BOUNDS } from "../config/env";
@@ -32,6 +32,40 @@ const TILE_URLS: Record<MapStyle, string> = {
   satellite:
     "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
 };
+const OSM_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+
+type TileMode = "primary" | "osm" | "local";
+
+/** Lokalna siatka offline — rysowana na canvasie, gdy serwery kafli są nieosiągalne. */
+class LocalGridLayer extends L.GridLayer {
+  createTile(coords: L.Coords): HTMLCanvasElement {
+    const tile = document.createElement("canvas");
+    tile.width = 256;
+    tile.height = 256;
+    const ctx = tile.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = "#0e1626";
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = "rgba(148,163,184,0.16)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0.5, 0.5, 255, 255);
+      ctx.beginPath();
+      ctx.moveTo(128, 0);
+      ctx.lineTo(128, 256);
+      ctx.moveTo(0, 128);
+      ctx.lineTo(256, 128);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(148,163,184,0.45)";
+      ctx.font = "10px monospace";
+      ctx.fillText(`z${coords.z} ${coords.x}/${coords.y}`, 6, 248);
+    }
+    return tile;
+  }
+}
+
+function createLocalGridLayer(): L.GridLayer {
+  return new LocalGridLayer({ attribution: "Mapa lokalna (offline)" });
+}
 
 export function MapView({
   stops,
@@ -54,6 +88,13 @@ export function MapView({
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const tileRef = useRef<L.TileLayer | null>(null);
+  const localLayerRef = useRef<L.GridLayer | null>(null);
+  const tileModeRef = useRef<TileMode>("primary");
+  const tileErrorsRef = useRef(0);
+  const styleRef = useRef<MapStyle>(mapStyle);
+  const retryTilesRef = useRef<() => void>(() => {});
+  const [tileMode, setTileMode] = useState<TileMode>("primary");
+  styleRef.current = mapStyle;
   const stopsLayerRef = useRef<L.LayerGroup | null>(null);
   const vehiclesLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.Polyline | null>(null);
@@ -76,15 +117,56 @@ export function MapView({
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
+    tileModeRef.current = "primary";
+    tileErrorsRef.current = 0;
+    setTileMode("primary");
     const map = L.map(containerRef.current, { preferCanvas: true, zoomControl: false }).setView(
       MAP_CENTER,
       14,
     );
     map.fitBounds(MAP_BOUNDS, { padding: [10, 10] });
     L.control.zoom({ position: "bottomright" }).addTo(map);
-    tileRef.current = L.tileLayer(TILE_URLS.dark, {
-      attribution: "© OpenStreetMap, © CARTO",
-    }).addTo(map);
+
+    const switchToLocal = () => {
+      tileRef.current?.remove();
+      tileRef.current = null;
+      if (!localLayerRef.current) localLayerRef.current = createLocalGridLayer();
+      localLayerRef.current.addTo(map);
+      tileModeRef.current = "local";
+      setTileMode("local");
+    };
+    const onTileError = () => {
+      tileErrorsRef.current += 1;
+      if (tileModeRef.current === "primary" && tileErrorsRef.current >= 4) {
+        // Pierwszy dostawca niedostępny → próbujemy OSM.
+        tileModeRef.current = "osm";
+        tileErrorsRef.current = 0;
+        tileRef.current?.setUrl(OSM_URL);
+      } else if (tileModeRef.current === "osm" && tileErrorsRef.current >= 4) {
+        // Oba dostawcy nieosiągalni → mapa lokalna (siatka), żeby mapa była widoczna.
+        switchToLocal();
+      }
+    };
+    const makeTileLayer = () => {
+      const layer = L.tileLayer(TILE_URLS[styleRef.current], {
+        attribution: "© OpenStreetMap, © CARTO",
+      });
+      layer.on("tileerror", onTileError);
+      return layer;
+    };
+    tileRef.current = makeTileLayer().addTo(map);
+    retryTilesRef.current = () => {
+      tileErrorsRef.current = 0;
+      localLayerRef.current?.remove();
+      localLayerRef.current = null;
+      if (!tileRef.current) {
+        tileRef.current = makeTileLayer().addTo(map);
+      } else {
+        tileRef.current.setUrl(TILE_URLS[styleRef.current]);
+      }
+      tileModeRef.current = "primary";
+      setTileMode("primary");
+    };
     stopsLayerRef.current = L.layerGroup().addTo(map);
     vehiclesLayerRef.current = L.layerGroup().addTo(map);
     waypointLayerRef.current = L.layerGroup().addTo(map);
@@ -102,8 +184,8 @@ export function MapView({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !tileRef.current) return;
-    tileRef.current.setUrl(TILE_URLS[mapStyle]);
+    if (!map || !tileRef.current || tileModeRef.current === "local") return;
+    tileRef.current.setUrl(tileModeRef.current === "osm" ? OSM_URL : TILE_URLS[mapStyle]);
   }, [mapStyle, mapRef]);
 
   useEffect(() => {
@@ -218,11 +300,26 @@ export function MapView({
   }, [signals, showSignals]);
 
   return (
-    <div
-      ref={containerRef}
-      className="absolute inset-0"
-      role="application"
-      aria-label="Mapa Wałbrzycha — autobusy na żywo"
-    />
+    <>
+      <div
+        ref={containerRef}
+        className="absolute inset-0"
+        style={{ background: "#0b1220" }}
+        role="application"
+        aria-label="Mapa Wałbrzycha — autobusy na żywo"
+      />
+      {tileMode === "local" && (
+        <div className="absolute bottom-20 left-16 z-[560] flex items-center gap-2 rounded-[8px] border border-white/10 bg-[#0b1220]/95 px-3 py-1.5 text-tiny text-slate-300 shadow-card">
+          <span>Kafle niedostępne — mapa lokalna (siatka).</span>
+          <button
+            type="button"
+            onClick={() => retryTilesRef.current()}
+            className="rounded border border-white/20 px-1.5 py-0.5 text-slate-200 hover:bg-white/10"
+          >
+            Wznów
+          </button>
+        </div>
+      )}
+    </>
   );
 }

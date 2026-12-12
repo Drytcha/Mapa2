@@ -50,8 +50,12 @@ body {
   min-height: calc(32px * var(--text-scale, 1));
 }
 
-.leaflet-container {
+/* Wyższa specyficzność niż .leaflet-container z leaflet.css (background:#ddd) —
+   kolejność importów w bundlu jest zmienna, tu tło musi wygrać zawsze. */
+.leaflet-container.leaflet-container {
   background: #0b1220;
+}
+.leaflet-container {
   font: inherit;
 }
 .bus-marker {

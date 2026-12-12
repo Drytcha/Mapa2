@@ -90,7 +90,14 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
       setLastFetchAt(now);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Nie udało się pobrać pozycji GPS.");
+      // Błędy sieci fetch() to TypeError "Failed to fetch" — po polsku, bez technikaliów.
+      const raw = e instanceof Error ? e.message : "";
+      const network = e instanceof TypeError || /fetch|network|load fail/i.test(raw);
+      setError(
+        network
+          ? "Brak połączenia z serwerem GPS — dane mogą być nieaktualne."
+          : raw || "Nie udało się pobrać pozycji GPS.",
+      );
     } finally {
       setLoading(false);
       if (!stoppedRef.current) {
