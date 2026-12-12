@@ -170,9 +170,13 @@ export function getStopDepartures(
   stopId: string,
   serviceDate: string,
   nowMs: number,
+  /** Zakres dnia rozkładowego: bez opcji — tylko najbliższe (jak dotąd). */
+  opts?: { fromMs?: number; toMs?: number },
 ): StopDepartureItem[] {
   const out: StopDepartureItem[] = [];
   const ymd = serviceDate.replace(/-/g, "");
+  const fromMs = opts?.fromMs ?? nowMs - 3600 * 1000;
+  const toMs = opts?.toMs ?? Number.POSITIVE_INFINITY;
   for (const [tripId, times] of store.stopTimes) {
     const idx = times.findIndex((t) => t.stopId === stopId);
     if (idx < 0) continue;
@@ -183,7 +187,8 @@ export function getStopDepartures(
     const line = route?.routeShortName || trip.routeId;
     if (isTechnicalLine(line)) continue;
     const atMs = gtfsTimeToMs(serviceDate, times[idx].departure);
-    if (atMs < nowMs - 3600 * 1000) continue;
+    if (atMs < fromMs) continue;
+    if (atMs > toMs) continue;
     const first = times[0];
     const last = times[times.length - 1];
     const firstStop = store.stops.get(first.stopId)?.stopName || "";
@@ -214,7 +219,7 @@ export function getStopDepartures(
     });
     void firstStop;
   }
-  return out.sort((a, b) => a.atMs - b.atMs).slice(0, 60);
+  return out.sort((a, b) => a.atMs - b.atMs).slice(0, opts ? 2_000 : 60);
 }
 
 /** Przystanek kursu dla schematu przebiegu (stary typ VehicleTripStop). */

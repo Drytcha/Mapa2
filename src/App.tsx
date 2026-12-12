@@ -335,65 +335,6 @@ export function App() {
         )}
       </div>
 
-      {/* Dolna karta mobilna / pływający panel */}
-      {(selectedVehicle || selectedStop || selectedDeparture) && (
-        <div
-          className="fixed bottom-0 left-11 right-0 z-[620] max-h-[55vh] overflow-y-auto border-t border-white/10 bg-[#0b1220]/95 backdrop-blur md:left-auto md:right-3 md:bottom-3 md:w-[380px] md:rounded-[10px] md:border"
-          style={{ zIndex: LAYERS.mobileCard }}
-        >
-          {selectedVehicle && view === "course" && (
-            <CoursePanel
-              vehicle={
-                vehicles.find((v) => v.vehicleId === selectedVehicle.vehicleId) ?? selectedVehicle
-              }
-              onClose={() => setView("home")}
-            />
-          )}
-          {selectedVehicle && view !== "course" && (
-            <BusCard
-              vehicle={
-                vehicles.find((v) => v.vehicleId === selectedVehicle.vehicleId) ?? selectedVehicle
-              }
-              onClose={() => {
-                setSelectedVehicle(null);
-                setView("home");
-                setOpen(false);
-                navigateToView(null);
-              }}
-              onShowCourse={() => {
-                setSelectedDeparture(undefined as never);
-                setView("course");
-              }}
-            />
-          )}
-          {selectedStop && !selectedVehicle && (
-            <StopCard
-              stop={selectedStop}
-              onClose={() => {
-                setSelectedStop(null);
-                setView("home");
-                setOpen(false);
-                navigateToView(null);
-              }}
-              onPreviewCourse={(item) => {
-                setSelectedDeparture(item);
-                setSelectedStop(null);
-                setView("course");
-              }}
-            />
-          )}
-          {selectedDeparture && !selectedVehicle && !selectedStop && (
-            <CoursePanel
-              departure={selectedDeparture}
-              onClose={() => {
-                setSelectedDeparture(null);
-                setView("home");
-              }}
-            />
-          )}
-        </div>
-      )}
-
       <MapInfoSidebar onNavigate={handleNavigate}>
         {panelView === "planner" && (
           <PlannerPanel
@@ -440,14 +381,61 @@ export function App() {
             </Pill>
           </div>
         )}
+        {panelView === "bus" && selectedVehicle && view === "course" && (
+          <CoursePanel
+            vehicle={
+              vehicles.find((v) => v.vehicleId === selectedVehicle.vehicleId) ?? selectedVehicle
+            }
+            onClose={() => setView("home")}
+          />
+        )}
+        {panelView === "bus" && selectedVehicle && view !== "course" && (
+          <BusCard
+            vehicle={
+              vehicles.find((v) => v.vehicleId === selectedVehicle.vehicleId) ?? selectedVehicle
+            }
+            onClose={() => {
+              setSelectedVehicle(null);
+              setView("home");
+              setOpen(false);
+              navigateToView(null);
+            }}
+            onShowCourse={() => {
+              setSelectedDeparture(undefined as never);
+              setView("course");
+            }}
+          />
+        )}
         {panelView === "bus" && !selectedVehicle && (
           <p className="p-3 text-mini text-slate-400">Wybierz autobus na mapie.</p>
+        )}
+        {panelView === "stop" && selectedStop && (
+          <StopCard
+            stop={selectedStop}
+            onClose={() => {
+              setSelectedStop(null);
+              setView("home");
+              setOpen(false);
+              navigateToView(null);
+            }}
+            onPreviewCourse={(item) => {
+              setSelectedDeparture(item);
+              setSelectedStop(null);
+              setView("course");
+            }}
+          />
         )}
         {panelView === "stop" && !selectedStop && (
           <p className="p-3 text-mini text-slate-400">Wybierz przystanek na mapie.</p>
         )}
-        {panelView === "course" && !selectedDeparture && !selectedVehicle && (
-          <CoursePanel onClose={() => setView("home")} />
+        {panelView === "course" && (
+          <CoursePanel
+            departure={selectedDeparture ?? undefined}
+            onClose={() => {
+              setSelectedDeparture(null);
+              setView("home");
+            }}
+          />
         )}
       </MapInfoSidebar>
 
