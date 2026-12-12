@@ -1,0 +1,305 @@
+// Magazyn rozkładu: seed -> parse -> IndexedDB (gtfs_parsed_*), statusy, zapytania.
+import type {
+  GtfsMemoryStore,
+  GtfsLineItem,
+  StopDepartureItem,
+  BusStop,
+  ScheduleTripSnapshot,
+} from "../types";
+import { parseGtfsArchive, isServiceActive } from "./gtfsArchiveParser";
+import { idbGetKv, idbSetKv } from "../core/storage";
+import { GTFS_PRIMARY_URL, GTFS_FALLBACK_URL } from "../../config/env";
+import { fetchWithRetry } from "../core/fetchRetry";
+import { gtfsTimeToMs, formatClock } from "../core/time";
+import { routeColorFor } from "./fleetEnrich";
+import { isTechnicalLine } from "./dutyResolver";
+
+export const DUTY_SCHEMA_VERSION = "walbrzych-full-v1-own-roster";
+const ARCHIVE_MAX_AGE_MS = 12 * 3600 * 1000;
+const ARCHIVE_KV = "gtfs_archive_v1";
+const PARSED_KV = `gtfs_parsed_${DUTY_SCHEMA_VERSION}`;
+
+let memory: GtfsMemoryStore | null = null;
+let status: "idle" | "loading" | "ready" | "error" = "idle";
+const statusListeners = new Set<(s: typeof status) => void>();
+export function onGtfsStatus(fn: (s: typeof status) => void): () => void {
+  statusListeners.add(fn);
+  fn(status);
+  return () => statusListeners.delete(fn);
+}
+function setStatus(s: typeof status): void {
+  status = s;
+  statusListeners.forEach((f) => f(s));
+}
+export function getGtfsStore(): GtfsMemoryStore | null {
+  return memory;
+}
+export function isGtfsReady(): boolean {
+  return memory !== null;
+}
+
+function serialize(store: GtfsMemoryStore): unknown {
+  return {
+    routes: [...store.routes.entries()],
+    trips: [...store.trips.entries()],
+    stops: [...store.stops.entries()],
+    stopTimes: [...store.stopTimes.entries()],
+    calendar: [...store.calendar.entries()],
+    calendarDates: [...store.calendarDates.entries()].map(([k, v]) => [k, [...v.entries()]]),
+    shapes: [...store.shapes.entries()],
+    feedInfo: store.feedInfo,
+    agency: [...store.agency.entries()],
+  };
+}
+function deserialize(data: unknown): GtfsMemoryStore {
+  const d = data as Record<string, unknown>;
+  const routes = new Map(d.routes as Array<[string, unknown]>);
+  const trips = new Map(d.trips as Array<[string, unknown]>);
+  const stops = new Map(d.stops as Array<[string, unknown]>);
+  const stopTimes = new Map(d.stopTimes as Array<[string, unknown]>);
+  const calendar = new Map(d.calendar as Array<[string, unknown]>);
+  const cdRaw = d.calendarDates as Array<[string, Array<[string, number]>]>;
+  const calendarDates = new Map(
+    cdRaw.map(([k, v]) => [k, new Map(v)] as [string, Map<string, number>]),
+  );
+  const shapes = new Map(d.shapes as Array<[string, unknown]>);
+  const agency = new Map(d.agency as Array<[string, string]>);
+  const store = {
+    routes,
+    trips,
+    stops,
+    stopTimes,
+    calendar,
+    calendarDates,
+    shapes,
+    feedInfo: (d.feedInfo as GtfsMemoryStore["feedInfo"]) ?? null,
+    agency,
+  };
+  return store as unknown as GtfsMemoryStore;
+}
+
+export async function ensureGtfsSeeded(): Promise<GtfsMemoryStore | null> {
+  if (memory) return memory;
+  setStatus("loading");
+  try {
+    const cached = await idbGetKv<{ at: number; data: unknown }>(PARSED_KV);
+    if (cached && Date.now() - cached.at < ARCHIVE_MAX_AGE_MS) {
+      memory = deserialize(cached.data);
+      setStatus("ready");
+      return memory;
+    }
+    const archive = await idbGetKv<{ at: number; bytes: number[] }>(ARCHIVE_KV);
+    let bytes: Uint8Array | null =
+      archive && Date.now() - archive.at < ARCHIVE_MAX_AGE_MS
+        ? new Uint8Array(archive.bytes)
+        : null;
+    if (!bytes) {
+      bytes = await downloadGtfs();
+      if (bytes) await idbSetKv(ARCHIVE_KV, { at: Date.now(), bytes: [...bytes] });
+    }
+    if (!bytes) {
+      // Brak sieci: użyj wygasłej kopii zamiast zerować rozkład (lepsze niż brak danych).
+      if (archive) bytes = new Uint8Array(archive.bytes);
+      else if (cached) {
+        memory = deserialize(cached.data);
+        setStatus("ready");
+        return memory;
+      }
+    }
+    if (!bytes) {
+      setStatus("error");
+      return null;
+    }
+    memory = parseGtfsArchive(bytes);
+    await idbSetKv(PARSED_KV, { at: Date.now(), data: serialize(memory) });
+    setStatus("ready");
+    return memory;
+  } catch {
+    setStatus("error");
+    return null;
+  }
+}
+
+async function downloadGtfs(): Promise<Uint8Array | null> {
+  // Kolejność: lokalna paczka (scripts/fetch-gtfs.sh) -> oficjalny full -> fallback.
+  const localUrl = `${import.meta.env.BASE_URL}gtfs/gtfs-full.zip`;
+  for (const url of [localUrl, GTFS_PRIMARY_URL, GTFS_FALLBACK_URL]) {
+    try {
+      const res = await fetchWithRetry(
+        url,
+        { cache: "no-store" },
+        { attempts: 2, timeoutMs: 20000 },
+      );
+      const buf = await res.arrayBuffer();
+      if (buf.byteLength > 1000) return new Uint8Array(buf);
+    } catch {
+      /* próbuj następny */
+    }
+  }
+  return null;
+}
+
+export function getGtfsLines(store: GtfsMemoryStore): GtfsLineItem[] {
+  const map = new Map<string, GtfsLineItem>();
+  for (const trip of store.trips.values()) {
+    const route = store.routes.get(trip.routeId);
+    const line = route?.routeShortName || trip.routeId;
+    if (isTechnicalLine(line)) continue;
+    const item = map.get(line) ?? { line, color: routeColorFor(line), variants: 0, trips: 0 };
+    item.trips++;
+    map.set(line, item);
+  }
+  // warianty = różne shape_id
+  const shapesPerLine = new Map<string, Set<string>>();
+  for (const trip of store.trips.values()) {
+    const route = store.routes.get(trip.routeId);
+    const line = route?.routeShortName || trip.routeId;
+    const set = shapesPerLine.get(line) ?? new Set();
+    if (trip.shapeId) set.add(trip.shapeId);
+    shapesPerLine.set(line, set);
+  }
+  shapesPerLine.forEach((set, line) => {
+    const it = map.get(line);
+    if (it) it.variants = set.size;
+  });
+  return [...map.values()].sort((a, b) => a.line.localeCompare(b.line, "pl", { numeric: true }));
+}
+
+export function getStopDepartures(
+  store: GtfsMemoryStore,
+  stopId: string,
+  serviceDate: string,
+  nowMs: number,
+): StopDepartureItem[] {
+  const out: StopDepartureItem[] = [];
+  const ymd = serviceDate.replace(/-/g, "");
+  for (const [tripId, times] of store.stopTimes) {
+    const idx = times.findIndex((t) => t.stopId === stopId);
+    if (idx < 0) continue;
+    const trip = store.trips.get(tripId);
+    if (!trip) continue;
+    if (!isServiceActive(store, trip.serviceId, serviceDate)) continue;
+    const route = store.routes.get(trip.routeId);
+    const line = route?.routeShortName || trip.routeId;
+    if (isTechnicalLine(line)) continue;
+    const atMs = gtfsTimeToMs(serviceDate, times[idx].departure);
+    if (atMs < nowMs - 3600 * 1000) continue;
+    const first = times[0];
+    const last = times[times.length - 1];
+    const firstStop = store.stops.get(first.stopId)?.stopName || "";
+    const lastStop = store.stops.get(last.stopId)?.stopName || "";
+    out.push({
+      tripId,
+      canPreviewCourse: true,
+      serviceDateId: ymd,
+      kursowkaId: trip.blockId || "",
+      kursowka: "",
+      brigadeSource: "gtfs",
+      routeShort: line,
+      routeColor: routeColorFor(line),
+      routeTextColor: "#ffffff",
+      routeLong: route?.routeLongName || "",
+      headsign: trip.headsign || lastStop,
+      finalStop: lastStop,
+      direction: trip.directionId,
+      minutes: Math.max(0, Math.round((atMs - nowMs) / 60000)),
+      atMs,
+      clock: formatClock(atMs),
+      dateLabel: serviceDate,
+      isRealtime: false,
+      delaySeconds: 0,
+      vehicleId: null,
+      operatorName: null,
+      operatorKey: null,
+    });
+    void firstStop;
+  }
+  return out.sort((a, b) => a.atMs - b.atMs).slice(0, 60);
+}
+
+export function getLineRouteGeometry(
+  store: GtfsMemoryStore,
+  line: string,
+): Array<[number, number]> {
+  const coords: Array<[number, number]> = [];
+  for (const trip of store.trips.values()) {
+    const route = store.routes.get(trip.routeId);
+    if ((route?.routeShortName || trip.routeId) !== line) continue;
+    if (trip.shapeId) {
+      const shape = store.shapes.get(trip.shapeId);
+      if (shape) return shape.map((p) => [p.lat, p.lon] as [number, number]);
+    }
+  }
+  return coords;
+}
+
+/** Migawka rozkładu (do diffu 5.10): wszystkie kursy aktywnego dnia rozkładowego. */
+export function gtfsScheduleSnapshots(
+  store: GtfsMemoryStore,
+  serviceDate: string,
+): ScheduleTripSnapshot[] {
+  const out: ScheduleTripSnapshot[] = [];
+  for (const [tripId, times] of store.stopTimes) {
+    if (times.length === 0) continue;
+    const trip = store.trips.get(tripId);
+    if (!trip) continue;
+    if (!isServiceActive(store, trip.serviceId, serviceDate)) continue;
+    const route = store.routes.get(trip.routeId);
+    const line = route?.routeShortName || trip.routeId;
+    if (isTechnicalLine(line)) continue;
+    out.push({
+      tripId,
+      line,
+      startMs: gtfsTimeToMs(serviceDate, times[0].departure),
+      endMs: gtfsTimeToMs(serviceDate, times[times.length - 1].arrival),
+    });
+  }
+  return out.sort((a, b) => a.startMs - b.startMs);
+}
+
+/** Przystanki linii (w kolejności pierwszego kursu) — baza audytu jakości trasy. */
+export function getLineStops(
+  store: GtfsMemoryStore,
+  line: string,
+): Array<{ name: string; lat: number; lon: number }> {
+  for (const [tripId, times] of store.stopTimes) {
+    const trip = store.trips.get(tripId);
+    if (!trip) continue;
+    const route = store.routes.get(trip.routeId);
+    if ((route?.routeShortName || trip.routeId) !== line) continue;
+    return times.map((t) => {
+      const s = store.stops.get(t.stopId);
+      return {
+        name: s?.stopName || t.stopId,
+        lat: s?.stopLat ?? 0,
+        lon: s?.stopLon ?? 0,
+      };
+    });
+  }
+  return [];
+}
+
+export function gtfsStopsToBusStops(store: GtfsMemoryStore): BusStop[] {
+  const out: BusStop[] = [];
+  for (const s of store.stops.values()) {
+    const lines = new Set<string>();
+    for (const [tripId, times] of store.stopTimes) {
+      if (times.some((t) => t.stopId === s.stopId)) {
+        const trip = store.trips.get(tripId);
+        const route = trip ? store.routes.get(trip.routeId) : undefined;
+        if (route) lines.add(route.routeShortName);
+      }
+    }
+    out.push({
+      id: s.stopId,
+      name: s.stopName,
+      lat: s.stopLat,
+      lon: s.stopLon,
+      lines: [...lines],
+      shelter: false,
+      gtfsId: s.stopId,
+      source: "timetable",
+    });
+  }
+  return out;
+}

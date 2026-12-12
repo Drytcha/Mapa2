@@ -1,0 +1,22 @@
+[
+  {"id":1,"name":"Rynek","symbol":"RYN","lon":16.2812,"lat":50.7698,"lines":["2","4","5","8","10","12","15","18"]},
+  {"id":2,"name":"Plac Grunwaldzki","symbol":"PGR","lon":16.2835,"lat":50.7725,"lines":["2","4","5","8","10","12","15","18","19"]},
+  {"id":3,"name":"Dworzec Główny PKP","symbol":"DWP","lon":16.2795,"lat":50.7748,"lines":["2","5","8","12","15"]},
+  {"id":4,"name":"Galeria Victoria","symbol":"GVI","lon":16.2848,"lat":50.7705,"lines":["2","5","18"]},
+  {"id":5,"name":"Biały Kamień","symbol":"BKA","lon":16.2965,"lat":50.7785,"lines":["2","12","15"]},
+  {"id":6,"name":"Podzamcze","symbol":"POD","lon":16.2715,"lat":50.7655,"lines":["4","8","10"]},
+  {"id":7,"name":"Stary Zdrój","symbol":"STZ","lon":16.2755,"lat":50.7585,"lines":["5","8"]},
+  {"id":8,"name":"Kuźnice","symbol":"KUZ","lon":16.2655,"lat":50.7625,"lines":["2","4"]},
+  {"id":9,"name":"Śródmieście","symbol":"SRM","lon":16.2825,"lat":50.7715,"lines":["2","4","5","8","10","12","15","18","19"]},
+  {"id":10,"name":"Piaskowa Góra","symbol":"PSG","lon":16.2895,"lat":50.7755,"lines":["10","15","19"]},
+  {"id":11,"name":"Nowe Miasto","symbol":"NMI","lon":16.2925,"lat":50.7685,"lines":["12","18"]},
+  {"id":12,"name":"Glinik","symbol":"GLI","lon":16.2985,"lat":50.7725,"lines":["15","19"]},
+  {"id":13,"name":"Podzamcze pętla","symbol":"PDP","lon":16.2685,"lat":50.7645,"lines":["4","8"]},
+  {"id":14,"name":"Jedlina-Zdrój","symbol":"JDZ","lon":16.3455,"lat":50.7255,"lines":["5"]},
+  {"id":15,"name":"Głuszyca Górna","symbol":"GLG","lon":16.3655,"lat":50.6855,"lines":["5"]},
+  {"id":16,"name":"Świebodzice Rynek","symbol":"SWR","lon":16.3255,"lat":50.8555,"lines":["30"]},
+  {"id":17,"name":"Wałbrzych — Świebodzice","symbol":"WSW","lon":16.31,"lat":50.81,"lines":["30"]},
+  {"id":18,"name":"Aqua Zdrój","symbol":"AQZ","lon":16.2785,"lat":50.7685,"lines":["18"]},
+  {"id":19,"name":"Ratuszowa","symbol":"RAT","lon":16.2815,"lat":50.7705,"lines":["18"]},
+  {"id":20,"name":"Struga","symbol":"STR","lon":16.2555,"lat":50.7755,"lines":["8"]}
+]

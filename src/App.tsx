@@ -1,0 +1,448 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type L from "leaflet";
+import { MapView } from "./components/MapView";
+import { MapInfoSidebar } from "./components/MapInfoSidebar";
+import { BusCard } from "./components/panels/BusCard";
+import { StopCard } from "./components/panels/StopCard";
+import { CoursePanel } from "./components/panels/CoursePanel";
+import { KursowkiPanel } from "./components/panels/KursowkiPanel";
+import { TripPlannerPanel } from "./components/panels/TripPlannerPanel";
+import { PlannerPanel } from "./components/panels/PlannerPanel";
+import { AnalyticsPanel } from "./components/panels/AnalyticsPanel";
+import { HistoryPanel } from "./components/panels/HistoryPanel";
+import { LinesPanel } from "./components/panels/LinesPanel";
+import { MileagePanel } from "./components/panels/MileagePanel";
+import { SettingsPanel } from "./components/panels/SettingsPanel";
+import { VisibilityPanel } from "./components/panels/VisibilityPanel";
+import { FavoritesPanel } from "./components/panels/FavoritesPanel";
+import { NewRoutesPanel } from "./components/panels/NewRoutesPanel";
+import { Toast, Pill } from "./components/UI";
+import { useLiveFleetState } from "./lib/hooks/useLiveFleetState";
+import { useBusStops } from "./lib/hooks/useBusStops";
+import { useMapWorkspace } from "./lib/hooks/useMapWorkspace";
+import { useRolePreferences } from "./lib/stores/rolePreferences";
+import {
+  useSidebarNavigation,
+  navigateToView,
+  viewFromPath,
+  canAccessView,
+  startViewForRole,
+  type SidebarView,
+} from "./lib/stores/sidebarNavigation";
+import { ensureGtfsSeeded, getGtfsStore, getLineRouteGeometry } from "./lib/engine/gtfsStore";
+import { fetchTrafficSignals } from "./lib/engine/overpass";
+import { upsertHistoryRecords } from "./lib/core/storage";
+import { warsawDateId, warsawHour, formatClock } from "./lib/core/time";
+import type { BusStop, LiveBusVehicle, StopDepartureItem, Journey } from "./lib/types";
+import { LAYERS } from "./config/ui";
+
+export function App() {
+  const mapRef = useRef<L.Map | null>(null);
+  const [selectedVehicle, setSelectedVehicle] = useState<LiveBusVehicle | null>(null);
+  const [selectedStop, setSelectedStop] = useState<BusStop | null>(null);
+  const [selectedDeparture, setSelectedDeparture] = useState<StopDepartureItem | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [online, setOnline] = useState(() => navigator.onLine);
+  const workspace = useMapWorkspace();
+
+  const role = useRolePreferences((s) => s.role);
+  const mapStyle = useRolePreferences((s) => s.mapStyle);
+  const visibility = useRolePreferences((s) => s.visibility);
+  const view = useSidebarNavigation((s) => s.view);
+  const setView = useSidebarNavigation((s) => s.setView);
+  const setOpen = useSidebarNavigation((s) => s.setOpen);
+
+  const {
+    vehicles,
+    summary,
+    loading: fleetLoading,
+    error: fleetError,
+    lastFetchAt,
+    fallbackMode,
+    refresh,
+  } = useLiveFleetState(selectedVehicle?.vehicleId ?? null);
+  const { stops } = useBusStops();
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 5000);
+  }, []);
+
+  // Routing: deep linki przy starcie + back/forward
+  useEffect(() => {
+    const fromPath = viewFromPath(location.pathname);
+    if (fromPath) {
+      if (canAccessView(fromPath, role)) {
+        setView(fromPath);
+        setOpen(true);
+      } else {
+        setView(startViewForRole(role));
+      }
+    } else {
+      setView(startViewForRole(role));
+      setOpen(role !== "traveler" && window.innerWidth >= 1024);
+    }
+    const onPop = () => {
+      const v = viewFromPath(location.pathname);
+      if (v && canAccessView(v, role)) {
+        setView(v);
+        setOpen(true);
+      } else {
+        setView("home");
+        setOpen(false);
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+
+  // Historia lokalna: tylko confirmed (klucz 4.3)
+  useEffect(() => {
+    if (vehicles.length === 0) return;
+    const now = Date.now();
+    const records = vehicles
+      .filter((v) => v.dutyStatus === "confirmed" && v.dutyCode && v.tripId)
+      .map((v) => {
+        const dateId = warsawDateId(now);
+        const tripKey = v.tripId as string;
+        return {
+          id: `${dateId}|${v.vehicleId}|${tripKey}`,
+          dateId,
+          hour: warsawHour(now),
+          line: v.routeName,
+          brigade: v.dutyCode as string,
+          vehicleId: v.vehicleId,
+          destination: v.headsign || "",
+          firstStop: "",
+          lastStop: "",
+          scheduledStartMs: v.tripStartMs ?? null,
+          actualStartMs: now,
+          scheduledEndMs: null,
+          actualEndMs: now,
+          firstDelayMin: v.delayKnown ? Math.round(v.delaySeconds / 60) : null,
+          lastDelayMin: v.delayKnown ? Math.round(v.delaySeconds / 60) : null,
+          maxDelayMin: v.delayKnown ? Math.round(v.delaySeconds / 60) : null,
+          firstSeenMs: now,
+          lastSeenMs: now,
+        };
+      });
+    if (records.length) void upsertHistoryRecords(records);
+  }, [vehicles]);
+
+  const handleNavigate = useCallback(
+    (v: SidebarView) => {
+      if (!canAccessView(v, role)) {
+        showToast(
+          v === "mileage"
+            ? "Kalkulator km dostępny dla dyspozytora i planisty."
+            : "Ten panel dostępny tylko dla planisty.",
+        );
+        return;
+      }
+      setView(v);
+      setOpen(true);
+      navigateToView(v);
+    },
+    [role, setView, setOpen, showToast],
+  );
+
+  const handleSelectVehicle = useCallback(
+    (v: LiveBusVehicle) => {
+      setSelectedVehicle(v);
+      setSelectedStop(null);
+      setSelectedDeparture(null);
+      setView("bus");
+      setOpen(true);
+    },
+    [setView, setOpen],
+  );
+
+  const handleSelectStop = useCallback(
+    (s: BusStop) => {
+      setSelectedStop(s);
+      setSelectedVehicle(null);
+      setSelectedDeparture(null);
+      setView("stop");
+      setOpen(true);
+    },
+    [setView, setOpen],
+  );
+
+  const handleMapClick = useCallback(
+    (lat: number, lon: number) => {
+      if (workspace.routePick) {
+        const ok = workspace.addWaypoint(lat, lon);
+        showToast(
+          ok
+            ? `Dodano punkt ${workspace.waypoints.length + 1} (kliknij dalej lub zakończ)`
+            : "Osiągnięto limit 50 punktów trasy.",
+        );
+        return;
+      }
+      if (workspace.pickTarget) {
+        workspace.setPicked({ target: workspace.pickTarget, lat, lon });
+        workspace.setPickTarget(null);
+        showToast(`Wybrano punkt: ${lat.toFixed(5)}, ${lon.toFixed(5)}`);
+      }
+    },
+    [workspace, showToast],
+  );
+
+  // Esc: anuluje wybór na mapie / tryb dodawania punktów trasy.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (workspace.pickTarget) {
+        workspace.setPickTarget(null);
+        showToast("Anulowano wybór punktu.");
+      } else if (workspace.routePick) {
+        workspace.setRoutePick(false);
+        showToast("Zakończono dodawanie punktów trasy.");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [workspace, showToast]);
+
+  // Sygnalizacja (Overpass) dla włączonej warstwy — cache 7 dni.
+  const routeCoords = workspace.routeCoords;
+  const setSignals = workspace.setSignals;
+  useEffect(() => {
+    if (!visibility.signals) {
+      setSignals([]);
+      return;
+    }
+    if (routeCoords.length < 2) return;
+    let cancelled = false;
+    const lats = routeCoords.map((c) => c[0]);
+    const lons = routeCoords.map((c) => c[1]);
+    const pad = 0.005;
+    void fetchTrafficSignals({
+      minLat: Math.min(...lats) - pad,
+      maxLat: Math.max(...lats) + pad,
+      minLon: Math.min(...lons) - pad,
+      maxLon: Math.max(...lons) + pad,
+    }).then((s) => {
+      if (!cancelled) setSignals(s);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [visibility.signals, routeCoords, setSignals]);
+
+  const handleShowLine = useCallback(
+    async (line: string) => {
+      const store = (await ensureGtfsSeeded()) ?? getGtfsStore();
+      if (!store) {
+        showToast("Brak rozkładu GTFS.");
+        return;
+      }
+      const coords = getLineRouteGeometry(store, line);
+      if (coords.length > 1)
+        workspace.showRoute({
+          coords,
+          distance: 0,
+          duration: 0,
+          steps: [],
+          engine: "osrm",
+          labels: [],
+        });
+      else showToast(`Brak geometrii linii ${line} w GTFS.`);
+    },
+    [workspace, showToast],
+  );
+
+  const handleShowJourney = useCallback(
+    (j: Journey) => {
+      const busLeg = j.legs.find((l) => l.type === "bus") as { line: string } | undefined;
+      if (busLeg) void handleShowLine(busLeg.line);
+      showToast(`Połączenie: ${formatClock(j.departMs)} → ${formatClock(j.arriveMs)}`);
+    },
+    [handleShowLine, showToast],
+  );
+
+  const panelView: SidebarView = selectedVehicle
+    ? "bus"
+    : selectedStop
+      ? "stop"
+      : selectedDeparture
+        ? "course"
+        : view;
+
+  return (
+    <div className="relative h-screen w-full overflow-hidden bg-[#0b1220] text-slate-100">
+      <MapView
+        stops={stops}
+        vehicles={vehicles}
+        mapStyle={mapStyle}
+        showStops={visibility.stops}
+        showBuses={visibility.buses}
+        selectedVehicleId={selectedVehicle?.vehicleId ?? null}
+        selectedStopId={selectedStop?.id ?? null}
+        routeCoords={workspace.routeCoords}
+        waypoints={workspace.waypoints}
+        signals={workspace.signals}
+        showSignals={visibility.signals}
+        onSelectStop={handleSelectStop}
+        onSelectVehicle={handleSelectVehicle}
+        onMapClick={handleMapClick}
+        onMoveWaypoint={workspace.moveWaypoint}
+        onRemoveWaypoint={workspace.removeWaypoint}
+        mapRef={mapRef}
+      />
+
+      {/* HUD: status floty */}
+      <div
+        className="fixed right-3 top-3 z-[500] flex flex-col items-end gap-1"
+        style={{ zIndex: LAYERS.mapHud }}
+      >
+        <Pill>
+          {fleetLoading
+            ? "Pobieranie GPS…"
+            : fallbackMode === "schedule"
+              ? `Rozkład: ${vehicles.length} kursów`
+              : `GPS: ${vehicles.length} wozów`}
+        </Pill>
+        {summary && (
+          <Pill>
+            Śr. opóźnienie: {Math.round(summary.avgDelaySeconds / 60)} min · korki:{" "}
+            {summary.congestionLevel}
+          </Pill>
+        )}
+        {lastFetchAt && <Pill>Ostatnia kopia: {formatClock(lastFetchAt)}</Pill>}
+        {!online && <Pill>Dane z ostatniej kopii (nieaktualne) — brak sieci</Pill>}
+        {fleetError && !fallbackMode && (
+          <div className="rounded-[10px] border border-red-500/40 bg-red-500/10 px-3 py-2 text-mini">
+            {fleetError}{" "}
+            <button type="button" onClick={() => void refresh()} className="underline">
+              Spróbuj ponownie
+            </button>
+          </div>
+        )}
+        {fallbackMode === "schedule" && (
+          <div className="max-w-[320px] rounded-[10px] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-mini text-amber-200">
+            GPS niedostępne — autobusy pokazane wg rozkładu jazdy (pozycje szacowane, nie na żywo).{" "}
+            <button type="button" onClick={() => void refresh()} className="underline">
+              Odśwież
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Dolna karta mobilna / pływający panel */}
+      {(selectedVehicle || selectedStop || selectedDeparture) && (
+        <div
+          className="fixed bottom-0 left-14 right-0 z-[620] max-h-[55vh] overflow-y-auto border-t border-white/10 bg-[#0b1220]/95 backdrop-blur md:left-auto md:right-3 md:bottom-3 md:w-[380px] md:rounded-[10px] md:border"
+          style={{ zIndex: LAYERS.mobileCard }}
+        >
+          {selectedVehicle && (
+            <BusCard
+              vehicle={
+                vehicles.find((v) => v.vehicleId === selectedVehicle.vehicleId) ?? selectedVehicle
+              }
+              onClose={() => {
+                setSelectedVehicle(null);
+                setView("home");
+                setOpen(false);
+                navigateToView(null);
+              }}
+              onShowCourse={() => {
+                setSelectedDeparture(undefined as never);
+                setView("course");
+              }}
+            />
+          )}
+          {selectedStop && !selectedVehicle && (
+            <StopCard
+              stop={selectedStop}
+              onClose={() => {
+                setSelectedStop(null);
+                setView("home");
+                setOpen(false);
+                navigateToView(null);
+              }}
+              onPreviewCourse={(item) => {
+                setSelectedDeparture(item);
+                setView("course");
+              }}
+            />
+          )}
+          {selectedDeparture && !selectedVehicle && !selectedStop && (
+            <CoursePanel departure={selectedDeparture} onClose={() => setSelectedDeparture(null)} />
+          )}
+        </div>
+      )}
+
+      <MapInfoSidebar onNavigate={handleNavigate}>
+        {panelView === "planner" && (
+          <PlannerPanel
+            onRoute={workspace.showRoute}
+            waypoints={workspace.waypoints}
+            pickActive={workspace.routePick}
+            onTogglePick={() => workspace.setRoutePick(!workspace.routePick)}
+            onClear={() => {
+              workspace.clearWaypoints();
+              workspace.clearRoute();
+              workspace.setSignals([]);
+            }}
+            signals={workspace.signals}
+          />
+        )}
+        {panelView === "trip" && (
+          <TripPlannerPanel
+            onPickOnMap={(target) => {
+              workspace.setPickTarget(target);
+              showToast("Kliknij na mapie, aby wybrać punkt (Esc anuluje).");
+            }}
+            onShowJourney={handleShowJourney}
+          />
+        )}
+        {panelView === "mileage" && <MileagePanel />}
+        {panelView === "kursowki" && <KursowkiPanel />}
+        {panelView === "analytics" && <AnalyticsPanel summary={summary} />}
+        {panelView === "history" && <HistoryPanel />}
+        {panelView === "lines" && <LinesPanel onShowLine={handleShowLine} />}
+        {panelView === "favorites" && <FavoritesPanel />}
+        {panelView === "newRoutes" && <NewRoutesPanel />}
+        {panelView === "visibility" && <VisibilityPanel />}
+        {panelView === "settings" && <SettingsPanel onRoleChange={(_r, msg) => showToast(msg)} />}
+        {panelView === "home" && (
+          <div className="flex flex-col gap-3 p-3">
+            <p className="text-lg2 font-bold">Mapa2 — Wałbrzych na żywo</p>
+            <p className="text-mini text-slate-400">
+              Mapa autobusów MZUK i ŚKA. Brygady wyprowadzamy sami z sygnału GPS i rozkładu GTFS —
+              bez zewnętrznych baz kursówek. Kliknij autobus lub przystanek.
+            </p>
+            <Pill>
+              Tryb:{" "}
+              {role === "planner" ? "Planista" : role === "dispatcher" ? "Dyspozytor" : "Pasażer"}
+            </Pill>
+          </div>
+        )}
+        {panelView === "bus" && !selectedVehicle && (
+          <p className="p-3 text-mini text-slate-400">Wybierz autobus na mapie.</p>
+        )}
+        {panelView === "stop" && !selectedStop && (
+          <p className="p-3 text-mini text-slate-400">Wybierz przystanek na mapie.</p>
+        )}
+        {panelView === "course" && !selectedDeparture && !selectedVehicle && (
+          <CoursePanel onClose={() => setView("home")} />
+        )}
+      </MapInfoSidebar>
+
+      {toast && <Toast message={toast} onClose={() => setToast(null)} />}
+    </div>
+  );
+}

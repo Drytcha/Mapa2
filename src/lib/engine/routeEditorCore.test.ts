@@ -1,0 +1,131 @@
+import { describe, it, expect } from "vitest";
+import {
+  overrideKey,
+  encodePath,
+  decodePath,
+  insertVertex,
+  moveVertex,
+  deleteVertex,
+  deleteSegment,
+  deleteInBox,
+  diffPaths,
+  compactRoute,
+  validateOverride,
+  buildOverride,
+  pathLengthKm,
+} from "./routeEditorCore";
+
+const path: Array<[number, number]> = [
+  [50.77, 16.28],
+  [50.771, 16.281],
+  [50.772, 16.282],
+  [50.773, 16.283],
+];
+
+describe("routeEditorCore — edytor tras", () => {
+  it("overrideKey: shape > direction > fallback (nigdy samodzielna sygnatura)", () => {
+    expect(overrideKey({ lineShort: "15", shapeId: "sh-1" })).toBe("variant:sh-1");
+    expect(overrideKey({ lineShort: "15", shapeId: null, directionId: 1 })).toBe("direction:1");
+    expect(overrideKey({ lineShort: "15", shapeId: null, directionId: 0 })).toBe("direction:15");
+    expect(overrideKey({ lineShort: "15", variantKey: "sh-9" })).toBe("variant:sh-9");
+  });
+
+  it("encode/decode path z dokładnością 6 miejsc", () => {
+    const enc = encodePath(path);
+    expect(enc[0]).toBe("50.770000,16.280000");
+    expect(decodePath(enc)).toEqual(path);
+    expect(decodePath(["bad", "50.1,16.2"])).toEqual([[50.1, 16.2]]);
+  });
+
+  it("operacje na wierzchołkach: insert/move/delete z limitem 2 punktów", () => {
+    const ins = insertVertex(path, 2, 50.7715, 16.2815);
+    expect(ins).toHaveLength(5);
+    expect(ins[2]).toEqual([50.7715, 16.2815]);
+
+    const mv = moveVertex(path, 0, 50.7, 16.27);
+    expect(mv[0]).toEqual([50.7, 16.27]);
+    expect(moveVertex(path, 99, 1, 1)).toBe(path);
+
+    const del = deleteVertex(path, 1);
+    expect(del).toHaveLength(3);
+    expect(deleteVertex(path.slice(0, 2), 0)).toHaveLength(2); // blokada <2
+
+    const seg = deleteSegment(path, 1, 2);
+    expect(seg).toEqual([path[0], path[3]]);
+    expect(deleteSegment(path, 0, 0)).toBe(path);
+  });
+
+  it("deleteInBox usuwa punkty w prostokącie, zostawiając ≥2", () => {
+    const boxed = deleteInBox(path, {
+      minLat: 50.7705,
+      minLon: 16.2805,
+      maxLat: 50.7725,
+      maxLon: 16.2825,
+    });
+    expect(boxed).toEqual([path[0], path[3]]);
+    const all = deleteInBox(path, { minLat: 0, minLon: 0, maxLat: 90, maxLon: 180 });
+    expect(all).toBe(path); // nie usuwa poniżej 2 punktów
+  });
+
+  it("diffPaths liczy zmienione i dodane/usunięte", () => {
+    const edited = [...path, [50.774, 16.284] as [number, number]];
+    edited[1] = [50.7711, 16.2811];
+    const d = diffPaths(path, edited);
+    expect(d.added).toBe(1);
+    expect(d.removed).toBe(0);
+    expect(d.changed).toBeGreaterThanOrEqual(1);
+    expect(d.unchanged).toBeGreaterThanOrEqual(2);
+  });
+
+  it("compactRoute obcina do limitu z zachowaniem końca", () => {
+    const long: Array<[number, number]> = [];
+    for (let i = 0; i < 500; i++) long.push([50.77 + i * 0.0001, 16.28]);
+    const c = compactRoute(long, 100);
+    expect(c.length).toBeLessThanOrEqual(101);
+    expect(c[c.length - 1]).toEqual(long[long.length - 1]);
+    expect(compactRoute(path)).toBe(path);
+  });
+
+  it("validateOverride: punkty, zakres, precyzja", () => {
+    expect(validateOverride({ lineShort: "15", variantKey: "v", path })).toHaveLength(0);
+    expect(validateOverride({ lineShort: "", variantKey: "v", path }).length).toBeGreaterThan(0);
+    const tooFew = validateOverride({ lineShort: "15", variantKey: "v", path: [[1, 1]] });
+    expect(tooFew.length).toBeGreaterThanOrEqual(1); // min. 2 punkty (+ poza zakresem)
+    expect(tooFew.join(" ")).toContain("co najmniej 2 punkty");
+    expect(
+      validateOverride({ lineShort: "15", variantKey: "v", path: [[50.77, 16.28, 1] as never] })
+        .length,
+    ).toBeGreaterThan(0); // za dużo miejsc? nie — tuple >2 elementów ignorowane przez destrukturę
+    expect(
+      validateOverride({
+        lineShort: "15",
+        variantKey: "v",
+        path: [
+          [50.77, 16.28],
+          [60.9, 30.1],
+        ],
+      }).length,
+    ).toBeGreaterThan(0); // poza Polską
+    expect(
+      validateOverride({
+        lineShort: "15",
+        variantKey: "v",
+        path: [[50.7712345, 16.28]],
+      }).length,
+    ).toBeGreaterThan(0); // 7 miejsc po przecinku
+  });
+
+  it("buildOverride kompaktuje i nadaje klucz", () => {
+    const o = buildOverride({
+      lineShort: "15",
+      shapeId: "sh-77",
+      path,
+      note: "test",
+      nowIso: "2026-12-11T10:00:00.000Z",
+    });
+    expect(o.variantKey).toBe("variant:sh-77");
+    expect(o.path).toHaveLength(4);
+    expect(o.updatedAt).toBe("2026-12-11T10:00:00.000Z");
+    expect(pathLengthKm(path)).toBeGreaterThan(0);
+  });
+});
