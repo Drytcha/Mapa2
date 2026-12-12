@@ -4,6 +4,7 @@ import { getCachedTrafficSignals, setCachedTrafficSignals } from "../core/storag
 import { LruTtlCache } from "../core/runtimeHub";
 import { ENV } from "../../config/env";
 import type { TrafficSignalIntersection } from "../types";
+import seedSignalsJson from "../../data/walbrzych-signals.json";
 
 export interface OverpassBbox {
   minLon: number;
@@ -66,7 +67,34 @@ interface CachedSignals {
   signals: TrafficSignalIntersection[];
 }
 
-/** Sygnalizacje w bbox (highway=traffic_signals). Zwraca [] przy błędzie — mapa działa dalej. */
+/**
+ * Zapas z lokalnego zrzutu OSM (src/data/walbrzych-signals.json —78 węzłów,
+ * przeniesionego ze starego projektu). Używany, gdy Overpass niedostępny —
+ * dzięki temu warstwa sygnalizacji działa też offline/w podglądzie bez sieci.
+ */
+export function seedTrafficSignals(bbox: OverpassBbox): TrafficSignalIntersection[] {
+  const nodes = seedSignalsJson as Array<{
+    type: string;
+    id: number;
+    lat: number;
+    lon: number;
+    tags?: { highway?: string };
+  }>;
+  return nodes
+    .filter(
+      (n) =>
+        n.type === "node" &&
+        n.tags?.highway === "traffic_signals" &&
+        n.lat >= bbox.minLat &&
+        n.lat <= bbox.maxLat &&
+        n.lon >= bbox.minLon &&
+        n.lon <= bbox.maxLon,
+    )
+    .map((n) => ({ id: `signal:${n.id}`, lat: n.lat, lon: n.lon, routeOffsetMeters: 0 }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Sygnalizacje w bbox (highway=traffic_signals). Przy błędzie/pustym wyniku — zrzut lokalny. */
 export async function fetchTrafficSignals(
   bbox: OverpassBbox,
   signal?: AbortSignal,
@@ -93,13 +121,15 @@ export async function fetchTrafficSignals(
         routeOffsetMeters: 0,
       }))
       .sort((a, b) => a.id.localeCompare(b.id));
+    if (!signals.length) return seedTrafficSignals(bbox); // Overpass OK, ale pusto — zapas OSM
     const payload: CachedSignals = { at: Date.now(), signals };
     memCache.set(key, payload, SIGNAL_TTL_MS);
     await setCachedTrafficSignals(`signals:${key}`, payload).catch(() => undefined);
     return signals;
   } catch {
     const stale = (await getCachedTrafficSignals(`signals:${key}`)) as CachedSignals | null;
-    return stale?.signals ?? [];
+    if (stale?.signals.length) return stale.signals;
+    return seedTrafficSignals(bbox); // brak sieci/Overpass — lokalny zrzut OSM
   }
 }
 
