@@ -13,7 +13,7 @@ export const ENV = {
   overpassUrl: import.meta.env.VITE_OVERPASS_URL || "https://overpass-api.de/api/interpreter",
   historyApiUrl: import.meta.env.VITE_HISTORY_API_URL || "",
   appName: import.meta.env.VITE_APP_NAME || "MapPlaner",
-  basePath: import.meta.env.BASE_PATH || import.meta.env.NEXT_PUBLIC_BASE_PATH || "/",
+  basePath: import.meta.env.BASE_URL, // "/mapa2/" na GitHub Pages, "/" lokalnie
 } as const;
 
 function sanitizeProfile(v: string): string {
