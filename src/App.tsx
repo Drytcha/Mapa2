@@ -58,6 +58,7 @@ export function App() {
     loading: fleetLoading,
     error: fleetError,
     lastFetchAt,
+    fallbackMode,
     refresh,
   } = useLiveFleetState(selectedVehicle?.vehicleId ?? null);
   const { stops } = useBusStops();
@@ -307,7 +308,15 @@ export function App() {
         className="fixed right-3 top-3 z-[500] flex flex-col items-end gap-1"
         style={{ zIndex: LAYERS.mapHud }}
       >
-        <Pill>{fleetLoading ? "Pobieranie GPS…" : `GPS: ${vehicles.length} wozów`}</Pill>
+        <Pill>
+          {fleetLoading
+            ? "Pobieranie GPS…"
+            : fallbackMode === "schedule"
+              ? `Rozkład: ${vehicles.length} kursów`
+              : fallbackMode === "demo"
+                ? `Demo: ${vehicles.length} autobusów`
+                : `GPS: ${vehicles.length} wozów`}
+        </Pill>
         {summary && (
           <Pill>
             Śr. opóźnienie: {Math.round(summary.avgDelaySeconds / 60)} min · korki:{" "}
@@ -316,11 +325,28 @@ export function App() {
         )}
         {lastFetchAt && <Pill>Ostatnia kopia: {formatClock(lastFetchAt)}</Pill>}
         {!online && <Pill>Dane z ostatniej kopii (nieaktualne) — brak sieci</Pill>}
-        {fleetError && (
+        {fleetError && !fallbackMode && (
           <div className="rounded-[10px] border border-red-500/40 bg-red-500/10 px-3 py-2 text-mini">
             {fleetError}{" "}
             <button type="button" onClick={() => void refresh()} className="underline">
               Spróbuj ponownie
+            </button>
+          </div>
+        )}
+        {fallbackMode === "schedule" && (
+          <div className="max-w-[320px] rounded-[10px] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-mini text-amber-200">
+            GPS niedostępne — autobusy pokazane wg rozkładu jazdy (pozycje szacowane, nie na żywo).{" "}
+            <button type="button" onClick={() => void refresh()} className="underline">
+              Odśwież
+            </button>
+          </div>
+        )}
+        {fallbackMode === "demo" && (
+          <div className="max-w-[340px] rounded-[10px] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-mini text-amber-200">
+            Brak dostępu do GPS i rozkładu — pokazane dane demonstracyjne z oficjalnej listy
+            przystanków (to nie są prawdziwe kursy).{" "}
+            <button type="button" onClick={() => void refresh()} className="underline">
+              Odśwież
             </button>
           </div>
         )}

@@ -98,6 +98,15 @@ export async function ensureGtfsSeeded(): Promise<GtfsMemoryStore | null> {
       if (bytes) await idbSetKv(ARCHIVE_KV, { at: Date.now(), bytes: [...bytes] });
     }
     if (!bytes) {
+      // Brak sieci: użyj wygasłej kopii zamiast zerować rozkład (lepsze niż brak danych).
+      if (archive) bytes = new Uint8Array(archive.bytes);
+      else if (cached) {
+        memory = deserialize(cached.data);
+        setStatus("ready");
+        return memory;
+      }
+    }
+    if (!bytes) {
       setStatus("error");
       return null;
     }

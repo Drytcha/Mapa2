@@ -227,13 +227,22 @@ export function MapView({
     vehicles.forEach((v) => {
       const color = v.delayKnown ? delayColor(v.delaySeconds) : "#94a3b8";
       const selected = v.vehicleId === selectedVehicleId;
+      const dash = v.simulated ? ";border-style:dashed" : "";
       const icon = L.divIcon({
         className: "bus-marker",
-        html: `<div style="display:flex;align-items:center;gap:2px;background:#0b1220;border:2px solid ${selected ? "#f59e0b" : color};border-radius:8px;padding:2px 6px;color:#fff;font:600 11px system-ui;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.5)"><span style="background:${v.routeColor};border-radius:4px;padding:0 4px">${v.routeName || "?"}</span><span>${v.vehicleId}</span></div>`,
+        html: `<div style="display:flex;align-items:center;gap:2px;background:#0b1220;border:2px solid ${selected ? "#f59e0b" : color};${dash}border-radius:8px;padding:2px 6px;color:#fff;font:600 11px system-ui;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.5)"><span style="background:${v.routeColor};border-radius:4px;padding:0 4px">${v.routeName || "?"}</span><span>${v.vehicleId}</span></div>`,
         iconSize: undefined,
         iconAnchor: [20, 14],
       });
       const marker = L.marker([v.lat, v.lon], { icon });
+      if (v.simulated) {
+        marker.bindTooltip(
+          v.demo
+            ? "Dane demonstracyjne — nie jest to prawdziwy kurs"
+            : "Pozycja wg rozkładu (tryb offline)",
+          { direction: "top", offset: [0, -14] },
+        );
+      }
       marker.on("click", () => callbacksRef.current.onSelectVehicle(v));
       marker.addTo(layer);
     });
