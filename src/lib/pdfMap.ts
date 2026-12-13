@@ -45,13 +45,51 @@ const checkAbort = (signal?: AbortSignal) => {
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
 };
 
-/** Jasny podkład mapy do wydruku — zwykłe kafle OSM (jak stary OSM_LIGHT). */
+/**
+ * Podkład mapy do wydruku. Kolejkaźródeł per kafelek: **ciemny CartoDB**
+ * (styl jak mapa w aplikacji; `Access-Control-Allow-Origin: *`, więc
+ * `fetch(..., { mode: "cors" })` przechodzi i mapa nie jest pusta), a gdy
+ * CartoDB nie odpowie — zwykłe kafle OSM.
+ */
 const PRINT_TILES = {
+  darkBase: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
   base: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   attribution: "© OpenStreetMap contributors",
+  darkAttribution: "© OpenStreetMap contributors © CARTO",
   printAttribution: "Mapa i dane: © OpenStreetMap contributors. openstreetmap.org/copyright",
+  darkPrintAttribution: "Mapa i dane: © OpenStreetMap contributors © CARTO",
   maxZoom: 19,
 };
+
+/** Lista URL-i kafelka: CartoDB dark → OSM. `{s}` = subdomena round-robin. */
+function tileUrls(z: number, x: number, y: number): string[] {
+  const fill = (raw: string): string =>
+    raw
+      .replace("{z}", String(z))
+      .replace("{x}", String(x))
+      .replace("{y}", String(y))
+      .replace("{s}", (x + y) % 3 === 0 ? "a" : (x + y) % 3 === 1 ? "b" : "c");
+  return [fill(PRINT_TILES.darkBase), fill(PRINT_TILES.base)];
+}
+
+/** Pobiera kafelek jako bitmapę: pierwszeźródło z CORS, które odpowie. */
+async function fetchTileBitmap(
+  z: number,
+  x: number,
+  y: number,
+  signal: AbortSignal,
+): Promise<ImageBitmap | null> {
+  for (const url of tileUrls(z, x, y)) {
+    try {
+      const response = await fetch(url, { mode: "cors", signal });
+      if (!response.ok) continue;
+      return await createImageBitmap(await response.blob());
+    } catch {
+      /* następneźródło (np. gdy serwer nie wysyła nagłówka CORS) */
+    }
+  }
+  return null;
+}
 
 async function renderMap(
   input: MapPdfInput,
@@ -71,9 +109,10 @@ async function renderMap(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Ta przeglądarka nie obsługuje eksportu mapy.");
   ctx.scale(2, 2);
-  ctx.fillStyle = "#eef1eb";
+  // Ciemny podkład (jak mapa w aplikacji) — na nim kafelki dark i trasy.
+  ctx.fillStyle = "#0b1220";
   ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = "#dce3d7";
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
   ctx.lineWidth = 0.5;
   for (let x = 0; x <= width; x += 44) {
     ctx.beginPath();
@@ -116,23 +155,26 @@ async function renderMap(
             checkAbort(signal);
             const tile = tiles[next++];
             const x = ((tile.x % count) + count) % count;
-            const url = PRINT_TILES.base
-              .replace("{z}", String(projection.nativeZoom))
-              .replace("{x}", String(x))
-              .replace("{y}", String(tile.y));
             try {
-              const response = await fetch(url, { mode: "cors", signal: controller.signal });
-              if (!response.ok) throw new Error("Tile unavailable");
-              const blob = await response.blob();
-              const image = await createImageBitmap(blob);
-              ctx.drawImage(
-                image,
-                tile.x * tileSize - projection.origin[0],
-                tile.y * tileSize - projection.origin[1],
-                tileSize + 0.5,
-                tileSize + 0.5,
+              const image = await fetchTileBitmap(
+                projection.nativeZoom,
+                x,
+                tile.y,
+                controller.signal,
               );
-              image.close();
+              if (image) {
+                ctx.drawImage(
+                  image,
+                  tile.x * tileSize - projection.origin[0],
+                  tile.y * tileSize - projection.origin[1],
+                  tileSize + 0.5,
+                  tileSize + 0.5,
+                );
+                image.close();
+              } else {
+                checkAbort(signal);
+                missingTiles += 1;
+              }
             } catch {
               checkAbort(signal);
               missingTiles += 1;
@@ -219,9 +261,10 @@ export async function renderBrigadeMapCanvas(input: {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Ta przeglądarka nie obsługuje eksportu mapy.");
   ctx.scale(2, 2);
-  ctx.fillStyle = "#eef1eb";
+  // Ciemny podkład (jak mapa w aplikacji) — na nim kafelki dark i trasy.
+  ctx.fillStyle = "#0b1220";
   ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = "#dce3d7";
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
   ctx.lineWidth = 0.5;
   for (let x = 0; x <= width; x += 44) {
     ctx.beginPath();
@@ -263,26 +306,29 @@ export async function renderBrigadeMapCanvas(input: {
             if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
             const tile = tiles[next++];
             const x = ((tile.x % count) + count) % count;
-            const url = `https://tile.openstreetmap.org/{z}/{x}/{y}.png`
-              .replace("{z}", String(projection.nativeZoom))
-              .replace("{x}", String(x))
-              .replace("{y}", String(tile.y));
             try {
-              const response = await fetch(url, { mode: "cors", signal: controller.signal });
-              if (!response.ok) throw new Error("Tile unavailable");
-              const blob = await response.blob();
-              const image = await createImageBitmap(blob);
-              ctx.drawImage(
-                image,
-                tile.x * tileSize - projection.origin[0],
-                tile.y * tileSize - projection.origin[1],
-                tileSize + 0.5,
-                tileSize + 0.5,
+              const image = await fetchTileBitmap(
+                projection.nativeZoom,
+                x,
+                tile.y,
+                controller.signal,
               );
-              image.close();
-            } catch {
+              if (image) {
+                ctx.drawImage(
+                  image,
+                  tile.x * tileSize - projection.origin[0],
+                  tile.y * tileSize - projection.origin[1],
+                  tileSize + 0.5,
+                  tileSize + 0.5,
+                );
+                image.close();
+              } else if (controller.signal.aborted && signal?.aborted) {
+                throw new DOMException("Aborted", "AbortError");
+              }
+            } catch (e) {
               if (controller.signal.aborted && signal?.aborted)
                 throw new DOMException("Aborted", "AbortError");
+              if (e instanceof DOMException && e.name === "AbortError") throw e;
             }
             completed += 1;
             onProgress?.(`Podkład mapy (${completed}/${tiles.length})...`);
@@ -594,8 +640,8 @@ export async function createMapPdf(input: MapPdfInput) {
     doc.setTextColor("#68776c");
     if (page === 1) {
       const credit = options.background
-        ? `${PRINT_TILES.attribution} | tile.openstreetmap.org/copyright`
-        : PRINT_TILES.printAttribution;
+        ? `${PRINT_TILES.darkAttribution} | basemaps.cartocdn.com`
+        : PRINT_TILES.darkPrintAttribution;
       fitText(credit, margin, height - margin - 1, contentWidth - 16, 7.5);
     }
     doc.setFontSize(7);
