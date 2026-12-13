@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { FileDown } from "lucide-react";
+import PdfExportDialog from "../PdfExportDialog";
 import { routeOsrm, estimateToll } from "../../lib/engine/geo";
 import { calculateJourney, defaultScheduleSettings } from "../../lib/engine/schedule";
 import { fetchTrafficSignals } from "../../lib/engine/overpass";
@@ -68,6 +70,7 @@ export function PlannerPanel({
   const [overrideLine, setOverrideLine] = useState("");
   const [overrideShape, setOverrideShape] = useState("");
   const [overrideMsg, setOverrideMsg] = useState<string | null>(null);
+  const [pdfOpen, setPdfOpen] = useState(false);
   const [schedule, setSchedule] = useState<ScheduleSettings>(() => defaultScheduleSettings());
   const [routeSignals, setRouteSignals] = useState<TrafficSignalIntersection[]>([]);
   const [signalsLoading, setSignalsLoading] = useState(false);
@@ -320,6 +323,14 @@ export function PlannerPanel({
             <Button variant="secondary" onClick={exportRoutePdf}>
               PDF trasy
             </Button>
+            <Button
+              variant="secondary"
+              onClick={() => setPdfOpen(true)}
+              disabled={route.engine !== "osrm"}
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              Mapa PDF
+            </Button>
           </div>
         </div>
       )}
@@ -470,6 +481,15 @@ export function PlannerPanel({
         <Button variant="secondary" onClick={saveOverride} disabled={!route}>
           Zapisz lokalnie
         </Button>
+        {route && (
+          <PdfExportDialog
+            open={pdfOpen}
+            onClose={() => setPdfOpen(false)}
+            route={route}
+            points={waypoints.length >= 2 ? waypoints : (lastRoute?.points ?? [])}
+            routeReady={route.engine === "osrm" && route.coords.length >= 2}
+          />
+        )}
         {overrideMsg && <p className="text-mini text-emerald-300">{overrideMsg}</p>}
         <p className="text-tiny text-slate-500">
           Nadpisania trzymamy lokalnie (klucz variant:shape_id). Publikacja na GitHubie dostępna w

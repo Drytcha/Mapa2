@@ -2,6 +2,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
+import { jspdfLitePlugin } from "./scripts/vite-plugin-jspdf-lite";
 
 /** Dopisuje host historii (VITE_HISTORY_API_URL, tylko https) do connect-src w CSP. */
 function historyCspPlugin(historyApiUrl: string): Plugin {
@@ -26,7 +27,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const historyUrl = env.VITE_HISTORY_API_URL || process.env.VITE_HISTORY_API_URL || "";
   return {
-    plugins: [historyCspPlugin(historyUrl), react(), tailwindcss()],
+    plugins: [historyCspPlugin(historyUrl), jspdfLitePlugin(), react(), tailwindcss()],
     base: process.env.BASE_PATH || "/",
     resolve: {
       alias: {

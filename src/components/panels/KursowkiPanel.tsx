@@ -78,7 +78,7 @@ export function KursowkiPanel() {
         <EmptyState title="Brak kursówek" hint="Rozkład GTFS nie zawiera bloków dla tego dnia." />
       ) : (
         <ul className="flex flex-col gap-1">
-          {filtered.slice(0, 100).map((i) => (
+          {filtered.slice(0, 300).map((i) => (
             <li key={i.duty}>
               <button
                 type="button"
@@ -112,7 +112,7 @@ export function KursowkiPanel() {
             {detail.item.km} km · {detail.item.trips} kursów
           </p>
           <ul className="mt-2 flex flex-col gap-1">
-            {detail.trips.slice(0, 30).map((t) => (
+            {detail.trips.slice(0, 100).map((t) => (
               <li key={t.tripId} className="flex justify-between text-mini">
                 <span>
                   {t.line} → {t.headsign || "—"}

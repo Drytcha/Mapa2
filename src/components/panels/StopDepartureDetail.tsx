@@ -1,8 +1,10 @@
-import { MapPinned, X } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, ListOrdered, MapPinned, X } from "lucide-react";
 import { formatDelay, formatVehicleNumber } from "../../lib/delay";
 import type { DepartureDirection } from "../../lib/departureGroups";
 import type { StopDepartureItem } from "../../lib/types";
 import { formatClock } from "../../lib/core/time";
+import { cn } from "../../config/classMerge";
 
 export interface DepartureEntry {
   departure: StopDepartureItem;
@@ -13,20 +15,53 @@ export interface DepartureEntry {
  * Szczegóły jednego odjazdu (GPS, wóz, przewoźnik, przebieg kursu).
  * Przeniesione ze starej wersji (2f961fc), styl pod obecny motyw ciemny.
  */
+export interface BrigadeCourseRow {
+  startMs: number;
+  line: string;
+  headsign: string;
+}
+
 export default function StopDepartureDetail({
   line,
   entry,
   directionCount,
   onClose,
   onPreviewCourse,
+  onLoadBrigadeCourses,
 }: {
   line: string;
   entry: DepartureEntry;
   directionCount: number;
   onClose: () => void;
   onPreviewCourse?: (departure: StopDepartureItem) => void;
+  /** Lista kursów brygady (jak stary podgląd kursówki) — lazy, po kliknięciu. */
+  onLoadBrigadeCourses?: (duty: string, dateId: string) => Promise<BrigadeCourseRow[] | null>;
 }) {
   const { departure, direction } = entry;
+  const [courses, setCourses] = useState<BrigadeCourseRow[] | null>(null);
+  const [coursesOpen, setCoursesOpen] = useState(false);
+  const [coursesLoading, setCoursesLoading] = useState(false);
+  const [coursesError, setCoursesError] = useState(false);
+
+  const toggleCourses = async () => {
+    if (coursesOpen) {
+      setCoursesOpen(false);
+      return;
+    }
+    setCoursesOpen(true);
+    if (courses || coursesLoading || !onLoadBrigadeCourses) return;
+    setCoursesLoading(true);
+    setCoursesError(false);
+    try {
+      const rows = await onLoadBrigadeCourses(departure.kursowka, departure.serviceDateId);
+      if (rows) setCourses(rows);
+      else setCoursesError(true);
+    } catch {
+      setCoursesError(true);
+    } finally {
+      setCoursesLoading(false);
+    }
+  };
   return (
     <div
       className="mt-2 border-l-2 border-emerald-500 bg-emerald-600/10 py-1.5 pl-2 pr-1 text-2sm leading-relaxed"
@@ -76,14 +111,62 @@ export default function StopDepartureDetail({
         <p className="text-slate-300">Przewoźnik: {departure.operatorName}</p>
       ) : null}
       {departure.kursowka && (
-        <p className="text-slate-300">
-          Brygada: <span className="font-bold text-emerald-400">{departure.kursowka}</span>
-          {departure.operatorKey === "mzuk"
-            ? " · MZUK"
-            : departure.operatorKey === "ska"
-              ? " · ŚKA"
-              : ""}
-        </p>
+        <div className="text-slate-300">
+          <p>
+            Brygada: <span className="font-bold text-emerald-400">{departure.kursowka}</span>
+            {departure.operatorKey === "mzuk"
+              ? " · MZUK"
+              : departure.operatorKey === "ska"
+                ? " · ŚKA"
+                : ""}
+          </p>
+          {onLoadBrigadeCourses && (
+            <button
+              type="button"
+              data-testid="brigade-courses-toggle"
+              aria-expanded={coursesOpen}
+              onClick={() => void toggleCourses()}
+              className="mt-0.5 flex items-center gap-1 text-mini font-bold text-emerald-400 underline underline-offset-2 hover:text-emerald-300"
+            >
+              <ListOrdered size={12} />
+              Pokaż kursy brygady
+              <ChevronDown
+                size={12}
+                className={cn("transition-transform", coursesOpen && "rotate-180")}
+              />
+            </button>
+          )}
+          {coursesOpen && (
+            <div
+              className="mt-1 rounded-[8px] border border-white/10 bg-white/5 px-1.5 py-1"
+              data-testid="brigade-courses"
+            >
+              {coursesLoading ? (
+                <p className="text-mini text-slate-400">Ładowanie kursów brygady…</p>
+              ) : coursesError || !courses ? (
+                <p className="text-mini text-slate-400">Nie udało się wczytać kursów brygady.</p>
+              ) : courses.length === 0 ? (
+                <p className="text-mini text-slate-400">Brak kursów dla tego dnia.</p>
+              ) : (
+                <ul className="flex flex-col gap-0.5">
+                  {courses.map((c, idx) => (
+                    <li
+                      key={`${c.startMs}-${c.line}-${idx}`}
+                      className="flex justify-between gap-2 text-mini"
+                    >
+                      <span className="truncate">
+                        {c.line} → {c.headsign || "—"}
+                      </span>
+                      <span className="shrink-0 font-mono text-slate-400">
+                        {formatClock(c.startMs)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
       )}
       {onPreviewCourse && departure.canPreviewCourse !== false && (
         <button

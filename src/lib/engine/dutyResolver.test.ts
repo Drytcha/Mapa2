@@ -1,4 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { zipSync, strToU8 } from "fflate";
+import { parseGtfsArchive } from "./gtfsArchiveParser";
+import { buildDutyRoster } from "./dutyResolver";
+import { operatorForLine } from "./dutyRoster";
 import {
   unambiguousDutyAssignments,
   dutySuffix,
@@ -125,10 +129,114 @@ describe("parseCsv — cudzysłowy, BOM, CRLF", () => {
 
 describe("dutyCodeForTrip", () => {
   it("kod brygady zgodny z rosterem (block_id i fallback)", () => {
-    expect(dutyCodeForTrip("2", "WKD", "01")).toBe("2/01");
-    expect(dutyCodeForTrip("15", "WKD", "15_02")).toBe("15/02");
+    // Jak stary formatDutyCode(2f961fc): „2-03" -> „2/03", sam numer bez
+    // pary linia-numer zostaje bez zmian („01" -> „01").
     expect(dutyCodeForTrip("2", "WKD", "2-07")).toBe("2/07");
+    expect(dutyCodeForTrip("2", "WKD", "01")).toBe("01");
+    expect(dutyCodeForTrip("15", "WKD", "15_02")).toBe("15_02");
     // Brak block_id — ten sam fallback co w buildDutyRoster.
     expect(dutyCodeForTrip("2", "WKD", "")).toBe("2/01");
+  });
+});
+
+/* Mini-feed: dedup numeru na2 service days, filtr dnia, blok między liniami,
+   kolumna `brigade` zamiast block_id (jak zbiorkom/ODT). */
+function miniFeedZip(): Uint8Array {
+  const csv = (rows: string[][]) => rows.map((r) => r.join(",")).join("\n") + "\n";
+  const trips = [
+    ["trip_id", "route_id", "service_id", "trip_headsign", "block_id", "brigade"],
+    // ten sam blok na dwóch service days -> JEDNA brygada „2/03"
+    ["T1", "R2", "SERV1", "Kuźnice", "2-03", ""],
+    ["T2", "R2", "SERV2", "Kuźnice", "2-03", ""],
+    // blok obsługujący dwie linie -> jeden wpis z servedLines [2, 8]
+    ["T3", "R8", "SERV1", "Dworzec", "2-03", ""],
+    // service obowiązuje tylko do20260102 -> poza dniem2026-12-12
+    ["T4", "R2", "SERV3", "Stare Miasto", "2-09", ""],
+    // brak block_id, numer z niestandardowej kolumny `brigade`
+    ["T5", "R2", "SERV1", "Galeria", "", "2-07"],
+  ];
+  const stopTimes = [
+    ["trip_id", "stop_id", "arrival_time", "departure_time", "stop_sequence"],
+    ...["T1", "T2", "T3", "T4", "T5"].flatMap((t) => [
+      [t, "S1", "06:00:00", "06:00:00", "1"],
+      [t, "S2", "06:10:00", "06:10:00", "2"],
+    ]),
+  ];
+  return zipSync({
+    "agency.txt": strToU8(
+      csv([
+        ["agency_id", "agency_name", "agency_timezone"],
+        ["A", "Test", "Europe/Warsaw"],
+      ]),
+    ),
+    "routes.txt": strToU8(
+      csv([
+        ["route_id", "route_short_name", "route_long_name"],
+        ["R2", "2", "Linia 2"],
+        ["R8", "8", "Linia 8"],
+      ]),
+    ),
+    "calendar.txt": strToU8(
+      csv([
+        [
+          "service_id",
+          "monday",
+          "tuesday",
+          "wednesday",
+          "thursday",
+          "friday",
+          "saturday",
+          "sunday",
+          "start_date",
+          "end_date",
+        ],
+        ["SERV1", "1", "1", "1", "1", "1", "1", "1", "20260101", "20271231"],
+        ["SERV2", "1", "1", "1", "1", "1", "1", "1", "20260101", "20271231"],
+        ["SERV3", "1", "1", "1", "1", "1", "1", "1", "20260101", "20260102"],
+      ]),
+    ),
+    "trips.txt": strToU8(csv(trips)),
+    "stop_times.txt": strToU8(csv(stopTimes)),
+    "stops.txt": strToU8(
+      csv([
+        ["stop_id", "stop_name", "stop_lat", "stop_lon"],
+        ["S1", "Pętla", "50.74", "16.29"],
+        ["S2", "Rynek", "50.75", "16.30"],
+      ]),
+    ),
+  });
+}
+
+describe("buildDutyRoster — naprawy wg starej wersji (2f961fc)", () => {
+  const store = parseGtfsArchive(miniFeedZip());
+  const date = "2026-12-12";
+  const roster = buildDutyRoster(store, date, operatorForLine);
+
+  it("ten sam blok na dwóch service days = jedna brygada (bez duplikatów)", () => {
+    const duties = roster.map((c) => c.duty);
+    expect(duties.filter((d) => d === "2/03")).toHaveLength(1);
+    expect(new Set(duties).size).toBe(duties.length);
+  });
+
+  it("blok między liniami = jeden wpis obsługujący obie linie", () => {
+    const c = roster.find((x) => x.duty === "2/03");
+    expect(c).toBeTruthy();
+    expect([...c!.servedLines].sort()).toEqual(["2", "8"]);
+    expect(c!.trips).toHaveLength(3); // T1 + T2 + T3
+  });
+
+  it("filtr dnia: trip z nieaktywnym service nie trafia do rosteru", () => {
+    expect(roster.find((x) => x.duty === "2/09")).toBeUndefined();
+    expect(roster.some((x) => x.trips.some((t) => t.tripId === "T4"))).toBe(false);
+  });
+
+  it("kolumna `brigade` zamiast block_id (zbiorkom/ODT)", () => {
+    expect(roster.find((x) => x.duty === "2/07")).toBeTruthy();
+  });
+
+  it("numer w formacie starej apki (2-03 -> 2/03)", () => {
+    expect(dutyCodeForTrip("2", "SERV1", "2-03")).toBe("2/03");
+    expect(dutyCodeForTrip("2", "SERV1", "01")).toBe("01");
+    expect(dutyCodeForTrip("2", "SERV1", "")).toBe("2/01"); // fallback bez block_id
   });
 });

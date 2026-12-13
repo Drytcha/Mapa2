@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarClock,
   ChevronDown,
@@ -12,9 +12,10 @@ import { formatClock, gtfsTimeToMs, warsawDateId } from "../../lib/core/time";
 import type { BusStop, StopDepartureItem } from "../../lib/types";
 import { cn } from "../../config/classMerge";
 import { describeDelay } from "../../lib/delay";
-import { ensureGtfsSeeded, getStopDepartures } from "../../lib/engine/gtfsStore";
+import { ensureGtfsSeeded, getGtfsStore, getStopDepartures } from "../../lib/engine/gtfsStore";
+import { getDutyDetail } from "../../lib/engine/dutyRoster";
 import { groupDeparturesByLine, type DepartureLineGroup } from "../../lib/departureGroups";
-import StopDepartureDetail from "./StopDepartureDetail";
+import StopDepartureDetail, { type BrigadeCourseRow } from "./StopDepartureDetail";
 import { boardLegend, formatEta, nextDepartures } from "../../lib/stopBoard";
 
 export type { StopDepartureItem };
@@ -40,16 +41,20 @@ interface Props {
   onLineFilterChange?: (line: string | null) => void;
 }
 
+type BrigadeCoursesLoader = (duty: string, dateId: string) => Promise<BrigadeCourseRow[] | null>;
+
 function LineDepartures({
   group,
   now,
   upcomingOnly,
   onPreviewCourse,
+  onLoadBrigadeCourses,
 }: {
   group: DepartureLineGroup;
   now: number;
   upcomingOnly: boolean;
   onPreviewCourse?: Props["onPreviewCourse"];
+  onLoadBrigadeCourses?: BrigadeCoursesLoader;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const entries = group.departures.filter(
@@ -176,6 +181,7 @@ function LineDepartures({
           directionCount={group.directions.length}
           onClose={() => setSelected(null)}
           onPreviewCourse={onPreviewCourse}
+          onLoadBrigadeCourses={onLoadBrigadeCourses}
         />
       )}
     </section>
@@ -190,10 +196,12 @@ export function NextDeparturesBoard({
   groups,
   now,
   onPreviewCourse,
+  onLoadBrigadeCourses,
 }: {
   groups: readonly DepartureLineGroup[];
   now: number;
   onPreviewCourse?: Props["onPreviewCourse"];
+  onLoadBrigadeCourses?: BrigadeCoursesLoader;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const rows = nextDepartures(groups, { nowMs: now });
@@ -261,6 +269,7 @@ export function NextDeparturesBoard({
                 directionCount={directionCount}
                 onClose={() => setSelected(null)}
                 onPreviewCourse={onPreviewCourse}
+                onLoadBrigadeCourses={onLoadBrigadeCourses}
               />
             )}
           </li>
@@ -317,6 +326,27 @@ export default function GtfsSchedule({
   const [legendOpen, setLegendOpen] = useState(false);
   const [retry, setRetry] = useState(0);
   const [internalFilter, setInternalFilter] = useState<string | null>(null);
+
+  // Dane kursów brygady (jak stary podgląd kursówki) — leniwie, po kliknięciu.
+  const loadBrigadeCourses = useCallback(async (duty: string, dateId: string) => {
+    try {
+      const store = (await ensureGtfsSeeded()) ?? getGtfsStore();
+      if (!store) return null;
+      const date =
+        dateId.length === 8
+          ? `${dateId.slice(0, 4)}-${dateId.slice(4, 6)}-${dateId.slice(6)}`
+          : dateId;
+      const detail = getDutyDetail(store, date, duty);
+      if (!detail) return null;
+      return detail.trips.map((t) => ({
+        startMs: t.startMs,
+        line: t.line,
+        headsign: t.headsign,
+      }));
+    } catch {
+      return null;
+    }
+  }, []);
   const [now, setNow] = useState(Date.now);
   const upcomingOnly = tab === "upcoming";
   const loadedKey = useRef("");
@@ -540,7 +570,12 @@ export default function GtfsSchedule({
       {!shownError && shown.length > 0 && (
         <div className="mt-1 max-h-[400px] overflow-y-auto pr-1">
           {tab === "next" ? (
-            <NextDeparturesBoard groups={shown} now={now} onPreviewCourse={onPreviewCourse} />
+            <NextDeparturesBoard
+              groups={shown}
+              now={now}
+              onPreviewCourse={onPreviewCourse}
+              onLoadBrigadeCourses={loadBrigadeCourses}
+            />
           ) : (
             shown.map((group) => (
               <LineDepartures
@@ -549,6 +584,7 @@ export default function GtfsSchedule({
                 now={now}
                 upcomingOnly={upcomingOnly}
                 onPreviewCourse={onPreviewCourse}
+                onLoadBrigadeCourses={loadBrigadeCourses}
               />
             ))
           )}
