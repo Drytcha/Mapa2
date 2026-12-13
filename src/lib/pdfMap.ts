@@ -185,6 +185,170 @@ async function renderMap(
   return { canvas, missingTiles };
 }
 
+export interface BrigadeMapVariant {
+  path: Array<[number, number]>;
+  count: number;
+}
+
+/**
+ * Mapka brygady do PDF: wszystkie warianty tras jej kursów. Warianty
+ * powtarzające się często rysowane są z pełnym kryciem, unikatowe wyblakłe
+ * (globalAlpha proporcjonalne do liczby kursów) — jak prosił użytkownik.
+ */
+export async function renderBrigadeMapCanvas(input: {
+  variants: BrigadeMapVariant[];
+  stops: Array<{ name: string; lat: number; lon: number }>;
+  color?: string;
+  background?: boolean;
+  signal?: AbortSignal;
+  onProgress?: (message: string) => void;
+}): Promise<HTMLCanvasElement> {
+  const { variants, stops, signal, onProgress } = input;
+  const color = input.color ?? "#0d4f3b";
+  const width = 1100;
+  const height = 620;
+  const allCoords: [number, number][] = [
+    ...variants.flatMap((v) => v.path),
+    ...stops.map((s) => [s.lat, s.lon] as [number, number]),
+  ];
+  if (allCoords.length < 2) throw new Error("Brak geometrii tras brygady.");
+  const projection = createMapProjection(allCoords, width, height, 36);
+  const canvas = document.createElement("canvas");
+  canvas.width = width * 2;
+  canvas.height = height * 2;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Ta przeglądarka nie obsługuje eksportu mapy.");
+  ctx.scale(2, 2);
+  ctx.fillStyle = "#eef1eb";
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = "#dce3d7";
+  ctx.lineWidth = 0.5;
+  for (let x = 0; x <= width; x += 44) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= height; y += 44) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+    ctx.stroke();
+  }
+
+  if (input.background !== false) {
+    const tileScale = 2 ** (projection.zoom - projection.nativeZoom);
+    const tileSize = 256 * tileScale;
+    const x0 = Math.floor(projection.origin[0] / tileSize);
+    const y0 = Math.floor(projection.origin[1] / tileSize);
+    const x1 = Math.floor((projection.origin[0] + width) / tileSize);
+    const y1 = Math.floor((projection.origin[1] + height) / tileSize);
+    const count = 2 ** projection.nativeZoom;
+    const tiles: { x: number; y: number }[] = [];
+    for (let y = y0; y <= y1; y += 1) {
+      for (let x = x0; x <= x1; x += 1) {
+        if (y >= 0 && y < count) tiles.push({ x, y });
+      }
+    }
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    signal?.addEventListener("abort", cancel, { once: true });
+    const timeout = setTimeout(cancel, 12000);
+    let completed = 0;
+    try {
+      await Promise.all(
+        Array.from({ length: 4 }, async () => {
+          let next = 0;
+          while (next < tiles.length) {
+            if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+            const tile = tiles[next++];
+            const x = ((tile.x % count) + count) % count;
+            const url = `https://tile.openstreetmap.org/{z}/{x}/{y}.png`
+              .replace("{z}", String(projection.nativeZoom))
+              .replace("{x}", String(x))
+              .replace("{y}", String(tile.y));
+            try {
+              const response = await fetch(url, { mode: "cors", signal: controller.signal });
+              if (!response.ok) throw new Error("Tile unavailable");
+              const blob = await response.blob();
+              const image = await createImageBitmap(blob);
+              ctx.drawImage(
+                image,
+                tile.x * tileSize - projection.origin[0],
+                tile.y * tileSize - projection.origin[1],
+                tileSize + 0.5,
+                tileSize + 0.5,
+              );
+              image.close();
+            } catch {
+              if (controller.signal.aborted && signal?.aborted)
+                throw new DOMException("Aborted", "AbortError");
+            }
+            completed += 1;
+            onProgress?.(`Podkład mapy (${completed}/${tiles.length})...`);
+          }
+        }),
+      );
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      // Brak kafli (offline) — zostaje siatka, trasy i tak są czytelne.
+    } finally {
+      clearTimeout(timeout);
+      signal?.removeEventListener("abort", cancel);
+    }
+  }
+
+  // Warianty: im częstszy wariant, tym mniejsze rozmycie (ciemniejszy ślad).
+  const maxCount = Math.max(1, ...variants.map((v) => v.count));
+  const ordered = [...variants].sort((a, b) => a.count - b.count); // rzadkie najpierw
+  onProgress?.("Rysuję warianty tras brygady...");
+  for (const v of ordered) {
+    if (v.path.length < 2) continue;
+    const ratio = v.count / maxCount;
+    ctx.beginPath();
+    v.path.forEach((coord, index) => {
+      const [x, y] = projection.toPoint(coord);
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = "#ffffff";
+    ctx.globalAlpha = 0.35 + 0.65 * ratio;
+    ctx.lineWidth = 7;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.18 + 0.82 * ratio;
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // Przystanki brygady (bezpiecznie na wierzchu).
+  for (const st of stops) {
+    const [x, y] = projection.toPoint([st.lat, st.lon]);
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.9;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Legenda: „ciemniej = częstszy wariant”.
+  ctx.fillStyle = "rgba(255,255,255,0.88)";
+  ctx.fillRect(12, height - 64, 300, 52);
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.strokeRect(12, height - 64, 300, 52);
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "bold 13px sans-serif";
+  ctx.fillText("Warianty tras brygady", 24, height - 44);
+  ctx.font = "12px sans-serif";
+  ctx.fillStyle = "#334155";
+  ctx.fillText("ciemniej = kursy powtarzają ten wariant częściej", 24, height - 26);
+  return canvas;
+}
+
 function printKilometres(metres: number | null): string {
   return metres === null
     ? "--"

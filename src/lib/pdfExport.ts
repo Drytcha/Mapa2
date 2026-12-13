@@ -13,6 +13,9 @@ export interface PdfDocument {
   meta: string[];
   sections: PdfSection[];
   note?: string;
+  /** Mapka (np. warianty tras brygady) rysowana pod nagłówkiem. */
+  coverImage?: HTMLCanvasElement;
+  coverCaption?: string;
 }
 
 const PAGE_W = 794; // A4 przy 96 dpi
@@ -100,6 +103,19 @@ export async function exportPdf(doc: PdfDocument): Promise<void> {
     drawWrapped(page, m, { size: 12, color: "#475569" });
   }
   page.y += 10;
+
+  if (doc.coverImage) {
+    const imgW = CONTENT_W;
+    const imgH = Math.round((doc.coverImage.height / Math.max(1, doc.coverImage.width)) * imgW);
+    ensureSpace(imgH + (doc.coverCaption ? LINE_H + 8 : 8));
+    page.ctx.drawImage(doc.coverImage, MARGIN, page.y - 8, imgW, imgH);
+    page.y += imgH + 4;
+    if (doc.coverCaption) {
+      drawWrapped(page, doc.coverCaption, { size: 10, color: "#64748b" });
+      page.y += 6;
+    }
+    page.y += 6;
+  }
 
   for (const section of doc.sections) {
     ensureSpace(LINE_H * 2);
