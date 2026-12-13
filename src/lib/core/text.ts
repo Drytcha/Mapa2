@@ -46,3 +46,37 @@ export function foldStopKey(value: string): string {
     .trim();
   return memoSet(stopKeyCache, value, key);
 }
+
+/**
+ * Kod brygady „LINIA-NUMER" (np. „2-03") — format numerów używanych w
+ * Wałbrzychu. Przeniesione ze starej wersji (2f961fc: src/lib/core/text.ts).
+ */
+export function parseDutyPair(value: string): { line: string; suffix: string } | null {
+  const clean = value.trim().toUpperCase().replace(/\s+/g, "");
+  const match = clean.match(/^([A-Z0-9]+)[/:\\-](\d{1,3})$/);
+  if (!match) return null;
+  return {
+    line: match[1],
+    suffix: match[2].padStart(2, "0"),
+  };
+}
+
+/** Formats a duty code consistently as `LINE/01` or `LINE-01`. */
+export function formatDutyCode(value: string, separator: "/" | "-" = "/"): string {
+  const clean = value.trim().toUpperCase().replace(/\s+/g, "");
+  const parsed = parseDutyPair(clean);
+  if (parsed) return `${parsed.line}${separator}${parsed.suffix}`;
+  return separator === "-" ? clean.replace(/\//g, "-") : clean;
+}
+
+/** Canonical sort comparator for line codes (numeric first, then A, C, EX, S1..S4). */
+export function compareLineCodes(a: string, b: string): number {
+  const ca = a.trim().toUpperCase();
+  const cb = b.trim().toUpperCase();
+  const na = /^\d+$/.test(ca);
+  const nb = /^\d+$/.test(cb);
+  if (na && nb) return Number(ca) - Number(cb);
+  if (na) return -1;
+  if (nb) return 1;
+  return ca.localeCompare(cb, "pl", { numeric: true });
+}

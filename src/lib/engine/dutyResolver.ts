@@ -3,16 +3,20 @@
 // Własny roster (bez zewnętrznych baz): brygady budowane z GTFS block_id + okien czasowych.
 import type { GtfsMemoryStore, LiveBusVehicle, WalbrzychOperatorKey } from "../types";
 import { gtfsTimeToMs, serviceDateId } from "../core/time";
+import { isServiceActive } from "./gtfsArchiveParser";
+import { formatDutyCode } from "../core/text";
 import { distanceCoords } from "../core/geo";
 
 export interface DutyCandidate {
-  duty: string; // np. "9/01"
+  duty: string; // np. „9/01" (formatDutyCode z block_id)
   line: string;
   operator: WalbrzychOperatorKey;
   serviceId: string;
   trips: Array<{ tripId: string; startMs: number; endMs: number; routeShort: string }>;
   servedLines: string[];
   windows: Array<{ line: string; min: number; max: number }>;
+  /** Głosy operatora per trip — usuwane po policzeniu większości. */
+  operatorVotes?: Record<WalbrzychOperatorKey, number>;
 }
 
 export interface DutyEvidence {
@@ -38,22 +42,27 @@ export function buildDutyRoster(
   serviceDate: string,
   operatorForLine: (line: string, serviceId: string) => WalbrzychOperatorKey,
 ): DutyCandidate[] {
-  const byBlock = new Map<string, DutyCandidate>();
-  const ymd = serviceDate.replace(/-/g, "");
-  void ymd;
+  const byDuty = new Map<string, DutyCandidate>();
   for (const trip of store.trips.values()) {
     const route = store.routes.get(trip.routeId);
     const line = route?.routeShortName || trip.routeId;
     if (isTechnicalLine(line)) continue;
+    // Jak stary resolveActiveServices (2f961fc): tylko kursy obowiązujące
+    // w tym dniu rozkładowym — bez mieszania rozkładów z innych dni.
+    if (!isServiceActive(store, trip.serviceId, serviceDate)) continue;
     const times = store.stopTimes.get(trip.tripId);
     if (!times || times.length === 0) continue;
     const startMs = gtfsTimeToMs(serviceDate, times[0].departure);
     const endMs = gtfsTimeToMs(serviceDate, times[times.length - 1].arrival);
-    const block = trip.blockId || `${line}-${trip.serviceId}`;
-    const dutyNum = extractDutyNumber(block, line);
-    const duty = `${line}/${dutyNum}`;
+    // Numer brygady jak w starej wersji: jeden numer (block_id/brigade) =
+    // jedna brygada niezależnie od serviceId i linii (blok może obsługiwać
+    // kilka linii — np. 8-02 jedzie też linią 2). Klucz po numerze usuwa
+    // duplikaty „ta sama brygada na dwa service days".
+    const duty = dutyCodeForTrip(line, trip.serviceId, trip.blockId);
+    const hasBlock = trip.blockId.trim().length > 0;
+    const key = hasBlock ? duty : `${line}|${trip.serviceId}|${duty}`;
     const operator = operatorForLine(line, trip.serviceId);
-    let cand = byBlock.get(`${trip.serviceId}|${duty}`);
+    let cand = byDuty.get(key);
     if (!cand) {
       cand = {
         duty,
@@ -63,15 +72,24 @@ export function buildDutyRoster(
         trips: [],
         servedLines: [line],
         windows: [],
+        operatorVotes: { mzuk: 0, ska: 0, other: 0 },
       };
-      byBlock.set(`${trip.serviceId}|${duty}`, cand);
+      byDuty.set(key, cand);
     }
+    cand.operatorVotes = cand.operatorVotes ?? { mzuk: 0, ska: 0, other: 0 };
+    cand.operatorVotes[operator] += 1;
     cand.trips.push({ tripId: trip.tripId, startMs, endMs, routeShort: line });
     if (!cand.servedLines.includes(line)) cand.servedLines.push(line);
   }
-  const out = [...byBlock.values()];
+  const out = [...byDuty.values()];
   out.forEach((c) => {
     c.trips.sort((a, b) => a.startMs - b.startMs);
+    // Operator większością głosów tripów (jak stary groupedOfficial).
+    const votes = c.operatorVotes ?? { mzuk: 0, ska: 0, other: 0 };
+    if (votes.mzuk > 0 || votes.ska > 0) {
+      c.operator = votes.mzuk >= votes.ska ? "mzuk" : "ska";
+    }
+    delete c.operatorVotes;
     // okna per linia w minutach od północy service day
     const perLine = new Map<string, Array<[number, number]>>();
     c.trips.forEach((t) => {
@@ -103,10 +121,15 @@ function extractDutyNumber(blockId: string, line: string): string {
   return "01";
 }
 
-/** Kod brygady (kursówki) tripu — dokładnie jak w rosterze z block_id. */
+/**
+ * Kod brygady (kursówki) tripu — dokładnie jak w rosterze i jak w starej
+ * wersji (formatDutyCode na block_id/brigade): „2-03" -> „2/03". Bez
+ * block_id — numer z linii i dnia serwisu (jak dotychczas).
+ */
 export function dutyCodeForTrip(line: string, serviceId: string, blockId: string): string {
-  const block = blockId.trim() || `${line}-${serviceId}`;
-  return `${line}/${extractDutyNumber(block, line)}`;
+  const block = blockId.trim();
+  if (block) return formatDutyCode(block);
+  return `${line}/${extractDutyNumber(`${line}-${serviceId}`, line)}`;
 }
 
 export function dutySuffix(duty: string): string {

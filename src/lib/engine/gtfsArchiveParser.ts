@@ -96,7 +96,9 @@ export function parseGtfsArchive(zipBytes: Uint8Array): GtfsMemoryStore {
       routeId: t.route_id,
       serviceId: t.service_id,
       shapeId: t.shape_id || "",
-      blockId: t.block_id || "",
+      // Stary parser (2f961fc) czytał też niestandardową kolumnę `brigade`
+      // (zbiorkom/ODT) — bez tego gubimy numerację brygad.
+      blockId: (t.block_id || t.brigade || "").trim(),
       directionId: Number(t.direction_id || 0),
       headsign: t.trip_headsign || "",
     });

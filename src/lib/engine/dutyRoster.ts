@@ -4,6 +4,7 @@
 // kalkulator km, eksport CSV/PDF — ale dane wyprowadzane lokalnie z GTFS i GPS.
 import type { GtfsMemoryStore, BrigadeItem, BrigadeTripView, WalbrzychOperatorKey } from "../types";
 import { buildDutyRoster, type DutyCandidate } from "./dutyResolver";
+import { compareLineCodes, parseDutyPair } from "../core/text";
 import { gtfsTimeToMs } from "../core/time";
 import { pathLengthM } from "../core/geo";
 
@@ -30,7 +31,19 @@ export function getDutyCatalog(store: GtfsMemoryStore, serviceDate: string): Bri
         km,
       };
     })
-    .sort((a, b) => a.duty.localeCompare(b.duty, "pl"));
+    .sort((a, b) => compareDutyNumbers(a.duty, b.duty));
+}
+
+/** Sortowanie brygad jak w starej wersji (2f961fc): linia, potem numer. */
+function compareDutyNumbers(a: string, b: string): number {
+  const pa = parseDutyPair(a);
+  const pb = parseDutyPair(b);
+  if (pa && pb) {
+    const lineCmp = compareLineCodes(pa.line, pb.line);
+    if (lineCmp !== 0) return lineCmp;
+    return Number(pa.suffix) - Number(pb.suffix);
+  }
+  return a.localeCompare(b, "pl", { numeric: true });
 }
 
 export function getDutyDetail(
