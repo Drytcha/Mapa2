@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { LogOut } from "lucide-react";
 import { LAYERS } from "../config/ui";
 import {
   canAccessView,
@@ -26,9 +27,18 @@ const RAIL: Array<{ view: SidebarView; label: string; icon: string }> = [
 export function MapInfoSidebar({
   children,
   onNavigate,
+  isStaff = false,
+  staffLabel = "Planista",
+  onOpenStaffLogin,
+  onLogout,
 }: {
   children: ReactNode;
   onNavigate: (v: SidebarView) => void;
+  /** Zalogowany służbowo (Planista / Dyspozytor) — jak w starej wersji (2f961fc). */
+  isStaff?: boolean;
+  staffLabel?: string;
+  onOpenStaffLogin?: () => void;
+  onLogout?: () => void;
 }) {
   const open = useSidebarNavigation((s) => s.open);
   const view = useSidebarNavigation((s) => s.view);
@@ -60,6 +70,30 @@ export function MapInfoSidebar({
             {item.icon}
           </button>
         ))}
+        {!isStaff && onOpenStaffLogin && (
+          <button
+            type="button"
+            aria-label="Zaloguj"
+            title="Logowanie służbowe (Planista / Dyspozytor)"
+            data-testid="rail-staff-login"
+            onClick={onOpenStaffLogin}
+            className="flex h-8 w-8 items-center justify-center rounded-[8px] text-sm hover:bg-white/10"
+          >
+            🔑
+          </button>
+        )}
+        {isStaff && onLogout && (
+          <button
+            type="button"
+            aria-label={`${staffLabel} · Wyloguj`}
+            title={`${staffLabel} · Wyloguj`}
+            data-testid="role-logout-button"
+            onClick={onLogout}
+            className="flex h-8 w-8 items-center justify-center rounded-[8px] text-slate-300 hover:bg-white/10"
+          >
+            <LogOut size={15} />
+          </button>
+        )}
         <button
           type="button"
           aria-label={open ? "Zamknij panel" : "Otwórz panel"}

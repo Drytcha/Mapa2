@@ -7,6 +7,7 @@ import { StopCard } from "./components/panels/StopCard";
 import { CoursePanel } from "./components/panels/CoursePanel";
 import { KursowkiPanel } from "./components/panels/KursowkiPanel";
 import { FeedHistoryPanel } from "./components/panels/FeedHistoryPanel";
+import { StaffLoginDialog } from "./components/StaffLoginDialog";
 import { TripPlannerPanel } from "./components/panels/TripPlannerPanel";
 import { PlannerPanel } from "./components/panels/PlannerPanel";
 import { AnalyticsPanel } from "./components/panels/AnalyticsPanel";
@@ -43,10 +44,12 @@ export function App() {
   const [selectedStop, setSelectedStop] = useState<BusStop | null>(null);
   const [selectedDeparture, setSelectedDeparture] = useState<StopDepartureItem | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [staffLoginOpen, setStaffLoginOpen] = useState(false);
   const [online, setOnline] = useState(() => navigator.onLine);
   const workspace = useMapWorkspace();
 
   const role = useRolePreferences((s) => s.role);
+  const setRole = useRolePreferences((s) => s.setRole);
   const mapStyle = useRolePreferences((s) => s.mapStyle);
   const visibility = useRolePreferences((s) => s.visibility);
   const view = useSidebarNavigation((s) => s.view);
@@ -68,6 +71,23 @@ export function App() {
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
+  }, []);
+
+  // Bezpośredni link ?planista=1 lub ?dyspozytor=1 / ?dyspo=1 otwiera
+  // logowanie służbowe bez eksponowania go w UI pasażera (wzór 2f961fc).
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const wantPlanner = url.searchParams.get("planista") === "1";
+    const wantDispatcher =
+      url.searchParams.get("dyspozytor") === "1" || url.searchParams.get("dyspo") === "1";
+    if (!wantPlanner && !wantDispatcher) return;
+    url.searchParams.delete("planista");
+    url.searchParams.delete("dyspozytor");
+    url.searchParams.delete("dyspo");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    const current = useRolePreferences.getState().role;
+    if (wantPlanner && current !== "planner") setStaffLoginOpen(true);
+    else if (wantDispatcher && current !== "dispatcher") setStaffLoginOpen(true);
   }, []);
 
   // Routing: deep linki przy starcie + back/forward
@@ -142,6 +162,26 @@ export function App() {
       });
     if (records.length) void upsertHistoryRecords(records);
   }, [vehicles]);
+
+  const handleStaffLoginSuccess = useCallback(
+    (matchedRole: "planner" | "dispatcher") => {
+      setStaffLoginOpen(false);
+      setRole(matchedRole);
+      showToast(
+        matchedRole === "planner"
+          ? "Zalogowano jako Planista: pełny planer tras, kalkulator km kursówek, PDF, raporty i flota."
+          : "Zalogowano jako Dyspozytor: kursówki, kalkulator kilometrów w przedziale godzin i nadzór GPS.",
+      );
+    },
+    [setRole, showToast],
+  );
+
+  const handleStaffLogout = useCallback(() => {
+    setRole("traveler");
+    showToast(
+      "Wylogowano. Widok użytkownika: mapa, GPS, rozkład oraz wybór startu i celu prawym na mapie.",
+    );
+  }, [setRole, showToast]);
 
   const handleNavigate = useCallback(
     (v: SidebarView) => {
@@ -339,7 +379,13 @@ export function App() {
         )}
       </div>
 
-      <MapInfoSidebar onNavigate={handleNavigate}>
+      <MapInfoSidebar
+        onNavigate={handleNavigate}
+        isStaff={role === "planner" || role === "dispatcher"}
+        staffLabel={role === "dispatcher" ? "Dyspozytor" : "Planista"}
+        onOpenStaffLogin={() => setStaffLoginOpen(true)}
+        onLogout={handleStaffLogout}
+      >
         {panelView === "planner" && (
           <PlannerPanel
             onRoute={workspace.showRoute}
@@ -444,6 +490,11 @@ export function App() {
         )}
       </MapInfoSidebar>
 
+      <StaffLoginDialog
+        open={staffLoginOpen}
+        onClose={() => setStaffLoginOpen(false)}
+        onSuccess={handleStaffLoginSuccess}
+      />
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>
   );
