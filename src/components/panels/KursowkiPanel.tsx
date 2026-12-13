@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Map as MapIcon, Route } from "lucide-react";
+import { BusFront, ChevronLeft, ChevronRight, Clock, Map as MapIcon } from "lucide-react";
 import {
   ensureGtfsSeeded,
   getFeedDateRange,
@@ -7,6 +7,7 @@ import {
   getBrigadeShapeVariants,
   getGtfsStore,
   getTripStops,
+  tripDistanceMeters,
   type BrigadeShapeOverlay,
 } from "../../lib/engine/gtfsStore";
 import {
@@ -17,6 +18,7 @@ import {
 } from "../../lib/engine/dutyRoster";
 import { serviceDateId, formatClock } from "../../lib/core/time";
 import { routeColorFor } from "../../lib/engine/fleetEnrich";
+import { formatDistance } from "../../lib/engine/geo";
 import { exportPdf } from "../../lib/pdfExport";
 import { renderBrigadeMapCanvas } from "../../lib/pdfMap";
 import type { BrigadeItem, BrigadeTripView, StopDepartureItem } from "../../lib/types";
@@ -275,8 +277,9 @@ export function KursowkiPanel({
                     </p>
                   )}
                   <ul className="mt-2 flex flex-col gap-1">
-                    {detail.trips.map((t) => {
-                      // Każdy kurs: skąd → dokąd, z godzinami startu i końca.
+                    {detail.trips.map((t, tripIdx) => {
+                      // Każdy kurs w stylu „podróż”: godziny po bokach,
+                      // pionowa oś czasu, badge linii, kierunek, czas i dystans.
                       const store = getGtfsStore();
                       const sts = store ? store.stopTimes.get(t.tripId) : undefined;
                       const firstStop = sts?.length
@@ -286,30 +289,80 @@ export function KursowkiPanel({
                         ? store?.stops.get(sts[sts.length - 1].stopId)?.stopName ||
                           sts[sts.length - 1].stopId
                         : "";
+                      const lineColor = routeColorFor(t.line);
+                      const durationMin = Math.max(1, Math.round((t.endMs - t.startMs) / 60000));
+                      const distance = store ? tripDistanceMeters(store, t.tripId) : 0;
+                      const nextTrip = detail.trips[tripIdx + 1];
+                      const gapMin = nextTrip
+                        ? Math.round((nextTrip.startMs - t.endMs) / 60000)
+                        : 0;
+                      const open = onPreviewCourse ? () => openCourse(t) : undefined;
                       return (
-                        <li key={t.tripId} className="flex items-start justify-between gap-2">
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-mini">
-                              <span className="font-bold">{formatClock(t.startMs)}</span>{" "}
-                              {firstStop || t.headsign || "—"}{" "}
-                              <span className="text-slate-500">→</span>{" "}
-                              <span className="font-bold">{formatClock(t.endMs)}</span>{" "}
-                              {lastStop || t.headsign || "—"}
+                        <li key={t.tripId}>
+                          <button
+                            type="button"
+                            onClick={open}
+                            disabled={!open}
+                            title={open ? "Zobacz, jak jedzie ten kurs" : undefined}
+                            aria-label={`Kurs ${t.line}: ${formatClock(t.startMs)} ${firstStop} → ${formatClock(t.endMs)} ${lastStop}`}
+                            className="w-full rounded-[10px] border border-white/10 bg-white/5 p-2 text-left hover:bg-white/10 disabled:cursor-default"
+                          >
+                            <span className="flex gap-2">
+                              {/* Godziny startu i końca */}
+                              <span className="flex w-11 shrink-0 flex-col items-end justify-between py-0.5 text-right">
+                                <span className="text-mini font-bold leading-none">
+                                  {formatClock(t.startMs)}
+                                </span>
+                                <span className="text-mini font-bold leading-none">
+                                  {formatClock(t.endMs)}
+                                </span>
+                              </span>
+                              {/* Oś czasu: kropka startu, linia, kropka końca */}
+                              <span className="flex w-2.5 shrink-0 flex-col items-center">
+                                <span
+                                  className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full"
+                                  style={{ background: lineColor }}
+                                />
+                                <span
+                                  className="w-0.5 flex-1"
+                                  style={{ background: lineColor, opacity: 0.75 }}
+                                />
+                                <span
+                                  className="mb-1 h-2.5 w-2.5 shrink-0 rounded-full border-2 bg-[#0b1220]"
+                                  style={{ borderColor: lineColor }}
+                                />
+                              </span>
+                              {/* Treść kursu */}
+                              <span className="min-w-0 flex-1">
+                                <span className="flex items-center gap-1.5">
+                                  <BusFront size={13} style={{ color: lineColor }} />
+                                  <span
+                                    className="rounded px-1.5 py-0.5 text-2xs font-extrabold text-white"
+                                    style={{ background: lineColor }}
+                                  >
+                                    {t.line}
+                                  </span>
+                                  <span className="truncate text-mini font-bold">
+                                    {t.headsign || firstStop || "—"}
+                                  </span>
+                                </span>
+                                <span className="mt-0.5 flex items-center gap-1 text-2xs text-slate-400">
+                                  <Clock size={10} />
+                                  {durationMin} min · {formatDistance(distance)}
+                                </span>
+                                <span className="mt-1 block text-mini font-bold">
+                                  {lastStop || "—"}
+                                </span>
+                                <span className="block text-2xs text-slate-500">
+                                  Stuknij, aby zobaczyć przebieg kursu
+                                </span>
+                              </span>
                             </span>
-                            <span className="block text-2xs text-slate-500">
-                              linia {t.line} → {t.headsign || "—"}
-                            </span>
-                          </span>
-                          {onPreviewCourse && (
-                            <button
-                              type="button"
-                              title="Zobacz, jak jedzie ten kurs"
-                              aria-label={`Jak jedzie kurs ${t.line} o ${formatClock(t.startMs)}`}
-                              onClick={() => openCourse(t)}
-                              className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded border border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/15"
-                            >
-                              <Route size={12} />
-                            </button>
+                          </button>
+                          {gapMin >= 1 && nextTrip && (
+                            <p className="ml-14 mt-0.5 text-2xs text-slate-500">
+                              {gapMin} min przerwy przed kolejnym kursem
+                            </p>
                           )}
                         </li>
                       );

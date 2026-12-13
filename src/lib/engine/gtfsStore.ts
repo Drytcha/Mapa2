@@ -405,6 +405,30 @@ export function getBrigadeShapeVariants(
   return [...byKey.values()].sort((a, b) => b.count - a.count);
 }
 
+/** Dystans kursu w metrach (suma haversine między kolejnymi przystankami). */
+export function tripDistanceMeters(store: GtfsMemoryStore, tripId: string): number {
+  const sts = store.stopTimes.get(tripId);
+  if (!sts || sts.length < 2) return 0;
+  const R = 6371000;
+  const toRad = (d: number): number => (d * Math.PI) / 180;
+  let sum = 0;
+  let prev: { lat: number; lon: number } | null = null;
+  for (const st of sts) {
+    const stop = store.stops.get(st.stopId);
+    if (!stop) continue;
+    if (prev) {
+      const dLat = toRad(stop.stopLat - prev.lat);
+      const dLon = toRad(stop.stopLon - prev.lon);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(prev.lat)) * Math.cos(toRad(stop.stopLat)) * Math.sin(dLon / 2) ** 2;
+      sum += 2 * R * Math.asin(Math.sqrt(a));
+    }
+    prev = { lat: stop.stopLat, lon: stop.stopLon };
+  }
+  return sum;
+}
+
 export function getLineRouteGeometry(
   store: GtfsMemoryStore,
   line: string,
