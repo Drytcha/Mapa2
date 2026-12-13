@@ -1,4 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
+import { createReadStream, existsSync, statSync } from "node:fs";
+import { join, normalize } from "node:path";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
@@ -23,11 +25,50 @@ function historyCspPlugin(historyApiUrl: string): Plugin {
   };
 }
 
+/**
+ * Dev: /gtfs-updates/* prosto z dysku repo — historia wersji GTFS dostępna
+ * lokalnie bez pusha do main (prod: Worker /api/gtfs-history → raw.githubusercontent).
+ */
+function gtfsHistoryPlugin(rootDir: string): Plugin {
+  return {
+    name: "gtfs-history-dev",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = req.url || "";
+        if (!url.startsWith("/gtfs-updates/")) return next();
+        const rel = normalize(decodeURIComponent(url.slice("/gtfs-updates/".length)));
+        if (rel.startsWith("..") || rel.includes("\0")) {
+          res.statusCode = 403;
+          res.end();
+          return;
+        }
+        const file = join(rootDir, "gtfs-updates", rel);
+        if (!existsSync(file) || !statSync(file).isFile()) {
+          res.statusCode = 404;
+          res.end("Not found");
+          return;
+        }
+        res.setHeader(
+          "Content-Type",
+          file.endsWith(".zip") ? "application/zip" : "application/json; charset=utf-8",
+        );
+        createReadStream(file).pipe(res);
+      });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const historyUrl = env.VITE_HISTORY_API_URL || process.env.VITE_HISTORY_API_URL || "";
   return {
-    plugins: [historyCspPlugin(historyUrl), jspdfLitePlugin(), react(), tailwindcss()],
+    plugins: [
+      historyCspPlugin(historyUrl),
+      gtfsHistoryPlugin(fileURLToPath(new URL(".", import.meta.url))),
+      jspdfLitePlugin(),
+      react(),
+      tailwindcss(),
+    ],
     base: process.env.BASE_PATH || "/",
     resolve: {
       alias: {

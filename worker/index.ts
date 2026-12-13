@@ -356,7 +356,9 @@ async function upsertMybus(
     const source = typeof p.source === "string" && p.source ? p.source : "zbiorkom-positions";
     const directSpeed = Number(p.speedKmh);
     // Prędkość: prosto ze źródła (ODT) albo z dwóch ostatnich pozycji (wygładzanie0.6/0.4).
-    let speedKmh: number | null = Number.isFinite(directSpeed) ? Math.round(directSpeed * 10) / 10 : null;
+    let speedKmh: number | null = Number.isFinite(directSpeed)
+      ? Math.round(directSpeed * 10) / 10
+      : null;
     const old = prev.get(vehicleId);
     if (old && old.lat !== null && old.lon !== null && old.ts && ts > old.ts) {
       const dtH = (ts - old.ts) / 3_600_000;
@@ -378,7 +380,9 @@ async function upsertMybus(
           " speed_kmh=COALESCE(excluded.speed_kmh, mybus_vehicles.speed_kmh)," +
           " last_position_ms=excluded.last_position_ms, last_seen_ms=excluded.last_seen_ms, source=excluded.source" +
           // Źródło drugorzędne (ODT) nadpisze tylko nieświeży wiersz — pierwszeństwo ma zbiorkom.
-          (opts.guardMs ? " WHERE mybus_vehicles.last_seen_ms < " + String(now - opts.guardMs) : ""),
+          (opts.guardMs
+            ? " WHERE mybus_vehicles.last_seen_ms < " + String(now - opts.guardMs)
+            : ""),
       ).bind(
         vehicleId,
         line || null,
@@ -602,6 +606,40 @@ async function runCron(env: Env): Promise<void> {
   console.log(`cron: pozycji ${positions.length}, zapisanych kursów ${tripStmts.length}`);
 }
 
+/**
+ * Historia wersji GTFS (gtfs-updates/ w repo) — zip + manifest na żądanie.
+ * Repo jest publiczne → raw.githubusercontent bez tokenu. Whitelist ścieżek
+ * (manifest.json lub <źródło>/<nazwa>.zip), bez path traversal.
+ */
+async function handleGtfsHistory(rel: string): Promise<Response> {
+  if (!/^(manifest\.json|[a-z0-9-]+\/[0-9T-Z_-]+_[a-f0-9]{8}\.zip)$/.test(rel)) {
+    return json({ ok: false, error: "Nieprawidłowa ścieżka historii" }, 400);
+  }
+  const upstream = `https://raw.githubusercontent.com/Drytcha/Mapa2/main/gtfs-updates/${rel}`;
+  try {
+    const res = await fetch(upstream, { headers: { "Cache-Control": "public, max-age=3600" } });
+    if (!res.ok) {
+      return json(
+        { ok: false, error: `Historia niedostępna (${res.status})` },
+        res.status === 404 ? 404 : 502,
+      );
+    }
+    const isZip = rel.endsWith(".zip");
+    return new Response(res.body, {
+      headers: {
+        "Content-Type": isZip ? "application/zip" : "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=3600",
+        "Access-Control-Allow-Origin": "*",
+      },
+    });
+  } catch (e) {
+    return json(
+      { ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 200) },
+      502,
+    );
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -612,6 +650,8 @@ export default {
     if (url.pathname === "/api/new-routes") return handleNewRoutes(env, request, url);
     if (url.pathname === "/api/mybus/vehicles") return handleMybusVehicles(env);
     if (url.pathname === "/api/mybus/status") return handleMybusStatus(env);
+    if (url.pathname.startsWith("/api/gtfs-history/"))
+      return handleGtfsHistory(url.pathname.slice("/api/gtfs-history/".length));
     if (url.pathname.startsWith("/api/history/")) {
       if (!env.DB) return json({ ok: true, records: [], dbConfigured: false, limit: 0 });
       return json({ ok: true, records: [], dbConfigured: true, limit: 0 });
