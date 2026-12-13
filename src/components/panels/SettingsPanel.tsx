@@ -54,32 +54,24 @@ export function SettingsPanel({
           {APP_TAGLINE} · v{APP_VERSION}
         </p>
         <p className="mt-1 text-tiny text-slate-500">
-          Tryb demonstracyjny ról — bez prawdziwych haseł w kodzie. W wersji produkcyjnej role
-          potwierdza Worker.
+          Role służbowe (Planista / Dyspozytor) włącza logowanie z hasłem — kluczyk 🔑 w pasku
+          bocznym lub link ?planista=1 / ?dyspozytor=1.
         </p>
       </div>
       <div className="flex flex-col gap-2">
         <FieldLabel>Rola</FieldLabel>
-        <div className="flex gap-2">
-          <Button
-            variant={role === "traveler" ? "primary" : "secondary"}
-            onClick={() => changeRole("traveler")}
-          >
-            Pasażer
+        <p className="text-mini text-slate-300">
+          {role === "planner"
+            ? "Zalogowano jako Planista."
+            : role === "dispatcher"
+              ? "Zalogowano jako Dyspozytor."
+              : "Tryb użytkownika — bez logowania (mapa, przystanki, GPS i rozkład)."}
+        </p>
+        {role !== "traveler" && (
+          <Button variant="secondary" onClick={() => changeRole("traveler")}>
+            Wyloguj
           </Button>
-          <Button
-            variant={role === "dispatcher" ? "primary" : "secondary"}
-            onClick={() => changeRole("dispatcher")}
-          >
-            Dyspozytor
-          </Button>
-          <Button
-            variant={role === "planner" ? "primary" : "secondary"}
-            onClick={() => changeRole("planner")}
-          >
-            Planista
-          </Button>
-        </div>
+        )}
       </div>
       <div className="flex flex-col gap-2">
         <FieldLabel>Motyw</FieldLabel>
