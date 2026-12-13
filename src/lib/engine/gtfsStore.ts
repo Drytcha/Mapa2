@@ -154,6 +154,25 @@ async function downloadGtfs(): Promise<Uint8Array | null> {
   return null;
 }
 
+/** Zakres dat rozkładowych feedu (calendar + calendar_dates) — do nawigacji po dniach. */
+export function getFeedDateRange(store: GtfsMemoryStore): { min: string; max: string } | null {
+  let min = "";
+  let max = "";
+  const put = (d: string): void => {
+    if (!/^\d{8}$/.test(d)) return;
+    if (!min || d < min) min = d;
+    if (!d || d > max) max = d;
+  };
+  for (const c of store.calendar.values()) {
+    put(c.startDate);
+    put(c.endDate);
+  }
+  for (const dates of store.calendarDates.values()) {
+    for (const d of dates.keys()) put(d);
+  }
+  return min && max ? { min, max } : null;
+}
+
 export function getGtfsLines(store: GtfsMemoryStore): GtfsLineItem[] {
   const map = new Map<string, GtfsLineItem>();
   for (const trip of store.trips.values()) {

@@ -5,6 +5,7 @@ import type { GtfsMemoryStore, LiveBusVehicle, WalbrzychOperatorKey } from "../t
 import { gtfsTimeToMs, serviceDateId } from "../core/time";
 import { isServiceActive } from "./gtfsArchiveParser";
 import { formatDutyCode } from "../core/text";
+import { resolveDutyOperator } from "./dutyOperators";
 import { distanceCoords } from "../core/geo";
 
 /**
@@ -52,8 +53,6 @@ export interface DutyCandidate {
   trips: Array<{ tripId: string; startMs: number; endMs: number; routeShort: string }>;
   servedLines: string[];
   windows: Array<{ line: string; min: number; max: number }>;
-  /** Głosy operatora per trip — usuwane po policzeniu większości. */
-  operatorVotes?: Record<WalbrzychOperatorKey, number>;
 }
 
 export interface DutyEvidence {
@@ -80,6 +79,8 @@ export function buildDutyRoster(
   operatorForLine: (line: string, serviceId: string) => WalbrzychOperatorKey,
 ): DutyCandidate[] {
   const byDuty = new Map<string, DutyCandidate>();
+  // Aktywne rozkłady TEGO dnia — po nich rozpoznajemy przewoźnika kursówki.
+  const activeServiceIds = new Set<string>();
   for (const trip of store.trips.values()) {
     const route = store.routes.get(trip.routeId);
     const line = route?.routeShortName || trip.routeId;
@@ -87,6 +88,7 @@ export function buildDutyRoster(
     // Jak stary resolveActiveServices (2f961fc): tylko kursy obowiązujące
     // w tym dniu rozkładowym — bez mieszania rozkładów z innych dni.
     if (!isServiceActive(store, trip.serviceId, serviceDate)) continue;
+    activeServiceIds.add(trip.serviceId);
     const times = store.stopTimes.get(trip.tripId);
     if (!times || times.length === 0) continue;
     const startMs = gtfsTimeToMs(serviceDate, times[0].departure);
@@ -98,35 +100,33 @@ export function buildDutyRoster(
     const duty = dutyCodeForTrip(line, trip.serviceId, trip.blockId);
     const hasBlock = trip.blockId.trim().length > 0;
     const key = hasBlock ? duty : `${line}|${trip.serviceId}|${duty}`;
-    const operator = operatorForLine(line, trip.serviceId);
     let cand = byDuty.get(key);
     if (!cand) {
       cand = {
         duty,
         line,
-        operator,
+        operator: "mzuk",
         serviceId: trip.serviceId,
         trips: [],
         servedLines: [line],
         windows: [],
-        operatorVotes: { mzuk: 0, ska: 0, other: 0 },
       };
       byDuty.set(key, cand);
     }
-    cand.operatorVotes = cand.operatorVotes ?? { mzuk: 0, ska: 0, other: 0 };
-    cand.operatorVotes[operator] += 1;
     cand.trips.push({ tripId: trip.tripId, startMs, endMs, routeShort: line });
     if (!cand.servedLines.includes(line)) cand.servedLines.push(line);
   }
   const out = [...byDuty.values()];
   out.forEach((c) => {
     c.trips.sort((a, b) => a.startMs - b.startMs);
-    // Operator większością głosów tripów (jak stary groupedOfficial).
-    const votes = c.operatorVotes ?? { mzuk: 0, ska: 0, other: 0 };
-    if (votes.mzuk > 0 || votes.ska > 0) {
-      c.operator = votes.mzuk >= votes.ska ? "mzuk" : "ska";
-    }
-    delete c.operatorVotes;
+    // Przewoźnik z rosteru „1 - SKA” / „2 - MZUK” per typ dnia (jak stary
+    // resolveDutyOperatorForDate) — ta sama kursówka bywa MZUK w robocze
+    // i ŚKA w soboty; fallback: heurystyka linii.
+    c.operator = resolveDutyOperator(
+      activeServiceIds,
+      c.duty,
+      operatorForLine(c.line, c.serviceId),
+    );
     // okna per linia w minutach od północy service day
     const perLine = new Map<string, Array<[number, number]>>();
     c.trips.forEach((t) => {

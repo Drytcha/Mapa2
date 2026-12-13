@@ -363,7 +363,14 @@ export function App() {
           />
         )}
         {panelView === "mileage" && <MileagePanel />}
-        {panelView === "kursowki" && <KursowkiPanel />}
+        {panelView === "kursowki" && (
+          <KursowkiPanel
+            onPreviewCourse={(departure) => {
+              setSelectedDeparture(departure);
+              setView("course");
+            }}
+          />
+        )}
         {panelView === "analytics" && <AnalyticsPanel summary={summary} />}
         {panelView === "history" && <HistoryPanel />}
         {panelView === "lines" && <LinesPanel onShowLine={handleShowLine} />}

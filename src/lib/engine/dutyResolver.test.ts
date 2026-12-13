@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { zipSync, strToU8 } from "fflate";
 import { parseGtfsArchive } from "./gtfsArchiveParser";
 import { buildDutyRoster, getOrCreateDutyRoster } from "./dutyResolver";
+import { resolveDutyOperator } from "./dutyOperators";
 import { operatorForLine } from "./dutyRoster";
 import {
   unambiguousDutyAssignments,
@@ -258,5 +259,22 @@ describe("getOrCreateDutyRoster — cache (bez rebuildu w każdym pollu)", () =>
     // cache trzyma ostatni dzień — ponowne pytanie o niego zwraca ten sam obiekt
     expect(getOrCreateDutyRoster(store, "2026-12-13", operatorForLine)).toBe(b);
     expect(getOrCreateDutyRoster(store, date, operatorForLine)).not.toBe(b);
+  });
+});
+
+describe("przewoźnik kursówki — live-duty-operators (nie zawsze MZUK)", () => {
+  it("ta sama kursówka: MZUK w robocze, ŚKA w soboty — jak w danych „1 - SKA”/„2 - MZUK”", () => {
+    const store = parseGtfsArchive(miniFeedZip());
+    // SERV1/SERV2 są aktywne codziennie (sufiksu brak → exact z mapy nie trafia);
+    // dla realnych rozkładów 388_RS vs 388_SO patrzymy wprost na resolver:
+    expect(resolveDutyOperator(["388_RS"], "15/02", "mzuk")).toBe("mzuk");
+    expect(resolveDutyOperator(["388_SO"], "15/02", "mzuk")).toBe("ska");
+    expect(resolveDutyOperator(["388_NH"], "15/02", "mzuk")).toBe("ska");
+    // wydanie „390_*” nie ma kluczy — po sufiksie dnia sięga po388 (inne wydanie)
+    expect(resolveDutyOperator(["390_SO"], "15/02", "mzuk")).toBe("ska");
+    expect(resolveDutyOperator(["390_RS"], "15/02", "mzuk")).toBe("mzuk");
+    // brak danych → fallback heurystyczny
+    expect(resolveDutyOperator(["388_RS"], "nie/istnieje", "mzuk")).toBe("mzuk");
+    void store;
   });
 });
