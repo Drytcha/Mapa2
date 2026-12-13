@@ -19,6 +19,8 @@ interface MapViewProps {
   selectedVehicleId: string | null;
   selectedStopId: string | null;
   routeCoords: Array<[number, number]>;
+  /** Warianty trasy brygady (kursówki) — wszystkie shapes jej kursów. */
+  brigadeOverlay: import("../lib/engine/gtfsStore").BrigadeShapeOverlay | null;
   waypoints: Array<[number, number]>;
   signals: TrafficSignalIntersection[];
   onSelectStop: (stop: BusStop) => void;
@@ -127,6 +129,7 @@ export function MapView({
   selectedVehicleId,
   selectedStopId,
   routeCoords,
+  brigadeOverlay,
   waypoints,
   signals,
   onSelectStop,
@@ -152,6 +155,7 @@ export function MapView({
   const stopStateRef = useRef<Map<string, string>>(new Map());
   const vehiclesLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.Polyline | null>(null);
+  const brigadeLayerRef = useRef<L.LayerGroup | null>(null);
   const waypointLayerRef = useRef<L.LayerGroup | null>(null);
   const signalLayerRef = useRef<L.LayerGroup | null>(null);
   const callbacksRef = useRef({
@@ -574,6 +578,42 @@ export function MapView({
       map.fitBounds(routeLayerRef.current.getBounds(), { padding: [30, 30] });
     }
   }, [routeCoords, mapRef]);
+
+  // Overlay brygady: wszystkie warianty trasy + przystanki (jak stary
+  // KursowkaShapeOverlay — po kliknięciu „Na mapie” w kursówkach).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (brigadeLayerRef.current) {
+      brigadeLayerRef.current.remove();
+      brigadeLayerRef.current = null;
+    }
+    if (!brigadeOverlay || !brigadeOverlay.polylines.length) return;
+    const layer = L.layerGroup();
+    const color = brigadeOverlay.color || "#10b981";
+    let first: L.Polyline | null = null;
+    for (const path of brigadeOverlay.polylines) {
+      if (path.length < 2) continue;
+      const line = L.polyline(path, { color, weight: 5, opacity: 0.85 });
+      if (!first) first = line;
+      line.addTo(layer);
+    }
+    first?.bindTooltip(brigadeOverlay.title, { sticky: true, direction: "top" });
+    for (const st of brigadeOverlay.stops) {
+      L.circleMarker([st.lat, st.lon], {
+        radius: 4,
+        color: "#0b1220",
+        weight: 1,
+        fillColor: color,
+        fillOpacity: 0.95,
+      })
+        .bindTooltip(st.name, { direction: "top", offset: [0, -4] })
+        .addTo(layer);
+    }
+    layer.addTo(map);
+    brigadeLayerRef.current = layer;
+    if (first) map.fitBounds(first.getBounds(), { padding: [36, 36] });
+  }, [brigadeOverlay, mapRef]);
 
   // Waypointy edytora tras (przeciągalne, numerowane).
   useEffect(() => {

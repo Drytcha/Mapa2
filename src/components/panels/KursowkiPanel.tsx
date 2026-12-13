@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Route } from "lucide-react";
-import { ensureGtfsSeeded, getFeedDateRange, getGtfsStore } from "../../lib/engine/gtfsStore";
+import { ChevronLeft, ChevronRight, Map as MapIcon, Route } from "lucide-react";
+import {
+  ensureGtfsSeeded,
+  getFeedDateRange,
+  getBrigadeShapeOverlay,
+  getGtfsStore,
+  type BrigadeShapeOverlay,
+} from "../../lib/engine/gtfsStore";
 import {
   getDutyCatalog,
   getDutyDetail,
@@ -35,9 +41,15 @@ function offsetDateId(days: number): string {
 
 export function KursowkiPanel({
   onPreviewCourse,
+  onShowBrigadeOverlay,
+  activeBrigadeOverlayTitle = null,
 }: {
   /** Otwarcie kursu w widoku „Jak jedzie” ( CoursePanel ) — jak klik odjazdu na przystanku. */
   onPreviewCourse?: (departure: StopDepartureItem) => void;
+  /** Narysuj wszystkie warianty trasy brygady na mapie (jak stary przycisk „Na mapie”). */
+  onShowBrigadeOverlay?: (overlay: BrigadeShapeOverlay) => void;
+  /** Tytuł aktualnie narysowanej brygady — do przełącznika (toggle). */
+  activeBrigadeOverlayTitle?: string | null;
 }) {
   const [dateId, setDateId] = useState(() => serviceDateId(Date.now()));
   const [range, setRange] = useState<{ min: string; max: string } | null>(null);
@@ -47,6 +59,7 @@ export function KursowkiPanel({
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<ReturnType<typeof getDutyDetail>>(null);
+  const [overlayNotice, setOverlayNotice] = useState<string | null>(null);
 
   const load = async (day: string) => {
     setLoading(true);
@@ -258,6 +271,30 @@ export function KursowkiPanel({
             ))}
           </ul>
           <div className="mt-2 flex flex-wrap gap-2">
+            {onShowBrigadeOverlay && (
+              <Button
+                variant="secondary"
+                disabled={detail.trips.length === 0}
+                onClick={() => {
+                  const store = getGtfsStore();
+                  if (!store) return;
+                  const overlay = getBrigadeShapeOverlay(
+                    store,
+                    `Brygada ${detail.item.duty} · linia ${detail.item.line}`,
+                    routeColorFor(detail.item.line),
+                    detail.trips.map((t) => t.tripId),
+                  );
+                  if (overlay) onShowBrigadeOverlay(overlay);
+                  else setOverlayNotice("Brak geometrii shapes.txt dla tej brygady.");
+                }}
+              >
+                <MapIcon size={14} className="mr-1 inline" />
+                {activeBrigadeOverlayTitle ===
+                `Brygada ${detail.item.duty} · linia ${detail.item.line}`
+                  ? "Zdejmij z mapy"
+                  : "Na mapie"}
+              </Button>
+            )}
             <Pill>Źródło: GTFS block_id</Pill>
             <Button
               variant="secondary"
@@ -297,6 +334,14 @@ export function KursowkiPanel({
               PDF brygady
             </Button>
           </div>
+          {overlayNotice && (
+            <p
+              role="alert"
+              className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-mini text-amber-400"
+            >
+              {overlayNotice}
+            </p>
+          )}
         </div>
       )}
     </div>

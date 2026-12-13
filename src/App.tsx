@@ -45,6 +45,9 @@ export function App() {
   const [selectedDeparture, setSelectedDeparture] = useState<StopDepartureItem | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [staffLoginOpen, setStaffLoginOpen] = useState(false);
+  const [brigadeOverlay, setBrigadeOverlay] = useState<
+    import("./lib/engine/gtfsStore").BrigadeShapeOverlay | null
+  >(null);
   const [online, setOnline] = useState(() => navigator.onLine);
   const workspace = useMapWorkspace();
 
@@ -336,6 +339,7 @@ export function App() {
         selectedVehicleId={selectedVehicle?.vehicleId ?? null}
         selectedStopId={selectedStop?.id ?? null}
         routeCoords={workspace.routeCoords}
+        brigadeOverlay={brigadeOverlay}
         waypoints={workspace.waypoints}
         signals={workspace.signals}
         showSignals={visibility.signals}
@@ -416,6 +420,10 @@ export function App() {
               setSelectedDeparture(departure);
               setView("course");
             }}
+            onShowBrigadeOverlay={(overlay) =>
+              setBrigadeOverlay((prev) => (prev?.title === overlay.title ? null : overlay))
+            }
+            activeBrigadeOverlayTitle={brigadeOverlay?.title ?? null}
           />
         )}
         {panelView === "feedHistory" && <FeedHistoryPanel />}
