@@ -68,3 +68,8 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          # GitHub Pages potrafi tkwić w `deployment_queued` ~5 min i
+          # `syncing_files` ~4.5 min dla artifactu ~4 MB — domyślne10 min
+          # (600000) przekraczało się i anulowało deploy (patrz run 49156089804).
+          timeout: 1200000
