@@ -292,6 +292,74 @@ export function getTripStops(
   }));
 }
 
+/**
+ * Warianty trasy brygady na mapie — wszystkie shapes.txt jej kursów
+ * (jak stary `getBrigadeShapeOverlay` z 2f961fc; bez naprawy luk — brak
+ * repairShapeGaps w tej wersji, geometria wyłącznie z paczki).
+ */
+export interface BrigadeShapeOverlay {
+  title: string;
+  color: string;
+  polylines: Array<[number, number][]>;
+  stops: Array<{ name: string; lat: number; lon: number }>;
+}
+
+export function getBrigadeShapeOverlay(
+  store: GtfsMemoryStore,
+  title: string,
+  color: string,
+  tripIds: string[],
+): BrigadeShapeOverlay | null {
+  if (!tripIds.length) return null;
+  const seenShapes = new Set<string>();
+  const seenStopChains = new Set<string>();
+  const polylines: Array<[number, number][]> = [];
+  const stopMap = new Map<string, { name: string; lat: number; lon: number }>();
+
+  for (const tripId of tripIds) {
+    const trip = store.trips.get(tripId);
+    if (!trip) continue;
+    const sts = store.stopTimes.get(tripId) ?? [];
+    if (trip.shapeId) {
+      const shape = store.shapes.get(trip.shapeId);
+      if (shape && shape.length >= 2) {
+        const key = `shp:${trip.shapeId}`;
+        if (!seenShapes.has(key)) {
+          seenShapes.add(key);
+          polylines.push(
+            [...shape].sort((a, b) => a.seq - b.seq).map((p) => [p.lat, p.lon] as [number, number]),
+          );
+        }
+        continue;
+      }
+    }
+    // Brak geometrii shapes — łańcuch przystanków kursu (jak w oryginale).
+    if (sts.length >= 2) {
+      const key = `stp:${sts.map((st) => st.stopId).join(">")}`;
+      if (!seenStopChains.has(key)) {
+        const path: Array<[number, number]> = [];
+        for (const st of sts) {
+          const stop = store.stops.get(st.stopId);
+          if (stop) path.push([stop.stopLat, stop.stopLon]);
+        }
+        if (path.length >= 2) {
+          seenStopChains.add(key);
+          polylines.push(path);
+        }
+      }
+    }
+    for (const st of sts) {
+      if (stopMap.has(st.stopId)) continue;
+      const stop = store.stops.get(st.stopId);
+      if (stop)
+        stopMap.set(st.stopId, { name: stop.stopName, lat: stop.stopLat, lon: stop.stopLon });
+    }
+  }
+
+  if (!polylines.length) return null;
+  return { title, color, polylines, stops: [...stopMap.values()] };
+}
+
 export function getLineRouteGeometry(
   store: GtfsMemoryStore,
   line: string,
