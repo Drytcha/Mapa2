@@ -7,6 +7,43 @@ import { isServiceActive } from "./gtfsArchiveParser";
 import { formatDutyCode } from "../core/text";
 import { distanceCoords } from "../core/geo";
 
+/**
+ * Cache rostera: buildDutyRoster potrafi trwać ~1 s na pełnym feedzie, a poll
+ * floty pyta o ten sam dzień co kilka sekund — bez cache strona zacinałaby się
+ * przy każdym odświeżeniu. Klucz: referencja storea + dzień rozkładowy.
+ */
+let dutyRosterCache: {
+  store: GtfsMemoryStore;
+  serviceDate: string;
+  roster: DutyCandidate[];
+} | null = null;
+
+export function getOrCreateDutyRoster(
+  store: GtfsMemoryStore,
+  serviceDate: string,
+  operatorForLine: (line: string, serviceId: string) => WalbrzychOperatorKey,
+): DutyCandidate[] {
+  if (
+    dutyRosterCache &&
+    dutyRosterCache.store === store &&
+    dutyRosterCache.serviceDate === serviceDate
+  ) {
+    return dutyRosterCache.roster;
+  }
+  const roster = buildDutyRoster(store, serviceDate, operatorForLine);
+  dutyRosterCache = { store, serviceDate, roster };
+  return roster;
+}
+
+/** Wstawia roster z Workera (buildowany poza main thread). */
+export function setDutyRosterCache(
+  store: GtfsMemoryStore,
+  serviceDate: string,
+  roster: DutyCandidate[],
+): void {
+  dutyRosterCache = { store, serviceDate, roster };
+}
+
 export interface DutyCandidate {
   duty: string; // np. „9/01" (formatDutyCode z block_id)
   line: string;
