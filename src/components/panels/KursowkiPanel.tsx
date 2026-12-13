@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Map as MapIcon, Route } from "lucide-react";
 import {
   ensureGtfsSeeded,
   getFeedDateRange,
   getBrigadeShapeOverlay,
   getGtfsStore,
+  getTripStops,
   type BrigadeShapeOverlay,
 } from "../../lib/engine/gtfsStore";
 import {
@@ -60,15 +61,6 @@ export function KursowkiPanel({
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<ReturnType<typeof getDutyDetail>>(null);
   const [overlayNotice, setOverlayNotice] = useState<string | null>(null);
-  /** Po kliknięciu brygady detail musi wejść na ekran — na telefonie lista
-   * 30+ wierszy ma tysiące pikseli i bez scrolla „klik nic nie robi”. */
-  const detailRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (selected && detail) {
-      detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  }, [selected, detail]);
 
   const load = async (day: string) => {
     setLoading(true);
@@ -131,6 +123,24 @@ export function KursowkiPanel({
 
   const operatorLabel = (op: BrigadeItem["operator"]) =>
     op === "mzuk" ? "MZUK" : op === "ska" ? "ŚKA" : "Inny";
+
+  /** Skąd brygada zaczyna i gdzie kończy: pierwszy przystanek pierwszego
+   *  kursu i ostatni przystanek ostatniego kursu (godziny z rosteru). */
+  const endpoints = (() => {
+    if (!detail || detail.trips.length === 0) return null;
+    const store = getGtfsStore();
+    if (!store) return null;
+    const first = detail.trips[0];
+    const last = detail.trips[detail.trips.length - 1];
+    const firstStops = getTripStops(store, first.tripId, dateId);
+    const lastStops = getTripStops(store, last.tripId, dateId);
+    return {
+      startClock: formatClock(first.startMs),
+      startName: firstStops?.[0]?.name || first.headsign || "—",
+      endClock: formatClock(last.endMs),
+      endName: lastStops?.[lastStops.length - 1]?.name || last.headsign || "—",
+    };
+  })();
 
   return (
     <div className="flex flex-col gap-3 p-3">
@@ -243,118 +253,125 @@ export function KursowkiPanel({
                   {i.trips} kursów · {i.km} km
                 </span>
               </button>
+              {selected === i.duty && detail && (
+                <div className="rounded-[10px] border border-emerald-500/30 bg-emerald-500/5 p-3">
+                  <p className="text-body font-semibold">
+                    Brygada {detail.item.duty} · {operatorLabel(detail.item.operator)}
+                  </p>
+                  <p className="text-mini text-slate-400">
+                    {DATE_FMT.format(new Date(`${dateId}T12:00:00`))} ·{" "}
+                    {formatClock(detail.item.firstMs)} – {formatClock(detail.item.lastMs)} ·{" "}
+                    {detail.item.km} km · {detail.item.trips} kursów
+                  </p>
+                  {endpoints && (
+                    <p className="mt-1 text-mini leading-snug text-slate-300">
+                      <span className="font-bold text-emerald-400">Zaczyna:</span>{" "}
+                      {endpoints.startClock} · {endpoints.startName}
+                      <br />
+                      <span className="font-bold text-emerald-400">Kończy:</span>{" "}
+                      {endpoints.endClock} · {endpoints.endName}
+                    </p>
+                  )}
+                  <ul className="mt-2 flex flex-col gap-1">
+                    {detail.trips.map((t) => (
+                      <li key={t.tripId} className="flex items-center justify-between gap-2">
+                        <span className="text-mini">
+                          {t.line} → {t.headsign || "—"}
+                        </span>
+                        <span className="flex items-center gap-2">
+                          <span className="text-slate-400">{formatClock(t.startMs)}</span>
+                          {onPreviewCourse && (
+                            <button
+                              type="button"
+                              title="Zobacz, jak jedzie ten kurs"
+                              aria-label={`Jak jedzie kurs ${t.line} o ${formatClock(t.startMs)}`}
+                              onClick={() => openCourse(t)}
+                              className="grid h-6 w-6 place-items-center rounded border border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/15"
+                            >
+                              <Route size={12} />
+                            </button>
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {onShowBrigadeOverlay && (
+                      <Button
+                        variant="secondary"
+                        disabled={detail.trips.length === 0}
+                        onClick={() => {
+                          const store = getGtfsStore();
+                          if (!store) return;
+                          const overlay = getBrigadeShapeOverlay(
+                            store,
+                            `Brygada ${detail.item.duty} · linia ${detail.item.line}`,
+                            routeColorFor(detail.item.line),
+                            detail.trips.map((t) => t.tripId),
+                          );
+                          if (overlay) onShowBrigadeOverlay(overlay);
+                          else setOverlayNotice("Brak geometrii shapes.txt dla tej brygady.");
+                        }}
+                      >
+                        <MapIcon size={14} className="mr-1 inline" />
+                        {activeBrigadeOverlayTitle ===
+                        `Brygada ${detail.item.duty} · linia ${detail.item.line}`
+                          ? "Zdejmij z mapy"
+                          : "Na mapie"}
+                      </Button>
+                    )}
+                    <Pill>Źródło: GTFS block_id</Pill>
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        downloadText(
+                          `brygada-${detail.item.duty.replace("/", "-")}.csv`,
+                          buildBrigadesCsv([detail.item]),
+                        )
+                      }
+                    >
+                      CSV brygady
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        void exportPdf({
+                          filename: `brygada-${detail.item.duty.replace("/", "-")}.pdf`,
+                          heading: `Brygada ${detail.item.duty} — linia ${detail.item.line}`,
+                          meta: [
+                            `Przewoźnik: ${operatorLabel(detail.item.operator)}`,
+                            `Zakres: ${formatClock(detail.item.firstMs)} – ${formatClock(detail.item.lastMs)} · ${detail.item.trips} kursów · ${detail.item.km} km`,
+                            `Dzień rozkładowy: ${dateId}`,
+                          ],
+                          sections: [
+                            {
+                              title: "Kursy",
+                              rows: detail.trips.map(
+                                (t) =>
+                                  `${formatClock(t.startMs)} – ${formatClock(t.endMs)} · ${t.line} → ${t.headsign || "—"}`,
+                              ),
+                            },
+                          ],
+                          note: "Wygenerowano z własnego rostera MapPlaner (GTFS block_id). Hipotezy GPS nie są tu prezentowane jako potwierdzone.",
+                        });
+                      }}
+                    >
+                      PDF brygady
+                    </Button>
+                  </div>
+                  {overlayNotice && (
+                    <p
+                      role="alert"
+                      className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-mini text-amber-400"
+                    >
+                      {overlayNotice}
+                    </p>
+                  )}
+                </div>
+              )}
             </li>
           ))}
         </ul>
-      )}
-      {selected && detail && (
-        <div
-          ref={detailRef}
-          className="rounded-[10px] border border-emerald-500/30 bg-emerald-500/5 p-3"
-        >
-          <p className="text-body font-semibold">
-            Brygada {detail.item.duty} · {operatorLabel(detail.item.operator)}
-          </p>
-          <p className="text-mini text-slate-400">
-            {DATE_FMT.format(new Date(`${dateId}T12:00:00`))} · {formatClock(detail.item.firstMs)} –{" "}
-            {formatClock(detail.item.lastMs)} · {detail.item.km} km · {detail.item.trips} kursów
-          </p>
-          <ul className="mt-2 flex flex-col gap-1">
-            {detail.trips.map((t) => (
-              <li key={t.tripId} className="flex items-center justify-between gap-2">
-                <span className="text-mini">
-                  {t.line} → {t.headsign || "—"}
-                </span>
-                <span className="flex items-center gap-2">
-                  <span className="text-slate-400">{formatClock(t.startMs)}</span>
-                  {onPreviewCourse && (
-                    <button
-                      type="button"
-                      title="Zobacz, jak jedzie ten kurs"
-                      aria-label={`Jak jedzie kurs ${t.line} o ${formatClock(t.startMs)}`}
-                      onClick={() => openCourse(t)}
-                      className="grid h-6 w-6 place-items-center rounded border border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/15"
-                    >
-                      <Route size={12} />
-                    </button>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {onShowBrigadeOverlay && (
-              <Button
-                variant="secondary"
-                disabled={detail.trips.length === 0}
-                onClick={() => {
-                  const store = getGtfsStore();
-                  if (!store) return;
-                  const overlay = getBrigadeShapeOverlay(
-                    store,
-                    `Brygada ${detail.item.duty} · linia ${detail.item.line}`,
-                    routeColorFor(detail.item.line),
-                    detail.trips.map((t) => t.tripId),
-                  );
-                  if (overlay) onShowBrigadeOverlay(overlay);
-                  else setOverlayNotice("Brak geometrii shapes.txt dla tej brygady.");
-                }}
-              >
-                <MapIcon size={14} className="mr-1 inline" />
-                {activeBrigadeOverlayTitle ===
-                `Brygada ${detail.item.duty} · linia ${detail.item.line}`
-                  ? "Zdejmij z mapy"
-                  : "Na mapie"}
-              </Button>
-            )}
-            <Pill>Źródło: GTFS block_id</Pill>
-            <Button
-              variant="secondary"
-              onClick={() =>
-                downloadText(
-                  `brygada-${detail.item.duty.replace("/", "-")}.csv`,
-                  buildBrigadesCsv([detail.item]),
-                )
-              }
-            >
-              CSV brygady
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                void exportPdf({
-                  filename: `brygada-${detail.item.duty.replace("/", "-")}.pdf`,
-                  heading: `Brygada ${detail.item.duty} — linia ${detail.item.line}`,
-                  meta: [
-                    `Przewoźnik: ${operatorLabel(detail.item.operator)}`,
-                    `Zakres: ${formatClock(detail.item.firstMs)} – ${formatClock(detail.item.lastMs)} · ${detail.item.trips} kursów · ${detail.item.km} km`,
-                    `Dzień rozkładowy: ${dateId}`,
-                  ],
-                  sections: [
-                    {
-                      title: "Kursy",
-                      rows: detail.trips.map(
-                        (t) =>
-                          `${formatClock(t.startMs)} – ${formatClock(t.endMs)} · ${t.line} → ${t.headsign || "—"}`,
-                      ),
-                    },
-                  ],
-                  note: "Wygenerowano z własnego rostera MapPlaner (GTFS block_id). Hipotezy GPS nie są tu prezentowane jako potwierdzone.",
-                });
-              }}
-            >
-              PDF brygady
-            </Button>
-          </div>
-          {overlayNotice && (
-            <p
-              role="alert"
-              className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-mini text-amber-400"
-            >
-              {overlayNotice}
-            </p>
-          )}
-        </div>
       )}
     </div>
   );
