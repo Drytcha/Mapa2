@@ -6,6 +6,7 @@ import { BusCard } from "./components/panels/BusCard";
 import { StopCard } from "./components/panels/StopCard";
 import { CoursePanel } from "./components/panels/CoursePanel";
 import { KursowkiPanel } from "./components/panels/KursowkiPanel";
+import { FeedHistoryPanel } from "./components/panels/FeedHistoryPanel";
 import { TripPlannerPanel } from "./components/panels/TripPlannerPanel";
 import { PlannerPanel } from "./components/panels/PlannerPanel";
 import { AnalyticsPanel } from "./components/panels/AnalyticsPanel";
@@ -363,7 +364,15 @@ export function App() {
           />
         )}
         {panelView === "mileage" && <MileagePanel />}
-        {panelView === "kursowki" && <KursowkiPanel />}
+        {panelView === "kursowki" && (
+          <KursowkiPanel
+            onPreviewCourse={(departure) => {
+              setSelectedDeparture(departure);
+              setView("course");
+            }}
+          />
+        )}
+        {panelView === "feedHistory" && <FeedHistoryPanel />}
         {panelView === "analytics" && <AnalyticsPanel summary={summary} />}
         {panelView === "history" && <HistoryPanel />}
         {panelView === "lines" && <LinesPanel onShowLine={handleShowLine} />}

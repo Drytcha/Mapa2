@@ -9,6 +9,7 @@ export type SidebarView =
   | "trip"
   | "lines"
   | "kursowki"
+  | "feedHistory"
   | "analytics"
   | "history"
   | "newRoutes"
@@ -26,6 +27,7 @@ export const ADDRESSABLE_VIEWS: Record<string, SidebarView> = {
   dojazd: "trip",
   linie: "lines",
   kursowki: "kursowki",
+  "historia-rozkladu": "feedHistory",
   analitycs: "analytics", // uwaga: pisownia z istniejących linków
   historia: "history",
   "nowe-trasy": "newRoutes",
@@ -40,6 +42,7 @@ export const VIEW_TO_PATH: Partial<Record<SidebarView, string>> = {
   trip: "dojazd",
   lines: "linie",
   kursowki: "kursowki",
+  feedHistory: "historia-rozkladu",
   analytics: "analitycs",
   history: "historia",
   newRoutes: "nowe-trasy",

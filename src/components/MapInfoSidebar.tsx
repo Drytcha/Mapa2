@@ -14,6 +14,7 @@ const RAIL: Array<{ view: SidebarView; label: string; icon: string }> = [
   { view: "mileage", label: "Kalkulator km", icon: "📏" },
   { view: "lines", label: "Linie", icon: "🚌" },
   { view: "kursowki", label: "Kursówki", icon: "📋" },
+  { view: "feedHistory", label: "Historia rozkładu", icon: "🗂️" },
   { view: "analytics", label: "Analityka", icon: "📊" },
   { view: "history", label: "Historia", icon: "🕘" },
   { view: "newRoutes", label: "Nowe trasy", icon: "➕" },
