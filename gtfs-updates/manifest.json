@@ -1,0 +1,173 @@
+{
+  "updated": "2026-12-13T07:38:30.260Z",
+  "sources": {
+    "walbrzych-full": {
+      "url": "https://gtfs.walbrzych.eu/GTFS/ST/GTFS%20(full).zip",
+      "origin": "Urząd — gtfs.walbrzych.eu, paczka pełna (główna w starej apce)",
+      "versions": [
+        {
+          "name": "2026-12-13T07-38-23-117Z_c69e8a86.zip",
+          "sha256": "c69e8a867b70cebf19651a8e8b4ea2fcc38c99eb1f50b4eaf0f5df2261d00eba",
+          "bytes": 2810467,
+          "fetchedAt": "2026-12-13T07:38:23.117Z",
+          "lastModified": "Fri, 11 Dec 2026 07:06:15 GMT",
+          "etag": "\"2ae263-6625653f138e7\"",
+          "url": "https://gtfs.walbrzych.eu/GTFS/ST/GTFS%20(full).zip",
+          "origin": "Urząd — gtfs.walbrzych.eu, paczka pełna (główna w starej apce)",
+          "stats": {
+            "routes": 44,
+            "stops": 532,
+            "trips": 5570,
+            "stopTimes": 133222,
+            "calendar": 8
+          },
+          "pruned": false
+        }
+      ]
+    },
+    "walbrzych-st": {
+      "url": "https://gtfs.walbrzych.eu/GTFS/ST/GTFS.zip",
+      "origin": "Urząd — gtfs.walbrzych.eu, wariant publiczny",
+      "versions": [
+        {
+          "name": "2026-12-13T07-38-24-578Z_6619136b.zip",
+          "sha256": "6619136b0bef59f882b306b9d19c595794bf1b970df53bc364fdc62f17bb5b91",
+          "bytes": 2789768,
+          "fetchedAt": "2026-12-13T07:38:24.578Z",
+          "lastModified": "Fri, 11 Dec 2026 07:05:25 GMT",
+          "etag": "\"2a9188-6625650f5cfdf\"",
+          "url": "https://gtfs.walbrzych.eu/GTFS/ST/GTFS.zip",
+          "origin": "Urząd — gtfs.walbrzych.eu, wariant publiczny",
+          "stats": {
+            "routes": 36,
+            "stops": 520,
+            "trips": 5522,
+            "stopTimes": 132746,
+            "calendar": 8
+          },
+          "pruned": false
+        }
+      ]
+    },
+    "ska-full": {
+      "url": "https://gtfs.walbrzych.eu/GTFS/ST/1%20-%20SKA/GTFS%20(full).zip",
+      "origin": "Urząd — Śląskie Konsorcjum Autobusowe (osobna paczka)",
+      "versions": [
+        {
+          "name": "2026-12-13T07-38-26-058Z_d644db3f.zip",
+          "sha256": "d644db3f8b6bcdfe621176513422268d15fa1b92ae3a54ce4f092ec0ffee60d7",
+          "bytes": 2100520,
+          "fetchedAt": "2026-12-13T07:38:26.058Z",
+          "lastModified": "Fri, 11 Dec 2026 07:06:33 GMT",
+          "etag": "\"200d28-6625654ffa345\"",
+          "url": "https://gtfs.walbrzych.eu/GTFS/ST/1%20-%20SKA/GTFS%20(full).zip",
+          "origin": "Urząd — Śląskie Konsorcjum Autobusowe (osobna paczka)",
+          "stats": {
+            "routes": 34,
+            "stops": 483,
+            "trips": 3394,
+            "stopTimes": 81204,
+            "calendar": 8
+          },
+          "pruned": false
+        }
+      ]
+    },
+    "mzuk-full": {
+      "url": "https://gtfs.walbrzych.eu/GTFS/ST/2%20-%20MZUK/GTFS%20(full).zip",
+      "origin": "Urząd — MZUK (osobna paczka)",
+      "versions": [
+        {
+          "name": "2026-12-13T07-38-26-992Z_111cc38e.zip",
+          "sha256": "111cc38e9e3dea7276093055213d4b3483a3d6a230939329f492925585f5d2de",
+          "bytes": 1454527,
+          "fetchedAt": "2026-12-13T07:38:26.992Z",
+          "lastModified": "Fri, 11 Dec 2026 07:06:43 GMT",
+          "etag": "\"1631bf-6625655a11b16\"",
+          "url": "https://gtfs.walbrzych.eu/GTFS/ST/2%20-%20MZUK/GTFS%20(full).zip",
+          "origin": "Urząd — MZUK (osobna paczka)",
+          "stats": {
+            "routes": 40,
+            "stops": 411,
+            "trips": 2176,
+            "stopTimes": 52018,
+            "calendar": 8
+          },
+          "pruned": false
+        }
+      ]
+    },
+    "odt-muzk": {
+      "url": "https://api.odt.org.pl/feed/19/MUZK.zip",
+      "origin": "ODT — katalog otwartych danych (mirrUrząd MZUK)",
+      "versions": [
+        {
+          "name": "2026-12-13T07-38-28-401Z_89c867e1.zip",
+          "sha256": "89c867e12d4362f170cffbea18f787dee2c3c15880128e5a28e824a71fc61165",
+          "bytes": 962563,
+          "fetchedAt": "2026-12-13T07:38:28.401Z",
+          "lastModified": "Sun, 13 Dec 2026 07:38:27 GMT",
+          "etag": null,
+          "url": "https://api.odt.org.pl/feed/19/MUZK.zip",
+          "origin": "ODT — katalog otwartych danych (mirrUrząd MZUK)",
+          "stats": {
+            "routes": 14,
+            "stops": 361,
+            "trips": 1210,
+            "stopTimes": 28958,
+            "calendar": 5
+          },
+          "pruned": false
+        }
+      ]
+    },
+    "odt-ska": {
+      "url": "https://api.odt.org.pl/feed/20/SKA.zip",
+      "origin": "ODT — katalog otwartych danych (mirror ŚKA)",
+      "versions": [
+        {
+          "name": "2026-12-13T07-38-29-614Z_7ec1447a.zip",
+          "sha256": "7ec1447a36492d3356e8a5c518ca5dd374e45d47bbb3f4c85dcb546dfb58c5e3",
+          "bytes": 1632166,
+          "fetchedAt": "2026-12-13T07:38:29.614Z",
+          "lastModified": "Sun, 13 Dec 2026 07:38:28 GMT",
+          "etag": null,
+          "url": "https://api.odt.org.pl/feed/20/SKA.zip",
+          "origin": "ODT — katalog otwartych danych (mirror ŚKA)",
+          "stats": {
+            "routes": 17,
+            "stops": 506,
+            "trips": 2434,
+            "stopTimes": 59348,
+            "calendar": 5
+          },
+          "pruned": false
+        }
+      ]
+    },
+    "zbiorkom-default": {
+      "url": "https://api.zbiorkom.live/api6-open/walbrzych/gtfs/default",
+      "origin": "zbiorkom.live — skompilowany rozkład (fallback apki)",
+      "versions": [
+        {
+          "name": "2026-12-13T07-38-30-092Z_7e0dfb17.zip",
+          "sha256": "7e0dfb171f6e976b80273af90a135babf0502fe70733d8a85106046659c426b3",
+          "bytes": 806551,
+          "fetchedAt": "2026-12-13T07:38:30.092Z",
+          "lastModified": "Sun, 13 Dec 2026 02:23:23 GMT",
+          "etag": null,
+          "url": "https://api.zbiorkom.live/api6-open/walbrzych/gtfs/default",
+          "origin": "zbiorkom.live — skompilowany rozkład (fallback apki)",
+          "stats": {
+            "routes": 17,
+            "stops": 433,
+            "trips": 1864,
+            "stopTimes": 46050,
+            "calendar": null
+          },
+          "pruned": false
+        }
+      ]
+    }
+  }
+}
