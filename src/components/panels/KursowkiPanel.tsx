@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Map as MapIcon, Route } from "lucide-react";
 import {
   ensureGtfsSeeded,
@@ -60,6 +60,15 @@ export function KursowkiPanel({
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<ReturnType<typeof getDutyDetail>>(null);
   const [overlayNotice, setOverlayNotice] = useState<string | null>(null);
+  /** Po kliknięciu brygady detail musi wejść na ekran — na telefonie lista
+   * 30+ wierszy ma tysiące pikseli i bez scrolla „klik nic nie robi”. */
+  const detailRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (selected && detail) {
+      detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [selected, detail]);
 
   const load = async (day: string) => {
     setLoading(true);
@@ -239,7 +248,10 @@ export function KursowkiPanel({
         </ul>
       )}
       {selected && detail && (
-        <div className="rounded-[10px] border border-emerald-500/30 bg-emerald-500/5 p-3">
+        <div
+          ref={detailRef}
+          className="rounded-[10px] border border-emerald-500/30 bg-emerald-500/5 p-3"
+        >
           <p className="text-body font-semibold">
             Brygada {detail.item.duty} · {operatorLabel(detail.item.operator)}
           </p>
