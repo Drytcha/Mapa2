@@ -190,6 +190,25 @@ export function polishInstruction(
   }
 }
 
+function p2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+export function formatDistance(meters: number): string {
+  if (!Number.isFinite(meters) || meters < 0) return "—";
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  const value = meters / 1000;
+  return `${value.toLocaleString("pl-PL", {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
+  })} km`;
+}
+
+export function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  return `${p2(Math.floor(total / 3600))}h ${p2(Math.floor((total % 3600) / 60))}m ${p2(total % 60)}s`;
+}
+
 export function estimateToll(distanceKm: number, weightT: number): number {
   const rate = weightT <= 12 ? 0.26 : weightT <= 18 ? 0.48 : 0.72;
   return Math.round(distanceKm * rate * 100) / 100;
