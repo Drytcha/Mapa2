@@ -11,7 +11,7 @@ import {
   resolveFleetDuties,
   saveVehicleMemory,
   loadVehicleMemory,
-  buildDutyRoster,
+  getOrCreateDutyRoster,
 } from "../../lib/engine/dutyResolver";
 import { operatorForLine } from "../../lib/engine/dutyRoster";
 import { ensureGtfsSeeded, getGtfsStore } from "../../lib/engine/gtfsStore";
@@ -23,7 +23,12 @@ import {
 } from "../../lib/engine/mybus";
 import { bus, setFleetDemand, fleetIntervalMs, onFleetDemand } from "../../lib/core/runtimeHub";
 import { serviceDateId } from "../../lib/core/time";
-import type { LiveBusVehicle, LiveTrafficSummary, WalbrzychOperatorKey } from "../types";
+import type {
+  GtfsMemoryStore,
+  LiveBusVehicle,
+  LiveTrafficSummary,
+  WalbrzychOperatorKey,
+} from "../types";
 
 export function useLiveFleetState(selectedVehicleId: string | null) {
   const [vehicles, setVehicles] = useState<LiveBusVehicle[]>([]);
@@ -55,11 +60,22 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stoppedRef = useRef(false);
 
+  /**
+   * Dwie fazy — jak stara wersja (snapshot od razu, wzbogacenie w tle):
+   *  ① fetch pozycji → pojazdy na mapie NATYCHMIAST (bez czekania na GTFS),
+   *  ② seed GTFS (w Workerze) + brygady z cache'owanego rostera → update.
+   * Roster budowany raz na dzień (getOrCreateDutyRoster) — kiedyś ~1 s przy
+   * każdym pollu „zamrażał” stronę co kilka sekund.
+   */
   const poll = useCallback(async () => {
     if (stoppedRef.current) return;
     try {
       setLoading(true);
       const now = Date.now();
+      // Seed GTFS startuje równolegle do fetchu pozycji — nie opóźnia fazy ①.
+      const storePromise: Promise<GtfsMemoryStore | null> = getGtfsStore()
+        ? Promise.resolve(getGtfsStore())
+        : ensureGtfsSeeded();
       const [fixes, rt] = await Promise.all([fetchPositions(now), fetchRtEvidence(now)]);
       const manual: Record<string, WalbrzychOperatorKey> = (() => {
         try {
@@ -78,55 +94,61 @@ export function useLiveFleetState(selectedVehicleId: string | null) {
       const seenFixIds = new Set(fixes.map((f) => f.vehicleId));
       const mergedFixes = [...fixes, ...mybusFixes.filter((f) => !seenFixIds.has(f.vehicleId))];
 
-      const store = getGtfsStore() ?? (await ensureGtfsSeeded());
-      // Nazwa linii dla pojazdów z GTFS-RT, gdy feed nie podaje route_id.
-      const routeOfTrip = (tripId: string): string | null => {
-        if (!store) return null;
-        const t = store.trips.get(tripId);
-        if (!t) return null;
-        return store.routes.get(t.routeId)?.routeShortName ?? null;
+      const publish = (built: LiveBusVehicle[]): void => {
+        if (!isSameFleetVehicles(vehiclesRef.current, built)) {
+          vehiclesRef.current = built;
+          setVehicles(built);
+          setSummary(summarizeFleet(built, now));
+          bus.emit("fleet:updated", built);
+        }
       };
-      let built = buildLiveVehicles(mergedFixes, rt, manual, routeOfTrip);
-      // Kierunek (headsign) z rozkładu dla pojazdów z samego GTFS-RT.
-      if (store) {
-        built = built.map((v) => {
+
+      const routeOfTripFor =
+        (store: GtfsMemoryStore | null) =>
+        (tripId: string): string | null => {
+          if (!store) return null;
+          const t = store.trips.get(tripId);
+          if (!t) return null;
+          return store.routes.get(t.routeId)?.routeShortName ?? null;
+        };
+
+      // Kierunki (headsign) + brygady — wymaga rozkładu.
+      const enrich = (base: LiveBusVehicle[], store: GtfsMemoryStore): LiveBusVehicle[] => {
+        let out = base.map((v) => {
           if (v.headsign || !v.tripId) return v;
           const t = store.trips.get(v.tripId);
           return t?.headsign ? { ...v, headsign: t.headsign } : v;
         });
-      }
-      // Etapy ④-⑥: brygady wyłącznie z resolvera
-      if (store) {
         const serviceDate = serviceDateId(now);
-        built = resolveFleetDuties({
-          vehicles: built,
-          roster: [],
+        const roster = getOrCreateDutyRoster(store, serviceDate, operatorForLine);
+        out = resolveFleetDuties({
+          vehicles: out,
+          roster,
           store,
           serviceDate,
           memory: loadVehicleMemory(),
         });
-        // roster budowany leniwie wewnątrz resolvera przez buildDutyRoster — tu podajemy pusty,
-        // więc dowody trip/schedule działają po zbudowaniu rostera w getDutyCatalog; fallback:
-        // jeśli roster pusty, spróbuj zbudować z GTFS
-        if (built.every((v) => v.dutyStatus === "unresolved")) {
-          const roster = buildDutyRoster(store, serviceDate, operatorForLine);
-          if (roster.length) {
-            built = resolveFleetDuties({
-              vehicles: buildLiveVehicles(mergedFixes, rt, manual, routeOfTrip),
-              roster,
-              store,
-              serviceDate,
-              memory: loadVehicleMemory(),
-            });
-          }
+        saveVehicleMemory(out);
+        return out;
+      };
+
+      const storeEarly = getGtfsStore();
+      if (storeEarly) {
+        publish(
+          enrich(
+            buildLiveVehicles(mergedFixes, rt, manual, routeOfTripFor(storeEarly)),
+            storeEarly,
+          ),
+        );
+      } else {
+        // FAZA ①: autobusy od razu — bez kierunków i brygad (dopisze je ②).
+        publish(buildLiveVehicles(mergedFixes, rt, manual));
+        setLoading(false);
+        // FAZA ②: rozkład gotowy (Worker) → uzupełnienie bez blokowania UI.
+        const store = await storePromise;
+        if (store && !stoppedRef.current) {
+          publish(enrich(buildLiveVehicles(mergedFixes, rt, manual, routeOfTripFor(store)), store));
         }
-        saveVehicleMemory(built);
-      }
-      if (!isSameFleetVehicles(vehiclesRef.current, built)) {
-        vehiclesRef.current = built;
-        setVehicles(built);
-        setSummary(summarizeFleet(built, now));
-        bus.emit("fleet:updated", built);
       }
       setLastFetchAt(now);
       setError(null);

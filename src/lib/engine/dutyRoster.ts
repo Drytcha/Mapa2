@@ -3,7 +3,7 @@
 // Funkcjonalność podobna do zewnętrznych serwisów kursówek: lista brygad, szczegóły,
 // kalkulator km, eksport CSV/PDF — ale dane wyprowadzane lokalnie z GTFS i GPS.
 import type { GtfsMemoryStore, BrigadeItem, BrigadeTripView, WalbrzychOperatorKey } from "../types";
-import { buildDutyRoster, type DutyCandidate } from "./dutyResolver";
+import { getOrCreateDutyRoster, type DutyCandidate } from "./dutyResolver";
 import { compareLineCodes, parseDutyPair } from "../core/text";
 import { gtfsTimeToMs } from "../core/time";
 import { pathLengthM } from "../core/geo";
@@ -15,7 +15,7 @@ export function operatorForLine(line: string, _serviceId: string): WalbrzychOper
 }
 
 export function getDutyCatalog(store: GtfsMemoryStore, serviceDate: string): BrigadeItem[] {
-  const roster = buildDutyRoster(store, serviceDate, operatorForLine);
+  const roster = getOrCreateDutyRoster(store, serviceDate, operatorForLine);
   return roster
     .map((c) => {
       const first = Math.min(...c.trips.map((t) => t.startMs));
@@ -51,7 +51,7 @@ export function getDutyDetail(
   serviceDate: string,
   duty: string,
 ): { item: BrigadeItem; trips: BrigadeTripView[] } | null {
-  const roster = buildDutyRoster(store, serviceDate, operatorForLine);
+  const roster = getOrCreateDutyRoster(store, serviceDate, operatorForLine);
   const cand = roster.find((c) => c.duty === duty);
   if (!cand) return null;
   const trips: BrigadeTripView[] = cand.trips.map((t) => {

@@ -10,9 +10,10 @@ import { parseGtfsArchive, isServiceActive } from "./gtfsArchiveParser";
 import { idbGetKv, idbSetKv } from "../core/storage";
 import { GTFS_PRIMARY_URL, GTFS_FALLBACK_URL } from "../../config/env";
 import { fetchWithRetry } from "../core/fetchRetry";
-import { gtfsTimeToMs, formatClock } from "../core/time";
+import { gtfsTimeToMs, formatClock, serviceDateId } from "../core/time";
 import { routeColorFor } from "./fleetEnrich";
-import { isTechnicalLine, dutyCodeForTrip } from "./dutyResolver";
+import { isTechnicalLine, dutyCodeForTrip, setDutyRosterCache } from "./dutyResolver";
+import { prepareGtfsViaWorker } from "./gtfsWorkerClient";
 import { operatorForLine } from "./dutyRoster";
 
 export const DUTY_SCHEMA_VERSION = "walbrzych-full-v1-own-roster";
@@ -111,7 +112,20 @@ export async function ensureGtfsSeeded(): Promise<GtfsMemoryStore | null> {
       setStatus("error");
       return null;
     }
-    memory = parseGtfsArchive(bytes);
+    // Parse + roster w Workerze (jak stara wersja) — na main threadzie te
+    // setki milisekund „zamrażają” mapę przy starcie.
+    const serviceDate = serviceDateId(Date.now());
+    try {
+      const prepared = await prepareGtfsViaWorker(bytes, serviceDate);
+      if (prepared) {
+        memory = prepared.store;
+        setDutyRosterCache(memory, serviceDate, prepared.roster);
+      } else {
+        memory = parseGtfsArchive(bytes);
+      }
+    } catch {
+      memory = parseGtfsArchive(bytes);
+    }
     await idbSetKv(PARSED_KV, { at: Date.now(), data: serialize(memory) });
     setStatus("ready");
     return memory;

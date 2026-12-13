@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { zipSync, strToU8 } from "fflate";
 import { parseGtfsArchive } from "./gtfsArchiveParser";
-import { buildDutyRoster } from "./dutyResolver";
+import { buildDutyRoster, getOrCreateDutyRoster } from "./dutyResolver";
 import { operatorForLine } from "./dutyRoster";
 import {
   unambiguousDutyAssignments,
@@ -238,5 +238,25 @@ describe("buildDutyRoster — naprawy wg starej wersji (2f961fc)", () => {
     expect(dutyCodeForTrip("2", "SERV1", "2-03")).toBe("2/03");
     expect(dutyCodeForTrip("2", "SERV1", "01")).toBe("01");
     expect(dutyCodeForTrip("2", "SERV1", "")).toBe("2/01"); // fallback bez block_id
+  });
+});
+
+describe("getOrCreateDutyRoster — cache (bez rebuildu w każdym pollu)", () => {
+  const store = parseGtfsArchive(miniFeedZip());
+  const date = "2026-12-12";
+
+  it("drugie wywołanie zwraca ten sam obiekt — build raz na dzień", () => {
+    const a = getOrCreateDutyRoster(store, date, operatorForLine);
+    const b = getOrCreateDutyRoster(store, date, operatorForLine);
+    expect(b).toBe(a);
+  });
+
+  it("inny dzień rozkładowy = nowy roster (nie stary z cache)", () => {
+    const a = getOrCreateDutyRoster(store, date, operatorForLine);
+    const b = getOrCreateDutyRoster(store, "2026-12-13", operatorForLine);
+    expect(b).not.toBe(a);
+    // cache trzyma ostatni dzień — ponowne pytanie o niego zwraca ten sam obiekt
+    expect(getOrCreateDutyRoster(store, "2026-12-13", operatorForLine)).toBe(b);
+    expect(getOrCreateDutyRoster(store, date, operatorForLine)).not.toBe(b);
   });
 });
