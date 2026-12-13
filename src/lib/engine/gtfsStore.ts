@@ -360,6 +360,51 @@ export function getBrigadeShapeOverlay(
   return { title, color, polylines, stops: [...stopMap.values()] };
 }
 
+/** Wariant trasy brygady z liczbą kursów, które go używają (do PDF — im
+ *  częstszy, tym ciemniejszy ślad na mapie). */
+export interface BrigadeShapeVariant {
+  path: Array<[number, number]>;
+  count: number;
+}
+
+export function getBrigadeShapeVariants(
+  store: GtfsMemoryStore,
+  tripIds: string[],
+): BrigadeShapeVariant[] {
+  const byKey = new Map<string, BrigadeShapeVariant>();
+  const stopChainKey = (sts: Array<{ stopId: string }>): string =>
+    `stp:${sts.map((st) => st.stopId).join(">")}`;
+  for (const tripId of tripIds) {
+    const trip = store.trips.get(tripId);
+    if (!trip) continue;
+    const sts = store.stopTimes.get(tripId) ?? [];
+    let key: string | null = null;
+    let path: Array<[number, number]> = [];
+    if (trip.shapeId) {
+      const shape = store.shapes.get(trip.shapeId);
+      if (shape && shape.length >= 2) {
+        key = `shp:${trip.shapeId}`;
+        path = [...shape]
+          .sort((a, b) => a.seq - b.seq)
+          .map((p) => [p.lat, p.lon] as [number, number]);
+      }
+    }
+    if (!key) {
+      if (sts.length < 2) continue;
+      key = stopChainKey(sts);
+      for (const st of sts) {
+        const stop = store.stops.get(st.stopId);
+        if (stop) path.push([stop.stopLat, stop.stopLon]);
+      }
+      if (path.length < 2) continue;
+    }
+    const hit = byKey.get(key);
+    if (hit) hit.count += 1;
+    else byKey.set(key, { path, count: 1 });
+  }
+  return [...byKey.values()].sort((a, b) => b.count - a.count);
+}
+
 export function getLineRouteGeometry(
   store: GtfsMemoryStore,
   line: string,
