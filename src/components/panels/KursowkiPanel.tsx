@@ -241,9 +241,15 @@ export function KursowkiPanel({
               <button
                 type="button"
                 onClick={() => {
-                  setSelected(i.duty);
-                  const store = getGtfsStore();
-                  if (store) setDetail(getDutyDetail(store, dateId, i.duty));
+                  // Toggle: drugi klik na tę samą brygadę ZWINA rozwinięcie.
+                  const closing = selected === i.duty;
+                  setSelected(closing ? null : i.duty);
+                  if (closing) {
+                    setDetail(null);
+                  } else {
+                    const store = getGtfsStore();
+                    if (store) setDetail(getDutyDetail(store, dateId, i.duty));
+                  }
                 }}
                 className="flex w-full items-center justify-between rounded-[8px] border border-white/10 bg-white/5 px-2 py-2 text-left hover:bg-white/10"
               >
