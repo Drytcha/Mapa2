@@ -534,7 +534,7 @@ export function App() {
             activeBrigadeOverlayTitle={brigadeOverlay?.title ?? null}
           />
         )}
-        {panelView === "feedHistory" && <FeedHistoryPanel />}
+        {panelView === "feedHistory" && role === "planner" && <FeedHistoryPanel />}
         {panelView === "analytics" && <AnalyticsPanel summary={summary} />}
         {panelView === "history" && <HistoryPanel />}
         {panelView === "lines" && <LinesPanel onShowLine={handleShowLine} />}
