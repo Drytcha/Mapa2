@@ -29,13 +29,30 @@ import {
   startViewForRole,
   type SidebarView,
 } from "./lib/stores/sidebarNavigation";
-import { ensureGtfsSeeded, getGtfsStore, getLineRouteGeometry } from "./lib/engine/gtfsStore";
+import { ensureGtfsSeeded, getGtfsStore, getLineVariantShapes } from "./lib/engine/gtfsStore";
+import { routeColorFor } from "./lib/engine/fleetEnrich";
 import { navStatus, type DriverNav } from "./lib/engine/driverNav";
 import { fetchTrafficSignals } from "./lib/engine/overpass";
 import { upsertHistoryRecords } from "./lib/core/storage";
 import { warsawDateId, warsawHour, formatClock } from "./lib/core/time";
 import type { BusStop, LiveBusVehicle, StopDepartureItem, Journey } from "./lib/types";
 import { LAYERS } from "./config/ui";
+
+/**
+ * Rozjaśnienie koloru w stronę bieli: t=0 → pełny kolor (trasa główna),
+ * t→1 → coraz bardziej wyblakły (rzadziej uczęszczane warianty trasy).
+ */
+function fadeColor(hex: string, t: number): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex;
+  const v = parseInt(m[1], 16);
+  const k = Math.max(0, Math.min(1, t));
+  const mix = (c: number) => Math.round(c + (255 - c) * k);
+  const r = mix((v >> 16) & 255);
+  const g = mix((v >> 8) & 255);
+  const b = mix(v & 255);
+  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, "0")}`;
+}
 
 export function App() {
   const mapRef = useRef<L.Map | null>(null);
@@ -306,19 +323,33 @@ export function App() {
         showToast("Brak rozkładu GTFS.");
         return;
       }
-      const coords = getLineRouteGeometry(store, line);
-      if (coords.length > 1)
-        workspace.showRoute({
-          coords,
-          distance: 0,
-          duration: 0,
-          steps: [],
-          engine: "osrm",
-          labels: [],
-        });
-      else showToast(`Brak geometrii linii ${line} w GTFS.`);
+      const variants = getLineVariantShapes(store, line);
+      if (!variants.length) {
+        showToast(`Brak geometrii linii ${line} w GTFS.`);
+        return;
+      }
+      const base = routeColorFor(line);
+      const title = `Linia ${line}`;
+      // Drugie kliknięcie tej samej linii zdejmuje trasę (jak brygady).
+      // Kolory per wariant: najczęstszy (pierwszy) — pełny kolor,
+      // kolejne coraz jaśniejsze/wyblakłe.
+      setBrigadeOverlay((prev) =>
+        prev?.title === title
+          ? null
+          : {
+              title,
+              color: base,
+              polylines: variants.map((v) => v.coords),
+              polylineColors: variants.map((_, i) =>
+                variants.length > 1 ? fadeColor(base, (i / (variants.length - 1)) * 0.75) : base,
+              ),
+              stops: [],
+            },
+      );
+      // Na telefonie chowamy panel — trasa linii widoczna na mapie.
+      if (window.innerWidth < 1024) useSidebarNavigation.getState().setOpen(false);
     },
-    [workspace, showToast],
+    [showToast],
   );
 
   const handleShowJourney = useCallback(
