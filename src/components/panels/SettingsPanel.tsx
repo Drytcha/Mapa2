@@ -131,6 +131,7 @@ export function SettingsPanel({
           ))}
         </select>
       </div>
+      {/* Ustawienia widoku — widoczne dla każdego użytkownika. */}
       <div className="flex flex-col gap-2">
         <FieldLabel>Ustawienia widoku — widoczność na mapie</FieldLabel>
         {visibilityItems.map((item) => (

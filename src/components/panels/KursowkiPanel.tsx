@@ -22,6 +22,7 @@ import { formatDistance } from "../../lib/engine/geo";
 import { exportPdf } from "../../lib/pdfExport";
 import { renderBrigadeMapCanvas } from "../../lib/pdfMap";
 import type { BrigadeItem, BrigadeTripView, StopDepartureItem } from "../../lib/types";
+import { useRolePreferences } from "../../lib/stores/rolePreferences";
 import { Button, EmptyState, ErrorState, Pill } from "../UI";
 
 const DATE_FMT = new Intl.DateTimeFormat("pl-PL", {
@@ -62,8 +63,10 @@ export function KursowkiPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
-  // Wybór firmy (przewoźnika) kursówek: "" = wszystkie.
-  const [operatorFilter, setOperatorFilter] = useState<string>("");
+  // Wybór firmy (przewoźnika) kursówek — zapamiętywany w preferencjach,
+  // żeby po powrocie do panelu nie wracał do „Wszystkie firmy”.
+  const operatorFilter = useRolePreferences((s) => s.kursowkiOperator);
+  const setOperatorFilter = useRolePreferences((s) => s.setKursowkiOperator);
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<ReturnType<typeof getDutyDetail>>(null);
   const [overlayNotice, setOverlayNotice] = useState<string | null>(null);
@@ -365,8 +368,13 @@ export function KursowkiPanel({
                                   >
                                     {t.line}
                                   </span>
-                                  <span className="truncate text-mini font-bold">
-                                    {t.headsign || firstStop || "—"}
+                                  {/* Przystanek początkowy → końcowy (nie kierunek z
+                                      headsign — ten brzmiał jak miejsce startu). */}
+                                  <span
+                                    className="truncate text-mini font-bold"
+                                    title={`${firstStop} → ${lastStop}`}
+                                  >
+                                    {firstStop || "—"} → {lastStop || "—"}
                                   </span>
                                 </span>
                                 <span className="mt-0.5 flex items-center gap-1 text-2xs text-slate-400">

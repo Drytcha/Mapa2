@@ -52,7 +52,9 @@ export const VIEW_TO_PATH: Partial<Record<SidebarView, string>> = {
 };
 
 export function canAccessView(view: SidebarView, role: AppRole): boolean {
-  if (view === "planner" || view === "analytics") return role === "planner";
+  // „Historia rozkładu” (feedHistory) — wyłącznie dla planisty, jak planer/analityka.
+  if (view === "planner" || view === "analytics" || view === "feedHistory")
+    return role === "planner";
   if (view === "mileage") return role === "planner" || role === "dispatcher";
   return true;
 }
