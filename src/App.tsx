@@ -17,7 +17,6 @@ import { MileagePanel } from "./components/panels/MileagePanel";
 import { SettingsPanel } from "./components/panels/SettingsPanel";
 import { VisibilityPanel } from "./components/panels/VisibilityPanel";
 import { FavoritesPanel } from "./components/panels/FavoritesPanel";
-import { NewRoutesPanel } from "./components/panels/NewRoutesPanel";
 import { Toast, Pill } from "./components/UI";
 import { useLiveFleetState } from "./lib/hooks/useLiveFleetState";
 import { useBusStops } from "./lib/hooks/useBusStops";
@@ -447,7 +446,6 @@ export function App() {
         {panelView === "history" && <HistoryPanel />}
         {panelView === "lines" && <LinesPanel onShowLine={handleShowLine} />}
         {panelView === "favorites" && <FavoritesPanel />}
-        {panelView === "newRoutes" && <NewRoutesPanel />}
         {panelView === "visibility" && <VisibilityPanel />}
         {panelView === "settings" && <SettingsPanel onRoleChange={(_r, msg) => showToast(msg)} />}
         {panelView === "home" && (

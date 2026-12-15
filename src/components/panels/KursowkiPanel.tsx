@@ -157,10 +157,6 @@ export function KursowkiPanel({
 
   return (
     <div className="flex flex-col gap-3 p-3">
-      <div>
-        <p className="text-lg2 font-bold">Kursówki i brygady</p>
-      </div>
-
       {/* Dzień rozkładowy — w każdy dzień kursówki są inne. */}
       <div className="flex flex-col gap-1.5 rounded-[10px] border border-white/10 bg-white/5 p-2">
         <div className="flex items-center justify-between gap-1">

@@ -95,27 +95,33 @@ export function CourseRun({
         ))}
       </ul>
       <details
-        className="mt-2 border-t border-white/10 pt-1.5 text-tiny text-slate-400"
+        className="mt-1.5 border-t border-white/10 pt-1 text-2xs text-slate-400"
         open={!compact}
       >
         <summary className="cursor-pointer font-semibold">Legenda i informacje</summary>
-        <div className="mt-1 flex flex-col items-start gap-1" aria-label="Legenda punktualności">
+        <div
+          className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5"
+          aria-label="Legenda punktualności"
+        >
           {TRIP_LEGEND.map((entry) => (
             <span key={entry.label} className="flex items-center gap-1">
               <span
                 aria-hidden="true"
-                className="h-1.5 w-1.5 rounded-full"
+                className="h-1 w-1 shrink-0 rounded-full"
                 style={{ background: entry.style.bg }}
               />
               {entry.label}
             </span>
           ))}
           <span className="flex items-center gap-1">
-            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full ring-1 ring-slate-500" />
+            <span
+              aria-hidden="true"
+              className="h-1 w-1 shrink-0 rounded-full ring-1 ring-slate-500"
+            />
             Tylko rozkład
           </span>
         </div>
-        <p className="mt-1 text-2xs leading-snug text-slate-500">
+        <p className="mt-0.5 text-3xs leading-snug text-slate-500">
           Czasy z rozkładu GTFS; prognoza GPS = rozkład + opóźnienie wozu. Czas polski.
         </p>
       </details>

@@ -18,7 +18,6 @@ const RAIL: Array<{ view: SidebarView; label: string; icon: string }> = [
   { view: "feedHistory", label: "Historia rozkładu", icon: "🗂️" },
   { view: "analytics", label: "Analityka", icon: "📊" },
   { view: "history", label: "Historia", icon: "🕘" },
-  { view: "newRoutes", label: "Nowe trasy", icon: "➕" },
   { view: "favorites", label: "Ulubione", icon: "⭐" },
   { view: "visibility", label: "Widoczność", icon: "👁️" },
   { view: "settings", label: "Ustawienia", icon: "⚙️" },
