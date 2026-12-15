@@ -23,6 +23,8 @@ interface MapViewProps {
   brigadeOverlay: import("../lib/engine/gtfsStore").BrigadeShapeOverlay | null;
   /** Marker „jazdy po kursie” — aktualna pozycja na trasie (null = brak). */
   runMarker: { lat: number; lon: number; color: string } | null;
+  /** Pozycja GPS użytkownika (nawigacja kierowcy; null = brak). */
+  userPos: { lat: number; lon: number } | null;
   waypoints: Array<[number, number]>;
   signals: TrafficSignalIntersection[];
   onSelectStop: (stop: BusStop) => void;
@@ -133,6 +135,7 @@ export function MapView({
   routeCoords,
   brigadeOverlay,
   runMarker,
+  userPos,
   waypoints,
   signals,
   onSelectStop,
@@ -160,6 +163,7 @@ export function MapView({
   const routeLayerRef = useRef<L.Polyline | null>(null);
   const brigadeLayerRef = useRef<L.LayerGroup | null>(null);
   const runMarkerRef = useRef<L.CircleMarker | null>(null);
+  const userPosRef = useRef<L.CircleMarker | null>(null);
   const waypointLayerRef = useRef<L.LayerGroup | null>(null);
   const signalLayerRef = useRef<L.LayerGroup | null>(null);
   const callbacksRef = useRef({
@@ -640,6 +644,27 @@ export function MapView({
       .addTo(map);
     runMarkerRef.current = marker;
   }, [runMarker, mapRef]);
+
+  // Pozycja GPS użytkownika (nawigacja kierowcy) — bez dopasowania widoku.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (userPosRef.current) {
+      userPosRef.current.remove();
+      userPosRef.current = null;
+    }
+    if (!userPos) return;
+    const marker = L.circleMarker([userPos.lat, userPos.lon], {
+      radius: 8,
+      color: "#ffffff",
+      weight: 2,
+      fillColor: "#3b82f6",
+      fillOpacity: 1,
+    })
+      .bindTooltip("Twoja pozycja", { direction: "top", offset: [0, -8] })
+      .addTo(map);
+    userPosRef.current = marker;
+  }, [userPos, mapRef]);
 
   // Waypointy edytora tras (przeciągalne, numerowane).
   useEffect(() => {

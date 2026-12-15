@@ -10,6 +10,7 @@ import {
   type VehicleTripStop,
 } from "../../lib/engine/gtfsStore";
 import { routeColorFor } from "../../lib/engine/fleetEnrich";
+import { buildDriverNav, type DriverNav, type NavStop } from "../../lib/engine/driverNav";
 import { mergeVehicleProgress } from "../../lib/liveBusProgress";
 import { serviceDateId } from "../../lib/core/time";
 import { Button } from "../UI";
@@ -38,6 +39,8 @@ export function CoursePanel({
   activeOverlayTitle,
   onShowOverlay,
   onRunMarker,
+  onStartNav,
+  onHidePanel,
 }: {
   vehicle?: LiveBusVehicle;
   departure?: StopDepartureItem;
@@ -48,6 +51,10 @@ export function CoursePanel({
   onShowOverlay: (overlay: BrigadeShapeOverlay) => void;
   /** Aktualizacja markera jazdy po kursie (null = brak). */
   onRunMarker: (marker: RunMarker | null) => void;
+  /** Start nawigacji kierowcy (trasa + GPS + karta na mapie). */
+  onStartNav: (nav: DriverNav) => void;
+  /** Ukryj panel na telefonie — mapa widoczna, jazda/nawigacja trwa dalej. */
+  onHidePanel: () => void;
 }) {
   const [store, setStore] = useState<GtfsMemoryStore | null>(null);
   const [stops, setStops] = useState<VehicleTripStop[]>([]);
@@ -173,6 +180,26 @@ export function CoursePanel({
     }
     if (ov) onShowOverlay(ov);
     else setOverlayNotice("Brak geometrii trasy tego kursu — nie udało się narysować na mapie.");
+    // Na telefonie panel zakrywa mapę — zwijamy, żeby było widać trasę.
+    onHidePanel();
+  };
+
+  /** Nawigacja kierowcy: trasa na mapie + GPS + karta z ETA/opóźnieniem. */
+  const startNavigation = () => {
+    if (!store || stops.length < 2) return;
+    const pts: NavStop[] = [];
+    for (const s of stops) {
+      const r = s.stopId ? store.stops.get(s.stopId) : undefined;
+      if (r)
+        pts.push({ name: s.name, lat: r.stopLat, lon: r.stopLon, plannedMs: s.scheduledDeparture });
+    }
+    const nav = buildDriverNav(overlayTitle, overlayColor(), pts);
+    if (!nav) {
+      setOverlayNotice("Za mało znanych przystanków, aby nawigować ten kurs.");
+      return;
+    }
+    showOnMap();
+    onStartNav(nav);
   };
 
   const togglePlay = () => {
@@ -180,6 +207,8 @@ export function CoursePanel({
     if (playIndex < 0 || playIndex >= stops.length - 1) {
       setPlayIndex(0);
       setPlaying(true);
+      // Na telefonie zwijamy panel — marker jazdy widać na mapie.
+      onHidePanel();
       return;
     }
     setPlaying((p) => !p);
@@ -241,6 +270,9 @@ export function CoursePanel({
                 {playIndex >= 0 ? "Dalej" : "Jedź"}
               </>
             )}
+          </Button>
+          <Button variant="secondary" onClick={startNavigation} aria-label="Nawiguj">
+            🧭 Nawiguj
           </Button>
           {playIndex >= 0 && (
             <Button variant="secondary" onClick={stopPlay} aria-label="Zatrzymaj jazdę">

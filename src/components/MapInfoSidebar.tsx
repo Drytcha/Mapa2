@@ -18,7 +18,6 @@ const RAIL: Array<{ view: SidebarView; label: string; icon: string }> = [
   { view: "feedHistory", label: "Historia rozkładu", icon: "🗂️" },
   { view: "analytics", label: "Analityka", icon: "📊" },
   { view: "history", label: "Historia", icon: "🕘" },
-  { view: "newRoutes", label: "Nowe trasy", icon: "➕" },
   { view: "favorites", label: "Ulubione", icon: "⭐" },
   { view: "visibility", label: "Widoczność", icon: "👁️" },
   { view: "settings", label: "Ustawienia", icon: "⚙️" },
@@ -104,15 +103,20 @@ export function MapInfoSidebar({
           {open ? "‹" : "›"}
         </button>
       </nav>
-      {open && (
-        <aside
-          aria-label="Panel boczny"
-          className="fixed top-0 bottom-0 left-11 z-[650] w-[min(380px,calc(100vw-2.75rem))] overflow-y-auto border-r border-white/10 bg-[#0b1220]/95 backdrop-blur"
-          style={{ zIndex: LAYERS.sidebar }}
-        >
-          {children}
-        </aside>
-      )}
+      {/* Panel zawsze zamontowany (tylko ukryty) — stany paneli (np. jazda
+          po kursie, otwarte rozwinięcia) przeżywają zwinięcie, a mapa po
+          stronie użytkownika nie jest resetowana. */}
+      <aside
+        aria-label="Panel boczny"
+        aria-hidden={!open}
+        className={cn(
+          "fixed top-0 bottom-0 left-11 z-[650] w-[min(380px,calc(100vw-2.75rem))] overflow-y-auto border-r border-white/10 bg-[#0b1220]/95 backdrop-blur",
+          !open && "hidden",
+        )}
+        style={{ zIndex: LAYERS.sidebar }}
+      >
+        {children}
+      </aside>
     </>
   );
 }
