@@ -29,8 +29,12 @@ import {
   startViewForRole,
   type SidebarView,
 } from "./lib/stores/sidebarNavigation";
-import { ensureGtfsSeeded, getGtfsStore, getLineVariantShapes } from "./lib/engine/gtfsStore";
-import { routeColorFor } from "./lib/engine/fleetEnrich";
+import {
+  ensureGtfsSeeded,
+  getGtfsStore,
+  getLineStopPoints,
+  getLineVariantShapes,
+} from "./lib/engine/gtfsStore";
 import { navStatus, type DriverNav } from "./lib/engine/driverNav";
 import { fetchTrafficSignals } from "./lib/engine/overpass";
 import { upsertHistoryRecords } from "./lib/core/storage";
@@ -66,6 +70,10 @@ export function App() {
   const [brigadeOverlay, setBrigadeOverlay] = useState<
     import("./lib/engine/gtfsStore").BrigadeShapeOverlay | null
   >(null);
+  // Krótka legenda kierunków trasy linii (kolor → headsign).
+  const [lineLegend, setLineLegend] = useState<Array<{ color: string; label: string }> | null>(
+    null,
+  );
   // Pozycja markera „jazdy po kursie” (CoursePanel → MapView).
   const [courseRunMarker, setCourseRunMarker] = useState<RunMarker | null>(null);
   // Nawigacja kierowcy: aktywna trasa kursu + pozycja GPS użytkownika.
@@ -328,29 +336,68 @@ export function App() {
         showToast(`Brak geometrii linii ${line} w GTFS.`);
         return;
       }
-      const base = routeColorFor(line);
+
+      // Kierunki (dominujący headsign shape'a) — każdy kierunek własnym
+      // RAŻĄCYM kolorem: w jedną stronę pomarańcz, w drugą jasny niebieski.
+      const dirOrder: string[] = [];
+      const dirTrips = new Map<string, number>();
+      for (const v of variants) {
+        if (!dirTrips.has(v.headsign)) dirOrder.push(v.headsign);
+        dirTrips.set(v.headsign, (dirTrips.get(v.headsign) ?? 0) + v.trips);
+      }
+      dirOrder.sort((a, b) => (dirTrips.get(b) ?? 0) - (dirTrips.get(a) ?? 0));
+      const DIR_COLORS = ["#f97316", "#38bdf8"];
+      const dirColor = (sign: string) => {
+        const i = dirOrder.indexOf(sign);
+        return DIR_COLORS[i >= 0 && i < DIR_COLORS.length ? i : DIR_COLORS.length - 1];
+      };
+
+      // Warianty w kierunku: najczęstszy pełny kolorem kierunku,
+      // kolejne rozjaśnione maks. o30% (subtelna różnica częstości).
+      const dirSeen = new Map<string, number>();
+      const dirTotal = new Map<string, number>();
+      for (const v of variants) dirTotal.set(v.headsign, (dirTotal.get(v.headsign) ?? 0) + 1);
+      const polylineColors = variants.map((v) => {
+        const n = dirTotal.get(v.headsign) ?? 1;
+        const i = dirSeen.get(v.headsign) ?? 0;
+        dirSeen.set(v.headsign, i + 1);
+        const c = dirColor(v.headsign);
+        return n > 1 ? fadeColor(c, (i / (n - 1)) * 0.3) : c;
+      });
+
       const title = `Linia ${line}`;
-      // Drugie kliknięcie tej samej linii zdejmuje trasę (jak brygady).
-      // Kolory per wariant: najczęstszy (pierwszy) — pełny kolor,
-      // kolejne coraz jaśniejsze/wyblakłe.
-      setBrigadeOverlay((prev) =>
-        prev?.title === title
+      const alreadyShown = brigadeOverlay?.title === title;
+      setBrigadeOverlay(
+        alreadyShown
           ? null
           : {
               title,
-              color: base,
+              color: DIR_COLORS[0],
               polylines: variants.map((v) => v.coords),
-              polylineColors: variants.map((_, i) =>
-                variants.length > 1 ? fadeColor(base, (i / (variants.length - 1)) * 0.75) : base,
-              ),
-              stops: [],
+              polylineColors,
+              stops: getLineStopPoints(store, line),
             },
+      );
+      // Krótka legenda: kolor kierunku → nazwa (headsign).
+      setLineLegend(
+        alreadyShown
+          ? null
+          : dirOrder.slice(0, 2).map((sign) => ({
+              color: dirColor(sign),
+              label: sign || "(kierunek bez nazwy)",
+            })),
       );
       // Na telefonie chowamy panel — trasa linii widoczna na mapie.
       if (window.innerWidth < 1024) useSidebarNavigation.getState().setOpen(false);
     },
-    [showToast],
+    [brigadeOverlay, showToast],
   );
+
+  // Legenda kierunków istnieje tylko przy aktywnej trasie linii
+  // (przy brygadach/kursach overlay zmieniany z innych miejsc).
+  useEffect(() => {
+    if (!brigadeOverlay || !brigadeOverlay.title.startsWith("Linia ")) setLineLegend(null);
+  }, [brigadeOverlay]);
 
   const handleShowJourney = useCallback(
     (j: Journey) => {
@@ -440,6 +487,30 @@ export function App() {
         onRemoveWaypoint={workspace.removeWaypoint}
         mapRef={mapRef}
       />
+
+      {/* Krótka legenda kierunków trasy linii (prawa strona, nad zoomem). */}
+      {lineLegend && lineLegend.length > 0 && (
+        <div
+          data-testid="line-legend"
+          className="pointer-events-none fixed bottom-32 right-3 z-[1050] rounded-[8px] border border-white/15 bg-[#0b1220]/90 px-2 py-1.5 backdrop-blur"
+        >
+          <p className="mb-1 text-2xs font-bold uppercase tracking-wide text-slate-400">
+            Kierunki linii
+          </p>
+          <div className="flex flex-col gap-1">
+            {lineLegend.map((e) => (
+              <div key={e.color + e.label} className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-5 shrink-0 rounded-sm"
+                  style={{ background: e.color }}
+                />
+                <span className="max-w-[190px] truncate text-mini text-slate-200">{e.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Nawigacja kierowcy — karta nad mapą (działa także przy zwiniętym panelu). */}
       {driverNav && (
