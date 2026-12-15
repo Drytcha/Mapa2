@@ -62,6 +62,8 @@ export function KursowkiPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
+  // Wybór firmy (przewoźnika) kursówek: "" = wszystkie.
+  const [operatorFilter, setOperatorFilter] = useState<string>("");
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<ReturnType<typeof getDutyDetail>>(null);
   const [overlayNotice, setOverlayNotice] = useState<string | null>(null);
@@ -94,7 +96,14 @@ export function KursowkiPanel({
 
   const filtered = items.filter(
     (i) =>
-      !filter || i.duty.toLowerCase().includes(filter.toLowerCase()) || i.line.includes(filter),
+      (!filter || i.duty.toLowerCase().includes(filter.toLowerCase()) || i.line.includes(filter)) &&
+      (!operatorFilter || i.operator === operatorFilter),
+  );
+
+  /** Firmy obecne w dzisiejszym katalogu — w kolejności: ŚKA, MZUK, Inny. */
+  const opRank = (o: string) => (o === "ska" ? 0 : o === "mzuk" ? 1 : 2);
+  const operators = [...new Set(items.map((i) => i.operator))].sort(
+    (a, b) => opRank(a) - opRank(b),
   );
 
   const openCourse = (t: BrigadeTripView) => {
@@ -217,6 +226,22 @@ export function KursowkiPanel({
         aria-label="Filtr kursówek"
         className="ctl-h-9 rounded-[10px] border border-white/15 bg-white/5 px-3 text-body"
       />
+      <label className="flex items-center gap-2">
+        <span className="text-tiny uppercase text-slate-400">Firma</span>
+        <select
+          value={operatorFilter}
+          onChange={(e) => setOperatorFilter(e.target.value)}
+          aria-label="Filtr firm"
+          className="ctl-h-9 min-w-0 flex-1 rounded-[10px] border border-white/15 bg-white/5 px-2 text-body"
+        >
+          <option value="">Wszystkie firmy</option>
+          {operators.map((op) => (
+            <option key={op} value={op}>
+              {operatorLabel(op)}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className="flex gap-2">
         <Button onClick={() => downloadText("kursowki.csv", buildBrigadesCsv(filtered))}>
           Eksport CSV
