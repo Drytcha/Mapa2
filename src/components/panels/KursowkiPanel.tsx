@@ -159,10 +159,6 @@ export function KursowkiPanel({
     <div className="flex flex-col gap-3 p-3">
       <div>
         <p className="text-lg2 font-bold">Kursówki i brygady</p>
-        <p className="text-mini text-slate-400">
-          Własny roster wyprowadzony z GTFS (block_id) i sygnału GPS — bez zewnętrznych baz.
-          Przewoźnik (MZUK / ŚKA) z podziału „1 - SKA” / „2 - MZUK” per typ dnia.
-        </p>
       </div>
 
       {/* Dzień rozkładowy — w każdy dzień kursówki są inne. */}
