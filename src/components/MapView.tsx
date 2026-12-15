@@ -85,8 +85,8 @@ function createStopDivIcon(id: string, state: string, bearing: number | null = n
   return L.divIcon({
     className: "pin-wrap",
     html: `<span class="bus-stop${state.includes("on") ? " bus-stop--on" : ""}${state.includes("route") ? " bus-stop--route" : ""}${state.includes("used") ? " bus-stop--used" : ""}${state.includes("osm") ? " bus-stop--osm" : ""}" data-stop-id="${escapeHtml(id)}" aria-hidden="true">${busGlyph}${bearing === null ? "" : `<span class="bus-stop-direction" style="--stop-bearing:${bearing}deg"></span>`}</span>`,
-    iconSize: [26, 26],
-    iconAnchor: [13, 13],
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
   });
 }
 
