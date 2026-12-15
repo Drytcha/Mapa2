@@ -31,6 +31,7 @@ import {
   type SidebarView,
 } from "./lib/stores/sidebarNavigation";
 import { ensureGtfsSeeded, getGtfsStore, getLineRouteGeometry } from "./lib/engine/gtfsStore";
+import { navStatus, type DriverNav } from "./lib/engine/driverNav";
 import { fetchTrafficSignals } from "./lib/engine/overpass";
 import { upsertHistoryRecords } from "./lib/core/storage";
 import { warsawDateId, warsawHour, formatClock } from "./lib/core/time";
@@ -49,6 +50,9 @@ export function App() {
   >(null);
   // Pozycja markera „jazdy po kursie” (CoursePanel → MapView).
   const [courseRunMarker, setCourseRunMarker] = useState<RunMarker | null>(null);
+  // Nawigacja kierowcy: aktywna trasa kursu + pozycja GPS użytkownika.
+  const [driverNav, setDriverNav] = useState<DriverNav | null>(null);
+  const [userPos, setUserPos] = useState<{ lat: number; lon: number } | null>(null);
   const [online, setOnline] = useState(() => navigator.onLine);
   const workspace = useMapWorkspace();
 
@@ -338,6 +342,44 @@ export function App() {
     setCourseRunMarker(marker);
   }, []);
 
+  // Geolokacja działa tylko przy aktywnej nawigacji (przycisk „Nawiguj”).
+  useEffect(() => {
+    if (!driverNav) {
+      setUserPos(null);
+      return;
+    }
+    if (!navigator.geolocation) {
+      showToast("Ta przeglądarka nie udostępnia lokalizacji — nawigacja nie działa.");
+      return;
+    }
+    const watchId = navigator.geolocation.watchPosition(
+      (p) => setUserPos({ lat: p.coords.latitude, lon: p.coords.longitude }),
+      () => showToast("Brak zgody na lokalizację — włącz GPS i zgodę dla tej strony."),
+      { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 },
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [driverNav, showToast]);
+
+  // Na telefonie panel zakrywa całą mapę — po pokazaniu trasy / starcie jazdy
+  // zwijamy panel, żeby było widać mapę; jazda i nawigacja trwają dalej
+  // (panel jest tylko ukryty, nie odmontowany).
+  const hidePanelOnMobile = useCallback(() => {
+    if (window.innerWidth < 1024) useSidebarNavigation.getState().setOpen(false);
+  }, []);
+
+  const handleStartNav = useCallback(
+    (nav: DriverNav) => {
+      setDriverNav(nav);
+      hidePanelOnMobile();
+    },
+    [hidePanelOnMobile],
+  );
+
+  // Status nawigacji dla karty na mapie (przeliczany przy każdym renderze —
+  // pozycja GPS odświeża się co kilka sekund).
+  const navNow =
+    driverNav && userPos ? navStatus(driverNav, userPos.lat, userPos.lon, Date.now()) : null;
+
   // Widok z raila ma pierwszeństwo nad selekcją na mapie (przystanek/pojazd/
   // odjazd) — wybór w panelu bocznym nie może blokować innych paneli.
   const panelView: SidebarView = view;
@@ -355,6 +397,7 @@ export function App() {
         routeCoords={workspace.routeCoords}
         brigadeOverlay={brigadeOverlay}
         runMarker={courseRunMarker}
+        userPos={userPos}
         waypoints={workspace.waypoints}
         signals={workspace.signals}
         showSignals={visibility.signals}
@@ -365,6 +408,57 @@ export function App() {
         onRemoveWaypoint={workspace.removeWaypoint}
         mapRef={mapRef}
       />
+
+      {/* Nawigacja kierowcy — karta nad mapą (działa także przy zwiniętym panelu). */}
+      {driverNav && (
+        <div
+          data-testid="driver-nav-card"
+          className="fixed bottom-14 left-14 right-3 z-[1200] rounded-[12px] border border-emerald-500/40 bg-[#0b1220]/95 p-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.5)] backdrop-blur sm:left-auto sm:right-3 sm:w-[330px]"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-mini font-bold text-emerald-300">🧭 {driverNav.title}</p>
+            <button
+              type="button"
+              aria-label="Zakończ nawigację"
+              onClick={() => setDriverNav(null)}
+              className="rounded px-1.5 text-slate-400 hover:bg-white/10"
+            >
+              ✕
+            </button>
+          </div>
+          {navNow ? (
+            <div className="mt-1 flex flex-col gap-0.5 text-2xs text-slate-200">
+              <span>
+                <span className="text-slate-400">Kolejny przystanek:</span>{" "}
+                <strong>{navNow.nextStopName}</strong>{" "}
+                <span className="text-slate-400">
+                  (
+                  {navNow.distToNextM >= 1000
+                    ? `${(navNow.distToNextM / 1000).toFixed(1)} km`
+                    : `${Math.round(navNow.distToNextM)} m`}
+                  )
+                </span>
+              </span>
+              <span>
+                <span className="text-slate-400">Do końca:</span>{" "}
+                {(navNow.remainingM / 1000).toFixed(1)} km ·{" "}
+                <span className="text-slate-400">ETA</span>{" "}
+                <strong className="font-mono">{formatClock(navNow.etaMs)}</strong>
+              </span>
+              <span>
+                <span className="text-slate-400">Opóźnienie względem rozkładu:</span>{" "}
+                <strong className={navNow.delayMin > 0 ? "text-amber-300" : "text-emerald-300"}>
+                  {navNow.delayMin > 0 ? `+${navNow.delayMin}` : navNow.delayMin} min
+                </strong>
+              </span>
+            </div>
+          ) : (
+            <p className="mt-1 text-2xs text-slate-400">
+              Ustalam pozycję GPS… (potrzebna zgoda na lokalizację)
+            </p>
+          )}
+        </div>
+      )}
 
       {/* HUD: status floty */}
       <div
@@ -511,6 +605,8 @@ export function App() {
             activeOverlayTitle={brigadeOverlay?.title ?? null}
             onShowOverlay={handleShowCourseOverlay}
             onRunMarker={handleRunMarker}
+            onStartNav={handleStartNav}
+            onHidePanel={hidePanelOnMobile}
           />
         )}
       </MapInfoSidebar>
