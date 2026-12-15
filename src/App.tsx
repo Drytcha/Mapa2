@@ -42,6 +42,8 @@ export function App() {
   const [selectedVehicle, setSelectedVehicle] = useState<LiveBusVehicle | null>(null);
   const [selectedStop, setSelectedStop] = useState<BusStop | null>(null);
   const [selectedDeparture, setSelectedDeparture] = useState<StopDepartureItem | null>(null);
+  // Skąd otwarto przebieg kursu — po „Zamknij” wracamy tam, nie na ekran startowy.
+  const [courseFrom, setCourseFrom] = useState<SidebarView>("kursowki");
   const [toast, setToast] = useState<string | null>(null);
   const [staffLoginOpen, setStaffLoginOpen] = useState(false);
   const [brigadeOverlay, setBrigadeOverlay] = useState<
@@ -526,6 +528,7 @@ export function App() {
           <KursowkiPanel
             onPreviewCourse={(departure) => {
               setSelectedDeparture(departure);
+              setCourseFrom("kursowki");
               setView("course");
             }}
             onShowBrigadeOverlay={(overlay) =>
@@ -584,7 +587,8 @@ export function App() {
             }}
             onPreviewCourse={(item) => {
               setSelectedDeparture(item);
-              setSelectedStop(null);
+              // Zostawiamy selectedStop — po zamknięciu przebiegu wracamy do tego przystanku.
+              setCourseFrom("stop");
               setView("course");
             }}
           />
@@ -598,7 +602,9 @@ export function App() {
             departure={selectedDeparture ?? undefined}
             onClose={() => {
               setSelectedDeparture(null);
-              setView(selectedVehicle ? "bus" : "home");
+              // Po wyjściu z przebiegu kursu wracamy tam, skąd przyszliśmy
+              // (Kursówki lub karta przystanku) — nie na ekran startowy „home”.
+              setView(selectedVehicle ? "bus" : courseFrom);
             }}
             activeOverlayTitle={brigadeOverlay?.title ?? null}
             onShowOverlay={handleShowCourseOverlay}

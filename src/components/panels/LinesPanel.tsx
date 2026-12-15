@@ -14,9 +14,12 @@ import { downloadText } from "../../lib/engine/dutyRoster";
 import { distanceM } from "../../lib/core/geo";
 import { serviceDateId } from "../../lib/core/time";
 import type { GtfsLineItem, RouteQualityIssue, ScheduleDiffResult } from "../../lib/types";
+import { useRolePreferences } from "../../lib/stores/rolePreferences";
 import { Button, EmptyState, FieldLabel, Pill } from "../UI";
 
 export function LinesPanel({ onShowLine }: { onShowLine: (line: string) => void }) {
+  // Audyt tras (błędy/ostrzeżenia geometrii) — wyłącznie dla planisty.
+  const role = useRolePreferences((s) => s.role);
   const [lines, setLines] = useState<GtfsLineItem[]>([]);
   const [auditLine, setAuditLine] = useState<string | null>(null);
   const [issues, setIssues] = useState<RouteQualityIssue[]>([]);
@@ -144,12 +147,14 @@ export function LinesPanel({ onShowLine }: { onShowLine: (line: string) => void 
                 {l.trips} kursów · {l.variants} wariantów
               </span>
             </button>
-            <div className="mt-1 flex gap-1">
-              <Button variant="secondary" onClick={() => runAudit(l.line)}>
-                {auditLine === l.line ? "Ukryj audyt" : "Audyt trasy"}
-              </Button>
-            </div>
-            {auditLine === l.line && (
+            {role === "planner" && (
+              <div className="mt-1 flex gap-1">
+                <Button variant="secondary" onClick={() => runAudit(l.line)}>
+                  {auditLine === l.line ? "Ukryj audyt" : "Audyt trasy"}
+                </Button>
+              </div>
+            )}
+            {role === "planner" && auditLine === l.line && (
               <div className="mb-1 rounded-[8px] border border-white/10 bg-white/5 p-2">
                 {issues.length === 0 ? (
                   <p className="text-mini text-emerald-300">
@@ -179,47 +184,49 @@ export function LinesPanel({ onShowLine }: { onShowLine: (line: string) => void 
         ))}
       </ul>
 
-      {/* Diff rozkładu (5.10) */}
-      <div className="flex flex-col gap-2 rounded-[10px] border border-white/10 bg-white/5 p-3">
-        <p className="text-body font-semibold">Porównaj rozkład (diff)</p>
-        <p className="text-tiny text-slate-500">
-          Wczytaj drugą paczkę .zip GTFS — porównamy kursy dnia rozkładowego (dodane/usunięte/
-          zmienione).
-        </p>
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".zip"
-          aria-label="Paczka GTFS do porównania"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void compareSchedule(f);
-          }}
-          className="text-mini"
-        />
-        {cmpFileName && <p className="text-mini text-slate-400">Plik: {cmpFileName}</p>}
-        {diffMsg && <p className="text-mini text-slate-300">{diffMsg}</p>}
-        {diff && (
-          <>
-            <ul className="flex flex-col gap-1">
-              {diff.lines.slice(0, 30).map((l) => (
-                <li key={l.line} className="flex justify-between text-mini">
-                  <span className="font-semibold">{l.line}</span>
-                  <span className="text-slate-400">
-                    +{l.added} −{l.removed} ~{l.changed} · bez zmian {l.unchanged}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <Button
-              variant="secondary"
-              onClick={() => downloadText("roznica-rozkladu.csv", buildScheduleDiffCsv(diff))}
-            >
-              Pobierz diff (CSV)
-            </Button>
-          </>
-        )}
-      </div>
+      {/* Diff rozkładu (5.10) — audyt, wyłącznie dla planisty. */}
+      {role === "planner" && (
+        <div className="flex flex-col gap-2 rounded-[10px] border border-white/10 bg-white/5 p-3">
+          <p className="text-body font-semibold">Porównaj rozkład (diff)</p>
+          <p className="text-tiny text-slate-500">
+            Wczytaj drugą paczkę .zip GTFS — porównamy kursy dnia rozkładowego (dodane/usunięte/
+            zmienione).
+          </p>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".zip"
+            aria-label="Paczka GTFS do porównania"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void compareSchedule(f);
+            }}
+            className="text-mini"
+          />
+          {cmpFileName && <p className="text-mini text-slate-400">Plik: {cmpFileName}</p>}
+          {diffMsg && <p className="text-mini text-slate-300">{diffMsg}</p>}
+          {diff && (
+            <>
+              <ul className="flex flex-col gap-1">
+                {diff.lines.slice(0, 30).map((l) => (
+                  <li key={l.line} className="flex justify-between text-mini">
+                    <span className="font-semibold">{l.line}</span>
+                    <span className="text-slate-400">
+                      +{l.added} −{l.removed} ~{l.changed} · bez zmian {l.unchanged}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <Button
+                variant="secondary"
+                onClick={() => downloadText("roznica-rozkladu.csv", buildScheduleDiffCsv(diff))}
+              >
+                Pobierz diff (CSV)
+              </Button>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Kreator własnej linii GTFS (5.10) */}
       <div className="flex flex-col gap-2 rounded-[10px] border border-white/10 bg-white/5 p-3">
