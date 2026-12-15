@@ -21,6 +21,8 @@ interface MapViewProps {
   routeCoords: Array<[number, number]>;
   /** Warianty trasy brygady (kursówki) — wszystkie shapes jej kursów. */
   brigadeOverlay: import("../lib/engine/gtfsStore").BrigadeShapeOverlay | null;
+  /** Marker „jazdy po kursie” — aktualna pozycja na trasie (null = brak). */
+  runMarker: { lat: number; lon: number; color: string } | null;
   waypoints: Array<[number, number]>;
   signals: TrafficSignalIntersection[];
   onSelectStop: (stop: BusStop) => void;
@@ -130,6 +132,7 @@ export function MapView({
   selectedStopId,
   routeCoords,
   brigadeOverlay,
+  runMarker,
   waypoints,
   signals,
   onSelectStop,
@@ -156,6 +159,7 @@ export function MapView({
   const vehiclesLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.Polyline | null>(null);
   const brigadeLayerRef = useRef<L.LayerGroup | null>(null);
+  const runMarkerRef = useRef<L.CircleMarker | null>(null);
   const waypointLayerRef = useRef<L.LayerGroup | null>(null);
   const signalLayerRef = useRef<L.LayerGroup | null>(null);
   const callbacksRef = useRef({
@@ -614,6 +618,28 @@ export function MapView({
     brigadeLayerRef.current = layer;
     if (first) map.fitBounds(first.getBounds(), { padding: [36, 36] });
   }, [brigadeOverlay, mapRef]);
+
+  // Marker „jazdy po kursie” — przesuwa się po przystankach bez ponownego
+  // dopasowania widoku (mapa zostaje tam, gdzie trasa została pokazana).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (runMarkerRef.current) {
+      runMarkerRef.current.remove();
+      runMarkerRef.current = null;
+    }
+    if (!runMarker) return;
+    const marker = L.circleMarker([runMarker.lat, runMarker.lon], {
+      radius: 9,
+      color: "#0b1220",
+      weight: 3,
+      fillColor: runMarker.color || "#10b981",
+      fillOpacity: 1,
+    })
+      .bindTooltip("Jazda po kursie", { direction: "top", offset: [0, -6] })
+      .addTo(map);
+    runMarkerRef.current = marker;
+  }, [runMarker, mapRef]);
 
   // Waypointy edytora tras (przeciągalne, numerowane).
   useEffect(() => {

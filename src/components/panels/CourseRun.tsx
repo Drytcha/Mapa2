@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { BusFront, CircleDot, Flag, Loader2 } from "lucide-react";
 import {
   buildTripProgress,
@@ -22,6 +23,7 @@ export function CourseRun({
   delaySeconds,
   isRealtime,
   compact = false,
+  focusIndex = null,
   emptyLabel = "Brak danych o przystankach tego kursu.",
 }: {
   stops: Parameters<typeof buildTripProgress>[0];
@@ -32,9 +34,19 @@ export function CourseRun({
   isRealtime: boolean;
   /** Mniejsza lista w karcie, aby zostawić więcej miejsca na mapę. */
   compact?: boolean;
+  /** Indeks przystanku podświetlonego podczas „jazdy po kursie” (null = brak). */
+  focusIndex?: number | null;
   emptyLabel?: string;
 }) {
   const rows = buildTripProgress(stops, { delaySeconds, isRealtime, complete, estimated });
+  const listRef = useRef<HTMLUListElement>(null);
+  // Podczas jazdy po kursie podświetlony przystanek ma pozostać w widoku
+  // listy (scroll wyłącznie wewnątrz tej listy — bez przewijania strony).
+  useEffect(() => {
+    if (focusIndex == null) return;
+    const el = listRef.current?.children[focusIndex] as HTMLElement | undefined;
+    el?.scrollIntoView({ block: "nearest" });
+  }, [focusIndex]);
   if (!rows.length) {
     return (
       <p className="py-2 text-mini text-slate-400">
@@ -68,15 +80,17 @@ export function CourseRun({
         </p>
       )}
       <ul
-        className={cn("mt-1.5 overflow-y-auto pr-1", compact ? "" : "max-h-[260px]")}
+        ref={listRef}
+        className={cn("mt-1.5 overflow-y-auto pr-1", compact ? "" : "max-h-[58vh]")}
         aria-label="Przebieg kursu — wszystkie przystanki"
       >
-        {rows.map((row) => (
+        {rows.map((row, idx) => (
           <TripRow
             key={row.key}
             row={row}
             isLast={row === rows[rows.length - 1]}
             compact={compact}
+            focused={focusIndex === idx}
           />
         ))}
       </ul>
@@ -113,10 +127,13 @@ function TripRow({
   row,
   isLast,
   compact,
+  focused = false,
 }: {
   row: TripStopRow;
   isLast: boolean;
   compact: boolean;
+  /** Podświetlenie aktywnego przystanku podczas „jazdy po kursie”. */
+  focused?: boolean;
 }) {
   const passed = row.status === "passed";
   const isCurrent = row.status === "current";
@@ -126,9 +143,11 @@ function TripRow({
     <li
       data-testid="trip-stop"
       data-status={row.status}
+      data-focused={focused ? "1" : undefined}
       className={cn(
         "relative flex items-start gap-1.5 py-[3px] pl-0.5 text-mini",
         passed && "opacity-55",
+        focused && "rounded-[6px] bg-emerald-500/15 ring-1 ring-inset ring-emerald-400/50",
       )}
     >
       <span aria-hidden="true" className="relative flex w-3 shrink-0 justify-center self-stretch">

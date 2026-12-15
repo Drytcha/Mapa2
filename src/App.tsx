@@ -4,7 +4,7 @@ import { MapView } from "./components/MapView";
 import { MapInfoSidebar } from "./components/MapInfoSidebar";
 import { BusCard } from "./components/panels/BusCard";
 import { StopCard } from "./components/panels/StopCard";
-import { CoursePanel } from "./components/panels/CoursePanel";
+import { CoursePanel, type RunMarker } from "./components/panels/CoursePanel";
 import { KursowkiPanel } from "./components/panels/KursowkiPanel";
 import { FeedHistoryPanel } from "./components/panels/FeedHistoryPanel";
 import { StaffLoginDialog } from "./components/StaffLoginDialog";
@@ -48,6 +48,8 @@ export function App() {
   const [brigadeOverlay, setBrigadeOverlay] = useState<
     import("./lib/engine/gtfsStore").BrigadeShapeOverlay | null
   >(null);
+  // Pozycja markera „jazdy po kursie” (CoursePanel → MapView).
+  const [courseRunMarker, setCourseRunMarker] = useState<RunMarker | null>(null);
   const [online, setOnline] = useState(() => navigator.onLine);
   const workspace = useMapWorkspace();
 
@@ -324,6 +326,19 @@ export function App() {
     [handleShowLine, showToast],
   );
 
+  // Overlay trasy kursu (CoursePanel): ten sam przełącznik „Na mapie / Zdejmij”
+  // co w kursówkach — drugi klik na ten sam kurs zdejmuje.
+  const handleShowCourseOverlay = useCallback(
+    (overlay: import("./lib/engine/gtfsStore").BrigadeShapeOverlay) => {
+      setBrigadeOverlay((prev) => (prev?.title === overlay.title ? null : overlay));
+    },
+    [],
+  );
+
+  const handleRunMarker = useCallback((marker: RunMarker | null) => {
+    setCourseRunMarker(marker);
+  }, []);
+
   // Widok z raila ma pierwszeństwo nad selekcją na mapie (przystanek/pojazd/
   // odjazd) — wybór w panelu bocznym nie może blokować innych paneli.
   const panelView: SidebarView = view;
@@ -340,6 +355,7 @@ export function App() {
         selectedStopId={selectedStop?.id ?? null}
         routeCoords={workspace.routeCoords}
         brigadeOverlay={brigadeOverlay}
+        runMarker={courseRunMarker}
         waypoints={workspace.waypoints}
         signals={workspace.signals}
         showSignals={visibility.signals}
@@ -494,6 +510,9 @@ export function App() {
               setSelectedDeparture(null);
               setView(selectedVehicle ? "bus" : "home");
             }}
+            activeOverlayTitle={brigadeOverlay?.title ?? null}
+            onShowOverlay={handleShowCourseOverlay}
+            onRunMarker={handleRunMarker}
           />
         )}
       </MapInfoSidebar>
