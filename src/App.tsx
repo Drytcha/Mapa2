@@ -15,7 +15,6 @@ import { HistoryPanel } from "./components/panels/HistoryPanel";
 import { LinesPanel } from "./components/panels/LinesPanel";
 import { MileagePanel } from "./components/panels/MileagePanel";
 import { SettingsPanel } from "./components/panels/SettingsPanel";
-import { VisibilityPanel } from "./components/panels/VisibilityPanel";
 import { FavoritesPanel } from "./components/panels/FavoritesPanel";
 import { Toast, Pill } from "./components/UI";
 import { useLiveFleetState } from "./lib/hooks/useLiveFleetState";
@@ -540,7 +539,6 @@ export function App() {
         {panelView === "history" && <HistoryPanel />}
         {panelView === "lines" && <LinesPanel onShowLine={handleShowLine} />}
         {panelView === "favorites" && <FavoritesPanel />}
-        {panelView === "visibility" && <VisibilityPanel />}
         {panelView === "settings" && <SettingsPanel onRoleChange={(_r, msg) => showToast(msg)} />}
         {panelView === "home" && (
           <div className="flex flex-col gap-3 p-3">

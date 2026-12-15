@@ -23,10 +23,23 @@ export function SettingsPanel({
   const theme = useRolePreferences((s) => s.theme);
   const mapStyle = useRolePreferences((s) => s.mapStyle);
   const textScale = useRolePreferences((s) => s.textScale);
+  const visibility = useRolePreferences((s) => s.visibility);
+  const setVisibility = useRolePreferences((s) => s.setVisibility);
   const setRole = useRolePreferences((s) => s.setRole);
   const setTheme = useRolePreferences((s) => s.setTheme);
   const setMapStyle = useRolePreferences((s) => s.setMapStyle);
   const setTextScale = useRolePreferences((s) => s.setTextScale);
+
+  // Ustawienia widoku — co ma być widoczne na mapie (dawny panel „Widoczność”).
+  const visibilityItems: Array<{ key: keyof typeof visibility; label: string }> = [
+    { key: "stops", label: "Przystanki" },
+    { key: "buses", label: "Autobusy na żywo" },
+    { key: "signals", label: "Sygnalizacja świetlna" },
+    { key: "turnarounds", label: "Miejsca zawracania" },
+    { key: "showDuty", label: "Kursówka na markerze" },
+    { key: "showVehicleNo", label: "Numer wozu na markerze" },
+    { key: "showSpeed", label: "Prędkość na markerze" },
+  ];
 
   const [ghOwner, setGhOwner] = useState(() => loadPublishConfig()?.owner ?? "");
   const [ghRepo, setGhRepo] = useState(() => loadPublishConfig()?.repo ?? "");
@@ -117,6 +130,20 @@ export function SettingsPanel({
             </option>
           ))}
         </select>
+      </div>
+      <div className="flex flex-col gap-2">
+        <FieldLabel>Ustawienia widoku — widoczność na mapie</FieldLabel>
+        {visibilityItems.map((item) => (
+          <label key={item.key} className="flex items-center justify-between gap-2 text-body">
+            <FieldLabel>{item.label}</FieldLabel>
+            <input
+              type="checkbox"
+              checked={visibility[item.key]}
+              onChange={(e) => setVisibility({ [item.key]: e.target.checked })}
+              aria-label={item.label}
+            />
+          </label>
+        ))}
       </div>
       <Button
         variant="secondary"
