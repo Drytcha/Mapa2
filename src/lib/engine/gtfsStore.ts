@@ -452,6 +452,8 @@ export interface LineVariantShape {
   coords: Array<[number, number]>;
   /** Częstość: ile kursów dnia rozkładowego używa tego shape'a. */
   trips: number;
+  /** Kierunek: dominujący headsign wśród kursów tego shape'a. */
+  headsign: string;
 }
 
 /**
@@ -460,20 +462,71 @@ export interface LineVariantShape {
  * z kodowaniem częstości kolorem.
  */
 export function getLineVariantShapes(store: GtfsMemoryStore, line: string): LineVariantShape[] {
-  const tripsPerShape = new Map<string, number>();
+  const shapeStats = new Map<string, { trips: number; signs: Map<string, number> }>();
   for (const trip of store.trips.values()) {
     const route = store.routes.get(trip.routeId);
     if ((route?.routeShortName || trip.routeId) !== line) continue;
     if (!trip.shapeId) continue;
-    tripsPerShape.set(trip.shapeId, (tripsPerShape.get(trip.shapeId) ?? 0) + 1);
+    let st = shapeStats.get(trip.shapeId);
+    if (!st) {
+      st = { trips: 0, signs: new Map() };
+      shapeStats.set(trip.shapeId, st);
+    }
+    st.trips += 1;
+    const sign = trip.headsign || "";
+    st.signs.set(sign, (st.signs.get(sign) ?? 0) + 1);
   }
   const out: LineVariantShape[] = [];
-  for (const [shapeId, trips] of tripsPerShape) {
+  for (const [shapeId, st] of shapeStats) {
     const shape = store.shapes.get(shapeId);
-    if (shape && shape.length >= 2)
-      out.push({ coords: shape.map((p) => [p.lat, p.lon] as [number, number]), trips });
+    if (!shape || shape.length < 2) continue;
+    let headsign = "";
+    let best = -1;
+    for (const [sign, n] of st.signs) {
+      if (n > best) {
+        best = n;
+        headsign = sign;
+      }
+    }
+    out.push({
+      coords: shape.map((p) => [p.lat, p.lon] as [number, number]),
+      trips: st.trips,
+      headsign,
+    });
   }
   out.sort((a, b) => b.trips - a.trips);
+  return out;
+}
+
+/** Punkt przystanku na mapie. */
+export interface LineStopPoint {
+  name: string;
+  lat: number;
+  lon: number;
+}
+
+/**
+ * Unikalne przystanki wszystkich kursów linii (oba kierunki) —
+ * do kropek na mapie przy rysowaniu trasy linii.
+ * (Osobno niż `getLineStops` — tam: kolejność pierwszego kursu, audyt.)
+ */
+export function getLineStopPoints(store: GtfsMemoryStore, line: string): LineStopPoint[] {
+  const seen = new Set<string>();
+  const out: LineStopPoint[] = [];
+  for (const [tripId, times] of store.stopTimes) {
+    const trip = store.trips.get(tripId);
+    if (!trip) continue;
+    const route = store.routes.get(trip.routeId);
+    if ((route?.routeShortName || trip.routeId) !== line) continue;
+    for (const t of times) {
+      const stop = store.stops.get(t.stopId);
+      if (!stop) continue;
+      const key = `${stop.stopName}|${stop.stopLat.toFixed(5)}|${stop.stopLon.toFixed(5)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ name: stop.stopName, lat: stop.stopLat, lon: stop.stopLon });
+    }
+  }
   return out;
 }
 
