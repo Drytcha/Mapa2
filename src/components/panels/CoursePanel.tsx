@@ -229,12 +229,19 @@ export function CoursePanel({
       </div>
       {vehicle && (
         <p className="text-mini text-slate-400">
-          Linia {vehicle.routeName} · wóz {vehicle.vehicleId} · {vehicle.headsign || ""}
+          Linia {vehicle.routeName} · wóz {vehicle.vehicleId} ·{" "}
+          {stops.length > 0
+            ? `${stops[0].name} → ${stops[stops.length - 1].name}`
+            : vehicle.headsign || ""}
         </p>
       )}
       {departure && (
         <p className="text-mini text-slate-400">
-          Linia {departure.routeShort} · {departure.headsign} · {departure.clock}
+          Linia {departure.routeShort} ·{" "}
+          {stops.length > 0
+            ? `${stops[0].name} → ${stops[stops.length - 1].name}`
+            : departure.headsign}{" "}
+          · {departure.clock}
         </p>
       )}
       {!vehicle && !departure ? (

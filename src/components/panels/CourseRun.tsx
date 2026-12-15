@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { BusFront, CircleDot, Flag, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import {
   buildTripProgress,
   describeStopDelta,
@@ -88,6 +88,7 @@ export function CourseRun({
           <TripRow
             key={row.key}
             row={row}
+            index={idx}
             isLast={row === rows[rows.length - 1]}
             compact={compact}
             focused={focusIndex === idx}
@@ -131,11 +132,14 @@ export function CourseRun({
 
 function TripRow({
   row,
+  index,
   isLast,
   compact,
   focused = false,
 }: {
   row: TripStopRow;
+  /** Numer przystanku w kursie (1..N) — spis treści trasy. */
+  index: number;
   isLast: boolean;
   compact: boolean;
   /** Podświetlenie aktywnego przystanku podczas „jazdy po kursie”. */
@@ -156,27 +160,33 @@ function TripRow({
         focused && "rounded-[6px] bg-emerald-500/15 ring-1 ring-inset ring-emerald-400/50",
       )}
     >
-      <span aria-hidden="true" className="relative flex w-3 shrink-0 justify-center self-stretch">
+      <span aria-hidden="true" className="relative flex w-4 shrink-0 justify-center self-stretch">
         {!isLast && (
           <span
             className={cn(
-              "absolute left-1/2 top-2 h-[calc(100%-2px)] w-px -translate-x-1/2",
+              "absolute left-1/2 top-3 h-[calc(100%-3px)] w-px -translate-x-1/2",
               passed ? "bg-white/15" : "bg-emerald-600/40",
             )}
           />
         )}
-        {isCurrent ? (
-          <BusFront className="relative z-10 mt-px h-3 w-3 rounded-full bg-emerald-600 p-[1.5px] text-white" />
-        ) : isFinal ? (
-          <Flag className="relative z-10 mt-px h-2.5 w-2.5 text-emerald-300" />
-        ) : (
-          <CircleDot
-            className={cn(
-              "relative z-10 mt-px h-2.5 w-2.5 bg-[#0b1220]",
-              isNext ? "text-emerald-400" : passed ? "text-slate-500" : "text-emerald-300/60",
-            )}
-          />
-        )}
+        {/* Numer przystanku (1..N) — kolor koduje stan przejazdu. */}
+        <span
+          data-stop-no={index + 1}
+          className={cn(
+            "relative z-10 mt-0.5 flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-extrabold leading-none",
+            passed && "bg-white/15 text-slate-400",
+            isNext && "bg-emerald-600 text-white",
+            isCurrent && "bg-emerald-500 text-white ring-2 ring-white/40",
+            isFinal && !passed && "bg-[#0b1220] text-slate-300 ring-1 ring-slate-400/60",
+            !passed &&
+              !isNext &&
+              !isCurrent &&
+              !isFinal &&
+              "bg-[#0b1220] text-emerald-300 ring-1 ring-emerald-400/50",
+          )}
+        >
+          {index + 1}
+        </span>
       </span>
       <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
         <span

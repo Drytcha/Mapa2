@@ -15,6 +15,8 @@ interface RoleState {
   theme: ThemeMode;
   mapStyle: MapStyle;
   textScale: TextScale;
+  /** Wybrany filtr firmy w kursówkach ("" = wszystkie) — zapamiętywany. */
+  kursowkiOperator: string;
   visibility: {
     stops: boolean;
     buses: boolean;
@@ -28,6 +30,7 @@ interface RoleState {
   setTheme: (t: ThemeMode) => void;
   setMapStyle: (s: MapStyle) => void;
   setTextScale: (s: TextScale) => void;
+  setKursowkiOperator: (v: string) => void;
   setVisibility: (patch: Partial<RoleState["visibility"]>) => void;
 }
 
@@ -52,6 +55,7 @@ export const useRolePreferences = create<RoleState>((set) => ({
   theme: load<ThemeMode>("mapplaner.theme", "dark"),
   mapStyle: load<MapStyle>("mapplaner.mapStyle", "dark"),
   textScale: load<TextScale>("mapplaner.textScale", "default"),
+  kursowkiOperator: load<string>("mapplaner.kursowkiOperator", ""),
   visibility: load("mapplaner.visibility.v3", {
     stops: true,
     buses: true,
@@ -73,6 +77,10 @@ export const useRolePreferences = create<RoleState>((set) => ({
   setMapStyle: (mapStyle) => {
     save("mapplaner.mapStyle", mapStyle);
     set({ mapStyle });
+  },
+  setKursowkiOperator: (kursowkiOperator) => {
+    save("mapplaner.kursowkiOperator", kursowkiOperator);
+    set({ kursowkiOperator });
   },
   setTextScale: (textScale) => {
     save("mapplaner.textScale", textScale);
