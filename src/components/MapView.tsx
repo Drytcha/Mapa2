@@ -600,9 +600,15 @@ export function MapView({
     const layer = L.layerGroup();
     const color = brigadeOverlay.color || "#10b981";
     let first: L.Polyline | null = null;
-    for (const path of brigadeOverlay.polylines) {
+    for (let i = 0; i < brigadeOverlay.polylines.length; i++) {
+      const path = brigadeOverlay.polylines[i];
       if (path.length < 2) continue;
-      const line = L.polyline(path, { color, weight: 5, opacity: 0.85 });
+      // Kolor per wariant (np. trasa linii: główna ciemna, rzadkie wyblakłe).
+      const line = L.polyline(path, {
+        color: brigadeOverlay.polylineColors?.[i] ?? color,
+        weight: 5,
+        opacity: 0.85,
+      });
       if (!first) first = line;
       line.addTo(layer);
     }

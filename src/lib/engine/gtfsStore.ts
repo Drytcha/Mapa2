@@ -301,6 +301,8 @@ export interface BrigadeShapeOverlay {
   title: string;
   color: string;
   polylines: Array<[number, number][]>;
+  /** Opcjonalne kolory per polyline (np. częstość wariantu trasy linii). */
+  polylineColors?: string[];
   stops: Array<{ name: string; lat: number; lon: number }>;
 }
 
@@ -443,6 +445,36 @@ export function getLineRouteGeometry(
     }
   }
   return coords;
+}
+
+/** Jeden wariant (shape) trasy linii z liczbą kursów, które nim jeżdżą. */
+export interface LineVariantShape {
+  coords: Array<[number, number]>;
+  /** Częstość: ile kursów dnia rozkładowego używa tego shape'a. */
+  trips: number;
+}
+
+/**
+ * Wszystkie warianty geometrii linii posortowane od najczęściej
+ * uczęszczanego (główny) do najrzadszego — do rysowania na mapie
+ * z kodowaniem częstości kolorem.
+ */
+export function getLineVariantShapes(store: GtfsMemoryStore, line: string): LineVariantShape[] {
+  const tripsPerShape = new Map<string, number>();
+  for (const trip of store.trips.values()) {
+    const route = store.routes.get(trip.routeId);
+    if ((route?.routeShortName || trip.routeId) !== line) continue;
+    if (!trip.shapeId) continue;
+    tripsPerShape.set(trip.shapeId, (tripsPerShape.get(trip.shapeId) ?? 0) + 1);
+  }
+  const out: LineVariantShape[] = [];
+  for (const [shapeId, trips] of tripsPerShape) {
+    const shape = store.shapes.get(shapeId);
+    if (shape && shape.length >= 2)
+      out.push({ coords: shape.map((p) => [p.lat, p.lon] as [number, number]), trips });
+  }
+  out.sort((a, b) => b.trips - a.trips);
+  return out;
 }
 
 /** Migawka rozkładu (do diffu 5.10): wszystkie kursy aktywnego dnia rozkładowego. */
