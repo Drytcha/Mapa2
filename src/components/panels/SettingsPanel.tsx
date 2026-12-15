@@ -131,20 +131,23 @@ export function SettingsPanel({
           ))}
         </select>
       </div>
-      <div className="flex flex-col gap-2">
-        <FieldLabel>Ustawienia widoku — widoczność na mapie</FieldLabel>
-        {visibilityItems.map((item) => (
-          <label key={item.key} className="flex items-center justify-between gap-2 text-body">
-            <FieldLabel>{item.label}</FieldLabel>
-            <input
-              type="checkbox"
-              checked={visibility[item.key]}
-              onChange={(e) => setVisibility({ [item.key]: e.target.checked })}
-              aria-label={item.label}
-            />
-          </label>
-        ))}
-      </div>
+      {/* Ustawienia widoku — tylko dla planisty (jak publikacja/nadpisania). */}
+      {role === "planner" && (
+        <div className="flex flex-col gap-2">
+          <FieldLabel>Ustawienia widoku — widoczność na mapie</FieldLabel>
+          {visibilityItems.map((item) => (
+            <label key={item.key} className="flex items-center justify-between gap-2 text-body">
+              <FieldLabel>{item.label}</FieldLabel>
+              <input
+                type="checkbox"
+                checked={visibility[item.key]}
+                onChange={(e) => setVisibility({ [item.key]: e.target.checked })}
+                aria-label={item.label}
+              />
+            </label>
+          ))}
+        </div>
+      )}
       <Button
         variant="secondary"
         onClick={() => {
