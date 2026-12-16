@@ -236,3 +236,23 @@ body {
     opacity: 0;
   }
 }
+
+/* Etykieta START/KONIEC trasy na overlayu — zawsze widoczna, bez hovera
+   (na telefonie to jedyny sposób, żeby od razu było wiadomo, gdzie kurs
+   się zaczyna i kończy). */
+.leaflet-tooltip.endpoint-label {
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+  background: rgba(11, 18, 32, 0.92);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  color: #f1f5f9;
+  font-family: var(--font-sans);
+  font-size: calc(10.5px * var(--text-scale, 1));
+  font-weight: 800;
+  line-height: 1.2;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.leaflet-tooltip.endpoint-label::before {
+  display: none;
+}

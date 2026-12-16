@@ -370,6 +370,14 @@ export function getBrigadeShapeOverlay(
     const trip = store.trips.get(tripId);
     if (!trip) continue;
     const sts = store.stopTimes.get(tripId) ?? [];
+    // Przystanki kursu — ZAWSZE, niezależnie od geometrii shapes (po `continue`
+    // przy shape'ach brakowało ich w overlayu: brak kropek i etykiet start/meta).
+    for (const st of sts) {
+      if (stopMap.has(st.stopId)) continue;
+      const stop = store.stops.get(st.stopId);
+      if (stop)
+        stopMap.set(st.stopId, { name: stop.stopName, lat: stop.stopLat, lon: stop.stopLon });
+    }
     const sid = effShapeId(store, tripId, trip);
     if (sid) {
       const shape = store.shapes.get(sid);
@@ -398,12 +406,6 @@ export function getBrigadeShapeOverlay(
           polylines.push(path);
         }
       }
-    }
-    for (const st of sts) {
-      if (stopMap.has(st.stopId)) continue;
-      const stop = store.stops.get(st.stopId);
-      if (stop)
-        stopMap.set(st.stopId, { name: stop.stopName, lat: stop.stopLat, lon: stop.stopLon });
     }
   }
 

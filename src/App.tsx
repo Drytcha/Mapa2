@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type L from "leaflet";
 import { MapView } from "./components/MapView";
 import { MapInfoSidebar } from "./components/MapInfoSidebar";
 import { BusCard } from "./components/panels/BusCard";
 import { StopCard } from "./components/panels/StopCard";
 import { CoursePanel, type RunMarker } from "./components/panels/CoursePanel";
+import { CourseNavHud } from "./components/CourseNavHud";
 import { KursowkiPanel } from "./components/panels/KursowkiPanel";
 import { FeedHistoryPanel } from "./components/panels/FeedHistoryPanel";
 import { StaffLoginDialog } from "./components/StaffLoginDialog";
@@ -31,6 +32,7 @@ import {
   startViewForRole,
   type SidebarView,
 } from "./lib/stores/sidebarNavigation";
+import { useCoursePlayback } from "./lib/stores/coursePlayback";
 import {
   ensureGtfsSeeded,
   getGtfsStore,
@@ -502,9 +504,19 @@ export function App() {
     [],
   );
 
-  const handleRunMarker = useCallback((marker: RunMarker | null) => {
-    setCourseRunMarker(marker);
-  }, []);
+  // Marker „jazdy po kursie” na mapie — pozycja aktualnego przystanku
+  // ze sklepu odtwarzania (HUD działa też po zwinięciu panelu kursu).
+  const playbackIndex = useCoursePlayback((s) => s.index);
+  const playbackStops = useCoursePlayback((s) => s.stops);
+  const playbackColor = useCoursePlayback((s) => s.meta?.color);
+  useEffect(() => {
+    const s = playbackStops[playbackIndex];
+    setCourseRunMarker(
+      s && s.lat != null && s.lon != null
+        ? { lat: s.lat, lon: s.lon, color: playbackColor || "#10b998" }
+        : null,
+    );
+  }, [playbackIndex, playbackStops, playbackColor]);
 
   // Geolokacja z automatu przy starcie (jak stara wersja — useUserLocation
   // autoStart): pytamy o zgodę bez klikania i śledzimy pozycję na bieżąco —
@@ -595,10 +607,28 @@ export function App() {
     if (panelView !== "lineFix" && panelView !== "newRoutes") shapeEditor.cancel();
   }, [panelView, shapeEditor]);
 
+  // Gdy na mapie leży trasa (overlay linii/kursu), na mapie zostają tylko
+  // przystanki leżące na niej — inne w okolicy kolidują z wyborem trasy
+  // i łatwo o pomylenie. Podgląd wariantu (bez listy przystanków) nie filtruje.
+  const mapStops = useMemo(() => {
+    const routeStops = brigadeOverlay?.stops;
+    if (!routeStops || routeStops.length === 0) return stops;
+    // Ten sam przystanek = ta sama nazwa ALBO lokalizacja (≤30 m). Nazwa
+    // ratuje okno, w którym lista bazowa jest jeszcze migawką (seed), a
+    // overlay już z GTFS — wtedy koordynaty obu źródeł mogą się różnić.
+    const onRoute = (s: { name: string; lat: number; lon: number }) =>
+      routeStops.some(
+        (r) =>
+          distanceM([s.lat, s.lon], [r.lat, r.lon]) <= 30 ||
+          s.name.trim().toLowerCase() === r.name.trim().toLowerCase(),
+      );
+    return stops.filter(onRoute);
+  }, [stops, brigadeOverlay]);
+
   return (
     <div className="relative h-screen w-full overflow-hidden bg-[#0b1220] text-slate-100">
       <MapView
-        stops={stops}
+        stops={mapStops}
         vehicles={vehicles}
         mapStyle={mapStyle}
         showStops={visibility.stops}
@@ -648,6 +678,10 @@ export function App() {
           </div>
         </div>
       )}
+
+      {/* HUD nawigacji kursu — jazda po kursie przy zwiniętym panelu
+          (na telefonie to główny interfejs podczas przejazdu). */}
+      {!driverNav && <CourseNavHud />}
 
       {/* Nawigacja kierowcy — karta nad mapą (działa także przy zwiniętym panelu). */}
       {driverNav && (
@@ -854,13 +888,15 @@ export function App() {
             departure={selectedDeparture ?? undefined}
             onClose={() => {
               setSelectedDeparture(null);
+              // Wyjście z kursu kończy odtwarzanie (HUD znika); zwinięcie
+              // panelu (bez zamykania) jazdy nie przerywa.
+              useCoursePlayback.getState().stop();
               // Po wyjściu z przebiegu kursu wracamy tam, skąd przyszliśmy
               // (Kursówki lub karta przystanku) — nie na ekran startowy „home”.
               setView(selectedVehicle ? "bus" : courseFrom);
             }}
             activeOverlayTitle={brigadeOverlay?.title ?? null}
             onShowOverlay={handleShowCourseOverlay}
-            onRunMarker={handleRunMarker}
             onStartNav={handleStartNav}
             onHidePanel={hidePanelOnMobile}
           />

@@ -11,6 +11,7 @@ import {
 } from "../../lib/engine/gtfsStore";
 import { routeColorFor } from "../../lib/engine/fleetEnrich";
 import { buildDriverNav, type DriverNav, type NavStop } from "../../lib/engine/driverNav";
+import { useCoursePlayback, type PlaybackStop } from "../../lib/stores/coursePlayback";
 import { mergeVehicleProgress } from "../../lib/liveBusProgress";
 import { serviceDateId } from "../../lib/core/time";
 import { Button } from "../UI";
@@ -38,7 +39,6 @@ export function CoursePanel({
   onClose,
   activeOverlayTitle,
   onShowOverlay,
-  onRunMarker,
   onStartNav,
   onHidePanel,
 }: {
@@ -49,8 +49,6 @@ export function CoursePanel({
   activeOverlayTitle: string | null;
   /** Pokaż/zdejmij trasę kursu na mapie (toggle po tytule w App). */
   onShowOverlay: (overlay: BrigadeShapeOverlay) => void;
-  /** Aktualizacja markera jazdy po kursie (null = brak). */
-  onRunMarker: (marker: RunMarker | null) => void;
   /** Start nawigacji kierowcy (trasa + GPS + karta na mapie). */
   onStartNav: (nav: DriverNav) => void;
   /** Ukryj panel na telefonie — mapa widoczna, jazda/nawigacja trwa dalej. */
@@ -61,17 +59,17 @@ export function CoursePanel({
   const [complete, setComplete] = useState(false);
   const [estimated, setEstimated] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [playing, setPlaying] = useState(false);
-  const [playIndex, setPlayIndex] = useState(-1);
   const [overlayNotice, setOverlayNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    // Zmiana kursu: reset jazdy i podglądu.
-    setPlaying(false);
-    setPlayIndex(-1);
     setOverlayNotice(null);
+    // Zmiana kursu: stara jazda nieaktualna. Przy samym otwarciu panelu
+    // (ten sam klucz) jazda w tle przetrwuje — HUD „Panel” wraca do niej.
+    const courseKey = departure?.tripId || vehicle?.tripId || vehicle?.vehicleId || "";
+    const pb = useCoursePlayback.getState();
+    if (pb.meta && pb.meta.key !== courseKey) pb.stop();
     void ensureGtfsSeeded().then((storeRaw) => {
       if (cancelled) return;
       const storeVal = storeRaw ?? getGtfsStore();
@@ -122,34 +120,10 @@ export function CoursePanel({
     };
   }, [vehicle, departure]);
 
-  // Odtwarzanie: kolejny przystanek co1,3 s.
-  useEffect(() => {
-    if (!playing) return;
-    const id = window.setInterval(() => {
-      setPlayIndex((i) => (i + 1 < stops.length ? i + 1 : i));
-    }, 1300);
-    return () => window.clearInterval(id);
-  }, [playing, stops.length]);
-
-  // Ostatni przystanek osiągnięty → pauza (marker zostaje na końcu).
-  useEffect(() => {
-    if (playing && playIndex >= stops.length - 1) setPlaying(false);
-  }, [playing, playIndex, stops.length]);
-
-  // Marker jazdy na mapie — pozycja aktualnego przystanku.
-  useEffect(() => {
-    if (playIndex < 0 || playIndex >= stops.length || !store) {
-      onRunMarker(null);
-      return;
-    }
-    const s = stops[playIndex];
-    const rec = s.stopId ? store.stops.get(s.stopId) : undefined;
-    onRunMarker(rec ? { lat: rec.stopLat, lon: rec.stopLon, color: overlayColor() } : null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playIndex, stops, store, onRunMarker]);
-
-  // Przy odmontowaniu panelu marker znika z mapy.
-  useEffect(() => () => onRunMarker(null), [onRunMarker]);
+  // Odtwarzanie żyje w globalnym sklepie (HUD na mapie czyta je też po
+  // zwinięciu panelu); marker jazdy wylicza App ze sklepu.
+  const playIndex = useCoursePlayback((s) => s.index);
+  const playing = useCoursePlayback((s) => s.playing);
 
   const line = departure?.routeShort || vehicle?.routeName || "";
   const overlayColor = () => departure?.routeColor || vehicle?.routeColor || routeColorFor(line);
@@ -158,6 +132,8 @@ export function CoursePanel({
     : vehicle
       ? `Kurs: linia ${vehicle.routeName}${vehicle.headsign ? ` · ${vehicle.headsign}` : ""}`
       : "";
+  // Klucz identyfikujący kurs — sklep playbacku porównuje go przy otwarciu.
+  const courseKey = departure?.tripId || vehicle?.tripId || vehicle?.vehicleId || overlayTitle;
 
   /** Trasa kursu na mapie: shapes.txt (jak brygada), fallback = linia po przystankach. */
   const showOnMap = () => {
@@ -198,25 +174,31 @@ export function CoursePanel({
       setOverlayNotice("Za mało znanych przystanków, aby nawigować ten kurs.");
       return;
     }
+    // Nawigacja (GPS) zastępuje odtwarzanie z listy.
+    useCoursePlayback.getState().stop();
     showOnMap();
     onStartNav(nav);
   };
 
   const togglePlay = () => {
-    if (!stops.length) return;
-    if (playIndex < 0 || playIndex >= stops.length - 1) {
-      setPlayIndex(0);
-      setPlaying(true);
-      // Na telefonie zwijamy panel — marker jazdy widać na mapie.
+    if (!stops.length || !store) return;
+    const pb = useCoursePlayback.getState();
+    if (pb.index < 0 || pb.index >= stops.length - 1) {
+      // Start od początku — przystanki z rozwiązanymi koordynatami (marker).
+      const resolved: PlaybackStop[] = stops.map((s) => {
+        const rec = s.stopId ? store.stops.get(s.stopId) : undefined;
+        return rec ? { name: s.name, lat: rec.stopLat, lon: rec.stopLon } : { name: s.name };
+      });
+      pb.start({ key: courseKey, title: overlayTitle, line, color: overlayColor() }, resolved);
+      // Na telefonie zwijamy panel — HUD i marker jazdy widać na mapie.
       onHidePanel();
       return;
     }
-    setPlaying((p) => !p);
+    pb.toggle();
   };
 
   const stopPlay = () => {
-    setPlaying(false);
-    setPlayIndex(-1);
+    useCoursePlayback.getState().stop();
   };
 
   return (
@@ -261,7 +243,10 @@ export function CoursePanel({
         />
       )}
       {(vehicle || departure) && stops.length > 0 && (
-        <div className="flex flex-wrap gap-2" data-testid="course-run-controls">
+        <div
+          className="flex flex-wrap gap-2 [&>button]:h-11 [&>button]:min-w-[calc(50%_-_0.25rem)] sm:[&>button]:min-w-0"
+          data-testid="course-run-controls"
+        >
           <Button variant="secondary" onClick={showOnMap}>
             <MapIcon size={14} className="mr-1 inline" />
             {activeOverlayTitle === overlayTitle ? "Zdejmij z mapy" : "Trasa na mapie"}

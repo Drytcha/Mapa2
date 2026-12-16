@@ -637,16 +637,32 @@ export function MapView({
       line.addTo(layer);
     }
     first?.bindTooltip(brigadeOverlay.title, { sticky: true, direction: "top" });
-    for (const st of brigadeOverlay.stops) {
-      L.circleMarker([st.lat, st.lon], {
-        radius: 4,
+    // Przystanki trasy: pierwszy = START (zielony), ostatni = KONIEC
+    // (czerwony) — zawsze widoczne etykiety, żeby było wiadomo, gdzie kurs
+    // się zaczyna i kończy (na telefonie bez hovera). Reszta jak dotąd.
+    const routeStops = brigadeOverlay.stops;
+    for (let i = 0; i < routeStops.length; i++) {
+      const st = routeStops[i];
+      const isStart = i === 0;
+      const isEnd = i === routeStops.length - 1;
+      const marker = L.circleMarker([st.lat, st.lon], {
+        radius: isStart || isEnd ? 7 : 4,
         color: "#0b1220",
-        weight: 1,
-        fillColor: color,
+        weight: isStart || isEnd ? 2 : 1,
+        fillColor: isStart ? "#22c55e" : isEnd ? "#ef4444" : color,
         fillOpacity: 0.95,
-      })
-        .bindTooltip(st.name, { direction: "top", offset: [0, -4] })
-        .addTo(layer);
+      });
+      if (isStart || isEnd) {
+        marker.bindTooltip(`${isStart ? "Start" : "Koniec"}: ${st.name}`, {
+          permanent: true,
+          direction: isStart ? "bottom" : "top",
+          className: "endpoint-label",
+          offset: [0, isStart ? 8 : -8],
+        });
+      } else {
+        marker.bindTooltip(st.name, { direction: "top", offset: [0, -4] });
+      }
+      marker.addTo(layer);
     }
     layer.addTo(map);
     brigadeLayerRef.current = layer;
