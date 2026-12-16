@@ -775,6 +775,8 @@ export function App() {
       >
         {panelView === "planner" && (
           <PlannerPanel
+            stops={stops}
+            setWaypoints={workspace.setWaypoints}
             onRoute={workspace.showRoute}
             waypoints={workspace.waypoints}
             pickActive={workspace.routePick}
