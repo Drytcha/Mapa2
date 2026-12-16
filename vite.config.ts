@@ -93,18 +93,13 @@ export default defineConfig(({ mode }) => {
       allowedHosts: [".e2b.app", "localhost"],
     },
     build: {
-      // Bez linków modulepreload: helper dynamicznych importów trafia do chunku
-      // vendor-pdf i wymusiłby wsteczne wstadowanie go na starcie (380 kB).
-      modulePreload: false,
       rollupOptions: {
         output: {
-          manualChunks: {
-            "vendor-react": ["react", "react-dom"],
-            "vendor-leaflet": ["leaflet"],
-            // fflate wspólne dla startu (GTFS) i jspdf — osobny chunk, żeby
-            // vendor-pdf był ładowany wyłącznie przy eksporcie PDF.
-            "vendor-fflate": ["fflate"],
-            "vendor-pdf": ["jspdf"],
+          manualChunks(id) {
+            // Keep shared import helpers out of the optional PDF bundle.
+            if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return "vendor-react";
+            if (id.includes("node_modules/leaflet/")) return "vendor-leaflet";
+            if (id.includes("node_modules/fflate/")) return "vendor-fflate";
           },
         },
       },

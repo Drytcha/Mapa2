@@ -1,3 +1,4 @@
+import { useCoursePlayback } from "../lib/stores/coursePlayback";
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -23,8 +24,6 @@ interface MapViewProps {
   routeCoords: Array<[number, number]>;
   /** Warianty trasy brygady (kursówki) — wszystkie shapes jej kursów. */
   brigadeOverlay: import("../lib/engine/gtfsStore").BrigadeShapeOverlay | null;
-  /** Marker „jazdy po kursie” — aktualna pozycja na trasie (null = brak). */
-  runMarker: { lat: number; lon: number; color: string } | null;
   /** Pozycja GPS użytkownika (nawigacja kierowcy; null = brak). */
   userPos: { lat: number; lon: number } | null;
   waypoints: Array<[number, number]>;
@@ -143,7 +142,6 @@ export function MapView({
   selectedStopId,
   routeCoords,
   brigadeOverlay,
-  runMarker,
   userPos,
   waypoints,
   signals,
@@ -674,22 +672,40 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (runMarkerRef.current) {
-      runMarkerRef.current.remove();
+    const sync = () => {
+      const { index, stops, meta } = useCoursePlayback.getState();
+      const point = stops[index];
+      if (point?.lat == null || point.lon == null) {
+        runMarkerRef.current?.remove();
+        runMarkerRef.current = null;
+        return;
+      }
+      const pos = L.latLng(point.lat, point.lon);
+      const fillColor = meta?.color || "#10b981";
+      if (runMarkerRef.current) runMarkerRef.current.setLatLng(pos).setStyle({ fillColor });
+      else
+        runMarkerRef.current = L.circleMarker(pos, {
+          radius: 9,
+          color: "#0b1220",
+          weight: 3,
+          fillColor,
+          fillOpacity: 1,
+        })
+          .bindTooltip("Symulacja kursu")
+          .addTo(map);
+      if (!map.getBounds().pad(-0.12).contains(pos))
+        map.panTo(pos, { animate: true, duration: 0.4 });
+    };
+    sync();
+    const unsubscribe = useCoursePlayback.subscribe((state, prev) => {
+      if (state.index !== prev.index || state.stops !== prev.stops) sync();
+    });
+    return () => {
+      unsubscribe();
+      runMarkerRef.current?.remove();
       runMarkerRef.current = null;
-    }
-    if (!runMarker) return;
-    const marker = L.circleMarker([runMarker.lat, runMarker.lon], {
-      radius: 9,
-      color: "#0b1220",
-      weight: 3,
-      fillColor: runMarker.color || "#10b981",
-      fillOpacity: 1,
-    })
-      .bindTooltip("Jazda po kursie", { direction: "top", offset: [0, -6] })
-      .addTo(map);
-    runMarkerRef.current = marker;
-  }, [runMarker, mapRef]);
+    };
+  }, [mapRef]);
 
   // Pozycja GPS użytkownika (nawigacja kierowcy) — bez dopasowania widoku.
   useEffect(() => {
