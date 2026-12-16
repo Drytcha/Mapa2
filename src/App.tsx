@@ -45,6 +45,7 @@ import { useShapeEditSession } from "./lib/hooks/useShapeEditSession";
 import { loadPublishConfig } from "./lib/engine/githubPublish";
 import { upsertHistoryRecords } from "./lib/core/storage";
 import { warsawDateId, warsawHour, formatClock } from "./lib/core/time";
+import { distanceM } from "./lib/core/geo";
 import type { BusStop, LiveBusVehicle, StopDepartureItem, Journey } from "./lib/types";
 import { LAYERS } from "./config/ui";
 
@@ -262,13 +263,26 @@ export function App() {
 
   const handleSelectStop = useCallback(
     (s: BusStop) => {
+      // Tryb wyboru (Start/Cel w planerze dojazdu): klik w przystanek ustawia
+      // punkt — jak stara wersja („kliknij na mapie lub na przystanku”).
+      if (workspace.pickTarget) {
+        workspace.setPicked({
+          target: workspace.pickTarget,
+          lat: s.lat,
+          lon: s.lon,
+          label: s.name,
+        });
+        workspace.setPickTarget(null);
+        showToast(`Wybrano przystanek: ${s.name}`);
+        return;
+      }
       setSelectedStop(s);
       setSelectedVehicle(null);
       setSelectedDeparture(null);
       setView("stop");
       setOpen(true);
     },
-    [setView, setOpen],
+    [workspace, showToast, setView, setOpen],
   );
 
   const handleMapClick = useCallback(
@@ -492,12 +506,54 @@ export function App() {
     setCourseRunMarker(marker);
   }, []);
 
-  // Geolokacja działa tylko przy aktywnej nawigacji (przycisk „Nawiguj”).
+  // Geolokacja z automatu przy starcie (jak stara wersja — useUserLocation
+  // autoStart): pytamy o zgodę bez klikania i śledzimy pozycję na bieżąco —
+  // niebieska kropka na mapie oraz auto-start w planerze dojazdu. Drobne
+  // drgania GPS pomijamy (emit dopiero przy ruchu ≥1,5 m), żeby każdy odczyt
+  // nie przerysowywał aplikacji. Odmowa milczy — jawne próby (nawigacja,
+  // przycisk „Moja lokalizacja”) mają własne komunikaty.
+  const lastGeoEmitRef = useRef<{ lat: number; lon: number } | null>(null);
   useEffect(() => {
-    if (!driverNav) {
-      setUserPos(null);
-      return;
-    }
+    if (!navigator.geolocation) return;
+    const watchId = navigator.geolocation.watchPosition(
+      (p) => {
+        const lat = p.coords.latitude;
+        const lon = p.coords.longitude;
+        const prev = lastGeoEmitRef.current;
+        if (prev && distanceM([prev.lat, prev.lon], [lat, lon]) < 1.5) return;
+        lastGeoEmitRef.current = { lat, lon };
+        setUserPos({ lat, lon });
+      },
+      () => undefined,
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, []);
+
+  // Auto-centrowanie raz przy pierwszej pozycji (jak stara wersja): tylko
+  // gdy GPS jest blisko przystanku (≤350 m) — nie porzucamy Wałbrzycha.
+  const autoCenteredGeoRef = useRef(false);
+  useEffect(() => {
+    if (!userPos || autoCenteredGeoRef.current) return;
+    autoCenteredGeoRef.current = true;
+    const nearStop = stops.some(
+      (s) => distanceM([userPos.lat, userPos.lon], [s.lat, s.lon]) <= 350,
+    );
+    if (!nearStop) return;
+    const map = mapRef.current;
+    // Zoom ≥15: dopiero od 14.5 renderują się klikalne przystanki
+    // (MIN_STOP_ZOOM) — bez tego „koniec na przystanku” byłby nieosiągalny.
+    if (map)
+      map.flyTo([userPos.lat, userPos.lon], Math.max(map.getZoom(), 15), {
+        duration: 0.8,
+      });
+  }, [userPos, stops]);
+
+  // Geolokacja przy aktywnej nawigacji (przycisk „Nawiguj”) — wyższa
+  // dokładność; po zakończeniu nawigacji ostatnia pozycja zostaje
+  // (kropka na mapie + planer dojazdu).
+  useEffect(() => {
+    if (!driverNav) return;
     if (!navigator.geolocation) {
       showToast("Ta przeglądarka nie udostępnia lokalizacji — nawigacja nie działa.");
       return;
@@ -701,9 +757,12 @@ export function App() {
           <TripPlannerPanel
             onPickOnMap={(target) => {
               workspace.setPickTarget(target);
-              showToast("Kliknij na mapie, aby wybrać punkt (Esc anuluje).");
+              showToast("Kliknij na mapie lub na przystanek, aby wybrać punkt (Esc anuluje).");
             }}
             onShowJourney={handleShowJourney}
+            userPos={userPos}
+            pickedFromMap={workspace.picked}
+            onPickedApplied={() => workspace.setPicked(null)}
           />
         )}
         {panelView === "mileage" && <MileagePanel />}

@@ -7,9 +7,12 @@ export function useMapWorkspace() {
   const [route, setRoute] = useState<RouteData | null>(null);
   const [routeCoords, setRouteCoords] = useState<Array<[number, number]>>([]);
   const [pickTarget, setPickTarget] = useState<"from" | "to" | null>(null);
-  const [picked, setPicked] = useState<{ target: "from" | "to"; lat: number; lon: number } | null>(
-    null,
-  );
+  const [picked, setPicked] = useState<{
+    target: "from" | "to";
+    lat: number;
+    lon: number;
+    label?: string;
+  } | null>(null);
   const [waypoints, setWaypoints] = useState<Array<[number, number]>>([]);
   const [routePick, setRoutePick] = useState(false);
   const [signals, setSignals] = useState<TrafficSignalIntersection[]>([]);
