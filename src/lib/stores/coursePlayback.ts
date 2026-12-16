@@ -40,6 +40,9 @@ interface CoursePlaybackState {
   /** Zatrzymaj i zresetuj (marker jazdy znika z mapy). */
   stop: () => void;
   /** Krok do kolejnego przystanku — wołane co TICK_MS przez interval. */
+  step: (delta: -1 | 1) => void;
+  intervalMs: number;
+  setTempo: (ms: 1300 | 3000 | 6000) => void;
   tick: () => void;
 }
 
@@ -50,6 +53,18 @@ interface CoursePlaybackState {
  * na telefonie — wtedy mapa i HUD są jedynym interfejsem).
  */
 export const useCoursePlayback = create<CoursePlaybackState>((set, get) => ({
+  intervalMs: TICK_MS,
+  setTempo: (intervalMs) => {
+    clearTimer();
+    set({ intervalMs });
+    if (get().playing) timer = setInterval(() => get().tick(), intervalMs);
+  },
+  step: (delta) => {
+    const { index, stops } = get();
+    if (index < 0) return;
+    clearTimer();
+    set({ playing: false, index: Math.max(0, Math.min(stops.length - 1, index + delta)) });
+  },
   meta: null,
   stops: [],
   index: -1,
@@ -61,7 +76,7 @@ export const useCoursePlayback = create<CoursePlaybackState>((set, get) => ({
       return;
     }
     set({ meta, stops, index: 0, playing: true });
-    timer = setInterval(() => get().tick(), TICK_MS);
+    timer = setInterval(() => get().tick(), get().intervalMs);
   },
   toggle: () => {
     const { index, stops, playing } = get();
@@ -77,7 +92,7 @@ export const useCoursePlayback = create<CoursePlaybackState>((set, get) => ({
       return;
     }
     set({ playing: true });
-    timer = setInterval(() => get().tick(), TICK_MS);
+    timer = setInterval(() => get().tick(), get().intervalMs);
   },
   stop: () => {
     clearTimer();

@@ -1,24 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type L from "leaflet";
 import { MapView } from "./components/MapView";
 import { MapInfoSidebar } from "./components/MapInfoSidebar";
 import { BusCard } from "./components/panels/BusCard";
 import { StopCard } from "./components/panels/StopCard";
-import { CoursePanel, type RunMarker } from "./components/panels/CoursePanel";
 import { CourseNavHud } from "./components/CourseNavHud";
-import { KursowkiPanel } from "./components/panels/KursowkiPanel";
-import { FeedHistoryPanel } from "./components/panels/FeedHistoryPanel";
 import { StaffLoginDialog } from "./components/StaffLoginDialog";
-import { TripPlannerPanel } from "./components/panels/TripPlannerPanel";
-import { PlannerPanel } from "./components/panels/PlannerPanel";
-import { AnalyticsPanel } from "./components/panels/AnalyticsPanel";
-import { HistoryPanel } from "./components/panels/HistoryPanel";
-import { LinesPanel } from "./components/panels/LinesPanel";
-import { LineFixPanel } from "./components/panels/LineFixPanel";
-import { NewRoutesPanel } from "./components/panels/NewRoutesPanel";
-import { MileagePanel } from "./components/panels/MileagePanel";
-import { SettingsPanel } from "./components/panels/SettingsPanel";
-import { FavoritesPanel } from "./components/panels/FavoritesPanel";
 import { Toast, Pill } from "./components/UI";
 import { useLiveFleetState } from "./lib/hooks/useLiveFleetState";
 import { useBusStops } from "./lib/hooks/useBusStops";
@@ -50,6 +37,46 @@ import { warsawDateId, warsawHour, formatClock } from "./lib/core/time";
 import { distanceM } from "./lib/core/geo";
 import type { BusStop, LiveBusVehicle, StopDepartureItem, Journey } from "./lib/types";
 import { LAYERS } from "./config/ui";
+
+const CoursePanel = lazy(() =>
+  import("./components/panels/CoursePanel").then((m) => ({ default: m.CoursePanel })),
+);
+const KursowkiPanel = lazy(() =>
+  import("./components/panels/KursowkiPanel").then((m) => ({ default: m.KursowkiPanel })),
+);
+const FeedHistoryPanel = lazy(() =>
+  import("./components/panels/FeedHistoryPanel").then((m) => ({ default: m.FeedHistoryPanel })),
+);
+const TripPlannerPanel = lazy(() =>
+  import("./components/panels/TripPlannerPanel").then((m) => ({ default: m.TripPlannerPanel })),
+);
+const PlannerPanel = lazy(() =>
+  import("./components/panels/PlannerPanel").then((m) => ({ default: m.PlannerPanel })),
+);
+const AnalyticsPanel = lazy(() =>
+  import("./components/panels/AnalyticsPanel").then((m) => ({ default: m.AnalyticsPanel })),
+);
+const HistoryPanel = lazy(() =>
+  import("./components/panels/HistoryPanel").then((m) => ({ default: m.HistoryPanel })),
+);
+const LinesPanel = lazy(() =>
+  import("./components/panels/LinesPanel").then((m) => ({ default: m.LinesPanel })),
+);
+const LineFixPanel = lazy(() =>
+  import("./components/panels/LineFixPanel").then((m) => ({ default: m.LineFixPanel })),
+);
+const NewRoutesPanel = lazy(() =>
+  import("./components/panels/NewRoutesPanel").then((m) => ({ default: m.NewRoutesPanel })),
+);
+const MileagePanel = lazy(() =>
+  import("./components/panels/MileagePanel").then((m) => ({ default: m.MileagePanel })),
+);
+const SettingsPanel = lazy(() =>
+  import("./components/panels/SettingsPanel").then((m) => ({ default: m.SettingsPanel })),
+);
+const FavoritesPanel = lazy(() =>
+  import("./components/panels/FavoritesPanel").then((m) => ({ default: m.FavoritesPanel })),
+);
 
 /**
  * Rozjaśnienie koloru w stronę bieli: t=0 → pełny kolor (trasa główna),
@@ -84,7 +111,6 @@ export function App() {
     null,
   );
   // Pozycja markera „jazdy po kursie” (CoursePanel → MapView).
-  const [courseRunMarker, setCourseRunMarker] = useState<RunMarker | null>(null);
   // Nawigacja kierowcy: aktywna trasa kursu + pozycja GPS użytkownika.
   const [driverNav, setDriverNav] = useState<DriverNav | null>(null);
   const [userPos, setUserPos] = useState<{ lat: number; lon: number } | null>(null);
@@ -504,20 +530,6 @@ export function App() {
     [],
   );
 
-  // Marker „jazdy po kursie” na mapie — pozycja aktualnego przystanku
-  // ze sklepu odtwarzania (HUD działa też po zwinięciu panelu kursu).
-  const playbackIndex = useCoursePlayback((s) => s.index);
-  const playbackStops = useCoursePlayback((s) => s.stops);
-  const playbackColor = useCoursePlayback((s) => s.meta?.color);
-  useEffect(() => {
-    const s = playbackStops[playbackIndex];
-    setCourseRunMarker(
-      s && s.lat != null && s.lon != null
-        ? { lat: s.lat, lon: s.lon, color: playbackColor || "#10b998" }
-        : null,
-    );
-  }, [playbackIndex, playbackStops, playbackColor]);
-
   // Geolokacja z automatu przy starcie (jak stara wersja — useUserLocation
   // autoStart): pytamy o zgodę bez klikania i śledzimy pozycję na bieżąco —
   // niebieska kropka na mapie oraz auto-start w planerze dojazdu. Drobne
@@ -628,6 +640,7 @@ export function App() {
   return (
     <div className="relative h-screen w-full overflow-hidden bg-[#0b1220] text-slate-100">
       <MapView
+        onSegmentPickVertex={shapeEditor.pickSegmentVertex}
         stops={mapStops}
         vehicles={vehicles}
         mapStyle={mapStyle}
@@ -637,7 +650,6 @@ export function App() {
         selectedStopId={selectedStop?.id ?? null}
         routeCoords={workspace.routeCoords}
         brigadeOverlay={brigadeOverlay}
-        runMarker={courseRunMarker}
         userPos={userPos}
         waypoints={workspace.waypoints}
         signals={workspace.signals}
@@ -651,7 +663,6 @@ export function App() {
         onMoveShapeVertex={shapeEditor.moveVertex}
         onRemoveShapeVertex={shapeEditor.removeVertex}
         onInsertShapeVertex={shapeEditor.insertVertexAt}
-        onSegmentPickVertex={shapeEditor.pickSegmentVertex}
         mapRef={mapRef}
       />
 
@@ -773,136 +784,156 @@ export function App() {
         onOpenStaffLogin={() => setStaffLoginOpen(true)}
         onLogout={handleStaffLogout}
       >
-        {panelView === "planner" && (
-          <PlannerPanel
-            stops={stops}
-            setWaypoints={workspace.setWaypoints}
-            onRoute={workspace.showRoute}
-            waypoints={workspace.waypoints}
-            pickActive={workspace.routePick}
-            onTogglePick={() => workspace.setRoutePick(!workspace.routePick)}
-            onClear={() => {
-              workspace.clearWaypoints();
-              workspace.clearRoute();
-              workspace.setSignals([]);
-            }}
-            signals={workspace.signals}
-          />
-        )}
-        {panelView === "trip" && (
-          <TripPlannerPanel
-            onPickOnMap={(target) => {
-              workspace.setPickTarget(target);
-              showToast("Kliknij na mapie lub na przystanek, aby wybrać punkt (Esc anuluje).");
-            }}
-            onShowJourney={handleShowJourney}
-            userPos={userPos}
-            pickedFromMap={workspace.picked}
-            onPickedApplied={() => workspace.setPicked(null)}
-          />
-        )}
-        {panelView === "mileage" && <MileagePanel />}
-        {panelView === "kursowki" && (
-          <KursowkiPanel
-            onPreviewCourse={(departure) => {
-              setSelectedDeparture(departure);
-              setCourseFrom("kursowki");
-              setView("course");
-            }}
-            onShowBrigadeOverlay={(overlay) =>
-              setBrigadeOverlay((prev) => (prev?.title === overlay.title ? null : overlay))
-            }
-            activeBrigadeOverlayTitle={brigadeOverlay?.title ?? null}
-          />
-        )}
-        {panelView === "feedHistory" && role === "planner" && <FeedHistoryPanel />}
-        {panelView === "analytics" && <AnalyticsPanel summary={summary} />}
-        {panelView === "history" && <HistoryPanel />}
-        {panelView === "lines" && <LinesPanel onShowLine={handleShowLine} />}
-        {panelView === "lineFix" && (
-          <LineFixPanel
-            onPreviewShape={handlePreviewShape}
-            onAccept={handleLineFixed}
-            editor={shapeEditor}
-          />
-        )}
-        {panelView === "newRoutes" && (
-          <NewRoutesPanel editor={shapeEditor} onPreviewShape={handlePreviewShape} />
-        )}
-        {panelView === "favorites" && <FavoritesPanel />}
-        {panelView === "settings" && <SettingsPanel onRoleChange={(_r, msg) => showToast(msg)} />}
-        {panelView === "home" && (
-          <div className="flex flex-col gap-3 p-3">
-            <p className="text-lg2 font-bold">Mapa2 — Wałbrzych na żywo</p>
-            <p className="text-mini text-slate-400">
-              Mapa autobusów MZUK i ŚKA. Brygady wyprowadzamy sami z sygnału GPS i rozkładu GTFS —
-              bez zewnętrznych baz kursówek. Kliknij autobus lub przystanek.
+        <Suspense
+          fallback={
+            <p className="p-3" role="status">
+              Wczytywanie panelu…
             </p>
-            <Pill>
-              Tryb:{" "}
-              {role === "planner" ? "Planista" : role === "dispatcher" ? "Dyspozytor" : "Pasażer"}
-            </Pill>
-          </div>
-        )}
-        {panelView === "bus" && selectedVehicle && (
-          <BusCard
-            vehicle={
-              vehicles.find((v) => v.vehicleId === selectedVehicle.vehicleId) ?? selectedVehicle
-            }
-            onClose={() => {
-              setSelectedVehicle(null);
-              setView("home");
-              setOpen(false);
-              navigateToView(null);
-            }}
-            onShowCourse={() => {
-              setSelectedDeparture(undefined as never);
-              setView("course");
-            }}
-          />
-        )}
-        {panelView === "bus" && !selectedVehicle && (
-          <p className="p-3 text-mini text-slate-400">Wybierz autobus na mapie.</p>
-        )}
-        {panelView === "stop" && selectedStop && (
-          <StopCard
-            stop={selectedStop}
-            onClose={() => {
-              setSelectedStop(null);
-              setView("home");
-              setOpen(false);
-              navigateToView(null);
-            }}
-            onPreviewCourse={(item) => {
-              setSelectedDeparture(item);
-              // Zostawiamy selectedStop — po zamknięciu przebiegu wracamy do tego przystanku.
-              setCourseFrom("stop");
-              setView("course");
-            }}
-          />
-        )}
-        {panelView === "stop" && !selectedStop && (
-          <p className="p-3 text-mini text-slate-400">Wybierz przystanek na mapie.</p>
-        )}
-        {panelView === "course" && (
-          <CoursePanel
-            vehicle={selectedVehicle ?? undefined}
-            departure={selectedDeparture ?? undefined}
-            onClose={() => {
-              setSelectedDeparture(null);
-              // Wyjście z kursu kończy odtwarzanie (HUD znika); zwinięcie
-              // panelu (bez zamykania) jazdy nie przerywa.
-              useCoursePlayback.getState().stop();
-              // Po wyjściu z przebiegu kursu wracamy tam, skąd przyszliśmy
-              // (Kursówki lub karta przystanku) — nie na ekran startowy „home”.
-              setView(selectedVehicle ? "bus" : courseFrom);
-            }}
-            activeOverlayTitle={brigadeOverlay?.title ?? null}
-            onShowOverlay={handleShowCourseOverlay}
-            onStartNav={handleStartNav}
-            onHidePanel={hidePanelOnMobile}
-          />
-        )}
+          }
+        >
+          {panelView === "planner" && (
+            <PlannerPanel
+              stops={stops}
+              setWaypoints={workspace.setWaypoints}
+              onRoute={workspace.showRoute}
+              waypoints={workspace.waypoints}
+              pickActive={workspace.routePick}
+              onTogglePick={() => workspace.setRoutePick(!workspace.routePick)}
+              onClear={() => {
+                workspace.clearWaypoints();
+                workspace.clearRoute();
+                workspace.setSignals([]);
+              }}
+              signals={workspace.signals}
+            />
+          )}
+          {panelView === "trip" && (
+            <TripPlannerPanel
+              onPickOnMap={(target) => {
+                workspace.setPickTarget(target);
+                showToast("Kliknij na mapie lub na przystanek, aby wybrać punkt (Esc anuluje).");
+              }}
+              onShowJourney={handleShowJourney}
+              userPos={userPos}
+              pickedFromMap={workspace.picked}
+              onPickedApplied={() => workspace.setPicked(null)}
+            />
+          )}
+          {panelView === "mileage" && <MileagePanel />}
+          {panelView === "kursowki" && (
+            <KursowkiPanel
+              onPreviewCourse={(departure) => {
+                setSelectedDeparture(departure);
+                setCourseFrom("kursowki");
+                setView("course");
+              }}
+              onShowBrigadeOverlay={(overlay) =>
+                setBrigadeOverlay((prev) => (prev?.title === overlay.title ? null : overlay))
+              }
+              activeBrigadeOverlayTitle={brigadeOverlay?.title ?? null}
+            />
+          )}
+          {panelView === "feedHistory" && role === "planner" && <FeedHistoryPanel />}
+          {panelView === "analytics" && <AnalyticsPanel summary={summary} />}
+          {panelView === "history" && <HistoryPanel />}
+          {panelView === "lines" && <LinesPanel onShowLine={handleShowLine} />}
+          {panelView === "lineFix" && (
+            <LineFixPanel
+              onPreviewShape={handlePreviewShape}
+              onAccept={handleLineFixed}
+              editor={shapeEditor}
+            />
+          )}
+          {panelView === "newRoutes" && (
+            <NewRoutesPanel editor={shapeEditor} onPreviewShape={handlePreviewShape} />
+          )}
+          {panelView === "favorites" && <FavoritesPanel />}
+          {panelView === "settings" && <SettingsPanel onRoleChange={(_r, msg) => showToast(msg)} />}
+          {panelView === "home" && (
+            <div className="flex flex-col gap-3 p-3">
+              <p className="text-lg2 font-bold">Nauka trasy · Wałbrzych</p>
+              <button
+                className="rounded-xl bg-emerald-600 p-3 text-left font-bold text-white"
+                onClick={() => handleNavigate("kursowki")}
+              >
+                Symulacja przejazdu →
+              </button>
+              <p className="text-mini text-slate-400">
+                Wybierz brygadę i kurs, a następnie „Symuluj”. Ćwicz kolejność przystanków we
+                własnym tempie.
+              </p>
+              <button
+                className="rounded-xl border border-white/20 p-3 text-left font-bold"
+                onClick={() => handleNavigate("lines")}
+              >
+                Linie i przystanki →
+              </button>
+              <Pill>
+                Tryb:{" "}
+                {role === "planner" ? "Planista" : role === "dispatcher" ? "Dyspozytor" : "Pasażer"}
+              </Pill>
+            </div>
+          )}
+          {panelView === "bus" && selectedVehicle && (
+            <BusCard
+              vehicle={
+                vehicles.find((v) => v.vehicleId === selectedVehicle.vehicleId) ?? selectedVehicle
+              }
+              onClose={() => {
+                setSelectedVehicle(null);
+                setView("home");
+                setOpen(false);
+                navigateToView(null);
+              }}
+              onShowCourse={() => {
+                setSelectedDeparture(undefined as never);
+                setView("course");
+              }}
+            />
+          )}
+          {panelView === "bus" && !selectedVehicle && (
+            <p className="p-3 text-mini text-slate-400">Wybierz autobus na mapie.</p>
+          )}
+          {panelView === "stop" && selectedStop && (
+            <StopCard
+              stop={selectedStop}
+              onClose={() => {
+                setSelectedStop(null);
+                setView("home");
+                setOpen(false);
+                navigateToView(null);
+              }}
+              onPreviewCourse={(item) => {
+                setSelectedDeparture(item);
+                // Zostawiamy selectedStop — po zamknięciu przebiegu wracamy do tego przystanku.
+                setCourseFrom("stop");
+                setView("course");
+              }}
+            />
+          )}
+          {panelView === "stop" && !selectedStop && (
+            <p className="p-3 text-mini text-slate-400">Wybierz przystanek na mapie.</p>
+          )}
+          {panelView === "course" && (
+            <CoursePanel
+              vehicle={selectedVehicle ?? undefined}
+              departure={selectedDeparture ?? undefined}
+              onClose={() => {
+                setSelectedDeparture(null);
+                // Wyjście z kursu kończy odtwarzanie (HUD znika); zwinięcie
+                // panelu (bez zamykania) jazdy nie przerywa.
+                useCoursePlayback.getState().stop();
+                // Po wyjściu z przebiegu kursu wracamy tam, skąd przyszliśmy
+                // (Kursówki lub karta przystanku) — nie na ekran startowy „home”.
+                setView(selectedVehicle ? "bus" : courseFrom);
+              }}
+              activeOverlayTitle={brigadeOverlay?.title ?? null}
+              onShowOverlay={handleShowCourseOverlay}
+              onStartNav={handleStartNav}
+              onHidePanel={hidePanelOnMobile}
+            />
+          )}
+        </Suspense>
       </MapInfoSidebar>
 
       <StaffLoginDialog

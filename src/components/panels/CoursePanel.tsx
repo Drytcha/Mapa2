@@ -189,6 +189,7 @@ export function CoursePanel({
         const rec = s.stopId ? store.stops.get(s.stopId) : undefined;
         return rec ? { name: s.name, lat: rec.stopLat, lon: rec.stopLon } : { name: s.name };
       });
+      if (activeOverlayTitle !== overlayTitle) showOnMap();
       pb.start({ key: courseKey, title: overlayTitle, line, color: overlayColor() }, resolved);
       // Na telefonie zwijamy panel — HUD i marker jazdy widać na mapie.
       onHidePanel();
@@ -259,7 +260,7 @@ export function CoursePanel({
             ) : (
               <>
                 <Play size={14} className="mr-1 inline" />
-                {playIndex >= 0 ? "Dalej" : "Jedź"}
+                {playIndex >= 0 ? "Dalej" : "Symuluj"}
               </>
             )}
           </Button>

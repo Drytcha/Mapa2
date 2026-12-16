@@ -28,6 +28,7 @@ export function CourseNavHud() {
   const toggle = useCoursePlayback((s) => s.toggle);
   const start = useCoursePlayback((s) => s.start);
   const stop = useCoursePlayback((s) => s.stop);
+  const { step, intervalMs, setTempo } = useCoursePlayback();
   const wide = useIsWide();
   const sidebarOpen = useSidebarNavigation((s) => s.open);
 
@@ -94,6 +95,28 @@ export function CourseNavHud() {
         </p>
       </div>
 
+      <div className="mt-2 flex items-center justify-between text-mini">
+        <button
+          className="h-11 px-2 disabled:opacity-40"
+          disabled={index === 0}
+          onClick={() => step(-1)}
+        >
+          ← Wstecz
+        </button>
+        <select
+          aria-label="Czas na przystanek"
+          className="h-11 rounded-lg bg-slate-800 px-2"
+          value={intervalMs}
+          onChange={(e) => setTempo(Number(e.target.value) as 1300 | 3000 | 6000)}
+        >
+          <option value={1300}>1,3 s</option>
+          <option value={3000}>3 s</option>
+          <option value={6000}>6 s</option>
+        </select>
+        <button className="h-11 px-2 disabled:opacity-40" disabled={atEnd} onClick={() => step(1)}>
+          Dalej →
+        </button>
+      </div>
       <div className="mt-2 flex gap-1.5">
         <button
           type="button"
