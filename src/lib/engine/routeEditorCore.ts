@@ -2,6 +2,7 @@
 // Czyste funkcje (localStorage tylko przez jawne load/save) — testowalne w node.
 import type { LineRouteOverride, LineRouteOverridesFile } from "../types";
 import { distanceM } from "../core/geo";
+import { sanitizePath } from "./routeEditorGeometry";
 
 export type EditorMode = "vertices" | "draw" | "segment" | "delete" | "box-delete";
 
@@ -428,4 +429,111 @@ export async function fetchRemoteOverridesFile(cfg: {
   } catch {
     return null;
   }
+}
+
+// ── Sesja edycji przebiegu (5.9) ─────────────────────────────────────────────
+// Stan pełnej edycji trasy (tryby + historia + A→B + OSRM). Czyste funkcje
+// nad session — historii NIE zapisujemy do localStorage (stary panel też nie).
+
+export type ShapeEditPath = Array<[number, number]>;
+
+export interface ShapeEditStop {
+  lat: number;
+  lon: number;
+  name: string;
+}
+
+/** Sesja edycji przebiegu jednego wariantu (nie ma własnego persistu). */
+export interface ShapeEditSession {
+  /** Ścieżka robocza (edytowana). */
+  path: ShapeEditPath;
+  /** Oryginał GTFS — tło „Oryginał GTFS w tle". */
+  original: ShapeEditPath;
+  mode: EditorMode;
+  /** Historia cofania (max MAX_EDIT_HISTORY). */
+  history: ShapeEditPath[];
+  /** Stos ponawiania. */
+  future: ShapeEditPath[];
+  /** Przyciąganie do dróg (OSRM) — domyślnie włączone. */
+  snapToRoads: boolean;
+  /** Pokaż oryginał GTFS w tle — domyślnie włączone. */
+  showOriginal: boolean;
+  segmentStart: number | null;
+  segmentEnd: number | null;
+  /** Punkty pośrednie rysowane w trybie Fragment A→B. */
+  segmentDraft: Array<[number, number]>;
+  /** Podgląd zastępowanego fragmentu (prosty lub po OSRM). */
+  segmentPreview: ShapeEditPath;
+  /** Komunikat „w toku" (OSRM) — null = brak. */
+  busy: string | null;
+  /** Przystanki wariantu (kolejność kursu) — do narzędzi końców/przystanków. */
+  stops: ShapeEditStop[];
+}
+
+export const MAX_EDIT_HISTORY = 50;
+
+export function pathsEqual(a: ShapeEditPath, b: ShapeEditPath, tolerance = 1e-6): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (Math.abs(a[i][0] - b[i][0]) > tolerance) return false;
+    if (Math.abs(a[i][1] - b[i][1]) > tolerance) return false;
+  }
+  return true;
+}
+
+/**
+ * Zapis zmiany ścieżki do historii (jak stary `commitPathChange`):
+ * sanitizacja → pomijaj bez zmian → push obecnej na stos → nowa ścieżka,
+ * stos `future` wyczyszczony, pojemność MAX_EDIT_HISTORY.
+ */
+export function commitShapePath(session: ShapeEditSession, next: ShapeEditPath): ShapeEditSession {
+  const clean = sanitizePath(next);
+  if (pathsEqual(session.path, clean)) return session;
+  return {
+    ...session,
+    path: clean,
+    history: [...session.history.slice(-(MAX_EDIT_HISTORY - 1)), session.path],
+    future: [],
+  };
+}
+
+export function undoShapePath(session: ShapeEditSession): ShapeEditSession {
+  if (session.history.length === 0) return session;
+  const previous = session.history[session.history.length - 1];
+  return {
+    ...session,
+    path: previous,
+    history: session.history.slice(0, -1),
+    future: [session.path, ...session.future.slice(0, MAX_EDIT_HISTORY - 1)],
+  };
+}
+
+export function redoShapePath(session: ShapeEditSession): ShapeEditSession {
+  if (session.future.length === 0) return session;
+  const next = session.future[0];
+  return {
+    ...session,
+    path: next,
+    history: [...session.history.slice(-(MAX_EDIT_HISTORY - 1)), session.path],
+    future: session.future.slice(1),
+  };
+}
+
+/** Czyści wybór A→B (draft + podgląd) — przy zmianie trybu / Escape. */
+export function resetSegmentSelection(session: ShapeEditSession): ShapeEditSession {
+  if (
+    session.segmentStart === null &&
+    session.segmentEnd === null &&
+    session.segmentDraft.length === 0 &&
+    session.segmentPreview.length === 0
+  ) {
+    return session;
+  }
+  return {
+    ...session,
+    segmentStart: null,
+    segmentEnd: null,
+    segmentDraft: [],
+    segmentPreview: [],
+  };
 }

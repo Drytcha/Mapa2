@@ -37,10 +37,10 @@ import {
   getLineVariantShapes,
   applyShapeEdits,
 } from "./lib/engine/gtfsStore";
-import { insertVertex, moveVertex, deleteVertex } from "./lib/engine/routeEditorCore";
 import { navStatus, type DriverNav } from "./lib/engine/driverNav";
 import { fetchTrafficSignals } from "./lib/engine/overpass";
 import { adoptOverridesFile, fetchRemoteOverridesFile } from "./lib/engine/routeEditorCore";
+import { useShapeEditSession } from "./lib/hooks/useShapeEditSession";
 import { loadPublishConfig } from "./lib/engine/githubPublish";
 import { upsertHistoryRecords } from "./lib/core/storage";
 import { warsawDateId, warsawHour, formatClock } from "./lib/core/time";
@@ -81,8 +81,6 @@ export function App() {
   );
   // Pozycja markera „jazdy po kursie” (CoursePanel → MapView).
   const [courseRunMarker, setCourseRunMarker] = useState<RunMarker | null>(null);
-  // Tryb edycji przebiegu (LineFix): kształt przeciągany na mapie; null = brak.
-  const [shapeEdit, setShapeEdit] = useState<Array<[number, number]> | null>(null);
   // Nawigacja kierowcy: aktywna trasa kursu + pozycja GPS użytkownika.
   const [driverNav, setDriverNav] = useState<DriverNav | null>(null);
   const [userPos, setUserPos] = useState<{ lat: number; lon: number } | null>(null);
@@ -113,6 +111,9 @@ export function App() {
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
   }, []);
+
+  // Sesja pełnej edycji przebiegu (tryby + historia + OSRM) — patrz hook.
+  const shapeEditor = useShapeEditSession(showToast);
 
   // Bezpośredni link ?planista=1 lub ?dyspozytor=1 / ?dyspo=1 otwiera
   // logowanie służbowe bez eksponowania go w UI pasażera (wzór 2f961fc).
@@ -271,9 +272,12 @@ export function App() {
 
   const handleMapClick = useCallback(
     (lat: number, lon: number) => {
-      // Edycja przebiegu: mapa należy do wierzchołków (klik = tylko wstawienie
-      // na linii obsługiwane osobno) — nie mieszamy wyboru/punktów trasy.
-      if (shapeEdit) return;
+      // Edycja przebiegu: mapa należy do edytora (klik = dopisz w trybie rysowania
+      // lub punkt pośredni A→B) — nie mieszamy wyboru/punktów trasy.
+      if (shapeEditor.session) {
+        shapeEditor.mapClick(lat, lon);
+        return;
+      }
       if (workspace.routePick) {
         const ok = workspace.addWaypoint(lat, lon);
         showToast(
@@ -289,15 +293,17 @@ export function App() {
         showToast(`Wybrano punkt: ${lat.toFixed(5)}, ${lon.toFixed(5)}`);
       }
     },
-    [workspace, showToast, shapeEdit],
+    [workspace, showToast, shapeEditor],
   );
 
-  // Esc: anuluje edycję przebiegu / wybór na mapie / tryb dodawania punktów.
+  // Esc: najpierw czyści wybór A→B w edytorze, potem anuluje edycję /
+  // wybór na mapie / tryb dodawania punktów.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (shapeEdit) {
-        setShapeEdit(null);
+      if (shapeEditor.session) {
+        if (shapeEditor.handleEscape()) return;
+        shapeEditor.cancel();
         showToast("Anulowano edycję przebiegu.");
       } else if (workspace.pickTarget) {
         workspace.setPickTarget(null);
@@ -309,7 +315,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [workspace, showToast, shapeEdit]);
+  }, [workspace, showToast, shapeEditor]);
 
   // Sygnalizacja (Overpass) dla włączonej warstwy — cache 7 dni.
   const routeCoords = workspace.routeCoords;
@@ -429,16 +435,8 @@ export function App() {
     [handleShowLine],
   );
 
-  // Edycja przebiegu: operacje na wierzchołkach (routeEditorCore).
-  const handleMoveShapeVertex = useCallback((index: number, lat: number, lon: number) => {
-    setShapeEdit((prev) => (prev ? moveVertex(prev, index, lat, lon) : prev));
-  }, []);
-  const handleRemoveShapeVertex = useCallback((index: number) => {
-    setShapeEdit((prev) => (prev ? deleteVertex(prev, index) : prev));
-  }, []);
-  const handleInsertShapeVertex = useCallback((index: number, lat: number, lon: number) => {
-    setShapeEdit((prev) => (prev ? insertVertex(prev, index, lat, lon) : prev));
-  }, []);
+  // Edycja przebiegu: operacje na wierzchołkach — obsługuje hook
+  // useShapeEditSession (historia + OSRM), tutaj tylko przekaźniki.
 
   // Synchronizacja nadpisań z opublikowanego pliku w repo (GitHub) —
   // dzięki temu zmiany „Poprawy trasy” i nadpisania geometrii widać
@@ -537,8 +535,8 @@ export function App() {
 
   // Edycja przebiegu żyje tylko w panelu Poprawa trasy.
   useEffect(() => {
-    if (panelView !== "lineFix") setShapeEdit(null);
-  }, [panelView]);
+    if (panelView !== "lineFix") shapeEditor.cancel();
+  }, [panelView, shapeEditor]);
 
   return (
     <div className="relative h-screen w-full overflow-hidden bg-[#0b1220] text-slate-100">
@@ -562,10 +560,11 @@ export function App() {
         onMapClick={handleMapClick}
         onMoveWaypoint={workspace.moveWaypoint}
         onRemoveWaypoint={workspace.removeWaypoint}
-        editShape={shapeEdit}
-        onMoveShapeVertex={handleMoveShapeVertex}
-        onRemoveShapeVertex={handleRemoveShapeVertex}
-        onInsertShapeVertex={handleInsertShapeVertex}
+        editSession={shapeEditor.session}
+        onMoveShapeVertex={shapeEditor.moveVertex}
+        onRemoveShapeVertex={shapeEditor.removeVertex}
+        onInsertShapeVertex={shapeEditor.insertVertexAt}
+        onSegmentPickVertex={shapeEditor.pickSegmentVertex}
         mapRef={mapRef}
       />
 
@@ -728,9 +727,7 @@ export function App() {
           <LineFixPanel
             onPreviewShape={handlePreviewShape}
             onAccept={handleLineFixed}
-            editShape={shapeEdit}
-            onStartEditShape={setShapeEdit}
-            onCancelEditShape={() => setShapeEdit(null)}
+            editor={shapeEditor}
           />
         )}
         {panelView === "favorites" && <FavoritesPanel />}

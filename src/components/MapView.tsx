@@ -9,6 +9,7 @@ import { MapStyleSwitcher } from "./MapStyleSwitcher";
 import { stopsVisibleAtZoom } from "../lib/stopVisibilityZoom";
 import { cachedStopDirectionIndex, getStopBearing, stopMapLabel } from "../lib/stopMapInfo";
 import { nearestSegmentIndex } from "../lib/core/geo";
+import { nearestVertexOnPath } from "../lib/engine/routeEditorGeometry";
 
 interface MapViewProps {
   stops: BusStop[];
@@ -33,11 +34,13 @@ interface MapViewProps {
   onMapClick?: (lat: number, lon: number) => void;
   onMoveWaypoint?: (index: number, lat: number, lon: number) => void;
   onRemoveWaypoint?: (index: number) => void;
-  /** Tryb edycji przebiegu (LineFix): kształt z przeciągalnymi wierzchołkami. */
-  editShape: Array<[number, number]> | null;
+  /** Sesja edycji przebiegu (LineFix) — tryby starego edytora + A→B + OSRM. */
+  editSession: import("../lib/engine/routeEditorCore").ShapeEditSession | null;
   onMoveShapeVertex?: (index: number, lat: number, lon: number) => void;
   onRemoveShapeVertex?: (index: number) => void;
   onInsertShapeVertex?: (index: number, lat: number, lon: number) => void;
+  /** Wybór wierzchołka w trybie Fragment A→B (klik w linię lub punkt). */
+  onSegmentPickVertex?: (index: number) => void;
   mapRef: React.MutableRefObject<L.Map | null>;
 }
 
@@ -149,10 +152,11 @@ export function MapView({
   onMapClick,
   onMoveWaypoint,
   onRemoveWaypoint,
-  editShape,
+  editSession,
   onMoveShapeVertex,
   onRemoveShapeVertex,
   onInsertShapeVertex,
+  onSegmentPickVertex,
   mapRef,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -186,6 +190,7 @@ export function MapView({
     onMoveShapeVertex,
     onRemoveShapeVertex,
     onInsertShapeVertex,
+    onSegmentPickVertex,
   });
   callbacksRef.current = {
     onSelectStop,
@@ -196,6 +201,7 @@ export function MapView({
     onMoveShapeVertex,
     onRemoveShapeVertex,
     onInsertShapeVertex,
+    onSegmentPickVertex,
   };
   const stopVisualRef = useRef({ selectedStopId });
   stopVisualRef.current = { selectedStopId };
@@ -714,50 +720,223 @@ export function MapView({
     });
   }, [waypoints]);
 
-  // Edycja przebiegu (LineFix): linia #34d399 + przeciągalne wierzchołki.
-  // drag → podgląd na żywo (line.setLatLngs z closure), dragend → commit;
-  // PPM na wierzchołku = usuń; klik na linię = wstaw wierzchołek.
+  // Edycja przebiegu (LineFix) — pełny zestaw starego edytora (c276e5a):
+  // oryginał GTFS w tle, linia z casingiem, podgląd A→B (amber + biały/zielony
+  // + badge'i A/B + punkty pośrednie), wierzchołki wg trybu:
+  //  - vertices: drag (podgląd na żywo na linii), PPM/Shift+klik = usuń,
+  //    klik w linię = wstaw wierzchołek;
+  //  - segment: klik = wybór A/B (najbliższy wierzchołek),
+  //  - delete: klik = usuń wierzchołek,
+  //  - draw: bez handlerów — klik propaguje się do mapy (dopisz punkt).
   useEffect(() => {
     const layer = shapeEditLayerRef.current;
     if (!layer) return;
     layer.clearLayers();
-    if (!editShape || editShape.length < 2) return;
-    const line = L.polyline(editShape, { color: "#34d399", weight: 4, opacity: 0.9 });
-    line.on("click", (e: L.LeafletMouseEvent) => {
-      L.DomEvent.stopPropagation(e.originalEvent);
-      const seg = nearestSegmentIndex(editShape!, e.latlng.lat, e.latlng.lng);
-      callbacksRef.current.onInsertShapeVertex?.(seg + 1, e.latlng.lat, e.latlng.lng);
-    });
-    line.addTo(layer);
-    // Cap ~500 wierzchołków (cicho) — dalej linia rysowana, obsługiwane tylko
-    // widoczne punkty.
-    const shown = Math.min(editShape.length, 500);
-    for (let i = 0; i < shown; i++) {
-      const [lat, lon] = editShape[i];
-      const icon = L.divIcon({
-        className: "shape-vertex",
-        html: `<div style="width:10px;height:10px;border-radius:50%;background:#34d399;border:2px solid #0b1220;box-shadow:0 0 0 1.5px rgba(52,211,153,.55);"></div>`,
-        iconSize: [10, 10],
-        iconAnchor: [5, 5],
-      });
-      const marker = L.marker([lat, lon], { icon, draggable: true, keyboard: false });
-      marker.on("drag", () => {
-        const p = marker.getLatLng();
-        const next = [...editShape!];
-        next[i] = [p.lat, p.lng];
-        line.setLatLngs(next);
-      });
-      marker.on("dragend", () => {
-        const p = marker.getLatLng();
-        callbacksRef.current.onMoveShapeVertex?.(i, p.lat, p.lng);
-      });
-      marker.on("contextmenu", (e: L.LeafletMouseEvent) => {
-        L.DomEvent.stopPropagation(e.originalEvent);
-        callbacksRef.current.onRemoveShapeVertex?.(i);
-      });
-      marker.addTo(layer);
+    const edit = editSession;
+    if (!edit) return;
+    const {
+      path,
+      mode,
+      original,
+      showOriginal,
+      segmentStart,
+      segmentEnd,
+      segmentDraft,
+      segmentPreview,
+    } = edit;
+
+    // 1. Oryginał GTFS w tle.
+    if (showOriginal && original.length >= 2) {
+      L.polyline(original, {
+        color: "#64748b",
+        weight: 5,
+        opacity: 0.36,
+        interactive: false,
+      }).addTo(layer);
     }
-  }, [editShape]);
+
+    // 2. Linia robocza: casing biały + wierzchołek #34d399.
+    let casingLine: L.Polyline | null = null;
+    let mainLine: L.Polyline | null = null;
+    if (path.length >= 2) {
+      casingLine = L.polyline(path, {
+        color: "#ffffff",
+        weight: 10,
+        opacity: 0.85,
+        interactive: false,
+      }).addTo(layer);
+      mainLine = L.polyline(path, { color: "#34d399", weight: 5, opacity: 0.95 });
+      if (mode === "vertices") {
+        mainLine.on("click", (e: L.LeafletMouseEvent) => {
+          L.DomEvent.stopPropagation(e.originalEvent);
+          const seg = nearestSegmentIndex(path, e.latlng.lat, e.latlng.lng);
+          callbacksRef.current.onInsertShapeVertex?.(seg + 1, e.latlng.lat, e.latlng.lng);
+        });
+      } else if (mode === "segment") {
+        mainLine.on("click", (e: L.LeafletMouseEvent) => {
+          L.DomEvent.stopPropagation(e.originalEvent);
+          const idx = nearestVertexOnPath(path, [e.latlng.lat, e.latlng.lng]);
+          if (idx !== null) callbacksRef.current.onSegmentPickVertex?.(idx);
+        });
+      }
+      mainLine.addTo(layer);
+    }
+
+    // 3. Tryb Fragment A→B: amber slice + podgląd + badge'i A/B + punkty pośrednie.
+    const hasSelection =
+      mode === "segment" &&
+      segmentStart !== null &&
+      segmentEnd !== null &&
+      segmentStart !== segmentEnd &&
+      segmentStart < path.length &&
+      segmentEnd < path.length;
+    if (hasSelection && segmentStart !== null && segmentEnd !== null) {
+      const lo = Math.min(segmentStart, segmentEnd);
+      const hi = Math.max(segmentStart, segmentEnd);
+      const slice = path.slice(lo, hi + 1);
+      if (slice.length >= 2) {
+        L.polyline(slice, { color: "#f59e0b", weight: 9, opacity: 0.52, interactive: false }).addTo(
+          layer,
+        );
+      }
+      if (segmentPreview.length >= 2) {
+        L.polyline(segmentPreview, {
+          color: "#ffffff",
+          weight: 9,
+          opacity: 0.9,
+          interactive: false,
+        }).addTo(layer);
+        L.polyline(segmentPreview, {
+          color: "#10b981",
+          weight: 5,
+          opacity: 0.95,
+          interactive: false,
+        }).addTo(layer);
+      }
+      const badge = (pt: [number, number], label: string, bg: string) => {
+        L.marker(pt, {
+          icon: L.divIcon({
+            className: "segment-badge",
+            html: `<div style="width:22px;height:22px;border-radius:9999px;background:${bg};color:#fff;font:bold 11px/22px system-ui;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.45);">${label}</div>`,
+            iconSize: [22, 22],
+            iconAnchor: [11, 11],
+          }),
+          interactive: false,
+          keyboard: false,
+        }).addTo(layer);
+      };
+      badge(path[segmentStart], "A", "#0891b2");
+      badge(path[segmentEnd], "B", "#e11d48");
+      segmentDraft.forEach((pt, i) => {
+        L.marker(pt, {
+          icon: L.divIcon({
+            className: "segment-via",
+            html: `<div style="width:20px;height:20px;border-radius:9999px;background:#f59e0b;color:#111;font:bold 10px/20px system-ui;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);">${i + 1}</div>`,
+            iconSize: [20, 20],
+            iconAnchor: [10, 10],
+          }),
+          interactive: false,
+          keyboard: false,
+        }).addTo(layer);
+      });
+    }
+
+    // 4. Wierzchołki (jak stary syncHandles): cieniowanie przy gęstej trasie
+    //    (>140 pkt i zoom<15 → co step-ty punkt), cap 500, styl wg trybu.
+    if (path.length > 0) {
+      const map = mapRef.current;
+      const zoom = map ? map.getZoom() : 15;
+      const dense = path.length > 140 && zoom < 15;
+      const step = dense ? Math.ceil(path.length / 90) : 1;
+      const bounds = map ? map.getBounds() : null;
+      const shown = Math.min(path.length, 500);
+      for (let i = 0; i < shown; i++) {
+        const isStart = i === 0;
+        const isEnd = i === path.length - 1;
+        if (!isStart && !isEnd) {
+          if (i % step !== 0) continue;
+          if (bounds && !bounds.contains([path[i][0], path[i][1]])) continue;
+        }
+        const [lat, lon] = path[i];
+        const size = isStart || isEnd ? 16 : mode === "delete" ? 13 : 12;
+        const fill =
+          mode === "delete" ? "#ef4444" : isStart ? "#0891b2" : isEnd ? "#e11d48" : "#ffffff";
+        const border = mode === "delete" || isStart || isEnd ? "#ffffff" : "#34d399";
+        const cursor =
+          mode === "vertices"
+            ? "grab"
+            : mode === "delete" || mode === "segment"
+              ? "pointer"
+              : "default";
+        const icon = L.divIcon({
+          className: "shape-vertex",
+          html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${fill};border:2.5px solid ${border};box-shadow:0 1px 4px rgba(0,0,0,.42);cursor:${cursor};"></div>`,
+          iconSize: [size, size],
+          iconAnchor: [size / 2, size / 2],
+        });
+        const marker = L.marker([lat, lon], {
+          icon,
+          draggable: mode === "vertices",
+          keyboard: false,
+        });
+        if (mode === "vertices") {
+          marker.on("drag", () => {
+            const p = marker.getLatLng();
+            const next = [...path];
+            next[i] = [p.lat, p.lng];
+            casingLine?.setLatLngs(next);
+            mainLine?.setLatLngs(next);
+          });
+          marker.on("dragend", () => {
+            const p = marker.getLatLng();
+            callbacksRef.current.onMoveShapeVertex?.(i, p.lat, p.lng);
+          });
+          marker.on("contextmenu", (e: L.LeafletMouseEvent) => {
+            L.DomEvent.stopPropagation(e.originalEvent);
+            callbacksRef.current.onRemoveShapeVertex?.(i);
+          });
+          marker.on("click", (e: L.LeafletMouseEvent) => {
+            if (e.originalEvent instanceof MouseEvent && e.originalEvent.shiftKey) {
+              L.DomEvent.stopPropagation(e.originalEvent);
+              callbacksRef.current.onRemoveShapeVertex?.(i);
+            }
+          });
+        } else if (mode === "delete") {
+          marker.on("click", (e: L.LeafletMouseEvent) => {
+            L.DomEvent.stopPropagation(e.originalEvent);
+            callbacksRef.current.onRemoveShapeVertex?.(i);
+          });
+          marker.on("contextmenu", (e: L.LeafletMouseEvent) => {
+            L.DomEvent.stopPropagation(e.originalEvent);
+            callbacksRef.current.onRemoveShapeVertex?.(i);
+          });
+        } else if (mode === "segment") {
+          marker.on("click", (e: L.LeafletMouseEvent) => {
+            L.DomEvent.stopPropagation(e.originalEvent);
+            callbacksRef.current.onSegmentPickVertex?.(i);
+          });
+        }
+        marker.addTo(layer);
+      }
+    }
+  }, [editSession, mapRef]);
+
+  // Kursor krzyżowy: tryb rysowania oraz gotowość wyboru fragmentu A→B
+  // (jak stary panel — `map.getContainer().style.cursor`).
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const want =
+      editSession &&
+      (editSession.mode === "draw" ||
+        (editSession.mode === "segment" &&
+          editSession.segmentStart !== null &&
+          editSession.segmentEnd !== null));
+    container.style.cursor = want ? "crosshair" : "";
+    return () => {
+      container.style.cursor = "";
+    };
+  }, [editSession]);
 
   // Sygnalizacja świetlna (Overpass) — subtelne kropki pod trasą.
   useEffect(() => {

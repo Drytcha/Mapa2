@@ -632,6 +632,35 @@ export function getLineStops(
   return [];
 }
 
+/**
+ * Przystanki w kolejności kursu JADĄCEGO danym shape'em — do narzędzi
+ * edytora przebiegu („Końce do przyst.", „Poprowadź po przystankach OSRM").
+ * Pierwszy kurs linii z tym shapeId (effShapeId — uwzględnia nadpisania),
+ * sortowany wg stopSequence. Zwraca [] gdy brak danych.
+ */
+export function getVariantStopPoints(
+  store: GtfsMemoryStore,
+  line: string,
+  shapeId: string,
+): LineStopPoint[] {
+  for (const [tripId, trip] of store.trips) {
+    const route = store.routes.get(trip.routeId);
+    if ((route?.routeShortName || trip.routeId) !== line) continue;
+    if (effShapeId(store, tripId, trip) !== shapeId) continue;
+    const times = store.stopTimes.get(tripId);
+    if (!times || times.length < 2) continue;
+    const ordered = [...times].sort((a, b) => a.stopSequence - b.stopSequence);
+    const out: LineStopPoint[] = [];
+    for (const t of ordered) {
+      const stop = store.stops.get(t.stopId);
+      if (!stop) continue;
+      out.push({ name: stop.stopName || t.stopId, lat: stop.stopLat, lon: stop.stopLon });
+    }
+    if (out.length >= 2) return out;
+  }
+  return [];
+}
+
 export function gtfsStopsToBusStops(store: GtfsMemoryStore): BusStop[] {
   const out: BusStop[] = [];
   for (const s of store.stops.values()) {
