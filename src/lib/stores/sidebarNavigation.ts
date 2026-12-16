@@ -54,8 +54,14 @@ export const VIEW_TO_PATH: Partial<Record<SidebarView, string>> = {
 
 export function canAccessView(view: SidebarView, role: AppRole): boolean {
   // Widoki wyłącznie planisty: planer, analityka, historia rozkładu,
-  // poprawa tras (nadpisania shape'ów kursów).
-  if (view === "planner" || view === "analytics" || view === "feedHistory" || view === "lineFix")
+  // poprawa tras (nadpisania shape'ów kursów), zamknięta baza nowych tras.
+  if (
+    view === "planner" ||
+    view === "analytics" ||
+    view === "feedHistory" ||
+    view === "lineFix" ||
+    view === "newRoutes"
+  )
     return role === "planner";
   if (view === "mileage") return role === "planner" || role === "dispatcher";
   return true;

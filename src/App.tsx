@@ -14,6 +14,7 @@ import { AnalyticsPanel } from "./components/panels/AnalyticsPanel";
 import { HistoryPanel } from "./components/panels/HistoryPanel";
 import { LinesPanel } from "./components/panels/LinesPanel";
 import { LineFixPanel } from "./components/panels/LineFixPanel";
+import { NewRoutesPanel } from "./components/panels/NewRoutesPanel";
 import { MileagePanel } from "./components/panels/MileagePanel";
 import { SettingsPanel } from "./components/panels/SettingsPanel";
 import { FavoritesPanel } from "./components/panels/FavoritesPanel";
@@ -533,9 +534,9 @@ export function App() {
   // odjazd) — wybór w panelu bocznym nie może blokować innych paneli.
   const panelView: SidebarView = view;
 
-  // Edycja przebiegu żyje tylko w panelu Poprawa trasy.
+  // Edycja przebiegu żyje w panelach Poprawa trasy i Nowe trasy.
   useEffect(() => {
-    if (panelView !== "lineFix") shapeEditor.cancel();
+    if (panelView !== "lineFix" && panelView !== "newRoutes") shapeEditor.cancel();
   }, [panelView, shapeEditor]);
 
   return (
@@ -729,6 +730,9 @@ export function App() {
             onAccept={handleLineFixed}
             editor={shapeEditor}
           />
+        )}
+        {panelView === "newRoutes" && (
+          <NewRoutesPanel editor={shapeEditor} onPreviewShape={handlePreviewShape} />
         )}
         {panelView === "favorites" && <FavoritesPanel />}
         {panelView === "settings" && <SettingsPanel onRoleChange={(_r, msg) => showToast(msg)} />}

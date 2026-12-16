@@ -39,6 +39,8 @@ export interface ShapeEditInput {
   /** Oryginał wariantu (pełny) — tło. */
   original: ShapeEditPath;
   stops: ShapeEditStop[];
+  /** Tryb startowy (domyślnie „vertices"; nowa trasa zaczyna od rysowania). */
+  mode?: EditorMode;
 }
 
 export interface ShapeEditorApi {
@@ -60,6 +62,8 @@ export interface ShapeEditorApi {
   pickSegmentVertex(index: number): void;
   /** Mapa: klik w mapę (draw = dopisz; segment z A+B = punkt pośredni). */
   mapClick(lat: number, lon: number): void;
+  /** Podmiana listy przystanków w trakcie edycji (nowa trasa: wybór z listy). */
+  updateStops(stops: ShapeEditStop[]): void;
   applySegment(): void;
   cancelSegment(): void;
   undoViaPoint(): void;
@@ -93,7 +97,7 @@ export function useShapeEditSession(showToast: (msg: string) => void): ShapeEdit
     setSession({
       path: sanitizePath(input.path),
       original: input.original,
-      mode: "vertices",
+      mode: input.mode ?? "vertices",
       history: [],
       future: [],
       snapToRoads: true,
@@ -105,6 +109,10 @@ export function useShapeEditSession(showToast: (msg: string) => void): ShapeEdit
       busy: null,
       stops: input.stops,
     });
+  }, []);
+
+  const updateStops = useCallback((stops: ShapeEditStop[]): void => {
+    setSession((s) => (s ? { ...s, stops } : s));
   }, []);
 
   const cancel = useCallback((): void => {
@@ -477,6 +485,7 @@ export function useShapeEditSession(showToast: (msg: string) => void): ShapeEdit
       insertVertexAt,
       pickSegmentVertex,
       mapClick,
+      updateStops,
       applySegment,
       cancelSegment,
       undoViaPoint,
@@ -501,6 +510,7 @@ export function useShapeEditSession(showToast: (msg: string) => void): ShapeEdit
       insertVertexAt,
       pickSegmentVertex,
       mapClick,
+      updateStops,
       applySegment,
       cancelSegment,
       undoViaPoint,
