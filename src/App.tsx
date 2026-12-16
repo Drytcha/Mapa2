@@ -5,6 +5,7 @@ import { MapInfoSidebar } from "./components/MapInfoSidebar";
 import { BusCard } from "./components/panels/BusCard";
 import { StopCard } from "./components/panels/StopCard";
 import { CoursePanel, type RunMarker } from "./components/panels/CoursePanel";
+import { CourseNavHud } from "./components/CourseNavHud";
 import { KursowkiPanel } from "./components/panels/KursowkiPanel";
 import { FeedHistoryPanel } from "./components/panels/FeedHistoryPanel";
 import { StaffLoginDialog } from "./components/StaffLoginDialog";
@@ -31,6 +32,7 @@ import {
   startViewForRole,
   type SidebarView,
 } from "./lib/stores/sidebarNavigation";
+import { useCoursePlayback } from "./lib/stores/coursePlayback";
 import {
   ensureGtfsSeeded,
   getGtfsStore,
@@ -502,9 +504,19 @@ export function App() {
     [],
   );
 
-  const handleRunMarker = useCallback((marker: RunMarker | null) => {
-    setCourseRunMarker(marker);
-  }, []);
+  // Marker „jazdy po kursie” na mapie — pozycja aktualnego przystanku
+  // ze sklepu odtwarzania (HUD działa też po zwinięciu panelu kursu).
+  const playbackIndex = useCoursePlayback((s) => s.index);
+  const playbackStops = useCoursePlayback((s) => s.stops);
+  const playbackColor = useCoursePlayback((s) => s.meta?.color);
+  useEffect(() => {
+    const s = playbackStops[playbackIndex];
+    setCourseRunMarker(
+      s && s.lat != null && s.lon != null
+        ? { lat: s.lat, lon: s.lon, color: playbackColor || "#10b998" }
+        : null,
+    );
+  }, [playbackIndex, playbackStops, playbackColor]);
 
   // Geolokacja z automatu przy starcie (jak stara wersja — useUserLocation
   // autoStart): pytamy o zgodę bez klikania i śledzimy pozycję na bieżąco —
@@ -666,6 +678,10 @@ export function App() {
           </div>
         </div>
       )}
+
+      {/* HUD nawigacji kursu — jazda po kursie przy zwiniętym panelu
+          (na telefonie to główny interfejs podczas przejazdu). */}
+      {!driverNav && <CourseNavHud />}
 
       {/* Nawigacja kierowcy — karta nad mapą (działa także przy zwiniętym panelu). */}
       {driverNav && (
@@ -872,13 +888,15 @@ export function App() {
             departure={selectedDeparture ?? undefined}
             onClose={() => {
               setSelectedDeparture(null);
+              // Wyjście z kursu kończy odtwarzanie (HUD znika); zwinięcie
+              // panelu (bez zamykania) jazdy nie przerywa.
+              useCoursePlayback.getState().stop();
               // Po wyjściu z przebiegu kursu wracamy tam, skąd przyszliśmy
               // (Kursówki lub karta przystanku) — nie na ekran startowy „home”.
               setView(selectedVehicle ? "bus" : courseFrom);
             }}
             activeOverlayTitle={brigadeOverlay?.title ?? null}
             onShowOverlay={handleShowCourseOverlay}
-            onRunMarker={handleRunMarker}
             onStartNav={handleStartNav}
             onHidePanel={hidePanelOnMobile}
           />
