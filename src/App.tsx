@@ -492,12 +492,25 @@ export function App() {
     setCourseRunMarker(marker);
   }, []);
 
-  // Geolokacja działa tylko przy aktywnej nawigacji (przycisk „Nawiguj”).
+  // Geolokacja z automatu przy starcie aplikacji — pytamy o zgodę bez
+  // klikania, dzięki czemu: (a) mapa od razu pokazuje kropkę użytkownika,
+  // (b) planer dojazdu sam wypełnia Start pozycją (łatwiej rozpocząć trasę).
+  // Odmowa milczy — jawne próby (nawigacja, przycisk „Moja lokalizacja”)
+  // mają własne komunikaty.
   useEffect(() => {
-    if (!driverNav) {
-      setUserPos(null);
-      return;
-    }
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (p) => setUserPos({ lat: p.coords.latitude, lon: p.coords.longitude }),
+      () => undefined,
+      { enableHighAccuracy: false, maximumAge: 30_000, timeout: 15_000 },
+    );
+  }, []);
+
+  // Geolokacja przy aktywnej nawigacji (przycisk „Nawiguj”) — wyższa
+  // dokładność; po zakończeniu nawigacji ostatnia pozycja zostaje
+  // (kropka na mapie + planer dojazdu).
+  useEffect(() => {
+    if (!driverNav) return;
     if (!navigator.geolocation) {
       showToast("Ta przeglądarka nie udostępnia lokalizacji — nawigacja nie działa.");
       return;
@@ -704,6 +717,9 @@ export function App() {
               showToast("Kliknij na mapie, aby wybrać punkt (Esc anuluje).");
             }}
             onShowJourney={handleShowJourney}
+            userPos={userPos}
+            pickedFromMap={workspace.picked}
+            onPickedApplied={() => workspace.setPicked(null)}
           />
         )}
         {panelView === "mileage" && <MileagePanel />}

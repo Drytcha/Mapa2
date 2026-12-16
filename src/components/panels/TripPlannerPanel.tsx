@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { planJourneysFromBase } from "../../lib/engine/journeyPlannerCore";
 import { ensureGtfsSeeded, getGtfsStore } from "../../lib/engine/gtfsStore";
 import { geocode, reverseGeocode } from "../../lib/engine/geo";
@@ -10,9 +10,18 @@ import { MapPin, LocateFixed } from "lucide-react";
 export function TripPlannerPanel({
   onPickOnMap,
   onShowJourney,
+  userPos,
+  pickedFromMap,
+  onPickedApplied,
 }: {
   onPickOnMap: (target: "from" | "to") => void;
   onShowJourney: (j: Journey) => void;
+  /** Pozycja z automatycznego pytania o lokalizację przy starcie aplikacji. */
+  userPos: { lat: number; lon: number } | null;
+  /** Punkt kliknięty na mapie (Wybierz start/cel na mapie) — dopóki nieobsłużony. */
+  pickedFromMap: { target: "from" | "to"; lat: number; lon: number } | null;
+  /** Po użyciu klikniętego punktu — wyczyść go w workspace. */
+  onPickedApplied: () => void;
 }) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -21,6 +30,47 @@ export function TripPlannerPanel({
   const [journeys, setJourneys] = useState<Journey[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Start „zablokowany" przez użytkownika (pisanie / wybór z mapy) —
+  // auto-uzupełnienie lokalizacją już go nie nadpisuje.
+  const startLockedRef = useRef(false);
+
+  // Auto-start: aplikacja pyta o lokalizację przy starcie — gdy pozycja jest
+  // znana, Start dojazdu wypełnia się sam (reverse geocode, przy braku sieci
+  // etykieta „Moja lokalizacja”). Wyłącznie przy pustym, nieedytowanym polu.
+  useEffect(() => {
+    if (startLockedRef.current || !userPos || from || fromCoord) return;
+    // Ref już przy starcie — przy StrictMode (dev) drugi bieg efektu nie
+    // uruchamia drugiego reverse-geocode; pierwszy `.then` i tak zastosuje
+    // wynik (setState po unmount to w React 18 bezpieczny no-op).
+    startLockedRef.current = true;
+    const { lat, lon } = userPos;
+    void reverseGeocode(lat, lon)
+      .catch(() => "Moja lokalizacja")
+      .then((label) => {
+        setFrom(label);
+        setFromCoord([lat, lon]);
+      });
+  }, [userPos, from, fromCoord]);
+
+  // Punkt wybrany na mapie (start/cel) — uzupełnij pole współrzędnymi.
+  useEffect(() => {
+    if (!pickedFromMap) return;
+    const { target, lat, lon } = pickedFromMap;
+    if (target === "from") startLockedRef.current = true;
+    void reverseGeocode(lat, lon)
+      .catch(() => `${lat.toFixed(5)}, ${lon.toFixed(5)}`)
+      .then((label) => {
+        if (target === "from") {
+          setFrom(label);
+          setFromCoord([lat, lon]);
+        } else {
+          setTo(label);
+          setToCoord([lat, lon]);
+        }
+      });
+    onPickedApplied();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onPickedApplied niestabilne (inline w App)
+  }, [pickedFromMap]);
 
   const search = async () => {
     setLoading(true);
@@ -89,7 +139,13 @@ export function TripPlannerPanel({
         <div className="flex gap-1">
           <input
             value={from}
-            onChange={(e) => setFrom(e.target.value)}
+            onChange={(e) => {
+              // Ręczna edycja kasuje koordynaty (inaczej tekst byłby
+              // ignorowany na rzecz wcześniejszego wyboru/lokalizacji).
+              startLockedRef.current = true;
+              setFrom(e.target.value);
+              setFromCoord(null);
+            }}
             placeholder="np. Rynek"
             className="ctl-h-9 flex-1 rounded-[10px] border border-white/15 bg-white/5 px-3 text-body"
             aria-label="Start podróży"
@@ -115,7 +171,10 @@ export function TripPlannerPanel({
         <div className="flex gap-1">
           <input
             value={to}
-            onChange={(e) => setTo(e.target.value)}
+            onChange={(e) => {
+              setTo(e.target.value);
+              setToCoord(null);
+            }}
             placeholder="np. Biały Kamień"
             className="ctl-h-9 flex-1 rounded-[10px] border border-white/15 bg-white/5 px-3 text-body"
             aria-label="Cel podróży"
