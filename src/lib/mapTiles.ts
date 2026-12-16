@@ -1,10 +1,12 @@
 import L from "leaflet";
 
 /**
- * Ciemny wariant mapy bazowej (jak w starej wersji aplikacji): zwykłe kafle
- * OSM przyciemnione raz, przy wczytaniu kafla — bez filtrów CSS na warstwie
- * (kilka dziesiątek kafli z `filter` + `mix-blend-mode` zrzucało stronę
- * do kilku klatek na sekundę przy przesuwaniu mapy).
+ * Ciemny wariant mapy bazowej. Wcześniej ten sam efekt dawał filtr CSS na
+ * każdym kaflu (`filter: invert(...)` + `mix-blend-mode` z Leafleta). Filtr i
+ * mieszanie na kilkudziesięciu kaflach to kilkadziesiąt dodatkowych powierzchni
+ * do złożenia w każdej klatce — przy przesuwaniu mapy potrafi to zrzucić stronę
+ * do kilku klatek na sekundę. Tutaj efekt jest liczony **raz**, przy wczytaniu
+ * kafla, a na ekran trafia zwykła kanwa (bez filtra, bez blendowania).
  */
 export const DARK_TILE_FILTER =
   "invert(0.86) hue-rotate(180deg) brightness(1.38) contrast(0.98) saturate(0.86)";

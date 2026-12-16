@@ -1,124 +1,135 @@
-// Czas: Europe/Warsaw, formaty pl-PL. W gorących pętlach cache'owany Intl.
-const TZ = "Europe/Warsaw";
-const fmtTime = new Intl.DateTimeFormat("pl-PL", {
-  timeZone: TZ,
+/**
+ * Shared Europe/Warsaw clock formatting and safe browser localStorage helpers.
+ * Uses cached Intl.DateTimeFormat instances instead of allocating DateTime objects
+ * inside hot timetable / UI loops.
+ */
+
+export const WARSAW_ZONE = "Europe/Warsaw";
+
+const warsawClockFormatter = new Intl.DateTimeFormat("pl-PL", {
+  timeZone: WARSAW_ZONE,
   hour: "2-digit",
   minute: "2-digit",
-  hour12: false,
+  hourCycle: "h23",
 });
-const fmtDate = new Intl.DateTimeFormat("pl-PL", {
-  timeZone: TZ,
+
+const warsawDayLabelFormatter = new Intl.DateTimeFormat("pl-PL", {
+  timeZone: WARSAW_ZONE,
+  weekday: "short",
+  day: "2-digit",
+  month: "2-digit",
+});
+
+/** Formats epoch milliseconds as `HH:mm` in `Europe/Warsaw`, or `"—"` if invalid. */
+export function formatWarsawClock(ms: number | null | undefined): string {
+  if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) return "—";
+  return warsawClockFormatter.format(ms);
+}
+
+/** Formats epoch milliseconds as Polish short weekday + `dd.MM` in `Europe/Warsaw`. */
+export function formatWarsawShortDate(ms: number): string {
+  return warsawDayLabelFormatter.format(ms);
+}
+
+const warsawMonthDayKeyFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: WARSAW_ZONE,
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
 });
-const fmtDateTime = new Intl.DateTimeFormat("pl-PL", {
-  timeZone: TZ,
+
+const WARSAW_LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Kalendarzowy dzień w `Europe/Warsaw` jako `YYYY-MM-DD` (np. `2026-11-27`).
+ * Używane do grupowania zapisów „jeden dzień = jedna oś czasu” bez zależności
+ * od strefy czasowej urządzenia.
+ */
+export function warsawDayKey(ms: number): string {
+  if (!Number.isFinite(ms)) return "";
+  return warsawMonthDayKeyFormatter.format(ms);
+}
+
+/** `YYYY-MM-DD` + minuty od północy (mogą wyjść poza 0–1439) → znacznik czasu. */
+export function warsawMinutesToMs(dayKey: string, minutes: number): number {
+  const match = WARSAW_LOCAL_DATE.exec(dayKey);
+  if (!match) return Number.NaN;
+  const midnight = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  // Przesunięcie strefy liczymy dla konkretnej chwili, więc zmiana czasu (CET/CEST)
+  // nie przesuwa wyliczonych godzin o godzinę.
+  const probe = midnight + minutes * 60_000;
+  // Dwie iteracje: pierwsza poprawka trafia w strefę letnią/zimową, druga
+  // wyrównuje przypadek zmiany czasu tuż przy północy.
+  const first = warsawOffsetMs(probe);
+  return probe - warsawOffsetMs(probe - first);
+}
+
+const warsawPartsFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: WARSAW_ZONE,
+  hourCycle: "h23",
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
   hour: "2-digit",
   minute: "2-digit",
-  hour12: false,
+  second: "2-digit",
 });
 
-export function formatClock(ms: number): string {
-  return fmtTime.format(new Date(ms));
-}
-export function formatDate(ms: number): string {
-  return fmtDate.format(new Date(ms));
-}
-export function formatDateTime(ms: number): string {
-  return fmtDateTime.format(new Date(ms));
-}
-
-/** Data kalendarzowa w Europe/Warsaw jako YYYY-MM-DD (klucz historii). */
-export function warsawDateId(ms: number): string {
-  const parts = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(ms));
-  return parts; // sv-SE daje YYYY-MM-DD
-}
-export function warsawHour(ms: number): number {
-  const h = new Intl.DateTimeFormat("pl-PL", {
-    timeZone: TZ,
-    hour: "2-digit",
-    hour12: false,
-  }).format(new Date(ms));
-  return Number(h) % 24;
-}
-/** Dzień rozkładowy: przed 03:00 — dzień poprzedni (kursy nocne 25:xx). */
-export function serviceDateId(ms: number): string {
-  const d = new Date(ms);
-  const hour = warsawHour(ms);
-  const base = hour < 3 ? ms - 24 * 3600 * 1000 : ms;
-  void d;
-  return warsawDateId(base);
-}
-export function parseGtfsTime(s: string): number {
-  const m = /^(\d+):(\d{2}):(\d{2})$/.exec(s.trim());
-  if (!m) return 0;
-  return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
-}
-export function gtfsTimeToMs(serviceDate: string, gtfsSeconds: number): number {
-  const [y, mo, d] = serviceDate.split("-").map(Number);
-  // Przybliżenie: południe UTC -> korekta strefy przez Intl offset (per-chwila, DST-safe).
-  const noonUtc = Date.UTC(y, mo - 1, d, 12, 0, 0);
-  const offsetMin = warsawOffsetMinutes(noonUtc);
-  return Date.UTC(y, mo - 1, d, 0, 0, 0) - offsetMin * 60000 + gtfsSeconds * 1000;
-}
-export function warsawOffsetMinutes(ms: number): number {
-  const dtf = new Intl.DateTimeFormat("en-US", {
-    timeZone: TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
-  const parts = Object.fromEntries(dtf.formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
-  const asUtc = Date.UTC(
-    Number(parts.year),
-    Number(parts.month) - 1,
-    Number(parts.day),
-    Number(parts.hour) % 24,
-    Number(parts.minute),
-    Number(parts.second),
+function warsawOffsetMs(ms: number): number {
+  const parts = warsawPartsFormatter.formatToParts(new Date(ms));
+  const pick = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? 0);
+  const localAsUtc = Date.UTC(
+    pick("year"),
+    pick("month") - 1,
+    pick("day"),
+    pick("hour"),
+    pick("minute"),
+    pick("second"),
   );
-  return Math.round((asUtc - ms) / 60000);
+  return localAsUtc - Math.floor(ms / 1000) * 1000;
 }
-export function formatDelay(seconds: number | null | undefined): string {
-  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return "brak danych";
-  if (seconds === 0) return "0:00";
-  const sign = seconds > 0 ? "-" : "+";
-  const abs = Math.abs(Math.round(seconds));
-  return `${sign}${Math.floor(abs / 60)}:${String(abs % 60).padStart(2, "0")}`;
+
+/** Formats integer minutes from midnight (including >= 1440 after-midnight GTFS times) as `HH:mm`. */
+export function minutesToClock(totalMinutes: number): string {
+  const wrapped = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(wrapped / 60)).padStart(2, "0");
+  const mm = String(wrapped % 60).padStart(2, "0");
+  return `${hh}:${mm}`;
 }
-export function delayTone(
-  seconds: number | null | undefined,
-): "late-high" | "late" | "early-small" | "early-big" | "unknown" {
-  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return "unknown";
-  if (seconds > 180) return "late-high";
-  if (seconds >= 1) return "late";
-  if (seconds >= -60) return "early-small";
-  return "early-big";
+
+export function readStorageText(key: string): string | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
 }
-export function delayColor(seconds: number | null | undefined): string {
-  switch (delayTone(seconds)) {
-    case "late-high":
-      return "#dc2626";
-    case "late":
-      return "#fca5a5";
-    case "early-small":
-      return "#86efac";
-    case "early-big":
-      return "#15803d";
-    default:
-      return "#94a3b8";
+
+export function writeStorageText(key: string, value: string): boolean {
+  try {
+    if (typeof localStorage === "undefined") return false;
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function readStorageJson<T = unknown>(key: string): T | null {
+  const raw = readStorageText(key);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function writeStorageJson(key: string, value: unknown): boolean {
+  try {
+    return writeStorageText(key, JSON.stringify(value));
+  } catch {
+    return false;
   }
 }

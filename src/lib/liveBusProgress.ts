@@ -1,9 +1,4 @@
-/**
- * Schemat przystanków — pełny przebieg kursu (przeniesiony ze starej wersji
- * programu `2f961fc`, wzór myBus 3.0): każdy przystanek od początku do
- * końcowego, przebyte zostają na liście (wyszarzone), autobus zaznaczony na
- * osi, obok godzina z rozkładu i prognoza GPS z różnicą.
- */
+import type { RtStopUpdate } from "./core/rtEvidence";
 import {
   DELAY_STYLES,
   WAITING_STYLE,
@@ -14,8 +9,15 @@ import {
   type DelayTone,
 } from "./delay";
 import type { VehicleTripStop } from "./engine/gtfsStore";
-import { formatClock } from "./core/time";
+import { legendCodeForTrip, legendText } from "./lineLegend";
+import { DateTime } from "luxon";
+import { formatWarsawClock, WARSAW_ZONE } from "./core/time";
 
+/**
+ * Przebieg kursu wybranego autobusu (wzór: myBus 3.0, ekran „Pojazdy na żywo”
+ * → pojazd → „Odjazdy”): każdy przystanek od początku do końca, przebyte
+ * wyszarzone, autobus zaznaczony na osi, obok godzina planowa i prognoza GPS.
+ */
 export type TripStopStatus = "passed" | "current" | "next" | "final" | "upcoming";
 
 export interface TripStopRow {
@@ -54,8 +56,9 @@ export function currentStopIndex(stops: readonly VehicleTripStop[]): number {
 }
 
 /**
- * Buduje listę przystanków kursu ze statusami. Przebyte przystanki **zostają
- * na liście**, żeby było widać całą trasę — tak jak w myBus 3.0.
+ * Buduje listę przystanków kursu ze statusami. Kolejność: przebyty → końcowy
+ * → bieżący → następny → kolejne. Przebyte przystanki **zostają na liście**,
+ * żeby było widać całą trasę, tak jak w myBus 3.0.
  */
 export function buildTripProgress(
   stops: readonly VehicleTripStop[],
@@ -92,50 +95,41 @@ export function buildTripProgress(
   });
 }
 
-/** Wejście pojazdu potrzebne do scalenia rozkładu z postępem GPS. */
-export interface VehicleProgressInput {
-  upcomingStops: Array<{
-    sequence: number;
-    name: string;
-    scheduledArrival: number;
-    scheduledDeparture: number;
-  }>;
-  delaySeconds: number;
-  delayKnown?: boolean;
-}
-
-/**
- * Scala pełny rozkład kursu (GTFS) z postępem GPS pojazdu: przystanki przed
- * pierwszym nadchodzącym są przebyte, dla nieprzebytych liczymy prognozę
- * modelową (rozkład + opóźnienie). Bez kotwicy GPS postęp jest nieznany —
- * wtedy pokazujemy sam rozkład bez markera autobusu.
- */
-export function mergeVehicleProgress(
-  tripStops: readonly VehicleTripStop[],
-  vehicle: VehicleProgressInput,
+/** Match only unique explicit stop updates for a verified trip; do not propagate delays. */
+export function applyRtStopPredictions(
+  stops: readonly VehicleTripStop[],
+  updates: readonly RtStopUpdate[],
+  updateMs: number | null | undefined,
+  nowMs: number,
 ): VehicleTripStop[] {
-  const upcoming = vehicle.upcomingStops;
-  const anchorSeq = upcoming.length ? Math.min(...upcoming.map((s) => s.sequence)) : null;
-  const hasGps = anchorSeq !== null;
-  return tripStops.map((stop) => {
-    const passed = hasGps && stop.sequence < anchorSeq!;
-    // Prognoza tylko z kotwicą GPS — bez niej pokazujemy sam rozkład
-    // (stara wersja nigdy nie zmyślała postępu).
-    const predicted =
-      hasGps && !passed && vehicle.delayKnown
-        ? stop.scheduledDeparture + Math.round(vehicle.delaySeconds * 1000)
-        : null;
-    return {
-      ...stop,
-      passed,
-      progressUnknown: !hasGps,
-      predictedDeparture: predicted,
-      predictionSource: predicted !== null ? ("model" as const) : undefined,
-    };
+  if (!updateMs || updateMs < nowMs - 120_000 || updateMs > nowMs + 30_000) return [...stops];
+  return stops.map((stop) => {
+    const matches = updates.filter((u) => {
+      if (u.sequence === null && !u.stopId) return false;
+      if (u.sequence === null && stops.filter((s) => s.stopId === u.stopId).length !== 1)
+        return false;
+      if (u.sequence !== null && u.sequence !== stop.sequence) return false;
+      if (u.stopId && u.stopId !== stop.stopId) return false;
+      return true;
+    });
+    if (matches.length !== 1 || matches[0].relationship !== 0 || stop.passed) return stop;
+    const event = matches[0];
+    const prediction =
+      event.departureTimeMs ??
+      (event.departureDelaySeconds !== null
+        ? stop.scheduledDeparture + event.departureDelaySeconds * 1000
+        : null);
+    if (
+      prediction === null ||
+      !Number.isFinite(prediction) ||
+      Math.abs(prediction - stop.scheduledDeparture) > 4 * 3600_000
+    )
+      return stop;
+    return { ...stop, predictedDeparture: prediction, predictionSource: "gtfs-rt" as const };
   });
 }
 
-/** Czy autobus stoi na przystanku początkowym i czeka na odjazd. */
+/** Czy autobus stoi na przystanku początkowym i czeka na odjazd (myBus: „Czeka na odjazd o 10:01”). */
 export function waitingForDeparture(
   stops: readonly VehicleTripStop[],
   options: TripProgressOptions & { nowMs?: number } = {},
@@ -148,20 +142,21 @@ export function waitingForDeparture(
   return {
     waiting,
     atMs: departureMs,
-    label: waiting ? `Czeka na odjazd o ${formatClock(departureMs)}` : "",
+    label: waiting ? `Czeka na odjazd o ${formatWarsawClock(departureMs)}` : "",
   };
 }
 
-/** Compact direction without seconds; exactly30 seconds counts as punctual. */
+/** Compact direction without seconds; exactly 30 seconds counts as punctual. */
 export function describeForecastDelta(seconds: number | null): string {
   if (seconds === null || Math.abs(seconds) <= 30) return "punktualnie";
   const minutes = Math.ceil((Math.abs(seconds) - 30) / 60);
   return seconds > 0 ? `${minutes} min opóźnienia` : `${minutes} min wcześniej`;
 }
 
-/** „planowo”, „+0:30”, „-2:10” — minus = za rozkładem. */
+/** „planowo”, „+0:30”, „-2:10” — konwencja aplikacji (minus = za rozkładem). */
 export function describeStopDelta(deltaSeconds: number | null): string {
-  if (deltaSeconds === null || Math.abs(deltaSeconds) < 30) return "planowo";
+  if (deltaSeconds === null) return "planowo";
+  if (Math.abs(deltaSeconds) < 30) return "planowo";
   return formatDelay(deltaSeconds);
 }
 
@@ -169,6 +164,24 @@ export function describeStopDelta(deltaSeconds: number | null): string {
 export function vehicleChipLabel(vehicleId: string | null | undefined): string {
   const number = formatVehicleNumber(vehicleId);
   return number ? `Pojazd ${number}` : "Pojazd";
+}
+
+/**
+ * Oficjalna litera wariantu i jej opis dla kursu autobusu — z legendy linii,
+ * wyłącznie na podstawie trasy kursu (nigdy zgadywana).
+ */
+export function tripVariantLabel(
+  line: string,
+  stops: readonly VehicleTripStop[],
+  headsign?: string | null,
+): { code: string; text: string } {
+  if (!line || stops.length < 2) return { code: "", text: "" };
+  const code = legendCodeForTrip(line, {
+    destination: stops[stops.length - 1]?.name,
+    headsign: headsign ?? undefined,
+    stops: stops.map((stop) => stop.name),
+  });
+  return { code, text: code ? legendText(line, code) : "" };
 }
 
 /** Kolory punktualności z legendą — łącznie ze stanem „czeka na odjazd”. */
@@ -179,3 +192,19 @@ export const TRIP_LEGEND: Array<{ label: string; style: DelayStyle }> = [
   { label: DELAY_STYLES["early-big"].label, style: DELAY_STYLES["early-big"] },
   { label: WAITING_STYLE.label, style: WAITING_STYLE },
 ];
+
+/** Dzień obsługi kursu (YYYYMMDD) dla znacznika czasu GPS lub startu kursu. */
+export function serviceDateId(ms: number): string {
+  return DateTime.fromMillis(ms, { zone: WARSAW_ZONE }).toFormat("yyyyMMdd");
+}
+
+/**
+ * Co robi klik w autobus: ten sam pojazd zamyka kartę, inny — otwiera go
+ * i rysuje trasę jego kursu (myBus 3.0).
+ */
+export function liveBusTap(
+  selectedVehicleId: string | null,
+  clickedVehicleId: string,
+): "close" | "select" {
+  return selectedVehicleId && selectedVehicleId === clickedVehicleId ? "close" : "select";
+}

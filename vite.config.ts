@@ -1,111 +1,396 @@
-import { defineConfig, loadEnv, type Plugin } from "vite";
-import { createReadStream, existsSync, statSync } from "node:fs";
-import { join, normalize } from "node:path";
-import react from "@vitejs/plugin-react";
+import { createHash } from "crypto";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 import tailwindcss from "@tailwindcss/vite";
-import { fileURLToPath } from "node:url";
+import react from "@vitejs/plugin-react";
+import { defineConfig, type Plugin } from "vite";
+import { viteSingleFile } from "vite-plugin-singlefile";
+import { historyCspPlugin } from "./scripts/vite-plugin-history-csp";
 import { jspdfLitePlugin } from "./scripts/vite-plugin-jspdf-lite";
 
-/** Dopisuje host historii (VITE_HISTORY_API_URL, tylko https) do connect-src w CSP. */
-function historyCspPlugin(historyApiUrl: string): Plugin {
-  let host = "";
-  if (/^https:\/\//.test(historyApiUrl)) {
-    try {
-      host = new URL(historyApiUrl).origin;
-    } catch {
-      host = "";
-    }
-  }
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const LARGE_DATA_FILES = [
+  "live-duty-snapshot.json",
+  "walbrzych-official-stops.json",
+  "walbrzych-signals.json",
+  "walbrzych-turnarounds.json",
+];
+
+/**
+ * `preload` dla łacińskich wariantów fontów.
+ *
+ * `@font-face` siedzi w CSS, więc przeglądarka odkrywa plik fontu dopiero po
+ * sparsowaniu arkusza — czyli po pierwszym renderze. Dla nagłówków i tekstu
+ * interfejsu (latin + latin-ext) oznacza to jednoopóźnienie widoczne jako
+ * mignięcie zamiennika. `preload` startuje pobieranie równolegle z JS/CSS.
+ *
+ * Preloadujemy wyłącznie `latin` (bez `-ext`): polskie znaki są w latin-ext,
+ * więc oba trafiają do pobrania, ale tylko pierwszy musi być w `<head>`.
+ */
+/**
+ * Emituje skrypt motywu jako osobny plik (nie inline).
+ *
+ * `index.html` nie może załadować `src/app/themeBoot.ts` przez zwykły
+ * `<script src>`: Vite nie bundluje plików bez `type="module"`, a `module`
+ * jest odroczony (wykonałby się po pierwszym malowaniu i mignięcie jasnego
+ * tła wróciłoby). Dlatego `themeBoot.ts` jest punktem wejścia Rollupa:
+ * wychodzi jako `assets/themeBoot-<hash>.js`, a do `<head>` wstawiamy
+ * zwykły, synchroniczny `<script src>`.
+ *
+ * Efekt dla CSP: brak skryptów inline w HTML, więc `script-src 'self'`
+ * wystarcza (hashe/nonce nie są potrzebne).
+ */
+function themeBootPlugin(): Plugin {
+  const ENTRY = "src/app/themeBoot.ts";
+  let emittedFile: string | null = null;
   return {
-    name: "history-csp",
-    transformIndexHtml(html) {
-      if (!host || html.includes(host)) return html;
-      return html.replace("connect-src 'self'", `connect-src 'self' ${host}`);
+    name: "theme-boot",
+    apply: "build",
+    buildStart() {
+      emittedFile = null;
+    },
+    generateBundle(_options, bundle) {
+      for (const file of Object.values(bundle)) {
+        if (file.type !== "chunk" || !file.isEntry) continue;
+        if (!file.facadeModuleId?.endsWith(ENTRY)) continue;
+        emittedFile = file.fileName;
+        break;
+      }
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        if (!emittedFile) return html;
+        return html.replace(
+          "</head>",
+          `    <script src="${basePath}${emittedFile}"></script>\n  </head>`,
+        );
+      },
     },
   };
 }
 
 /**
- * Dev: /gtfs-updates/* prosto z dysku repo — historia wersji GTFS dostępna
- * lokalnie bez pusha do main (prod: Worker /api/gtfs-history → raw.githubusercontent).
+ * Emituje `sw.js` z szablonu `src/app/sw.template.js`.
+ *
+ * Wersja cache'u jest skrótem **nazw plików z tego builda** (`assets/*-<hash>`),
+ * a nie ręcznym numerem: każde wdrożenie automatycznie unieważnia stare
+ * cache, więc nikt nie zapomni podbić `VERSION`. Service Worker trafia do
+ * katalogu głównego (nie `assets/`), bo musi kontrolować nawigację na `/`.
+ *
+ * W buildzie jednoplikowym (`SINGLE_FILE=1`) nie ma assetów do cache'owania,
+ * więc SW i tak nie jest rejestrowany — wtedy pomijamy emisję.
  */
-function gtfsHistoryPlugin(rootDir: string): Plugin {
+function serviceWorkerPlugin(): Plugin {
   return {
-    name: "gtfs-history-dev",
-    configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        const url = req.url || "";
-        if (!url.startsWith("/gtfs-updates/")) return next();
-        const rel = normalize(decodeURIComponent(url.slice("/gtfs-updates/".length)));
-        if (rel.startsWith("..") || rel.includes("\0")) {
-          res.statusCode = 403;
-          res.end();
-          return;
-        }
-        const file = join(rootDir, "gtfs-updates", rel);
-        if (!existsSync(file) || !statSync(file).isFile()) {
-          res.statusCode = 404;
-          res.end("Not found");
-          return;
-        }
-        res.setHeader(
-          "Content-Type",
-          file.endsWith(".zip") ? "application/zip" : "application/json; charset=utf-8",
-        );
-        createReadStream(file).pipe(res);
+    name: "service-worker",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      const hashes = Object.keys(bundle)
+        .filter((file) => file.startsWith("assets/"))
+        .sort()
+        .map((file) => file.replace(/^assets\//, ""))
+        .join(",");
+      const version = createHash("sha256").update(hashes).digest("hex").slice(0, 12);
+      const precacheAssets = Object.keys(bundle)
+        .filter((file) => file.startsWith("assets/") && /\.(?:js|css)$/.test(file))
+        .sort();
+      const template = fs.readFileSync(path.resolve(__dirname, "src/app/sw.template.js"), "utf8");
+      this.emitFile({
+        type: "asset",
+        fileName: "sw.js",
+        // Podmieniamy wszystkie wystąpienia: słowo jest też w komentarzu szablonu.
+        source: template
+          .split("__SW_VERSION__")
+          .join(version)
+          .replace("__PRECACHE_ASSETS__", JSON.stringify(precacheAssets)),
       });
     },
   };
 }
 
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), "");
-  const historyUrl = env.VITE_HISTORY_API_URL || process.env.VITE_HISTORY_API_URL || "";
+function fontPreloadPlugin(): Plugin {
   return {
-    plugins: [
-      historyCspPlugin(historyUrl),
-      gtfsHistoryPlugin(fileURLToPath(new URL(".", import.meta.url))),
-      jspdfLitePlugin(),
-      react(),
-      tailwindcss(),
-    ],
-    base: process.env.BASE_PATH || "/",
-    resolve: {
-      alias: {
-        "@": fileURLToPath(new URL("./src", import.meta.url)),
-      },
+    name: "font-preload",
+    apply: "build",
+    transformIndexHtml(html, ctx) {
+      const seen = new Set<string>();
+      const tags: string[] = [];
+      for (const file of Object.keys(ctx.bundle ?? {})) {
+        const match = /^assets\/(manrope|jetbrains-mono)-latin-wght-normal-[\w-]+\.woff2$/.exec(
+          file,
+        );
+        if (!match) continue;
+        if (seen.has(match[1])) continue;
+        seen.add(match[1]);
+        tags.push(
+          `<link rel="preload" href="${basePath}${file}" as="font" type="font/woff2" crossorigin>`,
+        );
+      }
+      if (!tags.length) return html;
+      return html.replace("</head>", `${tags.join("\n    ")}\n  </head>`);
     },
-    define: {
-      __APP_STATIC_PAGES__: JSON.stringify(true),
+  };
+}
+
+const OVERRIDES_FILE = path.resolve(__dirname, "src/data/line-route-overrides.json");
+
+/**
+ * Worker nie potrzebuje kopii pliku z korektami tras (219 kB JSON-a).
+ *
+ * Wątek główny wysyła gotowy, scalony widok w `overridesOverlay.base`
+ * (patrz `exportOverridesOverlay`), więc import w Workerze nigdy się nie
+ * wykonuje — ale Rollup i tak emitowałby drugą, 219-kilobajtową kopię chunku
+ * w passie produkującym `gtfsWorker.js`. Podmieniamy sam import na pusty
+ * moduł, żeby ten plik nie trafił do `dist`. Ścieżka awaryjna (brak
+ * `overlay.base`) kończy się wtedy pustym zestawem korekt — tak samo, jak
+ * przy uszkodzonym pliku.
+ */
+function workerOverridesStub(): Plugin {
+  const STUB_ID = "\0worker-line-route-overrides-stub";
+  return {
+    name: "worker-line-route-overrides-stub",
+    enforce: "pre",
+    resolveId(source) {
+      if (source.includes("line-route-overrides.json")) return STUB_ID;
+      if (source === STUB_ID) return STUB_ID;
+      return undefined;
     },
-    server: {
-      host: "0.0.0.0",
-      port: 5173,
-      allowedHosts: [".e2b.app", "localhost"],
-      proxy: {
-        // mybus: /api/* z dev serwera trafia do naszego Workera (Worker API).
-        "/api": { target: "https://mapa2.xdrytcha.workers.dev", changeOrigin: true },
-      },
+    load(id) {
+      if (id !== STUB_ID) return undefined;
+      return "export default { version: 1, updatedAt: 0, overrides: {} };\n";
     },
-    preview: {
-      host: "0.0.0.0",
-      port: 5173,
-      allowedHosts: [".e2b.app", "localhost"],
+  };
+}
+const MAX_OVERRIDES_BODY_BYTES = 12 * 1024 * 1024;
+
+function lineRouteOverridesDevApi(): Plugin {
+  return {
+    name: "line-route-overrides-dev-api",
+    configureServer(server) {
+      server.middlewares.use("/api/line-route-overrides", (req, res, next) => {
+        if (req.method === "GET") {
+          try {
+            const raw = fs.existsSync(OVERRIDES_FILE)
+              ? fs.readFileSync(OVERRIDES_FILE, "utf8")
+              : JSON.stringify({ version: 1, updatedAt: new Date(0).toISOString(), overrides: {} });
+            res.statusCode = 200;
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.setHeader("Cache-Control", "no-store");
+            res.end(raw);
+          } catch (error) {
+            res.statusCode = 500;
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.end(JSON.stringify({ error: String(error) }));
+          }
+          return;
+        }
+
+        if (req.method === "PUT") {
+          const chunks: Buffer[] = [];
+          let totalBytes = 0;
+          req.on("data", (chunk: Buffer) => {
+            totalBytes += chunk.length;
+            if (totalBytes <= MAX_OVERRIDES_BODY_BYTES) {
+              chunks.push(chunk);
+            }
+          });
+          req.on("end", () => {
+            if (totalBytes > MAX_OVERRIDES_BODY_BYTES) {
+              res.statusCode = 413;
+              res.setHeader("Content-Type", "application/json; charset=utf-8");
+              res.end(JSON.stringify({ error: "Payload too large" }));
+              return;
+            }
+            try {
+              const rawText = Buffer.concat(chunks).toString("utf8");
+              const parsed = JSON.parse(rawText) as {
+                version?: unknown;
+                updatedAt?: unknown;
+                overrides?: unknown;
+              };
+              if (
+                !parsed ||
+                typeof parsed !== "object" ||
+                !parsed.overrides ||
+                typeof parsed.overrides !== "object" ||
+                Array.isArray(parsed.overrides)
+              ) {
+                res.statusCode = 400;
+                res.setHeader("Content-Type", "application/json; charset=utf-8");
+                res.end(JSON.stringify({ error: "Invalid overrides payload" }));
+                return;
+              }
+              const formatted = `${JSON.stringify(
+                {
+                  version: 1,
+                  updatedAt:
+                    typeof parsed.updatedAt === "string"
+                      ? parsed.updatedAt
+                      : new Date().toISOString(),
+                  overrides: parsed.overrides,
+                },
+                null,
+                2,
+              )}\n`;
+              fs.mkdirSync(path.dirname(OVERRIDES_FILE), { recursive: true });
+              const tmpFile = `${OVERRIDES_FILE}.tmp`;
+              fs.writeFileSync(tmpFile, formatted, "utf8");
+              fs.renameSync(tmpFile, OVERRIDES_FILE);
+              res.statusCode = 200;
+              res.setHeader("Content-Type", "application/json; charset=utf-8");
+              res.end(JSON.stringify({ ok: true }));
+            } catch (error) {
+              res.statusCode = 400;
+              res.setHeader("Content-Type", "application/json; charset=utf-8");
+              res.end(JSON.stringify({ error: String(error) }));
+            }
+          });
+          return;
+        }
+
+        next();
+      });
     },
-    build: {
-      rollupOptions: {
-        output: {
-          manualChunks(id) {
-            // Keep shared import helpers out of the optional PDF bundle.
-            if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return "vendor-react";
-            if (id.includes("node_modules/leaflet/")) return "vendor-leaflet";
-            if (id.includes("node_modules/fflate/")) return "vendor-fflate";
+  };
+}
+
+// GitHub Pages serwuje repo pod /Mapa2/, więc assets muszą mieć ten prefiks.
+// Kolejność: NEXT_PUBLIC_BASE_PATH (starsze pipeline'y) -> BASE_PATH -> "/".
+// Lokalnie (bez env) używamy "/", żeby `npm run dev` działał pod localhost:5173/.
+const rawBasePath = process.env.NEXT_PUBLIC_BASE_PATH || process.env.BASE_PATH;
+const basePath = rawBasePath ? `${rawBasePath.replace(/\/+$/, "")}/` : "/";
+const isStaticBuild =
+  process.env.VITE_STATIC_PAGES === "1" || process.env.NEXT_PUBLIC_STATIC_EXPORT === "1";
+
+// Domyślnie budujemy rozbite, cache'owalne paczki JS/CSS + leniwe chunki Planisty.
+// Pojedynczy plik HTML można nadal wymusić przez SINGLE_FILE=1.
+const useSingleFile = process.env.SINGLE_FILE === "1";
+
+// https://vite.dev/config/
+export default defineConfig({
+  base: basePath,
+  server: {
+    host: "0.0.0.0",
+    allowedHosts: [".e2b.app"],
+  },
+  // `?url` na archiwum GTFS/PDF-owym foncie nie może zamienić się w data-URL:
+  // pliki muszą wylądować w `dist/assets` (albo zostać wbudowane dopiero przez
+  // wtyczkę single-file, która sama podejmuje decyzję).
+  assetsInclude: ["**/*.woff2"],
+  plugins: [
+    lineRouteOverridesDevApi(),
+    fontPreloadPlugin(),
+    themeBootPlugin(),
+    serviceWorkerPlugin(),
+    historyCspPlugin(),
+    jspdfLitePlugin(),
+    react(),
+    tailwindcss(),
+    ...(useSingleFile ? [viteSingleFile()] : []),
+  ],
+  worker: {
+    format: "es",
+    plugins: () => [workerOverridesStub()],
+  },
+  // Eksponujemy konfigurację jako `import.meta.env` (patrz `src/config/env.ts`).
+  // `define` jest tu tylko dla starszych ścieżek czytających `process.env`
+  // w kodzie zależności — aplikacja sama nie czyta już `process`.
+  define: {
+    __APP_STATIC_PAGES__: JSON.stringify(isStaticBuild),
+  },
+  optimizeDeps: {
+    // jsPDF jest ładowany dopiero przy eksporcie PDF; niech esbuild przygotuje
+    // go z wyprzedzeniem, żeby pierwszy eksport nie czekał na analizę paczki.
+    include: ["jspdf", "leaflet", "luxon", "fflate"],
+  },
+  build: useSingleFile
+    ? undefined
+    : {
+        target: "es2022",
+        cssCodeSplit: true,
+        rollupOptions: {
+          // Dwa wejścia: aplikacja i skrypt motywu (patrz `themeBootPlugin`).
+          // Skrypt motywu musi być osobnym, małym plikiem ładowanym synchronicznie
+          // w `<head>` — bez tego CSP wymagałoby `unsafe-inline` lub hasha.
+          input: {
+            index: path.resolve(__dirname, "index.html"),
+            themeBoot: path.resolve(__dirname, "src/app/themeBoot.ts"),
+          },
+          output: {
+            // `themeBoot` trafia do assets bez prefiksu chunków aplikacji.
+            entryFileNames: (chunk) =>
+              chunk.name === "themeBoot" ? "assets/themeBoot-[hash].js" : "assets/[name]-[hash].js",
+            manualChunks(id) {
+              // The Vite preload helper is shared by the entry and every lazy
+              // chunk. Rollup parks it inside the first chunk that imports it
+              // (`vendor-pdf`), which made the entry pull 384 kB of jsPDF on
+              // load. Pin it to its own 1 kB chunk instead.
+              if (id.includes("preload-helper")) {
+                return "vite-helpers";
+              }
+              // Tylko duże migawki trafiają do osobnego, leniwego chunku.
+              // Małe pliki (`live-duty-lines.json` ~110 B, `live-duty-operators.json`
+              // ~7 kB) muszą zostać w chunku głównym — wspólny `transit-data`
+              // powodował, że przeglądarka preloadowała razem z nimi ~170 kB migawek.
+              if (
+                id.includes("/src/data/") &&
+                LARGE_DATA_FILES.some((file) => id.endsWith(`/${file}`))
+              ) {
+                return "transit-data";
+              }
+              // The Worker imports the same override module as the main thread.
+              // Without a shared chunk Rollup emitted the 219 kB JSON twice.
+              if (id.includes("line-route-overrides.json")) {
+                return "route-overrides";
+              }
+              if (id.includes("/node_modules/lucide-react/")) {
+                return "vendor-icons";
+              }
+              // Moduły, które trafiają do bundla **wyłącznie** przez
+              // `MapOverlaysLazy` (karty nad mapą) — a nie przez `MapPlanerApp`.
+              // Bez tego Rollup wrzucał je do wejściowego chunku i cały podział
+              // na leniwe karty był pozorny (402 kB, z czego karty to 67 kB).
+              //
+              // Świadomie **nie** ruszamy `gtfsStore` ani `brigadeVerification`:
+              // `MapPlanerApp` importuje je statycznie, więc wydzielenie ich
+              // dałoby cykliczne chunki („Circular chunk”), a nie mniejszy start.
+              if (
+                /\/src\/lib\/(delay|lineLegend|departureGroups|schedule|routeProgress|routeForecast|lotsForecast|dutyWindowMileage)\.ts$/.test(
+                  id,
+                ) ||
+                /\/src\/lib\/engine\/(lineSevenDuty|dutyPdfDays)\.ts$/.test(id)
+              ) {
+                return "cards-support";
+              }
+              if (!id.includes("node_modules")) return undefined;
+              if (
+                id.includes("/react/") ||
+                id.includes("/react-dom/") ||
+                id.includes("/scheduler/")
+              ) {
+                return "vendor-react";
+              }
+              if (id.includes("/leaflet/")) {
+                return "vendor-leaflet";
+              }
+              if (id.includes("/jspdf/")) {
+                return "vendor-pdf";
+              }
+              if (id.includes("/luxon/")) {
+                return "vendor-luxon";
+              }
+              return undefined;
+            },
           },
         },
       },
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "src"),
     },
-    worker: {
-      format: "es",
-    },
-  };
+  },
 });

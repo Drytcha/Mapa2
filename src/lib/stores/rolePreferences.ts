@@ -1,126 +1,202 @@
+/**
+ * Preferencje użytkownika **per rola**: rola, motyw, styl mapy, widoczność
+ * warstw i rozmiar tekstu.
+ *
+ * Po co osobny store, skoro te wartości były już w `MapPlanerApp`:
+ *
+ * - `MapPlanerApp.tsx` ma ~3,4 k linii i 70 × `useState`. Każdy setter
+ *   przerenderowuje cały komponent, więc zmiana motywu albo zwykłe
+ *   przełączenie widoku w panelu bocznym przerysowuje mapę, panele i wszystkie
+ *   listy. Zustand subskrybuje **po selektorze**, więc konsument płaci tylko za
+ *   pola, których naprawdę używa.
+ * - Te rzeczy mają tę samą naturę: to preferencje zapisywane lokalnie
+ *   (localStorage), niezależne od danych GTFS i stanu trasy. Trzymanie ich
+ *   w jednym miejscu daje jedną ścieżkę zapisu zamiast kilku `useEffect`
+ *   rozrzuconych po pliku.
+ *
+ * Świadomie **nie** przenosimy tutaj stanu trasy, kursówek ani GTFS: są dużo
+ * bardziej sprzężone z efektami mapy i przenoszenie ich hurtem bez testów
+ * wizualnych to proszenie się o regresje.
+ *
+ * Klucze w localStorage zostają bez zmian (`mapplaner.role`,
+ * `mapplaner.theme`, `mapplaner.theme` dla stylu mapy; rozmiar tekstu dokłada
+ * `mapplaner.textScale`) — istniejące instalacje nic nie tracą. Motyw i rozmiar
+ * tekstu są dodatkowo czytane przez `themeBoot.ts` przed pierwszym renderem,
+ * więc store musi używać **tych samych** kluczy.
+ */
 import { create } from "zustand";
-import type { AppRole, MapStyle, ThemeMode } from "../types";
+import { readStorageText, writeStorageText } from "@/lib/core/time";
+import {
+  applyTextScaleToDocument,
+  loadTextScale,
+  saveTextScale,
+  stepTextScale as stepTextScaleLevel,
+  type TextScaleLevel,
+} from "@/lib/textScale";
+import {
+  loadVisibility,
+  saveVisibility,
+  type VisibilitySettings,
+  type VisibilityToggleKey,
+} from "@/lib/visibility";
+import type { AppRole, MapStyle, ThemeMode } from "@/lib/types";
 
-export type TextScale = "compact" | "default" | "large" | "xlarge" | "xxlarge";
-export const TEXT_SCALES: Array<{ id: TextScale; label: string; value: number }> = [
-  { id: "compact", label: "Mniejszy", value: 0.9 },
-  { id: "default", label: "Standardowy", value: 1 },
-  { id: "large", label: "Duży", value: 1.15 },
-  { id: "xlarge", label: "Bardzo duży", value: 1.3 },
-  { id: "xxlarge", label: "Największy", value: 1.5 },
-];
+export const ROLE_STORAGE_KEY = "mapplaner.role";
+export const THEME_STORAGE_KEY = "mapplaner.theme";
+/** Styl mapy historycznie dzielił klucz z motywem — zostaje dla zgodności. */
+export const MAP_STYLE_STORAGE_KEY = THEME_STORAGE_KEY;
 
-interface RoleState {
+export function loadRole(): AppRole {
+  const stored = readStorageText(ROLE_STORAGE_KEY);
+  if (stored === "planner") return "planner";
+  if (stored === "dispatcher") return "dispatcher";
+  return "traveler";
+}
+
+export function loadTheme(): ThemeMode {
+  const saved = readStorageText(THEME_STORAGE_KEY);
+  if (saved === "light" || saved === "dark") return saved;
+  return typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-color-scheme: light)").matches
+    ? "light"
+    : "dark";
+}
+
+/** Czy rola ma dostęp do narzędzi służbowych (planista albo dyspozytor). */
+export const isStaffRole = (role: AppRole): boolean => role === "planner" || role === "dispatcher";
+
+interface RolePreferencesState {
   role: AppRole;
   theme: ThemeMode;
   mapStyle: MapStyle;
-  textScale: TextScale;
-  /** Wybrany filtr firmy w kursówkach ("" = wszystkie) — zapamiętywany. */
-  kursowkiOperator: string;
-  visibility: {
-    stops: boolean;
-    buses: boolean;
-    signals: boolean;
-    turnarounds: boolean;
-    showDuty: boolean;
-    showVehicleNo: boolean;
-    showSpeed: boolean;
-  };
-  setRole: (r: AppRole) => void;
-  setTheme: (t: ThemeMode) => void;
-  setMapStyle: (s: MapStyle) => void;
-  setTextScale: (s: TextScale) => void;
-  setKursowkiOperator: (v: string) => void;
-  setVisibility: (patch: Partial<RoleState["visibility"]>) => void;
+  visibility: VisibilitySettings;
+  /** Rozmiar tekstu („A−” / „A+”) — wspólny dla wszystkich ról. */
+  textScale: TextScaleLevel;
+  /** Zmiana roli — zapisuje wybór, żeby przetrwał odświeżenie. */
+  setRole: (role: AppRole) => void;
+  /** Przełączenie jasny/ciemny; `satellite` zostaje bez zmian (nie ma wariantu). */
+  toggleTheme: () => void;
+  setMapStyle: (style: MapStyle) => void;
+  updateVisibility: (patch: Partial<VisibilitySettings>) => void;
+  toggleVisibility: (key: VisibilityToggleKey) => void;
+  /** Ustawia konkretny stopień rozmiaru tekstu (zapis + atrybut na `<html>`). */
+  setTextScale: (level: TextScaleLevel) => void;
+  /** Krok o jeden stopień: `1` = „A+”, `-1` = „A−”. Na końcu zakresu bez zmian. */
+  stepTextScale: (delta: 1 | -1) => void;
 }
 
-function load<T>(key: string, fallback: T): T {
-  try {
-    const v = localStorage.getItem(key);
-    return v ? (JSON.parse(v) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-function save(key: string, value: unknown): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* ignore */
-  }
-}
+const initialTheme = loadTheme();
 
-export const useRolePreferences = create<RoleState>((set) => ({
-  role: load<AppRole>("mapplaner.role", "traveler"),
-  theme: load<ThemeMode>("mapplaner.theme", "dark"),
-  mapStyle: load<MapStyle>("mapplaner.mapStyle", "dark"),
-  textScale: load<TextScale>("mapplaner.textScale", "default"),
-  kursowkiOperator: load<string>("mapplaner.kursowkiOperator", ""),
-  visibility: load("mapplaner.visibility.v3", {
-    stops: true,
-    buses: true,
-    signals: false,
-    turnarounds: false,
-    showDuty: true,
-    showVehicleNo: true,
-    showSpeed: false,
-  }),
+export const useRolePreferences = create<RolePreferencesState>()((set, get) => ({
+  role: loadRole(),
+  theme: initialTheme,
+  // Styl mapy startuje z motywu: ciemny motyw = ciemna mapa.
+  mapStyle: initialTheme === "dark" ? "dark" : "light",
+  visibility: loadVisibility(),
+  textScale: loadTextScale(),
+
   setRole: (role) => {
-    save("mapplaner.role", role);
+    if (get().role === role) return;
+    writeStorageText(ROLE_STORAGE_KEY, role);
     set({ role });
   },
-  setTheme: (theme) => {
-    save("mapplaner.theme", theme);
-    document.documentElement.classList.toggle("dark", theme !== "light");
-    set({ theme });
+
+  toggleTheme: () => {
+    const next: ThemeMode = get().theme === "light" ? "dark" : "light";
+    writeStorageText(THEME_STORAGE_KEY, next);
+    // Motyw ustawia też `themeBoot.ts` przy starcie; tutaj utrwalamy wybór
+    // i klasę na <html>, żeby przełączenie działało bez przeładowania.
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.toggle("dark", next === "dark");
+      document.documentElement.style.colorScheme = next;
+    }
+    set((state) => ({
+      theme: next,
+      // Satelita nie ma wariantu jasny/ciemny — nie nadpisujemy wyboru użytkownika.
+      mapStyle: state.mapStyle === "dark" || state.mapStyle === "light" ? next : state.mapStyle,
+    }));
   },
-  setMapStyle: (mapStyle) => {
-    save("mapplaner.mapStyle", mapStyle);
-    set({ mapStyle });
-  },
-  setKursowkiOperator: (kursowkiOperator) => {
-    save("mapplaner.kursowkiOperator", kursowkiOperator);
-    set({ kursowkiOperator });
-  },
-  setTextScale: (textScale) => {
-    save("mapplaner.textScale", textScale);
-    document.documentElement.setAttribute("data-text-scale", textScale);
-    set({ textScale });
-  },
-  setVisibility: (patch) =>
-    set((s) => {
-      const next = { ...s.visibility, ...patch };
-      save("mapplaner.visibility.v3", next);
-      return { visibility: next };
+
+  setMapStyle: (mapStyle) => set({ mapStyle }),
+
+  updateVisibility: (patch) =>
+    set((state) => {
+      const visibility = { ...state.visibility, ...patch };
+      saveVisibility(visibility);
+      return { visibility };
     }),
+
+  toggleVisibility: (key) =>
+    set((state) => {
+      const visibility = { ...state.visibility, [key]: !state.visibility[key] };
+      saveVisibility(visibility);
+      return { visibility };
+    }),
+
+  setTextScale: (level) => {
+    if (get().textScale === level) return;
+    saveTextScale(level);
+    // Podobnie jak motyw: `themeBoot.ts` ustawia atrybut przed pierwszym
+    // renderem, tutaj robimy to przy zmianie, żeby nie przeładowywać strony.
+    applyTextScaleToDocument(level);
+    set({ textScale: level });
+  },
+
+  stepTextScale: (delta) => {
+    const next = stepTextScaleLevel(get().textScale, delta);
+    if (next === get().textScale) return;
+    get().setTextScale(next);
+  },
 }));
 
+/**
+ * Akcje store jako stałe referencje (patrz komentarz przy `sidebarActions`).
+ *
+ * Komplet akcji (w tym `toggleTheme`) jest tu, żeby komponent nie musiał
+ * subskrybować funkcji przez selektor: `toggleTheme` czyta motyw ze stanu,
+ * więc jako selektor zmieniałby tożsamość przy każdym przełączeniu.
+ */
+const actions = useRolePreferences.getState();
 export const rolePreferenceActions = {
-  setRole: useRolePreferences.getState().setRole,
-  setTheme: useRolePreferences.getState().setTheme,
-  setMapStyle: useRolePreferences.getState().setMapStyle,
-  setTextScale: useRolePreferences.getState().setTextScale,
-  setVisibility: useRolePreferences.getState().setVisibility,
+  setRole: actions.setRole,
+  setMapStyle: actions.setMapStyle,
+  toggleTheme: actions.toggleTheme,
+  updateVisibility: actions.updateVisibility,
+  toggleVisibility: actions.toggleVisibility,
+  setTextScale: actions.setTextScale,
+  stepTextScale: actions.stepTextScale,
 };
 
-export function useRole(): AppRole {
-  return useRolePreferences((s) => s.role);
-}
-export function useIsPlanner(): boolean {
-  return useRolePreferences((s) => s.role === "planner");
-}
-export function useIsDispatcher(): boolean {
-  return useRolePreferences((s) => s.role === "dispatcher");
-}
-export function useIsStaff(): boolean {
-  return useRolePreferences((s) => s.role === "planner" || s.role === "dispatcher");
-}
-export function useTheme(): ThemeMode {
-  return useRolePreferences((s) => s.theme);
-}
-export function useMapStyle(): MapStyle {
-  return useRolePreferences((s) => s.mapStyle);
-}
-export function useTextScale(): TextScale {
-  return useRolePreferences((s) => s.textScale);
+/**
+ * Selektor pochodny: rola i uprawnienia w jednym odczycie.
+ *
+ * Dzięki temu komponent, który potrzebuje tylko `isPlanner`, nie
+ * przerenderowuje się przy zmianie motywu czy widoczności warstw.
+ *
+ * UWAGA (#185): każdy z tych hooków musi zwracać **prymityw**. Selektor
+ * building `{ role, isPlanner, … }` tworzył nowy obiekt przy każdym wywołaniu,
+ * a Zustand 5 podaje go do `useSyncExternalStore`, który porównuje migawki
+ * referencją. Nowa referencja przy każdym renderze = render → nowa migawka →
+ * `Maximum update depth exceeded` (React #185), plus ostrzeżenie
+ * „The result of getSnapshot should be cached”. Dlatego jedno `useRoleFlags()`
+ * zastępują cztery niezależne subskrypcje pól — każda zwraca wartość, która
+ * zmienia tożsamość tylko wtedy, gdy naprawdę zmienia się rola.
+ */
+export const useRole = (): AppRole => useRolePreferences((state) => state.role);
+export const useIsPlanner = (): boolean => useRolePreferences((state) => state.role === "planner");
+export const useIsDispatcher = (): boolean =>
+  useRolePreferences((state) => state.role === "dispatcher");
+export const useIsStaff = (): boolean => useRolePreferences((state) => isStaffRole(state.role));
+
+export function useRoleFlags(): {
+  role: AppRole;
+  isPlanner: boolean;
+  isDispatcher: boolean;
+  isStaff: boolean;
+} {
+  const role = useRole();
+  const isPlanner = useIsPlanner();
+  const isDispatcher = useIsDispatcher();
+  const isStaff = useIsStaff();
+  return { role, isPlanner, isDispatcher, isStaff };
 }

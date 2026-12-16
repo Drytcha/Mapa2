@@ -1,247 +1,143 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { mergePositions, GPS_EXPIRE_MS } from "../fleetFreshness";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  fetchPositions,
-  fetchRtEvidence,
-  buildLiveVehicles,
-  summarizeFleet,
+  getLatestFleetSnapshot,
   isSameFleetVehicles,
-  type RawFix,
-} from "../../lib/engine/gtfsRt";
+  onRuntimeEvent,
+  setFleetDemand,
+  triggerFleetRefresh,
+  type LiveFleetSnapshot,
+} from "@/lib/core/runtimeHub";
+import { isPlannerOnlyLine } from "@/lib/core/text";
+import type { LiveBusVehicle, LiveTrafficSummary } from "@/lib/types";
+import { readStorageJson, writeStorageJson } from "@/lib/core/time";
 import {
-  resolveFleetDuties,
-  saveVehicleMemory,
-  loadVehicleMemory,
-  getOrCreateDutyRoster,
-} from "../../lib/engine/dutyResolver";
-import { operatorForLine } from "../../lib/engine/dutyRoster";
-import { ensureGtfsSeeded, getGtfsStore } from "../../lib/engine/gtfsStore";
-import {
-  fetchMybusVehicles,
-  mybusToRawFix,
-  type MybusSnapshot,
-  type MybusVehicle,
-} from "../../lib/engine/mybus";
-import { bus, setFleetDemand, fleetIntervalMs, onFleetDemand } from "../../lib/core/runtimeHub";
-import { serviceDateId } from "../../lib/core/time";
-import type {
-  GtfsMemoryStore,
-  LiveBusVehicle,
-  LiveTrafficSummary,
-  WalbrzychOperatorKey,
-} from "../types";
+  DEFAULT_OPERATORS,
+  isOperatorSelection,
+  type OperatorSelection,
+} from "@/lib/fleetOperators";
 
-export function useLiveFleetState(selectedVehicleId: string | null) {
-  const [vehicles, setVehicles] = useState<LiveBusVehicle[]>([]);
-  const [summary, setSummary] = useState<LiveTrafficSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [lastFetchAt, setLastFetchAt] = useState<number | null>(null);
-  const [mybus, setMybus] = useState<MybusSnapshot>({
-    status: "idle",
-    vehicles: [],
-    updatedAt: null,
-    error: null,
+function computeTrafficSignature(traffic: LiveTrafficSummary | null): string {
+  if (!traffic) return "null";
+  return [
+    traffic.totalVehicles,
+    traffic.trackedOnTripCount,
+    traffic.avgDelaySeconds,
+    traffic.maxDelaySeconds,
+    traffic.delayedCount,
+    traffic.onTimeCount,
+    traffic.congestionLevel,
+    traffic.recommendedPeakPercent,
+    traffic.operatorBreakdown.mzuk,
+    traffic.operatorBreakdown.ska,
+  ].join("|");
+}
+
+export function useLiveFleetState({
+  isPlanner,
+  showLiveBuses,
+  tripOpen,
+  kursowkiOpen,
+  hasSelectedStop,
+}: {
+  isPlanner: boolean;
+  showLiveBuses: boolean;
+  tripOpen: boolean;
+  kursowkiOpen: boolean;
+  hasSelectedStop: boolean;
+}) {
+  const [liveVehicles, setLiveVehicles] = useState<LiveBusVehicle[]>([]);
+  const [liveTraffic, setLiveTraffic] = useState<LiveTrafficSummary | null>(null);
+  const [operatorFilter, setOperatorFilter] = useState<OperatorSelection>(() => {
+    const saved = readStorageJson("mapa2.fleet-operators.v1");
+    return isOperatorSelection(saved) ? saved : { ...DEFAULT_OPERATORS };
   });
-  const mybusRef = useRef<MybusVehicle[]>([]);
-  const [operatorFilter, setOperatorFilter] = useState<Record<WalbrzychOperatorKey, boolean>>(
-    () => {
-      try {
-        const raw = localStorage.getItem("mapa2.fleet-operators.v1");
-        if (raw) return JSON.parse(raw) as Record<WalbrzychOperatorKey, boolean>;
-      } catch {
-        /* ignore */
+  useEffect(() => {
+    writeStorageJson("mapa2.fleet-operators.v1", operatorFilter);
+  }, [operatorFilter]);
+  const [selectedLiveBus, setSelectedLiveBus] = useState<LiveBusVehicle | null>(null);
+
+  const fetchLiveBuses = useCallback(async (force = false) => {
+    await triggerFleetRefresh(force);
+  }, []);
+
+  useEffect(() => {
+    let lastVehicles: LiveBusVehicle[] = [];
+    let lastTrafficSig = "";
+
+    const applySnapshot = (snapshot: LiveFleetSnapshot) => {
+      const nextTrafficSig = computeTrafficSignature(snapshot.traffic);
+      if (nextTrafficSig !== lastTrafficSig) {
+        lastTrafficSig = nextTrafficSig;
+        setLiveTraffic(snapshot.traffic);
       }
-      // Domyślnie WSZYSTKIE pojazdy widoczne — ukrywanie "Inny" bez UI filtra
-      // sprawiało, że autobusy poza zakresem numeracji znikały bez śladu.
-      return { mzuk: true, ska: true, other: true };
-    },
-  );
-  const vehiclesRef = useRef<LiveBusVehicle[]>([]);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stoppedRef = useRef(false);
 
-  /**
-   * Dwie fazy — jak stara wersja (snapshot od razu, wzbogacenie w tle):
-   *  ① fetch pozycji → pojazdy na mapie NATYCHMIAST (bez czekania na GTFS),
-   *  ② seed GTFS (w Workerze) + brygady z cache'owanego rostera → update.
-   * Roster budowany raz na dzień (getOrCreateDutyRoster) — kiedyś ~1 s przy
-   * każdym pollu „zamrażał” stronę co kilka sekund.
-   */
-  const poll = useCallback(async () => {
-    if (stoppedRef.current) return;
-    try {
-      setLoading(true);
-      const now = Date.now();
-      // Seed GTFS startuje równolegle do fetchu pozycji — nie opóźnia fazy ①.
-      const storePromise: Promise<GtfsMemoryStore | null> = getGtfsStore()
-        ? Promise.resolve(getGtfsStore())
-        : ensureGtfsSeeded();
-      const [fixes, rt] = await Promise.all([fetchPositions(now), fetchRtEvidence(now)]);
-      const manual: Record<string, WalbrzychOperatorKey> = (() => {
-        try {
-          return JSON.parse(localStorage.getItem("mapplaner.operator-overrides.v1") || "{}");
-        } catch {
-          return {};
-        }
-      })();
-      // Pozycje z własnego API mybus (Worker): lokalizacja + prędkość + brygada.
-      const mybusFixes: RawFix[] = mybusRef.current.map(mybusToRawFix);
-      for (const f of mybusFixes) {
-        if (!manual[f.vehicleId] && f.routeName) {
-          manual[f.vehicleId] = operatorForLine(f.routeName, "");
-        }
-      }
-      const seenFixIds = new Set(fixes.map((f) => f.vehicleId));
-      const mergedFixes = [...fixes, ...mybusFixes.filter((f) => !seenFixIds.has(f.vehicleId))];
+      // Porównanie pole-po-polu zamiast składania sygnatury stringa.
+      if (isSameFleetVehicles(lastVehicles, snapshot.vehicles)) return;
+      lastVehicles = snapshot.vehicles;
 
-      const publish = (built: LiveBusVehicle[]): void => {
-        if (!isSameFleetVehicles(vehiclesRef.current, built)) {
-          vehiclesRef.current = built;
-          setVehicles(built);
-          setSummary(summarizeFleet(built, now));
-          bus.emit("fleet:updated", built);
-        }
-      };
-
-      const routeOfTripFor =
-        (store: GtfsMemoryStore | null) =>
-        (tripId: string): string | null => {
-          if (!store) return null;
-          const t = store.trips.get(tripId);
-          if (!t) return null;
-          return store.routes.get(t.routeId)?.routeShortName ?? null;
-        };
-
-      // Kierunki (headsign) + brygady — wymaga rozkładu.
-      const enrich = (base: LiveBusVehicle[], store: GtfsMemoryStore): LiveBusVehicle[] => {
-        let out = base.map((v) => {
-          if (v.headsign || !v.tripId) return v;
-          const t = store.trips.get(v.tripId);
-          return t?.headsign ? { ...v, headsign: t.headsign } : v;
-        });
-        const serviceDate = serviceDateId(now);
-        const roster = getOrCreateDutyRoster(store, serviceDate, operatorForLine);
-        out = resolveFleetDuties({
-          vehicles: out,
-          roster,
-          store,
-          serviceDate,
-          memory: loadVehicleMemory(),
-        });
-        saveVehicleMemory(out);
-        return out;
-      };
-
-      const storeEarly = getGtfsStore();
-      if (storeEarly) {
-        publish(
-          enrich(
-            buildLiveVehicles(mergedFixes, rt, manual, routeOfTripFor(storeEarly)),
-            storeEarly,
-          ),
-        );
-      } else {
-        // FAZA ①: autobusy od razu — bez kierunków i brygad (dopisze je ②).
-        publish(buildLiveVehicles(mergedFixes, rt, manual));
-        setLoading(false);
-        // FAZA ②: rozkład gotowy (Worker) → uzupełnienie bez blokowania UI.
-        const store = await storePromise;
-        if (store && !stoppedRef.current) {
-          publish(enrich(buildLiveVehicles(mergedFixes, rt, manual, routeOfTripFor(store)), store));
-        }
-      }
-      setLastFetchAt(now);
-      setError(null);
-      //0 pojazdów z GPS = pusta mapa. Żadnych pozycji „wg rozkładu” —
-      // użytkownik chce widzieć tylko prawdziwe, aktualne lokalizacje.
-    } catch (e) {
-      // Błędy sieci fetch() to TypeError "Failed to fetch" — po polsku, bez technikaliów.
-      const raw = e instanceof Error ? e.message : "";
-      const network = e instanceof TypeError || /fetch|network|load fail/i.test(raw);
-      setError(
-        network
-          ? "Brak połączenia z serwerem GPS — dane mogą być nieaktualne."
-          : raw || "Nie udało się pobrać pozycji GPS.",
+      setLiveVehicles((prev) => mergePositions(prev, snapshot.vehicles, Date.now()));
+      setSelectedLiveBus((prev) =>
+        prev ? (snapshot.vehicles.find((v) => v.vehicleId === prev.vehicleId) ?? prev) : null,
       );
-    } finally {
-      setLoading(false);
-      if (!stoppedRef.current) {
-        const interval = fleetIntervalMs();
-        if (interval !== null) timerRef.current = setTimeout(poll, interval);
-      }
+    };
+
+    const initial = getLatestFleetSnapshot();
+    if (initial) {
+      applySnapshot(initial);
     }
-  }, []);
-
-  useEffect(() => {
-    stoppedRef.current = false;
-    void poll();
-    const onVis = () => {
-      if (document.hidden) setFleetDemand("hidden");
-      else {
-        setFleetDemand(selectedVehicleId ? "fast" : "slow");
-        void poll();
-      }
-    };
-    document.addEventListener("visibilitychange", onVis);
-    const off = onFleetDemand(() => {
-      /* interwał czytany w poll */
+    return onRuntimeEvent("fleet:updated", ({ snapshot }) => {
+      applySnapshot(snapshot);
     });
-    return () => {
-      stoppedRef.current = true;
-      if (timerRef.current) clearTimeout(timerRef.current);
-      document.removeEventListener("visibilitychange", onVis);
-      off();
-    };
-  }, [poll, selectedVehicleId]);
-
-  // mybus: własny GPS — odświeżanie /api/mybus/vehicles co5 s (osobny cykl).
-  useEffect(() => {
-    mybusRef.current = mybus.vehicles;
-  }, [mybus.vehicles]);
-
-  useEffect(() => {
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const tick = async () => {
-      try {
-        const vehicles = await fetchMybusVehicles();
-        if (!alive) return;
-        setMybus({ status: "ok", vehicles, updatedAt: Date.now(), error: null });
-      } catch (e) {
-        if (!alive) return;
-        const msg = e instanceof Error ? e.message : String(e);
-        setMybus((prev) => ({
-          status: "error",
-          vehicles: prev.vehicles,
-          updatedAt: prev.updatedAt,
-          error: msg,
-        }));
-      } finally {
-        if (alive) timer = setTimeout(tick, 5000);
-      }
-    };
-    void tick();
-    return () => {
-      alive = false;
-      if (timer) clearTimeout(timer);
-    };
   }, []);
 
   useEffect(() => {
-    setFleetDemand(selectedVehicleId ? "fast" : "slow");
-  }, [selectedVehicleId]);
+    if (!liveVehicles.length) return;
+    const deadline = Math.min(
+      ...liveVehicles.map(
+        (v) => v.timestamp + (Date.now() - v.timestamp < 60_000 ? 60_000 : GPS_EXPIRE_MS),
+      ),
+    );
+    const id = window.setTimeout(
+      () => {
+        const now = Date.now();
+        setLiveVehicles((prev) => mergePositions(prev, [], now));
+        setSelectedLiveBus((prev) => (prev && now - prev.timestamp >= GPS_EXPIRE_MS ? null : prev));
+      },
+      Math.max(100, deadline - Date.now()),
+    );
+    return () => window.clearTimeout(id);
+  }, [liveVehicles]);
+  const hasSelectedLiveBus = Boolean(selectedLiveBus);
+  const liveDemandActive = showLiveBuses || tripOpen || kursowkiOpen || hasSelectedStop;
 
-  const visibleVehicles = vehicles.filter((v) => operatorFilter[v.operatorKey] !== false);
+  useEffect(() => {
+    return setFleetDemand("workspace", {
+      active: liveDemandActive,
+      fast: hasSelectedLiveBus,
+    });
+  }, [liveDemandActive, hasSelectedLiveBus]);
+
+  const availableLiveBuses = useMemo(
+    () => (isPlanner ? liveVehicles : liveVehicles.filter((v) => !isPlannerOnlyLine(v.routeName))),
+    [liveVehicles, isPlanner],
+  );
+  const visibleLiveBuses = useMemo(
+    () =>
+      availableLiveBuses.filter((v) => v.operatorKey !== "other" && operatorFilter[v.operatorKey]),
+    [availableLiveBuses, operatorFilter],
+  );
+
   return {
-    vehicles: visibleVehicles,
-    allVehicles: vehicles,
-    summary,
-    loading,
-    error,
-    lastFetchAt,
+    liveVehicles,
+    liveTraffic,
     operatorFilter,
     setOperatorFilter,
-    mybus,
-    refresh: poll,
+    selectedLiveBus,
+    setSelectedLiveBus,
+    fetchLiveBuses,
+    visibleLiveBuses,
+    availableLiveBuses,
+    hasLiveBuses: liveVehicles.length > 0,
   };
 }
