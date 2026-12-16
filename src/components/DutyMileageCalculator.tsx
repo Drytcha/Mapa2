@@ -108,6 +108,9 @@ export default function DutyMileageCalculator({
   const [toClock, setToClock] = useState("14:00");
   const [trips, setTrips] = useState<BrigadeTripView[]>([]);
   const [profiles, setProfiles] = useState<Map<string, TripProgressProfile>>(new Map());
+  const [originalProfiles, setOriginalProfiles] = useState<Map<string, TripProgressProfile>>(
+    new Map(),
+  );
   const [loadingProfiles, setLoadingProfiles] = useState(false);
   const [previewBusyId, setPreviewBusyId] = useState<string | null>(null);
   const autoInitializedBlockRef = useRef<string>("");
@@ -192,6 +195,9 @@ export default function DutyMileageCalculator({
       return;
     }
     let cancelled = false;
+    setTrips([]);
+    setProfiles(new Map());
+    setOriginalProfiles(new Map());
     setLoadingProfiles(true);
     void (async () => {
       try {
@@ -210,11 +216,17 @@ export default function DutyMileageCalculator({
           setToClock(clockFromMs(lastEnd));
         }
 
-        const profMap = await getTripsProgressProfiles(
-          loadedTrips.map((t) => t.id),
-          dateId,
-        );
-        if (!cancelled) setProfiles(profMap);
+        const ids = loadedTrips.map((t) => t.id);
+        const [active, original] = await Promise.all([
+          getTripsProgressProfiles(ids, dateId),
+          getTripsProgressProfiles(ids, dateId, "original"),
+        ]);
+        if (!cancelled) {
+          setProfiles(active);
+          setOriginalProfiles(original);
+        }
+      } catch {
+        if (!cancelled) setLoadError("Nie udało się wczytać pełnych danych o geometrii kursów.");
       } finally {
         if (!cancelled) setLoadingProfiles(false);
       }
@@ -224,6 +236,23 @@ export default function DutyMileageCalculator({
     };
   }, [activeDuty, dateId, collapsed]);
 
+  type Allocation = { driver?: string; vehicle?: string; skip?: boolean };
+  const [allocations, setAllocations] = useState<Record<string, Allocation>>({});
+  const allocationKey = (id: string) => `${dateId}:${activeDuty?.blockId}:${id}`;
+  const allocation = (id: string) => allocations[allocationKey(id)] ?? {};
+  const updateAllocation = (id: string, patch: Allocation) => {
+    const key = allocationKey(id);
+    setAllocations((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }));
+  };
+  const excluded = useMemo(
+    () =>
+      new Set(
+        trips
+          .filter((t) => allocations[`${dateId}:${activeDuty?.blockId}:${t.id}`]?.skip)
+          .map((t) => t.id),
+      ),
+    [trips, allocations, dateId, activeDuty],
+  );
   const result: DutyWindowMileageResult | null = useMemo(() => {
     if (!activeDuty || !trips.length) return null;
     return calculateDutyWindowMileage({
@@ -232,9 +261,28 @@ export default function DutyMileageCalculator({
       toClock,
       trips,
       profiles,
+      excluded,
     });
-  }, [activeDuty, dateId, fromClock, toClock, trips, profiles]);
+  }, [activeDuty, dateId, fromClock, toClock, trips, profiles, excluded]);
 
+  const originalResult = useMemo(() => {
+    if (!result?.trips.length || !result.trips.every((t) => originalProfiles.has(t.tripId)))
+      return null;
+    return calculateDutyWindowMileage({
+      dateId,
+      fromClock,
+      toClock,
+      trips,
+      profiles: originalProfiles,
+      excluded,
+    });
+  }, [result, originalProfiles, dateId, fromClock, toClock, trips, excluded]);
+  const totals = new Map<string, number>();
+  for (const slice of result?.trips ?? []) {
+    const { driver, vehicle } = allocation(slice.tripId);
+    const label = `${driver?.trim() || "Bez kierowcy"} · ${vehicle?.trim() || "Bez wozu"}`;
+    totals.set(label, (totals.get(label) ?? 0) + slice.drivenMeters);
+  }
   const setFullDutySpan = () => {
     if (!trips.length) return;
     const ordered = [...trips].sort((a, b) => a.startMs - b.startMs);
@@ -269,8 +317,12 @@ export default function DutyMileageCalculator({
       "Przejechane [km]",
       "Pelny kurs [km]",
       "Rodzaj",
+      "Kierowca",
+      "Wóz",
+      "Geometria GTFS [km]",
     ];
-    const rows = result.trips.map((slice) => [
+    const csvLabel = (text = "") => (/^[-=+@]/.test(text.trim()) ? `'${text}` : text);
+    const rows = result.trips.map((slice, index) => [
       dateId,
       dutyCode,
       activeDuty.operatorLabel,
@@ -285,6 +337,11 @@ export default function DutyMileageCalculator({
       (slice.drivenMeters / 1000).toFixed(2).replace(".", ","),
       (slice.fullMeters / 1000).toFixed(2).replace(".", ","),
       slice.isTechnical ? "Techniczny" : slice.isPartial ? "Czesciowy" : "Pelny",
+      csvLabel(allocation(slice.tripId).driver),
+      csvLabel(allocation(slice.tripId).vehicle),
+      originalResult
+        ? (originalResult.trips[index].drivenMeters / 1000).toFixed(2).replace(".", ",")
+        : "",
     ]);
     rows.push([
       dateId,
@@ -301,6 +358,9 @@ export default function DutyMileageCalculator({
       (result.totalMeters / 1000).toFixed(2).replace(".", ","),
       (activeDuty.metrics.totalMeters / 1000).toFixed(2).replace(".", ","),
       `Liniowe: ${(result.revenueMeters / 1000).toFixed(2).replace(".", ",")} km`,
+      "",
+      "",
+      originalResult ? (originalResult.totalMeters / 1000).toFixed(2).replace(".", ",") : "",
     ]);
     const csv = [header, ...rows]
       .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";"))
@@ -623,7 +683,7 @@ export default function DutyMileageCalculator({
                 <div className="min-w-0">
                   <span className="flex items-center gap-1 text-2sm font-extrabold uppercase tracking-[0.12em] text-brand-ink">
                     <Sparkles className="h-3 w-3 shrink-0" />
-                    Przejechany dystans ({fromClock} → {toClock}
+                    Dystans obliczony ({fromClock} → {toClock}
                     {result.crossesMidnight ? " +1d" : ""})
                   </span>
                   <div
@@ -702,6 +762,33 @@ export default function DutyMileageCalculator({
                 </div>
               </div>
 
+              <div className="rounded-lg bg-surface p-2 text-2sm">
+                <dl className="grid grid-cols-[1fr_auto] gap-1">
+                  <dt>Oryginalny przebieg GTFS</dt>
+                  <dd className="metric text-right">
+                    {originalResult ? formatKmExact2(originalResult.totalMeters) : "—"}
+                  </dd>
+                  <dt>Po korektach tras</dt>
+                  <dd className="metric text-right">{formatKmExact2(result.totalMeters)}</dd>
+                  {originalResult && (
+                    <>
+                      <dt>Różnica</dt>
+                      <dd className="metric text-right font-bold">
+                        {result.totalMeters < originalResult.totalMeters ? "−" : "+"}
+                        {formatKmExact2(Math.abs(result.totalMeters - originalResult.totalMeters))}
+                      </dd>
+                    </>
+                  )}
+                </dl>
+                {!originalResult && !!result.trips.length && (
+                  <p className="mt-1 text-mini text-mute">
+                    {loadingProfiles
+                      ? "Wczytywanie geometrii…"
+                      : "Niepełna geometria GTFS — brak porównania."}
+                  </p>
+                )}
+                <p className="mt-1 text-mini text-mute">Obliczenia rozkładowe, nie pomiar GPS.</p>
+              </div>
               {result.deadheadMeters > 0 && (
                 <p className="rounded-lg bg-surface/75 px-2.5 py-1.5 text-2sm font-semibold text-ink-soft">
                   Razem z przejazdami między krańcami:{" "}
@@ -711,6 +798,59 @@ export default function DutyMileageCalculator({
                 </p>
               )}
 
+              <details className="rounded-lg border border-line bg-surface p-2 text-2sm">
+                <summary className="cursor-pointer font-bold">
+                  Rozlicz kursy · pominięte: {excluded.size}
+                </summary>
+                <p className="my-2 text-mini text-mute">
+                  Odznacz niewykonane kursy. Wpisz oznaczenie kierowcy i numer wozu. Przydziały
+                  obowiązują do zamknięcia kalkulatora. Eksport CSV obejmuje wybrany przedział.
+                </p>
+                <div className="max-h-72 overflow-y-auto">
+                  {trips.map((t) => {
+                    const data = allocation(t.id);
+                    const label = `${t.lineId} · ${formatBrigadeClock(t.startMs)} → ${formatBrigadeClock(t.endMs)}`;
+                    return (
+                      <div key={t.id} className="space-y-1 border-b border-line py-2">
+                        <label className="flex items-center gap-2 font-bold">
+                          <input
+                            type="checkbox"
+                            checked={!data.skip}
+                            onChange={(e) => updateAllocation(t.id, { skip: !e.target.checked })}
+                          />
+                          {label}
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                          {(["driver", "vehicle"] as const).map((field) => {
+                            const title = field === "driver" ? "Kierowca" : "Wóz";
+                            return (
+                              <input
+                                key={field}
+                                disabled={data.skip}
+                                className="min-w-0 rounded-md border border-line bg-raised p-2 disabled:opacity-50"
+                                maxLength={40}
+                                aria-label={`${title} ${label}`}
+                                placeholder={title}
+                                value={data[field] ?? ""}
+                                onChange={(e) =>
+                                  updateAllocation(t.id, { [field]: e.target.value })
+                                }
+                              />
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <h4 className="mt-2 font-bold">Podział w wybranym przedziale</h4>
+                {[...totals].map(([label, meters]) => (
+                  <div key={label} className="flex justify-between gap-2 py-1">
+                    <span className="break-all">{label}</span>
+                    <strong className="shrink-0">{formatKmExact2(meters)}</strong>
+                  </div>
+                ))}
+              </details>
               {/* Lista kursów i wycinków wchodzących w skład wyliczenia */}
               {result.trips.length === 0 ? (
                 <p className="rounded-lg bg-surface/80 px-3 py-2.5 text-center text-2sm font-medium text-mute">

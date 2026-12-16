@@ -203,6 +203,7 @@ const {
   getCoursePreview,
   getLineRouteGeometry,
   getTripLengthMap,
+  getTripsProgressProfiles,
   getTripOrderedStops,
   getVehicleRouteOverlay,
 } = await import("../src/lib/engine/gtfsStore");
@@ -273,11 +274,23 @@ assert.equal(
 const brigadeOverlay = await getBrigadeShapeOverlay("Linia 7", "#006e28", ["t7_1"]);
 assert.ok(brigadeOverlay);
 assert.deepEqual(
+  brigadeOverlay.sourceTripIds,
+  brigadeOverlay.polylines.map(() => "t7_1"),
+);
+assert.deepEqual(
   brigadeOverlay.polylines[0],
   realisticPath,
   "podgląd linii/brygady na mapie rysuje poprawiony przebieg",
 );
 
+const original = (await getTripsProgressProfiles(["t7_1"], "20261120", "original")).get("t7_1");
+const edited = (await getTripsProgressProfiles(["t7_1"], "20261120")).get("t7_1");
+assert.ok(original && edited);
+assert.notEqual(
+  original.totalMeters,
+  edited.totalMeters,
+  "Korekta nie zmienia odległości źródłowej GTFS",
+);
 const coursePreview = await getCoursePreview("t7_1", "20261120");
 assert.ok(coursePreview);
 assert.deepEqual(

@@ -197,6 +197,7 @@ export function calculateDutyWindowMileage(params: {
   fromClock: string;
   toClock: string;
   trips: readonly BrigadeTripView[];
+  excluded?: ReadonlySet<string>;
   profiles?: ReadonlyMap<string, TripProgressProfile>;
 }): DutyWindowMileageResult | null {
   const { dateId, fromClock, toClock, trips, profiles } = params;
@@ -216,6 +217,7 @@ export function calculateDutyWindowMileage(params: {
   let partialTripCount = 0;
 
   for (const trip of ordered) {
+    if (params.excluded?.has(trip.id)) continue;
     if (trip.endMs <= fromMs || trip.startMs >= toMs) continue;
     if (fromMs === toMs) continue;
 
@@ -276,6 +278,7 @@ export function calculateDutyWindowMileage(params: {
   for (let i = 1; i < ordered.length; i += 1) {
     const prev = ordered[i - 1];
     const curr = ordered[i];
+    if (params.excluded?.has(prev.id) || params.excluded?.has(curr.id)) continue;
     if (prev.endMs < fromMs || curr.startMs > toMs) continue;
     const a = prev.lastStop;
     const b = curr.firstStop;

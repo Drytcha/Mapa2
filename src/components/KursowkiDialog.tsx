@@ -22,6 +22,7 @@ interface Props {
   onClose: () => void;
   onOpenNsNhDiff?: () => void;
   onShowShapeOverlay?: (overlay: KursowkaShapeOverlay) => void;
+  onSimulate?: (ids: string[], dateId: string) => void;
   onPreviewCourse?: (tripId: string, dateId: string) => Promise<boolean>;
   onLoadTripToPlanner: (payload: {
     line: string;
@@ -44,6 +45,7 @@ export default function KursowkiDialog({
   onClose,
   onOpenNsNhDiff,
   onShowShapeOverlay,
+  onSimulate,
   onPreviewCourse,
   onLoadTripToPlanner,
   canLoadToPlanner = true,
@@ -157,6 +159,7 @@ export default function KursowkiDialog({
             </div>
           ) : (
             <BrigadesPanel
+              onSimulate={onSimulate}
               routes={routes}
               liveVehicles={liveVehicles}
               onSelectBus={onSelectBus}
@@ -259,6 +262,7 @@ export default function KursowkiDialog({
           </div>
         ) : (
           <BrigadesPanel
+            onSimulate={onSimulate}
             routes={routes}
             liveVehicles={liveVehicles}
             onSelectBus={onSelectBus}

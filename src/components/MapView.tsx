@@ -112,6 +112,8 @@ export interface CourseRouteTarget {
 }
 
 export interface KursowkaShapeOverlay {
+  lineShort?: string;
+  strokeStyles?: Array<{ color: string; main: boolean }>;
   title: string;
   color: string;
   polylines: [number, number][][];
@@ -217,6 +219,7 @@ interface MapViewProps {
   tripDestinationEditing?: boolean;
   onTripDestinationPick?: () => void;
   onTripDestinationMove?: (lat: number, lon: number) => void;
+  navBearing?: number;
   navCoord?: [number, number] | null;
   followNav?: boolean;
   /** Podział trasy i zaliczone przystanki podczas aktywnej nawigacji po kursie linii. */
@@ -335,6 +338,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     tripDestinationEditing = false,
     onTripDestinationPick,
     onTripDestinationMove,
+    navBearing,
     navCoord,
     followNav = false,
     courseNavProgress = null,
@@ -992,14 +996,19 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     // Pass 1: every white casing. Pass 2: every coloured line on top of them.
     // Drawing casing+line per shape lets a later casing cut through an earlier
     // coloured line wherever two variants share a street (visible gaps).
-    const strokes: Array<{ path: [number, number][]; opacity: number }> = drawable.map((path) => ({
-      path,
-      opacity: lineOpacity,
-    }));
-    for (const { path } of strokes) {
+    const strokes = drawable.map((path) => {
+      const style = kursowkaOverlay.strokeStyles?.[kursowkaOverlay.polylines.indexOf(path)];
+      return {
+        path,
+        opacity: lineOpacity,
+        color: style?.color ?? lineColor,
+        weight: style ? (style.main ? 6 : 3) : lineWeight,
+      };
+    });
+    for (const { path, weight } of strokes) {
       L.polyline(path, {
         color: "#ffffff",
-        weight: casingWeight,
+        weight: kursowkaOverlay.strokeStyles ? weight + 3 : casingWeight,
         opacity: targetDimmed ? 0.35 : 0.85,
         lineCap: "round",
         lineJoin: "round",
@@ -1007,10 +1016,10 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         interactive: false,
       }).addTo(group);
     }
-    for (const { path, opacity } of kursowkaOverlay.liveVehicleId ? [] : strokes) {
+    for (const { path, opacity, color, weight } of kursowkaOverlay.liveVehicleId ? [] : strokes) {
       L.polyline(path, {
-        color: lineColor,
-        weight: lineWeight,
+        color,
+        weight,
         opacity,
         lineCap: "round",
         lineJoin: "round",
@@ -1019,6 +1028,25 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       }).addTo(group);
     }
 
+    if (kursowkaOverlay.lineShort || kursowkaOverlay.course) {
+      const arrows = strokes.flatMap(({ path }) => routeArrowPoints(path, []));
+      const stride = Math.max(1, Math.ceil(arrows.length / 80));
+      for (let i = 0; i < arrows.length; i += stride) {
+        const arrow = arrows[i];
+        const size = routeArrowIconSize(arrow);
+        L.marker([arrow.lat, arrow.lon], {
+          icon: L.divIcon({
+            className: "pin-wrap route-arrow-wrap",
+            html: routeArrowIconHtml(arrow),
+            iconSize: [size, size],
+            iconAnchor: [size / 2, size / 2],
+          }),
+          pane: "routeArrows",
+          interactive: false,
+          keyboard: false,
+        }).addTo(group);
+      }
+    }
     const addStopNumberBadge = (
       targetGroup: L.LayerGroup,
       lat: number,
@@ -2332,13 +2360,14 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       }
       return;
     }
-    const icon = L.divIcon({
-      className: "pin-wrap",
-      html: `<div class="nav-vehicle">${vehicleSvg}</div>`,
-      iconSize: [38, 38],
-      iconAnchor: [19, 19],
-    });
     if (!navMarkerRef.current) {
+      const icon = L.divIcon({
+        className: "pin-wrap",
+        html: `<div class="nav-vehicle">${vehicleSvg}</div>`,
+        iconSize: [38, 38],
+        iconAnchor: [19, 19],
+      });
+
       navMarkerRef.current = L.marker(navCoord, {
         icon,
         zIndexOffset: 1200,
@@ -2347,6 +2376,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     } else {
       navMarkerRef.current.setLatLng(navCoord);
     }
+    const arrow = navMarkerRef.current.getElement()?.querySelector("svg");
+    if (arrow) arrow.style.transform = `rotate(${navBearing ?? 0}deg)`;
     if (followNav) {
       map.panInside(navCoord, {
         paddingTopLeft: [90, 120],
@@ -2355,7 +2386,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         duration: 0.45,
       });
     }
-  }, [navCoord, followNav]);
+  }, [navCoord, followNav, navBearing]);
 
   /* Kropka lokalizacji użytkownika + okrąg dokładności */
   useEffect(() => {

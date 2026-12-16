@@ -1,4 +1,5 @@
 "use client";
+import { useDutySimulation } from "@/lib/hooks/useDutySimulation";
 
 import {
   SIDEBAR_PATHS,
@@ -1007,7 +1008,7 @@ function MapPlanerWorkspace() {
     () => (nearRoute.size === 0 ? EMPTY_STRING_SET : new Set(nearRoute.keys())),
     [nearRoute],
   );
-  const activeLine = kursowkaOverlay?.course?.routeShort;
+  const activeLine = kursowkaOverlay?.course?.routeShort ?? kursowkaOverlay?.lineShort;
   const mapVehicles = useMemo(
     () =>
       activeLine
@@ -1138,6 +1139,7 @@ function MapPlanerWorkspace() {
     courseNavRoute,
     courseNavMode,
     courseNavSimPlaying,
+    simulationComplete,
     simMode,
     setSimMode,
     seekMap,
@@ -1169,6 +1171,27 @@ function MapPlanerWorkspace() {
     showToast,
   });
 
+  const { dutyRun, simulateDuty, cancelDuty } = useDutySimulation({
+    simulationComplete,
+    courseNavRoute,
+    courseNavMode,
+    startCourseNavigation,
+    stopCourseNavigation,
+    load: getCoursePreview,
+    showToast,
+    present: (course) => {
+      setNewRouteOverlayState(null);
+      setKursowkaOverlay({
+        title: `${course.routeShort} → ${course.headsign}`,
+        color: course.color,
+        polylines: course.polylines,
+        stops: course.stops,
+        course,
+      });
+      setKursowkaReturnDateId(course.dateId);
+    },
+  });
+
   const handleRoleChange = (next: AppRole) => {
     if (next === role) return;
     overlayEpochRef.current += 1;
@@ -1181,6 +1204,7 @@ function MapPlanerWorkspace() {
     setKursowkiOpen(false);
     setLinesOpen(false);
     setScheduleDiffOpen(false);
+    cancelDuty();
     stopCourseNavigation();
     setKursowkaOverlay(null);
     // The information window is available only to a logged-in planner.
@@ -1853,6 +1877,8 @@ function MapPlanerWorkspace() {
   };
 
   const handleClearRoute = () => {
+    cancelDuty();
+    stopCourseNavigation();
     stopNavigation();
     resetRoutingState({ clearSavedSignature: true, cancelPendingFit: true });
     clearLastRoute();
@@ -2050,6 +2076,8 @@ function MapPlanerWorkspace() {
 
   const handlePreviewCourse = useCallback(
     async (tripId: string, dateId: string, options?: { silent?: boolean }): Promise<boolean> => {
+      cancelDuty();
+      stopCourseNavigation();
       traceAction(`podgląd kursu ${tripId} (${dateId})`);
       const epoch = overlayEpochRef.current;
       try {
@@ -2095,7 +2123,15 @@ function MapPlanerWorkspace() {
         return false;
       }
     },
-    [showToast],
+    [
+      showToast,
+      cancelDuty,
+      stopCourseNavigation,
+      setKursowkaOverlay,
+      setSelectedLiveBus,
+      setTripOpen,
+      setTripPick,
+    ],
   );
 
   kursowkaOverlayRef.current = kursowkaOverlay;
@@ -2690,6 +2726,7 @@ function MapPlanerWorkspace() {
                 setTripPick(null);
                 showToast("Cel przesunięty. Przeliczam połączenia i dojścia piesze.");
               }}
+              navBearing={courseNavState?.bearing}
               navCoord={navCoord}
               followNav={courseNavState ? courseNavFollowCamera : navActive && navPlaying}
               courseNavProgress={courseNavProgressOverlay}
@@ -2955,7 +2992,24 @@ function MapPlanerWorkspace() {
                   )}
                 </div>
               )}
-              {courseNavRoute && courseNavState && (
+              {dutyRun?.loading && (
+                <div
+                  role="status"
+                  className="pointer-events-auto flex items-center justify-between rounded-xl bg-surface p-3 text-sm2"
+                >
+                  Wczytywanie kursu {dutyRun.index + 1}/{dutyRun.ids.length}…{" "}
+                  <button
+                    className="rounded-lg bg-soft p-2"
+                    onClick={() => {
+                      cancelDuty();
+                      stopCourseNavigation();
+                    }}
+                  >
+                    Anuluj
+                  </button>
+                </div>
+              )}
+              {!dutyRun?.loading && courseNavRoute && courseNavState && (
                 <CourseNavigationHud
                   route={courseNavRoute}
                   state={courseNavState}
@@ -2977,7 +3031,15 @@ function MapPlanerWorkspace() {
                   onTogglePunctualityMode={handleTogglePunctualityMode}
                   onStepStop={handleStepNavStop}
                   onJumpToStop={handleJumpToNavStop}
-                  onStopNavigation={stopCourseNavigation}
+                  onStopNavigation={() => {
+                    cancelDuty();
+                    stopCourseNavigation();
+                  }}
+                  dutyProgress={
+                    dutyRun && dutyRun.ids.length > 1
+                      ? `Kurs ${dutyRun.index + 1}/${dutyRun.ids.length}`
+                      : undefined
+                  }
                 />
               )}
               {kursowkaOverlay && !kursowkaOverlay.course && !courseNavRoute && (
@@ -2989,6 +3051,7 @@ function MapPlanerWorkspace() {
                   onClear={() => {
                     busOverlayRequestRef.current = null;
                     setBusOverlay(false);
+                    cancelDuty();
                     stopCourseNavigation();
                     setKursowkaOverlay(null);
                   }}
@@ -3427,7 +3490,10 @@ function MapPlanerWorkspace() {
                   }
                   onShowShapeOverlay={(overlay) => {
                     if (overlayEpoch !== overlayEpochRef.current) return;
+                    cancelDuty();
+                    stopCourseNavigation();
                     setKursowkaOverlay(overlay);
+                    collapseMobileDrawersForNav();
                     showToast(
                       overlay.unresolvedGaps
                         ? `${overlay.unresolvedGaps} odcinków poprowadzono w linii prostej (brak geometrii dróg). Wyświetlono przebieg: ${overlay.title}.`
@@ -3445,6 +3511,7 @@ function MapPlanerWorkspace() {
             kursowkiContent={
               <Suspense fallback={null}>
                 <KursowkiDialog
+                  onSimulate={simulateDuty}
                   open={sidebarView === "kursowki"}
                   embedded
                   initialKursowkaId={kursowkaDeepLink.id}
@@ -3465,7 +3532,10 @@ function MapPlanerWorkspace() {
                   onSelectBus={handleSelectBus}
                   onShowShapeOverlay={(overlay) => {
                     if (overlayEpoch !== overlayEpochRef.current) return;
+                    cancelDuty();
+                    stopCourseNavigation();
                     setKursowkaOverlay(overlay);
+                    collapseMobileDrawersForNav();
                     showToast(
                       overlay.unresolvedGaps
                         ? `${overlay.unresolvedGaps} odcinków poprowadzono w linii prostej (brak geometrii dróg). Wyświetlono przebieg: ${overlay.title}.`
@@ -3506,7 +3576,6 @@ function MapPlanerWorkspace() {
                   onSetTripEnd={() => setTravelerStopEndpoint(selectedStop, "destination")}
                   onCenter={() => mapRef.current?.centerOn(selectedStop.lat, selectedStop.lon, 16)}
                   onOpenKursowka={handleOpenKursowkaFromItem}
-                  onPreviewCourse={handlePreviewCourse}
                 />
               ) : null
             }
@@ -3541,6 +3610,7 @@ function MapPlanerWorkspace() {
                     onClose={() => {
                       setCourseDrawerOpen(false);
                       setCourseSidebarOpen(false);
+                      cancelDuty();
                       stopCourseNavigation();
                       setKursowkaOverlay(null);
                       sidebarActions.setView("home");
@@ -3577,6 +3647,7 @@ function MapPlanerWorkspace() {
                 onClose={() => {
                   setCourseDrawerOpen(false);
                   setCourseSidebarOpen(false);
+                  cancelDuty();
                   stopCourseNavigation();
                   setKursowkaOverlay(null);
                 }}

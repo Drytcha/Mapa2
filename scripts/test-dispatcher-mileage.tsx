@@ -376,3 +376,26 @@ const loginDialogHtml = renderToStaticMarkup(
 assert.match(loginDialogHtml, /Logowanie służbowe/);
 
 console.log("dispatcher & duty window mileage tests passed");
+
+const adjusted = calculateDutyWindowMileage({
+  dateId: DATE_ID,
+  fromClock: "06:00",
+  toClock: "08:00",
+  trips: sampleTrips,
+  excluded: new Set(["trip-1"]),
+});
+assert.equal(adjusted?.totalMeters, 10000);
+assert.deepEqual(
+  adjusted?.trips.map((t) => t.tripId),
+  ["trip-2"],
+);
+assert.equal(
+  calculateDutyWindowMileage({
+    dateId: DATE_ID,
+    fromClock: "06:00",
+    toClock: "08:00",
+    trips: sampleTrips,
+    excluded: new Set(["trip-1", "trip-2"]),
+  })?.totalMeters,
+  0,
+);

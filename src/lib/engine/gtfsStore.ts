@@ -3158,13 +3158,14 @@ export async function getBrigadeShapeOverlay(
   title: string;
   color: string;
   polylines: [number, number][][];
+  sourceTripIds: string[];
   unresolvedGaps: number;
   stops: Array<{ name: string; lat: number; lon: number }>;
 } | null> {
   if (!tripIds.length) return null;
   const store = await seededWithShapes();
   const seenShapes = new Set<string>();
-  const polylines: Array<{ path: [number, number][]; stopChain: boolean }> = [];
+  const polylines: Array<{ path: [number, number][]; stopChain: boolean; tripId: string }> = [];
   const seenStopChains = new Set<string>();
   const stopMap = new Map<string, { name: string; lat: number; lon: number }>();
 
@@ -3184,6 +3185,7 @@ export async function getBrigadeShapeOverlay(
       if (!seenShapes.has(dedupeKey) && !seenStopChains.has(dedupeKey)) {
         seenShapes.add(dedupeKey);
         polylines.push({
+          tripId,
           path: resolved.path,
           stopChain: resolved.approximate,
         });
@@ -3211,6 +3213,7 @@ export async function getBrigadeShapeOverlay(
   return {
     title,
     color,
+    sourceTripIds: repaired.flatMap((r, i) => r.polylines.map(() => polylines[i].tripId)),
     polylines: repaired.flatMap((r) => r.polylines),
     unresolvedGaps: repaired.reduce((sum, r) => sum + r.gapsTotal - r.gapsRepaired, 0),
     stops: [...stopMap.values()],
@@ -3358,6 +3361,7 @@ export interface TripProgressProfile {
 export async function getTripsProgressProfiles(
   tripIds: readonly string[],
   dateId: string,
+  geometry: "active" | "original" = "active",
 ): Promise<Map<string, TripProgressProfile>> {
   const out = new Map<string, TripProgressProfile>();
   if (!tripIds.length || !/^\d{8}$/.test(dateId)) return out;
@@ -3366,7 +3370,7 @@ export async function getTripsProgressProfiles(
   const dayStartMs = serviceDay.startOf("day").toMillis();
 
   const store = await seededWithShapes();
-  const lengths = await getTripLengthMap();
+  const lengths = geometry === "active" ? await getTripLengthMap() : null;
 
   for (const tripId of tripIds) {
     if (out.has(tripId)) continue;
@@ -3398,15 +3402,21 @@ export async function getTripsProgressProfiles(
     }
     if (rawStops.length < 2) continue;
 
-    const resolved = resolveTripShape(
-      store.base,
-      trip,
-      rawStops[0],
-      rawStops[rawStops.length - 1],
-      rawStops.map((s) => [s.lat, s.lon]),
-    );
-    const path = resolved.path;
-    const targetTotal = Math.max(0, lengths.get(tripId) ?? polylineLengthMeters(path));
+    // Do not substitute a stop-to-stop estimate for a missing original shape.
+    const original = trip.shapeId ? store.base.shapesById.get(trip.shapeId) : null;
+    if (geometry === "original" && (!original || original.length < 2)) continue;
+    const path =
+      geometry === "original" && original
+        ? shapeForTripStops(original, rawStops[0], rawStops[rawStops.length - 1])
+        : resolveTripShape(
+            store.base,
+            trip,
+            rawStops[0],
+            rawStops[rawStops.length - 1],
+            rawStops.map((s) => [s.lat, s.lon]),
+          ).path;
+    const targetTotal = Math.max(0, lengths?.get(tripId) ?? Math.round(polylineLengthMeters(path)));
+    if (geometry === "original" && !targetTotal) continue;
 
     // Wyznaczamy narastające odległości po geometrii kształtu (z zachowaniem monotoniczności
     // przy pętlach i nawrotkach) albo proporcjonalnie po odcinkach przystankowych.

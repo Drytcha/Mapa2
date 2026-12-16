@@ -33,6 +33,7 @@ import { DELAY_STYLES, delayTone, formatDelay } from "@/lib/delay";
 import { cn } from "@/utils/cn";
 
 export interface CourseNavigationHudProps {
+  dutyProgress?: string;
   route: CourseNavRoute;
   state: CourseNavState;
   startedAtMs?: number;
@@ -80,6 +81,7 @@ function ManeuverIcon({ kind }: { kind: CourseManeuverKind }) {
 }
 
 function CourseNavigationHudInner({
+  dutyProgress,
   route,
   state,
   startedAtMs,
@@ -141,6 +143,9 @@ function CourseNavigationHudInner({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="truncate text-body font-extrabold text-ink">{route.headsign}</span>
+            {dutyProgress && (
+              <span className="shrink-0 text-mini text-brand-ink">{dutyProgress}</span>
+            )}
             {route.dutyCode && (
               <span className="metric shrink-0 rounded bg-soft px-1.5 py-0.5 text-2sm font-bold text-mute">
                 {route.dutyCode}

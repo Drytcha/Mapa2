@@ -192,6 +192,7 @@ export default function LinesDialog({
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [selectedLine, setSelectedLine] = useState<string | null>(null);
+  const [direction, setDirection] = useState<number | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -265,6 +266,7 @@ export default function LinesDialog({
       if (visible.length) onFavoriteLineFocusHandled?.();
       return;
     }
+    setDirection(null);
     setSelectedLine(target.shortName);
     setSelectedKey(null);
     setExpanded(false);
@@ -282,11 +284,11 @@ export default function LinesDialog({
     selected && selected.variants.some((variant) => variant.key === selectedKey)
       ? selectedKey
       : null;
-  const shownVariants = selected
-    ? expanded
-      ? selected.variants
-      : selected.variants.slice(0, VARIANTS_COLLAPSED)
-    : [];
+  const directions = Array.from(new Set(selected?.variants.map((v) => v.directionId)));
+  const activeDirection = directions.length === 1 ? directions[0] : direction;
+  const directional = selected?.variants.filter((v) => v.directionId === activeDirection) ?? [];
+  const shownVariants = expanded ? directional : directional.slice(0, VARIANTS_COLLAPSED);
+  const colorFor = (id: number) => (id === 0 ? "#0284c7" : "#dc476e");
 
   const showOnMap = async (
     entry: LineEntry,
@@ -308,9 +310,23 @@ export default function LinesDialog({
         setError("Brak geometrii trasy dla tej linii w rozkładzie.");
         return;
       }
-      onShowShapeOverlay(overlay);
+      const styled: KursowkaShapeOverlay = { ...overlay, lineShort: entry.shortName };
+      const byTrip = new Map(variants.map((v) => [v.representativeTripId, v]));
+      const parts = overlay.polylines
+        .map((path, index) => ({
+          path,
+          variant: byTrip.get(overlay.sourceTripIds[index]) ?? variants[0],
+        }))
+        .sort((a, b) => Number(a.variant.main) - Number(b.variant.main));
+      styled.polylines = parts.map((p) => p.path);
+      styled.strokeStyles = parts.map(({ variant }) => ({
+        color: colorFor(variant.directionId),
+        main: variant.main,
+      }));
+      if (variants.length === 1) styled.color = colorFor(variants[0].directionId);
+      onShowShapeOverlay(styled);
       if (startNavigation && onStartLineNavigation) {
-        onStartLineNavigation(overlay);
+        onStartLineNavigation(styled);
       } else if (!embedded) {
         onClose();
       }
@@ -408,21 +424,12 @@ export default function LinesDialog({
                         data-testid="line-card"
                         aria-pressed={isActive}
                         onClick={() => {
+                          setDirection(null);
                           setSelectedLine(entry.shortName);
                           setSelectedKey(null);
                           setExpanded(false);
                           if (embedded) {
                             setEmbeddedDetailOpen(true);
-                            const mainVariant = entry.variants[0];
-                            if (mainVariant) {
-                              setSelectedKey(mainVariant.key);
-                              void showOnMap(
-                                entry,
-                                [mainVariant],
-                                `Linia ${entry.shortName} · ${mainVariant.headsign}`,
-                                mainVariant.key,
-                              );
-                            }
                           }
                         }}
                         className={cn(
@@ -543,10 +550,43 @@ export default function LinesDialog({
                   </div>
                 </div>
 
+                <div className="space-y-1.5" aria-label="Kierunek linii">
+                  <h4 className="text-tiny font-extrabold uppercase tracking-wider text-mute">
+                    Wybierz kierunek
+                  </h4>
+                  {directions.map((id) => {
+                    const list = selected.variants.filter((v) => v.directionId === id);
+                    const main = list.find((v) => v.main) ?? list[0];
+                    return (
+                      <button
+                        type="button"
+                        key={id}
+                        aria-pressed={activeDirection === id}
+                        onClick={() => {
+                          setDirection(id);
+                          setSelectedKey(null);
+                          setExpanded(false);
+                        }}
+                        className={cn(
+                          "flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm2 font-bold",
+                          activeDirection === id
+                            ? "border-brand bg-brand-soft"
+                            : "border-line bg-raised",
+                        )}
+                      >
+                        <ArrowRight className="h-5 w-5 shrink-0" style={{ color: colorFor(id) }} />
+                        <span className="flex-1">
+                          {main.firstStop} → {main.lastStop}
+                        </span>
+                        <span className="text-mini text-mute">{list.length}</span>
+                      </button>
+                    );
+                  })}
+                </div>
                 <RoutePreview
-                  variants={selected.variants}
+                  variants={directional.length ? directional : selected.variants}
                   activeKey={activeKey}
-                  color={selected.color}
+                  color={activeDirection == null ? selected.color : colorFor(activeDirection)}
                 />
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -610,7 +650,9 @@ export default function LinesDialog({
 
                 <div>
                   <h4 className="mb-1.5 text-tiny font-extrabold uppercase tracking-[0.12em] text-mute">
-                    Warianty tras ({selected.variants.length})
+                    {directional.length
+                      ? `Warianty tras (${directional.length})`
+                      : "Wybierz kierunek, aby zobaczyć warianty"}
                   </h4>
                   <ul className="space-y-1.5">
                     {shownVariants.map((variant) => {
@@ -773,7 +815,7 @@ export default function LinesDialog({
                       </ul>
                     </div>
                   )}
-                  {selected.variants.length > VARIANTS_COLLAPSED && (
+                  {directional.length > VARIANTS_COLLAPSED && (
                     <button
                       type="button"
                       onClick={() => setExpanded((value) => !value)}
@@ -781,7 +823,7 @@ export default function LinesDialog({
                     >
                       {expanded
                         ? "Pokaż mniej wariantów"
-                        : `Pokaż pozostałe warianty (${selected.variants.length - VARIANTS_COLLAPSED})`}
+                        : `Pokaż pozostałe warianty (${directional.length - VARIANTS_COLLAPSED})`}
                     </button>
                   )}
                 </div>

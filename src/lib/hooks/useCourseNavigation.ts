@@ -53,7 +53,10 @@ export function useCourseNavigation({
   }, []);
 
   const startCourseNavigation = useCallback(
-    (source: KursowkaShapeOverlay | NonNullable<KursowkaShapeOverlay["course"]>) => {
+    (
+      source: KursowkaShapeOverlay | NonNullable<KursowkaShapeOverlay["course"]>,
+      forceSim = false,
+    ) => {
       setDwell(false);
       const built = buildCourseNavRoute(source);
       if (!built) {
@@ -76,7 +79,8 @@ export function useCourseNavigation({
         now <= built.endMs + 45 * 60_000;
       setCourseNavPunctualityMode(withinScheduleWindow ? "schedule" : "relative");
 
-      const gpsUnavailable = locationStatus === "denied" || locationStatus === "unavailable";
+      const gpsUnavailable =
+        forceSim || locationStatus === "denied" || locationStatus === "unavailable";
       if (gpsUnavailable) {
         setCourseNavMode("sim");
         setCourseNavSimPlaying(true);
@@ -283,6 +287,10 @@ export function useCourseNavigation({
   );
 
   return {
+    simulationComplete:
+      courseNavMode === "sim" &&
+      !!courseNavRoute &&
+      courseNavSimMeters >= courseNavRoute.totalMeters,
     simMode,
     setSimMode,
     seekMap,

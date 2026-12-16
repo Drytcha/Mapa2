@@ -38,7 +38,8 @@ import {
   summariseBrigade,
   summariseFleetByOperator,
 } from "@/lib/brigadeMetrics";
-import { onRuntimeEvent } from "@/lib/core/runtimeHub";
+import { readStorageText, writeStorageText } from "@/lib/core/time";
+import { onRuntimeEvent, useSharedClock } from "@/lib/core/runtimeHub";
 import { dedupeLines, isPlannerOnlyLine } from "@/lib/core/text";
 import {
   brigadeMatchesVehicle,
@@ -87,6 +88,7 @@ interface Props {
   liveVehicles: LiveBusVehicle[];
   onSelectBus: (bus: LiveBusVehicle) => void;
   onShowShapeOverlay?: (overlay: KursowkaShapeOverlay) => void;
+  onSimulate?: (ids: string[], dateId: string) => void;
   onPreviewCourse?: (tripId: string, dateId: string) => Promise<boolean>;
   onLoadTripToPlanner: (payload: {
     line: string;
@@ -181,6 +183,7 @@ export default function BrigadesPanel({
   liveVehicles,
   onSelectBus,
   onShowShapeOverlay,
+  onSimulate,
   onPreviewCourse,
   onLoadTripToPlanner,
   initialKursowkaId,
@@ -217,7 +220,14 @@ export default function BrigadesPanel({
     [routes],
   );
   const [lineId, setLineId] = useState(requested.lineId ?? initial?.lineId ?? DEFAULT_LINE);
-  const [operatorFilter, setOperatorFilter] = useState<"all" | "mzuk" | "ska">("all");
+  const [operatorFilter, setOperatorFilter] = useState<"all" | "mzuk" | "ska">(() => {
+    const saved = readStorageText("mapa2.dutyOperator");
+    return saved === "mzuk" || saved === "ska" ? saved : "all";
+  });
+  useEffect(() => {
+    writeStorageText("mapa2.dutyOperator", operatorFilter);
+  }, [operatorFilter]);
+  const clock = useSharedClock(30000, true);
   const [dateId, setDateId] = useState(
     initialDateId && /^\d{8}$/.test(initialDateId)
       ? initialDateId
@@ -268,7 +278,15 @@ export default function BrigadesPanel({
   const [shapeLoading, setShapeLoading] = useState(false);
   const [loadingTripId, setLoadingTripId] = useState<string | null>(null);
   const [previewingTripId, setPreviewingTripId] = useState<string | null>(null);
+  const detailPane = useRef<HTMLElement>(null);
   const [mobileView, setMobileView] = useState<"list" | "detail">("list");
+  useEffect(() => {
+    if (mobileView !== "detail" || !selectedBlockId) return;
+    const pane = detailPane.current;
+    pane?.scrollIntoView?.({ block: "nearest" });
+    const scroll = pane?.querySelector(".duty-trips-scroll");
+    if (scroll) scroll.scrollTop = 0;
+  }, [mobileView, selectedBlockId]);
   const [listLimit, setListLimit] = useState(100);
   const [reload, setReload] = useState(0);
   const [historyData, setHistoryData] = useState<{
@@ -593,7 +611,9 @@ export default function BrigadesPanel({
     [filtered, liveVehicles],
   );
 
-  const shownDetail = detail ? detail.slice(0, 140) : [];
+  const allowedTrips =
+    detail?.filter((t) => showTechnicalNotes || !isPlannerOnlyLine(t.lineId)) ?? [];
+  const shownDetail = allowedTrips.slice(0, 140);
   const historyByTrip = useMemo(() => {
     const indexed = new Map<string, HistoricalTripRecord[]>();
     for (const record of historyData?.records ?? []) {
@@ -746,7 +766,7 @@ export default function BrigadesPanel({
     }
   };
 
-  const handlePreviewShapeOnMap = async (item: BrigadeItem) => {
+  const handlePreviewShapeOnMap = async (item: BrigadeItem, unique = false) => {
     if (!onShowShapeOverlay || !detail?.length) return;
     setShapeLoading(true);
     try {
@@ -754,7 +774,10 @@ export default function BrigadesPanel({
       const overlay = await getBrigadeShapeOverlay(
         `Brygada ${displayDuty(item.number)} (${item.operatorLabel})`,
         route?.color ?? "#0d4f3b",
-        detail.map((t) => t.id),
+        (unique
+          ? [...new Map(allowedTrips.map((t) => [t.shapeId || t.id, t])).values()]
+          : allowedTrips
+        ).map((t) => t.id),
       );
       if (overlay) {
         onShowShapeOverlay(overlay);
@@ -1556,6 +1579,11 @@ export default function BrigadesPanel({
                         gps ? ` · GPS wóz #${gps.vehicleId}` : ""
                       }`}
                       onClick={() => {
+                        if (active && mobileView === "detail") {
+                          setSelectedBlockId(null);
+                          setMobileView("list");
+                          return;
+                        }
                         setSelectedBlockId(item.blockId);
                         setMobileView("detail");
                       }}
@@ -1623,6 +1651,20 @@ export default function BrigadesPanel({
                             : "—"}
                         </span>
                       )}
+                      <span className="col-span-full flex flex-wrap justify-between gap-x-2 text-mini text-ink-soft">
+                        {item.trips.length > 0 && (
+                          <span>
+                            {formatBrigadeClock(item.trips[0].startMs)}{" "}
+                            {item.trips[0].firstStop.name} →{" "}
+                            {item.trips[item.trips.length - 1].lastStop.name}{" "}
+                            {formatBrigadeClock(item.trips[item.trips.length - 1].endMs)}
+                          </span>
+                        )}
+                        {!showTechnicalNotes && m.revenueMeters > 0 && (
+                          <span>{formatKilometres(m.revenueMeters)}</span>
+                        )}
+                        {gps && <span>Wóz #{gps.vehicleId}</span>}
+                      </span>
                     </button>
                   );
                 })}
@@ -1647,6 +1689,7 @@ export default function BrigadesPanel({
             compact ? "overflow-visible" : "min-h-0 overflow-hidden",
           )}
           aria-label="Kursy wybranej brygady"
+          ref={detailPane}
           data-testid="brigade-detail-pane"
         >
           <button
@@ -1718,6 +1761,30 @@ export default function BrigadesPanel({
                         className="flex ctl-h-6 items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/12 px-1.5 text-mini font-extrabold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
                       >
                         <Crosshair className="h-3 w-3" /> Wóz #{vehicleFor(selected)?.vehicleId}
+                      </button>
+                    )}
+                    {onSimulate && !selected.unassigned && allowedTrips.length > 0 && (
+                      <button
+                        type="button"
+                        className="ctl-h-8 inline-flex items-center rounded-lg bg-brand px-3 text-2sm font-bold text-on-brand"
+                        onClick={() =>
+                          onSimulate(
+                            allowedTrips.map((t) => t.id),
+                            dateId,
+                          )
+                        }
+                      >
+                        Symuluj brygadę
+                      </button>
+                    )}
+                    {onShowShapeOverlay && allowedTrips.length > 1 && (
+                      <button
+                        type="button"
+                        disabled={shapeLoading}
+                        onClick={() => void handlePreviewShapeOnMap(selected, true)}
+                        className="ctl-h-8 inline-flex items-center rounded-lg border border-line px-2 text-mini font-bold"
+                      >
+                        Unikalne przebiegi
                       </button>
                     )}
                     {onShowShapeOverlay && (
@@ -1994,6 +2061,34 @@ export default function BrigadesPanel({
                         )
                       : [];
 
+                  const actions = (
+                    <div className="col-span-full flex flex-wrap items-center gap-2 text-mini font-bold">
+                      <span
+                        className={cn(
+                          clock < trip.startMs
+                            ? "text-mute"
+                            : clock < trip.endMs
+                              ? "text-brand-ink"
+                              : "text-ink-soft",
+                        )}
+                      >
+                        {clock < trip.startMs
+                          ? "Zaplanowany"
+                          : clock < trip.endMs
+                            ? "W trakcie wg rozkładu"
+                            : "Zakończony wg rozkładu"}
+                      </span>
+                      {onSimulate && (
+                        <button
+                          type="button"
+                          onClick={() => onSimulate([trip.id], dateId)}
+                          className="ml-auto ctl-h-8 inline-flex items-center rounded-lg bg-brand px-3 text-on-brand"
+                        >
+                          Symuluj
+                        </button>
+                      )}
+                    </div>
+                  );
                   if (compact) {
                     return (
                       <article
@@ -2082,12 +2177,12 @@ export default function BrigadesPanel({
                           <span className="metric font-semibold text-ink-soft">
                             Czas: {minutesLabel(durationMinutes)}
                           </span>
-                          {showTechnicalNotes && trip.length > 0 && (
+                          {trip.length > 0 && (
                             <span className="metric font-semibold text-ink">
                               · {formatKilometres(trip.length)}
                             </span>
                           )}
-                          {showTechnicalNotes && breakMinutes !== null && (
+                          {breakMinutes !== null && breakMinutes > 0 && (
                             <span
                               className={cn(
                                 "metric",
@@ -2106,6 +2201,7 @@ export default function BrigadesPanel({
                             </span>
                           )}
                         </div>
+                        {actions}
                       </article>
                     );
                   }
@@ -2237,6 +2333,7 @@ export default function BrigadesPanel({
                           ready={historyData?.dateId === dateId}
                         />
                       </div>
+                      {actions}
                     </article>
                   );
                 })}
