@@ -64,6 +64,7 @@ export function MapInfoSidebar({
             onClick={() => onNavigate(item.view)}
             className={cn(
               "flex h-8 w-8 items-center justify-center rounded-[8px] text-sm hover:bg-white/10",
+              item.view === "settings" && "mt-auto shrink-0",
               view === item.view && open && "bg-emerald-600/30",
             )}
           >
@@ -77,7 +78,7 @@ export function MapInfoSidebar({
             title="Logowanie służbowe (Planista / Dyspozytor)"
             data-testid="rail-staff-login"
             onClick={onOpenStaffLogin}
-            className="mt-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] text-sm hover:bg-white/10"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] text-sm hover:bg-white/10"
           >
             <UserRound size={21} />
           </button>
@@ -89,7 +90,7 @@ export function MapInfoSidebar({
             title={`${staffLabel} · Wyloguj`}
             data-testid="role-logout-button"
             onClick={onLogout}
-            className="mt-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] text-slate-300 hover:bg-white/10"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] text-slate-300 hover:bg-white/10"
           >
             <LogOut size={15} />
           </button>
