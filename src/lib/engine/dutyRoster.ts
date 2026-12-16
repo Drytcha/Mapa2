@@ -91,8 +91,7 @@ export function estimateDutyKm(
     const gtfsTrip = store.trips.get(t.tripId);
     // Shape efektywny („Poprawa trasy” może przenieść kurs na inny wariant).
     const overridden = loadTripShapeOverrides()[t.tripId];
-    const sid =
-      overridden && store.shapes.has(overridden) ? overridden : gtfsTrip?.shapeId || null;
+    const sid = overridden && store.shapes.has(overridden) ? overridden : gtfsTrip?.shapeId || null;
     if (sid) {
       const shape = store.shapes.get(sid);
       if (shape && shape.length > 1) {
