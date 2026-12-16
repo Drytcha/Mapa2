@@ -422,9 +422,16 @@ export function App() {
   // Synchronizacja nadpisań z opublikowanego pliku w repo (GitHub) —
   // dzięki temu zmiany „Poprawy trasy” i nadpisania geometrii widać
   // u wszystkich użytkowników (bez konfiguracji po ich stronie).
+  // Gdy użytkownik nie ustawił własnego repo — używamy domyślnego
+  // repozytorium aplikacji (tam publikuje planista).
+  const DEFAULT_PUBLISH = {
+    owner: "Drytcha",
+    repo: "Mapa2",
+    branch: "main",
+    path: "routes/overrides.json",
+  } as const;
   useEffect(() => {
-    const cfg = loadPublishConfig();
-    if (!cfg) return;
+    const cfg = loadPublishConfig() ?? DEFAULT_PUBLISH;
     void (async () => {
       const remote = await fetchRemoteOverridesFile(cfg);
       if (remote) adoptOverridesFile(remote);
