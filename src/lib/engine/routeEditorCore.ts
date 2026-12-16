@@ -207,6 +207,14 @@ export function loadOverridesFile(): LineRouteOverridesFile {
 
 export function saveOverridesFile(file: LineRouteOverridesFile): void {
   localStorage.setItem(OVERRIDES_KEY, JSON.stringify(file));
+  // Pole tripShapeOverrides trzymamy też w osobnym kluczu (szybki odczyt
+  // przy rysowaniu) — jedno źródło prawdy: plik nadpisań.
+  if (file.tripShapeOverrides) {
+    saveTripShapeOverrides(file.tripShapeOverrides);
+  } else {
+    const cur = loadTripShapeOverrides();
+    if (Object.keys(cur).length) saveTripShapeOverrides({});
+  }
 }
 
 export function upsertOverride(o: LineRouteOverride): LineRouteOverridesFile {
@@ -223,4 +231,118 @@ export function removeOverride(lineShort: string, variantKey: string): LineRoute
   file.updatedAt = new Date().toISOString();
   saveOverridesFile(file);
   return file;
+}
+
+// ---------------------------------------------------------------------------
+// Nadpisania TRAS KURSÓW (moduł „Poprawa trasy”): tripId → shapeId.
+// Kurs (lub ich zbiór) przenosimy na inny wariant (shape) linii; mapa
+// (przebieg kursu, overlay trasy, linie) rysuje wtedy wskazaną trasę.
+// ---------------------------------------------------------------------------
+
+const TRIP_OVERRIDES_KEY = "mapplaner.tripShapeOverrides.v1";
+
+/** Cache odczytu (setOverride wywoływane setkami razy przy rysowaniu). */
+let tripOvCache: { at: number; map: Record<string, string> } | null = null;
+const TRIP_OV_TTL_MS = 600;
+
+export function loadTripShapeOverrides(): Record<string, string> {
+  const now = Date.now();
+  if (tripOvCache && now - tripOvCache.at < TRIP_OV_TTL_MS) return tripOvCache.map;
+  let map: Record<string, string> = {};
+  try {
+    const raw = localStorage.getItem(TRIP_OVERRIDES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      if (parsed && typeof parsed === "object") map = parsed;
+    }
+  } catch {
+    /* ignore */
+  }
+  tripOvCache = { at: now, map };
+  return map;
+}
+
+function saveTripShapeOverrides(map: Record<string, string>): void {
+  localStorage.setItem(TRIP_OVERRIDES_KEY, JSON.stringify(map));
+  tripOvCache = { at: Date.now(), map };
+}
+
+/** Przenieś kurs na inny shape ("" = przywróć oryginał GTFS). */
+export function setTripShapeOverride(tripId: string, shapeId: string): void {
+  const map = { ...loadTripShapeOverrides() };
+  if (shapeId) map[tripId] = shapeId;
+  else delete map[tripId];
+  saveTripShapeOverrides(map);
+  // Kopię trzymaj w pliku nadpisań — trafia do publikacji (GitHub),
+  // dzięki czemu zmiany widać u wszystkich po pobraniu.
+  const file = loadOverridesFile();
+  const fileMap = { ...(file.tripShapeOverrides ?? {}) };
+  if (shapeId) fileMap[tripId] = shapeId;
+  else delete fileMap[tripId];
+  file.tripShapeOverrides = fileMap;
+  file.updatedAt = new Date().toISOString();
+  localStorage.setItem(OVERRIDES_KEY, JSON.stringify(file));
+}
+
+/** Usuń wszystkie nadpisania kursów (np. „Wyczyść dane lokalne” też je czyści). */
+export function clearTripShapeOverrides(): void {
+  saveTripShapeOverrides({});
+}
+
+/**
+ * Przyjęcie pliku nadpisań (import JSON / pobranie z GitHub) z mergem:
+ * nadpisania geometrii — nowszy `updatedAt` wygrywa per klucz;
+ * tripShapeOverrides — unia (lokalne nieopublikowane zostają).
+ * Zwraca liczbę przyjętych zmian.
+ */
+export function adoptOverridesFile(remote: LineRouteOverridesFile): number {
+  if (remote.version !== 1 || typeof remote.overrides !== "object") return 0;
+  const local = loadOverridesFile();
+  const overrides = { ...local.overrides };
+  let changed = 0;
+  for (const [key, ro] of Object.entries(remote.overrides)) {
+    const cur = overrides[key];
+    if (!cur || (ro.updatedAt && cur.updatedAt && ro.updatedAt > cur.updatedAt)) {
+      overrides[key] = ro;
+      changed++;
+    }
+  }
+  const tripShapes = { ...(local.tripShapeOverrides ?? {}) };
+  for (const [tripId, shapeId] of Object.entries(remote.tripShapeOverrides ?? {})) {
+    if (tripShapes[tripId] !== shapeId) {
+      tripShapes[tripId] = shapeId;
+      changed++;
+    }
+  }
+  if (!changed) return 0;
+  const file: LineRouteOverridesFile = {
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    overrides,
+    tripShapeOverrides: tripShapes,
+  };
+  saveOverridesFile(file);
+  return changed;
+}
+
+/**
+ * Pobranie opublikowanego pliku nadpisań (raw.githubusercontent — bez tokena).
+ * null = brak pliku / brak połączenia.
+ */
+export async function fetchRemoteOverridesFile(cfg: {
+  owner: string;
+  repo: string;
+  branch: string;
+  path: string;
+}): Promise<LineRouteOverridesFile | null> {
+  try {
+    const url = `https://raw.githubusercontent.com/${cfg.owner}/${cfg.repo}/${cfg.branch}/${cfg.path}`;
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) return null;
+    const parsed = (await res.json()) as LineRouteOverridesFile;
+    if (parsed && parsed.version === 1 && typeof parsed.overrides === "object") return parsed;
+    return null;
+  } catch {
+    return null;
+  }
 }

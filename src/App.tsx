@@ -13,6 +13,7 @@ import { PlannerPanel } from "./components/panels/PlannerPanel";
 import { AnalyticsPanel } from "./components/panels/AnalyticsPanel";
 import { HistoryPanel } from "./components/panels/HistoryPanel";
 import { LinesPanel } from "./components/panels/LinesPanel";
+import { LineFixPanel } from "./components/panels/LineFixPanel";
 import { MileagePanel } from "./components/panels/MileagePanel";
 import { SettingsPanel } from "./components/panels/SettingsPanel";
 import { FavoritesPanel } from "./components/panels/FavoritesPanel";
@@ -37,6 +38,8 @@ import {
 } from "./lib/engine/gtfsStore";
 import { navStatus, type DriverNav } from "./lib/engine/driverNav";
 import { fetchTrafficSignals } from "./lib/engine/overpass";
+import { adoptOverridesFile, fetchRemoteOverridesFile } from "./lib/engine/routeEditorCore";
+import { loadPublishConfig } from "./lib/engine/githubPublish";
 import { upsertHistoryRecords } from "./lib/core/storage";
 import { warsawDateId, warsawHour, formatClock } from "./lib/core/time";
 import type { BusStop, LiveBusVehicle, StopDepartureItem, Journey } from "./lib/types";
@@ -324,17 +327,18 @@ export function App() {
     };
   }, [visibility.signals, routeCoords, setSignals]);
 
-  const handleShowLine = useCallback(
+  /** Budowa overlayu trasy linii (kolory kierunków, przystanki, legenda). */
+  const buildLineOverlay = useCallback(
     async (line: string) => {
       const store = (await ensureGtfsSeeded()) ?? getGtfsStore();
       if (!store) {
         showToast("Brak rozkładu GTFS.");
-        return;
+        return null;
       }
       const variants = getLineVariantShapes(store, line);
       if (!variants.length) {
         showToast(`Brak geometrii linii ${line} w GTFS.`);
-        return;
+        return null;
       }
 
       // Kierunki (dominujący headsign shape'a) — każdy kierunek własnym
@@ -365,33 +369,74 @@ export function App() {
         return n > 1 ? fadeColor(c, (i / (n - 1)) * 0.3) : c;
       });
 
-      const title = `Linia ${line}`;
-      const alreadyShown = brigadeOverlay?.title === title;
-      setBrigadeOverlay(
-        alreadyShown
-          ? null
-          : {
-              title,
-              color: DIR_COLORS[0],
-              polylines: variants.map((v) => v.coords),
-              polylineColors,
-              stops: getLineStopPoints(store, line),
-            },
-      );
+      return {
+        overlay: {
+          title: `Linia ${line}`,
+          color: DIR_COLORS[0],
+          polylines: variants.map((v) => v.coords),
+          polylineColors,
+          stops: getLineStopPoints(store, line),
+        },
+        legend: dirOrder.slice(0, 2).map((sign) => ({
+          color: dirColor(sign),
+          label: sign || "(kierunek bez nazwy)",
+        })),
+      };
+    },
+    [showToast],
+  );
+
+  const handleShowLine = useCallback(
+    async (line: string, force = false) => {
+      const built = await buildLineOverlay(line);
+      if (!built) return;
+      const alreadyShown = !force && brigadeOverlay?.title === built.overlay.title;
+      setBrigadeOverlay(alreadyShown ? null : built.overlay);
       // Krótka legenda: kolor kierunku → nazwa (headsign).
-      setLineLegend(
-        alreadyShown
-          ? null
-          : dirOrder.slice(0, 2).map((sign) => ({
-              color: dirColor(sign),
-              label: sign || "(kierunek bez nazwy)",
-            })),
-      );
+      setLineLegend(alreadyShown ? null : built.legend);
       // Na telefonie chowamy panel — trasa linii widoczna na mapie.
       if (window.innerWidth < 1024) useSidebarNavigation.getState().setOpen(false);
     },
-    [brigadeOverlay, showToast],
+    [brigadeOverlay, buildLineOverlay],
   );
+
+  // Poprawa trasy: podgląd wariantu (jedna ścieżka, pomarańczowa).
+  const handlePreviewShape = useCallback((coords: Array<[number, number]>, title: string) => {
+    setBrigadeOverlay({
+      title,
+      color: "#f59e0b",
+      polylines: [coords],
+      polylineColors: ["#f59e0b"],
+      stops: [],
+    });
+  }, []);
+
+  // Poprawa trasy: po akceptacji przerysowujemy trasę linii (z override).
+  const handleLineFixed = useCallback(
+    (line: string) => {
+      void handleShowLine(line, true);
+    },
+    [handleShowLine],
+  );
+
+  // Synchronizacja nadpisań z opublikowanego pliku w repo (GitHub) —
+  // dzięki temu zmiany „Poprawy trasy” i nadpisania geometrii widać
+  // u wszystkich użytkowników (bez konfiguracji po ich stronie).
+  // Gdy użytkownik nie ustawił własnego repo — używamy domyślnego
+  // repozytorium aplikacji (tam publikuje planista).
+  const DEFAULT_PUBLISH = {
+    owner: "Drytcha",
+    repo: "Mapa2",
+    branch: "main",
+    path: "routes/overrides.json",
+  } as const;
+  useEffect(() => {
+    const cfg = loadPublishConfig() ?? DEFAULT_PUBLISH;
+    void (async () => {
+      const remote = await fetchRemoteOverridesFile(cfg);
+      if (remote) adoptOverridesFile(remote);
+    })();
+  }, []);
 
   // Legenda kierunków istnieje tylko przy aktywnej trasie linii
   // (przy brygadach/kursach overlay zmieniany z innych miejsc).
@@ -643,6 +688,9 @@ export function App() {
         {panelView === "analytics" && <AnalyticsPanel summary={summary} />}
         {panelView === "history" && <HistoryPanel />}
         {panelView === "lines" && <LinesPanel onShowLine={handleShowLine} />}
+        {panelView === "lineFix" && (
+          <LineFixPanel onPreviewShape={handlePreviewShape} onAccept={handleLineFixed} />
+        )}
         {panelView === "favorites" && <FavoritesPanel />}
         {panelView === "settings" && <SettingsPanel onRoleChange={(_r, msg) => showToast(msg)} />}
         {panelView === "home" && (

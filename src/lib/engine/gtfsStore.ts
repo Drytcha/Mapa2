@@ -15,6 +15,22 @@ import { routeColorFor } from "./fleetEnrich";
 import { isTechnicalLine, dutyCodeForTrip, setDutyRosterCache } from "./dutyResolver";
 import { prepareGtfsViaWorker } from "./gtfsWorkerClient";
 import { operatorForLine } from "./dutyRoster";
+import { loadTripShapeOverrides } from "./routeEditorCore";
+
+/**
+ * Efektywny shape kursu: nadpisanie z modułu „Poprawa trasy”
+ * (tripId → shapeId) albo oryginał z GTFS.
+ */
+function effShapeId(
+  store: GtfsMemoryStore,
+  tripId: string,
+  trip: { shapeId?: string | null },
+): string | null {
+  const overrides = loadTripShapeOverrides();
+  const overridden = overrides[tripId];
+  if (overridden && store.shapes.has(overridden)) return overridden;
+  return trip.shapeId || null;
+}
 
 export const DUTY_SCHEMA_VERSION = "walbrzych-full-v1-own-roster";
 const ARCHIVE_MAX_AGE_MS = 12 * 3600 * 1000;
@@ -173,23 +189,30 @@ export function getFeedDateRange(store: GtfsMemoryStore): { min: string; max: st
   return min && max ? { min, max } : null;
 }
 
-export function getGtfsLines(store: GtfsMemoryStore): GtfsLineItem[] {
+export function getGtfsLines(
+  store: GtfsMemoryStore,
+  opts?: { includeSeasonal?: boolean },
+): GtfsLineItem[] {
   const map = new Map<string, GtfsLineItem>();
   for (const trip of store.trips.values()) {
     const route = store.routes.get(trip.routeId);
     const line = route?.routeShortName || trip.routeId;
     if (isTechnicalLine(line)) continue;
+    // Linie sezonowe S1–S4 — poza widokiem użytkownika
+    // (wyjątek: „Poprawa trasy” dla planisty — includeSeasonal).
+    if (!opts?.includeSeasonal && /^S[1-4]$/i.test(line)) continue;
     const item = map.get(line) ?? { line, color: routeColorFor(line), variants: 0, trips: 0 };
     item.trips++;
     map.set(line, item);
   }
-  // warianty = różne shape_id
+  // warianty = różne shape_id (z uwzględnieniem „Poprawy trasy”)
   const shapesPerLine = new Map<string, Set<string>>();
-  for (const trip of store.trips.values()) {
+  for (const [tripId, trip] of store.trips) {
     const route = store.routes.get(trip.routeId);
     const line = route?.routeShortName || trip.routeId;
     const set = shapesPerLine.get(line) ?? new Set();
-    if (trip.shapeId) set.add(trip.shapeId);
+    const sid = effShapeId(store, tripId, trip);
+    if (sid) set.add(sid);
     shapesPerLine.set(line, set);
   }
   shapesPerLine.forEach((set, line) => {
@@ -322,10 +345,11 @@ export function getBrigadeShapeOverlay(
     const trip = store.trips.get(tripId);
     if (!trip) continue;
     const sts = store.stopTimes.get(tripId) ?? [];
-    if (trip.shapeId) {
-      const shape = store.shapes.get(trip.shapeId);
+    const sid = effShapeId(store, tripId, trip);
+    if (sid) {
+      const shape = store.shapes.get(sid);
       if (shape && shape.length >= 2) {
-        const key = `shp:${trip.shapeId}`;
+        const key = `shp:${sid}`;
         if (!seenShapes.has(key)) {
           seenShapes.add(key);
           polylines.push(
@@ -382,10 +406,11 @@ export function getBrigadeShapeVariants(
     const sts = store.stopTimes.get(tripId) ?? [];
     let key: string | null = null;
     let path: Array<[number, number]> = [];
-    if (trip.shapeId) {
-      const shape = store.shapes.get(trip.shapeId);
+    const sid = effShapeId(store, tripId, trip);
+    if (sid) {
+      const shape = store.shapes.get(sid);
       if (shape && shape.length >= 2) {
-        key = `shp:${trip.shapeId}`;
+        key = `shp:${sid}`;
         path = [...shape]
           .sort((a, b) => a.seq - b.seq)
           .map((p) => [p.lat, p.lon] as [number, number]);
@@ -436,11 +461,12 @@ export function getLineRouteGeometry(
   line: string,
 ): Array<[number, number]> {
   const coords: Array<[number, number]> = [];
-  for (const trip of store.trips.values()) {
+  for (const [tripId, trip] of store.trips) {
     const route = store.routes.get(trip.routeId);
     if ((route?.routeShortName || trip.routeId) !== line) continue;
-    if (trip.shapeId) {
-      const shape = store.shapes.get(trip.shapeId);
+    const sid = effShapeId(store, tripId, trip);
+    if (sid) {
+      const shape = store.shapes.get(sid);
       if (shape) return shape.map((p) => [p.lat, p.lon] as [number, number]);
     }
   }
@@ -449,6 +475,8 @@ export function getLineRouteGeometry(
 
 /** Jeden wariant (shape) trasy linii z liczbą kursów, które nim jeżdżą. */
 export interface LineVariantShape {
+  /** Identyfikator shape'a (do zapisu w „Poprawie trasy”). */
+  shapeId: string;
   coords: Array<[number, number]>;
   /** Częstość: ile kursów dnia rozkładowego używa tego shape'a. */
   trips: number;
@@ -463,14 +491,16 @@ export interface LineVariantShape {
  */
 export function getLineVariantShapes(store: GtfsMemoryStore, line: string): LineVariantShape[] {
   const shapeStats = new Map<string, { trips: number; signs: Map<string, number> }>();
-  for (const trip of store.trips.values()) {
+  for (const [tripId, trip] of store.trips) {
     const route = store.routes.get(trip.routeId);
     if ((route?.routeShortName || trip.routeId) !== line) continue;
-    if (!trip.shapeId) continue;
-    let st = shapeStats.get(trip.shapeId);
+    // Shape efektywny („Poprawa trasy” może przenieść kurs na inny wariant).
+    const sid = effShapeId(store, tripId, trip);
+    if (!sid) continue;
+    let st = shapeStats.get(sid);
     if (!st) {
       st = { trips: 0, signs: new Map() };
-      shapeStats.set(trip.shapeId, st);
+      shapeStats.set(sid, st);
     }
     st.trips += 1;
     const sign = trip.headsign || "";
@@ -489,6 +519,7 @@ export function getLineVariantShapes(store: GtfsMemoryStore, line: string): Line
       }
     }
     out.push({
+      shapeId,
       coords: shape.map((p) => [p.lat, p.lon] as [number, number]),
       trips: st.trips,
       headsign,
