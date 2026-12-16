@@ -48,6 +48,7 @@ export function useMapWorkspace() {
     picked,
     setPicked,
     waypoints,
+    setWaypoints,
     addWaypoint,
     moveWaypoint,
     removeWaypoint,

@@ -9,13 +9,12 @@ import {
 } from "../../lib/engine/gtfsStore";
 import { parseGtfsArchive } from "../../lib/engine/gtfsArchiveParser";
 import { routeQualityAudit, scheduleDiff, buildScheduleDiffCsv } from "../../lib/engine/routeAudit";
-import { buildCustomGtfs } from "../../lib/engine/customGtfsBuilder";
 import { downloadText } from "../../lib/engine/dutyRoster";
 import { distanceM } from "../../lib/core/geo";
 import { serviceDateId } from "../../lib/core/time";
 import type { GtfsLineItem, RouteQualityIssue, ScheduleDiffResult } from "../../lib/types";
 import { useRolePreferences } from "../../lib/stores/rolePreferences";
-import { Button, EmptyState, FieldLabel, Pill } from "../UI";
+import { Button, EmptyState, Pill } from "../UI";
 
 export function LinesPanel({ onShowLine }: { onShowLine: (line: string) => void }) {
   // Audyt tras (błędy/ostrzeżenia geometrii) — wyłącznie dla planisty.
@@ -27,12 +26,6 @@ export function LinesPanel({ onShowLine }: { onShowLine: (line: string) => void 
   const [diffMsg, setDiffMsg] = useState<string | null>(null);
   const [cmpFileName, setCmpFileName] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
-  const [builderOpen, setBuilderOpen] = useState(false);
-  const [bLine, setBLine] = useState("");
-  const [bHeadsign, setBHeadsign] = useState("");
-  const [bDate, setBDate] = useState(() => serviceDateId(Date.now()));
-  const [bStops, setBStops] = useState("Rynek;50.7698,16.2812\nGaleria;50.7705,16.2848");
-  const [bMsg, setBMsg] = useState<string | null>(null);
 
   useEffect(() => {
     void ensureGtfsSeeded().then((store) => {
@@ -89,38 +82,6 @@ export function LinesPanel({ onShowLine }: { onShowLine: (line: string) => void 
     } catch {
       setDiffMsg("Nie udało się sparsować paczki — to poprawny plik .zip GTFS?");
     }
-  };
-
-  const downloadBuilderZip = () => {
-    const stops = bStops
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((l) => {
-        const [name, coords] = l.split(";");
-        const [lat, lon] = (coords ?? "").split(",").map(Number);
-        return { name: (name ?? "").trim(), lat, lon };
-      })
-      .filter((s) => s.name && Number.isFinite(s.lat) && Number.isFinite(s.lon));
-    const { zip, errors } = buildCustomGtfs({
-      line: bLine,
-      headsign: bHeadsign || bLine,
-      path: stops.map((s) => [s.lat, s.lon] as [number, number]),
-      stops,
-      serviceDate: bDate,
-    });
-    if (!zip) {
-      setBMsg(errors.join(" "));
-      return;
-    }
-    const blob = new Blob([zip as unknown as BlobPart], { type: "application/zip" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `gtfs-${bLine.trim() || "linia"}.zip`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setBMsg(`Zapisano paczkę GTFS dla linii ${bLine.trim()} (${stops.length} przystanków).`);
   };
 
   if (lines.length === 0)
@@ -227,70 +188,6 @@ export function LinesPanel({ onShowLine }: { onShowLine: (line: string) => void 
           )}
         </div>
       )}
-
-      {/* Kreator własnej linii GTFS (5.10) */}
-      <div className="flex flex-col gap-2 rounded-[10px] border border-white/10 bg-white/5 p-3">
-        <button
-          type="button"
-          onClick={() => setBuilderOpen((v) => !v)}
-          className="flex items-center justify-between text-body font-semibold"
-          aria-expanded={builderOpen}
-        >
-          Kreator własnej linii (ZIP GTFS)
-          <span className="text-slate-400">{builderOpen ? "▾" : "▸"}</span>
-        </button>
-        {builderOpen && (
-          <div className="flex flex-col gap-2">
-            <label className="flex flex-col gap-1">
-              <FieldLabel>Oznaczenie linii (np. N1)</FieldLabel>
-              <input
-                value={bLine}
-                onChange={(e) => setBLine(e.target.value)}
-                className="ctl-h-9 rounded-[8px] border border-white/15 bg-white/5 px-2 text-mini"
-                aria-label="Oznaczenie linii kreatora"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <FieldLabel>Kierunek (headsign)</FieldLabel>
-              <input
-                value={bHeadsign}
-                onChange={(e) => setBHeadsign(e.target.value)}
-                placeholder="np. Rynek – Biały Kamień"
-                className="ctl-h-9 rounded-[8px] border border-white/15 bg-white/5 px-2 text-mini"
-                aria-label="Kierunek"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <FieldLabel>Dzień usługi</FieldLabel>
-              <input
-                type="date"
-                value={bDate}
-                onChange={(e) => setBDate(e.target.value)}
-                className="ctl-h-9 rounded-[8px] border border-white/15 bg-white/5 px-2 text-mini"
-                aria-label="Dzień usługi"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <FieldLabel>Przystanki — „Nazwa;lat,lon” (jeden w linii)</FieldLabel>
-              <textarea
-                value={bStops}
-                onChange={(e) => setBStops(e.target.value)}
-                rows={4}
-                className="rounded-[8px] border border-white/15 bg-white/5 px-2 py-1 text-mini"
-                aria-label="Przystanki kreatora"
-              />
-            </label>
-            <Button variant="secondary" onClick={downloadBuilderZip}>
-              Pobierz paczkę GTFS (ZIP)
-            </Button>
-            {bMsg && <p className="text-mini text-slate-300">{bMsg}</p>}
-            <p className="text-tiny text-slate-500">
-              Paczka zawiera agency/stops/routes/trips/stop_times/calendar/shapes — importuj ją do
-              własnych testów rozkładu.
-            </p>
-          </div>
-        )}
-      </div>
     </div>
   );
 }

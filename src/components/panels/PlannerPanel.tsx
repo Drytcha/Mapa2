@@ -16,6 +16,7 @@ import { exportPdf } from "../../lib/pdfExport";
 import { formatClock, serviceDateId } from "../../lib/core/time";
 import { DEFAULT_FLEET } from "../../lib/fleetProfiles";
 import type {
+  BusStop,
   RouteData,
   ScheduleSettings,
   TrafficSignalIntersection,
@@ -34,6 +35,8 @@ interface LastRoute {
 
 interface PlannerPanelProps {
   onRoute: (r: RouteData) => void;
+  stops: BusStop[];
+  setWaypoints: (points: Array<[number, number]>) => void;
   waypoints: Array<[number, number]>;
   pickActive: boolean;
   onTogglePick: () => void;
@@ -55,13 +58,15 @@ function loadLastRoute(): LastRoute | null {
 
 export function PlannerPanel({
   onRoute,
+  stops: availableStops,
+  setWaypoints,
   waypoints,
   pickActive,
   onTogglePick,
   onClear,
   signals,
 }: PlannerPanelProps) {
-  const [pointsText, setPointsText] = useState("50.7714,16.2843\n50.7785,16.2965");
+  const stops = [...availableStops].sort((a, b) => a.name.localeCompare(b.name, "pl"));
   const [profileId, setProfileId] = useState(DEFAULT_FLEET[0].id);
   const [route, setRoute] = useState<RouteData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -81,23 +86,17 @@ export function PlannerPanel({
     setRouteSignals(signals);
   }, [signals]);
 
-  const parsePoints = (): Array<[number, number]> => {
-    if (waypoints.length >= 2) return waypoints;
-    return pointsText
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((l) => {
-        const [lat, lon] = l.split(",").map(Number);
-        return [lat, lon] as [number, number];
-      })
-      .filter(([lat, lon]) => Number.isFinite(lat) && Number.isFinite(lon));
+  const updatePoints = (points: PlannerPanelProps["waypoints"]) => {
+    onClear();
+    setWaypoints(points);
+    setRoute(null);
+    setError(null);
   };
 
   const compute = async () => {
-    const points = parsePoints();
+    const points = waypoints;
     if (points.length < 2) {
-      setError("Podaj co najmniej 2 punkty trasy (kliknij mapę albo wpisz lat,lon).");
+      setError("Wybierz start i cel trasy.");
       return;
     }
     if (points.length > 50) {
@@ -215,7 +214,7 @@ export function PlannerPanel({
 
   const restoreLast = () => {
     if (!lastRoute) return;
-    setPointsText(lastRoute.points.map(([lat, lon]) => `${lat},${lon}`).join("\n"));
+    updatePoints(lastRoute.points);
   };
 
   return (
@@ -223,8 +222,8 @@ export function PlannerPanel({
       <div>
         <p className="text-lg2 font-bold">Planer tras</p>
         <p className="text-mini text-slate-400">
-          Klikaj mapę, aby zbierać punkty (max 50), albo wpisz je ręcznie. Ostatnia trasa zapisuje
-          się lokalnie.
+          Wybierz start i cel z listy przystanków lub zaznacz punkty na mapie. Ostatnia trasa
+          zapisuje się lokalnie.
         </p>
       </div>
 
@@ -254,25 +253,77 @@ export function PlannerPanel({
         </p>
       )}
 
-      {waypoints.length > 0 && (
-        <p className="text-mini text-slate-400">
-          Punkty z mapy: <strong className="text-slate-200">{waypoints.length}</strong>
-          {waypoints.length >= 2
-            ? " — trasa zostanie wyznaczona z nich."
-            : " (dodaj jeszcze jeden)."}
-        </p>
+      <ol className="flex flex-col gap-2 rounded-xl border border-white/10 p-3">
+        {Array.from({ length: Math.max(2, waypoints.length) }, (_, i) => {
+          const point = waypoints[i];
+          const stop = point && stops.find((s) => s.lat === point[0] && s.lon === point[1]);
+          const label =
+            i === 0 ? "Start" : i === Math.max(1, waypoints.length - 1) ? "Cel" : `Przez ${i}`;
+          return (
+            <li key={i} className="flex items-center gap-2">
+              <span className="text-emerald-300">{i + 1}</span>
+              <label className="flex min-w-0 flex-1 flex-col gap-1">
+                <FieldLabel>{label}</FieldLabel>
+                <select
+                  className="ctl-h-9 w-full rounded-lg border border-white/15 bg-slate-900 px-2 text-mini"
+                  disabled={i > waypoints.length}
+                  value={stop?.id ?? ""}
+                  onChange={(e) => {
+                    const selected = stops.find((s) => s.id === e.target.value);
+                    if (!selected) return;
+                    const next = [...waypoints];
+                    next[i] = [selected.lat, selected.lon];
+                    updatePoints(next);
+                  }}
+                >
+                  <option disabled value="">
+                    {point ? `Punkt na mapie ${i + 1}` : "Wybierz przystanek"}
+                  </option>
+                  {stops.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} · {s.ref || s.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {point && (
+                <button
+                  className="p-2"
+                  aria-label={`Usuń punkt ${i + 1}`}
+                  onClick={() => updatePoints(waypoints.filter((_, j) => j !== i))}
+                >
+                  ✕
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {waypoints.length >= 2 && waypoints.length < 50 && (
+        <label className="flex flex-col gap-1">
+          <FieldLabel>Dodaj przystanek przed celem</FieldLabel>
+          <select
+            className="ctl-h-9 rounded-lg bg-slate-900 px-2 text-mini"
+            value=""
+            onChange={(e) => {
+              const stop = stops.find((s) => s.id === e.target.value);
+              if (!stop) return;
+              const next = [...waypoints];
+              next.splice(next.length - 1, 0, [stop.lat, stop.lon]);
+              updatePoints(next);
+            }}
+          >
+            <option value="" disabled>
+              ＋ Dodaj punkt pośredni
+            </option>
+            {stops.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} · {s.ref || s.id}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
-
-      <label className="flex flex-col gap-1">
-        <FieldLabel>Punkty (lat,lon — jeden na linię, gdy brak kliknięć)</FieldLabel>
-        <textarea
-          value={pointsText}
-          onChange={(e) => setPointsText(e.target.value)}
-          rows={4}
-          className="rounded-[10px] border border-white/15 bg-white/5 px-3 py-2 text-mini"
-          aria-label="Punkty trasy"
-        />
-      </label>
 
       <label className="flex flex-col gap-1">
         <FieldLabel>Profil pojazdu</FieldLabel>
