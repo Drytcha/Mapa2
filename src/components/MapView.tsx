@@ -213,6 +213,7 @@ export function MapView({
     const map = L.map(containerRef.current, {
       preferCanvas: true,
       zoomControl: false,
+      attributionControl: false,
       zoomSnap: 0.5,
     }).setView(MAP_CENTER, 14);
     // Start jak stara wersja (2f961fc): środek miasta na z14. Wcześniejsze

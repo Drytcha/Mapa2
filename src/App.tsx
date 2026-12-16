@@ -1,3 +1,4 @@
+import { Info } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type L from "leaflet";
 import { MapView } from "./components/MapView";
@@ -745,37 +746,79 @@ export function App() {
         </div>
       )}
 
-      {/* HUD: status floty */}
-      <div
-        className="fixed right-3 top-3 z-[500] flex flex-col items-end gap-1"
+      <details
+        className="fixed right-3 top-3"
         style={{ zIndex: LAYERS.mapHud }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") e.currentTarget.open = false;
+        }}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
+        }}
       >
-        <Pill>{fleetLoading ? "Pobieranie GPS…" : `GPS: ${vehicles.length} wozów`}</Pill>
-        <Pill>
-          Mybus:{" "}
-          {mybus.status === "ok"
-            ? `połączono · ${mybus.vehicles.length} pojazdów`
-            : mybus.status === "error"
-              ? "błąd połączenia"
-              : "łączę…"}
-        </Pill>
-        {summary && (
+        <summary
+          aria-label="Informacje o mapie i pojazdach"
+          title="Informacje"
+          className="ml-auto flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full border border-white/20 bg-[#0b1220] text-white shadow-lg"
+        >
+          <Info size={22} />
+        </summary>
+        <div
+          tabIndex={-1}
+          className="mt-2 flex max-h-[65dvh] w-[min(290px,calc(100vw-4.5rem))] flex-col gap-2 overflow-auto rounded-xl border border-white/15 bg-[#0b1220] p-3 text-white shadow-lg"
+        >
+          <strong>Informacje o mapie</strong>
+          <Pill>{fleetLoading ? "Pobieranie GPS…" : `GPS: ${vehicles.length} wozów`}</Pill>
           <Pill>
-            Śr. opóźnienie: {Math.round(summary.avgDelaySeconds / 60)} min · korki:{" "}
-            {summary.congestionLevel}
+            Mybus:{" "}
+            {mybus.status === "ok"
+              ? `połączono · ${mybus.vehicles.length} pojazdów`
+              : mybus.status === "error"
+                ? "błąd połączenia"
+                : "łączę…"}
           </Pill>
-        )}
-        {lastFetchAt && <Pill>Ostatnia kopia: {formatClock(lastFetchAt)}</Pill>}
-        {!online && <Pill>Dane z ostatniej kopii (nieaktualne) — brak sieci</Pill>}
-        {fleetError && (
-          <div className="rounded-[10px] border border-red-500/40 bg-red-500/10 px-3 py-2 text-mini">
-            {fleetError}{" "}
-            <button type="button" onClick={() => void refresh()} className="underline">
-              Spróbuj ponownie
-            </button>
+          {summary && (
+            <Pill>
+              Śr. opóźnienie: {Math.round(summary.avgDelaySeconds / 60)} min · korki:{" "}
+              {summary.congestionLevel}
+            </Pill>
+          )}
+          {lastFetchAt && <Pill>Ostatnia kopia: {formatClock(lastFetchAt)}</Pill>}
+          {!online && <Pill>Dane z ostatniej kopii (nieaktualne) — brak sieci</Pill>}
+          {fleetError && (
+            <div className="rounded-[10px] border border-red-500/40 bg-red-500/10 px-3 py-2 text-mini">
+              {fleetError}{" "}
+              <button type="button" onClick={() => void refresh()} className="underline">
+                Spróbuj ponownie
+              </button>
+            </div>
+          )}
+          <div className="border-t border-white/15 pt-2 text-mini">
+            <a className="underline" href="https://leafletjs.com/" target="_blank" rel="noreferrer">
+              Leaflet
+            </a>{" "}
+            ·{" "}
+            <a
+              className="underline"
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+            >
+              © OpenStreetMap contributors
+            </a>
+            {mapStyle === "satellite" && (
+              <a
+                className="block underline"
+                href="https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Esri World Imagery
+              </a>
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      </details>
 
       <MapInfoSidebar
         onNavigate={handleNavigate}
