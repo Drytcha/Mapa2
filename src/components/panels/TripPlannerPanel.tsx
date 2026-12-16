@@ -19,7 +19,7 @@ export function TripPlannerPanel({
   /** Pozycja z automatycznego pytania o lokalizację przy starcie aplikacji. */
   userPos: { lat: number; lon: number } | null;
   /** Punkt kliknięty na mapie (Wybierz start/cel na mapie) — dopóki nieobsłużony. */
-  pickedFromMap: { target: "from" | "to"; lat: number; lon: number } | null;
+  pickedFromMap: { target: "from" | "to"; lat: number; lon: number; label?: string } | null;
   /** Po użyciu klikniętego punktu — wyczyść go w workspace. */
   onPickedApplied: () => void;
 }) {
@@ -52,22 +52,29 @@ export function TripPlannerPanel({
       });
   }, [userPos, from, fromCoord]);
 
-  // Punkt wybrany na mapie (start/cel) — uzupełnij pole współrzędnymi.
+  // Punkt wybrany na mapie (start/cel) — uzupełnij pole: przystanek niesie
+  // własną nazwę (jak stara wersja), dla kliknięcia w samą mapę etykietę
+  // odzyskujemy z reverse geocoding (przy padnięciu API zostają „lat, lon”).
   useEffect(() => {
     if (!pickedFromMap) return;
-    const { target, lat, lon } = pickedFromMap;
+    const { target, lat, lon, label } = pickedFromMap;
     if (target === "from") startLockedRef.current = true;
-    void reverseGeocode(lat, lon)
-      .catch(() => `${lat.toFixed(5)}, ${lon.toFixed(5)}`)
-      .then((label) => {
-        if (target === "from") {
-          setFrom(label);
-          setFromCoord([lat, lon]);
-        } else {
-          setTo(label);
-          setToCoord([lat, lon]);
-        }
-      });
+    const fill = (text: string) => {
+      if (target === "from") {
+        setFrom(text);
+        setFromCoord([lat, lon]);
+      } else {
+        setTo(text);
+        setToCoord([lat, lon]);
+      }
+    };
+    if (label) {
+      fill(label);
+    } else {
+      void reverseGeocode(lat, lon)
+        .catch(() => `${lat.toFixed(5)}, ${lon.toFixed(5)}`)
+        .then(fill);
+    }
     onPickedApplied();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onPickedApplied niestabilne (inline w App)
   }, [pickedFromMap]);
@@ -115,11 +122,9 @@ export function TripPlannerPanel({
     }
   };
 
-  const pickMyLocation = async (target: "from" | "to") => {
+  const pickMyLocation = (target: "from" | "to") => {
     if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition(async (pos) => {
-      const lat = pos.coords.latitude;
-      const lon = pos.coords.longitude;
+    const applyPos = async (lat: number, lon: number) => {
       const label = await reverseGeocode(lat, lon).catch(() => "Moja lokalizacja");
       if (target === "from") {
         setFrom(label);
@@ -128,7 +133,16 @@ export function TripPlannerPanel({
         setTo(label);
         setToCoord([lat, lon]);
       }
-    });
+    };
+    // maximumAge pozwala użyć ostatniego fixa z watchPosition; twardy timeout
+    // + fallback do userPos — bez tego przy zawodnym GPS przycisk milczy.
+    navigator.geolocation.getCurrentPosition(
+      (pos) => void applyPos(pos.coords.latitude, pos.coords.longitude),
+      () => {
+        if (userPos) void applyPos(userPos.lat, userPos.lon);
+      },
+      { enableHighAccuracy: false, maximumAge: 30_000, timeout: 8_000 },
+    );
   };
 
   return (
