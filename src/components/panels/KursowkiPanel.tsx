@@ -99,6 +99,8 @@ export function KursowkiPanel({
 
   const filtered = items.filter(
     (i) =>
+      // Linie sezonowe S1–S4 — poza widokiem użytkownika.
+      !/^S[1-4]$/i.test(i.line) &&
       (!filter || i.duty.toLowerCase().includes(filter.toLowerCase()) || i.line.includes(filter)) &&
       (!operatorFilter || i.operator === operatorFilter),
   );

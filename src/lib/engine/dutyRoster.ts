@@ -4,6 +4,7 @@
 // kalkulator km, eksport CSV/PDF — ale dane wyprowadzane lokalnie z GTFS i GPS.
 import type { GtfsMemoryStore, BrigadeItem, BrigadeTripView, WalbrzychOperatorKey } from "../types";
 import { getOrCreateDutyRoster, type DutyCandidate } from "./dutyResolver";
+import { loadTripShapeOverrides } from "./routeEditorCore";
 import { compareLineCodes, parseDutyPair } from "../core/text";
 import { gtfsTimeToMs } from "../core/time";
 import { pathLengthM } from "../core/geo";
@@ -88,8 +89,12 @@ export function estimateDutyKm(
   let totalM = 0;
   for (const t of cand.trips) {
     const gtfsTrip = store.trips.get(t.tripId);
-    if (gtfsTrip?.shapeId) {
-      const shape = store.shapes.get(gtfsTrip.shapeId);
+    // Shape efektywny („Poprawa trasy” może przenieść kurs na inny wariant).
+    const overridden = loadTripShapeOverrides()[t.tripId];
+    const sid =
+      overridden && store.shapes.has(overridden) ? overridden : gtfsTrip?.shapeId || null;
+    if (sid) {
+      const shape = store.shapes.get(sid);
       if (shape && shape.length > 1) {
         totalM += pathLengthM(shape.map((p) => [p.lat, p.lon] as [number, number]));
         continue;

@@ -224,3 +224,50 @@ export function removeOverride(lineShort: string, variantKey: string): LineRoute
   saveOverridesFile(file);
   return file;
 }
+
+// ---------------------------------------------------------------------------
+// Nadpisania TRAS KURSÓW (moduł „Poprawa trasy”): tripId → shapeId.
+// Kurs (lub ich zbiór) przenosimy na inny wariant (shape) linii; mapa
+// (przebieg kursu, overlay trasy, linie) rysuje wtedy wskazaną trasę.
+// ---------------------------------------------------------------------------
+
+const TRIP_OVERRIDES_KEY = "mapplaner.tripShapeOverrides.v1";
+
+/** Cache odczytu (setOverride wywoływane setkami razy przy rysowaniu). */
+let tripOvCache: { at: number; map: Record<string, string> } | null = null;
+const TRIP_OV_TTL_MS = 600;
+
+export function loadTripShapeOverrides(): Record<string, string> {
+  const now = Date.now();
+  if (tripOvCache && now - tripOvCache.at < TRIP_OV_TTL_MS) return tripOvCache.map;
+  let map: Record<string, string> = {};
+  try {
+    const raw = localStorage.getItem(TRIP_OVERRIDES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      if (parsed && typeof parsed === "object") map = parsed;
+    }
+  } catch {
+    /* ignore */
+  }
+  tripOvCache = { at: now, map };
+  return map;
+}
+
+function saveTripShapeOverrides(map: Record<string, string>): void {
+  localStorage.setItem(TRIP_OVERRIDES_KEY, JSON.stringify(map));
+  tripOvCache = { at: Date.now(), map };
+}
+
+/** Przenieś kurs na inny shape ("" = przywróć oryginał GTFS). */
+export function setTripShapeOverride(tripId: string, shapeId: string): void {
+  const map = { ...loadTripShapeOverrides() };
+  if (shapeId) map[tripId] = shapeId;
+  else delete map[tripId];
+  saveTripShapeOverrides(map);
+}
+
+/** Usuń wszystkie nadpisania kursów (np. „Wyczyść dane lokalne” też je czyści). */
+export function clearTripShapeOverrides(): void {
+  saveTripShapeOverrides({});
+}
