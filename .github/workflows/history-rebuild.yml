@@ -1,0 +1,87 @@
+name: Historia kursów (odtworzenie z D1)
+
+# Jednorazowe (i powtarzalne) odtworzenie przejazdów przystanków z pozycji,
+# które **już są** w D1. Potrzebne, gdy źródło pozycji padnie albo gdy dane
+# powstały, zanim zbieracz umiał je zapisać (linia 30 przed 12.12.2026).
+#
+# Uruchamiaj z GitHuba, nie z rozmowy: klucz siedzi w sekretach repozytorium.
+#   Settings → Secrets → Actions: HISTORY_REBUILD_KEY (ten sam co w Workerze)
+#
+# Domyślnie tylko podgląd (`commit=0`). Zapis wymaga wpisania „commit” w polu
+# `commit` przy ręcznym uruchomieniu — pomyłka nie nadpisze historii.
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "Data początkowa (RRRR-MM-DD)"
+        required: true
+      to:
+        description: "Data końcowa (RRRR-MM-DD)"
+        required: true
+      line:
+        description: "Linia (puste = wszystkie)"
+        required: false
+        default: ""
+      commit:
+        description: 'Wpisz "commit", żeby ZAPISAĆ do D1 (puste = tylko podgląd)'
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    name: Odtworzenie przejazdów
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HISTORY_API: ${{ vars.WORKERS_ORIGIN || 'https://mapa2.xdrytcha.workers.dev' }}
+    steps:
+      - name: Podgląd (bez zapisu)
+        env:
+          KEY: ${{ secrets.HISTORY_REBUILD_KEY }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+          LINE: ${{ inputs.line }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error title=Historia::Brak sekretu HISTORY_REBUILD_KEY w repozytorium."
+            exit 1
+          fi
+          curl -fsS --max-time 120 \
+            -H "x-history-rebuild-key: $KEY" \
+            "$HISTORY_API/api/history/rebuild?from=$FROM&to=$TO&line=$LINE" \
+            | tee preview.json
+          node -e '
+            const r = require("./preview.json");
+            console.log(`pozycji: ${r.positions}, wozów: ${r.vehicles}, przejazdów do zapisania: ${r.visits}`);
+          '
+
+      - name: Zapis do D1
+        if: inputs.commit == 'commit'
+        env:
+          KEY: ${{ secrets.HISTORY_REBUILD_KEY }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+          LINE: ${{ inputs.line }}
+        run: |
+          curl -fsS --max-time 900 \
+            -H "x-history-rebuild-key: $KEY" \
+            "$HISTORY_API/api/history/rebuild?from=$FROM&to=$TO&line=$LINE&commit=1" \
+            | tee committed.json
+          node -e '
+            const r = require("./committed.json");
+            console.log(`zapisane przejazdy: ${r.visits} (wozów: ${r.vehicles}, pozycji: ${r.positions})`);
+            if (!r.visits) { console.error("Brak przejazdów — sprawdź zakres dat i linię."); process.exit(1); }
+          '
+
+      - name: Stan historii po odtworzeniu
+        run: |
+          curl -fsS --max-time 60 "$HISTORY_API/api/history/health" | tee health.json
+          node -e '
+            const h = require("./health.json");
+            const l30 = (h.coverage24h || []).find((x) => x.line === "30");
+            if (l30) console.log(`linia 30: GPS ${l30.gpsFixes}, zdarzenia ${l30.stopEvents}, brak zdarzeń: ${l30.missingStopEvents}`);
+          '

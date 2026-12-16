@@ -1,10 +1,9 @@
-// Encje domenowe — pełna lista pól wg specyfikacji 4.1.
 export type VehicleId = string;
 export type MapStyle = "osm" | "light" | "dark" | "satellite";
 export type ThemeMode = "light" | "dark";
+/** Planista = pełny planer; Dyspozytor = kursówki, brygady, rozliczenie km w czasie i flota na żywo; Podróżny = mapa, przystanki, GPS i rozkład bez planowania tras. */
 export type AppRole = "planner" | "dispatcher" | "traveler";
 export type SpeedOverrides = Partial<Record<VehicleId, number>>;
-export const MAX_WAYPOINTS = 50;
 
 export interface TrafficSignalIntersection {
   id: string;
@@ -43,6 +42,8 @@ export interface JourneyTiming {
   trafficLightsEnabled: boolean;
   peakDelayPercent: number;
 }
+
+export const MAX_WAYPOINTS = 50;
 
 export interface BrigadeInfo {
   line: string;
@@ -84,9 +85,12 @@ export interface BusStop {
   kind?: "platform" | "bus_stop" | "stop_position";
   kinds?: Array<"platform" | "bus_stop" | "stop_position">;
   merged?: number;
+  /** GTFS stop id used to read departures / kursówki for this stop. */
   gtfsId?: string;
+  /** All source IDs represented by a single physical platform. */
   gtfsIds?: string[];
   snapshotIds?: string[];
+  /** GTFS timetable, saved official snapshot, or an OpenStreetMap-only stop. */
   source?: "timetable" | "snapshot" | "osm";
 }
 
@@ -116,6 +120,16 @@ export interface RouteData {
   warnings?: string[];
 }
 
+export interface TruckParams {
+  weight: number;
+  height: number;
+  width: number;
+  length: number;
+  axles: number;
+  adr: boolean;
+  trailer: boolean;
+}
+
 export interface AvoidOptions {
   tolls: boolean;
   ferries: boolean;
@@ -136,7 +150,12 @@ export interface VehicleProfile {
   timeFactor: number;
   distanceFactor: number;
   icon: string;
-  limits: { motorway: number; expressway: number; rural: number; urban: number };
+  limits: {
+    motorway: number;
+    expressway: number;
+    rural: number;
+    urban: number;
+  };
   note: string;
 }
 
@@ -156,28 +175,35 @@ export interface ProfileMetrics {
 
 export type WalbrzychOperatorKey = "mzuk" | "ska" | "other";
 
-export interface RtStopUpdate {
-  stopId: string;
-  sequence: number;
-  delaySeconds: number | null;
-  scheduledMs: number | null;
-}
-
 export interface LiveBusVehicle {
   vehicleId: string;
   model: string | null;
   operatorKey: WalbrzychOperatorKey;
   operatorName: string;
+  /** "manual" when the assignment was overridden by the user. */
   operatorSource: "auto" | "manual";
   routeName: string;
   routeColor: string;
+  /** Raw operator signal, often only a suffix ("01"), never a full duty by itself. */
   brigade: string;
+  /** Alias kept explicit so raw signals can never be mistaken for a verified duty. */
   rawBrigade?: string;
+  /** Verified full duty code ("9/01"). Empty/null when it cannot be proven. */
   dutyCode?: string | null;
+  /** Verification state of the duty; unverified codes are never rendered. */
+  /**
+   * `confirmed` = brygada z rozkładu (kurs, numer, pamięć wozu).
+   * `inferred` = jednoznaczne dopasowanie zastępcze po linii, operatorze
+   * i godzinie (`brigadeInference.ts`) — pokazujemy je jako „dobraną”,
+   * ale nie trafia do kursówki ani do historii.
+   */
   dutyStatus?: "confirmed" | "inferred" | "unresolved" | "invalid";
+  /** The duty's own line prefix (e.g. "9" for 9-01, even when serving line 19). */
   dutyLine?: string | null;
+  /** How the duty was matched: GTFS-RT trip, schedule time, or the vehicle's signal alone. */
   dutySource?: "trip" | "schedule" | "signal" | "memory" | "fallback" | "history" | "none";
   dutyNote?: string;
+  /** Probable assignment based on GPS history and GTFS, not a confirmed duty. */
   gpsDutyEstimate?: {
     code: string;
     tripId: string;
@@ -185,33 +211,46 @@ export interface LiveBusVehicle {
     destination: string;
     matchedStops: number;
     latestMs: number;
+    /** Estimated deviation from a nearby GPS sample, not an observed departure. */
     proximity?: { stopName: string; observedMs: number; delaySeconds: number } | null;
   } | null;
+  /** Start (ms) of the roster trip the bus is matched to — used to highlight it. */
   dutyTripStartMs?: number | null;
+  /** GTFS-RT TripDescriptor of the current trip: start (ms), service day, route. */
   tripStartMs?: number | null;
   tripServiceDate?: string | null;
   tripRouteShort?: string | null;
+  /**
+   * Full verified duty code. It is intentionally empty when the GPS signal
+   * cannot be matched to the operator's roster — never `${routeName}/${brigade}`.
+   */
   kursowka: string;
   tripId: string | null;
   lat: number;
   lon: number;
   bearing: number | null;
   delaySeconds: number;
+  /** Legacy map presentation only. Never use as an observed delay. */
   legacyPositionDelay?: { seconds: number | null; defaulted: boolean; verified: boolean };
+  /** False when the feed does not provide a usable delay; zero can be a placeholder. */
   delayKnown?: boolean;
+  /** GTFS-RT trip updates can be predictions; do not call them confirmed departures. */
   delaySource?: "positions" | "trip-update" | null;
-  /** true = pozycja wyliczona z rozkładu (tryb offline), nie z GPS. */
-  simulated?: boolean;
-  rtStopUpdates?: RtStopUpdate[];
+  /** Fresh source-supplied events for this exact GTFS-RT trip, not observed departures. */
+  rtStopUpdates?: import("./core/rtEvidence").RtStopUpdate[];
   rtUpdateMs?: number | null;
+  /** Deviation estimated from a current GPS fix near a stop, not a confirmed departure. */
   liveGpsProximity?: { observedMs: number; delaySeconds: number; stopSequence: number } | null;
+  /** Forecast for the next stop; never an observed delay and never used in measured analytics. */
   modelForecast?: {
     delaySeconds: number;
     gpsMs: number;
     stopSequence: number;
     estimatedTrip: boolean;
   } | null;
+  /** Scheduled start of a uniquely matched trip near its first stop, not a confirmed departure. */
   modelDeparture?: { atMs: number; gpsMs: number; remainingMinutes: number } | null;
+  /** Speed derived from consecutive GPS fixes; null until two fixes are known. */
   speedKmh: number | null;
   headsign: string | null;
   timestamp: number;
@@ -232,13 +271,19 @@ export interface LiveTrafficSummary {
   onTimeCount: number;
   congestionLevel: "niski" | "umiarkowany" | "wysoki";
   recommendedPeakPercent: number;
-  operatorBreakdown: { mzuk: number; ska: number; other: number };
+  operatorBreakdown: {
+    mzuk: number;
+    ska: number;
+    other: number;
+  };
   fetchedAt: number;
 }
 
 export interface StopDepartureItem {
   tripId: string;
+  /** Some fallback sources provide departure times but no GTFS trip identifier. */
   canPreviewCourse?: boolean;
+  /** GTFS service day (YYYYMMDD), which may differ from the calendar day after midnight. */
   serviceDateId: string;
   kursowkaId: string;
   kursowka: string;
@@ -249,7 +294,9 @@ export interface StopDepartureItem {
   routeLong: string;
   headsign: string;
   finalStop: string;
+  /** Litera oficjalnego wariantu z legendy linii (np. „b”, „*”); "" = kurs podstawowy. */
   legendCode?: string;
+  /** Oficjalny opis wariantu z legendy linii, np. „kurs przedłużony do Boguszowa-Gorc”. */
   legendText?: string;
   direction: number;
   minutes: number;
@@ -261,322 +308,4 @@ export interface StopDepartureItem {
   vehicleId: string | null;
   operatorName: string | null;
   operatorKey: WalbrzychOperatorKey | null;
-}
-
-// --- GTFS ---
-export interface GtfsRouteRecord {
-  routeId: string;
-  routeShortName: string;
-  routeLongName: string;
-  routeColor: string;
-  routeTextColor: string;
-  agencyId: string;
-}
-export interface GtfsTripRecord {
-  tripId: string;
-  routeId: string;
-  serviceId: string;
-  shapeId: string;
-  blockId: string;
-  directionId: number;
-  headsign: string;
-}
-export interface GtfsStopRecord {
-  stopId: string;
-  stopName: string;
-  stopLat: number;
-  stopLon: number;
-  stopCode: string;
-}
-export interface GtfsStopTimeRecord {
-  tripId: string;
-  stopId: string;
-  stopSequence: number;
-  arrival: number;
-  departure: number;
-}
-export interface GtfsKursowkaRecord {
-  blockId: string;
-  serviceId: string;
-  trips: string[];
-}
-export interface GtfsFeedInfo {
-  publisherName: string;
-  feedStartDate: string;
-  feedEndDate: string;
-  version: string;
-}
-export interface GtfsMemoryStore {
-  routes: Map<string, GtfsRouteRecord>;
-  trips: Map<string, GtfsTripRecord>;
-  stops: Map<string, GtfsStopRecord>;
-  stopTimes: Map<string, GtfsStopTimeRecord[]>;
-  calendar: Map<
-    string,
-    {
-      monday: boolean;
-      tuesday: boolean;
-      wednesday: boolean;
-      thursday: boolean;
-      friday: boolean;
-      saturday: boolean;
-      sunday: boolean;
-      startDate: string;
-      endDate: string;
-    }
-  >;
-  calendarDates: Map<string, Map<string, number>>;
-  shapes: Map<string, Array<{ lat: number; lon: number; seq: number }>>;
-  feedInfo: GtfsFeedInfo | null;
-  agency: Map<string, string>;
-}
-export interface DutySummary {
-  duty: string;
-  line: string;
-  operator: WalbrzychOperatorKey;
-  trips: number;
-  firstMs: number;
-  lastMs: number;
-  km: number;
-}
-export interface DutyCatalogCounts {
-  total: number;
-  confirmed: number;
-}
-export interface GtfsLineItem {
-  line: string;
-  color: string;
-  variants: number;
-  trips: number;
-}
-export interface DutyDetailPayload {
-  duty: string;
-  line: string;
-  operator: WalbrzychOperatorKey;
-  trips: Array<{ tripId: string; headsign: string; startMs: number; endMs: number; stops: number }>;
-}
-export interface JourneyLeg {
-  type: "walk" | "bus";
-  from: string;
-  to: string;
-  durationS: number;
-  distanceM: number;
-}
-export interface JourneyWalkLeg extends JourneyLeg {
-  type: "walk";
-}
-export interface JourneyBusLeg extends JourneyLeg {
-  type: "bus";
-  line: string;
-  tripId: string;
-  departMs: number;
-  arriveMs: number;
-  delaySeconds: number | null;
-}
-export interface Journey {
-  legs: Array<JourneyWalkLeg | JourneyBusLeg>;
-  departMs: number;
-  arriveMs: number;
-  walkM: number;
-  transfers: number;
-}
-export interface JourneyPlan {
-  journeys: Journey[];
-}
-export interface HistoricalTripRecord {
-  id: string;
-  dateId: string;
-  hour: number;
-  line: string;
-  brigade: string;
-  vehicleId: string;
-  destination: string;
-  firstStop: string;
-  lastStop: string;
-  scheduledStartMs: number | null;
-  actualStartMs: number | null;
-  scheduledEndMs: number | null;
-  actualEndMs: number | null;
-  firstDelayMin: number | null;
-  lastDelayMin: number | null;
-  maxDelayMin: number | null;
-  firstSeenMs: number;
-  lastSeenMs: number;
-}
-export interface HourlyObservation {
-  dateId: string;
-  hour: number;
-  line: string;
-  vehicleId: string;
-  delayMin: number;
-  observedMs: number;
-}
-export interface StopObservation {
-  dateId: string;
-  hour: number;
-  line: string;
-  vehicleId: string;
-  destination: string;
-  stopName: string;
-  stopSequence: number;
-  scheduledMs: number;
-  observedMs: number;
-  delayMin: number;
-}
-export interface StopVisit {
-  dateId: string;
-  hour: number;
-  line: string;
-  vehicleId: string;
-  tripId: string;
-  stopSequence: number;
-  stopName: string;
-  scheduledMs: number | null;
-  observedMs: number;
-  arrivedMs: number | null;
-  departedMs: number | null;
-  windowFromMs: number;
-  windowToMs: number;
-  dwellS: number | null;
-  delayMin: number | null;
-  method: "next_advanced" | "dwell" | "jumped" | "coarse";
-}
-export interface VehiclePositionObservation {
-  vehicleId: string;
-  observedMs: number;
-  dateId: string;
-  line: string;
-  latitude: number;
-  longitude: number;
-  tripId: string | null;
-  brigade: string;
-  delayMs: number | null;
-  rawJson: string;
-}
-export interface ScheduleTripSnapshot {
-  tripId: string;
-  line: string;
-  startMs: number;
-  endMs: number;
-}
-export interface LineScheduleDiff {
-  line: string;
-  added: number;
-  removed: number;
-  changed: number;
-  unchanged: number;
-}
-export interface ScheduleDiffResult {
-  lines: LineScheduleDiff[];
-  totalAdded: number;
-  totalRemoved: number;
-  totalChanged: number;
-}
-export interface LineEntry {
-  line: string;
-  color: string;
-  variants: LineVariant[];
-}
-export interface LineVariant {
-  key: string;
-  label: string;
-  directionId: number | null;
-  shapeId: string;
-  approximate: boolean;
-}
-export interface RouteQualityIssue {
-  kind: "missing-shape" | "stop-off-route" | "straight-jump" | "sharp-zigzag" | "length-mismatch";
-  message: string;
-  lat: number;
-  lon: number;
-  severity: "error" | "warning";
-}
-export interface BridgeRestriction {
-  id: string;
-  lat: number;
-  lon: number;
-  kind: string;
-  relation: "on-route" | "over-route" | "under-route" | "near";
-  risk: "krytyczne" | "wysokie" | "niskie";
-  heightM: number | null;
-}
-export interface NewRoutePoint {
-  name: string;
-  lat: number;
-  lon: number;
-}
-export interface NewRouteRecord {
-  slug: string;
-  groupName: string;
-  line: string;
-  label: string;
-  note: string;
-  status: string;
-  points: NewRoutePoint[];
-  createdAt: number;
-  updatedAt: number;
-}
-export interface BrigadeItem {
-  duty: string;
-  line: string;
-  operator: WalbrzychOperatorKey;
-  trips: number;
-  firstMs: number;
-  lastMs: number;
-  km: number;
-}
-export interface BrigadeTripView {
-  tripId: string;
-  line: string;
-  headsign: string;
-  startMs: number;
-  endMs: number;
-}
-export interface LineRouteOverride {
-  lineShort: string;
-  variantKey: string;
-  directionId?: number;
-  path: Array<[number, number]>;
-  note?: string;
-  updatedAt: string;
-  updatedBy?: string;
-}
-export interface LineRouteOverridesFile {
-  version: 1;
-  updatedAt: string;
-  overrides: Record<string, LineRouteOverride>;
-  /** Nadpisania „Poprawy trasy”: tripId → shapeId (udostępniane przez publikację). */
-  tripShapeOverrides?: Record<string, string>;
-  /** Edytowane przebiegi: syntheticId → współrzędne (przesuwanie na mapie). */
-  shapeEdits?: Record<string, Array<[number, number]>>;
-}
-export interface GitHubPublishConfig {
-  owner: string;
-  repo: string;
-  branch: string;
-  path: string;
-}
-export interface PublishResult {
-  ok: boolean;
-  commitUrl?: string;
-  error?: string;
-}
-
-// ── Zamknięta baza nowych tras (5.11) ───────────────────────────────────────
-/** Przystanek nowej trasy (z bazy GTFS, w kolejności przejazdu). */
-export interface NewRouteStop {
-  stopId: string;
-  name: string;
-  lat: number;
-  lon: number;
-}
-/** Trasa utworzona od zera przez planista (nazwa + przystanki + przebieg). */
-export interface NewRoute {
-  id: string;
-  name: string;
-  stops: NewRouteStop[];
-  /** Przebieg geometrii (kolejność rysowania / poprowadzenia po przystankach). */
-  path: Array<[number, number]>;
-  createdAt: string;
-  updatedAt: string;
 }

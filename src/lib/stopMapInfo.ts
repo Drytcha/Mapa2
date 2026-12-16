@@ -1,9 +1,5 @@
-/**
- * Informacje o przystankach na mapie — przeniesione ze starej wersji
- * (2f961fc: src/lib/stopMapInfo.ts), przepięte pod obecny schemat
- * GtfsMemoryStore (bez pickupType i ParsedArchiveBase).
- */
-import type { BusStop, GtfsMemoryStore } from "./types";
+import type { BusStop } from "./types";
+import type { ParsedArchiveBase } from "./engine/gtfsArchiveParser";
 
 /** Identyfikatory źródłowe, nie numer stanowiska ani wewnętrzny klucz ikony. */
 export function stopSourceIds(stop: BusStop): string[] {
@@ -16,11 +12,9 @@ export function stopSourceIds(stop: BusStop): string[] {
         : [stop.id];
   return [...new Set(source.map(String).filter(Boolean))];
 }
-
 export function stopMapLabel(stop: BusStop): string {
   return `${stop.name} (${stopSourceIds(stop).join(", ")})`;
 }
-
 /** OSM direction: bearing in degrees clockwise from north or a cardinal direction. */
 export function explicitStopBearing(value?: string): number | null {
   if (!value) return null;
@@ -40,7 +34,6 @@ export function explicitStopBearing(value?: string): number | null {
   const number = Number(input.replace("°", ""));
   return number >= 0 && number < 360 ? number : null;
 }
-
 function bearing(lat1: number, lon1: number, lat2: number, lon2: number): number | null {
   if (![lat1, lon1, lat2, lon2].every(Number.isFinite)) return null;
   const lat = (Math.PI * lat1) / 180;
@@ -51,27 +44,24 @@ function bearing(lat1: number, lon1: number, lat2: number, lon2: number): number
   if (Math.hypot(x, y) < 0.000003) return null; // less than ~19 m: unreliable
   return ((Math.atan2(x, y) * 180) / Math.PI + 360) % 360;
 }
-
-/**
- * Only show an approximate arrow if all known GTFS outgoing directions agree.
- * Obecny schemat stop_times nie ma pickupType (jak stary parser) — nie
- * filtrujemy odjazdów; geometria i tak wymaga zgodności wszystkich kierunków.
- */
+/** Only show an approximate arrow if all known GTFS outgoing directions agree. */
 export function buildStopDirectionIndex(
-  store: Pick<GtfsMemoryStore, "stops" | "stopTimes">,
+  base: Pick<ParsedArchiveBase, "rawTrips" | "rawStopTimesByTrip" | "stopsById">,
 ): Map<string, number> {
   const vectors = new Map<string, Map<string, number>>();
-  for (const list of store.stopTimes.values()) {
-    for (let i = 0; i < list.length - 1; i++) {
-      const current = list[i];
-      const a = store.stops.get(current.stopId);
-      const b = store.stops.get(list[i + 1].stopId);
+  for (const trip of base.rawTrips) {
+    const stops = base.rawStopTimesByTrip.get(trip.rawTripId) ?? [];
+    for (let i = 0; i < stops.length - 1; i++) {
+      const current = stops[i];
+      if (current.pickupType === 1) continue;
+      const a = base.stopsById.get(current.stopId),
+        b = base.stopsById.get(stops[i + 1].stopId);
       if (!a || !b) continue;
       const choices = vectors.get(current.stopId) ?? new Map<string, number>();
-      if (choices.has(list[i + 1].stopId)) continue;
-      const direction = bearing(a.stopLat, a.stopLon, b.stopLat, b.stopLon);
+      if (choices.has(stops[i + 1].stopId)) continue;
+      const direction = bearing(a.lat, a.lon, b.lat, b.lon);
       if (direction === null) continue;
-      choices.set(list[i + 1].stopId, direction);
+      choices.set(stops[i + 1].stopId, direction);
       vectors.set(current.stopId, choices);
     }
   }
@@ -86,11 +76,10 @@ export function buildStopDirectionIndex(
   }
   return result;
 }
-
 export function getStopBearing(
   stop: BusStop,
   index: ReadonlyMap<string, number>,
-  positions?: GtfsMemoryStore["stops"],
+  positions?: ParsedArchiveBase["stopsById"],
 ): number | null {
   const explicit = explicitStopBearing(stop.direction);
   if (explicit !== null) return explicit;
@@ -100,8 +89,8 @@ export function getStopBearing(
     ids.some((id) => {
       const p = positions.get(id);
       if (!p) return true;
-      const dy = (p.stopLat - stop.lat) * 111_000;
-      const dx = (p.stopLon - stop.lon) * 111_000 * Math.cos((stop.lat * Math.PI) / 180);
+      const dy = (p.lat - stop.lat) * 111_000;
+      const dx = (p.lon - stop.lon) * 111_000 * Math.cos((stop.lat * Math.PI) / 180);
       return !Number.isFinite(dx) || !Number.isFinite(dy) || Math.hypot(dx, dy) > 80;
     })
   )
@@ -117,12 +106,12 @@ export function getStopBearing(
     : null;
 }
 
-const indexCache = new WeakMap<GtfsMemoryStore, Map<string, number>>();
-export function cachedStopDirectionIndex(store: GtfsMemoryStore): Map<string, number> {
-  let index = indexCache.get(store);
+const indexCache = new WeakMap<ParsedArchiveBase, Map<string, number>>();
+export function cachedStopDirectionIndex(base: ParsedArchiveBase): Map<string, number> {
+  let index = indexCache.get(base);
   if (!index) {
-    index = buildStopDirectionIndex(store);
-    indexCache.set(store, index);
+    index = buildStopDirectionIndex(base);
+    indexCache.set(base, index);
   }
   return index;
 }

@@ -1,10 +1,13 @@
-import { ENV } from "./env";
+import { APP_NAME_ENV } from "./env";
 
-export const APP_NAME = ENV.appName;
+export const APP_NAME = APP_NAME_ENV?.trim() || "MapPlaner";
+
 export const APP_TAGLINE = "Wałbrzych · kursówki & GPS";
-export const APP_VERSION = "1.0.0";
+export const APP_TITLE = `${APP_NAME} — planer tras, kursówki Wałbrzych i PDF`;
+/** Travelers get a live transit map, not a planning tool, so their view carries no product name. */
+export const TRAVELER_TITLE = "Wałbrzych — autobusy na żywo, przystanki i rozkład jazdy";
+export const APP_DESCRIPTION = `${APP_NAME} — planer tras autobusowych z kursówkami Wałbrzych GTFS, sygnalizacją świetlną, korkami oraz pozycjami GPS autobusów MZUK i ŚKA.`;
 
-/** Szablony wydruku — jak w starej wersji (2f961fc, config/branding.ts). */
 export const PRINT_BRAND_PLACEHOLDER = "{{APP_NAME}}";
 export const PRINT_HEADER_TEMPLATE = "{{APP_NAME}} / {{SECTION}}";
 export const PRINT_TITLE_TEMPLATE = "{{APP_NAME}} - cała trasa";
@@ -45,8 +48,12 @@ export function routeFilename(
   start: string,
   destination: string,
   extension: "pdf" | "csv",
+  brigadeTitle?: string,
   brandName: string = APP_NAME,
 ): string {
   const brandPart = filenamePart(brandName, "planer");
+  if (brigadeTitle?.trim()) {
+    return `${brandPart}-${filenamePart(brigadeTitle, "brygada")}.${extension}`;
+  }
   return `${brandPart}-${filenamePart(start, "start")}-${filenamePart(destination, "meta")}.${extension}`;
 }

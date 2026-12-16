@@ -1,112 +1,94 @@
 #!/usr/bin/env bash
-# Pobiera paczkę GTFS Wałbrzych (full) do public/gtfs/gtfs-full.zip i waliduje ją.
+# Pobiera oficjalną paczkę GTFS Wałbrzycha do wskazanego pliku.
+#
+# Dlaczego osobny skrypt: build bez wbudowanej paczki traci linię 30 (brygady
+# 30/01 i 30/02 od 1 grudnia) oraz linie planistyczne S1-S4, więc KAŻDE
+# wdrożenie (GitHub Pages i Cloudflare Workers) musi ją mieć. Logika żyła tylko
+# w `.github/workflows/deploy.yml`; drugi pipeline kopiowałby ją w ciemno.
+#
 # Użycie:
-#   bash scripts/fetch-gtfs.sh              # pełna paczka (dla dev/CI build)
-#   bash scripts/fetch-gtfs.sh --stops-only # tylko migawka przystanków do src/data/
-set -euo pipefail
+#   scripts/fetch-gtfs.sh [cel.zip] [snapshot-zapasowy.zip]
+# Domyślnie: src/assets/walbrzych-gtfs.zip i data/fallback/walbrzych-gtfs.zip
+#
+# Kod wyjścia: 0 = paczka gotowa, 1 = brak danych i brak snapshotu w repo.
+set -uo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OUT_DIR="$ROOT/public/gtfs"
-OUT_ZIP="$OUT_DIR/gtfs-full.zip"
-URL_PRIMARY='https://gtfs.walbrzych.eu/GTFS/ST/GTFS%20(full).zip'
-URL_FALLBACK='https://api.zbiorkom.live/api6-open/walbrzych/gtfs/default'
-STOPS_ONLY=0
-[[ "${1:-}" == "--stops-only" ]] && STOPS_ONLY=1
+DEST="${1:-src/assets/walbrzych-gtfs.zip}"
+FALLBACK="${2:-data/fallback/walbrzych-gtfs.zip}"
 
-TMP="$(mktemp)"
-trap 'rm -f "$TMP"' EXIT
+mkdir -p "$(dirname "$DEST")"
+tmp="$(mktemp /tmp/gtfs.XXXXXX.zip)"
 
-download() {
-  local url="$1"
-  local extra="${2:-}"
-  echo "Pobieram: $url"
-  # shellcheck disable=SC2086
-  curl -fsSL $extra --retry 3 --retry-delay 1 --connect-timeout 15 --max-time 120 -o "$TMP" "$url"
+valid_gtfs() {
+  local file="$1"
+  [ -f "$file" ] || return 1
+  unzip -tq "$file" > /dev/null 2>&1 || return 1
+  unzip -l "$file" > /tmp/gtfs-list.txt 2>/dev/null || return 1
+  grep -qE '[[:space:]]stops\.txt$' /tmp/gtfs-list.txt || return 1
+  grep -qE '[[:space:]]routes\.txt$' /tmp/gtfs-list.txt || return 1
+  return 0
 }
 
-# Tylko dla gtfs.walbrzych.eu: bywa z certyfikatem wymagającym -k (jak w specyfikacji).
-if ! download "$URL_PRIMARY" "-k"; then
-  echo "Primary GTFS niedostępny — próbuję fallback."
-  download "$URL_FALLBACK"
+# gtfs.walbrzych.eu ma certyfikat niepasujący do hostname (curl 60), dlatego -k
+# tylko dla tej domeny. Integralność sprawdzamy unzipem, nie TLS-em.
+# WAŻNE: aplikacja potrzebuje paczki "GTFS (full).zip" — publiczny "GTFS.zip"
+# NIE zawiera linii 30 ani S1-S4, więc "full" musi być PIERWSZY na liście.
+urls="
+  https://gtfs.walbrzych.eu/GTFS/ST/GTFS%20(full).zip
+  http://gtfs.walbrzych.eu/GTFS/ST/GTFS%20(full).zip
+  https://gtfs.walbrzych.eu/GTFS/ST/GTFS.zip
+  http://gtfs.walbrzych.eu/GTFS/ST/GTFS.zip
+  https://gtfs.walbrzych.eu/GTFS/ST/GTFS
+"
+used_url=""
+
+for url in $urls; do
+  echo "::group:: Próba: $url"
+  args=(-fL --retry 3 --retry-delay 5 --connect-timeout 15 --max-time 300 -A "Mozilla/5.0 (CI; Mapa2)")
+  if [[ "$url" == *"gtfs.walbrzych.eu"* ]]; then
+    args+=(-k)
+  fi
+  if curl "${args[@]}" "$url" -o "$tmp" && valid_gtfs "$tmp"; then
+    cp "$tmp" "$DEST"
+    echo "Pobrano z: $url"
+    used_url="$url"
+    echo "::endgroup::"
+    break
+  fi
+  echo "Nieudane: $url"
+  rm -f "$tmp"
+  tmp="$(mktemp /tmp/gtfs.XXXXXX.zip)"
+  echo "::endgroup::"
+done
+
+if [ -z "$used_url" ]; then
+  if valid_gtfs "$FALLBACK"; then
+    echo "::warning title=GTFS:: Źródła niedostępne – używam snapshotu z repo ($FALLBACK)"
+    cp "$FALLBACK" "$DEST"
+  else
+    echo "::error title=GTFS:: Brak danych i brak snapshotu w $FALLBACK"
+    rm -f "$tmp"
+    exit 1
+  fi
+fi
+rm -f "$tmp"
+
+chmod 644 "$DEST"
+ls -lh "$DEST"
+
+if [[ "$used_url" != *"(full)"* && -n "$used_url" ]]; then
+  echo "::warning title=GTFS:: Użyto zwykłego GTFS bez wariantu (full): brak linii 30 i S1-S4"
 fi
 
-# Walidacja: poprawny ZIP z wymaganymi plikami CSV.
-python3 - "$TMP" <<'PY'
-import sys, zipfile
-path = sys.argv[1]
-try:
-    zf = zipfile.ZipFile(path)
-except zipfile.BadZipFile:
-    print("BLAD: to nie jest poprawny ZIP", file=sys.stderr)
-    sys.exit(1)
-names = set(zf.namelist())
-required = {"routes.txt", "stops.txt", "trips.txt", "stop_times.txt"}
-missing = required - names
-if missing:
-    print(f"BLAD: brak plikow w paczce: {sorted(missing)}", file=sys.stderr)
-    sys.exit(1)
-print(f"OK: paczka GTFS poprawna ({len(names)} plikow)")
-PY
-
-if [[ "$STOPS_ONLY" -eq 1 ]]; then
-  python3 - "$TMP" "$ROOT/src/data/walbrzych-official-stops.json" <<'PY'
-import csv, io, json, sys, zipfile
-zip_path, out_path = sys.argv[1], sys.argv[2]
-zf = zipfile.ZipFile(zip_path)
-
-def read(name):
-    with zf.open(name) as fh:
-        return list(csv.DictReader(io.TextIOWrapper(fh, encoding="utf-8-sig")))
-
-stops = read("stops.txt")
-stop_times = read("stop_times.txt")
-trips = read("trips.txt")
-routes = read("routes.txt")
-route_of_trip = {t["trip_id"]: t.get("route_id", "") for t in trips}
-line_of_route = {r["route_id"]: (r.get("route_short_name") or "").strip() for r in routes}
-lines_by_stop = {}
-for st in stop_times:
-    line = line_of_route.get(route_of_trip.get(st["trip_id"], ""), "")
-    if not line:
-        continue
-    lines_by_stop.setdefault(st["stop_id"], set()).add(line)
-
-def technical(line):
-    return line in {"PRZ", "WY", "ZJ"} or (len(line) <= 2 and not line.isdigit() and not line.startswith("S"))
-
-result = []
-for s in stops:
-    sid = (s.get("stop_id") or "").strip()
-    name = (s.get("stop_name") or "").strip()
-    if not sid or not name:
-        continue
-    try:
-        lon, lat = float(s["stop_lon"]), float(s["stop_lat"])
-    except (KeyError, ValueError):
-        continue
-    lines = sorted(l for l in lines_by_stop.get(sid, set()) if not technical(l),
-                   key=lambda x: (not x.isdigit(), int(x) if x.isdigit() else x))
-    result.append({
-        "id": int(sid) if sid.isdigit() else len(result) + 1,
-        "name": name,
-        "symbol": (s.get("stop_code") or "").strip(),
-        "lon": round(lon, 4),
-        "lat": round(lat, 4),
-        "lines": lines,
-    })
-result.sort(key=lambda x: x["id"])
-# Format stabilny: tablica JSON, jeden rekord w linii, bez BOM.
-with open(out_path, "w", encoding="utf-8") as fh:
-    fh.write("[\n")
-    for i, rec in enumerate(result):
-        fh.write("  " + json.dumps(rec, ensure_ascii=False, sort_keys=True))
-        fh.write(",\n" if i < len(result) - 1 else "\n")
-    fh.write("]\n")
-print(f"OK: zapisano {len(result)} przystankow -> {out_path}")
-PY
-  exit 0
+# Kontrola kompletności: czy brygady linii 30 (30/01, 30/02) są w paczce,
+# gdy feed obejmuje 1 grudnia 2026 lub później.
+feed_end="$(unzip -p "$DEST" feed_info.txt 2>/dev/null | tr -d '\r' | awk -F, 'NR==2{print $5}')"
+blocks_30="$(unzip -p "$DEST" trips.txt 2>/dev/null | tr -d '\r' | grep -cE '(^|,)"?30/0[0-9]"?(,|$)' || true)"
+echo "feed_end_date=${feed_end:-?}  kursy brygad 30/0x w paczce: ${blocks_30:-0}"
+if [ "${feed_end:-0}" -ge 20261201 ] 2>/dev/null && [ "${blocks_30:-0}" -eq 0 ]; then
+  echo "::error title=GTFS:: Feed obejmuje grudzień, ale brak brygad 30/01 i 30/02 (linia 30). Pobrano niepełną paczkę."
+  exit 1
 fi
 
-mkdir -p "$OUT_DIR"
-mv "$TMP" "$OUT_ZIP"
-echo "Zapisano: $OUT_ZIP ($(wc -c < "$OUT_ZIP") bajtów)"
+npx --no-install tsx scripts/validate-deployed-gtfs.ts "$DEST" || exit 1
+echo "GTFS gotowy: $DEST"

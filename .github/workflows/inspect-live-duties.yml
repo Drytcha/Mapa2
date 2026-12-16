@@ -1,0 +1,88 @@
+name: Diagnostyka brygad z żywego źródła (na żądanie)
+
+# Jednorazowa diagnostyka: pobiera pozycje GPS i pokazuje, jaki numer brygady
+# podaje źródło dla każdego wozu. Uruchamiane ręcznie na wybranej gałęzi —
+# bez harmonogramu, bez commitów. Po diagnozie plik jest usuwany.
+on:
+  workflow_dispatch:
+    inputs:
+      line:
+        description: "Linia do wypisania (domyślnie 5)"
+        type: string
+        default: "5"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Pobierz pozycje i wypisz brygady
+        shell: bash
+        env:
+          LINE: ${{ inputs.line }}
+        run: |
+          set -euo pipefail
+          url="https://api.zbiorkom.live/api6-open/walbrzych/positions/16.00,50.55,16.60,50.95"
+          for u in "$url" "${url/https:/http:}"; do
+            echo "::group::Próba: $u"
+            if curl -fsSL -k --retry 2 --connect-timeout 15 --max-time 60 \
+                 -A "Mozilla/5.0 (GitHub Actions; Mapa2)" "$u" -o /tmp/pos.json; then
+              echo "OK $(stat -c%s /tmp/pos.json) B"
+              echo "::endgroup::"
+              break
+            fi
+            echo "nieudane"; echo "::endgroup::"
+          done
+          node -e '
+            const fs = require("fs");
+            const j = JSON.parse(fs.readFileSync("/tmp/pos.json", "utf8"));
+            const list = Array.isArray(j.positions) ? j.positions : [];
+            const line = (process.env.LINE || "5").trim().toUpperCase();
+            const rows = list.map((p) => {
+              const st = (p.upcomingStops ?? [])[0] ?? {};
+              const t = (st.scheduledDeparture ?? st.scheduledArrival) ?? null;
+              return {
+                woz: String(p.vehicle?.id ?? ""),
+                linia: String(p.routeName ?? "").trim().toUpperCase(),
+                brygada: String(p.brigade ?? "(brak)"),
+                kurs: String(p.tripId ?? "(brak)"),
+                start: t ? new Date(t).toISOString().slice(11, 16) : "-",
+              };
+            });
+            const note = (title, message) =>
+              console.log(`::warning title=${title}::${message}`);
+
+            note("pola pozycji", Object.keys(list[0] ?? {}).join(","));
+            for (const r of rows.filter((r) => r.linia === line))
+              note(`linia ${line} woz ${r.woz}`,
+                `brygada=${r.brygada} kurs=${r.kurs} start=${r.start}`);
+
+            // Czy numer brygady jest unikalny w obrebie linii? Jesli nie, to nie
+            // jest numerem brygady (kursowki), tylko innym sygnalem.
+            const perLine = new Map();
+            for (const r of rows) {
+              const key = r.linia;
+              const set = perLine.get(key) ?? new Map();
+              set.set(r.brygada, (set.get(r.brygada) ?? 0) + 1);
+              perLine.set(key, set);
+            }
+            for (const [ln, counts] of [...perLine].sort())
+              note(`linia ${ln} sygnaly`,
+                [...counts].map(([b, n]) => `${b}x${n}`).join(" "));
+            note("podsumowanie",
+              `pojazdow=${rows.length} linii=${perLine.size} grup_duplikat=${[...perLine.values()].filter((m) => [...m.values()].some((n) => n > 1)).length}`);
+          '
+          echo "::group::GTFS-RT tripUpdates (pierwsze 40 linii)"
+          curl -fsSL -k --max-time 60 --retry 2 \
+            -A "Mozilla/5.0 (GitHub Actions; Mapa2)" \
+            "https://api.zbiorkom.live/api6-open/walbrzych/gtfsRealtime/default/vehiclePositions,tripUpdates" \
+            -o /tmp/rt.pb || echo "nie udało się pobrać GTFS-RT"
+          if [ -s /tmp/rt.pb ]; then
+            echo "rozmiar: $(stat -c%s /tmp/rt.pb) B"
+            strings -n 3 /tmp/rt.pb | grep -E "^(5[/-][0-9]{1,3}|50[0-9]|[0-9]+)$" | sort -u | head -40 || true
+          fi
+          echo "::endgroup::"

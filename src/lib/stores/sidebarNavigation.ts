@@ -1,119 +1,76 @@
+/**
+ * Nawigacja panelu bocznego: czy panel jest otwarty i który widok pokazuje.
+ *
+ * To drugi store wyciągnięty z `MapPlanerApp` i, podobnie jak
+ * `rolePreferences`, dotyczy stanu interfejsu, a nie danych:
+ * `setSidebarView` było wołane w 32 miejscach, a `setMapSidebarOpen` w 31 —
+ * każda z tych zmian przerenderowywała całe drzewo mapy, kursówek i planera.
+ *
+ * Panel boczny jest **jeden** (decyzja `both_mobile`), więc „otwarcie widoku”
+ * to zawsze ta sama para operacji. Trzymamy ją w jednej akcji (`openView`),
+ * żeby nie dało się ustawić widoku przy zamkniętym panelu.
+ */
 import { create } from "zustand";
-import type { AppRole } from "../types";
+import type { SidebarView } from "@/components/MapInfoSidebar";
+import { isStaffRole, loadRole } from "./rolePreferences";
 
-export type SidebarView =
-  | "home"
-  | "planner"
-  | "mileage"
-  | "favorites"
-  | "trip"
-  | "lines"
-  | "lineFix"
-  | "kursowki"
-  | "feedHistory"
-  | "analytics"
-  | "history"
-  | "newRoutes"
-  | "stop"
-  | "bus"
-  | "course"
-  | "settings"
-  | "visibility"
-  | "location";
-
-export const ADDRESSABLE_VIEWS: Record<string, SidebarView> = {
-  planista: "planner",
-  kilometry: "mileage",
-  ulubione: "favorites",
-  dojazd: "trip",
-  linie: "lines",
-  kursowki: "kursowki",
-  "historia-rozkladu": "feedHistory",
-  analitycs: "analytics", // uwaga: pisownia z istniejących linków
-  historia: "history",
-  "nowe-trasy": "newRoutes",
-  ustawienia: "settings",
-  widocznosc: "visibility",
-  lokalizacja: "location",
-};
-export const VIEW_TO_PATH: Partial<Record<SidebarView, string>> = {
-  planner: "planista",
-  mileage: "kilometry",
-  favorites: "ulubione",
-  trip: "dojazd",
-  lines: "linie",
-  kursowki: "kursowki",
-  feedHistory: "historia-rozkladu",
-  analytics: "analitycs",
-  history: "historia",
-  newRoutes: "nowe-trasy",
-  settings: "ustawienia",
-  visibility: "widocznosc",
-  location: "lokalizacja",
-};
-
-export function canAccessView(view: SidebarView, role: AppRole): boolean {
-  // Widoki wyłącznie planisty: planer, analityka, historia rozkładu,
-  // poprawa tras (nadpisania shape'ów kursów), zamknięta baza nowych tras.
-  if (
-    view === "planner" ||
-    view === "analytics" ||
-    view === "feedHistory" ||
-    view === "lineFix" ||
-    view === "newRoutes"
-  )
-    return role === "planner";
-  if (view === "mileage") return role === "planner" || role === "dispatcher";
-  return true;
+/** Czy panel ma być otwarty na starcie: tylko służby, tylko na desktopie. */
+function initialSidebarOpen(): boolean {
+  if (typeof window === "undefined") return false;
+  const role = loadRole();
+  if (!isStaffRole(role)) return false;
+  return window.matchMedia?.("(min-width: 1024px)").matches ?? false;
 }
 
-export function startViewForRole(role: AppRole): SidebarView {
+/** Widok startowy zależy od roli — pasażer zaczyna na „home”. */
+function initialSidebarView(): SidebarView {
+  const role = loadRole();
   if (role === "planner") return "planner";
   if (role === "dispatcher") return "mileage";
   return "home";
 }
 
-interface SidebarState {
+interface SidebarNavigationState {
+  /** Desktop: panel wpięty na stałe obok mapy. */
   open: boolean;
+  /** Telefon: panel jako szuflada nad mapą. */
   view: SidebarView;
   setOpen: (open: boolean) => void;
-  setView: (view: SidebarView) => void;
-  openView: (view: SidebarView) => void;
   toggleOpen: () => void;
+  /**
+   * Zmiana widoku w panelu. Nie otwiera panelu — o tym decyduje wołający,
+   * bo klik w rail jest inny (panel już jest) niż deep link (trzeba otworzyć).
+   */
+  setView: (view: SidebarView) => void;
+  /** Ustawia widok **i** otwiera panel — najczystsza droga dla akcji UI. */
+  openView: (view: SidebarView) => void;
 }
 
-export const useSidebarNavigation = create<SidebarState>((set, get) => ({
-  open: typeof window !== "undefined" ? window.innerWidth >= 1024 : false,
-  view: "home",
+export const useSidebarNavigation = create<SidebarNavigationState>()((set) => ({
+  open: initialSidebarOpen(),
+  view: initialSidebarView(),
   setOpen: (open) => set({ open }),
+  toggleOpen: () => set((state) => ({ open: !state.open })),
   setView: (view) => set({ view }),
-  openView: (view) => set({ open: true, view }),
-  toggleOpen: () => set({ open: !get().open }),
+  openView: (view) => set({ view, open: true }),
 }));
 
+/**
+ * Akcje store jako **stałe referencje**.
+ *
+ * Zustand tworzy funkcje akcji raz, przy `create`, i nigdy ich nie podmienia —
+ * `set()` zmienia tylko dane. Dzięki temu można je wyciągnąć poza komponent
+ * i używać w `useCallback`/`useEffect` bez wpisywania do tablic zależności.
+ *
+ * Ma to znaczenie praktyczne: `eslint-plugin-react-hooks` nie wie, że
+ * selektor `(state) => state.setView` zwraca funkcję stałą, więc bez tego
+ * każde z ~30 miejsc wołających `setSidebarView` dostawałoby ostrzeżenie
+ * o brakującej zależności (i realnie: re-subskrypcję bez potrzeby).
+ */
+const actions = useSidebarNavigation.getState();
 export const sidebarActions = {
-  setOpen: useSidebarNavigation.getState().setOpen,
-  setView: useSidebarNavigation.getState().setView,
-  openView: useSidebarNavigation.getState().openView,
-  toggleOpen: useSidebarNavigation.getState().toggleOpen,
+  setOpen: actions.setOpen,
+  setView: actions.setView,
+  openView: actions.openView,
+  toggleOpen: actions.toggleOpen,
 };
-
-export function viewFromPath(pathname: string): SidebarView | null {
-  const parts = pathname.split("/").filter(Boolean);
-  // /<base>/<view> — base może być "Mapa2"
-  const candidate = parts[parts.length - 1];
-  if (parts.length >= 2 && parts[parts.length - 2] === "nowe-trasy") return "newRoutes";
-  return ADDRESSABLE_VIEWS[candidate] ?? null;
-}
-
-export function navigateToView(view: SidebarView | null): void {
-  // BASE_URL = wartość `base` z vite.config ("/" lokalnie, "/Mapa2/" na Pages).
-  const base = import.meta.env.BASE_URL;
-  const cleanBase = base === "/" ? "" : base.replace(/\/$/, "");
-  if (!view || view === "home" || view === "stop" || view === "bus" || view === "course") {
-    window.history.replaceState(null, "", `${cleanBase}/`);
-    return;
-  }
-  const path = VIEW_TO_PATH[view];
-  if (path) window.history.pushState(null, "", `${cleanBase}/${path}`);
-}
