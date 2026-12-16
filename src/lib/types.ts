@@ -547,6 +547,8 @@ export interface LineRouteOverridesFile {
   overrides: Record<string, LineRouteOverride>;
   /** Nadpisania „Poprawy trasy”: tripId → shapeId (udostępniane przez publikację). */
   tripShapeOverrides?: Record<string, string>;
+  /** Edytowane przebiegi: syntheticId → współrzędne (przesuwanie na mapie). */
+  shapeEdits?: Record<string, Array<[number, number]>>;
 }
 export interface GitHubPublishConfig {
   owner: string;
@@ -558,4 +560,23 @@ export interface PublishResult {
   ok: boolean;
   commitUrl?: string;
   error?: string;
+}
+
+// ── Zamknięta baza nowych tras (5.11) ───────────────────────────────────────
+/** Przystanek nowej trasy (z bazy GTFS, w kolejności przejazdu). */
+export interface NewRouteStop {
+  stopId: string;
+  name: string;
+  lat: number;
+  lon: number;
+}
+/** Trasa utworzona od zera przez planista (nazwa + przystanki + przebieg). */
+export interface NewRoute {
+  id: string;
+  name: string;
+  stops: NewRouteStop[];
+  /** Przebieg geometrii (kolejność rysowania / poprowadzenia po przystankach). */
+  path: Array<[number, number]>;
+  createdAt: string;
+  updatedAt: string;
 }

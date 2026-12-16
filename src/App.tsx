@@ -14,6 +14,7 @@ import { AnalyticsPanel } from "./components/panels/AnalyticsPanel";
 import { HistoryPanel } from "./components/panels/HistoryPanel";
 import { LinesPanel } from "./components/panels/LinesPanel";
 import { LineFixPanel } from "./components/panels/LineFixPanel";
+import { NewRoutesPanel } from "./components/panels/NewRoutesPanel";
 import { MileagePanel } from "./components/panels/MileagePanel";
 import { SettingsPanel } from "./components/panels/SettingsPanel";
 import { FavoritesPanel } from "./components/panels/FavoritesPanel";
@@ -35,10 +36,12 @@ import {
   getGtfsStore,
   getLineStopPoints,
   getLineVariantShapes,
+  applyShapeEdits,
 } from "./lib/engine/gtfsStore";
 import { navStatus, type DriverNav } from "./lib/engine/driverNav";
 import { fetchTrafficSignals } from "./lib/engine/overpass";
 import { adoptOverridesFile, fetchRemoteOverridesFile } from "./lib/engine/routeEditorCore";
+import { useShapeEditSession } from "./lib/hooks/useShapeEditSession";
 import { loadPublishConfig } from "./lib/engine/githubPublish";
 import { upsertHistoryRecords } from "./lib/core/storage";
 import { warsawDateId, warsawHour, formatClock } from "./lib/core/time";
@@ -109,6 +112,9 @@ export function App() {
     setToast(msg);
     setTimeout(() => setToast(null), 5000);
   }, []);
+
+  // Sesja pełnej edycji przebiegu (tryby + historia + OSRM) — patrz hook.
+  const shapeEditor = useShapeEditSession(showToast);
 
   // Bezpośredni link ?planista=1 lub ?dyspozytor=1 / ?dyspo=1 otwiera
   // logowanie służbowe bez eksponowania go w UI pasażera (wzór 2f961fc).
@@ -267,6 +273,12 @@ export function App() {
 
   const handleMapClick = useCallback(
     (lat: number, lon: number) => {
+      // Edycja przebiegu: mapa należy do edytora (klik = dopisz w trybie rysowania
+      // lub punkt pośredni A→B) — nie mieszamy wyboru/punktów trasy.
+      if (shapeEditor.session) {
+        shapeEditor.mapClick(lat, lon);
+        return;
+      }
       if (workspace.routePick) {
         const ok = workspace.addWaypoint(lat, lon);
         showToast(
@@ -282,14 +294,19 @@ export function App() {
         showToast(`Wybrano punkt: ${lat.toFixed(5)}, ${lon.toFixed(5)}`);
       }
     },
-    [workspace, showToast],
+    [workspace, showToast, shapeEditor],
   );
 
-  // Esc: anuluje wybór na mapie / tryb dodawania punktów trasy.
+  // Esc: najpierw czyści wybór A→B w edytorze, potem anuluje edycję /
+  // wybór na mapie / tryb dodawania punktów.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (workspace.pickTarget) {
+      if (shapeEditor.session) {
+        if (shapeEditor.handleEscape()) return;
+        shapeEditor.cancel();
+        showToast("Anulowano edycję przebiegu.");
+      } else if (workspace.pickTarget) {
         workspace.setPickTarget(null);
         showToast("Anulowano wybór punktu.");
       } else if (workspace.routePick) {
@@ -299,7 +316,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [workspace, showToast]);
+  }, [workspace, showToast, shapeEditor]);
 
   // Sygnalizacja (Overpass) dla włączonej warstwy — cache 7 dni.
   const routeCoords = workspace.routeCoords;
@@ -419,6 +436,9 @@ export function App() {
     [handleShowLine],
   );
 
+  // Edycja przebiegu: operacje na wierzchołkach — obsługuje hook
+  // useShapeEditSession (historia + OSRM), tutaj tylko przekaźniki.
+
   // Synchronizacja nadpisań z opublikowanego pliku w repo (GitHub) —
   // dzięki temu zmiany „Poprawy trasy” i nadpisania geometrii widać
   // u wszystkich użytkowników (bez konfiguracji po ich stronie).
@@ -434,7 +454,13 @@ export function App() {
     const cfg = loadPublishConfig() ?? DEFAULT_PUBLISH;
     void (async () => {
       const remote = await fetchRemoteOverridesFile(cfg);
-      if (remote) adoptOverridesFile(remote);
+      if (!remote) return;
+      const changed = adoptOverridesFile(remote);
+      // Przyjęte edycje przebiegów → do store (jeśli GTFS już wczytany).
+      if (changed) {
+        const store = getGtfsStore();
+        if (store) applyShapeEdits(store);
+      }
     })();
   }, []);
 
@@ -508,6 +534,11 @@ export function App() {
   // odjazd) — wybór w panelu bocznym nie może blokować innych paneli.
   const panelView: SidebarView = view;
 
+  // Edycja przebiegu żyje w panelach Poprawa trasy i Nowe trasy.
+  useEffect(() => {
+    if (panelView !== "lineFix" && panelView !== "newRoutes") shapeEditor.cancel();
+  }, [panelView, shapeEditor]);
+
   return (
     <div className="relative h-screen w-full overflow-hidden bg-[#0b1220] text-slate-100">
       <MapView
@@ -530,6 +561,11 @@ export function App() {
         onMapClick={handleMapClick}
         onMoveWaypoint={workspace.moveWaypoint}
         onRemoveWaypoint={workspace.removeWaypoint}
+        editSession={shapeEditor.session}
+        onMoveShapeVertex={shapeEditor.moveVertex}
+        onRemoveShapeVertex={shapeEditor.removeVertex}
+        onInsertShapeVertex={shapeEditor.insertVertexAt}
+        onSegmentPickVertex={shapeEditor.pickSegmentVertex}
         mapRef={mapRef}
       />
 
@@ -689,7 +725,14 @@ export function App() {
         {panelView === "history" && <HistoryPanel />}
         {panelView === "lines" && <LinesPanel onShowLine={handleShowLine} />}
         {panelView === "lineFix" && (
-          <LineFixPanel onPreviewShape={handlePreviewShape} onAccept={handleLineFixed} />
+          <LineFixPanel
+            onPreviewShape={handlePreviewShape}
+            onAccept={handleLineFixed}
+            editor={shapeEditor}
+          />
+        )}
+        {panelView === "newRoutes" && (
+          <NewRoutesPanel editor={shapeEditor} onPreviewShape={handlePreviewShape} />
         )}
         {panelView === "favorites" && <FavoritesPanel />}
         {panelView === "settings" && <SettingsPanel onRoleChange={(_r, msg) => showToast(msg)} />}

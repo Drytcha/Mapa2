@@ -244,6 +244,11 @@ export async function renderBrigadeMapCanvas(input: {
   background?: boolean;
   signal?: AbortSignal;
   onProgress?: (message: string) => void;
+  /**
+   * Legenda w lewym dolnym rogu. `undefined` = domyślna brygadowa,
+   * `null` = bez legendy (np. wydruk nowej trasy), obiekt = własny tekst.
+   */
+  legend?: { title: string; subtitle: string } | null;
 }): Promise<HTMLCanvasElement> {
   const { variants, stops, signal, onProgress } = input;
   const color = input.color ?? "#0d4f3b";
@@ -381,17 +386,26 @@ export async function renderBrigadeMapCanvas(input: {
     ctx.globalAlpha = 1;
   }
 
-  // Legenda: „ciemniej = częstszy wariant”.
-  ctx.fillStyle = "rgba(255,255,255,0.88)";
-  ctx.fillRect(12, height - 64, 300, 52);
-  ctx.strokeStyle = "#cbd5e1";
-  ctx.strokeRect(12, height - 64, 300, 52);
-  ctx.fillStyle = "#0f172a";
-  ctx.font = "bold 13px sans-serif";
-  ctx.fillText("Warianty tras brygady", 24, height - 44);
-  ctx.font = "12px sans-serif";
-  ctx.fillStyle = "#334155";
-  ctx.fillText("ciemniej = kursy powtarzają ten wariant częściej", 24, height - 26);
+  // Legenda: „ciemniej = częstszy wariant” (domyślnie) lub własna / brak.
+  const legend =
+    input.legend === undefined
+      ? {
+          title: "Warianty tras brygady",
+          subtitle: "ciemniej = kursy powtarzają ten wariant częściej",
+        }
+      : input.legend;
+  if (legend) {
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.fillRect(12, height - 64, 300, 52);
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.strokeRect(12, height - 64, 300, 52);
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 13px sans-serif";
+    ctx.fillText(legend.title.slice(0, 44), 24, height - 44);
+    ctx.font = "12px sans-serif";
+    ctx.fillStyle = "#334155";
+    ctx.fillText(legend.subtitle.slice(0, 52), 24, height - 26);
+  }
   return canvas;
 }
 

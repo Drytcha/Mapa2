@@ -7,6 +7,8 @@ import {
   pointAtProgress,
   repairShapeGaps,
   nearestIndex,
+  nearestSegmentIndex,
+  simplifyForEditing,
 } from "./geo";
 
 describe("geo — odległości i interpolacja", () => {
@@ -74,5 +76,40 @@ describe("geo — odległości i interpolacja", () => {
     ];
     expect(nearestIndex(pts, 50.7901, 16.28)).toBe(2);
     expect(nearestIndex(pts, 50.7699, 16.28)).toBe(0);
+  });
+
+  it("nearestSegmentIndex wskazuje segment (i→i+1) pod punktem", () => {
+    const line: Array<[number, number]> = [
+      [50.77, 16.28],
+      [50.78, 16.28],
+      [50.79, 16.28],
+    ];
+    // Punkt blisko pierwszego odcinka (50.77→50.78)
+    expect(nearestSegmentIndex(line, 50.775, 16.28)).toBe(0);
+    // Punkt blisko drugiego odcinka (50.78→50.79)
+    expect(nearestSegmentIndex(line, 50.785, 16.28)).toBe(1);
+    // Krańce — zawsze poprawny indeks
+    expect(nearestSegmentIndex(line, 50.77, 16.28)).toBe(0);
+    expect(nearestSegmentIndex(line, 50.79, 16.28)).toBe(1);
+    expect(nearestSegmentIndex([[50.77, 16.28]], 50.77, 16.28)).toBe(0);
+  });
+
+  it("simplifyForEditing: decymuje do ≤ maxW i zachowuje krańce", () => {
+    // Ząbkowata ścieżka 600 pkt (odchylki ~5 m) — nie mieści się w 120.
+    const dense: Array<[number, number]> = [];
+    for (let i = 0; i <= 600; i++) {
+      dense.push([50.77 + i * 0.0001, 16.28 + (i % 2) * 0.00005]);
+    }
+    const out = simplifyForEditing(dense, 120);
+    expect(out.length).toBeLessThanOrEqual(120);
+    expect(out.length).toBeGreaterThanOrEqual(2);
+    expect(out[0]).toEqual(dense[0]);
+    expect(out[out.length - 1]).toEqual(dense[dense.length - 1]);
+    // Mała ścieżka — bez zmian (ten sam ref)
+    const small = dense.slice(0, 50);
+    expect(simplifyForEditing(small, 120)).toBe(small);
+    // Zachowuje kształt: wszystkie punkty uproszczone leżą na oryginale
+    // (ząbki co 0.0001° ≈ 11 m — przy tolerancji ≤500 m nie wypadają poza linię).
+    for (const p of out) expect(dense).toContainEqual(p);
   });
 });

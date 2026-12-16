@@ -2,6 +2,7 @@
 // Czyste funkcje (localStorage tylko przez jawne load/save) — testowalne w node.
 import type { LineRouteOverride, LineRouteOverridesFile } from "../types";
 import { distanceM } from "../core/geo";
+import { sanitizePath } from "./routeEditorGeometry";
 
 export type EditorMode = "vertices" | "draw" | "segment" | "delete" | "box-delete";
 
@@ -215,6 +216,14 @@ export function saveOverridesFile(file: LineRouteOverridesFile): void {
     const cur = loadTripShapeOverrides();
     if (Object.keys(cur).length) saveTripShapeOverrides({});
   }
+  // Tak samo shapeEdits (edytowane przebiegi) — osobny klucz dla szybkiego
+  // wstrzykiwania do store.shapes przy starcie.
+  if (file.shapeEdits) {
+    saveShapeEdits(file.shapeEdits);
+  } else {
+    const curEdits = loadShapeEdits();
+    if (Object.keys(curEdits).length) saveShapeEdits({});
+  }
 }
 
 export function upsertOverride(o: LineRouteOverride): LineRouteOverridesFile {
@@ -287,6 +296,71 @@ export function setTripShapeOverride(tripId: string, shapeId: string): void {
 /** Usuń wszystkie nadpisania kursów (np. „Wyczyść dane lokalne” też je czyści). */
 export function clearTripShapeOverrides(): void {
   saveTripShapeOverrides({});
+  saveShapeEdits({});
+  // Wyczyść też pola w pliku — inaczej saveOverridesFile wskrzesiłby je
+  // przy kolejnym zapisie (sync klucza z pliku).
+  const file = loadOverridesFile();
+  delete file.tripShapeOverrides;
+  delete file.shapeEdits;
+  file.updatedAt = new Date().toISOString();
+  localStorage.setItem(OVERRIDES_KEY, JSON.stringify(file));
+}
+
+// ---------------------------------------------------------------------------
+// Edytowane PRZEBIEGI (przesuwanie kształtu na mapie): syntheticId → coords.
+// Zapisujemy nowy shape (id „edit:…”) i przypisujemy go kursom przez
+// tripShapeOverrides — dzięki temu cała reszta (overlay, warianty, km)
+// działa bez zmian, a oryginał GTFS zostaje nietknięty (Przywróć = clear).
+// ---------------------------------------------------------------------------
+
+const SHAPE_EDITS_KEY = "mapplaner.shapeEdits.v1";
+
+/** Cache odczytu (jak tripShapeOverrides — TTL 600 ms). */
+let shapeEditsCache: { at: number; map: Record<string, Array<[number, number]>> } | null = null;
+const SHAPE_EDITS_TTL_MS = 600;
+
+export function loadShapeEdits(): Record<string, Array<[number, number]>> {
+  const now = Date.now();
+  if (shapeEditsCache && now - shapeEditsCache.at < SHAPE_EDITS_TTL_MS) return shapeEditsCache.map;
+  let map: Record<string, Array<[number, number]>> = {};
+  try {
+    const raw = localStorage.getItem(SHAPE_EDITS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, Array<[number, number]>>;
+      if (parsed && typeof parsed === "object") map = parsed;
+    }
+  } catch {
+    /* ignore */
+  }
+  shapeEditsCache = { at: now, map };
+  return map;
+}
+
+function saveShapeEdits(map: Record<string, Array<[number, number]>>): void {
+  localStorage.setItem(SHAPE_EDITS_KEY, JSON.stringify(map));
+  shapeEditsCache = { at: Date.now(), map };
+}
+
+/** Nowy unikalny id edytowanego przebiegu (nie koliduje z id GTFS). */
+export function newShapeEditId(): string {
+  return `edit:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/**
+ * Zapisz edytowany przebieg (zaokrąglenie do 6 miejsc) — klucz shapeEdits
+ * + plik nadpisań (publikacja). Zapis wprost, nie przez saveOverridesFile
+ * (wzorem setTripShapeOverride), żeby nie ruszać innych pól.
+ */
+export function setShapeEdit(id: string, coords: Array<[number, number]>): void {
+  const rounded = coords.map(
+    ([lat, lon]) => [Math.round(lat * 1e6) / 1e6, Math.round(lon * 1e6) / 1e6] as [number, number],
+  );
+  const map = { ...loadShapeEdits(), [id]: rounded };
+  saveShapeEdits(map);
+  const file = loadOverridesFile();
+  file.shapeEdits = { ...(file.shapeEdits ?? {}), [id]: rounded };
+  file.updatedAt = new Date().toISOString();
+  localStorage.setItem(OVERRIDES_KEY, JSON.stringify(file));
 }
 
 /**
@@ -314,12 +388,22 @@ export function adoptOverridesFile(remote: LineRouteOverridesFile): number {
       changed++;
     }
   }
+  // Edytowane przebiegi: unia (lokalne wygrywają przy kolizji id — lokalna
+  // edycja jest nowsza niż to, co zdążyło się opublikować).
+  const shapeEdits = { ...(local.shapeEdits ?? {}) };
+  for (const [editId, coords] of Object.entries(remote.shapeEdits ?? {})) {
+    if (!(editId in shapeEdits)) {
+      shapeEdits[editId] = coords;
+      changed++;
+    }
+  }
   if (!changed) return 0;
   const file: LineRouteOverridesFile = {
     version: 1,
     updatedAt: new Date().toISOString(),
     overrides,
     tripShapeOverrides: tripShapes,
+    shapeEdits: Object.keys(shapeEdits).length ? shapeEdits : undefined,
   };
   saveOverridesFile(file);
   return changed;
@@ -345,4 +429,111 @@ export async function fetchRemoteOverridesFile(cfg: {
   } catch {
     return null;
   }
+}
+
+// ── Sesja edycji przebiegu (5.9) ─────────────────────────────────────────────
+// Stan pełnej edycji trasy (tryby + historia + A→B + OSRM). Czyste funkcje
+// nad session — historii NIE zapisujemy do localStorage (stary panel też nie).
+
+export type ShapeEditPath = Array<[number, number]>;
+
+export interface ShapeEditStop {
+  lat: number;
+  lon: number;
+  name: string;
+}
+
+/** Sesja edycji przebiegu jednego wariantu (nie ma własnego persistu). */
+export interface ShapeEditSession {
+  /** Ścieżka robocza (edytowana). */
+  path: ShapeEditPath;
+  /** Oryginał GTFS — tło „Oryginał GTFS w tle". */
+  original: ShapeEditPath;
+  mode: EditorMode;
+  /** Historia cofania (max MAX_EDIT_HISTORY). */
+  history: ShapeEditPath[];
+  /** Stos ponawiania. */
+  future: ShapeEditPath[];
+  /** Przyciąganie do dróg (OSRM) — domyślnie włączone. */
+  snapToRoads: boolean;
+  /** Pokaż oryginał GTFS w tle — domyślnie włączone. */
+  showOriginal: boolean;
+  segmentStart: number | null;
+  segmentEnd: number | null;
+  /** Punkty pośrednie rysowane w trybie Fragment A→B. */
+  segmentDraft: Array<[number, number]>;
+  /** Podgląd zastępowanego fragmentu (prosty lub po OSRM). */
+  segmentPreview: ShapeEditPath;
+  /** Komunikat „w toku" (OSRM) — null = brak. */
+  busy: string | null;
+  /** Przystanki wariantu (kolejność kursu) — do narzędzi końców/przystanków. */
+  stops: ShapeEditStop[];
+}
+
+export const MAX_EDIT_HISTORY = 50;
+
+export function pathsEqual(a: ShapeEditPath, b: ShapeEditPath, tolerance = 1e-6): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (Math.abs(a[i][0] - b[i][0]) > tolerance) return false;
+    if (Math.abs(a[i][1] - b[i][1]) > tolerance) return false;
+  }
+  return true;
+}
+
+/**
+ * Zapis zmiany ścieżki do historii (jak stary `commitPathChange`):
+ * sanitizacja → pomijaj bez zmian → push obecnej na stos → nowa ścieżka,
+ * stos `future` wyczyszczony, pojemność MAX_EDIT_HISTORY.
+ */
+export function commitShapePath(session: ShapeEditSession, next: ShapeEditPath): ShapeEditSession {
+  const clean = sanitizePath(next);
+  if (pathsEqual(session.path, clean)) return session;
+  return {
+    ...session,
+    path: clean,
+    history: [...session.history.slice(-(MAX_EDIT_HISTORY - 1)), session.path],
+    future: [],
+  };
+}
+
+export function undoShapePath(session: ShapeEditSession): ShapeEditSession {
+  if (session.history.length === 0) return session;
+  const previous = session.history[session.history.length - 1];
+  return {
+    ...session,
+    path: previous,
+    history: session.history.slice(0, -1),
+    future: [session.path, ...session.future.slice(0, MAX_EDIT_HISTORY - 1)],
+  };
+}
+
+export function redoShapePath(session: ShapeEditSession): ShapeEditSession {
+  if (session.future.length === 0) return session;
+  const next = session.future[0];
+  return {
+    ...session,
+    path: next,
+    history: [...session.history.slice(-(MAX_EDIT_HISTORY - 1)), session.path],
+    future: session.future.slice(1),
+  };
+}
+
+/** Czyści wybór A→B (draft + podgląd) — przy zmianie trybu / Escape. */
+export function resetSegmentSelection(session: ShapeEditSession): ShapeEditSession {
+  if (
+    session.segmentStart === null &&
+    session.segmentEnd === null &&
+    session.segmentDraft.length === 0 &&
+    session.segmentPreview.length === 0
+  ) {
+    return session;
+  }
+  return {
+    ...session,
+    segmentStart: null,
+    segmentEnd: null,
+    segmentDraft: [],
+    segmentPreview: [],
+  };
 }

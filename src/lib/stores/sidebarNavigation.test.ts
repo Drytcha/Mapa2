@@ -35,6 +35,12 @@ describe("sidebarNavigation — routing i role", () => {
     expect(canAccessView("settings", "traveler")).toBe(true);
   });
 
+  it("canAccessView: nowe trasy (zamknięta baza) wyłącznie dla planisty", () => {
+    expect(canAccessView("newRoutes", "planner")).toBe(true);
+    expect(canAccessView("newRoutes", "dispatcher")).toBe(false);
+    expect(canAccessView("newRoutes", "traveler")).toBe(false);
+  });
+
   it("startViewForRole: pasażer zaczyna od mapy, planista od planera, dyspozytor od kilometrażu", () => {
     expect(startViewForRole("traveler")).toBe("home");
     expect(startViewForRole("planner")).toBe("planner");
