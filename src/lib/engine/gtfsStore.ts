@@ -189,14 +189,18 @@ export function getFeedDateRange(store: GtfsMemoryStore): { min: string; max: st
   return min && max ? { min, max } : null;
 }
 
-export function getGtfsLines(store: GtfsMemoryStore): GtfsLineItem[] {
+export function getGtfsLines(
+  store: GtfsMemoryStore,
+  opts?: { includeSeasonal?: boolean },
+): GtfsLineItem[] {
   const map = new Map<string, GtfsLineItem>();
   for (const trip of store.trips.values()) {
     const route = store.routes.get(trip.routeId);
     const line = route?.routeShortName || trip.routeId;
     if (isTechnicalLine(line)) continue;
-    // Linie sezonowe S1–S4 — poza widokiem użytkownika.
-    if (/^S[1-4]$/i.test(line)) continue;
+    // Linie sezonowe S1–S4 — poza widokiem użytkownika
+    // (wyjątek: „Poprawa trasy” dla planisty — includeSeasonal).
+    if (!opts?.includeSeasonal && /^S[1-4]$/i.test(line)) continue;
     const item = map.get(line) ?? { line, color: routeColorFor(line), variants: 0, trips: 0 };
     item.trips++;
     map.set(line, item);

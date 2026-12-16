@@ -38,6 +38,8 @@ import {
 } from "./lib/engine/gtfsStore";
 import { navStatus, type DriverNav } from "./lib/engine/driverNav";
 import { fetchTrafficSignals } from "./lib/engine/overpass";
+import { adoptOverridesFile, fetchRemoteOverridesFile } from "./lib/engine/routeEditorCore";
+import { loadPublishConfig } from "./lib/engine/githubPublish";
 import { upsertHistoryRecords } from "./lib/core/storage";
 import { warsawDateId, warsawHour, formatClock } from "./lib/core/time";
 import type { BusStop, LiveBusVehicle, StopDepartureItem, Journey } from "./lib/types";
@@ -416,6 +418,18 @@ export function App() {
     },
     [handleShowLine],
   );
+
+  // Synchronizacja nadpisań z opublikowanego pliku w repo (GitHub) —
+  // dzięki temu zmiany „Poprawy trasy” i nadpisania geometrii widać
+  // u wszystkich użytkowników (bez konfiguracji po ich stronie).
+  useEffect(() => {
+    const cfg = loadPublishConfig();
+    if (!cfg) return;
+    void (async () => {
+      const remote = await fetchRemoteOverridesFile(cfg);
+      if (remote) adoptOverridesFile(remote);
+    })();
+  }, []);
 
   // Legenda kierunków istnieje tylko przy aktywnej trasie linii
   // (przy brygadach/kursach overlay zmieniany z innych miejsc).

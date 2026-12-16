@@ -50,7 +50,8 @@ export function LineFixPanel({
     if (role !== "planner") return;
     void (async () => {
       const store = (await ensureGtfsSeeded()) ?? getGtfsStore();
-      if (store) setLines(getGtfsLines(store));
+      // Planista widzi tu też linie sezonowe S1–S4 (poprawa tras i wydruk).
+      if (store) setLines(getGtfsLines(store, { includeSeasonal: true }));
     })();
   }, [role]);
 

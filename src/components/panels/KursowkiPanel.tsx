@@ -97,10 +97,12 @@ export function KursowkiPanel({
     void load(dateId);
   }, [dateId]);
 
+  // S1–S4 widzi tylko planista (wydruk PDF brygad); pasażer/dyspozytor — nie.
+  const role = useRolePreferences((s) => s.role);
+  const showSeasonal = role === "planner";
   const filtered = items.filter(
     (i) =>
-      // Linie sezonowe S1–S4 — poza widokiem użytkownika.
-      !/^S[1-4]$/i.test(i.line) &&
+      (showSeasonal || !/^S[1-4]$/i.test(i.line)) &&
       (!filter || i.duty.toLowerCase().includes(filter.toLowerCase()) || i.line.includes(filter)) &&
       (!operatorFilter || i.operator === operatorFilter),
   );
