@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LogOut } from "lucide-react";
+import { LogOut, UserRound, X } from "lucide-react";
 import { LAYERS } from "../config/ui";
 import {
   canAccessView,
@@ -40,7 +40,7 @@ export function MapInfoSidebar({
   onOpenStaffLogin?: () => void;
   onLogout?: () => void;
 }) {
-  const open = useSidebarNavigation((s) => s.open);
+  const open = useSidebarNavigation((s) => s.open && s.view !== "home");
   const view = useSidebarNavigation((s) => s.view);
   const setOpen = useSidebarNavigation((s) => s.setOpen);
   const role = useRolePreferences((s) => s.role);
@@ -77,9 +77,9 @@ export function MapInfoSidebar({
             title="Logowanie służbowe (Planista / Dyspozytor)"
             data-testid="rail-staff-login"
             onClick={onOpenStaffLogin}
-            className="flex h-8 w-8 items-center justify-center rounded-[8px] text-sm hover:bg-white/10"
+            className="mt-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] text-sm hover:bg-white/10"
           >
-            🔑
+            <UserRound size={21} />
           </button>
         )}
         {isStaff && onLogout && (
@@ -89,20 +89,11 @@ export function MapInfoSidebar({
             title={`${staffLabel} · Wyloguj`}
             data-testid="role-logout-button"
             onClick={onLogout}
-            className="flex h-8 w-8 items-center justify-center rounded-[8px] text-slate-300 hover:bg-white/10"
+            className="mt-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] text-slate-300 hover:bg-white/10"
           >
             <LogOut size={15} />
           </button>
         )}
-        <button
-          type="button"
-          aria-label={open ? "Zamknij panel" : "Otwórz panel"}
-          data-testid="map-sidebar-toggle"
-          onClick={() => setOpen(!open)}
-          className="mt-auto flex h-8 w-8 items-center justify-center rounded-[8px] hover:bg-white/10"
-        >
-          {open ? "‹" : "›"}
-        </button>
       </nav>
       {/* Panel zawsze zamontowany (tylko ukryty) — stany paneli (np. jazda
           po kursie, otwarte rozwinięcia) przeżywają zwinięcie, a mapa po
@@ -116,6 +107,14 @@ export function MapInfoSidebar({
         )}
         style={{ zIndex: LAYERS.sidebar }}
       >
+        <button
+          type="button"
+          aria-label="Zamknij panel"
+          onClick={() => setOpen(false)}
+          className="ml-auto flex h-10 w-10 items-center justify-center rounded-lg hover:bg-white/10"
+        >
+          <X size={19} />
+        </button>
         {children}
       </aside>
     </>

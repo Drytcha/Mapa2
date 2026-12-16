@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useRolePreferences, TEXT_SCALES, type TextScale } from "../../lib/stores/rolePreferences";
 import type { AppRole, MapStyle } from "../../lib/types";
 import { Button, FieldLabel } from "../UI";
-import { APP_NAME, APP_TAGLINE, APP_VERSION } from "../../config/branding";
 import { clearAllLocalData } from "../../lib/core/storage";
 import {
   loadPublishConfig,
@@ -62,31 +61,11 @@ export function SettingsPanel({
 
   return (
     <div className="flex flex-col gap-4 p-3">
-      <div>
-        <p className="text-lg2 font-bold">{APP_NAME}</p>
-        <p className="text-mini text-slate-400">
-          {APP_TAGLINE} · v{APP_VERSION}
-        </p>
-        <p className="mt-1 text-tiny text-slate-500">
-          Role służbowe (Planista / Dyspozytor) włącza logowanie z hasłem — kluczyk 🔑 w pasku
-          bocznym lub link ?planista=1 / ?dyspozytor=1.
-        </p>
-      </div>
-      <div className="flex flex-col gap-2">
-        <FieldLabel>Rola</FieldLabel>
-        <p className="text-mini text-slate-300">
-          {role === "planner"
-            ? "Zalogowano jako Planista."
-            : role === "dispatcher"
-              ? "Zalogowano jako Dyspozytor."
-              : "Tryb użytkownika — bez logowania (mapa, przystanki, GPS i rozkład)."}
-        </p>
-        {role !== "traveler" && (
-          <Button variant="secondary" onClick={() => changeRole("traveler")}>
-            Wyloguj
-          </Button>
-        )}
-      </div>
+      {role !== "traveler" && (
+        <Button variant="secondary" onClick={() => changeRole("traveler")}>
+          Wyloguj
+        </Button>
+      )}
       <div className="flex flex-col gap-2">
         <FieldLabel>Motyw</FieldLabel>
         <div className="flex gap-2">
@@ -297,10 +276,6 @@ export function SettingsPanel({
           </p>
         </div>
       )}
-
-      <p className="text-tiny text-slate-500">
-        Informacje o aplikacji dostępne dla wszystkich; logowanie służbowe osobno.
-      </p>
     </div>
   );
 }
