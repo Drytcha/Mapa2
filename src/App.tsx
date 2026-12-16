@@ -849,31 +849,6 @@ export function App() {
           )}
           {panelView === "favorites" && <FavoritesPanel />}
           {panelView === "settings" && <SettingsPanel onRoleChange={(_r, msg) => showToast(msg)} />}
-          {panelView === "home" && (
-            <div className="flex flex-col gap-3 p-3">
-              <p className="text-lg2 font-bold">Nauka trasy · Wałbrzych</p>
-              <button
-                className="rounded-xl bg-emerald-600 p-3 text-left font-bold text-white"
-                onClick={() => handleNavigate("kursowki")}
-              >
-                Symulacja przejazdu →
-              </button>
-              <p className="text-mini text-slate-400">
-                Wybierz brygadę i kurs, a następnie „Symuluj”. Ćwicz kolejność przystanków we
-                własnym tempie.
-              </p>
-              <button
-                className="rounded-xl border border-white/20 p-3 text-left font-bold"
-                onClick={() => handleNavigate("lines")}
-              >
-                Linie i przystanki →
-              </button>
-              <Pill>
-                Tryb:{" "}
-                {role === "planner" ? "Planista" : role === "dispatcher" ? "Dyspozytor" : "Pasażer"}
-              </Pill>
-            </div>
-          )}
           {panelView === "bus" && selectedVehicle && (
             <BusCard
               vehicle={
