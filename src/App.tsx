@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type L from "leaflet";
 import { MapView } from "./components/MapView";
 import { MapInfoSidebar } from "./components/MapInfoSidebar";
@@ -595,10 +595,28 @@ export function App() {
     if (panelView !== "lineFix" && panelView !== "newRoutes") shapeEditor.cancel();
   }, [panelView, shapeEditor]);
 
+  // Gdy na mapie leży trasa (overlay linii/kursu), na mapie zostają tylko
+  // przystanki leżące na niej — inne w okolicy kolidują z wyborem trasy
+  // i łatwo o pomylenie. Podgląd wariantu (bez listy przystanków) nie filtruje.
+  const mapStops = useMemo(() => {
+    const routeStops = brigadeOverlay?.stops;
+    if (!routeStops || routeStops.length === 0) return stops;
+    // Ten sam przystanek = ta sama nazwa ALBO lokalizacja (≤30 m). Nazwa
+    // ratuje okno, w którym lista bazowa jest jeszcze migawką (seed), a
+    // overlay już z GTFS — wtedy koordynaty obu źródeł mogą się różnić.
+    const onRoute = (s: { name: string; lat: number; lon: number }) =>
+      routeStops.some(
+        (r) =>
+          distanceM([s.lat, s.lon], [r.lat, r.lon]) <= 30 ||
+          s.name.trim().toLowerCase() === r.name.trim().toLowerCase(),
+      );
+    return stops.filter(onRoute);
+  }, [stops, brigadeOverlay]);
+
   return (
     <div className="relative h-screen w-full overflow-hidden bg-[#0b1220] text-slate-100">
       <MapView
-        stops={stops}
+        stops={mapStops}
         vehicles={vehicles}
         mapStyle={mapStyle}
         showStops={visibility.stops}
