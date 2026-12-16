@@ -547,6 +547,8 @@ export interface LineRouteOverridesFile {
   overrides: Record<string, LineRouteOverride>;
   /** Nadpisania „Poprawy trasy”: tripId → shapeId (udostępniane przez publikację). */
   tripShapeOverrides?: Record<string, string>;
+  /** Edytowane przebiegi: syntheticId → współrzędne (przesuwanie na mapie). */
+  shapeEdits?: Record<string, Array<[number, number]>>;
 }
 export interface GitHubPublishConfig {
   owner: string;

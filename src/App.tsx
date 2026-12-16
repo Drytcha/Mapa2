@@ -35,7 +35,9 @@ import {
   getGtfsStore,
   getLineStopPoints,
   getLineVariantShapes,
+  applyShapeEdits,
 } from "./lib/engine/gtfsStore";
+import { insertVertex, moveVertex, deleteVertex } from "./lib/engine/routeEditorCore";
 import { navStatus, type DriverNav } from "./lib/engine/driverNav";
 import { fetchTrafficSignals } from "./lib/engine/overpass";
 import { adoptOverridesFile, fetchRemoteOverridesFile } from "./lib/engine/routeEditorCore";
@@ -79,6 +81,8 @@ export function App() {
   );
   // Pozycja markera „jazdy po kursie” (CoursePanel → MapView).
   const [courseRunMarker, setCourseRunMarker] = useState<RunMarker | null>(null);
+  // Tryb edycji przebiegu (LineFix): kształt przeciągany na mapie; null = brak.
+  const [shapeEdit, setShapeEdit] = useState<Array<[number, number]> | null>(null);
   // Nawigacja kierowcy: aktywna trasa kursu + pozycja GPS użytkownika.
   const [driverNav, setDriverNav] = useState<DriverNav | null>(null);
   const [userPos, setUserPos] = useState<{ lat: number; lon: number } | null>(null);
@@ -267,6 +271,9 @@ export function App() {
 
   const handleMapClick = useCallback(
     (lat: number, lon: number) => {
+      // Edycja przebiegu: mapa należy do wierzchołków (klik = tylko wstawienie
+      // na linii obsługiwane osobno) — nie mieszamy wyboru/punktów trasy.
+      if (shapeEdit) return;
       if (workspace.routePick) {
         const ok = workspace.addWaypoint(lat, lon);
         showToast(
@@ -282,14 +289,17 @@ export function App() {
         showToast(`Wybrano punkt: ${lat.toFixed(5)}, ${lon.toFixed(5)}`);
       }
     },
-    [workspace, showToast],
+    [workspace, showToast, shapeEdit],
   );
 
-  // Esc: anuluje wybór na mapie / tryb dodawania punktów trasy.
+  // Esc: anuluje edycję przebiegu / wybór na mapie / tryb dodawania punktów.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (workspace.pickTarget) {
+      if (shapeEdit) {
+        setShapeEdit(null);
+        showToast("Anulowano edycję przebiegu.");
+      } else if (workspace.pickTarget) {
         workspace.setPickTarget(null);
         showToast("Anulowano wybór punktu.");
       } else if (workspace.routePick) {
@@ -299,7 +309,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [workspace, showToast]);
+  }, [workspace, showToast, shapeEdit]);
 
   // Sygnalizacja (Overpass) dla włączonej warstwy — cache 7 dni.
   const routeCoords = workspace.routeCoords;
@@ -419,6 +429,17 @@ export function App() {
     [handleShowLine],
   );
 
+  // Edycja przebiegu: operacje na wierzchołkach (routeEditorCore).
+  const handleMoveShapeVertex = useCallback((index: number, lat: number, lon: number) => {
+    setShapeEdit((prev) => (prev ? moveVertex(prev, index, lat, lon) : prev));
+  }, []);
+  const handleRemoveShapeVertex = useCallback((index: number) => {
+    setShapeEdit((prev) => (prev ? deleteVertex(prev, index) : prev));
+  }, []);
+  const handleInsertShapeVertex = useCallback((index: number, lat: number, lon: number) => {
+    setShapeEdit((prev) => (prev ? insertVertex(prev, index, lat, lon) : prev));
+  }, []);
+
   // Synchronizacja nadpisań z opublikowanego pliku w repo (GitHub) —
   // dzięki temu zmiany „Poprawy trasy” i nadpisania geometrii widać
   // u wszystkich użytkowników (bez konfiguracji po ich stronie).
@@ -434,7 +455,13 @@ export function App() {
     const cfg = loadPublishConfig() ?? DEFAULT_PUBLISH;
     void (async () => {
       const remote = await fetchRemoteOverridesFile(cfg);
-      if (remote) adoptOverridesFile(remote);
+      if (!remote) return;
+      const changed = adoptOverridesFile(remote);
+      // Przyjęte edycje przebiegów → do store (jeśli GTFS już wczytany).
+      if (changed) {
+        const store = getGtfsStore();
+        if (store) applyShapeEdits(store);
+      }
     })();
   }, []);
 
@@ -508,6 +535,11 @@ export function App() {
   // odjazd) — wybór w panelu bocznym nie może blokować innych paneli.
   const panelView: SidebarView = view;
 
+  // Edycja przebiegu żyje tylko w panelu Poprawa trasy.
+  useEffect(() => {
+    if (panelView !== "lineFix") setShapeEdit(null);
+  }, [panelView]);
+
   return (
     <div className="relative h-screen w-full overflow-hidden bg-[#0b1220] text-slate-100">
       <MapView
@@ -530,6 +562,10 @@ export function App() {
         onMapClick={handleMapClick}
         onMoveWaypoint={workspace.moveWaypoint}
         onRemoveWaypoint={workspace.removeWaypoint}
+        editShape={shapeEdit}
+        onMoveShapeVertex={handleMoveShapeVertex}
+        onRemoveShapeVertex={handleRemoveShapeVertex}
+        onInsertShapeVertex={handleInsertShapeVertex}
         mapRef={mapRef}
       />
 
@@ -689,7 +725,13 @@ export function App() {
         {panelView === "history" && <HistoryPanel />}
         {panelView === "lines" && <LinesPanel onShowLine={handleShowLine} />}
         {panelView === "lineFix" && (
-          <LineFixPanel onPreviewShape={handlePreviewShape} onAccept={handleLineFixed} />
+          <LineFixPanel
+            onPreviewShape={handlePreviewShape}
+            onAccept={handleLineFixed}
+            editShape={shapeEdit}
+            onStartEditShape={setShapeEdit}
+            onCancelEditShape={() => setShapeEdit(null)}
+          />
         )}
         {panelView === "favorites" && <FavoritesPanel />}
         {panelView === "settings" && <SettingsPanel onRoleChange={(_r, msg) => showToast(msg)} />}

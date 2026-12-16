@@ -4,10 +4,17 @@ import {
   getGtfsLines,
   getGtfsStore,
   getLineVariantShapes,
+  applyShapeEdits,
   type LineVariantShape,
 } from "../../lib/engine/gtfsStore";
 import { isServiceActive } from "../../lib/engine/gtfsArchiveParser";
-import { loadTripShapeOverrides, setTripShapeOverride } from "../../lib/engine/routeEditorCore";
+import {
+  loadTripShapeOverrides,
+  setTripShapeOverride,
+  setShapeEdit,
+  newShapeEditId,
+} from "../../lib/engine/routeEditorCore";
+import { simplifyForEditing } from "../../lib/core/geo";
 import { gtfsTimeToMs, formatClock, serviceDateId } from "../../lib/core/time";
 import { useRolePreferences } from "../../lib/stores/rolePreferences";
 import type { GtfsLineItem } from "../../lib/types";
@@ -26,16 +33,27 @@ interface FixTrip {
  * Moduł „Poprawa trasy”: wybieram kursy → wskazuję nowy wariant (shape)
  * → Akceptuję. Kursy dostają nadpisanie tripId → shapeId, a mapa
  * (przebieg kursu, overlay trasy, linie) rysuje prawidłową trasę.
- * Wyłącznie dla planisty.
+ * Druga ścieżka: „Edytuj przebieg” — przeciągam wierzchołki shape'a
+ * bezpośrednio na mapie; zapis tworzy nadpisanie edit:… i przypisuje
+ * je wybranym kursom. Wyłącznie dla planisty.
  */
 export function LineFixPanel({
   onPreviewShape,
   onAccept,
+  editShape,
+  onStartEditShape,
+  onCancelEditShape,
 }: {
   /** Podgląd wybranego wariantu na mapie (overlay). */
   onPreviewShape: (coords: Array<[number, number]>, title: string) => void;
   /** Po akceptacji — odśwież aktywną trasę linii na mapie. */
   onAccept: (line: string) => void;
+  /** Aktualny kształt w trybie edycji (null = poza edycją). */
+  editShape: Array<[number, number]> | null;
+  /** Wejście w tryb edycji (uproszczony kształt wariantu). */
+  onStartEditShape: (coords: Array<[number, number]>) => void;
+  /** Anulowanie edycji (Esc w App / przycisk). */
+  onCancelEditShape: () => void;
 }) {
   const role = useRolePreferences((s) => s.role);
   const [lines, setLines] = useState<GtfsLineItem[]>([]);
@@ -60,8 +78,10 @@ export function LineFixPanel({
     if (!line) {
       setTrips([]);
       setVariants([]);
+      onCancelEditShape();
       return;
     }
+    onCancelEditShape();
     let alive = true;
     void (async () => {
       const store = (await ensureGtfsSeeded()) ?? getGtfsStore();
@@ -93,6 +113,7 @@ export function LineFixPanel({
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [line]);
 
   const targetVariant = variants[Number(targetIdx)] ?? null;
@@ -121,6 +142,44 @@ export function LineFixPanel({
     for (const tripId of selected) setTripShapeOverride(tripId, "");
     setMsg(`Przywrócono oryginalną trasę GTFS dla ${selectedCount} kurs(ów).`);
     onAccept(line);
+  };
+
+  // Wejście w tryb edycji: decymujemy kształt wariantu (≤120 wierzchołków),
+  // żeby przeciąganie było czytelne — zapis i tak mieści się w <5 m odchylki.
+  const startEdit = () => {
+    if (!targetVariant) return;
+    onStartEditShape(simplifyForEditing(targetVariant.coords, 120));
+  };
+
+  // Zapis edycji: nowy shape edit:… → wstrzyknięcie do store → nadpisanie
+  // wybranych kursów → lokalna aktualizacja list (bez async reload) →
+  // przerysowanie trasy linii na mapie.
+  const saveEdit = () => {
+    if (!editShape || editShape.length < 2 || !selectedCount || !line) return;
+    const store = getGtfsStore();
+    if (!store) return;
+    const editId = newShapeEditId();
+    setShapeEdit(editId, editShape);
+    applyShapeEdits(store);
+    for (const tripId of selected) setTripShapeOverride(tripId, editId);
+    setTrips((prev) => prev.map((t) => (selected.has(t.tripId) ? { ...t, overridden: true } : t)));
+    const editedVariant: LineVariantShape = {
+      shapeId: editId,
+      coords: editShape,
+      trips: selectedCount,
+      headsign: targetVariant?.headsign ?? "",
+    };
+    const next = [...variants.filter((v) => v.shapeId !== editId), editedVariant];
+    next.sort((a, b) => b.trips - a.trips);
+    setVariants(next);
+    // targetIdx liczone po sortowaniu — wskazujemy świeżo zapisany wariant.
+    const newIdx = next.findIndex((v) => v.shapeId === editId);
+    setTargetIdx(String(newIdx < 0 ? 0 : newIdx));
+    onCancelEditShape();
+    onAccept(line);
+    setMsg(
+      `Zapisano edytowany przebieg (${editShape.length} pkt) i przypisano do ${selectedCount} kurs(ów).`,
+    );
   };
 
   const overriddenCount = useMemo(() => trips.filter((t) => t.overridden).length, [trips]);
@@ -222,37 +281,68 @@ export function LineFixPanel({
               {variants.map((v, i) => (
                 <option key={v.shapeId} value={String(i)}>
                   {i + 1}. {v.headsign || "bez kierunku"} ({v.trips} kursów)
+                  {v.shapeId.startsWith("edit:") ? " · edytowany" : ""}
                 </option>
               ))}
             </select>
           </label>
 
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              disabled={!targetVariant}
-              onClick={() => {
-                if (!targetVariant) return;
-                onPreviewShape(
-                  targetVariant.coords,
-                  `Podgląd: Linia ${line} → wariant ${variants.indexOf(targetVariant) + 1}`,
-                );
-              }}
-            >
-              Podgląd na mapie
-            </Button>
-            <Button
-              variant="primary"
-              disabled={!selectedCount || !targetVariant}
-              onClick={apply}
-              data-testid="line-fix-accept"
-            >
-              Akceptuj ({selectedCount})
-            </Button>
-            <Button variant="secondary" disabled={!selectedCount} onClick={restore}>
-              Przywróć oryginał
-            </Button>
-          </div>
+          {editShape ? (
+            <div className="flex flex-col gap-2 rounded-[8px] border border-emerald-500/40 bg-emerald-500/10 p-2">
+              <p className="text-2xs text-emerald-200" data-testid="line-fix-edit-hint">
+                Tryb edycji: przeciągaj punkty na mapie, kliknij linię aby dodać punkt, PPM na
+                punkcie aby usunąć. ({editShape.length} pkt)
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="primary"
+                  disabled={!selectedCount}
+                  onClick={saveEdit}
+                  data-testid="line-fix-save-edit"
+                >
+                  Zapisz edycję ({selectedCount})
+                </Button>
+                <Button variant="secondary" onClick={onCancelEditShape}>
+                  Anuluj
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                disabled={!targetVariant}
+                onClick={() => {
+                  if (!targetVariant) return;
+                  onPreviewShape(
+                    targetVariant.coords,
+                    `Podgląd: Linia ${line} → wariant ${variants.indexOf(targetVariant) + 1}`,
+                  );
+                }}
+              >
+                Podgląd na mapie
+              </Button>
+              <Button
+                variant="primary"
+                disabled={!selectedCount || !targetVariant}
+                onClick={apply}
+                data-testid="line-fix-accept"
+              >
+                Akceptuj ({selectedCount})
+              </Button>
+              <Button variant="secondary" disabled={!selectedCount} onClick={restore}>
+                Przywróć oryginał
+              </Button>
+              <Button
+                variant="highlight"
+                disabled={!targetVariant}
+                onClick={startEdit}
+                data-testid="line-fix-edit"
+              >
+                Edytuj przebieg
+              </Button>
+            </div>
+          )}
 
           {msg && (
             <p className="text-mini text-emerald-300" data-testid="line-fix-msg">

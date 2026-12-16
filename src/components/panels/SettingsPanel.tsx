@@ -11,6 +11,7 @@ import {
   savePublishToken,
 } from "../../lib/engine/githubPublish";
 import { loadOverridesFile, saveOverridesFile } from "../../lib/engine/routeEditorCore";
+import { getGtfsStore, applyShapeEdits } from "../../lib/engine/gtfsStore";
 import { downloadText } from "../../lib/engine/dutyRoster";
 import type { LineRouteOverridesFile } from "../../lib/types";
 
@@ -272,7 +273,17 @@ export function SettingsPanel({
                       return;
                     }
                     saveOverridesFile(parsed);
-                    setGhMsg(`Zaimportowano ${Object.keys(parsed.overrides).length} nadpisań.`);
+                    // Zaimportowane edycje przebiegów → do store, jeśli GTFS
+                    // jest już wczytany (w przeciwnym razie wstrzyknie je
+                    // ensureGtfsSeeded przy starcie).
+                    const store = getGtfsStore();
+                    if (store) applyShapeEdits(store);
+                    const edits = Object.keys(parsed.shapeEdits ?? {}).length;
+                    setGhMsg(
+                      `Zaimportowano ${Object.keys(parsed.overrides).length} nadpisań${
+                        edits ? ` i ${edits} edycji przebiegów` : ""
+                      }.`,
+                    );
                   } catch {
                     setGhMsg("Nie udało się sparsować pliku JSON.");
                   }

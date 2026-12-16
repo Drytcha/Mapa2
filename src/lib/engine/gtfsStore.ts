@@ -15,7 +15,7 @@ import { routeColorFor } from "./fleetEnrich";
 import { isTechnicalLine, dutyCodeForTrip, setDutyRosterCache } from "./dutyResolver";
 import { prepareGtfsViaWorker } from "./gtfsWorkerClient";
 import { operatorForLine } from "./dutyRoster";
-import { loadTripShapeOverrides } from "./routeEditorCore";
+import { loadTripShapeOverrides, loadShapeEdits } from "./routeEditorCore";
 
 /**
  * Efektywny shape kursu: nadpisanie z modułu „Poprawa trasy”
@@ -30,6 +30,23 @@ function effShapeId(
   const overridden = overrides[tripId];
   if (overridden && store.shapes.has(overridden)) return overridden;
   return trip.shapeId || null;
+}
+
+/**
+ * Wstrzyknięcie edytowanych przebiegów („Poprawa trasy” — drag na mapie)
+ * do store.shapes: id „edit:…” → współrzędne. Idempotentne (zawsze set);
+ * wołane po wczytaniu GTFS — PO serialize, żeby cache IDB nie zapamiętywał
+ * edycji — oraz po zapisie edycji i po adopt/import.
+ */
+export function applyShapeEdits(store: GtfsMemoryStore): void {
+  const edits = loadShapeEdits();
+  for (const [id, coords] of Object.entries(edits)) {
+    if (!Array.isArray(coords) || coords.length < 2) continue;
+    store.shapes.set(
+      id,
+      coords.map(([lat, lon], i) => ({ lat, lon, seq: i })),
+    );
+  }
 }
 
 export const DUTY_SCHEMA_VERSION = "walbrzych-full-v1-own-roster";
@@ -97,12 +114,16 @@ function deserialize(data: unknown): GtfsMemoryStore {
 }
 
 export async function ensureGtfsSeeded(): Promise<GtfsMemoryStore | null> {
-  if (memory) return memory;
+  if (memory) {
+    applyShapeEdits(memory);
+    return memory;
+  }
   setStatus("loading");
   try {
     const cached = await idbGetKv<{ at: number; data: unknown }>(PARSED_KV);
     if (cached && Date.now() - cached.at < ARCHIVE_MAX_AGE_MS) {
       memory = deserialize(cached.data);
+      applyShapeEdits(memory);
       setStatus("ready");
       return memory;
     }
@@ -120,6 +141,7 @@ export async function ensureGtfsSeeded(): Promise<GtfsMemoryStore | null> {
       if (archive) bytes = new Uint8Array(archive.bytes);
       else if (cached) {
         memory = deserialize(cached.data);
+        applyShapeEdits(memory);
         setStatus("ready");
         return memory;
       }
@@ -143,6 +165,9 @@ export async function ensureGtfsSeeded(): Promise<GtfsMemoryStore | null> {
       memory = parseGtfsArchive(bytes);
     }
     await idbSetKv(PARSED_KV, { at: Date.now(), data: serialize(memory) });
+    // Wstrzyknięcie PO serialize: cache IDB ma oryginały, edycje żyją tylko
+    // w store (zmiana edycji → natychmiast widoczna bez przeładowania cache).
+    applyShapeEdits(memory);
     setStatus("ready");
     return memory;
   } catch {

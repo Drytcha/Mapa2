@@ -215,6 +215,14 @@ export function saveOverridesFile(file: LineRouteOverridesFile): void {
     const cur = loadTripShapeOverrides();
     if (Object.keys(cur).length) saveTripShapeOverrides({});
   }
+  // Tak samo shapeEdits (edytowane przebiegi) — osobny klucz dla szybkiego
+  // wstrzykiwania do store.shapes przy starcie.
+  if (file.shapeEdits) {
+    saveShapeEdits(file.shapeEdits);
+  } else {
+    const curEdits = loadShapeEdits();
+    if (Object.keys(curEdits).length) saveShapeEdits({});
+  }
 }
 
 export function upsertOverride(o: LineRouteOverride): LineRouteOverridesFile {
@@ -287,6 +295,71 @@ export function setTripShapeOverride(tripId: string, shapeId: string): void {
 /** Usuń wszystkie nadpisania kursów (np. „Wyczyść dane lokalne” też je czyści). */
 export function clearTripShapeOverrides(): void {
   saveTripShapeOverrides({});
+  saveShapeEdits({});
+  // Wyczyść też pola w pliku — inaczej saveOverridesFile wskrzesiłby je
+  // przy kolejnym zapisie (sync klucza z pliku).
+  const file = loadOverridesFile();
+  delete file.tripShapeOverrides;
+  delete file.shapeEdits;
+  file.updatedAt = new Date().toISOString();
+  localStorage.setItem(OVERRIDES_KEY, JSON.stringify(file));
+}
+
+// ---------------------------------------------------------------------------
+// Edytowane PRZEBIEGI (przesuwanie kształtu na mapie): syntheticId → coords.
+// Zapisujemy nowy shape (id „edit:…”) i przypisujemy go kursom przez
+// tripShapeOverrides — dzięki temu cała reszta (overlay, warianty, km)
+// działa bez zmian, a oryginał GTFS zostaje nietknięty (Przywróć = clear).
+// ---------------------------------------------------------------------------
+
+const SHAPE_EDITS_KEY = "mapplaner.shapeEdits.v1";
+
+/** Cache odczytu (jak tripShapeOverrides — TTL 600 ms). */
+let shapeEditsCache: { at: number; map: Record<string, Array<[number, number]>> } | null = null;
+const SHAPE_EDITS_TTL_MS = 600;
+
+export function loadShapeEdits(): Record<string, Array<[number, number]>> {
+  const now = Date.now();
+  if (shapeEditsCache && now - shapeEditsCache.at < SHAPE_EDITS_TTL_MS) return shapeEditsCache.map;
+  let map: Record<string, Array<[number, number]>> = {};
+  try {
+    const raw = localStorage.getItem(SHAPE_EDITS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, Array<[number, number]>>;
+      if (parsed && typeof parsed === "object") map = parsed;
+    }
+  } catch {
+    /* ignore */
+  }
+  shapeEditsCache = { at: now, map };
+  return map;
+}
+
+function saveShapeEdits(map: Record<string, Array<[number, number]>>): void {
+  localStorage.setItem(SHAPE_EDITS_KEY, JSON.stringify(map));
+  shapeEditsCache = { at: Date.now(), map };
+}
+
+/** Nowy unikalny id edytowanego przebiegu (nie koliduje z id GTFS). */
+export function newShapeEditId(): string {
+  return `edit:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/**
+ * Zapisz edytowany przebieg (zaokrąglenie do 6 miejsc) — klucz shapeEdits
+ * + plik nadpisań (publikacja). Zapis wprost, nie przez saveOverridesFile
+ * (wzorem setTripShapeOverride), żeby nie ruszać innych pól.
+ */
+export function setShapeEdit(id: string, coords: Array<[number, number]>): void {
+  const rounded = coords.map(
+    ([lat, lon]) => [Math.round(lat * 1e6) / 1e6, Math.round(lon * 1e6) / 1e6] as [number, number],
+  );
+  const map = { ...loadShapeEdits(), [id]: rounded };
+  saveShapeEdits(map);
+  const file = loadOverridesFile();
+  file.shapeEdits = { ...(file.shapeEdits ?? {}), [id]: rounded };
+  file.updatedAt = new Date().toISOString();
+  localStorage.setItem(OVERRIDES_KEY, JSON.stringify(file));
 }
 
 /**
@@ -314,12 +387,22 @@ export function adoptOverridesFile(remote: LineRouteOverridesFile): number {
       changed++;
     }
   }
+  // Edytowane przebiegi: unia (lokalne wygrywają przy kolizji id — lokalna
+  // edycja jest nowsza niż to, co zdążyło się opublikować).
+  const shapeEdits = { ...(local.shapeEdits ?? {}) };
+  for (const [editId, coords] of Object.entries(remote.shapeEdits ?? {})) {
+    if (!(editId in shapeEdits)) {
+      shapeEdits[editId] = coords;
+      changed++;
+    }
+  }
   if (!changed) return 0;
   const file: LineRouteOverridesFile = {
     version: 1,
     updatedAt: new Date().toISOString(),
     overrides,
     tripShapeOverrides: tripShapes,
+    shapeEdits: Object.keys(shapeEdits).length ? shapeEdits : undefined,
   };
   saveOverridesFile(file);
   return changed;

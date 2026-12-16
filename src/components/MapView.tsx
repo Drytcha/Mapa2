@@ -8,6 +8,7 @@ import { createDarkTileLayer } from "../lib/mapTiles";
 import { MapStyleSwitcher } from "./MapStyleSwitcher";
 import { stopsVisibleAtZoom } from "../lib/stopVisibilityZoom";
 import { cachedStopDirectionIndex, getStopBearing, stopMapLabel } from "../lib/stopMapInfo";
+import { nearestSegmentIndex } from "../lib/core/geo";
 
 interface MapViewProps {
   stops: BusStop[];
@@ -32,6 +33,11 @@ interface MapViewProps {
   onMapClick?: (lat: number, lon: number) => void;
   onMoveWaypoint?: (index: number, lat: number, lon: number) => void;
   onRemoveWaypoint?: (index: number) => void;
+  /** Tryb edycji przebiegu (LineFix): kształt z przeciągalnymi wierzchołkami. */
+  editShape: Array<[number, number]> | null;
+  onMoveShapeVertex?: (index: number, lat: number, lon: number) => void;
+  onRemoveShapeVertex?: (index: number) => void;
+  onInsertShapeVertex?: (index: number, lat: number, lon: number) => void;
   mapRef: React.MutableRefObject<L.Map | null>;
 }
 
@@ -143,6 +149,10 @@ export function MapView({
   onMapClick,
   onMoveWaypoint,
   onRemoveWaypoint,
+  editShape,
+  onMoveShapeVertex,
+  onRemoveShapeVertex,
+  onInsertShapeVertex,
   mapRef,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -166,12 +176,16 @@ export function MapView({
   const userPosRef = useRef<L.CircleMarker | null>(null);
   const waypointLayerRef = useRef<L.LayerGroup | null>(null);
   const signalLayerRef = useRef<L.LayerGroup | null>(null);
+  const shapeEditLayerRef = useRef<L.LayerGroup | null>(null);
   const callbacksRef = useRef({
     onSelectStop,
     onSelectVehicle,
     onMapClick,
     onMoveWaypoint,
     onRemoveWaypoint,
+    onMoveShapeVertex,
+    onRemoveShapeVertex,
+    onInsertShapeVertex,
   });
   callbacksRef.current = {
     onSelectStop,
@@ -179,6 +193,9 @@ export function MapView({
     onMapClick,
     onMoveWaypoint,
     onRemoveWaypoint,
+    onMoveShapeVertex,
+    onRemoveShapeVertex,
+    onInsertShapeVertex,
   };
   const stopVisualRef = useRef({ selectedStopId });
   stopVisualRef.current = { selectedStopId };
@@ -244,6 +261,7 @@ export function MapView({
     vehiclesLayerRef.current = L.layerGroup().addTo(map);
     waypointLayerRef.current = L.layerGroup().addTo(map);
     signalLayerRef.current = L.layerGroup().addTo(map);
+    shapeEditLayerRef.current = L.layerGroup().addTo(map);
     // Osobna pane dla ikon przystanków (540): nad linią trasy, pod pojazdami.
     map.createPane("stops").style.zIndex = "540";
     // W trakcie ruchu mapy wstrzymujemy animacje markerów (map-busy
@@ -695,6 +713,51 @@ export function MapView({
       marker.addTo(layer);
     });
   }, [waypoints]);
+
+  // Edycja przebiegu (LineFix): linia #34d399 + przeciągalne wierzchołki.
+  // drag → podgląd na żywo (line.setLatLngs z closure), dragend → commit;
+  // PPM na wierzchołku = usuń; klik na linię = wstaw wierzchołek.
+  useEffect(() => {
+    const layer = shapeEditLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    if (!editShape || editShape.length < 2) return;
+    const line = L.polyline(editShape, { color: "#34d399", weight: 4, opacity: 0.9 });
+    line.on("click", (e: L.LeafletMouseEvent) => {
+      L.DomEvent.stopPropagation(e.originalEvent);
+      const seg = nearestSegmentIndex(editShape!, e.latlng.lat, e.latlng.lng);
+      callbacksRef.current.onInsertShapeVertex?.(seg + 1, e.latlng.lat, e.latlng.lng);
+    });
+    line.addTo(layer);
+    // Cap ~500 wierzchołków (cicho) — dalej linia rysowana, obsługiwane tylko
+    // widoczne punkty.
+    const shown = Math.min(editShape.length, 500);
+    for (let i = 0; i < shown; i++) {
+      const [lat, lon] = editShape[i];
+      const icon = L.divIcon({
+        className: "shape-vertex",
+        html: `<div style="width:10px;height:10px;border-radius:50%;background:#34d399;border:2px solid #0b1220;box-shadow:0 0 0 1.5px rgba(52,211,153,.55);"></div>`,
+        iconSize: [10, 10],
+        iconAnchor: [5, 5],
+      });
+      const marker = L.marker([lat, lon], { icon, draggable: true, keyboard: false });
+      marker.on("drag", () => {
+        const p = marker.getLatLng();
+        const next = [...editShape!];
+        next[i] = [p.lat, p.lng];
+        line.setLatLngs(next);
+      });
+      marker.on("dragend", () => {
+        const p = marker.getLatLng();
+        callbacksRef.current.onMoveShapeVertex?.(i, p.lat, p.lng);
+      });
+      marker.on("contextmenu", (e: L.LeafletMouseEvent) => {
+        L.DomEvent.stopPropagation(e.originalEvent);
+        callbacksRef.current.onRemoveShapeVertex?.(i);
+      });
+      marker.addTo(layer);
+    }
+  }, [editShape]);
 
   // Sygnalizacja świetlna (Overpass) — subtelne kropki pod trasą.
   useEffect(() => {
