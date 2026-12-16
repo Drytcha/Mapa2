@@ -32,6 +32,20 @@ const MAP_CONTROL_STYLES: Array<{
   swatch: string;
 }> = [
   {
+    id: "osm",
+    label: "OpenStreetMap",
+    hint: "Standardowe kolory mapy",
+    icon: Sun,
+    swatch: "#e4ebd6",
+  },
+  {
+    id: "training",
+    label: "Mapa szkoleniowa",
+    hint: "Stonowane tło pod przebiegiem trasy",
+    icon: Sun,
+    swatch: "#dedede",
+  },
+  {
     id: "light",
     label: "Mapa jasna",
     hint: "Czytelne ulice, chodniki i przystanki",
@@ -187,7 +201,7 @@ export function MapControls({
           data-testid="map-style-popover"
           className={cn(
             MAP_POPOVER_SURFACE,
-            "pointer-events-auto absolute right-11 top-0 z-20 w-[202px] p-1.5",
+            "pointer-events-auto absolute right-11 top-0 z-20 max-h-[65dvh] overflow-y-auto w-[202px] p-1.5",
           )}
         >
           <div className="px-2.5 py-1 text-2sm font-bold text-mute">Styl mapy</div>

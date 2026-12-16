@@ -34,7 +34,9 @@ function applyTheme(): void {
   } catch {
     /* Prywatny tryb / zablokowany storage — zostajemy przy motywie ciemnym. */
   }
-  const light = stored === "light";
+  const light =
+    stored === "light" ||
+    (stored !== "dark" && globalThis.matchMedia?.("(prefers-color-scheme: light)").matches);
   document.documentElement.classList.toggle("dark", !light);
   document.documentElement.style.colorScheme = light ? "light" : "dark";
 }

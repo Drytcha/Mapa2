@@ -116,6 +116,6 @@ export function canOpenSidebarView(
   isStaff: boolean,
 ): boolean {
   if (view === "planner" || view === "analytics") return isPlanner;
-  if (view === "mileage") return isStaff;
+  if (view === "mileage" || view === "history") return isStaff;
   return true;
 }

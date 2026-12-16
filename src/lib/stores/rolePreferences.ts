@@ -54,7 +54,12 @@ export function loadRole(): AppRole {
 }
 
 export function loadTheme(): ThemeMode {
-  return readStorageText(THEME_STORAGE_KEY) === "light" ? "light" : "dark";
+  const saved = readStorageText(THEME_STORAGE_KEY);
+  if (saved === "light" || saved === "dark") return saved;
+  return typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-color-scheme: light)").matches
+    ? "light"
+    : "dark";
 }
 
 /** Czy rola ma dostęp do narzędzi służbowych (planista albo dyspozytor). */
@@ -108,7 +113,7 @@ export const useRolePreferences = create<RolePreferencesState>()((set, get) => (
     set((state) => ({
       theme: next,
       // Satelita nie ma wariantu jasny/ciemny — nie nadpisujemy wyboru użytkownika.
-      mapStyle: state.mapStyle === "satellite" ? "satellite" : next,
+      mapStyle: state.mapStyle === "dark" || state.mapStyle === "light" ? next : state.mapStyle,
     }));
   },
 

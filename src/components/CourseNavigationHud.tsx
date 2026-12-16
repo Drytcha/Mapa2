@@ -1,3 +1,4 @@
+import type { SimMode } from "@/lib/courseSimulation";
 import { memo, useState } from "react";
 import {
   ArrowUp,
@@ -37,10 +38,13 @@ export interface CourseNavigationHudProps {
   startedAtMs?: number;
   mode: "gps" | "sim";
   onModeChange: (mode: "gps" | "sim") => void;
+  simMode: SimMode;
+  onSimMode: (mode: SimMode) => void;
+  simKmh: number;
   simPlaying: boolean;
   onToggleSimPlay: () => void;
-  simSpeedMultiplier: 1 | 3 | 8;
-  onCycleSimSpeed: () => void;
+  simSpeedMultiplier: number;
+  onSimSpeedChange: (value: number) => void;
   gpsAvailable: boolean;
   gpsSpeedKmh: number | null;
   followingCamera: boolean;
@@ -81,10 +85,13 @@ function CourseNavigationHudInner({
   startedAtMs,
   mode,
   onModeChange,
+  simMode,
+  onSimMode,
+  simKmh,
   simPlaying,
   onToggleSimPlay,
   simSpeedMultiplier,
-  onCycleSimSpeed,
+  onSimSpeedChange,
   gpsAvailable,
   gpsSpeedKmh,
   followingCamera,
@@ -322,6 +329,32 @@ function CourseNavigationHudInner({
             </div>
           )}
 
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-2sm font-bold">
+            <span>
+              Aktualny:{" "}
+              {route.stops[
+                state.finished ? route.stops.length - 1 : Math.max(0, state.nextStopIndex - 1)
+              ]?.name ?? "—"}
+            </span>
+            <span>Pozostało: {Math.max(0, route.stops.length - state.passedStopCount)}</span>
+            {mode === "sim" && (
+              <>
+                <select
+                  className="max-w-full rounded-lg bg-soft p-2"
+                  aria-label="Tryb przejazdu"
+                  value={simMode}
+                  onChange={(e) => onSimMode(e.target.value as SimMode)}
+                >
+                  <option value="fixed">Stała prędkość</option>
+                  <option value="schedule" disabled={!route.hasScheduleTimes}>
+                    Według rozkładu
+                  </option>
+                  <option value="stops">Od przystanku do przystanku</option>
+                </select>
+                {simMode !== "stops" && <span>{Math.round(simKmh)} km/h</span>}
+              </>
+            )}
+          </div>
           {/* Dolny pasek sterowania: GPS na żywo / Symulacja + przystanki + kamera */}
           <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-line/50 bg-raised/50 px-3 py-2">
             <div className="inline-flex rounded-xl bg-soft/80 p-0.5">
@@ -360,7 +393,7 @@ function CourseNavigationHudInner({
               </button>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               {mode === "sim" && (
                 <>
                   <button
@@ -377,15 +410,22 @@ function CourseNavigationHudInner({
                     )}
                     {simPlaying ? "Pauza" : "Jedź"}
                   </button>
-                  <button
-                    type="button"
-                    data-testid="course-nav-sim-speed"
-                    onClick={onCycleSimSpeed}
-                    title="Prędkość symulacji przejazdu"
-                    className="metric ctl-h-7 items-center rounded-lg bg-soft px-2 text-sm2 font-extrabold text-ink-soft hover:text-ink"
-                  >
-                    {simSpeedMultiplier}×
-                  </button>
+                  {simMode !== "stops" && (
+                    <label className="flex items-center gap-1 text-mini font-bold tabular-nums">
+                      <input
+                        aria-label="Prędkość symulacji"
+                        type="range"
+                        min="0.5"
+                        max="20"
+                        step="0.5"
+                        className="h-9 w-20 accent-brand"
+                        data-testid="course-nav-sim-speed"
+                        value={simSpeedMultiplier}
+                        onChange={(e) => onSimSpeedChange(e.currentTarget.valueAsNumber)}
+                      />
+                      {simSpeedMultiplier}×
+                    </label>
+                  )}
                 </>
               )}
 

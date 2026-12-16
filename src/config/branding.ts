@@ -1,6 +1,6 @@
 import { APP_NAME_ENV } from "./env";
 
-export const APP_NAME = APP_NAME_ENV?.trim() || "MapPlaner";
+export const APP_NAME = APP_NAME_ENV?.trim() || "Mapa2";
 
 export const APP_TAGLINE = "Wałbrzych · kursówki & GPS";
 export const APP_TITLE = `${APP_NAME} — planer tras, kursówki Wałbrzych i PDF`;

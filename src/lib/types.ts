@@ -1,5 +1,5 @@
 export type VehicleId = string;
-export type MapStyle = "osm" | "light" | "dark" | "satellite";
+export type MapStyle = "osm" | "light" | "dark" | "satellite" | "training";
 export type ThemeMode = "light" | "dark";
 /** Planista = pełny planer; Dyspozytor = kursówki, brygady, rozliczenie km w czasie i flota na żywo; Podróżny = mapa, przystanki, GPS i rozkład bez planowania tras. */
 export type AppRole = "planner" | "dispatcher" | "traveler";

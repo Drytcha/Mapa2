@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  SIDEBAR_PATHS,
   canOpenSidebarView,
   isRoutableView,
   newRouteSlugFromPath,
@@ -55,7 +56,6 @@ import {
   loadRole,
   rolePreferenceActions,
   ROLE_STORAGE_KEY,
-  THEME_STORAGE_KEY,
   useRoleFlags,
   useRolePreferences,
 } from "@/lib/stores/rolePreferences";
@@ -135,6 +135,7 @@ import {
   formatWarsawClock,
   readStorageJson,
   writeStorageJson,
+  readStorageText,
   writeStorageText,
 } from "@/lib/core/time";
 import { setOperatorOverride } from "@/lib/engine/fleetOperators";
@@ -387,6 +388,7 @@ function MapPlanerWorkspace() {
   // Keep self-contained panels in the URL, including reload and browser back/forward.
   useEffect(() => {
     const base = import.meta.env.BASE_URL;
+    const viewKey = `mapa2.lastView.${role}`;
     let restoring = false;
     const restore = (fromHistory = false) => {
       restoring = true;
@@ -414,7 +416,29 @@ function MapPlanerWorkspace() {
       }
       restoring = false;
     };
+    const saved = readStorageText(viewKey);
+    if (
+      window.location.pathname.replace(/\/+$/, "") === base.replace(/\/+$/, "") &&
+      !window.location.search &&
+      !window.location.hash &&
+      saved &&
+      Object.prototype.hasOwnProperty.call(SIDEBAR_PATHS, saved)
+    ) {
+      const view = saved as keyof typeof SIDEBAR_PATHS;
+      if (canOpenSidebarView(view, isPlanner, isStaff))
+        window.history.replaceState(
+          window.history.state,
+          "",
+          sidebarUrl(window.location.href, base, view),
+        );
+    }
     restore();
+    const remember = () => {
+      const { view, open } = useSidebarNavigation.getState();
+      writeStorageText(viewKey, open && isRoutableView(view) ? view : "home");
+    };
+    remember();
+    const unsubscribeRemember = useSidebarNavigation.subscribe(remember);
     const unsubscribe = useSidebarNavigation.subscribe((state, previous) => {
       if (restoring) return;
       if (state.view === previous.view && state.open === previous.open) return;
@@ -441,10 +465,11 @@ function MapPlanerWorkspace() {
     const onPopState = () => restore(true);
     window.addEventListener("popstate", onPopState);
     return () => {
+      unsubscribeRemember();
       unsubscribe();
       window.removeEventListener("popstate", onPopState);
     };
-  }, [isPlanner, isStaff]);
+  }, [isPlanner, isStaff, role]);
 
   // Bezpośredni link ?planista=1 lub ?dyspozytor=1 / ?dyspo=1 otwiera logowanie służbowe bez eksponowania go w UI pasażera.
   useEffect(() => {
@@ -982,11 +1007,27 @@ function MapPlanerWorkspace() {
     () => (nearRoute.size === 0 ? EMPTY_STRING_SET : new Set(nearRoute.keys())),
     [nearRoute],
   );
+  const activeLine = kursowkaOverlay?.course?.routeShort;
+  const mapVehicles = useMemo(
+    () =>
+      activeLine
+        ? fleetVisibleBuses.filter((bus) => bus.routeName === activeLine)
+        : fleetVisibleBuses,
+    [activeLine, fleetVisibleBuses],
+  );
   const mapStops = useMemo(() => {
     if (stopDisplay === "off") return [];
+    if (kursowkaOverlay?.stops.length)
+      return visibleStops.filter((stop) =>
+        kursowkaOverlay.stops.some(
+          (point) =>
+            Math.abs(stop.lat - point.lat) < 0.0003 &&
+            haversine([stop.lat, stop.lon], [point.lat, point.lon]) <= 30,
+        ),
+      );
     if (stopDisplay === "route") return visibleStops.filter((stop) => nearRouteIds.has(stop.id));
     return visibleStops;
-  }, [stopDisplay, visibleStops, nearRouteIds]);
+  }, [stopDisplay, visibleStops, nearRouteIds, kursowkaOverlay]);
   const showingSnapshotStops = busStops.some((stop) => stop.source === "snapshot");
   const selectedStopInRoute = Boolean(
     isPlanner && selectedStop && usedStopKeys.has(coordKey(selectedStop.lat, selectedStop.lon, 5)),
@@ -1017,7 +1058,7 @@ function MapPlanerWorkspace() {
     guardEffect("Map/widok-panelu-wg-roli");
     if (!isPlanner && sidebarView === "planner") {
       sidebarActions.setView("home");
-    } else if (!isStaff && sidebarView === "mileage") {
+    } else if (!isStaff && (sidebarView === "mileage" || sidebarView === "history")) {
       sidebarActions.setView("home");
     }
   }, [isPlanner, isStaff, sidebarView]);
@@ -1052,7 +1093,6 @@ function MapPlanerWorkspace() {
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
     document.documentElement.style.colorScheme = theme;
-    writeStorageText(THEME_STORAGE_KEY, theme);
   }, [theme]);
 
   // Rozmiar tekstu działa tak samo: `themeBoot.ts` ustawia `data-text-scale`
@@ -1098,6 +1138,10 @@ function MapPlanerWorkspace() {
     courseNavRoute,
     courseNavMode,
     courseNavSimPlaying,
+    simMode,
+    setSimMode,
+    seekMap,
+    simKmh,
     courseNavSimSpeed,
     courseNavStartedAt,
     courseNavPunctualityMode,
@@ -1109,7 +1153,7 @@ function MapPlanerWorkspace() {
     startCourseNavigation,
     handleNavModeChange,
     handleToggleSimPlay,
-    handleCycleSimSpeed,
+    setCourseNavSimSpeed,
     handleRecenterNavCamera,
     handleTogglePunctualityMode,
     handleStepNavStop,
@@ -1159,7 +1203,7 @@ function MapPlanerWorkspace() {
     }
     showToast(
       next === "planner"
-        ? "Zalogowano jako Planista: pełny planer tras, kalkulator km kursówek, PDF, raporty i flota."
+        ? "Zalogowano jako Planista (Administrator): pełny planer tras, kalkulator km kursówek, PDF, raporty i flota."
         : next === "dispatcher"
           ? "Zalogowano jako Dyspozytor: kursówki, kalkulator kilometrów w przedziale godzin i nadzór GPS."
           : "Wylogowano. Widok użytkownika: mapa, GPS, rozkład oraz wybór startu i celu prawym na mapie.",
@@ -2588,7 +2632,7 @@ function MapPlanerWorkspace() {
                 }
                 selectBusStop(stop, false);
               }}
-              liveBuses={fleetVisibleBuses}
+              liveBuses={mapVehicles}
               showLiveBuses={showLiveBuses}
               busLabelKursowka={visibility.busKursowka}
               busLabelVehicleNumber={visibility.busVehicleNumber}
@@ -2660,7 +2704,9 @@ function MapPlanerWorkspace() {
               }}
               onLineClick={handleLineClick}
               onMarkerDrag={handleMarkerDrag}
-              onMapClick={handleMapClick}
+              onMapClick={(lat, lon) => {
+                if (!seekMap(lat, lon)) handleMapClick(lat, lon);
+              }}
               onMapContextMenu={handleMapContextMenu}
               lineRouteEditor={
                 isPlanner && customGtfsMapSession
@@ -2918,8 +2964,11 @@ function MapPlanerWorkspace() {
                   onModeChange={handleNavModeChange}
                   simPlaying={courseNavSimPlaying}
                   onToggleSimPlay={handleToggleSimPlay}
+                  simMode={simMode}
+                  onSimMode={setSimMode}
+                  simKmh={simKmh}
                   simSpeedMultiplier={courseNavSimSpeed}
-                  onCycleSimSpeed={handleCycleSimSpeed}
+                  onSimSpeedChange={setCourseNavSimSpeed}
                   gpsAvailable={Boolean(userLocation)}
                   gpsSpeedKmh={userLocation?.speedKmh ?? null}
                   followingCamera={courseNavFollowCamera}
@@ -3300,7 +3349,7 @@ function MapPlanerWorkspace() {
               ) : null
             }
             historyContent={
-              sidebarView === "history" ? (
+              isStaff && sidebarView === "history" ? (
                 <Suspense
                   fallback={
                     <div className="flex flex-1 items-center justify-center p-4 text-body text-mute">

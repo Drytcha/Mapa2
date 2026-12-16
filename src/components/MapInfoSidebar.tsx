@@ -673,12 +673,14 @@ function MapInfoSidebarInner({
               onClick={() => setView("analytics")}
             />
           )}
-          <SidebarNavItem
-            testId="sidebar-nav-history"
-            icon={<History className="h-4 w-4" />}
-            title="Historia kursów"
-            onClick={() => setView("history")}
-          />
+          {isStaff && (
+            <SidebarNavItem
+              testId="sidebar-nav-history"
+              icon={<History className="h-4 w-4" />}
+              title="Historia kursów"
+              onClick={() => setView("history")}
+            />
+          )}
           <SidebarNavItem
             testId="sidebar-nav-new-routes"
             icon={<RouteIcon className="h-4 w-4" />}
@@ -762,7 +764,7 @@ function MapInfoSidebarInner({
             <SidebarNavItem
               testId="role-logout-button"
               icon={<LogOut className="h-4 w-4" />}
-              title={isDispatcher ? "Dyspozytor · Wyloguj" : "Planista · Wyloguj"}
+              title={isDispatcher ? "Dyspozytor · Wyloguj" : "Planista (Administrator) · Wyloguj"}
               onClick={() => {
                 onClose();
                 onRoleChange("traveler");
@@ -940,13 +942,15 @@ function MapInfoSidebarInner({
                 />
               )}
 
-              <RailButton
-                testId="rail-history"
-                label="Panel: Historia kursów (do 30 dni)"
-                active={open && view === "history"}
-                onClick={() => handleRailSelect("history")}
-                icon={<History className="h-4.5 w-4.5" strokeWidth={2} />}
-              />
+              {isStaff && (
+                <RailButton
+                  testId="rail-history"
+                  label="Panel: Historia kursów (do 30 dni)"
+                  active={open && view === "history"}
+                  onClick={() => handleRailSelect("history")}
+                  icon={<History className="h-4.5 w-4.5" strokeWidth={2} />}
+                />
+              )}
 
               <RailButton
                 testId="rail-new-routes"
@@ -1020,7 +1024,9 @@ function MapInfoSidebarInner({
               {isStaff && onRoleChange && (
                 <RailButton
                   testId="role-logout-button"
-                  label={isDispatcher ? "Dyspozytor · Wyloguj" : "Planista · Wyloguj"}
+                  label={
+                    isDispatcher ? "Dyspozytor · Wyloguj" : "Planista (Administrator) · Wyloguj"
+                  }
                   icon={<LogOut className="h-4.5 w-4.5" />}
                   onClick={() => {
                     setRailExpanded(false);
@@ -1675,7 +1681,7 @@ function MapInfoSidebarInner({
               {analyticsContent}
             </SidebarViewBoundary>
           )}
-          {view === "history" && historyContent && (
+          {isStaff && view === "history" && historyContent && (
             <SidebarViewBoundary scope="history" onClose={() => setView("home")}>
               {historyContent}
             </SidebarViewBoundary>

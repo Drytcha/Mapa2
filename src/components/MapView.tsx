@@ -796,7 +796,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       // Kafle podmieniamy dopiero po animacji zoomu — w trakcie wystarczy
       // przeskalowany raster, a mniej zapytań to płynniejsze przybliżanie.
       updateWhenZooming: false,
-      className: "basemap-layer",
+      className: `basemap-layer basemap-${mapStyle}`,
     };
     // Ciemne kafle przyciemniamy w kanwie przy wczytywaniu, a nie filtrem CSS —
     // filtr na kilkudziesięciu kaflach kosztuje kompozycję w każdej klatce.
@@ -831,7 +831,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     group.clearLayers();
     if (route.coords.length < 2) return;
 
-    const darkTiles = mapStyle !== "light";
+    const darkTiles = mapStyle === "dark" || mapStyle === "satellite";
     const main = darkTiles ? "#d7f36e" : "#0d4f3b";
     const casing = darkTiles ? "#0a1712" : "#ffffff";
 
@@ -1917,6 +1917,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     }
 
     for (const [id, entry] of existing) {
+      const vehicle = liveBusByIdRef.current.get(id);
+      if (vehicle) entry.marker.setOpacity(Date.now() - vehicle.timestamp >= 60_000 ? 0.5 : 1);
       if (!activeIds.has(id)) {
         if (busTooltipRef.current?.id === id) {
           map.closeTooltip(busTooltipRef.current.tooltip);

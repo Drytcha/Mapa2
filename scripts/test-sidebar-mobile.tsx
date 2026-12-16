@@ -50,7 +50,7 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   );
   assert.match(settings, /data-testid="bus-marker-settings"/);
   for (const label of ["Brygada", "Numer wozu", "Prędkość"]) assert.ok(settings.includes(label));
-  assert.match(mobile, /data-testid="sidebar-nav-history"/);
+  assert.equal(mobile.includes('data-testid="sidebar-nav-history"'), role !== "traveler");
   assert.match(mobile, /data-testid="sidebar-nav-lines"/);
   assert.match(mobile, /data-testid="sidebar-nav-kursowki"/);
   for (const removed of [
@@ -78,7 +78,7 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   if (role !== "planner") assert.doesNotMatch(desktop, /data-testid="rail-analytics"/);
   else assert.match(desktop, /data-testid="rail-analytics"/);
   assert.match(desktop, /data-testid="rail-settings"/);
-  assert.match(desktop, /data-testid="rail-history"/);
+  assert.equal(desktop.includes('data-testid="rail-history"'), role !== "traveler");
   assert.doesNotMatch(
     desktop,
     /data-testid="rail-home"|data-testid="sidebar-nav-visibility"|data-testid="sidebar-nav-location"|Widok Wałbrzycha|Źródła danych/,
@@ -105,7 +105,10 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
     ["lines", "Widok linii"],
   ] as const) {
     const detail = renderToStaticMarkup(<MapInfoSidebar {...props} showRail={false} view={view} />);
-    if (role !== "planner" && view === "analytics") {
+    if (
+      (role !== "planner" && view === "analytics") ||
+      (role === "traveler" && view === "history")
+    ) {
       assert.doesNotMatch(detail, new RegExp(label));
       continue;
     }
@@ -122,7 +125,7 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
     assert.match(desktopDetail, /data-mobile-full="false"/);
   }
 }
-console.log("OK: analityka w menu tylko dla planisty; historia dla wszystkich ról");
+console.log("OK: analityka w menu tylko dla planisty; historia dla służb");
 
 // Sprawdzenie rzeczywistych kliknięć w telefonicznym menu, nie tylko SSR.
 const { JSDOM } = await import("jsdom");
@@ -291,7 +294,14 @@ const desktopRoot = createRoot(container);
 let changes = 0;
 await act(async () =>
   desktopRoot.render(
-    <MapInfoSidebar {...base} view="history" showRail onViewChange={() => changes++} />,
+    <MapInfoSidebar
+      {...base}
+      isPlanner
+      role="planner"
+      view="history"
+      showRail
+      onViewChange={() => changes++}
+    />,
   ),
 );
 const railToggle = container.querySelector(
@@ -321,7 +331,14 @@ dom.window.document.body.appendChild(closeContainer);
 const closeRoot = createRoot(closeContainer);
 await act(async () =>
   closeRoot.render(
-    <MapInfoSidebar {...base} showRail={false} view="history" onClose={() => closes++} />,
+    <MapInfoSidebar
+      {...base}
+      isPlanner
+      role="planner"
+      showRail={false}
+      view="history"
+      onClose={() => closes++}
+    />,
   ),
 );
 const closeButton = closeContainer.querySelector(

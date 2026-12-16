@@ -1,3 +1,4 @@
+import { mergePositions, GPS_EXPIRE_MS } from "../fleetFreshness";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   getLatestFleetSnapshot,
@@ -75,7 +76,7 @@ export function useLiveFleetState({
       if (isSameFleetVehicles(lastVehicles, snapshot.vehicles)) return;
       lastVehicles = snapshot.vehicles;
 
-      setLiveVehicles(snapshot.vehicles);
+      setLiveVehicles((prev) => mergePositions(prev, snapshot.vehicles, Date.now()));
       setSelectedLiveBus((prev) =>
         prev ? (snapshot.vehicles.find((v) => v.vehicleId === prev.vehicleId) ?? prev) : null,
       );
@@ -90,6 +91,23 @@ export function useLiveFleetState({
     });
   }, []);
 
+  useEffect(() => {
+    if (!liveVehicles.length) return;
+    const deadline = Math.min(
+      ...liveVehicles.map(
+        (v) => v.timestamp + (Date.now() - v.timestamp < 60_000 ? 60_000 : GPS_EXPIRE_MS),
+      ),
+    );
+    const id = window.setTimeout(
+      () => {
+        const now = Date.now();
+        setLiveVehicles((prev) => mergePositions(prev, [], now));
+        setSelectedLiveBus((prev) => (prev && now - prev.timestamp >= GPS_EXPIRE_MS ? null : prev));
+      },
+      Math.max(100, deadline - Date.now()),
+    );
+    return () => window.clearTimeout(id);
+  }, [liveVehicles]);
   const hasSelectedLiveBus = Boolean(selectedLiveBus);
   const liveDemandActive = showLiveBuses || tripOpen || kursowkiOpen || hasSelectedStop;
 

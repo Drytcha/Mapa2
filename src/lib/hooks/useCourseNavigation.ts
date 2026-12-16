@@ -1,7 +1,10 @@
+import { simulationLeg, type SimMode } from "../courseSimulation";
+import { useSimulationWakeLock } from "./useSimulationWakeLock";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KursowkaShapeOverlay, MapHandle } from "@/components/MapView";
 import {
   buildCourseNavRoute,
+  projectGpsOntoCourse,
   evaluateCourseNavigation,
   type CourseNavRoute,
 } from "@/lib/courseNavigation";
@@ -30,13 +33,15 @@ export function useCourseNavigation({
   const [courseNavMode, setCourseNavMode] = useState<"gps" | "sim">("gps");
   const [courseNavSimMeters, setCourseNavSimMeters] = useState(0);
   const [courseNavSimPlaying, setCourseNavSimPlaying] = useState(false);
-  const [courseNavSimSpeed, setCourseNavSimSpeed] = useState<1 | 3 | 8>(1);
+  const [courseNavSimSpeed, setCourseNavSimSpeed] = useState(1);
+  useSimulationWakeLock(Boolean(courseNavRoute && courseNavMode === "sim" && courseNavSimPlaying));
   const [courseNavStartedAt, setCourseNavStartedAt] = useState<number>(() => Date.now());
   const [courseNavPunctualityMode, setCourseNavPunctualityMode] = useState<"schedule" | "relative">(
     "schedule",
   );
   const [courseNavManualStopOffset, setCourseNavManualStopOffset] = useState(0);
   const [courseNavFollowCamera, setCourseNavFollowCamera] = useState(true);
+  const [dwell, setDwell] = useState(false);
   const courseNavPrevAlongRef = useRef(0);
 
   const stopCourseNavigation = useCallback(() => {
@@ -49,6 +54,7 @@ export function useCourseNavigation({
 
   const startCourseNavigation = useCallback(
     (source: KursowkaShapeOverlay | NonNullable<KursowkaShapeOverlay["course"]>) => {
+      setDwell(false);
       const built = buildCourseNavRoute(source);
       if (!built) {
         showToast("Brak geometrii trasy do uruchomienia nawigacji.");
@@ -104,23 +110,57 @@ export function useCourseNavigation({
     ],
   );
 
+  const [simMode, setSimMode] = useState<SimMode>("fixed");
+
+  const leg = useMemo(
+    () => (courseNavRoute ? simulationLeg(courseNavRoute, courseNavSimMeters, simMode) : null),
+    [courseNavRoute, courseNavSimMeters, simMode],
+  );
+  const seek = useCallback((meters: number) => {
+    setDwell(false);
+    courseNavPrevAlongRef.current = meters;
+    setCourseNavSimMeters(meters);
+  }, []);
+  const seekMap = useCallback(
+    (lat: number, lon: number) => {
+      if (!courseNavRoute || courseNavMode !== "sim") return false;
+      const projection = projectGpsOntoCourse(courseNavRoute, lat, lon, 0, false);
+      if (projection.offsetMeters > 35) return false;
+      seek(projection.alongMeters);
+      return true;
+    },
+    [courseNavRoute, courseNavMode, seek],
+  );
   useEffect(() => {
-    if (!courseNavRoute || courseNavMode !== "sim" || !courseNavSimPlaying) {
+    if (!courseNavRoute || courseNavMode !== "sim" || !courseNavSimPlaying || !leg) return;
+    if (courseNavSimMeters >= courseNavRoute.totalMeters) {
+      setCourseNavSimPlaying(false);
       return;
     }
-    const stepMs = 120;
-    const metersPerTick = 9.5 * (stepMs / 1000) * courseNavSimSpeed;
-    const timer = window.setInterval(() => {
-      setCourseNavSimMeters((prev) => {
-        const next = Math.min(courseNavRoute.totalMeters, prev + metersPerTick);
-        if (next >= courseNavRoute.totalMeters) {
-          setCourseNavSimPlaying(false);
-        }
-        return next;
-      });
-    }, stepMs);
-    return () => window.clearInterval(timer);
-  }, [courseNavRoute, courseNavMode, courseNavSimPlaying, courseNavSimSpeed]);
+    if (dwell) {
+      const timer = window.setTimeout(() => setDwell(false), 3000);
+      return () => window.clearTimeout(timer);
+    }
+    const timer = window.setTimeout(() => {
+      const next =
+        simMode === "stops"
+          ? leg.end
+          : Math.min(leg.end, courseNavSimMeters + leg.mps * 0.12 * courseNavSimSpeed);
+      setCourseNavSimMeters(next);
+      if (next >= courseNavRoute.totalMeters) setCourseNavSimPlaying(false);
+      else if (next === leg.end) setDwell(true);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [
+    courseNavRoute,
+    courseNavMode,
+    courseNavSimPlaying,
+    courseNavSimSpeed,
+    courseNavSimMeters,
+    dwell,
+    leg,
+    simMode,
+  ]);
 
   // Bez 1-sekundowego zegara na poziomie głównego widoku: odświeżamy geometrię
   // wyłącznie przy faktycznej zmianie pozycji GPS / symulatora / przystanku!
@@ -173,6 +213,7 @@ export function useCourseNavigation({
 
   const handleNavModeChange = useCallback(
     (nextMode: "gps" | "sim") => {
+      setDwell(false);
       setCourseNavMode(nextMode);
       if (nextMode === "gps") {
         startLocation();
@@ -197,10 +238,6 @@ export function useCourseNavigation({
     });
   }, [courseNavRoute, courseNavSimMeters]);
 
-  const handleCycleSimSpeed = useCallback(() => {
-    setCourseNavSimSpeed((cur) => (cur === 1 ? 3 : cur === 3 ? 8 : 1));
-  }, []);
-
   const handleRecenterNavCamera = useCallback(() => {
     setCourseNavFollowCamera(true);
     if (courseNavState) {
@@ -216,21 +253,18 @@ export function useCourseNavigation({
     (delta: -1 | 1) => {
       if (!courseNavRoute || !courseNavState) return;
       if (courseNavMode === "sim") {
-        const targetIdx = Math.min(
-          Math.max(0, courseNavState.nextStopIndex + delta),
-          courseNavRoute.stops.length - 1,
-        );
-        const stop = courseNavRoute.stops[targetIdx];
-        if (stop) {
-          const m = Math.max(0, stop.alongMeters - 28);
-          courseNavPrevAlongRef.current = m;
-          setCourseNavSimMeters(m);
-        }
+        const points = courseNavRoute.stops.map((stop) => stop.alongMeters);
+        const target =
+          delta === 1
+            ? points.find((m) => m > courseNavSimMeters + 0.1)
+            : points.reverse().find((m) => m < courseNavSimMeters - 0.1);
+        setCourseNavSimPlaying(false);
+        seek(target ?? (delta === 1 ? courseNavRoute.totalMeters : 0));
       } else {
         setCourseNavManualStopOffset((cur) => cur + delta);
       }
     },
-    [courseNavMode, courseNavRoute, courseNavState],
+    [courseNavMode, courseNavRoute, courseNavState, courseNavSimMeters, seek],
   );
 
   const handleJumpToNavStop = useCallback(
@@ -238,13 +272,21 @@ export function useCourseNavigation({
       if (!courseNavRoute) return;
       const stop = courseNavRoute.stops[stopIndex];
       if (!stop) return;
+      if (courseNavMode === "sim") {
+        setCourseNavSimPlaying(false);
+        seek(stop.alongMeters);
+      }
       setCourseNavFollowCamera(false);
       mapRef.current?.centerOn(stop.lat, stop.lon, 16);
     },
-    [courseNavRoute, mapRef],
+    [courseNavRoute, mapRef, courseNavMode, seek],
   );
 
   return {
+    simMode,
+    setSimMode,
+    seekMap,
+    simKmh: courseNavSimPlaying && !dwell && leg && simMode !== "stops" ? leg.mps * 3.6 : 0,
     courseNavRoute,
     courseNavMode,
     courseNavSimPlaying,
@@ -259,7 +301,7 @@ export function useCourseNavigation({
     startCourseNavigation,
     handleNavModeChange,
     handleToggleSimPlay,
-    handleCycleSimSpeed,
+    setCourseNavSimSpeed,
     handleRecenterNavCamera,
     handleTogglePunctualityMode,
     handleStepNavStop,

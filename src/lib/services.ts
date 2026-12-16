@@ -45,8 +45,8 @@ const OSM_LIGHT: TileSource = {
   maxZoom: 19,
 };
 
-export const TILES: Record<"osm" | "light" | "dark" | "satellite", TileSource> = {
-  /** Legacy id kept for stored preferences; renders the same tiles as "light". */
+export const TILES: Record<"osm" | "light" | "dark" | "satellite" | "training", TileSource> = {
+  training: OSM_LIGHT,
   osm: OSM_LIGHT,
   light: OSM_LIGHT,
   dark: {

@@ -22,6 +22,47 @@ export function registerServiceWorker(): void {
       const swUrl = `${import.meta.env.BASE_URL}sw.js`;
       void navigator.serviceWorker
         .register(swUrl, { scope: import.meta.env.BASE_URL })
+        .then((registration) => {
+          const offer = () => {
+            if (
+              !registration.waiting ||
+              !navigator.serviceWorker.controller ||
+              document.getElementById("mapa-update")
+            )
+              return;
+            const banner = document.createElement("aside");
+            banner.id = "mapa-update";
+            banner.setAttribute("role", "status");
+            banner.className =
+              "fixed bottom-3 left-14 right-3 z-[5000] rounded-xl bg-surface p-3 text-body text-ink shadow-xl sm:max-w-sm";
+            banner.textContent = "Dostępna jest nowa wersja Mapa2. Aktualizacja przeładuje stronę.";
+            const apply = document.createElement("button");
+            apply.textContent = "Aktualizuj teraz";
+            apply.className = "mt-2 rounded-lg bg-brand p-2 text-on-brand";
+            const later = document.createElement("button");
+            later.textContent = "Później";
+            later.className = "ml-2 p-2";
+            later.onclick = () => banner.remove();
+            apply.onclick = () => {
+              if (!registration.waiting) {
+                window.location.reload();
+                return;
+              }
+              navigator.serviceWorker.addEventListener(
+                "controllerchange",
+                () => window.location.reload(),
+                { once: true },
+              );
+              registration.waiting.postMessage("ACTIVATE_UPDATE");
+            };
+            banner.append(document.createElement("br"), apply, later);
+            document.body.append(banner);
+          };
+          const watch = () => registration.installing?.addEventListener("statechange", offer);
+          registration.addEventListener("updatefound", watch);
+          watch();
+          offer();
+        })
         .catch(() => {
           // Brak Service Workera nie może psuć aplikacji — działa jak dotychczas.
         });

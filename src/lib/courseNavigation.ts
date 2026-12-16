@@ -538,6 +538,7 @@ export function projectGpsOntoCourse(
   lat: number,
   lon: number,
   prevAlongMeters = 0,
+  preferContinuity = true,
 ): {
   snapped: NavPoint;
   alongMeters: number;
@@ -566,7 +567,7 @@ export function projectGpsOntoCourse(
           ? Math.min(70, (deltaAlong - 1800) * 0.02)
           : 0;
 
-    const score = proj.distMeters + loopBias;
+    const score = proj.distMeters + (preferContinuity ? loopBias : 0);
     if (score < bestScore) {
       bestScore = score;
       bestDist = proj.distMeters;
