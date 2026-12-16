@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-15T02:08:19.786Z",
+  "updated": "2026-12-16T02:29:24.470Z",
   "sources": {
     "walbrzych-full": {
       "url": "https://gtfs.walbrzych.eu/GTFS/ST/GTFS%20(full).zip",
@@ -149,6 +149,24 @@
       "url": "https://api.zbiorkom.live/api6-open/walbrzych/gtfs/default",
       "origin": "zbiorkom.live — skompilowany rozkład (fallback apki)",
       "versions": [
+        {
+          "name": "2026-12-16T02-29-24-221Z_2b3d36f9.zip",
+          "sha256": "2b3d36f948ad1c693295eb67162e4a9355ec7a5a9b108b0a76223c5be0c0e653",
+          "bytes": 806551,
+          "fetchedAt": "2026-12-16T02:29:24.221Z",
+          "lastModified": "Wed, 16 Dec 2026 02:24:21 GMT",
+          "etag": null,
+          "url": "https://api.zbiorkom.live/api6-open/walbrzych/gtfs/default",
+          "origin": "zbiorkom.live — skompilowany rozkład (fallback apki)",
+          "stats": {
+            "routes": 17,
+            "stops": 433,
+            "trips": 1864,
+            "stopTimes": 46050,
+            "calendar": null
+          },
+          "pruned": false
+        },
         {
           "name": "2026-12-14T03-52-19-094Z_730a4f5f.zip",
           "sha256": "730a4f5f44c4fb42d2910a641bab7243d8c402d615e9553e35a07e093f5b86ab",
