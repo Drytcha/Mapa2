@@ -229,10 +229,13 @@ export function splitRouteAtLastPassedStop(
  * Kolejne przystanki przyporządkowane do geometrii w kolejności kursu.
  * Pomaga wybrać właściwą nitkę, gdy autobus wraca tą samą ulicą.
  * Przy niezgodnych danych zwracamy null zamiast narzucać błędny przedział.
+ * `maxOffRouteMeters` można poluzować w edytorze, gdzie ścieżka OSRM może
+ * chwilowo odbiegać od współrzędnych przystanków.
  */
 export function routeStopAnchors(
   path: readonly RoutePoint[],
   stops: ReadonlyArray<{ lat: number; lon: number; sequence?: number }>,
+  maxOffRouteMeters = DEFAULT_MAX_OFF_ROUTE_M,
 ): number[] | null {
   if (path.length < 2 || stops.length < 2) return null;
   const result: number[] = [];
@@ -251,7 +254,7 @@ export function routeStopAnchors(
         best = { index: i, t: p.t, meters: p.meters };
       }
     }
-    if (!best || best.meters > DEFAULT_MAX_OFF_ROUTE_M) return null;
+    if (!best || best.meters > maxOffRouteMeters) return null;
     position = best.index + best.t;
     result.push(best.index);
   }

@@ -91,18 +91,24 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
       "Szczawno",
       "Rusinów",
     ]);
-    const osrm = vi.fn(async () =>
+    const osrm = vi.fn(async (input: string) =>
       Response.json({
         code: "Ok",
         routes: [
           {
             geometry: {
-              coordinates: [
-                [16.1, 50.1],
-                [16.2, 50.5],
-                [16, 51],
-                [16, 50],
-              ],
+              coordinates: input.includes("16.150000,50.300000")
+                ? [
+                    [16.1, 50.1],
+                    [16.15, 50.3],
+                    [16, 51],
+                  ]
+                : [
+                    [16.1, 50.105],
+                    [16.2, 50.5],
+                    [16, 51.005],
+                    [16, 50.005],
+                  ],
             },
           },
         ],
@@ -133,6 +139,30 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
       expect.anything(),
     );
     expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.5, 16.2]);
+
+    // Dragging the road line must send the moved point back to OSRM as a via
+    // waypoint, then replace the visible path with the routed geometry.
+    const routedPath = preview.mock.lastCall?.[0].path;
+    expect(routedPath).toHaveLength(4);
+    osrm.mockClear();
+    const draggedPosition: [number, number] = [50.3, 16.15];
+    await act(async () =>
+      preview.mock.lastCall?.[0].onAdjust({
+        vertex: 1,
+        original: routedPath,
+        position: draggedPosition,
+        path: [routedPath[0], draggedPosition, ...routedPath.slice(1)],
+      }),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    });
+    expect(osrm).toHaveBeenCalledWith(
+      expect.stringContaining("16.150000,50.300000"),
+      expect.anything(),
+    );
+    expect(preview.mock.lastCall?.[0].path).toHaveLength(4);
+
     await byText("Zacznij tutaj");
     expect(preview.mock.lastCall?.[0].points).toHaveLength(2);
     await byText("Cofnij zmianę");
@@ -156,14 +186,14 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
     await reopen();
     await byText("Wznów szkic");
     expect(preview.mock.lastCall?.[0].points[0].name).toBe("Nowa pętla");
-    expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.5, 16.2]);
+    expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.3, 16.15]);
     osrm.mockClear();
     await click("[data-testid=save-local-route]");
     expect(osrm).not.toHaveBeenCalled();
     await reopen();
     await byText("Edytuj · 5");
     expect(preview.mock.lastCall?.[0].points[0].name).toBe("Nowa pętla");
-    expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.5, 16.2]);
+    expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.3, 16.15]);
     await click("[data-testid=new-route-editor] button");
     await byText("Pokaż kursy");
     await byText("05:00 Rusinów");

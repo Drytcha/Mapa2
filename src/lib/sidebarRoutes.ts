@@ -42,6 +42,21 @@ export function newRouteSlugFromPath(pathname: string, base: string): string | n
   return slug;
 }
 
+/**
+ * Odczytuje kod trasy z obu obsługiwanych adresów:
+ * - starszego `/nowe-trasy/<kod>` (Worker / historyczne linki),
+ * - `/nowe-trasy/?slug=<kod>` (działa jako statyczny plik na GitHub Pages).
+ */
+export function newRouteSlugFromUrl(pathname: string, search: string, base: string): string | null {
+  const pathSlug = newRouteSlugFromPath(pathname, base);
+  if (pathSlug) return pathSlug;
+
+  const prefix = `${base.replace(/\/+$/, "")}/${SIDEBAR_PATHS.newRoutes}`;
+  if (pathname.replace(/\/+$/, "") !== prefix) return null;
+  const slug = new URLSearchParams(search).get("slug")?.trim() ?? "";
+  return /^[2-9A-HJKMNP-Z]{6,24}$/.test(slug) ? slug : null;
+}
+
 export function sidebarPath(base: string, view: RoutableView | "home"): string {
   return view === "home" ? base : `${base.replace(/\/+$/, "")}/${SIDEBAR_PATHS[view]}`;
 }

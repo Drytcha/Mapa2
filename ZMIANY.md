@@ -266,8 +266,10 @@ wybiera trasę z listy i ogląda jej przebieg na mapie.
    przystankiem z bazy, więc trasa ma nazwy i da się ją później rozpisać.
 3. „Zapisz i utwórz link” → od razu widać trasę, gotowy link i kod QR („Pobierz QR”
    daje SVG do wydruku).
-4. Każdy z linkiem (`/nowe-trasy/<kod>`) widzi tę samą trasę, ostrzeżenie
-   o braku autoryzacji, listę przystanków i linię na mapie.
+4. Każdy z linkiem (`/nowe-trasy/?slug=<kod>`) widzi tę samą trasę, ostrzeżenie
+   o braku autoryzacji, listę przystanków i linię na mapie. Query string wskazuje
+   istniejący plik statyczny, bo GitHub Pages nie obsługuje dynamicznych ścieżek;
+   starsze linki `/nowe-trasy/<kod>` zachowują fallback.
 
 **Decyzje, które mają znaczenie**
 
@@ -300,15 +302,15 @@ wszystko poza zapisem działa — listy, linki i kody QR.
 
 **Pomiar** (build `VITE_HISTORY_API_URL=self`, trasa Wałbrzych → Świebodzice):
 
-| scenariusz                                 | wynik                                                                                   |
-| ------------------------------------------ | --------------------------------------------------------------------------------------- |
-| wejście z linku `/nowe-trasy/7K3M9QXB2T4A` | baner „NOWE TRASY, NIEAUTORYZOWANE”, trasa, link, kod QR                                |
-| lista tras                                 | 1 karta, grupa „Nowe trasy (nieautoryzowane)”                                           |
-| klik w trasę                               | linia na mapie + 5 numerowanych przystanków, długość 11,1 km                            |
-| rysowanie (planista) + zapis               | 3 przystanki → `POST` z `x-planner-key`, status `nieautoryzowana`, link i QR po zapisie |
-| ponowne kliknięcie tego samego przystanku  | punkt nie dubluje się                                                                   |
-| zapis bez klucza                           | 0 żądań do serwera (blokada w przeglądarce); API: 401                                   |
-| brak sekretu w Workerze                    | 503, trasa nie powstaje                                                                 |
+| scenariusz                                          | wynik                                                                                   |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| wejście z linku `/nowe-trasy/?slug=7K3M9QXB2T4A`    | baner „NOWE TRASY, NIEAUTORYZOWANE”, trasa, link, kod QR                                |
+| lista tras                                          | 1 karta, grupa „Nowe trasy (nieautoryzowane)”                                           |
+| klik w trasę                                        | linia na mapie + 5 numerowanych przystanków, długość 11,1 km                            |
+| rysowanie (planista) + zapis                        | 3 przystanki → `POST` z `x-planner-key`, status `nieautoryzowana`, link i QR po zapisie |
+| ponowne kliknięcie tego samego przystanku           | punkt nie dubluje się                                                                   |
+| zapis bez klucza                                    | 0 żądań do serwera (blokada w przeglądarce); API: 401                                   |
+| brak sekretu w Workerze                             | 503, trasa nie powstaje                                                                 |
 
 Testy: `test:new-routes` (API na fałszywej D1: klucz, status, edycja pod tym
 samym linkiem, 400/401/404/503, link z QR po odświeżeniu) i `test:qr-code`

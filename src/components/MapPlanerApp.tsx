@@ -5,7 +5,7 @@ import {
   SIDEBAR_PATHS,
   canOpenSidebarView,
   isRoutableView,
-  newRouteSlugFromPath,
+  newRouteSlugFromUrl,
   sidebarLocation,
   sidebarUrl,
   sidebarViewFromPath,
@@ -365,14 +365,18 @@ function MapPlanerWorkspace() {
   // Stan panelu bocznego: `useSidebarNavigation` (Zustand). Panel jest jeden
   // dla wszystkich widoków i szerokości ekranu (decyzja `both_mobile`).
   /**
-   * Kod trasy z adresu (`/Mapa2/nowe-trasy/<kod>`). Czytany raz przy starcie,
+   * Kod trasy z adresu (`/Mapa2/nowe-trasy/?slug=<kod>` lub starego `/nowe-trasy/<kod>`). Czytany raz przy starcie,
    * bo to jedyna rzecz, jaką dostaje osoba skanująca QR — bez tego link
    * otwierałby mapę, a nie trasę.
    */
   const [newRouteSlug] = useState<string | null>(() =>
     typeof window === "undefined"
       ? null
-      : newRouteSlugFromPath(window.location.pathname, import.meta.env.BASE_URL),
+      : newRouteSlugFromUrl(
+          window.location.pathname,
+          window.location.search,
+          import.meta.env.BASE_URL,
+        ),
   );
   const [editingOnMap, setEditingOnMap] = useState(false);
   const [customStopName, setCustomStopName] = useState("");
@@ -396,11 +400,13 @@ function MapPlanerWorkspace() {
     let restoring = false;
     const restore = (fromHistory = false) => {
       restoring = true;
-      // Link do konkretnej trasy (`/nowe-trasy/<kod>`) ma otwierać planer tras,
-      // a nie mapę — inaczej osoba po zeskanowaniu QR widzi pustą mapę.
+      // Link do konkretnej trasy (query `?slug=` albo starsza ścieżka `/<kod>`)
+      // ma otwierać planer tras, a nie mapę — inaczej QR pokazałby pustą mapę.
       const target =
         sidebarViewFromPath(window.location.pathname, base) ??
-        (newRouteSlugFromPath(window.location.pathname, base) ? "newRoutes" : null);
+        (newRouteSlugFromUrl(window.location.pathname, window.location.search, base)
+          ? "newRoutes"
+          : null);
       if (target && !canOpenSidebarView(target, isPlanner, isStaff)) {
         window.history.replaceState(
           window.history.state,
