@@ -1,3 +1,5 @@
+import GtfsArchive from "./GtfsArchive";
+import { TripComparison, printComparison } from "./TripComparison";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeftRight,
@@ -23,6 +25,7 @@ import { minutesToClock } from "@/lib/core/time";
 import {
   compareScheduleTrips,
   dayTypeLabel,
+  stopChanges,
   exportScheduleDiffCsv,
   formatYyyymmdd,
   listNsNhPairs,
@@ -295,6 +298,22 @@ export default function ScheduleDiffDialog({
     setExpandedBrigadeKey(null);
   };
 
+  function selectArchive(side: "A" | "B", parsed: ScheduleSourceArchive) {
+    setLineFilter("ALL");
+    setQuery("");
+    setError("");
+    setExpandedBrigadeKey(null);
+    setArchives((prev) => [...prev.filter((x) => x.id !== parsed.id), parsed]);
+    const preferredSvc =
+      [...parsed.services].reverse().find((s) => s.dayType === "RS") ?? parsed.services[0];
+    if (side === "A") {
+      setArchiveIdA(parsed.id);
+      setServiceIdA(preferredSvc.serviceId);
+    } else {
+      setArchiveIdB(parsed.id);
+      setServiceIdB(preferredSvc.serviceId);
+    }
+  }
   const handleTriggerZipUpload = (side: "A" | "B") => {
     pendingUploadTargetRef.current = side;
     fileInputRef.current?.click();
@@ -314,15 +333,7 @@ export default function ScheduleDiffDialog({
       if (!parsed.services.length) {
         throw new Error("Wgrany plik GTFS nie zawiera żadnych aktywnych kursów.");
       }
-      setArchives((prev) => [...prev, parsed]);
-      const preferredSvc = parsed.services.find((s) => s.dayType === "RS") ?? parsed.services[0];
-      if (side === "A") {
-        setArchiveIdA(parsed.id);
-        setServiceIdA(preferredSvc.serviceId);
-      } else {
-        setArchiveIdB(parsed.id);
-        setServiceIdB(preferredSvc.serviceId);
-      }
+      selectArchive(side, parsed);
       onToast?.(
         `Wczytano paczkę ${file.name} (${parsed.services.length} typów rozkładu) jako wersję ${side === "A" ? "starą (A)" : "nową (B)"}.`,
       );
@@ -378,6 +389,10 @@ export default function ScheduleDiffDialog({
     (initialPreset === "ns-nh" && !serviceOptionA && !serviceOptionB),
   );
 
+  const changedStops = useMemo(
+    () => (archiveA && archiveB ? stopChanges(archiveA, archiveB) : []),
+    [archiveA, archiveB],
+  );
   const diff = useMemo(() => {
     if (!archiveA || !archiveB || !serviceOptionA || !serviceOptionB) {
       return null;
@@ -550,6 +565,16 @@ export default function ScheduleDiffDialog({
 
         <div className="ml-auto flex items-center gap-1.5">
           <button
+            disabled={!diff}
+            className="rounded-md border border-line p-1 text-mini"
+            onClick={() => {
+              if (diff && !printComparison(diff))
+                setError("Zezwól na otwieranie okien do wydruku.");
+            }}
+          >
+            Drukuj / PDF
+          </button>
+          <button
             type="button"
             data-testid="schedule-diff-export-csv"
             disabled={!diff}
@@ -578,6 +603,7 @@ export default function ScheduleDiffDialog({
         className="hidden"
       />
 
+      {!loading && <GtfsArchive select={selectArchive} />}
       {loading && !archives.length ? (
         <div
           role="status"
@@ -840,6 +866,16 @@ export default function ScheduleDiffDialog({
               </div>
             )}
 
+            {changedStops.length > 0 && (
+              <details className="max-h-32 overflow-y-auto text-mini">
+                <summary className="cursor-pointer font-bold">
+                  Zmiany w bazie przystanków ({changedStops.length})
+                </summary>
+                {changedStops.map((v) => (
+                  <div key={v}>{v}</div>
+                ))}
+              </details>
+            )}
             {sameSelection && (
               <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-mini font-semibold text-amber-800 dark:text-amber-200">
                 Wybrano ten sam rozkład po obu stronach. Wybierz inny okres (np. 387 vs 388), inny
@@ -1496,6 +1532,7 @@ function TripDiffRow({ item }: { item: TripDiffItem }) {
         )}
       </div>
 
+      <TripComparison item={item} />
       {/* Długość / zmiana km */}
       <div className="metric shrink-0 text-right text-tiny font-bold">
         {item.kind === "added" && nt && (

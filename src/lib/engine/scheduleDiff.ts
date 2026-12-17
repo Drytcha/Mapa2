@@ -22,7 +22,17 @@ import {
   type RawTripDetail,
 } from "./gtfsStore";
 
+export interface DiffStop {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  arrival: number;
+  departure: number;
+}
 export interface ScheduleTripSnapshot {
+  stops?: DiffStop[];
+  path?: [number, number][];
   tripId: string;
   routeShort: string;
   routeColor: string;
@@ -73,6 +83,7 @@ export interface ScheduleSourceArchive {
   services: ScheduleServiceOption[];
   periods: SchedulePeriodOption[];
   tripsByService: Map<string, ScheduleTripSnapshot[]>;
+  stopCatalog?: Map<string, { name: string; lat: number; lon: number }>;
   routeMeta: Map<string, { color: string; textColor: string; longName: string }>;
 }
 
@@ -256,6 +267,7 @@ function buildArchiveIndex(params: {
   toDate: number;
   serviceDates: Map<string, number[]>;
   trips: ScheduleTripSnapshot[];
+  stopCatalog?: Map<string, { name: string; lat: number; lon: number }>;
   routeMeta: Map<string, { color: string; textColor: string; longName: string }>;
 }): ScheduleSourceArchive {
   const tripsByService = new Map<string, ScheduleTripSnapshot[]>();
@@ -369,6 +381,7 @@ function buildArchiveIndex(params: {
     services,
     periods,
     tripsByService,
+    stopCatalog: params.stopCatalog,
     routeMeta: params.routeMeta,
   };
 }
@@ -413,6 +426,18 @@ export async function loadCurrentScheduleArchive(): Promise<ScheduleSourceArchiv
       : trip.operatorKey || "";
 
     return {
+      path: trip.shapeId ? store.base.shapesById.get(trip.shapeId) : undefined,
+      stops: (store.base.rawStopTimesByTrip.get(trip.rawTripId) ?? []).map((s) => {
+        const r = store.base.stopsById.get(s.stopId);
+        return {
+          id: s.stopId,
+          name: r?.name ?? s.stopId,
+          lat: r?.lat ?? 0,
+          lon: r?.lon ?? 0,
+          arrival: s.arrivalMinutes,
+          departure: s.departureMinutes,
+        };
+      }),
       tripId: trip.rawTripId,
       routeShort: trip.routeShort.trim().toUpperCase(),
       routeColor: route?.color ?? meta?.color ?? "#0d4f3b",
@@ -439,6 +464,7 @@ export async function loadCurrentScheduleArchive(): Promise<ScheduleSourceArchiv
     fromDate: store.base.feedStartDate,
     toDate: store.base.feedEndDate,
     serviceDates,
+    stopCatalog: store.base.stopsById,
     trips: store.base.rawTrips.map(toSnapshot),
     routeMeta,
   });
@@ -591,6 +617,7 @@ export function parseExternalGtfsZipForDiff(
     });
   }
 
+  const paths = new Map<string, [number, number][]>();
   const shapeLenById = new Map<string, number>();
   if (shapesRows.length) {
     const ptsByShape = new Map<string, Array<{ seq: number; lat: number; lon: number }>>();
@@ -606,6 +633,7 @@ export function parseExternalGtfsZipForDiff(
     for (const [shapeId, list] of ptsByShape) {
       list.sort((a, b) => a.seq - b.seq);
       const coords = list.map((p): [number, number] => [p.lat, p.lon]);
+      paths.set(shapeId, coords);
       shapeLenById.set(shapeId, Math.round(polylineLengthMeters(coords)));
     }
   }
@@ -670,6 +698,18 @@ export function parseExternalGtfsZipForDiff(
     );
 
     trips.push({
+      path: paths.get(t.shape_id),
+      stops: stops.map((s) => {
+        const r = stopById.get(s.stopId);
+        return {
+          id: s.stopId,
+          name: r?.name ?? s.stopId,
+          lat: r?.lat ?? 0,
+          lon: r?.lon ?? 0,
+          arrival: s.arrMin,
+          departure: s.depMin,
+        };
+      }),
       tripId: t.trip_id,
       routeShort,
       routeColor: route?.color ?? "#0d4f3b",
@@ -693,6 +733,7 @@ export function parseExternalGtfsZipForDiff(
   const toDate = Number(fi?.feed_end_date) || maxDate;
 
   return buildArchiveIndex({
+    stopCatalog: stopById,
     id: `zip:${fileName}:${Date.now()}`,
     label: `Plik: ${fileName}`,
     feedVersion: fi?.feed_version || fileName,
@@ -963,15 +1004,48 @@ function buildDiffItem(
     newTrip.endMinutes - newTrip.startMinutes - (oldTrip.endMinutes - oldTrip.startMinutes);
   const lengthDeltaMeters = newTrip.lengthMeters - oldTrip.lengthMeters;
   const stopCountDelta = newTrip.stopCount - oldTrip.stopCount;
-  const timeChanged = departureDeltaMin !== 0 || arrivalDeltaMin !== 0;
+  const a = oldTrip.stops,
+    b = newTrip.stops;
+  const intermediate = !!(
+    a &&
+    b &&
+    a.some(
+      (s, i) => s.id === b[i]?.id && (s.arrival !== b[i].arrival || s.departure !== b[i].departure),
+    )
+  );
+  const timeChanged = intermediate || departureDeltaMin !== 0 || arrivalDeltaMin !== 0;
   const routeChanged =
+    !!(
+      a &&
+      b &&
+      (a.length !== b.length ||
+        a.some(
+          (s, i) =>
+            s.id !== b[i]?.id ||
+            s.name !== b[i]?.name ||
+            s.lat !== b[i]?.lat ||
+            s.lon !== b[i]?.lon,
+        ))
+    ) ||
+    !!(
+      oldTrip.path &&
+      newTrip.path &&
+      (oldTrip.path.length !== newTrip.path.length ||
+        oldTrip.path.some(
+          ([x, y], i) => x !== newTrip.path?.[i]?.[0] || y !== newTrip.path?.[i]?.[1],
+        ))
+    ) ||
     !stopKeysEqual(oldTrip.firstStopName, newTrip.firstStopName) ||
     !stopKeysEqual(oldTrip.lastStopName, newTrip.lastStopName) ||
     stopCountDelta !== 0;
   const brigadeChanged = oldTrip.kursowkaCode !== newTrip.kursowkaCode;
 
   const actualKind: TripDiffKind =
-    timeChanged || routeChanged || brigadeChanged || Math.abs(lengthDeltaMeters) >= 150
+    oldTrip.operatorKey !== newTrip.operatorKey ||
+    timeChanged ||
+    routeChanged ||
+    brigadeChanged ||
+    Math.abs(lengthDeltaMeters) >= 150
       ? "changed"
       : "unchanged";
 
@@ -1482,6 +1556,10 @@ export function exportScheduleDiffCsv(diff: ScheduleDiffResult): string {
       "Trasa (stary)",
       "Trasa (nowy)",
       "Różnica km",
+      "Operator A",
+      "Operator B",
+      "Przebieg A",
+      "Przebieg B",
     ]
       .map(csvCell)
       .join(";"),
@@ -1501,6 +1579,10 @@ export function exportScheduleDiffCsv(diff: ScheduleDiffResult): string {
         t.oldTrip ? `${t.oldTrip.firstStopName} → ${t.oldTrip.lastStopName}` : "—",
         t.newTrip ? `${t.newTrip.firstStopName} → ${t.newTrip.lastStopName}` : "—",
         (t.lengthDeltaMeters / 1000).toFixed(2).replace(".", ","),
+        t.oldTrip?.operatorKey ?? "",
+        t.newTrip?.operatorKey ?? "",
+        stopSummary(t.oldTrip),
+        stopSummary(t.newTrip),
       ]
         .map(csvCell)
         .join(";"),
@@ -1508,4 +1590,36 @@ export function exportScheduleDiffCsv(diff: ScheduleDiffResult): string {
   }
 
   return `\uFEFF${lines.join("\r\n")}`;
+}
+
+export function stopSummary(t: ScheduleTripSnapshot | null) {
+  return (
+    t?.stops
+      ?.map(
+        (s) => `${s.name} [${s.id}] ${minutesToClock(s.arrival)}/${minutesToClock(s.departure)}`,
+      )
+      .join(" → ") ?? ""
+  );
+}
+
+export function stopChanges(a: ScheduleSourceArchive, b: ScheduleSourceArchive) {
+  const old = a.stopCatalog,
+    next = b.stopCatalog;
+  const result: string[] = [];
+  if (!old || !next || a === b) return result;
+  for (const [id, s] of old) {
+    const n = next.get(id);
+    if (!n) result.push(`− ${s.name} (${id})`);
+    else if (s.name !== n.name || s.lat !== n.lat || s.lon !== n.lon)
+      result.push(
+        `${id}: ${s.name} → ${n.name} · przesunięcie ${Math.round(
+          polylineLengthMeters([
+            [s.lat, s.lon],
+            [n.lat, n.lon],
+          ]),
+        )} m`,
+      );
+  }
+  for (const [id, s] of next) if (!old.has(id)) result.push(`+ ${s.name} (${id})`);
+  return result;
 }

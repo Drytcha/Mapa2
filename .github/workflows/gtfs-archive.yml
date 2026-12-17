@@ -1,0 +1,27 @@
+name: Archiwum GTFS Wałbrzych
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/gtfs-archive.yml', 'scripts/archive-gtfs.py']
+permissions:
+  contents: write
+concurrency: gtfs-archive
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test duplikatów i odzyskiwania katalogu
+        run: python3 scripts/test-archive-gtfs.py
+      - name: Pobierz tylko pełną paczkę (bez awaryjnego GTFS.zip)
+        run: curl -kfS --retry 3 --max-time 180 --max-filesize 60000000 'https://gtfs.walbrzych.eu/GTFS/ST/GTFS%20(full).zip' -o /tmp/feed.zip
+      - name: Sprawdź zawartość i uaktualnij katalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/archive-gtfs.py /tmp/feed.zip
