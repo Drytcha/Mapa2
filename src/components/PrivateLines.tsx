@@ -113,7 +113,7 @@ export default function PrivateLines({ base, initialKey }: { base: string; initi
     F(true);
   }
   return (
-    <details className="rounded-xl border p-3 text-sm">
+    <details className="rounded-xl border p-3 text-2sm">
       <summary className="cursor-pointer font-bold">Zamknięta baza linii · Planista</summary>
       <fieldset
         disabled={busy}
