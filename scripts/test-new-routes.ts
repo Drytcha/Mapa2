@@ -37,8 +37,10 @@ import {
   dedupeRoutePoints,
   formatRouteLength,
   isDegenerateRoute,
+  routeLengthMeters,
 } from "../src/lib/newRouteGeometry";
 import { buildNewRoutePdfData } from "../src/lib/newRoutePdf";
+import { waypointProgress } from "../src/lib/waypointProgress";
 import { DEFAULT_PDF_OPTIONS, getPdfLayout, splitPdfStopColumns } from "../src/lib/printLayout";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -216,6 +218,16 @@ assert.match(
   pdfRendererSource,
   /splitPdfStopColumns\(stops, availableHeight\)/,
   "lista przystanków w PDF mieści się w maksymalnie dwóch kolumnach jednej strony",
+);
+assert.match(
+  pdfRendererSource,
+  /compactMapHeader = documentContext\?\.stopListStyle === "stops"/,
+  "pierwsza strona listy przystanków pomija duży nagłówek nad mapą",
+);
+assert.match(
+  pdfRendererSource,
+  /const distanceText = `\$\{kmValue\(segmentDistance\)\} \/ \$\{kmValue\(currentDistance\)\}`/,
+  "przy przystanku drukuje kilometraż od poprzedniego oraz narastająco",
 );
 // Planista rysuje; każdy może oglądać.
 assert.match(panel, /isPlanner && \(/, "tworzenie tylko dla planisty");
@@ -727,6 +739,39 @@ assert.equal(printData.documentContext.fileNameStart, "nowa-trasa-30");
 assert.equal(printData.documentContext.fileNameDestination, "Linia 30");
 assert.equal(printData.documentContext.allowNonRoadRoute, true);
 
+const mileageRoute = {
+  ...printableRoute,
+  points: [
+    { name: "Początek", lat: 50.79, lon: 16.28, stopId: "start" },
+    { name: "Środek", lat: 50.8, lon: 16.29, stopId: "middle" },
+    { name: "Koniec", lat: 50.81, lon: 16.3, stopId: "end" },
+  ],
+};
+const mileagePath: [number, number][] = [
+  [50.79, 16.28],
+  [50.795, 16.285],
+  [50.8, 16.29],
+  [50.805, 16.295],
+  [50.81, 16.3],
+];
+const mileagePrintData = buildNewRoutePdfData(mileageRoute, mileagePath);
+assert.ok(mileagePrintData, "PDF ma dane dla trasy z trzema przystankami");
+const expectedFirstLeg = routeLengthMeters(mileagePath.slice(0, 3));
+const expectedSecondLeg = routeLengthMeters(mileagePath.slice(2));
+assert.ok(mileagePrintData.route.legs, "PDF zachowuje odległości między przystankami");
+assert.ok(Math.abs(mileagePrintData.route.legs[0].distance - expectedFirstLeg) < 0.1);
+assert.ok(Math.abs(mileagePrintData.route.legs[1].distance - expectedSecondLeg) < 0.1);
+const mileageProgress = waypointProgress(
+  mileagePrintData.route,
+  mileagePrintData.waypoints,
+  mileagePrintData.metrics,
+);
+assert.ok(Math.abs((mileageProgress[1].distance ?? 0) - expectedFirstLeg) < 0.1);
+assert.ok(
+  Math.abs((mileageProgress[2].distance ?? 0) - (expectedFirstLeg + expectedSecondLeg)) < 0.1,
+  "kilometraż narastający odpowiada długości trasy do każdego przystanku",
+);
+
 const compactStops = Array.from({ length: 64 }, (_, index) => ({
   value: index + 1,
   height: 6.2,
@@ -775,6 +820,20 @@ assert.deepEqual(
     getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a3" }, paperCoords).height,
   ],
   [297, 420],
+);
+const defaultMapLayout = getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a4" }, paperCoords);
+const compactMapLayout = getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a4" }, paperCoords, {
+  compactMapHeader: true,
+});
+assert.equal(
+  compactMapLayout.map.y,
+  20,
+  "mapa w PDF nowej trasy zaczyna się przy górnym marginesie",
+);
+assert.equal(
+  compactMapLayout.map.height,
+  defaultMapLayout.map.height + 29,
+  "pominięcie nagłówka zwiększa mapę o 29 mm",
 );
 
 {
