@@ -39,7 +39,7 @@ import {
   isDegenerateRoute,
 } from "../src/lib/newRouteGeometry";
 import { buildNewRoutePdfData } from "../src/lib/newRoutePdf";
-import { DEFAULT_PDF_OPTIONS, getPdfLayout } from "../src/lib/printLayout";
+import { DEFAULT_PDF_OPTIONS, getPdfLayout, splitPdfStopColumns } from "../src/lib/printLayout";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
@@ -196,6 +196,26 @@ assert.match(
   pdfRendererSource,
   /stopListStyle === "stops"/,
   "PDF rysuje numery dla kolejności przystanków",
+);
+assert.match(
+  pdfRendererSource,
+  /image\.crossOrigin = "anonymous"/,
+  "podkład PDF ładuje kafle w trybie CORS obsługiwanym przez img-src",
+);
+assert.match(
+  pdfRendererSource,
+  /loadMapTileImage\(url, controller\.signal\)/,
+  "renderowanie PDF rysuje bezpośrednio kafle z new Image",
+);
+assert.doesNotMatch(
+  pdfRendererSource,
+  /fetch\(url, \{ mode: "cors"/,
+  "kafle PDF nie omijają img-src przez fetch blokowany przez connect-src",
+);
+assert.match(
+  pdfRendererSource,
+  /splitPdfStopColumns\(stops, availableHeight\)/,
+  "lista przystanków w PDF mieści się w maksymalnie dwóch kolumnach jednej strony",
 );
 // Planista rysuje; każdy może oglądać.
 assert.match(panel, /isPlanner && \(/, "tworzenie tylko dla planisty");
@@ -706,6 +726,33 @@ assert.equal(printData.documentContext.heading, "NOWA TRASA — NIEAUTORYZOWANA"
 assert.equal(printData.documentContext.fileNameStart, "nowa-trasa-30");
 assert.equal(printData.documentContext.fileNameDestination, "Linia 30");
 assert.equal(printData.documentContext.allowNonRoadRoute, true);
+
+const compactStops = Array.from({ length: 64 }, (_, index) => ({
+  value: index + 1,
+  height: 6.2,
+}));
+const [leftStopColumn, rightStopColumn] = splitPdfStopColumns(compactStops, 205);
+assert.equal(leftStopColumn.length + rightStopColumn.length, compactStops.length);
+assert.deepEqual(
+  [...leftStopColumn, ...rightStopColumn].map(({ value }) => value),
+  compactStops.map(({ value }) => value),
+  "kolumny zachowują kolejność przystanków",
+);
+assert.ok(
+  leftStopColumn.reduce((height, stop) => height + stop.height, 0) <= 205 &&
+    rightStopColumn.reduce((height, stop) => height + stop.height, 0) <= 205,
+  "64 kompaktowe przystanki mieszczą się na jednej stronie A4 w dwóch kolumnach",
+);
+assert.throws(
+  () =>
+    splitPdfStopColumns(
+      Array.from({ length: 70 }, () => ({ value: 1, height: 6.2 })),
+      205,
+    ),
+  /nie mieści się na jednej stronie/,
+  "układ nie przepełnia strony przy zbyt wysokich wierszach",
+);
+
 assert.equal(
   buildNewRoutePdfData(printableRoute, [[50.79, 16.28]]),
   null,

@@ -8,7 +8,12 @@ import {
 } from "../config/branding";
 import { formatBrigadeTitle } from "./brigade";
 import { formatDistance, formatDuration } from "./geo";
-import { createMapProjection, getPdfLayout, type PdfOptions } from "./printLayout";
+import {
+  createMapProjection,
+  getPdfLayout,
+  splitPdfStopColumns,
+  type PdfOptions,
+} from "./printLayout";
 import { TILES } from "./services";
 import type { BrigadeInfo, ProfileMetrics, RouteData, VehicleId, Waypoint } from "./types";
 import { printKilometres, waypointProgress } from "./waypointProgress";
@@ -46,6 +51,38 @@ const clean = (value: string) => value.replace(/[\u0000-\u001f\u007f]/g, " ").sl
 const checkAbort = (signal?: AbortSignal) => {
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
 };
+
+function loadMapTileImage(url: string, signal: AbortSignal): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.decoding = "async";
+    let settled = false;
+    const cleanup = () => {
+      signal.removeEventListener("abort", onAbort);
+      image.onload = null;
+      image.onerror = null;
+    };
+    const finish = (callback: () => void) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      callback();
+    };
+    const onAbort = () => {
+      finish(() => reject(new DOMException("Aborted", "AbortError")));
+      image.removeAttribute("src");
+    };
+    image.onload = () => finish(() => resolve(image));
+    image.onerror = () => finish(() => reject(new Error("Kafel mapy jest niedostępny.")));
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+    image.src = url;
+  });
+}
 
 async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout>) {
   const { route, waypoints, options, signal, onProgress } = input;
@@ -96,8 +133,10 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
     }
     const controller = new AbortController();
     const cancel = () => controller.abort();
-    signal?.addEventListener("abort", cancel, { once: true });
+    if (signal?.aborted) controller.abort();
+    else signal?.addEventListener("abort", cancel, { once: true });
     const timeout = setTimeout(cancel, 16000);
+    const layers = [TILES.light.base, ...(TILES.light.labels ? [TILES.light.labels] : [])];
     let completed = 0;
     const loadLayer = async (template: string) => {
       let next = 0;
@@ -112,10 +151,7 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
               .replace("{x}", String(x))
               .replace("{y}", String(tile.y));
             try {
-              const response = await fetch(url, { mode: "cors", signal: controller.signal });
-              if (!response.ok) throw new Error("Tile unavailable");
-              const blob = await response.blob();
-              const image = await createImageBitmap(blob);
+              const image = await loadMapTileImage(url, controller.signal);
               ctx.drawImage(
                 image,
                 tile.x * tileSize - projection.origin[0],
@@ -123,20 +159,20 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
                 tileSize + 0.5,
                 tileSize + 0.5,
               );
-              image.close();
             } catch {
               checkAbort(signal);
               missingTiles += 1;
             }
             completed += 1;
-            onProgress?.(`Przygotowuję podkład mapy (${completed}/${tiles.length * 2})...`);
+            onProgress?.(
+              `Przygotowuję podkład mapy (${completed}/${tiles.length * layers.length})...`,
+            );
           }
         }),
       );
     };
     try {
-      await loadLayer(TILES.light.base);
-      if (TILES.light.labels) await loadLayer(TILES.light.labels);
+      for (const layer of layers) await loadLayer(layer);
     } finally {
       clearTimeout(timeout);
       signal?.removeEventListener("abort", cancel);
@@ -349,64 +385,104 @@ export async function createRoutePdf(input: PdfInput) {
     const endX = width - margin;
     if (documentContext?.stopListStyle === "stops") {
       const heading = documentContext.stopListHeading ?? `Przystanki (${waypoints.length})`;
-      const stopPage = (continuation = false) => {
-        newSectionPage(`${heading}${continuation ? " (cd.)" : ""}`);
-        doc.setFillColor("#edf1e9");
-        doc.rect(margin, 35, contentWidth, 10, "F");
-        doc.setTextColor("#4d6254");
-        doc.setFontSize(8);
-        doc.text("Nr.", margin + 1, 41);
-        doc.text("Przystanek", margin + 12, 41);
-        doc.text("Współrzędne", endX - 1, 41, { align: "right" });
-        y = 53;
-      };
-      stopPage();
+      newSectionPage(heading);
+      y = 49;
+
       const note = documentContext.routeNote?.trim();
       if (note) {
-        const lines = doc.splitTextToSize(clean(note), contentWidth - 18) as string[];
-        let offset = 0;
-        do {
-          if (bottom - y < 13) stopPage(true);
-          const capacity = Math.max(1, Math.floor((bottom - y - 4) / 4.4));
-          const part = lines.slice(offset, offset + capacity);
-          doc.setTextColor("#0d4f3b");
-          doc.setFontSize(9);
-          doc.text(offset === 0 ? "Opis:" : "cd.", margin + 1, y);
-          doc.setTextColor("#13221b");
-          doc.setFontSize(9.5);
-          doc.text(part, margin + 13, y, { lineHeightFactor: 1.3 });
-          y += Math.max(13, part.length * 4.4 + 4);
-          offset += part.length;
-        } while (offset < lines.length);
+        const allNoteLines = doc.splitTextToSize(clean(note), contentWidth - 19) as string[];
+        const noteLines = allNoteLines.slice(0, 2);
+        if (allNoteLines.length > noteLines.length && noteLines.length > 0) {
+          noteLines[noteLines.length - 1] = `${noteLines[noteLines.length - 1].trimEnd()}…`;
+        }
+        doc.setTextColor("#0d4f3b");
+        doc.setFontSize(7.5);
+        doc.text("Opis:", margin + 1, y + 3);
+        doc.setTextColor("#13221b");
+        doc.setFontSize(7.5);
+        doc.text(noteLines, margin + 13, y + 3, { lineHeightFactor: 1.15 });
+        y += noteLines.length * 3.3 + 2;
         doc.setDrawColor("#e3e9e0");
-        doc.line(margin, y - 4, endX, y - 4);
+        doc.line(margin, y - 1, endX, y - 1);
+        y += 1;
       }
-      waypoints.forEach((point, index) => {
-        const stopLabel = point.sometimes ? `${point.label} · Czasami` : point.label;
-        const lines = doc.splitTextToSize(clean(stopLabel), contentWidth - 68) as string[];
-        let offset = 0;
-        do {
-          if (bottom - y < 14) stopPage(true);
-          const capacity = Math.max(1, Math.floor((bottom - y - 5) / 4.5));
-          const part = lines.slice(offset, offset + capacity);
-          const rowHeight = Math.max(14, part.length * 4.5 + 5);
-          doc.setFontSize(9);
+
+      const availableHeight = bottom - y;
+      const columnCount = waypoints.length * 6.2 > availableHeight - 0.1 ? 2 : 1;
+      const gutter = columnCount === 2 ? 4 : 0;
+      const columnWidth = (contentWidth - gutter) / columnCount;
+      const leftColumnX = margin;
+      const rightColumnX = margin + columnWidth + gutter;
+      doc.setFillColor("#edf1e9");
+      doc.rect(margin, 35, contentWidth, 10, "F");
+      doc.setTextColor("#4d6254");
+      doc.setFontSize(7.5);
+      for (const x of columnCount === 2 ? [leftColumnX, rightColumnX] : [leftColumnX]) {
+        doc.text("Nr. / przystanek", x + 1, 41);
+        doc.text("Współrzędne", x + columnWidth - 1, 41, { align: "right" });
+      }
+
+      const rowsPerColumn = Math.ceil(waypoints.length / columnCount);
+      const rowHeight = Math.min(6.2, (availableHeight - 0.1) / rowsPerColumn);
+      const stops = waypoints.map((point, index) => ({
+        value: {
+          point,
+          index,
+          label: point.sometimes ? `${point.label} · Czasami` : point.label,
+        },
+        height: rowHeight,
+      }));
+      const [leftColumn, rightColumn] =
+        columnCount === 2
+          ? splitPdfStopColumns(stops, availableHeight)
+          : [stops, [] as typeof stops];
+      const stopFontSize = Math.min(7.2, rowHeight * 1.08);
+      const coordinateFontSize = Math.max(0.8, Math.min(6, stopFontSize - 0.8));
+      const coordinateWidth = Math.min(31, columnWidth * 0.42);
+      const drawStopName = (label: string, x: number, baseline: number, maxWidth: number) => {
+        const characters = Array.from(clean(label).trim());
+        let display = characters.join("");
+        let fontSize = stopFontSize;
+        doc.setFontSize(fontSize);
+        while (doc.getTextWidth(display) > maxWidth && fontSize > 4.5) {
+          fontSize = Math.max(4.5, fontSize - 0.25);
+          doc.setFontSize(fontSize);
+        }
+        if (doc.getTextWidth(display) > maxWidth) {
+          while (characters.length > 0 && doc.getTextWidth(`${characters.join("")}…`) > maxWidth) {
+            characters.pop();
+          }
+          display = `${characters.join("").trimEnd()}…`;
+        }
+        doc.text(display, x, baseline);
+      };
+      const drawColumn = (column: typeof stops, x: number) => {
+        let rowY = y;
+        for (const { value, height: itemHeight } of column) {
+          const baseline = rowY + itemHeight * 0.68;
+          const coordinate = `${value.point.lat.toFixed(6)}, ${value.point.lon.toFixed(6)}`;
+          const coordinateX = x + columnWidth - 1;
+          const nameX = x + 8;
+          const nameWidth = columnWidth - 8 - coordinateWidth - 2;
+
           doc.setTextColor("#0d4f3b");
-          doc.text(offset === 0 ? String(index + 1) : "cd.", margin + 1, y);
+          doc.setFontSize(stopFontSize);
+          doc.text(String(value.index + 1), x + 1, baseline);
           doc.setTextColor("#13221b");
-          doc.setFontSize(9.5);
-          doc.text(part, margin + 12, y, { lineHeightFactor: 1.3 });
-          doc.setFontSize(8);
+          drawStopName(value.label, nameX, baseline, nameWidth);
           doc.setTextColor("#68776c");
-          doc.text(`${point.lat.toFixed(6)}, ${point.lon.toFixed(6)}`, endX - 1, y, {
-            align: "right",
-          });
-          y += rowHeight;
+          doc.setFontSize(coordinateFontSize);
+          while (doc.getTextWidth(coordinate) > coordinateWidth && doc.getFontSize() > 4.2) {
+            doc.setFontSize(Math.max(4.2, doc.getFontSize() - 0.25));
+          }
+          doc.text(coordinate, coordinateX, baseline, { align: "right" });
           doc.setDrawColor("#e3e9e0");
-          doc.line(margin, y - 4, endX, y - 4);
-          offset += part.length;
-        } while (offset < lines.length);
-      });
+          doc.line(x, rowY + itemHeight - 0.2, x + columnWidth, rowY + itemHeight - 0.2);
+          rowY += itemHeight;
+        }
+      };
+      drawColumn(leftColumn, leftColumnX);
+      if (columnCount === 2) drawColumn(rightColumn, rightColumnX);
     } else {
       const coordinatesX = endX - 109;
       const distanceRight = endX - 36;
