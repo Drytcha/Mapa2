@@ -225,7 +225,7 @@ export default function PrivateLines({
       </summary>
       <fieldset
         disabled={busy}
-        className="mt-3 grid min-w-0 gap-2 [&_button]:rounded-lg [&_button]:border [&_button]:p-2 [&_input]:min-w-0 [&_input]:rounded-lg [&_input]:bg-canvas [&_input]:border [&_input]:p-2"
+        className="mt-3 grid min-w-0 gap-2 [&_button:not([aria-roledescription])]:rounded-lg [&_button:not([aria-roledescription])]:border [&_button:not([aria-roledescription])]:p-2 [&_input]:min-w-0 [&_input]:rounded-lg [&_input]:bg-canvas [&_input]:border [&_input]:p-2"
       >
         {!draft &&
           backup.records.map(({ id, value }) => (

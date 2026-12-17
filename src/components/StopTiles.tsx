@@ -15,18 +15,22 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical } from "lucide-react";
+import { GripVertical, Ellipsis } from "lucide-react";
 
 function Tile({
   id,
   index,
   name,
+  time,
+  sometimes,
   children,
   testId,
 }: {
   id: string;
   index: number;
   name: string;
+  time?: string;
+  sometimes?: boolean;
   children: ReactNode;
   testId?: string;
 }) {
@@ -44,7 +48,7 @@ function Tile({
       ref={setNodeRef}
       data-testid={testId}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`relative min-w-0 rounded-xl border bg-surface p-2 text-2sm ${isDragging ? "z-10 border-brand shadow-xl ring-2 ring-brand" : "border-line"}`}
+      className={`relative min-w-0 rounded-md border bg-surface text-mini ${isDragging ? "z-10 border-brand shadow-xl ring-2 ring-brand" : "border-line"}`}
     >
       <button
         type="button"
@@ -52,19 +56,46 @@ function Tile({
         {...attributes}
         {...listeners}
         aria-label={`Przeciągnij przystanek ${index + 1}: ${name}`}
-        className="flex min-h-11 w-full touch-none select-none items-center gap-2 rounded-lg bg-raised px-2 py-2 text-left font-bold text-ink cursor-grab active:cursor-grabbing"
+        className="flex h-7 w-[calc(100%-2rem)] touch-none select-none items-center gap-1 rounded-md pl-1 text-left font-semibold text-ink cursor-grab active:cursor-grabbing"
       >
-        <GripVertical className="h-5 w-5 shrink-0 text-mute" />
-        <span className="metric grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-brand-soft px-1 text-brand-ink">
+        <GripVertical className="h-3.5 w-3.5 shrink-0 text-mute" />
+        <span className="metric grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-brand-soft px-1 text-brand-ink">
           {index + 1}
         </span>
-        <span className="min-w-0 break-words">{name}</span>
+        <span className="min-w-0 flex-1 truncate" title={name}>
+          {name}
+        </span>
+        {sometimes && (
+          <span className="shrink-0 text-brand-ink" title="Czasami" aria-label="Czasami">
+            *
+          </span>
+        )}
+        {time && <span className="metric shrink-0 text-mute">{time}</span>}
       </button>
-      <div className="mt-1 flex flex-wrap items-center justify-end gap-2">{children}</div>
+      <details>
+        <summary
+          className="absolute right-0 top-0 flex h-7 w-8 cursor-pointer list-none items-center justify-center rounded-md text-mute hover:bg-raised [&::-webkit-details-marker]:hidden"
+          aria-label={`Opcje przystanku ${index + 1}: ${name}`}
+        >
+          <Ellipsis className="h-4 w-4" />
+        </summary>
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line p-2">
+          <b className="w-full break-words">{name}</b>
+          {children}
+        </div>
+      </details>
     </li>
   );
 }
-export default function StopTiles<T extends { name: string; id?: string; stopId?: string | null }>({
+export default function StopTiles<
+  T extends {
+    name: string;
+    time?: string;
+    sometimes?: boolean;
+    id?: string;
+    stopId?: string | null;
+  },
+>({
   items,
   onChange,
   children,
@@ -120,9 +151,17 @@ export default function StopTiles<T extends { name: string; id?: string; stopId?
         }}
       >
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-          <ol className="grid min-w-0 gap-2">
+          <ol className="grid min-w-0 gap-0.5">
             {items.map((item, i) => (
-              <Tile key={ids[i]} id={ids[i]} index={i} name={item.name} testId={testId}>
+              <Tile
+                key={ids[i]}
+                id={ids[i]}
+                index={i}
+                name={item.name}
+                time={item.time}
+                sometimes={item.sometimes}
+                testId={testId}
+              >
                 {children(item, i)}
               </Tile>
             ))}
