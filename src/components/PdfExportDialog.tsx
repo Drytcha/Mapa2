@@ -171,7 +171,7 @@ export default function PdfExportDialog({
           title={isStopList ? "Nowa trasa w PDF" : "Cała trasa w PDF"}
           subtitle={
             isStopList
-              ? "Pełna geometria nowej trasy, przystanki po kolei i margines 2 cm. Dokument wyraźnie oznacza trasę jako nieautoryzowaną."
+              ? "Pełna geometria nowej trasy. Strona mapy użyje wybranego formatu i orientacji, a lista przystanków będzie osobną stroną A4 w pionie. Dokument wyraźnie oznacza trasę jako nieautoryzowaną."
               : "Nie zrzut ekranu. Pełny przebieg trasy, wszystkie punkty i dokładnie 2 cm marginesu z każdej strony."
           }
           icon={<FileDown className="h-4 w-4" />}
@@ -244,9 +244,19 @@ export default function PdfExportDialog({
               </div>
             </div>
             <p className="text-center text-mini leading-relaxed text-mute">
-              Automatyczne dopasowanie do kartki.
-              <br />
-              Aktualny zoom mapy nie wpływa na PDF.
+              {isStopList ? (
+                <>
+                  Strona mapy: wybrany format i orientacja.
+                  <br />
+                  Lista przystanków: osobna strona A4, pionowo.
+                </>
+              ) : (
+                <>
+                  Automatyczne dopasowanie do kartki.
+                  <br />
+                  Aktualny zoom mapy nie wpływa na PDF.
+                </>
+              )}
             </p>
             {metrics.customSpeed !== undefined && (
               <p className="text-center text-2sm font-semibold text-ink-soft">
@@ -271,9 +281,9 @@ export default function PdfExportDialog({
               </span>
             </label>
             <label className="block">
-              <FieldLabel>Format papieru</FieldLabel>
+              <FieldLabel>{isStopList ? "Format strony mapy" : "Format papieru"}</FieldLabel>
               <select
-                aria-label="Format papieru PDF"
+                aria-label={isStopList ? "Format strony mapy PDF" : "Format papieru PDF"}
                 value={options.format}
                 onChange={(e) => patch({ format: e.target.value as PdfOptions["format"] })}
                 className="mt-1.5 ctl-h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-sm2 font-bold text-ink outline-none focus:border-brand"
@@ -283,9 +293,9 @@ export default function PdfExportDialog({
               </select>
             </label>
             <label className="block">
-              <FieldLabel>Orientacja</FieldLabel>
+              <FieldLabel>{isStopList ? "Orientacja strony mapy" : "Orientacja"}</FieldLabel>
               <select
-                aria-label="Orientacja PDF"
+                aria-label={isStopList ? "Orientacja strony mapy PDF" : "Orientacja PDF"}
                 value={options.orientation}
                 onChange={(e) =>
                   patch({ orientation: e.target.value as PdfOptions["orientation"] })
@@ -299,13 +309,15 @@ export default function PdfExportDialog({
             </label>
             <div className="space-y-2.5 border-t border-line pt-3">
               {[
-                {
-                  key: "includeWaypoints" as const,
-                  label: isStopList ? "Pełna lista przystanków" : "Pełna lista punktów",
-                  detail: isStopList
-                    ? "Nazwy przystanków i współrzędne w kolejności przejazdu."
-                    : "Współrzędne, kilometry i czas od startu przy każdym punkcie.",
-                },
+                ...(!isStopList
+                  ? [
+                      {
+                        key: "includeWaypoints" as const,
+                        label: "Pełna lista punktów",
+                        detail: "Współrzędne, kilometry i czas od startu przy każdym punkcie.",
+                      },
+                    ]
+                  : []),
                 ...(!isStopList
                   ? [
                       {

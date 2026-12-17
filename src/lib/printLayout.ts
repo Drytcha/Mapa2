@@ -22,6 +22,44 @@ export interface PdfLayoutOptions {
   compactMapHeader?: boolean;
 }
 
+export const PDF_STOP_LIST_MAX_FONT_SIZE = 24;
+
+export interface PdfStopListLayout {
+  columnCount: 1 | 2;
+  rowsPerColumn: number;
+  rowHeight: number;
+  fontSize: number;
+}
+
+/** Fits the stop list on one portrait A4 page, increasing its type up to 24 pt when possible. */
+export function getPdfStopListLayout(
+  stopCount: number,
+  availableHeight: number,
+): PdfStopListLayout {
+  if (!Number.isInteger(stopCount) || stopCount <= 0) {
+    throw new Error("Lista przystanków musi zawierać co najmniej jeden wpis.");
+  }
+  if (!Number.isFinite(availableHeight) || availableHeight <= 0.1) {
+    throw new Error("Nieprawidłowa wysokość listy przystanków.");
+  }
+
+  const pointsToMillimetres = 25.4 / 72;
+  const baselineGap = 0.73 - 0.32;
+  const leadingFactor = 1.15;
+  const maxRowHeight =
+    (PDF_STOP_LIST_MAX_FONT_SIZE * pointsToMillimetres * leadingFactor) / baselineGap;
+  const fontSizeForHeight = (rowHeight: number) =>
+    Math.min(
+      PDF_STOP_LIST_MAX_FONT_SIZE,
+      (rowHeight * baselineGap) / (pointsToMillimetres * leadingFactor),
+    );
+  const oneColumnRowHeight = Math.min(maxRowHeight, (availableHeight - 0.1) / stopCount);
+  const columnCount: 1 | 2 = fontSizeForHeight(oneColumnRowHeight) >= 18 ? 1 : 2;
+  const rowsPerColumn = Math.ceil(stopCount / columnCount);
+  const rowHeight = Math.min(maxRowHeight, (availableHeight - 0.1) / rowsPerColumn);
+  return { columnCount, rowsPerColumn, rowHeight, fontSize: fontSizeForHeight(rowHeight) };
+}
+
 export interface PdfStopCell<T> {
   value: T;
   height: number;
