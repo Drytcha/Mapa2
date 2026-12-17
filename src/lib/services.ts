@@ -45,9 +45,7 @@ const OSM_LIGHT: TileSource = {
   maxZoom: 19,
 };
 
-export const TILES: Record<"osm" | "light" | "dark" | "satellite" | "training", TileSource> = {
-  training: OSM_LIGHT,
-  osm: OSM_LIGHT,
+export const TILES: Record<"light" | "dark" | "satellite", TileSource> = {
   light: OSM_LIGHT,
   dark: {
     base: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",

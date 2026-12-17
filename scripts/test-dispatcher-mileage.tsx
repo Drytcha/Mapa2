@@ -399,3 +399,15 @@ assert.equal(
   })?.totalMeters,
   0,
 );
+const shortened = (fromClock: string) =>
+  calculateDutyWindowMileage({
+    dateId: DATE_ID,
+    fromClock,
+    toClock: "06:40",
+    trips: sampleTrips,
+    profiles,
+    cutoffs: new Map([["trip-1", 2]]),
+  });
+assert.equal(shortened("06:00")?.totalMeters, 3000);
+assert.equal(shortened("06:00")?.trips[0].toStopName, "Plac Grunwaldzki");
+assert.equal(shortened("06:25")?.totalMeters, 0);
