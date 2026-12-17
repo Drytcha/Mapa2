@@ -8,7 +8,7 @@ const browser = await chromium.launch({ headless: true });
  * Bez tego komunikat „waitFor timeout” nie mówi nic o przyczynie.
  */
 async function describeAnalyticsPanel(page, problems = []) {
-  return page.evaluate(() => {
+  return page.evaluate((problems) => {
     const box = (el) => {
       if (!el) return null;
       const r = el.getBoundingClientRect();
@@ -35,7 +35,7 @@ async function describeAnalyticsPanel(page, problems = []) {
       scroll: box(document.querySelector('[data-testid="analytics-scroll"]')),
       error: error ? error.innerText.slice(0, 200) : null,
     });
-  });
+  }, problems);
 }
 
 /**

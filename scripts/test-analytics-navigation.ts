@@ -188,6 +188,11 @@ assert.ok(
 // `/analitycs` trafia w SPA-fallback zaraz po wdrożeniu.
 assert.match(verifySource, /async function waitForAnalyticsPanel/);
 assert.match(verifySource, /describeAnalyticsPanel\(page, problems\)/);
+assert.match(
+  verifySource,
+  /page\.evaluate\(\(problems\) => \{[\s\S]*?\}, problems\);/,
+  "diagnostyka przekazuje problemy jawnie do kontekstu strony Playwright",
+);
 assert.match(verifySource, /async function openDesktopAnalytics/);
 assert.match(verifySource, /await openDesktopAnalytics\(page, desktopProblems\)/);
 assert.match(verifySource, /desktopProblems\.push\(`pageerror:/);
