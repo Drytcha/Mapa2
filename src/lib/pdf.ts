@@ -164,6 +164,8 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
     const [x, y] = projection.toPoint([point.lat, point.lon]);
     const end = index === waypoints.length - 1;
     const start = index === 0;
+    ctx.save();
+    ctx.globalAlpha = point.sometimes ? 0.42 : 1;
     ctx.beginPath();
     ctx.arc(x, y, start || end ? 13 : 10, 0, Math.PI * 2);
     ctx.fillStyle = start ? "#d7f36e" : end ? "#0d4f3b" : "#ffffff";
@@ -186,6 +188,7 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
       x,
       y + 0.5,
     );
+    ctx.restore();
   });
   return { canvas, missingTiles };
 }
@@ -379,7 +382,8 @@ export async function createRoutePdf(input: PdfInput) {
         doc.line(margin, y - 4, endX, y - 4);
       }
       waypoints.forEach((point, index) => {
-        const lines = doc.splitTextToSize(clean(point.label), contentWidth - 68) as string[];
+        const stopLabel = point.sometimes ? `${point.label} · Czasami` : point.label;
+        const lines = doc.splitTextToSize(clean(stopLabel), contentWidth - 68) as string[];
         let offset = 0;
         do {
           if (bottom - y < 14) stopPage(true);

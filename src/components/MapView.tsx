@@ -120,7 +120,13 @@ export interface KursowkaShapeOverlay {
   color: string;
   polylines: [number, number][][];
   unresolvedGaps?: number;
-  stops: Array<{ name: string; lat: number; lon: number; sequence?: number }>;
+  stops: Array<{
+    name: string;
+    lat: number;
+    lon: number;
+    sequence?: number;
+    sometimes?: boolean;
+  }>;
   /** Present only when previewing one scheduled course, not a whole brigade. */
   course?: CoursePreview;
   /**
@@ -1141,23 +1147,28 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         const stopNum = index + 1;
         const isFirst = index === 0;
         const isLast = index === kursowkaOverlay.stops.length - 1;
+        const sometimes = stop.sometimes === true;
         L.circleMarker([stop.lat, stop.lon], {
           pane: "courseStops",
           radius: isFirst || isLast ? 10 : 9,
           weight: 2,
-          color: "#ffffff",
-          fillColor: isFirst ? "#0891b2" : isLast ? "#e11d48" : lineColor,
-          fillOpacity: 1,
+          color: sometimes ? "#a8b0b8" : "#ffffff",
+          opacity: sometimes ? 0.55 : 1,
+          fillColor: sometimes ? "#94a3b8" : isFirst ? "#0891b2" : isLast ? "#e11d48" : lineColor,
+          fillOpacity: sometimes ? 0.38 : 1,
           interactive: !pickingRouteStops,
           bubblingMouseEvents: false,
         })
-          .bindTooltip(`<b>#${stopNum}</b> · ${escapeHtml(stop.name)}`, {
-            direction: "top",
-            offset: [0, -10],
-            className: "waypoint-tooltip",
-          })
+          .bindTooltip(
+            `<b>#${stopNum}${sometimes ? " · Czasami" : ""}</b> · ${escapeHtml(stop.name)}`,
+            {
+              direction: "top",
+              offset: [0, -10],
+              className: "waypoint-tooltip",
+            },
+          )
           .addTo(group);
-        addStopNumberBadge(group, stop.lat, stop.lon, stopNum);
+        addStopNumberBadge(group, stop.lat, stop.lon, stopNum, sometimes);
       });
     }
     if (

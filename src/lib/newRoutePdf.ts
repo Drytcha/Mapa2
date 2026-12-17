@@ -33,6 +33,7 @@ export function buildNewRoutePdfData(route: NewRouteRecord, path: unknown): NewR
     short: point.name,
     lat: point.lat,
     lon: point.lon,
+    sometimes: point.sometimes,
   }));
   const metrics: ProfileMetrics = {
     id: "new-route",

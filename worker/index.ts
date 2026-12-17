@@ -1446,6 +1446,8 @@ export interface NewRoutePoint {
   lon: number;
   /** Identyfikator przystanku w bazie (do ponownego podpięcia trasy). */
   stopId?: string | null;
+  /** Obsługiwany tylko na wybranych kursach. */
+  sometimes?: boolean;
 }
 
 export interface NewRouteRecord {
@@ -1504,6 +1506,7 @@ export function sanitizeNewRoutePoints(raw: unknown): NewRoutePoint[] {
       lat: Math.round(lat * 1e6) / 1e6,
       lon: Math.round(lon * 1e6) / 1e6,
       stopId: typeof entry.stopId === "string" && entry.stopId.trim() ? entry.stopId.trim() : null,
+      sometimes: entry.sometimes === true,
     });
     if (points.length >= MAX_NEW_ROUTE_STOPS) break;
   }

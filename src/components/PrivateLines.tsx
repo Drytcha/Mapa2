@@ -100,7 +100,13 @@ export default function PrivateLines({
       line: draft.line,
       label: draft.variant,
       path: draft.path,
-      points: draft.stops.map((s) => ({ name: s.name, stopId: s.id, lat: s.lat!, lon: s.lon! })),
+      points: draft.stops.map((s) => ({
+        name: s.name,
+        stopId: s.id,
+        lat: s.lat!,
+        lon: s.lon!,
+        sometimes: s.sometimes,
+      })),
       onAdjust: (change) => {
         const { path, stop, position } = change;
         recalc(change);

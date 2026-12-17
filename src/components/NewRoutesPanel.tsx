@@ -692,11 +692,19 @@ export default function NewRoutesPanel({
           {/* Przystanki po kolei — to jest „jak przebiega trasa”. */}
           <ol className="rounded-xl border border-line bg-surface p-3 text-2sm">
             {viewing.points.map((point, index) => (
-              <li key={`${point.name}-${index}`} className="flex items-start gap-2 py-1">
+              <li
+                key={`${point.name}-${index}`}
+                className={cn("flex items-start gap-2 py-1", point.sometimes && "opacity-65")}
+              >
                 <span className="metric mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-soft text-tiny font-extrabold text-brand-ink">
                   {index + 1}
                 </span>
-                <span className="min-w-0 text-ink">{point.name}</span>
+                <span className="min-w-0 flex-1 text-ink">{point.name}</span>
+                {point.sometimes && (
+                  <span className="shrink-0 rounded bg-raised px-1.5 py-0.5 text-mini text-mute">
+                    Czasami
+                  </span>
+                )}
               </li>
             ))}
           </ol>
@@ -844,7 +852,8 @@ export default function NewRoutesPanel({
           </p>
 
           <p className="text-mini">
-            Przeciągnij numer przystanku lub chwyć linię między przystankami, aby poprawić przebieg.
+            Otwórz opcje przystanku i zaznacz „Czasami”, aby wygasić go na mapie. Przeciągnij numer
+            przystanku lub chwyć linię między przystankami, aby poprawić przebieg.
           </p>
           {draft.points.length >= 2 && (
             <button
@@ -899,6 +908,27 @@ export default function NewRoutesPanel({
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
+                  <label className="flex items-center gap-1.5 text-mini font-semibold text-ink">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 accent-brand"
+                      data-testid="new-route-stop-sometimes"
+                      aria-label={`Oznacz przystanek ${point.name} jako obsługiwany czasami`}
+                      checked={point.sometimes === true}
+                      onChange={() => {
+                        setUndo(draft);
+                        setDraft((current) => ({
+                          ...current,
+                          points: current.points.map((candidate, pointIndex) =>
+                            pointIndex === index
+                              ? { ...candidate, sometimes: !candidate.sometimes }
+                              : candidate,
+                          ),
+                        }));
+                      }}
+                    />
+                    Czasami
+                  </label>
                   {index > 0 && index < draft.points.length - 1 && (
                     <div className="flex w-full justify-end gap-3 text-mini text-brand-ink">
                       <button type="button" onClick={() => changeOrder(draft.points.slice(index))}>

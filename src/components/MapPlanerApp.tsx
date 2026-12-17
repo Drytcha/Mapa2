@@ -262,6 +262,7 @@ function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverl
       lat: point.lat,
       lon: point.lon,
       sequence: index + 1,
+      sometimes: point.sometimes,
     })),
     // Trasa nie ma rozkładu, więc nie udajemy kursu z godzinami.
     estimated: !route.path,

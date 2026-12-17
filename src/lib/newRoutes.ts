@@ -24,6 +24,8 @@ export interface NewRoutePoint {
   lat: number;
   lon: number;
   stopId?: string | null;
+  /** Obsługiwany tylko na wybranych kursach. */
+  sometimes?: boolean;
 }
 
 export interface NewRouteRecord {
@@ -80,7 +82,8 @@ export function isNewRoutePoint(value: unknown): value is NewRoutePoint {
     typeof entry.name === "string" &&
     entry.name.trim().length > 0 &&
     Number.isFinite(Number(entry.lat)) &&
-    Number.isFinite(Number(entry.lon))
+    Number.isFinite(Number(entry.lon)) &&
+    (entry.sometimes === undefined || typeof entry.sometimes === "boolean")
   );
 }
 
@@ -154,6 +157,7 @@ function sanitizePoint(raw: unknown): NewRoutePoint | null {
     lat,
     lon,
     stopId: typeof entry.stopId === "string" ? entry.stopId : null,
+    sometimes: entry.sometimes === true,
   };
 }
 
