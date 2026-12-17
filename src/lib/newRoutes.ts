@@ -326,9 +326,15 @@ async function rememberOwnSlug(slug: string): Promise<void> {
   await idbSetKv(OWN_SLUGS_KV, [slug, ...current].slice(0, 200));
 }
 
-/** Link do udostępnienia — ścieżka `/nowe-trasy/<slug>` z zachowanym `base`. */
+/**
+ * Link do udostępnienia. GitHub Pages nie ma fallbacku dla dowolnych,
+ * dynamicznych ścieżek, więc kierujemy na istniejący plik `/nowe-trasy/` i
+ * przekazujemy kod w query stringu. `pages-routes.ts` publikuje ten plik przy
+ * buildzie, a Worker nadal obsługuje także starszy format `/nowe-trasy/<slug>`.
+ */
 export function newRouteSharePath(base: string, slug: string): string {
-  return `${base.replace(/\/+$/, "")}/nowe-trasy/${slug}`;
+  const routeList = `${base.replace(/\/+$/, "")}/nowe-trasy/`;
+  return `${routeList}?slug=${encodeURIComponent(slug)}`;
 }
 
 export function newRouteShareUrl(base: string, slug: string, origin = ""): string {

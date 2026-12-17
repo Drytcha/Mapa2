@@ -10,11 +10,12 @@
  *    publicznej listy. Test sprawdza 401 bez klucza, 401 z obcym kluczem,
  *    503 gdy Worker nie ma sekretu i 200 z właściwym.
  *
- * Do tego sprawdzamy, że link z QR (`/nowe-trasy/<kod>`) prowadzi do tej samej
- * trasy po odświeżeniu strony — bo to jedyna droga użytkownika z ulotki.
+ * Do tego sprawdzamy, że link z QR (`/nowe-trasy/?slug=<kod>`) działa na
+ * statycznym GitHub Pages i że stare linki ścieżkowe nadal się otwierają.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   NEW_ROUTES_GROUP,
@@ -29,7 +30,8 @@ import {
   sanitizeNewRoute,
   saveNewRoute,
 } from "../src/lib/newRoutes";
-import { newRouteSlugFromPath, SIDEBAR_PATHS } from "../src/lib/sidebarRoutes";
+import { newRouteSlugFromPath, newRouteSlugFromUrl, SIDEBAR_PATHS } from "../src/lib/sidebarRoutes";
+import { generatePagesRoutes } from "./pages-routes";
 import {
   dedupeRoutePoints,
   formatRouteLength,
@@ -42,20 +44,39 @@ const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
 // ─────────────────────────── logika linku i modelu ───────────────────────────
 
 assert.equal(SIDEBAR_PATHS.newRoutes, "nowe-trasy", "widok ma własną, czytelną ścieżkę");
-assert.equal(newRouteSharePath("/Mapa2/", "7K3M9QXB2T4A"), "/Mapa2/nowe-trasy/7K3M9QXB2T4A");
+assert.equal(
+  newRouteSharePath("/Mapa2/", "7K3M9QXB2T4A"),
+  "/Mapa2/nowe-trasy/?slug=7K3M9QXB2T4A",
+  "link wskazuje statyczny plik, który GitHub Pages publikuje",
+);
 assert.equal(
   newRouteShareUrl("/Mapa2", "7K3M9QXB2T4A", "https://drytcha.github.io"),
-  "https://drytcha.github.io/Mapa2/nowe-trasy/7K3M9QXB2T4A",
+  "https://drytcha.github.io/Mapa2/nowe-trasy/?slug=7K3M9QXB2T4A",
+);
+assert.equal(
+  newRouteSlugFromUrl("/Mapa2/nowe-trasy/", "?slug=7K3M9QXB2T4A", "/Mapa2"),
+  "7K3M9QXB2T4A",
+  "kod z query stringu jest odczytywany z linku GitHub Pages",
+);
+assert.equal(
+  newRouteSlugFromUrl("/Mapa2/nowe-trasy", "?slug=7K3M9QXB2T4A&utm_source=qr", "/Mapa2"),
+  "7K3M9QXB2T4A",
+  "parametry analityczne nie psują linku z QR",
+);
+assert.equal(
+  newRouteSlugFromUrl("/Mapa2/nowe-trasy/7K3M9QXB2T4A", "", "/Mapa2"),
+  "7K3M9QXB2T4A",
+  "stary link ścieżkowy pozostaje obsługiwany",
+);
+assert.equal(
+  newRouteSlugFromUrl("/Mapa2/nowe-trasy/", "?slug=../etc", "/Mapa2"),
+  null,
+  "nieprawidłowy kod z query nie jest otwierany",
 );
 assert.equal(
   newRouteSlugFromPath("/Mapa2/nowe-trasy/7K3M9QXB2T4A", "/Mapa2"),
   "7K3M9QXB2T4A",
-  "kod z adresu jest odczytywany",
-);
-assert.equal(
-  newRouteSlugFromPath("/Mapa2/nowe-trasy/7K3M9QXB2T4A/", "/Mapa2"),
-  "7K3M9QXB2T4A",
-  "ukośnik na końcu nie psuje linku z QR",
+  "starszy kod ścieżkowy jest nadal odczytywany",
 );
 assert.equal(newRouteSlugFromPath("/Mapa2/nowe-trasy", "/Mapa2"), null, "sama lista to nie trasa");
 assert.equal(
@@ -64,6 +85,24 @@ assert.equal(
   "zagnieżdżona ścieżka nie jest kodem",
 );
 assert.equal(newRouteSlugFromPath("/Mapa2/historia", "/Mapa2"), null, "inny widok to nie trasa");
+
+const pageRoutesDir = mkdtempSync(path.join(tmpdir(), "mapa2-pages-routes-"));
+try {
+  writeFileSync(path.join(pageRoutesDir, "index.html"), "app-shell");
+  generatePagesRoutes(pageRoutesDir);
+  assert.equal(
+    readFileSync(path.join(pageRoutesDir, "nowe-trasy", "index.html"), "utf8"),
+    "app-shell",
+    "GitHub Pages dostaje plik dla statycznego widoku nowych tras",
+  );
+  assert.equal(
+    readFileSync(path.join(pageRoutesDir, "404.html"), "utf8"),
+    "app-shell",
+    "starsze dynamiczne linki zachowują fallback na GitHub Pages",
+  );
+} finally {
+  rmSync(pageRoutesDir, { recursive: true, force: true });
+}
 
 assert.equal(isNewRouteSlug("7K3M9QXB2T4A"), true);
 // Bez 0/O/1/I/L — te znaki mylą się przy przepisywaniu z ekranu.
@@ -130,8 +169,8 @@ assert.match(
 );
 assert.match(
   app,
-  /newRouteSlugFromPath\(window\.location\.pathname, base\) \? "newRoutes" : null/,
-  "link /nowe-trasy/<kod> otwiera planer tras, a nie mapę",
+  /newRouteSlugFromUrl\(window\.location\.pathname, window\.location\.search, base\)/,
+  "link z kodem w query albo starszej ścieżce otwiera planer tras, a nie mapę",
 );
 assert.match(app, /buildNewRouteOverlay/, "trasa jest rysowana istniejącą nakładką mapy");
 

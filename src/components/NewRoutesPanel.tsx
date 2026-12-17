@@ -54,7 +54,7 @@ import {
 import { encodeQr, qrSvgPath } from "@/lib/qrCode";
 
 export interface NewRoutesPanelProps {
-  /** Kod trasy z adresu (`/nowe-trasy/<kod>`) — droga użytkownika z linku/QR. */
+  /** Kod trasy z adresu — nowego `/nowe-trasy/?slug=<kod>` lub starszego `/nowe-trasy/<kod>`. */
   slug?: string | null;
   /** Bazowy adres aplikacji (`/Mapa2`), żeby link do udostępnienia był pełny. */
   basePath: string;

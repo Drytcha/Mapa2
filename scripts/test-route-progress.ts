@@ -137,6 +137,17 @@ const lengthMeters = (path: Array<[number, number]>) => {
     "GPS wybrany na nitce powrotnej od pierwszego kliknięcia",
   );
   assert.ok(lengthMeters(firstRead!.passed) > 1300, "większość trasy już przejechana");
+
+  const farStops = stops.map((stop) => ({ ...stop, lat: stop.lat + 500 / 111_320 }));
+  assert.equal(
+    routeStopAnchors(path, farStops),
+    null,
+    "domyślnie odrzucamy przystanki zbyt daleko od geometrii dla dopasowania GPS",
+  );
+  assert.ok(
+    routeStopAnchors(path, farStops, Number.POSITIVE_INFINITY),
+    "edytor może mimo to uporządkować punkty, by OSRM mógł obsłużyć przeciąganie odcinka",
+  );
 }
 
 // Szum GPS: przy podobnej odległości zachowujemy poprzednią nitkę nawet

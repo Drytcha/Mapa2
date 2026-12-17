@@ -110,10 +110,22 @@ export function useRoadEditor(
       const drag = request.drag;
       // Route just the affected leg when pulling a line, leaving other GTFS legs intact.
       if (drag && drag.stop === undefined) {
-        const k = drag.vertex ?? drag.path.indexOf(drag.position);
         const original = drag.original ?? drag.path;
-        const anchors = routeStopAnchors(original, stops);
-        if (k > 0 && anchors) {
+        // Map drags always provide `vertex`; coordinate lookup keeps adjustments
+        // from other callers compatible (array identity is not stable here).
+        const movedVertex =
+          drag.vertex ??
+          drag.path.findIndex(
+            ([lat, lon]) =>
+              Math.abs(lat - drag.position[0]) < 1e-8 && Math.abs(lon - drag.position[1]) < 1e-8,
+          );
+        const k = Math.max(1, movedVertex);
+        // During editing a freehand/snap-to-road preview may be farther from a
+        // stop than the stricter 250 m limit used for live vehicle matching.
+        // We still need ordered anchors so dragging any road segment can route
+        // through the adjacent stops instead of becoming a no-op.
+        const anchors = routeStopAnchors(original, stops, Number.POSITIVE_INFINITY);
+        if (anchors) {
           // Anchors describe segment starts. A stop exactly on the next vertex
           // still belongs to the preceding leg when a via point is inserted.
           const vertices = anchors.map((n, i) => {
@@ -130,7 +142,7 @@ export function useRoadEditor(
           const via = { lat: drag.position[0], lon: drag.position[1] };
           stops.splice(0, stops.length, stops[left], via, stops[right]);
         } else {
-          setStatus("Nie udało się ustalić odcinka. Przelicz całą trasę lub wybierz tryb ręczny.");
+          setStatus("Nie udało się ustalić przystanków trasy. Spróbuj przeliczyć całą trasę.");
           setRequest(null);
           return;
         }
