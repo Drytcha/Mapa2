@@ -7,6 +7,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import L from "leaflet";
 import { coordKey } from "@/lib/core/spatial";
 import { getStopNumberBadgeOffsets } from "@/lib/stopNumberBadges";
+import { SOMETIMES_ROUTE_COLOR, splitRouteBySometimesStops } from "@/lib/sometimesRouteSegments";
 import { escapeHtml } from "@/lib/core/text";
 import { createDarkTileLayer } from "@/lib/mapTiles";
 import { TILES } from "@/lib/services";
@@ -142,6 +143,8 @@ export interface KursowkaShapeOverlay {
   liveVehicleId?: string | null;
   /** Kurs wywnioskowany z rozkładu, bez potwierdzenia GPS. */
   estimated?: boolean;
+  /** Nieautoryzowana trasa nowych tras: można ją symulować, ale nie uruchamiać na GPS. */
+  simulationOnly?: boolean;
   /** Różnica numeracji GPS i rozkładu dla wybranego kursu. */
   liveSequenceOffset?: number;
 }
@@ -863,6 +866,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     const darkTiles = mapStyle === "dark" || mapStyle === "satellite";
     const main = darkTiles ? "#d7f36e" : "#0d4f3b";
     const casing = darkTiles ? "#0a1712" : "#ffffff";
+    const routeSegments = splitRouteBySometimesStops(route.coords, waypoints);
 
     L.polyline(route.coords, {
       color: casing,
@@ -873,15 +877,17 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       interactive: false,
     }).addTo(group);
 
-    L.polyline(route.coords, {
-      color: main,
-      weight: 5.2,
-      opacity: 1,
-      lineCap: "round",
-      lineJoin: "round",
-      className: "route-main",
-      interactive: false,
-    }).addTo(group);
+    for (const segment of routeSegments) {
+      L.polyline(segment.path, {
+        color: segment.sometimes ? SOMETIMES_ROUTE_COLOR : main,
+        weight: 5.2,
+        opacity: 1,
+        lineCap: "round",
+        lineJoin: "round",
+        className: "route-main",
+        interactive: false,
+      }).addTo(group);
+    }
 
     // Kierunek pokazują statyczne strzałki (skręty, odcinki w obie strony,
     // długie proste). Żadnej animacji płynącej linii. Liczenie idzie w kolejnej
@@ -995,7 +1001,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       if (fitTimer !== undefined) window.clearTimeout(fitTimer);
       if (arrowFrame) cancelAnimationFrame(arrowFrame);
     };
-  }, [route, mapStyle, fitNonce]);
+  }, [route, waypoints, mapStyle, fitNonce]);
 
   const editingGeometry = useRef(false);
   /* GTFS overlays: an entire brigade, or one exact course with timed stop markers. */
@@ -1018,17 +1024,16 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     // odcinek do wybranego przystanku rysuje osobna warstwa `courseTarget`.
     // Kadrowanie robi wyłącznie ta warstwa — pełny kurs nie nadpisuje kadru.
     const targetDimmed = Boolean(kursowkaOverlay.courseTarget);
-    // Przystanek „Czasami” oznacza wariantową obsługę, więc wyciszamy całą linię.
+    // „Czasami” oznacza wariant przejazdu: wyróżniamy odcinki przylegające do
+    // tak oznaczonego przystanku zamiast przygaszać całą trasę.
     const hasSometimesStop = kursowkaOverlay.stops.some((stop) => stop.sometimes === true);
-    const lineOpacity = targetDimmed
-      ? 0.28
-      : kursowkaOverlay.course?.approximate
-        ? 0.72
-        : hasSometimesStop
-          ? 0.8
-          : 0.96;
-    const casingOpacity = targetDimmed ? 0.35 : hasSometimesStop ? 0.8 : 0.85;
+    const lineOpacity = targetDimmed ? 0.28 : kursowkaOverlay.course?.approximate ? 0.72 : 0.96;
+    const casingOpacity = targetDimmed ? 0.35 : 0.85;
     const drawable = kursowkaOverlay.polylines.filter((line) => line.length >= 2);
+    const sometimesSegments =
+      hasSometimesStop && !kursowkaOverlay.strokeStyles && drawable.length === 1
+        ? splitRouteBySometimesStops(drawable[0], kursowkaOverlay.stops)
+        : null;
 
     // Pass 1: every white casing. Pass 2: every coloured line on top of them.
     // Drawing casing+line per shape lets a later casing cut through an earlier
@@ -1054,15 +1059,18 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       }).addTo(group);
     }
     for (const { path, opacity, color, weight } of kursowkaOverlay.liveVehicleId ? [] : strokes) {
-      L.polyline(path, {
-        color,
-        weight,
-        opacity,
-        lineCap: "round",
-        lineJoin: "round",
-        pane: "kursowka",
-        interactive: false,
-      }).addTo(group);
+      const segments = sometimesSegments ?? [{ path, sometimes: false }];
+      for (const segment of segments) {
+        L.polyline(segment.path, {
+          color: segment.sometimes ? SOMETIMES_ROUTE_COLOR : color,
+          weight,
+          opacity,
+          lineCap: "round",
+          lineJoin: "round",
+          pane: "kursowka",
+          interactive: false,
+        }).addTo(group);
+      }
     }
 
     if (kursowkaOverlay.lineShort || kursowkaOverlay.course) {
@@ -1152,10 +1160,16 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           pane: "courseStops",
           radius: isFirst || isLast ? 10 : 9,
           weight: 2,
-          color: sometimes ? "#a8b0b8" : "#ffffff",
-          opacity: sometimes ? 0.55 : 1,
-          fillColor: sometimes ? "#94a3b8" : isFirst ? "#0891b2" : isLast ? "#e11d48" : lineColor,
-          fillOpacity: sometimes ? 0.38 : 1,
+          color: "#ffffff",
+          opacity: 1,
+          fillColor: sometimes
+            ? SOMETIMES_ROUTE_COLOR
+            : isFirst
+              ? "#0891b2"
+              : isLast
+                ? "#e11d48"
+                : lineColor,
+          fillOpacity: 1,
           interactive: !pickingRouteStops,
           bubblingMouseEvents: false,
         })
@@ -1248,12 +1262,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
 
       if (!kursowkaOverlay.liveVehicleId) {
         stops.forEach((stop, index) => {
-          addStopNumberBadge(
-            stop,
-            index + 1,
-            offsets[index],
-            "sometimes" in stop && stop.sometimes === true,
-          );
+          addStopNumberBadge(stop, index + 1, offsets[index], false);
         });
         return;
       }

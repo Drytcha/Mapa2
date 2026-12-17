@@ -79,8 +79,12 @@ export function useCourseNavigation({
         now <= built.endMs + 45 * 60_000;
       setCourseNavPunctualityMode(withinScheduleWindow ? "schedule" : "relative");
 
+      const simulationOnly = !("tripId" in source) && source.simulationOnly === true;
       const gpsUnavailable =
-        forceSim || locationStatus === "denied" || locationStatus === "unavailable";
+        forceSim ||
+        simulationOnly ||
+        locationStatus === "denied" ||
+        locationStatus === "unavailable";
       if (gpsUnavailable) {
         setCourseNavMode("sim");
         setCourseNavSimPlaying(true);
@@ -217,6 +221,7 @@ export function useCourseNavigation({
 
   const handleNavModeChange = useCallback(
     (nextMode: "gps" | "sim") => {
+      if (nextMode === "gps" && courseNavRoute?.simulationOnly) return;
       setDwell(false);
       setCourseNavMode(nextMode);
       if (nextMode === "gps") {
@@ -229,7 +234,7 @@ export function useCourseNavigation({
         setCourseNavSimPlaying(true);
       }
     },
-    [courseNavState, startLocation],
+    [courseNavRoute, courseNavState, startLocation],
   );
 
   const handleToggleSimPlay = useCallback(() => {

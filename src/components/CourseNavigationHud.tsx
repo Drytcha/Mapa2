@@ -105,6 +105,7 @@ function CourseNavigationHudInner({
   onStopNavigation,
 }: CourseNavigationHudProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const simulationOnly = route.simulationOnly === true;
   const clockNow = useSharedClock(1_000, startedAtMs !== undefined && route.startMs !== null);
 
   const deltaSec =
@@ -152,6 +153,14 @@ function CourseNavigationHudInner({
               </span>
             )}
           </div>
+          {simulationOnly && (
+            <span
+              data-testid="course-nav-simulation-only"
+              className="block truncate text-mini font-bold text-amber-800 dark:text-amber-300"
+            >
+              Trasa nieautoryzowana · tylko symulacja
+            </span>
+          )}
         </div>
 
         {punctualityStyle && punctualityText && (
@@ -363,25 +372,27 @@ function CourseNavigationHudInner({
           {/* Dolny pasek sterowania: GPS na żywo / Symulacja + przystanki + kamera */}
           <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-line/50 bg-raised/50 px-3 py-2">
             <div className="inline-flex rounded-xl bg-soft/80 p-0.5">
-              <button
-                type="button"
-                data-testid="course-nav-mode-gps"
-                onClick={() => onModeChange("gps")}
-                className={cn(
-                  "flex ctl-h-7 items-center gap-1 rounded-lg px-2.5 text-sm2 font-bold transition-colors",
-                  mode === "gps"
-                    ? "bg-surface text-brand-ink shadow-xs"
-                    : "text-mute hover:text-ink",
-                )}
-              >
-                <Radio
+              {!simulationOnly && (
+                <button
+                  type="button"
+                  data-testid="course-nav-mode-gps"
+                  onClick={() => onModeChange("gps")}
                   className={cn(
-                    "h-3.5 w-3.5",
-                    mode === "gps" && gpsAvailable && "text-emerald-500",
+                    "flex ctl-h-7 items-center gap-1 rounded-lg px-2.5 text-sm2 font-bold transition-colors",
+                    mode === "gps"
+                      ? "bg-surface text-brand-ink shadow-xs"
+                      : "text-mute hover:text-ink",
                   )}
-                />
-                GPS na żywo
-              </button>
+                >
+                  <Radio
+                    className={cn(
+                      "h-3.5 w-3.5",
+                      mode === "gps" && gpsAvailable && "text-emerald-500",
+                    )}
+                  />
+                  GPS na żywo
+                </button>
+              )}
               <button
                 type="button"
                 data-testid="course-nav-mode-sim"

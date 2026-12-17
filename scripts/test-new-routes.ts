@@ -42,6 +42,11 @@ import {
 import { buildNewRoutePdfData } from "../src/lib/newRoutePdf";
 import { waypointProgress } from "../src/lib/waypointProgress";
 import { getStopNumberBadgeOffsets } from "../src/lib/stopNumberBadges";
+import { buildCourseNavRoute } from "../src/lib/courseNavigation";
+import {
+  SOMETIMES_ROUTE_COLOR,
+  splitRouteBySometimesStops,
+} from "../src/lib/sometimesRouteSegments";
 import {
   DEFAULT_PDF_OPTIONS,
   getPdfLayout,
@@ -89,6 +94,55 @@ assert.deepEqual(
   ],
   "odległe przystanki zachowują pozycję na mapie",
 );
+
+const sometimesRoutePath: [number, number][] = [
+  [50.75, 16.25],
+  [50.75, 16.26],
+  [50.75, 16.27],
+  [50.75, 16.28],
+  [50.75, 16.29],
+];
+const sometimesRouteSegments = splitRouteBySometimesStops(sometimesRoutePath, [
+  { lat: 50.75, lon: 16.25 },
+  { lat: 50.75, lon: 16.26 },
+  { lat: 50.75, lon: 16.27, sometimes: true },
+  { lat: 50.75, lon: 16.28 },
+  { lat: 50.75, lon: 16.29 },
+]);
+assert.deepEqual(
+  sometimesRouteSegments,
+  [
+    { path: sometimesRoutePath.slice(0, 2), sometimes: false },
+    { path: sometimesRoutePath.slice(1, 4), sometimes: true },
+    { path: sometimesRoutePath.slice(3), sometimes: false },
+  ],
+  "odcinki wchodzące do i wychodzące z przystanku czasem mają osobny kolor",
+);
+assert.equal(SOMETIMES_ROUTE_COLOR, "#c026d3", "kurs dodatkowy ma kontrastowy kolor fioletowy");
+
+const unauthorizedRouteNav = buildCourseNavRoute({
+  title: "30 · Nowa trasa",
+  lineShort: "30",
+  color: "#f59e0b",
+  polylines: [
+    [
+      [50.75, 16.25],
+      [50.76, 16.26],
+    ],
+  ],
+  stops: [
+    { name: "Początek", lat: 50.75, lon: 16.25, sequence: 1 },
+    { name: "Koniec", lat: 50.76, lon: 16.26, sequence: 2 },
+  ],
+  simulationOnly: true,
+});
+assert.equal(
+  unauthorizedRouteNav?.simulationOnly,
+  true,
+  "nowa trasa oznacza nawigację tylko jako symulację",
+);
+assert.equal(unauthorizedRouteNav?.routeShort, "30", "symulacja pokazuje numer nowej linii");
+assert.equal(unauthorizedRouteNav?.hasScheduleTimes, false, "nowa trasa nie udaje rozkładu jazdy");
 
 // ─────────────────────────── logika linku i modelu ───────────────────────────
 
@@ -215,6 +269,11 @@ assert.match(panel, /saveNewRouteOrder\(/, "zmiana kafelków zapisuje kolejnoś�
 assert.match(panel, /data-testid="new-route-print"/, "szczegóły nowej trasy mają przycisk PDF");
 assert.match(
   panel,
+  /data-testid="new-route-simulate"/,
+  "każdy użytkownik może uruchomić symulację w szczegółach nieautoryzowanej trasy",
+);
+assert.match(
+  panel,
   /data-testid="new-route-stop-sometimes"/,
   "w edytorze nowych tras można oznaczyć przystanek jako czasem",
 );
@@ -311,31 +370,43 @@ assert.match(
 const mapViewSource = read("src/components/MapView.tsx");
 assert.match(
   mapViewSource,
-  /fillOpacity: sometimes \? 0\.38 : 1/,
-  "znacznik przystanku czasem jest wyblakły na mapie",
+  /fillColor: sometimes[\s\S]{0,180}SOMETIMES_ROUTE_COLOR/,
+  "przystanek czasem używa tego samego wyróżniającego koloru co odcinek dodatkowy",
 );
 assert.match(
   mapViewSource,
   /const hasSometimesStop = kursowkaOverlay\.stops\.some\(\(stop\) => stop\.sometimes === true\)/,
-  "obecność przystanku czasem jest przekazywana do stylu linii",
+  "obecność przystanku czasem uruchamia podział trasy na odcinki",
 );
 assert.match(
   mapViewSource,
-  /: hasSometimesStop\s*\? 0\.8\s*: 0\.96/,
-  "cała trasa linii z przystankiem czasem jest rysowana z 80% krycia",
+  /splitRouteBySometimesStops\(drawable\[0\], kursowkaOverlay\.stops\)/,
+  "mapa dzieli geometrię przy przystankach czasem",
 );
+assert.match(mapViewSource, /segment\.sometimes \? SOMETIMES_ROUTE_COLOR : color/);
+assert.match(mapViewSource, /splitRouteBySometimesStops\(route\.coords, waypoints\)/);
+assert.match(mapViewSource, /segment\.sometimes \? SOMETIMES_ROUTE_COLOR : main/);
 assert.match(mapViewSource, /opacity: casingOpacity/);
 assert.match(mapViewSource, /opacity: lineOpacity/);
 assert.match(
   pdfRendererSource,
-  /const routeOpacity = waypoints\.some\(\(point\) => point\.sometimes\) \? 0\.8 : 1/,
-  "geometria trasy w PDF jest wyblakła do 80% przy przystanku czasem",
+  /splitRouteBySometimesStops\(route\.coords, waypoints\)/,
+  "PDF dzieli geometrię przy przystankach czasem",
 );
-assert.match(pdfRendererSource, /ctx\.globalAlpha = routeOpacity/);
+assert.match(
+  pdfRendererSource,
+  /segment\.sometimes\s*\?\s*SOMETIMES_ROUTE_COLOR\s*:\s*"#0d4f3b"/,
+  "PDF rysuje dodatkowy kurs innym kolorem niż stały przebieg",
+);
+assert.match(
+  pdfRendererSource,
+  /point\.sometimes\s*\?\s*SOMETIMES_ROUTE_COLOR/,
+  "znacznik czasem w PDF jest czytelny i spójny z kolorem odcinka",
+);
 assert.match(
   mapViewSource,
-  /addStopNumberBadge\(\s*stop,\s*index \+ 1,\s*offsets\[index\],\s*"sometimes" in stop && stop\.sometimes === true/,
-  "numery przystanków czasem są przygaszane, a nie wpływają na samą trasę",
+  /addStopNumberBadge\(stop, index \+ 1, offsets\[index\], false\)/,
+  "numery przy kolorowych przystankach czasem pozostają czytelne",
 );
 
 /*
@@ -366,6 +437,19 @@ assert.match(
   "zamknięcie listy przystanków nie ukrywa przebiegu nowej trasy na mapie",
 );
 assert.match(app, /buildNewRouteOverlay/, "trasa jest rysowana istniejącą nakładką mapy");
+assert.match(app, /onSimulateRoute=\{handleSimulateNewRoute\}/);
+assert.match(app, /startCourseNavigation\(overlay, true\)/);
+assert.match(app, /simulationOnly: true/, "nowe trasy pozostają trybem wyłącznie symulacyjnym");
+const courseNavigationHook = read("src/lib/hooks/useCourseNavigation.ts");
+assert.match(courseNavigationHook, /forceSim\s*\|\|\s*simulationOnly/);
+assert.match(courseNavigationHook, /nextMode === "gps" && courseNavRoute\?\.simulationOnly/);
+const courseNavHud = read("src/components/CourseNavigationHud.tsx");
+assert.match(courseNavHud, /Trasa nieautoryzowana · tylko symulacja/);
+assert.match(
+  courseNavHud,
+  /!simulationOnly && \([\s\S]{0,500}?course-nav-mode-gps/,
+  "sterownik nie oferuje nawigacji GPS dla trasy nieautoryzowanej",
+);
 assert.match(
   app,
   /sometimes: point\.sometimes/,

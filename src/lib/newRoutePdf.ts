@@ -1,5 +1,5 @@
 import { NEW_ROUTE_STATUS_LABEL, type NewRouteRecord } from "./newRoutes";
-import { cumulativeRouteMeters, pointToSegmentMeters } from "./core/spatial";
+import { routeStopOffsets } from "./sometimesRouteSegments";
 import { routeLengthMeters } from "./newRouteGeometry";
 import { validPath } from "./routeDrag";
 import type { PdfDocumentContext } from "./pdf";
@@ -9,45 +9,9 @@ function routeLegsAlongPath(
   path: readonly [number, number][],
   points: NewRouteRecord["points"],
 ): RouteLeg[] {
-  const cumulative = cumulativeRouteMeters(path);
-  const total = cumulative[cumulative.length - 1] ?? 0;
-  const offsets = [0];
-  let searchFromSegment = 0;
-  let previousOffset = 0;
-
-  for (let stopIndex = 1; stopIndex < points.length - 1; stopIndex += 1) {
-    const stop = points[stopIndex];
-    let bestDistance = Number.POSITIVE_INFINITY;
-    let bestOffset = previousOffset;
-    let bestSegment = searchFromSegment;
-
-    for (let segment = searchFromSegment; segment < path.length - 1; segment += 1) {
-      const start = path[segment];
-      const end = path[segment + 1];
-      const { distance, t } = pointToSegmentMeters(
-        stop.lat,
-        stop.lon,
-        start[0],
-        start[1],
-        end[0],
-        end[1],
-      );
-      const segmentLength = cumulative[segment + 1] - cumulative[segment];
-      const offset = cumulative[segment] + segmentLength * t;
-      if (offset + 0.01 < previousOffset || distance >= bestDistance) continue;
-      bestDistance = distance;
-      bestOffset = offset;
-      bestSegment = segment;
-    }
-
-    previousOffset = Math.max(previousOffset, Math.min(total, bestOffset));
-    offsets.push(previousOffset);
-    searchFromSegment = bestSegment;
-  }
-
-  offsets.push(total);
-  return Array.from({ length: points.length - 1 }, (_, index) => ({
-    distance: Math.max(0, offsets[index + 1] - offsets[index]),
+  const offsets = routeStopOffsets(path, points);
+  return Array.from({ length: Math.max(0, points.length - 1) }, (_, index) => ({
+    distance: Math.max(0, (offsets[index + 1] ?? 0) - (offsets[index] ?? 0)),
     duration: 0,
   }));
 }

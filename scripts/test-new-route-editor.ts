@@ -3,7 +3,9 @@ import { vi, test, expect } from "vitest";
 import React, { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import NewRoutesPanel from "../src/components/NewRoutesPanel";
+import CourseNavigationHud from "../src/components/CourseNavigationHud";
 import { NEW_ROUTE_POINT_EVENT } from "../src/lib/newRoutes";
+import { buildCourseNavRoute, evaluateCourseNavigation } from "../src/lib/courseNavigation";
 vi.mock("../src/lib/engine/gtfsStore", () => ({
   normalizeStopName: (s: string) => s.toLowerCase(),
   ensureGtfsSeeded: async () => ({
@@ -210,6 +212,156 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
     expect(
       Array.from(el.querySelectorAll<HTMLInputElement>("input[type=time]")).map((i) => i.value),
     ).toEqual(["05:00", "05:10", "05:20"]);
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("a regular viewer can start a simulation for an unapproved new route", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("React", React);
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      ok: true,
+      dbConfigured: true,
+      groupName: "Nowe trasy (nieautoryzowane)",
+      status: "nieautoryzowana",
+      routes: [
+        {
+          slug: "SIM30",
+          groupName: "Nowe trasy (nieautoryzowane)",
+          line: "30",
+          label: "Proponowana pętla",
+          note: "",
+          status: "nieautoryzowana",
+          points: [
+            { name: "Początek", lat: 50.75, lon: 16.25 },
+            { name: "Koniec", lat: 50.76, lon: 16.26 },
+          ],
+          path: [
+            [50.75, 16.25],
+            [50.755, 16.255],
+            [50.76, 16.26],
+          ],
+          sortOrder: 0,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+    }),
+  );
+  const onSimulateRoute = vi.fn();
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  try {
+    await act(async () =>
+      root.render(
+        React.createElement(NewRoutesPanel, {
+          basePath: "/",
+          isPlanner: false,
+          pickActive: false,
+          onEditMap: () => {},
+          onPickActiveChange: () => {},
+          onToast: () => {},
+          onPreviewRoute: () => {},
+          onSimulateRoute,
+        }),
+      ),
+    );
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    const card = el.querySelector<HTMLButtonElement>("[data-testid=new-route-card]");
+    expect(card).not.toBeNull();
+    await act(async () => card?.click());
+    const simulate = el.querySelector<HTMLButtonElement>("[data-testid=new-route-simulate]");
+    expect(simulate).not.toBeNull();
+    expect(simulate?.disabled).toBe(false);
+    await act(async () => simulate?.click());
+    expect(onSimulateRoute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        line: "30",
+        label: "Proponowana pętla",
+        path: [
+          [50.75, 16.25],
+          [50.755, 16.255],
+          [50.76, 16.26],
+        ],
+      }),
+    );
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("unauthorized route navigation displays the warning and cannot switch to GPS", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("React", React);
+  const route = buildCourseNavRoute({
+    title: "30 · Proponowana trasa",
+    lineShort: "30",
+    color: "#f59e0b",
+    polylines: [
+      [
+        [50.75, 16.25],
+        [50.76, 16.26],
+      ],
+    ],
+    stops: [
+      { name: "Początek", lat: 50.75, lon: 16.25, sequence: 1 },
+      { name: "Koniec", lat: 50.76, lon: 16.26, sequence: 2 },
+    ],
+    simulationOnly: true,
+  });
+  expect(route).not.toBeNull();
+  const state = evaluateCourseNavigation({
+    route: route!,
+    mode: "sim",
+    gps: null,
+    simMeters: 0,
+    prevAlongMeters: 0,
+    nowMs: 1,
+    startedAtMs: 1,
+    punctualityMode: "relative",
+  });
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  try {
+    await act(async () =>
+      root.render(
+        React.createElement(CourseNavigationHud, {
+          route: route!,
+          state,
+          mode: "sim",
+          onModeChange: () => {},
+          simMode: "fixed",
+          onSimMode: () => {},
+          simKmh: 30,
+          simPlaying: true,
+          onToggleSimPlay: () => {},
+          simSpeedMultiplier: 1,
+          onSimSpeedChange: () => {},
+          gpsAvailable: false,
+          gpsSpeedKmh: null,
+          followingCamera: true,
+          onRecenterCamera: () => {},
+          punctualityMode: "relative",
+          onTogglePunctualityMode: () => {},
+          onStepStop: () => {},
+          onJumpToStop: () => {},
+          onStopNavigation: () => {},
+        }),
+      ),
+    );
+    expect(el.querySelector('[data-testid="course-nav-simulation-only"]')?.textContent).toContain(
+      "Trasa nieautoryzowana · tylko symulacja",
+    );
+    expect(el.querySelector('[data-testid="course-nav-mode-gps"]')).toBeNull();
+    expect(el.querySelector('[data-testid="course-nav-mode-sim"]')).not.toBeNull();
   } finally {
     await act(async () => root.unmount());
     el.remove();
