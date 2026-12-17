@@ -169,6 +169,12 @@ assert.match(panel, /saveNewRouteOrder\(/, "zmiana kafelków zapisuje kolejnoś�
 assert.match(panel, /data-testid="new-route-print"/, "szczegóły nowej trasy mają przycisk PDF");
 assert.match(
   panel,
+  /data-testid="new-route-stop-sometimes"/,
+  "w edytorze nowych tras można oznaczyć przystanek jako czasem",
+);
+assert.match(panel, /point\.sometimes &&/, "szczegóły pokazują znacznik czasem");
+assert.match(
+  panel,
   /documentContext=\{printData\.documentContext\}/,
   "PDF dostaje opis nowej trasy",
 );
@@ -194,6 +200,22 @@ assert.match(
 // Planista rysuje; każdy może oglądać.
 assert.match(panel, /isPlanner && \(/, "tworzenie tylko dla planisty");
 assert.match(panel, /onPreviewRoute\(route\)/, "wybrana trasa trafia na mapę");
+const privateLinesSource = read("src/components/PrivateLines.tsx");
+assert.match(
+  privateLinesSource,
+  /sometimes: s\.sometimes/,
+  "podgląd zamkniętej bazy linii przekazuje status czasem",
+);
+const mapViewSource = read("src/components/MapView.tsx");
+assert.match(
+  mapViewSource,
+  /fillOpacity: sometimes \? 0\.38 : 1/,
+  "przystanki czasem są wyblakłe na trasie mapy",
+);
+assert.match(
+  mapViewSource,
+  /addStopNumberBadge\(group, stop\.lat, stop\.lon, stopNum, sometimes\)/,
+);
 
 /*
  * Podłączenie mapy. W tym środowisku nie ma paczki GTFS, więc nie da się
@@ -223,6 +245,11 @@ assert.match(
   "zamknięcie listy przystanków nie ukrywa przebiegu nowej trasy na mapie",
 );
 assert.match(app, /buildNewRouteOverlay/, "trasa jest rysowana istniejącą nakładką mapy");
+assert.match(
+  app,
+  /sometimes: point\.sometimes/,
+  "nakładka mapy zachowuje status nowych przystanków",
+);
 
 const worker = read("worker/index.ts");
 assert.match(worker, /NEW_ROUTES_STATUS = "nieautoryzowana"/, "status w jednym miejscu");
@@ -368,7 +395,7 @@ const draftBody = {
   ],
   points: [
     { name: "Mieszka I", lat: 50.79, lon: 16.28 },
-    { name: "Konopnickiej", lat: 50.8, lon: 16.29 },
+    { name: "Konopnickiej", lat: 50.8, lon: 16.29, sometimes: true },
   ],
 };
 
@@ -418,6 +445,11 @@ const draftBody = {
     "status z żądania jest ignorowany — trasa zostaje nieautoryzowana",
   );
   assert.equal(createdBody.route.groupName, NEW_ROUTES_GROUP, "trasa ląduje w grupie nowych tras");
+  assert.equal(
+    (createdBody.route.points as Array<{ sometimes?: boolean }>)[1].sometimes,
+    true,
+    "Worker zapisuje znacznik przystanku obsługiwanego czasami",
+  );
   assert.equal(rows.size, 1, "trasa trafiła do bazy");
 
   // Lista pokazuje trasę wraz z ostrzeżeniem o statusie.
@@ -555,6 +587,11 @@ const draftBody = {
   const bySlugBody = (await bySlug.json()) as { route: { points: unknown[]; path: unknown[] } };
   assert.deepEqual(bySlugBody.route.path, draftBody.path);
   assert.equal(bySlugBody.route.points.length, 2, "link zwraca pełną trasę");
+  assert.equal(
+    (bySlugBody.route.points[1] as { sometimes?: boolean }).sometimes,
+    true,
+    "link zachowuje status przystanku obsługiwanego czasami",
+  );
 
   // Zły kod: 400, brak trasy: 404.
   assert.equal((await call(db, {}, { search: "?slug=../etc" })).status, 400);
@@ -643,7 +680,7 @@ const routeFixture = {
   status: "autoryzowana", // Czytać nie wolno: status zawsze normalizujemy.
   points: [
     { name: "Mieszka I", lat: 50.79, lon: 16.28 },
-    { name: "Konopnickiej", lat: 50.8, lon: 16.29 },
+    { name: "Konopnickiej", lat: 50.8, lon: 16.29, sometimes: true },
   ],
   sortOrder: 7,
   createdAt: 1,
@@ -662,6 +699,7 @@ assert.deepEqual(
   printData.waypoints.map((point) => point.label),
   ["Mieszka I", "Konopnickiej"],
 );
+assert.equal(printData.waypoints[1].sometimes, true, "PDF zachowuje znacznik przystanku czasem");
 assert.equal(printData.documentContext.stopListStyle, "stops");
 assert.equal(printData.documentContext.routeNote, "przez Batorego");
 assert.equal(printData.documentContext.heading, "NOWA TRASA — NIEAUTORYZOWANA");
@@ -708,6 +746,11 @@ assert.deepEqual(
   assert.equal(list.remoteAvailable, true);
   assert.equal(list.routes.length, 1);
   assert.equal(list.routes[0].sortOrder, 7, "frontend zachowuje kolejność zapisaną przez API");
+  assert.equal(
+    list.routes[0].points[1].sometimes,
+    true,
+    "frontend zachowuje oznaczenie przystanku obsługiwanego czasami",
+  );
   assert.equal(
     list.routes[0].status,
     NEW_ROUTE_STATUS,
