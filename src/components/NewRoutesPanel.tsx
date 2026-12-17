@@ -1,3 +1,5 @@
+import CustomStop from "./CustomStop";
+import { useLocalRoutes } from "@/lib/hooks/useLocalRoutes";
 import { useRouteDrafts } from "@/lib/hooks/useRouteDrafts";
 import { validPath } from "@/lib/routeDrag";
 import StopTiles from "./StopTiles";
@@ -62,7 +64,7 @@ export interface NewRoutesPanelProps {
   /** Wejście w tryb zaznaczania przystanków; kliknięcia wracają przez `onMapPointPick`. */
   pickActive: boolean;
   onEditMap: () => void;
-  onPickActiveChange: (active: boolean) => void;
+  onPickActiveChange: (active: boolean, name?: string) => void;
   onToast: (message: string) => void;
 }
 
@@ -139,17 +141,14 @@ export default function NewRoutesPanel({
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [editing, setEditing] = useState(false);
   const [draftId, setDraftId] = useState("");
-  const backup = useRouteDrafts(
-    "public",
-    draftId,
-    isPlanner && editing ? draft : null,
-    (d) =>
-      typeof d?.line === "string" &&
-      typeof d.note === "string" &&
-      Array.isArray(d.points) &&
-      d.points.every(isNewRoutePoint) &&
-      (!d.path || validPath(d.path)),
-  );
+  const validLocal: (d: Draft) => boolean = (d) =>
+    typeof d?.line === "string" &&
+    typeof d.note === "string" &&
+    Array.isArray(d.points) &&
+    d.points.every(isNewRoutePoint) &&
+    (!d.path || validPath(d.path));
+  const local = useLocalRoutes("public", validLocal);
+  const backup = useRouteDrafts("public", draftId, isPlanner && editing ? draft : null, validLocal);
   function resume(id: string, value: Draft) {
     reset();
     setUndo(null);
@@ -634,6 +633,7 @@ export default function NewRoutesPanel({
           />
           {controls}
           {placement}
+          <CustomStop onPick={onPickActiveChange} onAdd={addPoint} />
           <input
             className="rounded-lg border border-line bg-surface p-2 text-body"
             placeholder="Wyszukaj przystanek po nazwie"
@@ -744,45 +744,77 @@ export default function NewRoutesPanel({
             </StopTiles>
           )}
 
-          {showKey || !plannerKey ? (
-            <div className="rounded-xl border border-line bg-surface p-3">
-              <p className="flex items-center gap-1.5 text-tiny font-extrabold text-ink">
-                <Unlock className="h-3.5 w-3.5" /> Klucz planisty
-              </p>
-              <p className="mt-1 text-tiny text-mute">
-                Zapis tras wymaga klucza — bez niego każdy mógłby dopisywać „nowe trasy”. Klucz
-                zostaje na tym urządzeniu.
-              </p>
-              <input
-                type="password"
-                value={plannerKey}
-                onChange={(event) => setPlannerKey(event.target.value)}
-                onBlur={() => writePlannerKey(plannerKey)}
-                placeholder="wklej klucz planisty"
-                data-testid="new-route-planner-key"
-                className="mt-2 w-full rounded-lg border border-line bg-raised px-2 py-1.5 text-body text-ink"
-              />
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setShowKey(true)}
-              className="w-fit text-tiny text-mute underline"
-            >
-              Zmień klucz planisty
-            </button>
-          )}
-
           <button
             type="button"
-            onClick={() => void submit()}
+            data-testid="save-local-route"
+            className="rounded-lg bg-brand p-3 text-2sm font-bold text-on-brand disabled:opacity-50"
             disabled={pending || saving || draft.points.length < 2 || !draft.line.trim()}
-            data-testid="new-route-save"
-            className="flex items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-2sm font-extrabold text-on-brand disabled:opacity-45"
+            onClick={() => {
+              if (!local.save(draftId, draft)) {
+                onToast("Nie udało się zapisać trasy. Sprawdź wolne miejsce w przeglądarce.");
+                return;
+              }
+              backup.discard(draftId);
+              setEditing(false);
+              setViewing(null);
+              setSaved(null);
+              onPickActiveChange(false);
+              onToast("Zapisano na urządzeniu. Trasa nie została udostępniona.");
+            }}
           >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-            {draft.slug ? "Zapisz zmiany" : "Zapisz i utwórz link"}
+            Zapisz bez udostępniania
           </button>
+          <p className="text-mini text-mute">Tylko w tej przeglądarce. Bez klucza i bez linku.</p>
+          <details>
+            <summary className="cursor-pointer text-2sm font-bold">
+              Publikacja dla wszystkich
+            </summary>
+            <div className="mt-2 grid gap-2">
+              {showKey || !plannerKey ? (
+                <div className="rounded-xl border border-line bg-surface p-3">
+                  <p className="flex items-center gap-1.5 text-tiny font-extrabold text-ink">
+                    <Unlock className="h-3.5 w-3.5" /> Klucz planisty
+                  </p>
+                  <p className="mt-1 text-tiny text-mute">
+                    Klucz planisty to sekret serwera Cloudflare (PLANNER_WRITE_KEY). Potrzebujesz go
+                    do publikacji, nie do zapisu na urządzeniu.
+                  </p>
+                  <input
+                    type="password"
+                    value={plannerKey}
+                    onChange={(event) => setPlannerKey(event.target.value)}
+                    onBlur={() => writePlannerKey(plannerKey)}
+                    placeholder="wklej klucz planisty"
+                    data-testid="new-route-planner-key"
+                    className="mt-2 w-full rounded-lg border border-line bg-raised px-2 py-1.5 text-body text-ink"
+                  />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowKey(true)}
+                  className="w-fit text-tiny text-mute underline"
+                >
+                  Zmień klucz planisty
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void submit()}
+                disabled={pending || saving || draft.points.length < 2 || !draft.line.trim()}
+                data-testid="new-route-save"
+                className="flex items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-2sm font-extrabold text-on-brand disabled:opacity-45"
+              >
+                {saving ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Plus className="h-4 w-4" />
+                )}
+                {draft.slug ? "Opublikuj zmiany" : "Opublikuj i utwórz link"}
+              </button>
+            </div>
+          </details>
           {draft.points.length < 2 && (
             <p className="text-tiny text-mute">Potrzebne są co najmniej dwa przystanki.</p>
           )}
@@ -790,6 +822,34 @@ export default function NewRoutesPanel({
       ) : (
         /* ─────── Lista tras ─────── */
         <div className="flex flex-col gap-2">
+          {isPlanner && local.routes.length > 0 && (
+            <section className="grid gap-2">
+              <h3 className="font-bold text-2sm">Moje trasy · na urządzeniu</h3>
+              {local.routes.map(({ id, value }) => (
+                <div key={id} className="flex gap-2 rounded-xl border border-line p-2 text-2sm">
+                  <button
+                    type="button"
+                    className="flex-1 text-left font-bold text-brand-ink"
+                    onClick={() => {
+                      const newer = backup.records.find((x) => x.id === id);
+                      resume(id, newer?.value ?? value);
+                    }}
+                  >
+                    Edytuj · {value.line} · {value.points.length} przyst.
+                    <br />
+                    {value.points[0]?.name} → {value.points.at(-1)?.name}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Usuń lokalną trasę"
+                    onClick={() => local.remove(id)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
           {isPlanner &&
             backup.records.map(({ id, value }) => (
               <div

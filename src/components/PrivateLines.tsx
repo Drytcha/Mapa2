@@ -1,3 +1,5 @@
+import CustomStop from "./CustomStop";
+import { useLocalRoutes } from "@/lib/hooks/useLocalRoutes";
 import { useRouteDrafts } from "@/lib/hooks/useRouteDrafts";
 import { validPath } from "@/lib/routeDrag";
 import StopTiles from "./StopTiles";
@@ -53,7 +55,7 @@ export default function PrivateLines({
   onPreview: (p: NewRoutePreview | null) => void;
   onMap: () => void;
   pickActive: boolean;
-  onPick: (active: boolean) => void;
+  onPick: (active: boolean, name?: string) => void;
 }) {
   const [key, K] = useState(initialKey),
     [list, L] = useState<Pick<PrivateLine, "id" | "line" | "variant">[] | null>(null),
@@ -63,18 +65,15 @@ export default function PrivateLines({
     [msg, M] = useState(""),
     [busy, B] = useState(false),
     [dirty, F] = useState(false);
-  const backup = useRouteDrafts(
-    "private",
-    draft?.id ?? "",
-    dirty ? draft : null,
-    (d) =>
-      typeof d?.id === "string" &&
-      typeof d.line === "string" &&
-      typeof d.variant === "string" &&
-      Array.isArray(d.stops) &&
-      d.stops.every((s) => typeof s?.name === "string") &&
-      (!d.path || validPath(d.path)),
-  );
+  const validLocal: (d: PrivateLine) => boolean = (d) =>
+    typeof d?.id === "string" &&
+    typeof d.line === "string" &&
+    typeof d.variant === "string" &&
+    Array.isArray(d.stops) &&
+    d.stops.every((s) => typeof s?.name === "string") &&
+    (!d.path || validPath(d.path));
+  const local = useLocalRoutes("private", validLocal);
+  const backup = useRouteDrafts("private", draft?.id ?? "", dirty ? draft : null, validLocal);
   function resume(project: PrivateLine) {
     reset();
     setUndo(null);
@@ -225,8 +224,23 @@ export default function PrivateLines({
       </summary>
       <fieldset
         disabled={busy}
-        className="mt-3 grid min-w-0 gap-2 [&_button]:rounded-lg [&_button]:border [&_button]:p-2 [&_input]:min-w-0 [&_input]:rounded-lg [&_input]:bg-canvas [&_input]:border [&_input]:p-2"
+        className="mt-3 grid min-w-0 gap-2 [&_button:not([aria-roledescription])]:rounded-lg [&_button:not([aria-roledescription])]:border [&_button:not([aria-roledescription])]:p-2 [&_input]:min-w-0 [&_input]:rounded-lg [&_input]:bg-canvas [&_input]:border [&_input]:p-2"
       >
+        {!draft &&
+          local.routes.map(({ id, value }) => (
+            <div key={id} className="flex gap-1">
+              <button
+                type="button"
+                className="flex-1 text-left"
+                onClick={() => resume(backup.records.find((x) => x.id === id)?.value ?? value)}
+              >
+                Edytuj na urządzeniu · {value.line} · {value.variant}
+              </button>
+              <button type="button" onClick={() => local.remove(id)}>
+                Usuń
+              </button>
+            </div>
+          ))}
         {!draft &&
           backup.records.map(({ id, value }) => (
             <div key={id} className="flex gap-1">
@@ -309,6 +323,19 @@ export default function PrivateLines({
             <strong>{dirty ? backup.notice : "Zapisany projekt"}</strong>
             {controls}
             {placement}
+            <CustomStop
+              onPick={onPick}
+              onAdd={(p) =>
+                chooseStop({
+                  id: p.stopId || p.name,
+                  name: p.name,
+                  lat: p.lat,
+                  lon: p.lon,
+                  time: "",
+                  sometimes: false,
+                })
+              }
+            />
             <button type="button" onClick={() => onPick(!pickActive)}>
               {pickActive ? "Anuluj wybór" : "Wybierz przystanek na mapie"}
             </button>
@@ -387,6 +414,22 @@ export default function PrivateLines({
               }}
             />
             <button
+              type="button"
+              className="bg-brand text-on-brand"
+              disabled={pending || !validLine(draft)}
+              onClick={() => {
+                if (!local.save(draft.id, draft)) {
+                  M("Nie udało się zapisać na urządzeniu.");
+                  return;
+                }
+                backup.discard(draft.id);
+                F(false);
+                M("Zapisano na urządzeniu, bez udostępniania.");
+              }}
+            >
+              Zapisz bez udostępniania
+            </button>
+            <button
               disabled={pending}
               className="bg-brand text-on-brand"
               onClick={() =>
@@ -409,7 +452,7 @@ export default function PrivateLines({
                 })
               }
             >
-              Zapisz projekt
+              Zapisz w bazie na serwerze
             </button>
             <button
               onClick={() => {

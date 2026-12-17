@@ -157,6 +157,13 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
     await byText("Wznów szkic");
     expect(preview.mock.lastCall?.[0].points[0].name).toBe("Nowa pętla");
     expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.5, 16.2]);
+    osrm.mockClear();
+    await click("[data-testid=save-local-route]");
+    expect(osrm).not.toHaveBeenCalled();
+    await reopen();
+    await byText("Edytuj · 5");
+    expect(preview.mock.lastCall?.[0].points[0].name).toBe("Nowa pętla");
+    expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.5, 16.2]);
     await click("[data-testid=new-route-editor] button");
     await byText("Pokaż kursy");
     await byText("05:00 Rusinów");
@@ -248,6 +255,8 @@ test("przeciągnięcie ostatniego kafelka na początek przenosi też czas i wari
     rows.forEach((row, i) => {
       row.getBoundingClientRect = () => new DOMRect(10, 100 * i, 250, 90);
     });
+    expect(el.querySelectorAll("li details:not([open])")).toHaveLength(3);
+    expect(rows[2].querySelector("button")?.textContent).toContain("05:20");
     const grip = rows[2].querySelector("button")!;
     async function pointer(target: EventTarget, type: string, y: number) {
       const e = new MouseEvent(type, { clientX: 50, clientY: y, bubbles: true, cancelable: true });
