@@ -1364,10 +1364,25 @@ assert.match(
   /courseStopLabels/,
   "MapView tworzy warstwę numerów przystanków 1, 2, 3…",
 );
-assert.equal(
-  (mapViewSource.match(/data-course-stop-num=/g) ?? []).length >= 2,
-  true,
-  "numery przystanków są renderowane na trasach kursów, linii i autobusów GPS",
+assert.match(
+  mapViewSource,
+  /data-course-stop-num="\$\{stopNumber\}"/,
+  "MapView renderuje numerowane plakietki dla wszystkich typów tras",
+);
+assert.match(
+  mapViewSource,
+  /getStopNumberBadgeOffsets\(/,
+  "plakietki numerów są rozsuwane, gdy przystanki blisko siebie nachodzą na siebie",
+);
+assert.match(
+  mapViewSource,
+  /courseStopLabelGroupRef\.current/,
+  "numery przystanków są rysowane w oddzielnej, pasywnej warstwie mapy",
+);
+assert.match(
+  mapViewSource,
+  /map\.on\("zoomend", syncBadgeZoom\)/,
+  "układ plakietek jest ponownie liczony po zmianie przybliżenia",
 );
 
 // Kanwa floty (L.canvas) to pełnoekranowy <canvas>. Gdyby została klikalna,

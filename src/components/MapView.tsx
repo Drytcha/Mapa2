@@ -6,6 +6,7 @@ import { stopsVisibleAtZoom } from "@/lib/stopVisibilityZoom";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { coordKey } from "@/lib/core/spatial";
+import { getStopNumberBadgeOffsets } from "@/lib/stopNumberBadges";
 import { escapeHtml } from "@/lib/core/text";
 import { createDarkTileLayer } from "@/lib/mapTiles";
 import { TILES } from "@/lib/services";
@@ -388,12 +389,20 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     }
     return map;
   }, [kursowkaOverlay]);
+  const badgeLiveBus = useMemo(
+    () =>
+      kursowkaOverlay?.liveVehicleId
+        ? (liveBuses.find((item) => item.vehicleId === kursowkaOverlay.liveVehicleId) ?? null)
+        : null,
+    [kursowkaOverlay?.liveVehicleId, liveBuses],
+  );
   const [vehicleViewportVersion, setVehicleViewportVersion] = useState(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileRef = useRef<L.TileLayer[]>([]);
   const routeGroupRef = useRef<L.LayerGroup | null>(null);
   const kursowkaGroupRef = useRef<L.LayerGroup | null>(null);
+  const courseStopLabelGroupRef = useRef<L.LayerGroup | null>(null);
   const lineEditorGroupRef = useRef<L.LayerGroup | null>(null);
   const lineEditorHandlesGroupRef = useRef<L.LayerGroup | null>(null);
   const lastLineEditorFitKeyRef = useRef<string>("");
@@ -444,6 +453,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
   const liveBusClickRef = useRef(onLiveBusClick);
   const routeRef = useRef(route);
   const overlayRef = useRef(kursowkaOverlay);
+  const refreshStopNumberBadgesRef = useRef<(() => void) | null>(null);
   const courseStopClickRef = useRef(onCourseStopClick);
   const lineEditorRef = useRef(lineRouteEditor);
   const lineEditorMoveRef = useRef(onLineEditorVertexMove);
@@ -708,6 +718,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
 
     routeGroupRef.current = L.layerGroup().addTo(map);
     kursowkaGroupRef.current = L.layerGroup().addTo(map);
+    courseStopLabelGroupRef.current = L.layerGroup().addTo(map);
     routeDoneGroupRef.current = L.layerGroup().addTo(map);
     courseTargetGroupRef.current = L.layerGroup().addTo(map);
     lineEditorGroupRef.current = L.layerGroup().addTo(map);
@@ -748,15 +759,18 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       container.dataset.zoomTier = tier;
     };
     syncZoomTier();
+    const syncBadgeZoom = () => refreshStopNumberBadgesRef.current?.();
     map.on("movestart zoomstart", setBusy(true));
     map.on("moveend zoomend", setBusy(false));
     map.on("zoomend", syncZoomTier);
+    map.on("zoomend", syncBadgeZoom);
 
     const observer = new ResizeObserver(() => map.invalidateSize({ animate: false }));
     observer.observe(container);
 
     return () => {
       observer.disconnect();
+      map.off("zoomend", syncBadgeZoom);
       if (busAnimRafRef.current) {
         cancelAnimationFrame(busAnimRafRef.current);
         busAnimRafRef.current = 0;
@@ -772,6 +786,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       mapRef.current = null;
       routeGroupRef.current = null;
       kursowkaGroupRef.current = null;
+      courseStopLabelGroupRef.current = null;
       routeDoneGroupRef.current = null;
       courseTargetGroupRef.current = null;
       lineEditorGroupRef.current = null;
@@ -1003,7 +1018,16 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     // odcinek do wybranego przystanku rysuje osobna warstwa `courseTarget`.
     // Kadrowanie robi wyłącznie ta warstwa — pełny kurs nie nadpisuje kadru.
     const targetDimmed = Boolean(kursowkaOverlay.courseTarget);
-    const lineOpacity = targetDimmed ? 0.28 : kursowkaOverlay.course?.approximate ? 0.72 : 0.96;
+    // Przystanek „Czasami” oznacza wariantową obsługę, więc wyciszamy całą linię.
+    const hasSometimesStop = kursowkaOverlay.stops.some((stop) => stop.sometimes === true);
+    const lineOpacity = targetDimmed
+      ? 0.28
+      : kursowkaOverlay.course?.approximate
+        ? 0.72
+        : hasSometimesStop
+          ? 0.8
+          : 0.96;
+    const casingOpacity = targetDimmed ? 0.35 : hasSometimesStop ? 0.8 : 0.85;
     const drawable = kursowkaOverlay.polylines.filter((line) => line.length >= 2);
 
     // Pass 1: every white casing. Pass 2: every coloured line on top of them.
@@ -1022,7 +1046,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       L.polyline(path, {
         color: "#ffffff",
         weight: kursowkaOverlay.strokeStyles ? weight + 3 : casingWeight,
-        opacity: targetDimmed ? 0.35 : 0.85,
+        opacity: casingOpacity,
         lineCap: "round",
         lineJoin: "round",
         pane: "kursowka",
@@ -1060,26 +1084,6 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         }).addTo(group);
       }
     }
-    const addStopNumberBadge = (
-      targetGroup: L.LayerGroup,
-      lat: number,
-      lon: number,
-      stopNumber: number,
-      faded = false,
-      textColor = "#ffffff",
-    ) => {
-      L.marker([lat, lon], {
-        pane: "courseStopLabels",
-        interactive: false,
-        icon: L.divIcon({
-          className: "pin-wrap pin-wrap--passive",
-          html: `<div class="course-stop-num-wrap"><span class="course-stop-num${faded ? " course-stop-num--faded" : ""}" style="color:${escapeHtml(textColor)}" data-course-stop-num="${stopNumber}">${stopNumber}</span></div>`,
-          iconSize: [22, 22],
-          iconAnchor: [11, 11],
-        }),
-      }).addTo(targetGroup);
-    };
-
     if (kursowkaOverlay.course) {
       const course = kursowkaOverlay.course;
       const target = kursowkaOverlay.courseTarget ?? null;
@@ -1109,9 +1113,6 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
               : isLast
                 ? "#e11d48"
                 : course.color;
-        const numTextColor =
-          !isTarget && !faded && !isFirst && !isLast ? course.textColor || "#ffffff" : "#ffffff";
-
         const marker = L.circleMarker([stop.lat, stop.lon], {
           pane: "courseStops",
           radius: isTarget ? 11 : isFirst || isLast ? 10 : 9,
@@ -1131,7 +1132,6 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
             className: isTarget ? "waypoint-tooltip waypoint-tooltip--target" : "waypoint-tooltip",
           })
           .addTo(group);
-        addStopNumberBadge(group, stop.lat, stop.lon, stopNum, faded, numTextColor);
         if (courseStopClickRef.current) {
           const routeStop = stop;
           marker.on("click", (event) => {
@@ -1168,7 +1168,6 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
             },
           )
           .addTo(group);
-        addStopNumberBadge(group, stop.lat, stop.lon, stopNum, sometimes);
       });
     }
     if (
@@ -1186,6 +1185,95 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         kursowkaOverlay.onAdjust,
       );
   }, [kursowkaOverlay, pickingRouteStops]);
+
+  /* Numery są osobną warstwą: układamy ich plakietki w pikselach mapy,
+     żeby współrzędne wspólne i bliskie przystanki nie przykrywały numerów. */
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = courseStopLabelGroupRef.current;
+    if (!map || !group) return;
+    const renderStopNumberBadges = () => {
+      group.clearLayers();
+      if (!kursowkaOverlay) return;
+
+      const stops = kursowkaOverlay.course ? kursowkaOverlay.course.stops : kursowkaOverlay.stops;
+      const offsets = getStopNumberBadgeOffsets(
+        stops.map((stop) => {
+          const point = map.latLngToContainerPoint([stop.lat, stop.lon]);
+          return { x: point.x, y: point.y };
+        }),
+      );
+      const addStopNumberBadge = (
+        stop: { lat: number; lon: number },
+        stopNumber: number,
+        offset: readonly [number, number],
+        faded = false,
+        textColor = "#ffffff",
+      ) => {
+        const isOffset = offset[0] !== 0 || offset[1] !== 0;
+        const classNames = [
+          "course-stop-num",
+          faded ? "course-stop-num--faded" : "",
+          isOffset ? "course-stop-num--offset" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        L.marker([stop.lat, stop.lon], {
+          pane: "courseStopLabels",
+          interactive: false,
+          icon: L.divIcon({
+            className: "pin-wrap pin-wrap--passive",
+            html: `<div class="course-stop-num-wrap"><span class="${classNames}" style="color:${isOffset ? "#0f172a" : escapeHtml(textColor)}" data-course-stop-num="${stopNumber}">${stopNumber}</span></div>`,
+            iconSize: [22, 22],
+            iconAnchor: [11 - offset[0], 11 - offset[1]],
+          }),
+        }).addTo(group);
+      };
+
+      if (kursowkaOverlay.course) {
+        const targetStopIndex = kursowkaOverlay.courseTarget?.stopIndex ?? null;
+        stops.forEach((stop, index) => {
+          const isFirst = index === 0;
+          const isLast = index === stops.length - 1;
+          const faded = targetStopIndex !== null && index > targetStopIndex;
+          const isTarget = index === targetStopIndex;
+          const textColor =
+            !isTarget && !faded && !isFirst && !isLast
+              ? kursowkaOverlay.course?.textColor || "#ffffff"
+              : "#ffffff";
+          addStopNumberBadge(stop, index + 1, offsets[index], faded, textColor);
+        });
+        return;
+      }
+
+      if (!kursowkaOverlay.liveVehicleId) {
+        stops.forEach((stop, index) => {
+          addStopNumberBadge(
+            stop,
+            index + 1,
+            offsets[index],
+            "sometimes" in stop && stop.sometimes === true,
+          );
+        });
+        return;
+      }
+
+      const nextSequence = badgeLiveBus?.upcomingStops[0]?.sequence;
+      const adjustedSequence =
+        nextSequence == null ? undefined : nextSequence + (kursowkaOverlay.liveSequenceOffset ?? 0);
+      stops.forEach((stop, index) => {
+        const status = liveStopProgress(stop.sequence, adjustedSequence);
+        addStopNumberBadge(stop, index + 1, offsets[index], status === "passed");
+      });
+    };
+    refreshStopNumberBadgesRef.current = renderStopNumberBadges;
+    renderStopNumberBadges();
+    return () => {
+      if (refreshStopNumberBadgesRef.current === renderStopNumberBadges) {
+        refreshStopNumberBadgesRef.current = null;
+      }
+    };
+  }, [kursowkaOverlay, badgeLiveBus]);
 
   /* Trasa do wybranego przystanku: kolorowy odcinek od startu kursu do
      przystanku docelowego, z ta sama obwodka co caly kurs. Reszta kursu jest
@@ -1337,16 +1425,6 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           className: "waypoint-tooltip",
         })
         .addTo(group);
-      L.marker([stop.lat, stop.lon], {
-        pane: "courseStopLabels",
-        interactive: false,
-        icon: L.divIcon({
-          className: "pin-wrap pin-wrap--passive",
-          html: `<div class="course-stop-num-wrap"><span class="course-stop-num${status === "passed" ? " course-stop-num--faded" : ""}" data-course-stop-num="${stopNum}">${stopNum}</span></div>`,
-          iconSize: [22, 22],
-          iconAnchor: [11, 11],
-        }),
-      }).addTo(group);
     });
 
     const path = overlay.polylines[0];
