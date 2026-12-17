@@ -142,7 +142,7 @@ assert.match(worker, /PLANNER_WRITE_KEY/, "klucz pochodzi z sekretu Workera");
 // Status nie może pochodzić z żądania.
 assert.match(
   worker,
-  /NEW_ROUTES_STATUS,\s*\n\s*JSON\.stringify\(points\)/,
+  /NEW_ROUTES_STATUS,\s*\n\s*serializedRoute/,
   "status w INSERT jest stałą, nie wartością z żądania",
 );
 assert.equal(
@@ -250,6 +250,11 @@ const draftBody = {
   note: "Wałbrzych – Świebodzice",
   // Klient próbuje „autoryzować” trasę — serwer musi to zignorować.
   status: "autoryzowana",
+  path: [
+    [50.79, 16.28],
+    [50.795, 16.284],
+    [50.8, 16.29],
+  ],
   points: [
     { name: "Mieszka I", lat: 50.79, lon: 16.28 },
     { name: "Konopnickiej", lat: 50.8, lon: 16.29 },
@@ -308,7 +313,8 @@ const draftBody = {
   // Odczyt po kodzie — dokładnie to robi osoba, która zeskanowała QR.
   const bySlug = await call(db, {}, { search: `?slug=${createdBody.slug}` });
   assert.equal(bySlug.status, 200);
-  const bySlugBody = (await bySlug.json()) as { route: { points: unknown[] } };
+  const bySlugBody = (await bySlug.json()) as { route: { points: unknown[]; path: unknown[] } };
+  assert.deepEqual(bySlugBody.route.path, draftBody.path);
   assert.equal(bySlugBody.route.points.length, 2, "link zwraca pełną trasę");
 
   // Zły kod: 400, brak trasy: 404.

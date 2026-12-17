@@ -1,4 +1,5 @@
 "use client";
+import { bindRouteDrag, type Adjustment } from "@/lib/routeDrag";
 
 import { stopsVisibleAtZoom } from "@/lib/stopVisibilityZoom";
 
@@ -112,6 +113,7 @@ export interface CourseRouteTarget {
 }
 
 export interface KursowkaShapeOverlay {
+  onAdjust?: (change: Adjustment) => void;
   lineShort?: string;
   strokeStyles?: Array<{ color: string; main: boolean }>;
   title: string;
@@ -974,12 +976,15 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     };
   }, [route, mapStyle, fitNonce]);
 
+  const editingGeometry = useRef(false);
   /* GTFS overlays: an entire brigade, or one exact course with timed stop markers. */
   useEffect(() => {
     const map = mapRef.current;
     const group = kursowkaGroupRef.current;
     if (!map || !group) return;
     group.clearLayers();
+    const wasEditing = editingGeometry.current;
+    editingGeometry.current = !!kursowkaOverlay?.onAdjust;
     if (!kursowkaOverlay) return;
 
     // Stop-chain routing is approximate; unresolved gaps are intentionally omitted.
@@ -1155,7 +1160,20 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         addStopNumberBadge(group, stop.lat, stop.lon, stopNum);
       });
     }
-    if (!pickingRouteStops && !kursowkaOverlay.courseTarget) fitOverlayMap();
+    if (
+      !pickingRouteStops &&
+      !kursowkaOverlay.courseTarget &&
+      !(wasEditing && kursowkaOverlay.onAdjust)
+    )
+      fitOverlayMap();
+    if (kursowkaOverlay.onAdjust && kursowkaOverlay.polylines[0])
+      return bindRouteDrag(
+        L,
+        map,
+        kursowkaOverlay.polylines[0],
+        kursowkaOverlay.stops,
+        kursowkaOverlay.onAdjust,
+      );
   }, [kursowkaOverlay, pickingRouteStops]);
 
   /* Trasa do wybranego przystanku: kolorowy odcinek od startu kursu do

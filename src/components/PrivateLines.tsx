@@ -1,6 +1,7 @@
+import type { NewRoutePreview } from "@/lib/newRoutes";
 import CopyGtfsCourse from "./CopyGtfsCourse";
-import { useState } from "react";
-import { searchGtfsStops } from "@/lib/engine/gtfsStore";
+import { useState, useEffect } from "react";
+import { searchGtfsStops, ensureGtfsSeeded, stopPointFor } from "@/lib/engine/gtfsStore";
 import { validLine, type PrivateLine, type LineStop } from "@/lib/privateLine";
 function printLine(p: PrivateLine) {
   const w = window.open("", "_blank");
@@ -34,7 +35,17 @@ function printLine(p: PrivateLine) {
   d.body.append("Czasami – przystanek obsługiwany tylko przez wybrane kursy.");
   w.print();
 }
-export default function PrivateLines({ base, initialKey }: { base: string; initialKey: string }) {
+export default function PrivateLines({
+  base,
+  initialKey,
+  onPreview,
+  onMap,
+}: {
+  base: string;
+  initialKey: string;
+  onPreview: (p: NewRoutePreview | null) => void;
+  onMap: () => void;
+}) {
   const [key, K] = useState(initialKey),
     [list, L] = useState<Pick<PrivateLine, "id" | "line" | "variant">[] | null>(null),
     [draft, D] = useState<PrivateLine | null>(null),
@@ -43,6 +54,46 @@ export default function PrivateLines({ base, initialKey }: { base: string; initi
     [msg, M] = useState(""),
     [busy, B] = useState(false),
     [dirty, F] = useState(false);
+  const [undo, setUndo] = useState<PrivateLine | null>(null);
+  useEffect(() => {
+    if (!draft) return;
+    if (draft.stops.some((s) => s.lat === undefined || s.lon === undefined)) {
+      onPreview(null);
+      return;
+    }
+    onPreview({
+      line: draft.line,
+      label: draft.variant,
+      path: draft.path,
+      points: draft.stops.map((s) => ({ name: s.name, stopId: s.id, lat: s.lat!, lon: s.lon! })),
+      onAdjust: ({ path, stop, position }) => {
+        setUndo(draft);
+        D({
+          ...draft,
+          path,
+          stops: draft.stops.map((s, i) =>
+            i === stop ? { ...s, lat: position[0], lon: position[1] } : s,
+          ),
+        });
+        F(true);
+      },
+    });
+    return () => onPreview(null);
+  }, [draft, onPreview]);
+  async function openProject(id: string) {
+    const project: PrivateLine = await api("GET", id);
+    if (project.stops.some((s) => s.lat === undefined)) {
+      const store = await ensureGtfsSeeded().catch(() => null);
+      if (store)
+        project.stops = project.stops.map((s) => {
+          if (s.lat !== undefined) return s;
+          const p = stopPointFor(store.base, s.id);
+          return p ? { ...s, lat: p.lat, lon: p.lon } : s;
+        });
+    }
+    setUndo(null);
+    D(project);
+  }
   const run = async (fn: () => Promise<void>) => {
     B(true);
     M("");
@@ -71,7 +122,10 @@ export default function PrivateLines({ base, initialKey }: { base: string; initi
   }
   function edit(stops: LineStop[]) {
     if (draft) {
-      D({ ...draft, stops });
+      const sameOrder =
+        stops.length === draft.stops.length && stops.every((s, i) => s.id === draft.stops[i].id);
+      if (!sameOrder) setUndo(draft);
+      D({ ...draft, stops, path: sameOrder ? draft.path : undefined });
       F(true);
     }
   }
@@ -90,13 +144,17 @@ export default function PrivateLines({ base, initialKey }: { base: string; initi
       >
         {!draft && (
           <CopyGtfsCourse
-            onCopy={({ id, line, stops }) => {
+            onCopy={({ id, line, stops, path }) => {
+              setUndo(null);
               D({
                 id: crypto.randomUUID(),
                 line,
                 source: id,
+                path,
                 variant: "Podstawowy",
-                stops: stops.map(({ id, name, time, sometimes }) => ({
+                stops: stops.map(({ id, name, time, sometimes, lat, lon }) => ({
+                  lat,
+                  lon,
                   id,
                   name,
                   time,
@@ -125,7 +183,7 @@ export default function PrivateLines({ base, initialKey }: { base: string; initi
             <>
               <p>Projekty są dostępne tylko z kluczem planisty. Zapis nie publikuje trasy.</p>
               {list.map((p) => (
-                <button key={p.id} onClick={() => run(async () => D(await api("GET", p.id)))}>
+                <button key={p.id} onClick={() => run(async () => openProject(p.id))}>
                   Linia {p.line} · {p.variant}
                 </button>
               ))}
@@ -142,6 +200,22 @@ export default function PrivateLines({ base, initialKey }: { base: string; initi
         ) : (
           <>
             <strong>{dirty ? "Niezapisany projekt" : "Zapisany projekt"}</strong>
+            <p>Przeciągnij numer przystanku lub chwyć linię, aby poprawić przebieg na mapie.</p>
+            <button type="button" onClick={onMap}>
+              Edytuj na mapie
+            </button>
+            {undo && (
+              <button
+                type="button"
+                onClick={() => {
+                  D({ ...draft, path: undo.path, stops: undo.stops });
+                  F(true);
+                  setUndo(null);
+                }}
+              >
+                Cofnij przesunięcie
+              </button>
+            )}
             Numer nowej linii
             <input
               aria-label="Numer nowej linii"
@@ -253,7 +327,16 @@ export default function PrivateLines({ base, initialKey }: { base: string; initi
               onClick={() =>
                 run(async () => {
                   const rows = await searchGtfsStops(query, 30);
-                  H(rows.map((s) => ({ id: s.id, name: s.name, time: "", sometimes: false })));
+                  H(
+                    rows.map((s) => ({
+                      id: s.id,
+                      name: s.name,
+                      lat: s.lat,
+                      lon: s.lon,
+                      time: "",
+                      sometimes: false,
+                    })),
+                  );
                   if (!rows.length) M("Brak przystanków.");
                 })
               }
