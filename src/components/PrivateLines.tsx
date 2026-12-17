@@ -1,3 +1,4 @@
+import StopTiles from "./StopTiles";
 import { NEW_ROUTE_POINT_EVENT, isNewRoutePoint } from "@/lib/newRoutes";
 import { placeStop, useRoadEditor } from "./RouteTools";
 import type { NewRoutePreview } from "@/lib/newRoutes";
@@ -372,13 +373,10 @@ export default function PrivateLines({
               „Czasami” oznacza obsługę tylko na wybranych kursach. Po zmianie kolejności sprawdź
               godziny.
             </p>
-            {draft.stops.map((s, i) => (
-              <div className="border-b py-2" key={i}>
-                <b>
-                  {i + 1}. {s.name}
-                </b>{" "}
-                · {s.id}
-                <div className="flex flex-wrap items-center gap-2">
+            <StopTiles items={draft.stops} onChange={edit}>
+              {(s, i) => (
+                <>
+                  <span className="mr-auto text-mini text-mute">ID: {s.id}</span>
                   <input
                     type="time"
                     aria-label={"Godzina " + s.name}
@@ -422,9 +420,9 @@ export default function PrivateLines({
                     ↓
                   </button>
                   <button onClick={() => edit(draft.stops.filter((_, j) => i !== j))}>Usuń</button>
-                </div>
-              </div>
-            ))}
+                </>
+              )}
+            </StopTiles>
             <button
               onClick={() => {
                 if (!dirty || confirm("Porzucić niezapisane zmiany?")) {

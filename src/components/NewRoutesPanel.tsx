@@ -1,3 +1,4 @@
+import StopTiles from "./StopTiles";
 import { placeStop, useRoadEditor } from "./RouteTools";
 import CopyGtfsCourse from "./CopyGtfsCourse";
 import { searchGtfsStops } from "@/lib/engine/gtfsStore";
@@ -652,22 +653,14 @@ export default function NewRoutesPanel({
               Cofnij zmianę
             </button>
           )}
-          <ol className="rounded-xl border border-line bg-surface p-2 text-2sm">
-            {draft.points.length === 0 ? (
-              <li className="p-2 text-center text-tiny text-mute">
-                Jeszcze nie ma przystanków. Włącz zaznaczanie i klikaj na mapie.
-              </li>
-            ) : (
-              draft.points.map((point, index) => (
-                <li
-                  key={`${point.name}-${index}`}
-                  data-testid="new-route-draft-point"
-                  className="flex flex-wrap items-center gap-2 border-b border-line/50 py-1 last:border-0"
-                >
-                  <span className="metric flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-soft text-tiny font-extrabold text-brand-ink">
-                    {index + 1}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-ink">{point.name}</span>
+          {draft.points.length === 0 ? (
+            <p className="text-tiny text-mute">
+              Dodaj pierwszy przystanek z mapy lub wyszukiwarki.
+            </p>
+          ) : (
+            <StopTiles items={draft.points} onChange={changeOrder} testId="new-route-draft-point">
+              {(point, index) => (
+                <>
                   {[-1, 1].map((delta) => (
                     <button
                       key={delta}
@@ -705,10 +698,10 @@ export default function NewRoutesPanel({
                       </button>
                     </div>
                   )}
-                </li>
-              ))
-            )}
-          </ol>
+                </>
+              )}
+            </StopTiles>
+          )}
 
           {showKey || !plannerKey ? (
             <div className="rounded-xl border border-line bg-surface p-3">

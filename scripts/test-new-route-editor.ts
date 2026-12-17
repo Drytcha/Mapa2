@@ -214,3 +214,46 @@ test("Leaflet: drag a segment, move a stop and cancel without committing", async
     el.remove();
   }
 });
+
+test("przeciągnięcie ostatniego kafelka na początek przenosi też czas i wariant", async () => {
+  vi.stubGlobal("React", React);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { default: StopTiles } = await import("../src/components/StopTiles");
+  const items = [
+    { name: "A", time: "05:00", sometimes: false },
+    { name: "B", time: "05:10", sometimes: false },
+    { name: "A", time: "05:20", sometimes: true },
+  ];
+  const change = vi.fn();
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  try {
+    await act(async () =>
+      root.render(
+        React.createElement(StopTiles, { items, onChange: change, children: () => null }),
+      ),
+    );
+    const rows = Array.from(el.querySelectorAll("li"));
+    rows.forEach((row, i) => {
+      row.getBoundingClientRect = () => new DOMRect(10, 100 * i, 250, 90);
+    });
+    const grip = rows[2].querySelector("button")!;
+    async function pointer(target: EventTarget, type: string, y: number) {
+      const e = new MouseEvent(type, { clientX: 50, clientY: y, bubbles: true, cancelable: true });
+      Object.assign(e, { pointerId: 1, isPrimary: true, pointerType: "touch" });
+      await act(async () => {
+        target.dispatchEvent(e);
+      });
+    }
+    await pointer(grip, "pointerdown", 220);
+    await pointer(document, "pointermove", 200);
+    await pointer(document, "pointermove", 20);
+    await pointer(document, "pointerup", 20);
+    expect(change).toHaveBeenCalledWith([items[2], items[0], items[1]]);
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+    vi.unstubAllGlobals();
+  }
+});
