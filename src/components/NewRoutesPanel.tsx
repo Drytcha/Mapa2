@@ -23,7 +23,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -31,6 +31,7 @@ import {
   Check,
   Copy,
   Download,
+  FileDown,
   GripVertical,
   History,
   Link2,
@@ -70,6 +71,9 @@ import {
   type BuiltRoute,
 } from "@/lib/newRouteGeometry";
 import { encodeQr, qrSvgPath } from "@/lib/qrCode";
+import { buildNewRoutePdfData } from "@/lib/newRoutePdf";
+
+const PdfExportDialog = lazy(() => import("./PdfExportDialog"));
 
 export interface NewRoutesPanelProps {
   /** Kod trasy z adresu — nowego `/nowe-trasy/?slug=<kod>` lub starszego `/nowe-trasy/<kod>`. */
@@ -266,8 +270,10 @@ export default function NewRoutesPanel({
   const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingOrder, setSavingOrder] = useState(false);
+  const [printOpen, setPrintOpen] = useState(false);
   const [saved, setSaved] = useState<NewRouteRecord | null>(null);
   const [preview, setPreview] = useState<BuiltRoute | null>(null);
+  const [previewRoute, setPreviewRoute] = useState<NewRouteRecord | null>(null);
   const [routing, setRouting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [query, setQuery] = useState("");
@@ -360,6 +366,8 @@ export default function NewRoutesPanel({
     const route = viewing ?? saved;
     if (!route) {
       setPreview(null);
+      setPreviewRoute(null);
+      setRouting(false);
       onPreviewRoute(null);
       return;
     }
@@ -372,14 +380,18 @@ export default function NewRoutesPanel({
         snapped: true,
         lengthMeters: routeLengthMeters(route.path),
       });
+      setPreviewRoute(route);
       return;
     }
     let cancelled = false;
+    setPreview(null);
+    setPreviewRoute(null);
     setRouting(true);
     void buildRouteBetweenPoints(route.points)
       .then((built) => {
         if (!cancelled) {
           setPreview(built);
+          setPreviewRoute(route);
           if (built.snapped) onPreviewRoute({ ...route, path: built.path });
         }
       })
@@ -538,6 +550,11 @@ export default function NewRoutesPanel({
 
   const removePoint = (index: number) => changeOrder(draft.points.filter((_, i) => i !== index));
   const routes = load.state === "ready" ? load.routes : [];
+  const currentPreview = viewing && previewRoute === viewing ? preview : null;
+  const printData = useMemo(
+    () => (viewing ? buildNewRoutePdfData(viewing, viewing.path ?? currentPreview?.path) : null),
+    [viewing, currentPreview],
+  );
   const persistRouteOrder = async (ordered: NewRouteRecord[]) => {
     if (!plannerKey.trim()) {
       setShowKey(true);
@@ -603,15 +620,32 @@ export default function NewRoutesPanel({
             >
               <ArrowLeft className="h-4 w-4" /> Lista tras
             </button>
-            {isPlanner && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {isPlanner && (
+                <button
+                  type="button"
+                  onClick={() => startEdit(viewing)}
+                  className="flex items-center gap-1 rounded-lg bg-raised px-2 py-1.5 text-2sm font-bold text-ink"
+                >
+                  <Pencil className="h-3.5 w-3.5" /> Edytuj
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => startEdit(viewing)}
-                className="flex items-center gap-1 rounded-lg bg-raised px-2 py-1.5 text-2sm font-bold text-ink"
+                onClick={() => setPrintOpen(true)}
+                disabled={!printData}
+                data-testid="new-route-print"
+                title="Pobierz PDF w formacie A4 lub A3"
+                className="flex items-center gap-1 rounded-lg bg-raised px-2 py-1.5 text-2sm font-bold text-ink disabled:cursor-wait disabled:opacity-50"
               >
-                <Pencil className="h-3.5 w-3.5" /> Edytuj
+                {routing ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FileDown className="h-3.5 w-3.5" />
+                )}
+                PDF A4/A3
               </button>
-            )}
+            </div>
           </div>
 
           <div className="rounded-xl border border-line bg-surface p-3">
@@ -638,11 +672,17 @@ export default function NewRoutesPanel({
               <div>
                 <dt className="text-mute">Długość</dt>
                 <dd className="metric font-bold text-ink">
-                  {routing ? "…" : formatRouteLength(preview?.lengthMeters ?? 0)}
+                  {routing
+                    ? "…"
+                    : formatRouteLength(
+                        viewing.path
+                          ? routeLengthMeters(viewing.path)
+                          : (currentPreview?.lengthMeters ?? 0),
+                      )}
                 </dd>
               </div>
             </dl>
-            {preview && !preview.snapped && (
+            {currentPreview && !currentPreview.snapped && (
               <p className="mt-2 text-tiny text-mute">
                 Trasa narysowana odcinkami prostymi — nie udało się dopasować do ulic.
               </p>
@@ -1157,6 +1197,20 @@ export default function NewRoutesPanel({
             </p>
           )}
         </div>
+      )}
+      {printOpen && printData && (
+        <Suspense fallback={null}>
+          <PdfExportDialog
+            open={printOpen}
+            onClose={() => setPrintOpen(false)}
+            route={printData.route}
+            waypoints={printData.waypoints}
+            metrics={printData.metrics}
+            vehicle={printData.vehicle}
+            routeReady={Boolean(printData)}
+            documentContext={printData.documentContext}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -38,6 +38,8 @@ import {
   formatRouteLength,
   isDegenerateRoute,
 } from "../src/lib/newRouteGeometry";
+import { buildNewRoutePdfData } from "../src/lib/newRoutePdf";
+import { DEFAULT_PDF_OPTIONS, getPdfLayout } from "../src/lib/printLayout";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
@@ -164,6 +166,31 @@ assert.match(
 );
 assert.match(panel, /onClick=\{onSelect\}/, "kafelek zachowuje niezależne wybieranie trasy");
 assert.match(panel, /saveNewRouteOrder\(/, "zmiana kafelków zapisuje kolejność przez API");
+assert.match(panel, /data-testid="new-route-print"/, "szczegóły nowej trasy mają przycisk PDF");
+assert.match(
+  panel,
+  /documentContext=\{printData\.documentContext\}/,
+  "PDF dostaje opis nowej trasy",
+);
+const pdfDialogSource = read("src/components/PdfExportDialog.tsx");
+const pdfRendererSource = read("src/lib/pdf.ts");
+assert.match(pdfDialogSource, /option value="a4"/, "eksport pozwala wybrać papier A4");
+assert.match(pdfDialogSource, /option value="a3"/, "eksport pozwala wybrać papier A3");
+assert.match(
+  pdfDialogSource,
+  /stopListStyle === "stops"/,
+  "PDF nowej trasy pokazuje listę przystanków",
+);
+assert.match(
+  pdfRendererSource,
+  /allowNonRoadRoute/,
+  "PDF akceptuje geometrię orientacyjną nowej trasy",
+);
+assert.match(
+  pdfRendererSource,
+  /stopListStyle === "stops"/,
+  "PDF rysuje numery dla kolejności przystanków",
+);
 // Planista rysuje; każdy może oglądać.
 assert.match(panel, /isPlanner && \(/, "tworzenie tylko dla planisty");
 assert.match(panel, /onPreviewRoute\(route\)/, "wybrana trasa trafia na mapę");
@@ -622,6 +649,48 @@ const routeFixture = {
   createdAt: 1,
   updatedAt: 2,
 };
+
+const printableRoute = sanitizeNewRoute({ ...routeFixture, note: "przez Batorego" });
+assert.ok(printableRoute, "trasa testowa nadaje się do wydruku");
+const printData = buildNewRoutePdfData(printableRoute, [
+  [50.79, 16.28],
+  [50.8, 16.29],
+]);
+assert.ok(printData, "PDF powstaje także z geometrii orientacyjnej nowych tras");
+assert.equal(printData.route.engine, "demo");
+assert.deepEqual(
+  printData.waypoints.map((point) => point.label),
+  ["Mieszka I", "Konopnickiej"],
+);
+assert.equal(printData.documentContext.stopListStyle, "stops");
+assert.equal(printData.documentContext.routeNote, "przez Batorego");
+assert.equal(printData.documentContext.heading, "NOWA TRASA — NIEAUTORYZOWANA");
+assert.equal(printData.documentContext.fileNameStart, "nowa-trasa-30");
+assert.equal(printData.documentContext.fileNameDestination, "Linia 30");
+assert.equal(printData.documentContext.allowNonRoadRoute, true);
+assert.equal(
+  buildNewRoutePdfData(printableRoute, [[50.79, 16.28]]),
+  null,
+  "PDF nie powstaje bez pełnej geometrii co najmniej dwóch punktów",
+);
+const paperCoords: [number, number][] = [
+  [50.79, 16.28],
+  [50.8, 16.29],
+];
+assert.deepEqual(
+  [
+    getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a4" }, paperCoords).width,
+    getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a4" }, paperCoords).height,
+  ],
+  [210, 297],
+);
+assert.deepEqual(
+  [
+    getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a3" }, paperCoords).width,
+    getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a3" }, paperCoords).height,
+  ],
+  [297, 420],
+);
 
 {
   const fakeFetch = async (input: string) => {
