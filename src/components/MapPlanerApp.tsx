@@ -1742,6 +1742,7 @@ function MapPlanerWorkspace() {
     [newRoutePick, showToast],
   );
 
+  const lastBlankClick = useRef(-Infinity);
   const handleMapClick = (lat: number, lon: number) => {
     setContextMenu(null);
     if (tripPick) {
@@ -1763,6 +1764,9 @@ function MapPlanerWorkspace() {
       appendMapPoint(lat, lon);
       return;
     }
+    const now = performance.now();
+    const elapsed = now - lastBlankClick.current;
+    if (!pickTarget && hasMapContent && elapsed > 3500) lastBlankClick.current = now;
     if (!pickTarget) {
       const sidebar = useSidebarNavigation.getState();
       if (sidebar.open) {
@@ -1770,6 +1774,11 @@ function MapPlanerWorkspace() {
         setKursowkiOpen(false);
         setLinesOpen(false);
         if (sidebar.view === "course") setCourseSidebarOpen(false);
+      } else if (hasMapContent && !lineEditorOpen && !customGtfsMapSession) {
+        // Leave Leaflet's quick double-click zoom alone.
+        if (elapsed >= 350 && elapsed <= 3500) clearMapContent();
+        else if (elapsed > 3500)
+          showToast("Kliknij ponownie w tło mapy lub naciśnij Esc, aby wyczyścić trasę.");
       }
       return;
     }
@@ -2572,6 +2581,73 @@ function MapPlanerWorkspace() {
     settingsOpen ||
     reportOpen ||
     pdfOpen;
+
+  const hasMapContent = Boolean(
+    waypoints.some(isWaypointSet) ||
+    activeRoute.coords.length ||
+    tripOrigin ||
+    tripDest ||
+    tripMapPlan ||
+    kursowkaOverlay ||
+    newRouteOverlayState ||
+    selectedStop ||
+    selectedLiveBus ||
+    courseNavRoute,
+  );
+  function clearMapContent() {
+    lastBlankClick.current = -Infinity;
+    overlayEpochRef.current++;
+    busOverlayRequestRef.current = null;
+    setSelectedLiveBus(null);
+    setBusOverlay(false);
+    setNewRouteOverlayState(null);
+    setNewRoutePick(false);
+    setCourseSidebarOpen(false);
+    setCourseTargetStop(null);
+    setTripOpen(false);
+    handleClearTripPoints();
+    handleClearRoute();
+    showToast("Mapa wyczyszczona.");
+  }
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.repeat ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        anyDialogOpen ||
+        contextMenu ||
+        lineEditorOpen ||
+        customGtfsMapSession ||
+        document.querySelector('dialog[open], [aria-modal="true"]')
+      )
+        return;
+      if (
+        event.target instanceof window.HTMLElement &&
+        event.target.closest("input, textarea, select, [contenteditable=true]")
+      )
+        return;
+      if (newRoutePick) {
+        event.preventDefault();
+        setNewRoutePick(false);
+        return;
+      }
+      if (tripPick || pickTarget || addMode) {
+        event.preventDefault();
+        setTripPick(null);
+        setPickTarget(null);
+        setAddMode(false);
+        return;
+      }
+      if (!mapSidebarOpen && hasMapContent) {
+        event.preventDefault();
+        clearMapContent();
+      }
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  });
 
   return (
     <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-canvas text-ink">

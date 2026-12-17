@@ -370,5 +370,26 @@ assert.ok(closeButton, "panel historii ma przycisk zwijania");
 await act(async () => closeButton.click());
 assert.equal(closes, 1, "zwinięcie panelu woła onClose (czyści widok z adresu)");
 await act(async () => closeRoot.unmount());
+await act(async () =>
+  desktopRoot.render(
+    <MapInfoSidebar {...base} showRail view="planner" isPlanner onClose={() => closes++} />,
+  ),
+);
+for (const repeat of [true, false]) {
+  const escape = new dom.window.KeyboardEvent("keydown", {
+    key: "Escape",
+    repeat,
+    cancelable: true,
+  });
+  await act(async () => {
+    dom.window.dispatchEvent(escape);
+  });
+  assert.equal(escape.defaultPrevented, !repeat);
+  assert.equal(
+    closes,
+    repeat ? 1 : 2,
+    "Esc zamyka panel komputera bez przejścia do niewidocznego menu",
+  );
+}
 await act(async () => desktopRoot.unmount());
 dom.window.close();

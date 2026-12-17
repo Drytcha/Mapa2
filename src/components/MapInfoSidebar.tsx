@@ -572,12 +572,25 @@ function MapInfoSidebarInner({
   useEffect(() => {
     if (!open && !railExpanded) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (
+        event.key !== "Escape" ||
+        event.repeat ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        document.querySelector('dialog[open], [aria-modal="true"]')
+      )
+        return;
+      if (
+        event.target instanceof window.HTMLElement &&
+        event.target.closest("input, textarea, select, [contenteditable=true]")
+      )
+        return;
+      event.preventDefault();
       if (railExpanded) {
         setRailExpanded(false);
       } else if (menuOverlayOpen) {
         setMenuOverlayOpen(false);
-      } else if (view !== "home") {
+      } else if (view !== "home" && !showRail && view !== "newRoutes") {
         setView("home");
       } else {
         onClose();
@@ -587,7 +600,7 @@ function MapInfoSidebarInner({
     return () => {
       window.removeEventListener("keydown", onKey);
     };
-  }, [open, view, onClose, menuOverlayOpen, railExpanded]);
+  }, [open, view, onClose, menuOverlayOpen, railExpanded, showRail]);
 
   const favoriteTotal = favoriteStops.length + favoriteBuses.length + favoriteLines.length;
 
