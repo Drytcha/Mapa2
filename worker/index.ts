@@ -1,3 +1,4 @@
+import { validLine, type PrivateLine } from "../src/lib/privateLine";
 import { majorUpdate } from "../src/config/majorUpdate";
 import { distanceCoords } from "../src/lib/core/spatial";
 import { captureStopProximity } from "./stopProximity";
@@ -1579,6 +1580,56 @@ async function readJsonBody(request: Request): Promise<Record<string, unknown> |
   }
 }
 
+async function privateLines(req: Request, env: Env, url: URL) {
+  const headers = {
+    ...CORS_HEADERS,
+    "Cache-Control": "private, no-store",
+    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, x-planner-key",
+  };
+  const reply = (data: unknown, status = 200) => Response.json(data, { status, headers });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  const key = plannerWriteKey(env);
+  if (!key || !env.DB) return reply(null, 503);
+  if (req.headers.get("x-planner-key") !== key) return reply(null, 401);
+  const db = env.DB;
+  await db
+    .prepare(
+      "CREATE TABLE IF NOT EXISTS private_lines(id TEXT PRIMARY KEY, data TEXT NOT NULL, modified INTEGER NOT NULL)",
+    )
+    .run();
+  const id = url.searchParams.get("id");
+  if (req.method === "GET") {
+    if (id) {
+      const row = await db
+        .prepare("SELECT data FROM private_lines WHERE id=?")
+        .bind(id)
+        .first<{ data: string }>();
+      return row ? reply(JSON.parse(row.data)) : reply(null, 404);
+    }
+    return reply(
+      (
+        await db
+          .prepare(
+            `SELECT id,json_extract(data,'$.line') AS line,json_extract(data,'$.variant') AS variant FROM private_lines ORDER BY modified DESC`,
+          )
+          .all()
+      ).results ?? [],
+    );
+  }
+  if (req.method === "DELETE" && id) {
+    await db.prepare("DELETE FROM private_lines WHERE id=?").bind(id).run();
+    return reply(true);
+  }
+  if (req.method !== "POST") return reply(null, 405);
+  const p = (await readJsonBody(req)) as PrivateLine | null;
+  if (!p || !validLine(p) || JSON.stringify(p).length > 150000) return reply(null, 400);
+  await db
+    .prepare("INSERT OR REPLACE INTO private_lines VALUES(?,?,?)")
+    .bind(p.id, JSON.stringify(p), Date.now())
+    .run();
+  return reply(true);
+}
 async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Response> {
   const db = getDb(env);
   if (!db) {
@@ -1863,6 +1914,8 @@ export default {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
+    if (url.pathname === "/api/new-routes/private")
+      return privateLines(request, env, url).catch(() => jsonError(503, "D1 unavailable"));
     if (url.pathname === "/api/new-routes") {
       try {
         return await handleNewRoutes(request, env, url);
