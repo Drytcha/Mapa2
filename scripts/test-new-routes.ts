@@ -29,6 +29,7 @@ import {
   newRoutesApiBase,
   sanitizeNewRoute,
   saveNewRoute,
+  saveNewRouteOrder,
 } from "../src/lib/newRoutes";
 import { newRouteSlugFromPath, newRouteSlugFromUrl, SIDEBAR_PATHS } from "../src/lib/sidebarRoutes";
 import { generatePagesRoutes } from "./pages-routes";
@@ -146,6 +147,23 @@ assert.match(
 assert.match(panel, /encodeQr\(/, "panel generuje kod QR sam, bez zewnętrznej usługi");
 assert.match(panel, /new-route-share/, "sekcja udostępniania istnieje");
 assert.match(panel, /NEW_ROUTE_POINT_EVENT/, "panel słucha zdarzenia z mapy");
+assert.match(
+  panel,
+  /<DndContext[\s\S]*?<SortableContext/,
+  "kafelki są listą sortowalną drag-and-drop",
+);
+assert.match(
+  panel,
+  /useSortable\(\{ id: route\.slug/,
+  "każda trasa ma stabilny identyfikator sortowania",
+);
+assert.match(
+  panel,
+  /data-testid="new-route-card-handle"/,
+  "planista ma osobny uchwyt przeciągania",
+);
+assert.match(panel, /onClick=\{onSelect\}/, "kafelek zachowuje niezależne wybieranie trasy");
+assert.match(panel, /saveNewRouteOrder\(/, "zmiana kafelków zapisuje kolejność przez API");
 // Planista rysuje; każdy może oglądać.
 assert.match(panel, /isPlanner && \(/, "tworzenie tylko dla planisty");
 assert.match(panel, /onPreviewRoute\(route\)/, "wybrana trasa trafia na mapę");
@@ -197,10 +215,12 @@ assert.equal(
 
 // ───────────────────────── API: zachowanie (fałszywa D1) ─────────────────────────
 
-/** Minimalna D1: wystarczy do sprawdzenia kontraktu HTTP i kształtu zapytań. */
-function fakeDb() {
+/** Minimalna D1 z możliwością zasymulowania starego schematu bez kolejności. */
+function fakeDb({ legacySchema = false }: { legacySchema?: boolean } = {}) {
   const rows = new Map<string, Record<string, unknown>>();
   const statements: Array<{ sql: string; values: unknown[] }> = [];
+  let tableExists = legacySchema;
+  let hasSortOrderColumn = !legacySchema;
   const db = {
     prepare(sql: string) {
       let values: unknown[] = [];
@@ -212,11 +232,13 @@ function fakeDb() {
         async all() {
           statements.push({ sql, values });
           if (sql.includes("FROM new_routes")) {
-            return {
-              results: [...rows.values()].sort(
-                (a, b) => Number(b.created_at) - Number(a.created_at),
-              ),
-            };
+            const sorted = [...rows.values()].sort(
+              (a, b) =>
+                Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) ||
+                Number(b.created_at) - Number(a.created_at),
+            );
+            const limit = sql.includes("LIMIT ?") ? Number(values[0]) : sorted.length;
+            return { results: sorted.slice(0, limit) };
           }
           return { results: [] };
         },
@@ -230,6 +252,14 @@ function fakeDb() {
         },
         async run() {
           statements.push({ sql, values });
+          if (sql.includes("CREATE TABLE IF NOT EXISTS new_routes") && !tableExists) {
+            tableExists = true;
+            hasSortOrderColumn = sql.includes("sort_order INTEGER");
+          }
+          if (sql.includes("ALTER TABLE new_routes ADD COLUMN sort_order")) {
+            if (hasSortOrderColumn) throw new Error("duplicate column name: sort_order");
+            hasSortOrderColumn = true;
+          }
           if (sql.includes("INSERT INTO new_routes")) {
             const [
               slug,
@@ -242,6 +272,7 @@ function fakeDb() {
               created_at,
               updated_at,
             ] = values as [string, string, string, string, string, string, string, number, number];
+            const previous = rows.get(slug);
             rows.set(slug, {
               slug,
               group_name,
@@ -250,8 +281,17 @@ function fakeDb() {
               note,
               status,
               points_json,
+              sort_order: previous?.sort_order ?? 0,
               created_at,
               updated_at,
+            });
+          }
+          if (sql.includes("UPDATE new_routes SET sort_order = CASE")) {
+            const orderCases = [...sql.matchAll(/WHEN \? THEN (\d+)/g)];
+            orderCases.forEach((orderCase, index) => {
+              const slug = String(values[index]);
+              const row = rows.get(slug);
+              if (row) rows.set(slug, { ...row, sort_order: Number(orderCase[1]) });
             });
           }
           if (sql.includes("DELETE FROM new_routes")) rows.delete(String(values[0]));
@@ -264,7 +304,7 @@ function fakeDb() {
       return [];
     },
   };
-  return { db, rows, statements };
+  return { db, rows, statements, hasSortOrderColumn: () => hasSortOrderColumn };
 }
 
 const { default: workerHandler } = await import("../worker/index");
@@ -306,7 +346,18 @@ const draftBody = {
 };
 
 {
-  const { db, rows } = fakeDb();
+  const { db, rows, statements, hasSortOrderColumn } = fakeDb({ legacySchema: true });
+
+  // Pierwsze żądanie migruje istniejącą tabelę D1 bez kolumny sortowania.
+  const unavailable = await call(db, {}, {});
+  assert.equal(unavailable.status, 200);
+  assert.equal(hasSortOrderColumn(), true, "migracja dodaje sort_order do starszej tabeli");
+  assert.ok(
+    statements.some((statement) =>
+      statement.sql.includes("ALTER TABLE new_routes ADD COLUMN sort_order"),
+    ),
+    "Worker próbuje idempotentnej migracji istniejącej tabeli",
+  );
 
   // Bez sekretu w Workerze zapis jest wyłączony — nie „przyjmuje wszystkiego”.
   const notConfigured = await call(db, {}, { method: "POST", body: draftBody, key: KEY });
@@ -353,6 +404,123 @@ const draftBody = {
   assert.equal(listBody.status, NEW_ROUTE_STATUS);
   assert.equal(listBody.dbConfigured, true);
   assert.equal(listBody.routes.length, 1, "lista widzi zapisaną trasę");
+
+  const createdSecond = await call(
+    db,
+    { PLANNER_WRITE_KEY: KEY },
+    {
+      method: "POST",
+      key: KEY,
+      body: { ...draftBody, line: "0", label: "0 przez Batorego" },
+    },
+  );
+  const createdThird = await call(
+    db,
+    { PLANNER_WRITE_KEY: KEY },
+    {
+      method: "POST",
+      key: KEY,
+      body: { ...draftBody, line: "0", label: "0 k. Stary Zdrój" },
+    },
+  );
+  assert.equal(createdSecond.status, 200);
+  assert.equal(createdThird.status, 200);
+  const secondSlug = ((await createdSecond.json()) as { slug: string }).slug;
+  const thirdSlug = ((await createdThird.json()) as { slug: string }).slug;
+  const requestedOrder = [secondSlug, createdBody.slug, thirdSlug];
+
+  // Zmiana kolejności wymaga tego samego klucza co zapis tras.
+  assert.equal(
+    (
+      await call(
+        db,
+        { PLANNER_WRITE_KEY: KEY },
+        {
+          method: "POST",
+          body: { action: "reorder", slugs: requestedOrder },
+        },
+      )
+    ).status,
+    401,
+    "bez klucza lista nie może zostać przestawiona",
+  );
+  assert.equal(
+    (
+      await call(
+        db,
+        { PLANNER_WRITE_KEY: KEY },
+        {
+          method: "POST",
+          key: "obcy",
+          body: { action: "reorder", slugs: requestedOrder },
+        },
+      )
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await call(
+        db,
+        { PLANNER_WRITE_KEY: KEY },
+        {
+          method: "POST",
+          key: KEY,
+          body: { action: "reorder", slugs: [secondSlug, secondSlug, thirdSlug] },
+        },
+      )
+    ).status,
+    400,
+    "duplikaty slugów nie są akceptowane",
+  );
+  assert.equal(
+    (
+      await call(
+        db,
+        { PLANNER_WRITE_KEY: KEY },
+        {
+          method: "POST",
+          key: KEY,
+          body: { action: "reorder", slugs: requestedOrder.slice(0, 2) },
+        },
+      )
+    ).status,
+    409,
+    "niepełna lista nie może przesunąć ukrytych tras poza kolejność",
+  );
+  assert.deepEqual(
+    [...rows.values()].map((row) => row.sort_order),
+    [0, 0, 0],
+    "odrzucona kolejność nie zmienia żadnego rekordu",
+  );
+  const reordered = await call(
+    db,
+    { PLANNER_WRITE_KEY: KEY },
+    {
+      method: "POST",
+      key: KEY,
+      body: { action: "reorder", slugs: requestedOrder },
+    },
+  );
+  assert.equal(reordered.status, 200, "uprawniony planista może ustawić kolejność");
+  assert.deepEqual(
+    requestedOrder.map((slug, sortOrder) => rows.get(slug)?.sort_order === sortOrder),
+    [true, true, true],
+    "API zapisuje nowe pozycje w bazie",
+  );
+  const reloaded = await call(db, {}, {});
+  const reloadedBody = (await reloaded.json()) as {
+    routes: Array<{ slug: string; sortOrder: number }>;
+  };
+  assert.deepEqual(
+    reloadedBody.routes.map((route) => route.slug),
+    requestedOrder,
+    "kolejność jest trwała i wraca z publicznej listy po ponownym odczycie",
+  );
+  assert.deepEqual(
+    reloadedBody.routes.map((route) => route.sortOrder),
+    [0, 1, 2],
+  );
 
   // Odczyt po kodzie — dokładnie to robi osoba, która zeskanowała QR.
   const bySlug = await call(db, {}, { search: `?slug=${createdBody.slug}` });
@@ -406,6 +574,7 @@ const draftBody = {
   const after = rows.get(createdBody.slug)!;
   assert.equal(after.note, "poprawiony opis", "opis zaktualizowany");
   assert.equal(after.created_at, before.created_at, "link zachowuje datę utworzenia");
+  assert.equal(after.sort_order, before.sort_order, "edycja trasy nie resetuje ręcznej kolejności");
   assert.ok(Number(after.updated_at) >= Number(before.updated_at), "data zmiany rośnie");
 
   // Usunięcie wymaga klucza.
@@ -433,7 +602,7 @@ const draftBody = {
     ).status,
     200,
   );
-  assert.equal(rows.size, 0, "trasa usunięta");
+  assert.equal(rows.size, 2, "usunięta trasa nie narusza pozostałych wpisów listy");
 }
 
 // ──────────────────── frontend ↔ API: kształt odpowiedzi ────────────────────
@@ -449,6 +618,7 @@ const routeFixture = {
     { name: "Mieszka I", lat: 50.79, lon: 16.28 },
     { name: "Konopnickiej", lat: 50.8, lon: 16.29 },
   ],
+  sortOrder: 7,
   createdAt: 1,
   updatedAt: 2,
 };
@@ -468,6 +638,7 @@ const routeFixture = {
   const list = await loadNewRoutes("/api/new-routes", fakeFetch);
   assert.equal(list.remoteAvailable, true);
   assert.equal(list.routes.length, 1);
+  assert.equal(list.routes[0].sortOrder, 7, "frontend zachowuje kolejność zapisaną przez API");
   assert.equal(
     list.routes[0].status,
     NEW_ROUTE_STATUS,
@@ -520,6 +691,49 @@ const routeFixture = {
     async () => new Response(JSON.stringify({ ok: true, route: routeFixture }), { status: 200 }),
   );
   assert.equal(savedRoute.state, "saved");
+
+  let orderFetchCalled = false;
+  const noOrderKey = await saveNewRouteOrder(
+    "/api/new-routes",
+    ["7K3M9QXB2T4A", "7K3M9QXB2T4B"],
+    "",
+    async () => {
+      orderFetchCalled = true;
+      return new Response("{}");
+    },
+  );
+  assert.equal(noOrderKey.state, "unauthorized");
+  assert.equal(orderFetchCalled, false, "bez klucza przeglądarka nie wysyła kolejności");
+
+  let orderRequest: RequestInit | undefined;
+  const savedOrder = await saveNewRouteOrder(
+    "/api/new-routes",
+    ["7K3M9QXB2T4B", "7K3M9QXB2T4A"],
+    " dobry ",
+    async (_input, init) => {
+      orderRequest = init;
+      return new Response("{}", { status: 200 });
+    },
+  );
+  assert.equal(savedOrder.state, "saved");
+  assert.equal(orderRequest?.method, "POST");
+  assert.equal(new Headers(orderRequest?.headers).get("x-planner-key"), "dobry");
+  assert.deepEqual(JSON.parse(String(orderRequest?.body)), {
+    action: "reorder",
+    slugs: ["7K3M9QXB2T4B", "7K3M9QXB2T4A"],
+  });
+  assert.equal(
+    (
+      await saveNewRouteOrder(
+        "/api/new-routes",
+        ["7K3M9QXB2T4A", "7K3M9QXB2T4B"],
+        "zly",
+        async () => new Response("{}", { status: 401 }),
+      )
+    ).state,
+    "unauthorized",
+    "serwer odrzucający klucz zgłasza brak uprawnień",
+  );
 }
 
 // Sanityzacja: trasa z punktem bez nazwy nie może wejść na listę.
@@ -535,6 +749,11 @@ assert.equal(
   "punkt bez nazwy jest odrzucany",
 );
 assert.equal(sanitizeNewRoute({ ...routeFixture, slug: "" }), null, "trasa bez kodu nie istnieje");
+assert.equal(
+  sanitizeNewRoute({ ...routeFixture, sortOrder: undefined })?.sortOrder,
+  0,
+  "starsze odpowiedzi bez pola kolejności pozostają zgodne wstecz",
+);
 
 console.log(
   `OK: planer nowych tras — API pilnuje klucza i statusu „${NEW_ROUTE_STATUS}”, link z QR prowadzi do trasy`,
