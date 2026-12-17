@@ -41,6 +41,7 @@ import {
 } from "../src/lib/newRouteGeometry";
 import { buildNewRoutePdfData } from "../src/lib/newRoutePdf";
 import { waypointProgress } from "../src/lib/waypointProgress";
+import { getStopNumberBadgeOffsets } from "../src/lib/stopNumberBadges";
 import {
   DEFAULT_PDF_OPTIONS,
   getPdfLayout,
@@ -51,6 +52,43 @@ import {
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
+
+// Współdzielone pozycje przystanków (np. 6 i 33 na kursach w przeciwnych
+// kierunkach) muszą dostać osobne, stabilne miejsca na plakietki z numerami.
+const sharedStopBadgePoints = [
+  { x: 120, y: 80 },
+  { x: 120, y: 80 },
+  { x: 124, y: 83 },
+];
+const sharedStopBadgeOffsets = getStopNumberBadgeOffsets(sharedStopBadgePoints);
+assert.deepEqual(sharedStopBadgeOffsets[0], [0, 0], "pierwszy numer zachowuje pozycję przystanku");
+assert.ok(
+  sharedStopBadgeOffsets.slice(1).some(([x, y]) => x !== 0 || y !== 0),
+  "kolejne numery współdzielące punkt są rozsuwane",
+);
+for (let first = 0; first < sharedStopBadgePoints.length; first += 1) {
+  for (let second = first + 1; second < sharedStopBadgePoints.length; second += 1) {
+    const firstX = sharedStopBadgePoints[first].x + sharedStopBadgeOffsets[first][0];
+    const firstY = sharedStopBadgePoints[first].y + sharedStopBadgeOffsets[first][1];
+    const secondX = sharedStopBadgePoints[second].x + sharedStopBadgeOffsets[second][0];
+    const secondY = sharedStopBadgePoints[second].y + sharedStopBadgeOffsets[second][1];
+    assert.ok(
+      Math.abs(firstX - secondX) >= 26 || Math.abs(firstY - secondY) >= 26,
+      "żadne dwie numerowane plakietki nie nachodzą na siebie",
+    );
+  }
+}
+assert.deepEqual(
+  getStopNumberBadgeOffsets([
+    { x: 0, y: 0 },
+    { x: 100, y: 0 },
+  ]),
+  [
+    [0, 0],
+    [0, 0],
+  ],
+  "odległe przystanki zachowują pozycję na mapie",
+);
 
 // ─────────────────────────── logika linku i modelu ───────────────────────────
 
@@ -296,7 +334,8 @@ assert.match(
 assert.match(pdfRendererSource, /ctx\.globalAlpha = routeOpacity/);
 assert.match(
   mapViewSource,
-  /addStopNumberBadge\(group, stop\.lat, stop\.lon, stopNum, sometimes\)/,
+  /addStopNumberBadge\(\s*stop,\s*index \+ 1,\s*offsets\[index\],\s*"sometimes" in stop && stop\.sometimes === true/,
+  "numery przystanków czasem są przygaszane, a nie wpływają na samą trasę",
 );
 
 /*
