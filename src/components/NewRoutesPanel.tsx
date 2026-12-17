@@ -1,3 +1,4 @@
+import PrivateLines from "./PrivateLines";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -616,6 +617,7 @@ export default function NewRoutesPanel({
             </button>
           )}
 
+          {isPlanner && <PrivateLines base={apiBase} initialKey={plannerKey} />}
           {load.state === "loading" && (
             <p className="flex items-center justify-center gap-1.5 p-4 text-2sm text-mute">
               <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie tras…
