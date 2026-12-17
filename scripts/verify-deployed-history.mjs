@@ -208,6 +208,7 @@ try {
   // Wybór autobusu jest tylko w „Historii pojazdu” — drugi, osobny filtr nad
   // wykresami dublował ten sam stan i mylił użytkownika.
   const vehicleFilter = page.getByLabel("Filtr autobusu w analityce");
+  await vehicleFilter.waitFor({ state: "visible" });
   if ((await vehicleFilter.count()) !== 1)
     throw new Error("Wybór autobusu musi być dokładnie jeden");
   const vehicleOptions = await vehicleFilter.locator("option").count();
@@ -216,6 +217,8 @@ try {
     await vehicleFilter.selectOption(id);
     if ((await vehicleFilter.inputValue()) !== id) throw new Error("Nie działa filtr autobusu");
     await vehicleFilter.selectOption("");
+    if ((await vehicleFilter.inputValue()) !== "")
+      throw new Error("Nie można wyczyścić filtra autobusu");
   }
   if ((await page.getByLabel("Wybierz pojazd do analizy").count()) !== 0)
     throw new Error("Zduplikowany wybór autobusu w analityce");

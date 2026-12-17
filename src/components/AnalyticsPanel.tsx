@@ -457,12 +457,13 @@ export default function AnalyticsPanel({
       [
         ...new Set(
           [
+            selectedHistoryVehicle,
             ...visibleHistoryRecords.map((r) => r.vehicleId),
             ...chartHours.map((r) => r.vehicleId),
           ].filter(Boolean),
         ),
       ].sort((a, b) => a.localeCompare(b, "pl", { numeric: true })),
-    [visibleHistoryRecords, chartHours],
+    [visibleHistoryRecords, chartHours, selectedHistoryVehicle],
   );
 
   const history = useMemo(
@@ -1197,25 +1198,27 @@ export default function AnalyticsPanel({
                     (sample) => selectedLine === "all" || sample.line === selectedLine,
                   )}
                 />
-                {!historyLoading && (
-                  <VehicleHistory
-                    vehicles={availableHistoryVehicles}
-                    isPlanner={isPlanner}
-                    liveVehicleIds={visibleVehicles.map((bus) => bus.vehicleId)}
-                    records={
-                      selectedHour === null
-                        ? scopedRecordsAll
-                        : scopedRecordsAll.filter((record) => record.hour === selectedHour)
-                    }
-                    days={MAX_HISTORY_DAYS}
-                    line={selectedLine}
-                    timeOfDay="all"
-                    selectedVehicle={selectedHistoryVehicle}
-                    onSelectVehicle={setSelectedHistoryVehicle}
-                  />
-                )}
               </>
             )}
+            {/* Filtr musi pozostać dostępny także wtedy, gdy wybrany wóz nie ma kursów. */}
+            {!historyLoading &&
+              (availableHistoryVehicles.length > 0 || selectedHistoryVehicle !== "") && (
+                <VehicleHistory
+                  vehicles={availableHistoryVehicles}
+                  isPlanner={isPlanner}
+                  liveVehicleIds={visibleVehicles.map((bus) => bus.vehicleId)}
+                  records={
+                    selectedHour === null
+                      ? scopedRecordsAll
+                      : scopedRecordsAll.filter((record) => record.hour === selectedHour)
+                  }
+                  days={MAX_HISTORY_DAYS}
+                  line={selectedLine}
+                  timeOfDay="all"
+                  selectedVehicle={selectedHistoryVehicle}
+                  onSelectVehicle={setSelectedHistoryVehicle}
+                />
+              )}
             <StopHistoryPanel
               line={selectedLine}
               vehicle={selectedHistoryVehicle}
