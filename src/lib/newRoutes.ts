@@ -35,6 +35,7 @@ export interface NewRouteRecord {
   note: string;
   status: string;
   points: NewRoutePoint[];
+  sortOrder: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -180,6 +181,7 @@ export function sanitizeNewRoute(raw: unknown): NewRouteRecord | null {
     status: NEW_ROUTE_STATUS,
     points,
     path: validPath(entry.path) ? entry.path : undefined,
+    sortOrder: Number.isFinite(Number(entry.sortOrder)) ? Number(entry.sortOrder) : 0,
     createdAt: Number(entry.createdAt ?? 0) || 0,
     updatedAt: Number(entry.updatedAt ?? 0) || 0,
   };
@@ -303,6 +305,41 @@ export async function saveNewRoute(
     if (!route) return { state: "error", message: "Serwer nie zwrócił zapisanej trasy" };
     await rememberOwnSlug(route.slug);
     return { state: "saved", route };
+  } catch (error) {
+    return { state: "error", message: error instanceof Error ? error.message : "Błąd sieci" };
+  }
+}
+
+export type SaveNewRouteOrderResult =
+  | { state: "saved" }
+  | { state: "unauthorized" }
+  | { state: "not-configured" }
+  | { state: "error"; message: string };
+
+/** Zapisuje kolejność kafelków nowych tras dla wszystkich użytkowników. */
+export async function saveNewRouteOrder(
+  base: string,
+  slugs: readonly string[],
+  plannerKey: string,
+  fetchImpl: NewRoutesFetch = fetch,
+): Promise<SaveNewRouteOrderResult> {
+  if (!plannerKey.trim()) return { state: "unauthorized" };
+  try {
+    const res = await fetchImpl(base, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-planner-key": plannerKey.trim(),
+      },
+      body: JSON.stringify({ action: "reorder", slugs }),
+    });
+    if (res.status === 401) return { state: "unauthorized" };
+    if (res.status === 503) return { state: "not-configured" };
+    if (!res.ok) {
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      return { state: "error", message: payload.error ?? `HTTP ${res.status}` };
+    }
+    return { state: "saved" };
   } catch (error) {
     return { state: "error", message: error instanceof Error ? error.message : "Błąd sieci" };
   }

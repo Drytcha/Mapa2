@@ -7,6 +7,22 @@ import { placeStop, useRoadEditor } from "./RouteTools";
 import CopyGtfsCourse from "./CopyGtfsCourse";
 import { searchGtfsStops } from "@/lib/engine/gtfsStore";
 import PrivateLines from "./PrivateLines";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -15,6 +31,7 @@ import {
   Check,
   Copy,
   Download,
+  GripVertical,
   History,
   Link2,
   Loader2,
@@ -40,6 +57,7 @@ import {
   newRoutesApiBase,
   readPlannerKey,
   saveNewRoute,
+  saveNewRouteOrder,
   writePlannerKey,
   type NewRoutePoint,
   type NewRoutePreview,
@@ -124,6 +142,88 @@ function formatDate(ms: number): string {
   }
 }
 
+function NewRouteCard({
+  route,
+  isPlanner,
+  disabled,
+  onSelect,
+}: {
+  route: NewRouteRecord;
+  isPlanner: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: route.slug, disabled: !isPlanner || disabled });
+
+  return (
+    <li
+      ref={setNodeRef}
+      data-testid="new-route-card-tile"
+      data-route-slug={route.slug}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn(
+        "flex min-w-0 items-stretch gap-1 rounded-xl border border-line bg-surface p-1.5",
+        isDragging && "z-10 border-brand shadow-xl ring-2 ring-brand",
+      )}
+    >
+      {isPlanner && (
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          disabled={disabled}
+          aria-label={`Przeciągnij trasę: ${route.label || `linia ${route.line}`}`}
+          title="Przeciągnij, aby zmienić kolejność tras"
+          data-testid="new-route-card-handle"
+          className="touch-none cursor-grab rounded-lg px-1 text-mute hover:bg-raised active:cursor-grabbing disabled:cursor-wait"
+        >
+          <GripVertical className="h-5 w-5" />
+        </button>
+      )}
+      <button
+        type="button"
+        data-testid="new-route-card"
+        onClick={onSelect}
+        className="min-w-0 flex-1 rounded-lg p-2 text-left transition-colors hover:bg-raised/60"
+      >
+        <span className="flex items-center gap-2">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand">
+            <BusFront className="h-3.5 w-3.5" />
+          </span>
+          <span className="metric rounded-md bg-brand px-1.5 py-0.5 text-tiny font-extrabold text-on-brand">
+            {route.line}
+          </span>
+          <strong className="min-w-0 flex-1 truncate text-2sm text-ink">
+            {route.label || `Linia ${route.line}`}
+          </strong>
+        </span>
+        <span className="mt-1.5 flex items-center gap-1 text-tiny text-mute">
+          <MapPin className="h-3 w-3" /> {route.points.length} przystanków ·{" "}
+          {formatDate(route.updatedAt)}
+        </span>
+        <span className="mt-1 block truncate text-tiny text-ink-soft">
+          {route.points[0]?.name} → {route.points[route.points.length - 1]?.name}
+        </span>
+        {route.note && (
+          <span className="mt-1 block truncate text-tiny text-brand-ink">{route.note}</span>
+        )}
+        <span className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-tiny font-bold text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">
+          <History className="h-3 w-3" /> {NEW_ROUTE_STATUS_LABEL}
+        </span>
+      </button>
+    </li>
+  );
+}
+
 export default function NewRoutesPanel({
   slug = null,
   basePath,
@@ -165,12 +265,17 @@ export default function NewRoutesPanel({
   const [plannerKey, setPlannerKey] = useState(() => readPlannerKey());
   const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingOrder, setSavingOrder] = useState(false);
   const [saved, setSaved] = useState<NewRouteRecord | null>(null);
   const [preview, setPreview] = useState<BuiltRoute | null>(null);
   const [routing, setRouting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<NewRoutePoint[]>([]);
+  const routeSortSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
   const { controls, placement, action, setAction, recalc, reset, pending } = useRoadEditor(
     draft.points,
     draft.path,
@@ -433,6 +538,34 @@ export default function NewRoutesPanel({
 
   const removePoint = (index: number) => changeOrder(draft.points.filter((_, i) => i !== index));
   const routes = load.state === "ready" ? load.routes : [];
+  const persistRouteOrder = async (ordered: NewRouteRecord[]) => {
+    if (!plannerKey.trim()) {
+      setShowKey(true);
+      onToast("Wpisz klucz planisty, aby zapisać kolejność kafelków dla wszystkich.");
+      return;
+    }
+    setLoad((current) => (current.state === "ready" ? { ...current, routes: ordered } : current));
+    setSavingOrder(true);
+    const result = await saveNewRouteOrder(
+      apiBase,
+      ordered.map((route) => route.slug),
+      plannerKey,
+    );
+    setSavingOrder(false);
+    if (result.state === "saved") {
+      onToast("Zapisano kolejność tras — będzie taka sama dla wszystkich.");
+      return;
+    }
+    if (result.state === "unauthorized") {
+      setShowKey(true);
+      onToast("Klucz planisty został odrzucony. Kolejność tras nie została zmieniona.");
+    } else if (result.state === "not-configured") {
+      onToast("Zapis kolejności nie jest skonfigurowany na serwerze.");
+    } else {
+      onToast(`Nie udało się zapisać kolejności: ${result.message}`);
+    }
+    void refresh();
+  };
 
   return (
     <div
@@ -949,40 +1082,62 @@ export default function NewRoutesPanel({
                 Grupa: {NEW_ROUTES_GROUP} · {routes.length}{" "}
                 {routes.length === 1 ? "trasa" : "trasy"}
               </p>
-              {routes.map((route) => (
-                <button
-                  key={route.slug}
-                  type="button"
-                  data-testid="new-route-card"
-                  onClick={() => {
-                    setViewing(route);
-                    setSaved(null);
-                  }}
-                  className="rounded-xl border border-line bg-surface p-3 text-left transition-colors hover:border-brand/50"
+              {isPlanner && (
+                <p className="-mt-1 text-mini text-mute">
+                  Przeciągnij uchwyt przy kafelku, aby zmienić kolejność tras. Zmiana będzie
+                  widoczna dla wszystkich.
+                </p>
+              )}
+              <DndContext
+                sensors={routeSortSensors}
+                collisionDetection={closestCenter}
+                accessibility={{
+                  screenReaderInstructions: {
+                    draggable:
+                      "Spacja rozpoczyna przenoszenie trasy. Użyj strzałek i zatwierdź spacją. Escape anuluje.",
+                  },
+                  announcements: {
+                    onDragStart: ({ active }) =>
+                      `Przenosisz trasę ${routes.find((route) => route.slug === String(active.id))?.line ?? ""}.`,
+                    onDragOver: ({ over }) =>
+                      over
+                        ? `Pozycja ${routes.findIndex((route) => route.slug === String(over.id)) + 1}`
+                        : undefined,
+                    onDragEnd: ({ over }) =>
+                      over
+                        ? `Nowa pozycja: ${routes.findIndex((route) => route.slug === String(over.id)) + 1}`
+                        : "Bez zmian",
+                    onDragCancel: () => "Anulowano przenoszenie.",
+                  },
+                }}
+                onDragEnd={({ active, over }) => {
+                  if (!over || active.id === over.id || savingOrder) return;
+                  const from = routes.findIndex((route) => route.slug === String(active.id));
+                  const to = routes.findIndex((route) => route.slug === String(over.id));
+                  if (from < 0 || to < 0) return;
+                  void persistRouteOrder(arrayMove(routes, from, to));
+                }}
+              >
+                <SortableContext
+                  items={routes.map((route) => route.slug)}
+                  strategy={verticalListSortingStrategy}
                 >
-                  <span className="flex items-center gap-2">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand">
-                      <BusFront className="h-3.5 w-3.5" />
-                    </span>
-                    <span className="metric rounded-md bg-brand px-1.5 py-0.5 text-tiny font-extrabold text-on-brand">
-                      {route.line}
-                    </span>
-                    <strong className="min-w-0 flex-1 truncate text-2sm text-ink">
-                      {route.label || `Linia ${route.line}`}
-                    </strong>
-                  </span>
-                  <span className="mt-1.5 flex items-center gap-1 text-tiny text-mute">
-                    <MapPin className="h-3 w-3" /> {route.points.length} przystanków ·{" "}
-                    {formatDate(route.updatedAt)}
-                  </span>
-                  <span className="mt-1 block truncate text-tiny text-ink-soft">
-                    {route.points[0]?.name} → {route.points[route.points.length - 1]?.name}
-                  </span>
-                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-tiny font-bold text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">
-                    <History className="h-3 w-3" /> {NEW_ROUTE_STATUS_LABEL}
-                  </span>
-                </button>
-              ))}
+                  <ol className="grid gap-2">
+                    {routes.map((route) => (
+                      <NewRouteCard
+                        key={route.slug}
+                        route={route}
+                        isPlanner={isPlanner}
+                        disabled={savingOrder}
+                        onSelect={() => {
+                          setViewing(route);
+                          setSaved(null);
+                        }}
+                      />
+                    ))}
+                  </ol>
+                </SortableContext>
+              </DndContext>
             </>
           )}
 

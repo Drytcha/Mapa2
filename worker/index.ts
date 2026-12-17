@@ -1457,6 +1457,7 @@ export interface NewRouteRecord {
   note: string;
   status: string;
   points: NewRoutePoint[];
+  sortOrder: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -1528,6 +1529,7 @@ export function newRouteRowToRecord(row: Record<string, unknown>): NewRouteRecor
     status: String(row.status ?? NEW_ROUTES_STATUS),
     points,
     path,
+    sortOrder: Math.trunc(Number(row.sort_order ?? 0)) || 0,
     createdAt: Number(row.created_at ?? 0),
     updatedAt: Number(row.updated_at ?? 0),
   };
@@ -1553,14 +1555,30 @@ async function ensureNewRoutesSchema(db: D1Database): Promise<void> {
           note TEXT NOT NULL,
           status TEXT NOT NULL,
           points_json TEXT NOT NULL,
+          sort_order INTEGER NOT NULL DEFAULT 0,
           created_at INTEGER NOT NULL,
           updated_at INTEGER NOT NULL
         )`,
       )
       .run();
+    // Existing D1 databases were created before manual card ordering existed.
+    // Adding the column is idempotent across older tables and concurrent isolates.
+    try {
+      await db
+        .prepare(`ALTER TABLE ${NEW_ROUTES_TABLE} ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0`)
+        .run();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/duplicate column name.*sort_order/i.test(message)) throw error;
+    }
     await db
       .prepare(
         `CREATE INDEX IF NOT EXISTS idx_new_routes_created ON ${NEW_ROUTES_TABLE} (created_at DESC)`,
+      )
+      .run();
+    await db
+      .prepare(
+        `CREATE INDEX IF NOT EXISTS idx_new_routes_order ON ${NEW_ROUTES_TABLE} (sort_order ASC, created_at DESC)`,
       )
       .run();
   })().catch((error) => {
@@ -1702,8 +1720,8 @@ async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Re
     if (!slug) {
       const rows = await db
         .prepare(
-          `SELECT slug, group_name, line, label, note, status, points_json, created_at, updated_at
-           FROM ${NEW_ROUTES_TABLE} ORDER BY created_at DESC LIMIT ?`,
+          `SELECT slug, group_name, line, label, note, status, points_json, sort_order, created_at, updated_at
+           FROM ${NEW_ROUTES_TABLE} ORDER BY sort_order ASC, created_at DESC LIMIT ?`,
         )
         .bind(MAX_NEW_ROUTES_RESPONSE)
         .all<Record<string, unknown>>();
@@ -1730,7 +1748,7 @@ async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Re
     }
     const row = await db
       .prepare(
-        `SELECT slug, group_name, line, label, note, status, points_json, created_at, updated_at
+        `SELECT slug, group_name, line, label, note, status, points_json, sort_order, created_at, updated_at
          FROM ${NEW_ROUTES_TABLE} WHERE slug = ?`,
       )
       .bind(slug)
@@ -1799,6 +1817,46 @@ async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Re
         },
       );
     }
+    if (body.action === "reorder") {
+      if (
+        !Array.isArray(body.slugs) ||
+        body.slugs.length < 2 ||
+        body.slugs.length > MAX_NEW_ROUTES_RESPONSE ||
+        !body.slugs.every(isNewRouteSlug) ||
+        new Set(body.slugs).size !== body.slugs.length
+      ) {
+        return Response.json(
+          { ok: false, error: "Nieprawidłowa kolejność tras" },
+          { status: 400, headers: CORS_HEADERS },
+        );
+      }
+      const slugs = body.slugs as string[];
+      const existing = await db
+        .prepare(
+          `SELECT slug FROM ${NEW_ROUTES_TABLE} ORDER BY sort_order ASC, created_at DESC LIMIT ?`,
+        )
+        .bind(MAX_NEW_ROUTES_RESPONSE + 1)
+        .all<{ slug: string }>();
+      const existingSlugs = (existing.results ?? []).map((row) => row.slug);
+      if (
+        existingSlugs.length > MAX_NEW_ROUTES_RESPONSE ||
+        existingSlugs.length !== slugs.length ||
+        slugs.some((slug) => !existingSlugs.includes(slug))
+      ) {
+        return Response.json(
+          { ok: false, error: "Lista tras zmieniła się. Odśwież ją i spróbuj ponownie." },
+          { status: 409, headers: CORS_HEADERS },
+        );
+      }
+      const orderCases = slugs.map((_, index) => `WHEN ? THEN ${index}`).join(" ");
+      await db
+        .prepare(
+          `UPDATE ${NEW_ROUTES_TABLE} SET sort_order = CASE slug ${orderCases} ELSE sort_order END`,
+        )
+        .bind(...slugs)
+        .run();
+      return Response.json({ ok: true, dbConfigured: true }, { headers: CORS_HEADERS });
+    }
     const line = clampText(body.line, 24);
     const points = sanitizeNewRoutePoints(body.points);
     if (body.path !== undefined && !validPath(body.path))
@@ -1831,9 +1889,9 @@ async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Re
     const slug = isNewRouteSlug(requested) ? requested : newRouteSlug();
     const existing = isNewRouteSlug(requested)
       ? await db
-          .prepare(`SELECT created_at FROM ${NEW_ROUTES_TABLE} WHERE slug = ?`)
+          .prepare(`SELECT created_at, sort_order FROM ${NEW_ROUTES_TABLE} WHERE slug = ?`)
           .bind(slug)
-          .first<{ created_at: number }>()
+          .first<{ created_at: number; sort_order: number }>()
       : null;
     const createdAt = existing?.created_at ?? now;
     await db
@@ -1876,6 +1934,7 @@ async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Re
           note,
           status: NEW_ROUTES_STATUS,
           points_json: serializedRoute,
+          sort_order: existing?.sort_order ?? 0,
           created_at: createdAt,
           updated_at: now,
         }),
