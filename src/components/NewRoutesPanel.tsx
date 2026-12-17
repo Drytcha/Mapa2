@@ -1,3 +1,4 @@
+import { placeStop, useRoadEditor } from "./RouteTools";
 import CopyGtfsCourse from "./CopyGtfsCourse";
 import { searchGtfsStops } from "@/lib/engine/gtfsStore";
 import PrivateLines from "./PrivateLines";
@@ -143,16 +144,29 @@ export default function NewRoutesPanel({
   const [copied, setCopied] = useState(false);
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<NewRoutePoint[]>([]);
-  const addPoint = useCallback(
-    (point: NewRoutePoint) =>
-      setDraft((d) => ({
-        ...d,
-        path: d.path ? [...d.path, [point.lat, point.lon]] : undefined,
-        points: [...d.points, point],
-      })),
-    [],
+  const { controls, placement, action, setAction, recalc, reset, pending } = useRoadEditor(
+    draft.points,
+    draft.path,
+    (path) => setDraft((d) => ({ ...d, path })),
   );
-
+  const addPoint = useCallback(
+    (point: NewRoutePoint) => {
+      setUndo(draft);
+      setDraft((d) => ({ ...d, path: undefined, points: placeStop(d.points, point, action) }));
+      recalc();
+      if (action !== "append") {
+        setAction("append");
+        onPickActiveChange(false);
+      }
+    },
+    [draft, action, recalc, setAction, onPickActiveChange],
+  );
+  function changeOrder(points: NewRoutePoint[]) {
+    setUndo(draft);
+    setDraft({ ...draft, points, path: undefined });
+    setAction("append");
+    recalc();
+  }
   const apiBase = useMemo(() => newRoutesApiBase(), []);
 
   const refresh = useCallback(async () => {
@@ -188,7 +202,7 @@ export default function NewRoutesPanel({
     };
   }, [slug, apiBase, onToast]);
 
-  // Dopasowanie po ulicach dopiero, gdy trasa jest wybrana — OSRM jest wolny.
+  // Szkic przelicza useRoadEditor. Zapisany przebieg ma pierwszeństwo przed ponownym routingiem.
   useEffect(() => {
     if (editing) {
       onPreviewRoute({
@@ -196,7 +210,9 @@ export default function NewRoutesPanel({
         label: "Szkic",
         points: draft.points,
         path: draft.path,
-        onAdjust: ({ stop, position, path }) => {
+        onAdjust: (change) => {
+          const { stop, position, path } = change;
+          recalc(change);
           setUndo(draft);
           setDraft((current) => ({
             ...current,
@@ -241,7 +257,7 @@ export default function NewRoutesPanel({
     return () => {
       cancelled = true;
     };
-  }, [viewing, saved, onPreviewRoute, editing, draft]);
+  }, [viewing, saved, onPreviewRoute, editing, draft, recalc]);
 
   useEffect(() => {
     if (!editing || !pickActive || !isPlanner) return;
@@ -310,6 +326,7 @@ export default function NewRoutesPanel({
   };
 
   const startNew = () => {
+    reset();
     setUndo(null);
     setDraft(emptyDraft());
     setEditing(true);
@@ -320,6 +337,7 @@ export default function NewRoutesPanel({
   };
 
   const startEdit = (route: NewRouteRecord) => {
+    reset();
     setUndo(null);
     setDraft({
       path: route.path,
@@ -375,15 +393,7 @@ export default function NewRoutesPanel({
     onToast(`Nie udało się zapisać trasy: ${result.message}`);
   };
 
-  const removePoint = (index: number) => {
-    setUndo(draft);
-    setDraft((current) => ({
-      ...current,
-      path: index > 0 && index < current.points.length - 1 ? current.path : undefined,
-      points: current.points.filter((_, i) => i !== index),
-    }));
-  };
-
+  const removePoint = (index: number) => changeOrder(draft.points.filter((_, i) => i !== index));
   const routes = load.state === "ready" ? load.routes : [];
 
   return (
@@ -529,6 +539,7 @@ export default function NewRoutesPanel({
           <button
             type="button"
             onClick={() => {
+              reset();
               setEditing(false);
               onPickActiveChange(false);
             }}
@@ -572,14 +583,18 @@ export default function NewRoutesPanel({
                 path,
                 points: stops.map(({ id, name, lat, lon }) => ({ stopId: id, name, lat, lon })),
               }));
+              reset();
+              if (!path) recalc();
               setUndo(null);
               onPickActiveChange(false);
               onToast(`Skopiowano ${stops.length} przystanków linii ${line}.`);
             }}
           />
+          {controls}
+          {placement}
           <input
             className="rounded-lg border border-line bg-surface p-2 text-body"
-            placeholder="Dodaj przystanek po nazwie"
+            placeholder="Wyszukaj przystanek po nazwie"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -609,9 +624,8 @@ export default function NewRoutesPanel({
             {pickActive ? "Zakończ zaznaczanie" : "Zaznacz przystanki na mapie"}
           </button>
           <p className="-mt-1 text-tiny text-mute">
-            Dodano: {draft.points.length}. Klikaj przystanki na mapie w kolejności przejazdu. Punkt
-            zawsze przykleja się do przystanku z bazy, więc trasa ma nazwy i da się ją później
-            rozpisać.
+            Przystanki: {draft.points.length}. „Zacznij tutaj” i „Zakończ tutaj” skracają kurs do
+            wskazanego przystanku.
           </p>
 
           <p className="text-mini">
@@ -630,11 +644,12 @@ export default function NewRoutesPanel({
             <button
               type="button"
               onClick={() => {
+                reset();
                 setDraft((d) => ({ ...d, points: undo.points, path: undo.path }));
                 setUndo(null);
               }}
             >
-              Cofnij przesunięcie
+              Cofnij zmianę
             </button>
           )}
           <ol className="rounded-xl border border-line bg-surface p-2 text-2sm">
@@ -647,7 +662,7 @@ export default function NewRoutesPanel({
                 <li
                   key={`${point.name}-${index}`}
                   data-testid="new-route-draft-point"
-                  className="flex items-center gap-2 border-b border-line/50 py-1 last:border-0"
+                  className="flex flex-wrap items-center gap-2 border-b border-line/50 py-1 last:border-0"
                 >
                   <span className="metric flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-soft text-tiny font-extrabold text-brand-ink">
                     {index + 1}
@@ -663,8 +678,7 @@ export default function NewRoutesPanel({
                       onClick={() => {
                         const points = draft.points.slice();
                         points.splice(index + delta, 0, ...points.splice(index, 1));
-                        setUndo(draft);
-                        setDraft({ ...draft, points, path: undefined });
+                        changeOrder(points);
                       }}
                     >
                       {delta < 0 ? "↑" : "↓"}
@@ -678,6 +692,19 @@ export default function NewRoutesPanel({
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
+                  {index > 0 && index < draft.points.length - 1 && (
+                    <div className="flex w-full justify-end gap-3 text-mini text-brand-ink">
+                      <button type="button" onClick={() => changeOrder(draft.points.slice(index))}>
+                        Zacznij tutaj
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => changeOrder(draft.points.slice(0, index + 1))}
+                      >
+                        Zakończ tutaj
+                      </button>
+                    </div>
+                  )}
                 </li>
               ))
             )}
@@ -715,7 +742,7 @@ export default function NewRoutesPanel({
           <button
             type="button"
             onClick={() => void submit()}
-            disabled={saving || draft.points.length < 2 || !draft.line.trim()}
+            disabled={pending || saving || draft.points.length < 2 || !draft.line.trim()}
             data-testid="new-route-save"
             className="flex items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-2sm font-extrabold text-on-brand disabled:opacity-45"
           >
@@ -746,6 +773,8 @@ export default function NewRoutesPanel({
               initialKey={plannerKey}
               onPreview={onPreviewRoute}
               onMap={onEditMap}
+              pickActive={pickActive}
+              onPick={onPickActiveChange}
             />
           )}
           {load.state === "loading" && (

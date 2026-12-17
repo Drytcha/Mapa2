@@ -91,6 +91,51 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
       "Szczawno",
       "Rusinów",
     ]);
+    const osrm = vi.fn(async () =>
+      Response.json({
+        code: "Ok",
+        routes: [
+          {
+            geometry: {
+              coordinates: [
+                [16.1, 50.1],
+                [16.2, 50.5],
+                [16, 51],
+                [16, 50],
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    vi.stubGlobal("fetch", osrm);
+    await byText("Zmień początek");
+    await click("[data-testid=new-route-pick-toggle]");
+    await act(async () => {
+      window.dispatchEvent(
+        new CustomEvent(NEW_ROUTE_POINT_EVENT, {
+          detail: { name: "Nowa pętla", stopId: "PT", lat: 50.1, lon: 16.1 },
+        }),
+      );
+    });
+    expect(preview.mock.lastCall?.[0].points.map((p: { name: string }) => p.name)).toEqual([
+      "Nowa pętla",
+      "Szczawno",
+      "Rusinów",
+    ]);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    expect(osrm).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "/route/v1/driving/16.100000,50.100000;16.000000,51.000000;16.000000,50.000000",
+      ),
+      expect.anything(),
+    );
+    expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.5, 16.2]);
+    await byText("Zacznij tutaj");
+    expect(preview.mock.lastCall?.[0].points).toHaveLength(2);
+    await byText("Cofnij zmianę");
     const change = {
       stop: 1,
       position: [50.4, 16.1],
@@ -102,7 +147,7 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
     };
     await act(async () => preview.mock.lastCall?.[0].onAdjust(change));
     expect(preview.mock.lastCall?.[0].points[1].lat).toBe(50.4);
-    await byText("Cofnij przesunięcie");
+    await byText("Cofnij zmianę");
     expect(preview.mock.lastCall?.[0].points[1].lat).toBe(51);
     await click("[data-testid=new-route-editor] button");
     await byText("Pokaż kursy");

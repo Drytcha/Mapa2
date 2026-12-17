@@ -1,0 +1,221 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Adjustment, Coord } from "@/lib/routeDrag";
+import { routeThroughStopsViaOsrm } from "@/lib/routeEditorGeometry";
+import { distanceCoords } from "@/lib/core/spatial";
+import { routeStopAnchors } from "@/lib/routeProgress";
+
+type Stop = { name: string; lat?: number; lon?: number };
+export function placeStop<T>(items: T[], item: T, action: string) {
+  const next = items.slice();
+  if (action === "start") next.splice(0, 1, item);
+  else if (action === "end") next.splice(Math.max(0, next.length - 1), 1, item);
+  else if (action === "prepend") next.unshift(item);
+  else if (action.startsWith("after:")) next.splice(Number(action.slice(6)) + 1, 0, item);
+  else next.push(item);
+  return next;
+}
+function Placement({
+  items,
+  value,
+  change,
+}: {
+  items: Stop[];
+  value: string;
+  change: (v: string) => void;
+}) {
+  return (
+    <div className="grid min-w-0 gap-2">
+      {items.length > 0 && (
+        <div className="grid grid-cols-2 gap-2">
+          {["start", "end"].map((key, i) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={value === key}
+              className={
+                value === key
+                  ? "rounded-lg bg-brand p-2 text-2sm font-bold text-on-brand"
+                  : "rounded-lg bg-raised p-2 text-2sm font-bold"
+              }
+              onClick={() => change(value === key ? "append" : key)}
+            >
+              {i ? "Zmień koniec" : "Zmień początek"}
+            </button>
+          ))}
+        </div>
+      )}
+      <label className="grid min-w-0 gap-1 text-2sm font-bold">
+        Co zrobić z wybranym przystankiem?
+        <select
+          className="w-full rounded-lg border border-line bg-surface p-2"
+          value={value}
+          onChange={(e) => change(e.target.value)}
+        >
+          <option value="append">Dodaj na końcu</option>
+          <option value="prepend">Dodaj przed początkiem</option>
+          {items.length > 0 && (
+            <>
+              <option value="start">Zmień początek: {items[0].name}</option>
+              <option value="end">Zmień koniec: {items[items.length - 1].name}</option>
+            </>
+          )}
+          {items.slice(0, -1).map((s, i) => (
+            <option key={i} value={"after:" + i}>
+              Wstaw po {i + 1}. {s.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {(value === "start" || value === "end") && (
+        <p className="text-mini text-brand-ink">
+          Wyszukaj nowy przystanek lub wybierz go na mapie. Pozostałe przystanki zostaną na liście.
+        </p>
+      )}
+    </div>
+  );
+}
+export function useRoadEditor(
+  items: Stop[],
+  path: Coord[] | undefined,
+  apply: (p: Coord[]) => void,
+) {
+  const [mode, setMode] = useState(true),
+    [action, setAction] = useState("append");
+  const [request, setRequest] = useState<{ drag?: Adjustment } | null>(null);
+  const [status, setStatus] = useState("");
+  const commit = useRef(apply);
+  useEffect(() => {
+    commit.current = apply;
+  }, [apply]);
+  const signature = JSON.stringify(items.map((s) => [s.lat, s.lon]));
+  const pending = !!request && mode && items.length >= 2;
+  useEffect(() => {
+    if (!request || !mode) return;
+    const coords: Coord[] = JSON.parse(signature);
+    if (coords.length < 2) {
+      setRequest(null);
+      setStatus("");
+      return;
+    }
+    if (coords.some((p) => !p.every(Number.isFinite))) {
+      setRequest(null);
+      setStatus("Brak współrzędnych przystanku. Wybierz go ponownie.");
+      return;
+    }
+    const abort = new AbortController();
+    const timer = setTimeout(async () => {
+      const stops = coords.map(([lat, lon]) => ({ lat, lon }));
+      let before: Coord[] = [],
+        after: Coord[] = [];
+      const drag = request.drag;
+      // Route just the affected leg when pulling a line, leaving other GTFS legs intact.
+      if (drag && drag.stop === undefined) {
+        const k = drag.vertex ?? drag.path.indexOf(drag.position);
+        const original = drag.original ?? drag.path;
+        const anchors = routeStopAnchors(original, stops);
+        if (k > 0 && anchors) {
+          // Anchors describe segment starts. A stop exactly on the next vertex
+          // still belongs to the preceding leg when a via point is inserted.
+          const vertices = anchors.map((n, i) => {
+            const s = stops[i];
+            const distance = (j: number) =>
+              distanceCoords(s.lat, s.lon, original[j][0], original[j][1]);
+            return distance(n + 1) < distance(n) ? n + 1 : n;
+          });
+          let right = vertices.findIndex((n, i) => i > 0 && n >= k);
+          if (right < 0) right = stops.length - 1;
+          const left = right - 1;
+          before = left === 0 ? [] : original.slice(0, vertices[left]);
+          after = right === stops.length - 1 ? [] : original.slice(vertices[right] + 1);
+          const via = { lat: drag.position[0], lon: drag.position[1] };
+          stops.splice(0, stops.length, stops[left], via, stops[right]);
+        } else {
+          setStatus("Nie udało się ustalić odcinka. Przelicz całą trasę lub wybierz tryb ręczny.");
+          setRequest(null);
+          return;
+        }
+      }
+      try {
+        const result = await routeThroughStopsViaOsrm(stops, abort.signal);
+        if (abort.signal.aborted) return;
+        if (!result.totalChunks || result.snappedChunks !== result.totalChunks) throw Error();
+        commit.current([...before, ...result.path, ...after]);
+        setStatus("OSRM · przebieg dopasowany do ulic.");
+      } catch {
+        if (!abort.signal.aborted)
+          setStatus(
+            "OSRM nie wyznaczył przejazdu. Widoczny jest szkic. Spróbuj ponownie lub wybierz tryb ręczny.",
+          );
+      } finally {
+        if (!abort.signal.aborted) setRequest(null);
+      }
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [request, mode, signature]);
+  const recalc = useCallback(
+    (drag?: Adjustment) => {
+      setStatus("");
+      setRequest(mode ? { drag } : null);
+    },
+    [mode],
+  );
+  function reset() {
+    setRequest(null);
+    setStatus("");
+    setAction("append");
+  }
+  const controls = (
+    <div className="grid min-w-0 gap-2 rounded-xl border border-line bg-surface p-3 text-2sm">
+      <b>
+        {items[0]?.name || "Wybierz początek"} →{" "}
+        {items.length > 1 ? items[items.length - 1].name : "Wybierz koniec"}
+      </b>
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={mode}
+          onChange={(e) => {
+            setMode(e.target.checked);
+            reset();
+            if (e.target.checked) setRequest({});
+          }}
+        />{" "}
+        Prowadź ulicami (OSRM)
+      </label>
+      {mode && (
+        <button
+          type="button"
+          className="rounded-lg bg-raised p-2 font-bold"
+          disabled={items.length < 2 || pending}
+          onClick={() => recalc()}
+        >
+          Przelicz całą trasę po ulicach
+        </button>
+      )}
+      <span role="status">
+        {pending
+          ? "Wyznaczanie przejazdu…"
+          : status ||
+            (!mode
+              ? "Tryb ręczny · przeciągnij linię na mapie."
+              : path
+                ? "Zachowano przebieg. Zmiany będą liczone po ulicach."
+                : items.length >= 2
+                  ? "Szkic bez dopasowania do ulic."
+                  : "Wybierz co najmniej dwa przystanki.")}
+      </span>
+    </div>
+  );
+  return {
+    controls,
+    pending,
+    action,
+    setAction,
+    recalc,
+    reset,
+    placement: <Placement items={items} value={action} change={setAction} />,
+  };
+}
