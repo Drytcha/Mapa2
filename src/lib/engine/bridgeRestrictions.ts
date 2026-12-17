@@ -49,7 +49,7 @@ export interface BridgeRestriction {
   routeDistanceMeters: number;
   severity: StructureSeverity;
   severityLabel: string;
-  /** Znak ma dopisek „nie dotyczy komunikacji miejskiej / ZDKiUM”. */
+  /** Znak ma dopisek „nie dotyczy komunikacji miejskiej / BKM”. */
   transitExempt: boolean;
   transitExemptSource: TransitExemptSource | null;
   /** Cytat tagu/opisu, z którego wynika wyjątek (do podglądu). */
@@ -63,7 +63,7 @@ export interface LineRestrictions {
   items: BridgeRestriction[];
   restrictionsCount: number;
   criticalCount: number;
-  /** Ograniczenia z dopiskiem „nie dotyczy komunikacji miejskiej / ZDKiUM”. */
+  /** Ograniczenia z dopiskiem „nie dotyczy komunikacji miejskiej / BKM”. */
   exemptCount: number;
   fetchedAt: number;
   source: "live" | "cache" | "stale-cache";

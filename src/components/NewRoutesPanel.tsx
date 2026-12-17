@@ -354,7 +354,7 @@ export default function NewRoutesPanel({
         </p>
         <p className="mt-1">
           Trasy zaproponowane przez planistę. <strong>Nie są zatwierdzone</strong> przez przewoźnika
-          ani ZDiTM — nie są rozkładem jazdy.
+          ani BKM (Biuro Komunikacji Miejskiej) — nie są rozkładem jazdy.
         </p>
       </div>
 

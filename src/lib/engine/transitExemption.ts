@@ -14,7 +14,7 @@ const NONE: TransitExemption = { exempt: false, source: null, evidence: null };
 const fold = foldPolish;
 
 const AUDIENCE =
-  "\\b(?:komunikacj[a-z]*\\s+miejsk[a-z]*|autobus[a-z]*|zdkium|zdk|mzuk|mpk|transport[a-z]*\\s+publiczn[a-z]*|pojazd[a-z]*\\s+komunikacji|bus|buses|psv|public\\s+transport)\\b";
+  "\\b(?:komunikacj[a-z]*\\s+miejsk[a-z]*|autobus[a-z]*|bkm|zdkium|zdk|mzuk|mpk|transport[a-z]*\\s+publiczn[a-z]*|pojazd[a-z]*\\s+komunikacji|bus|buses|psv|public\\s+transport)\\b";
 
 const TEXT_PATTERNS = [
   new RegExp(`nie\\s+dotyczy[^.;|]{0,80}?${AUDIENCE}`),
@@ -47,7 +47,7 @@ function conditionalExemptsBus(value: string): boolean {
 }
 
 /**
- * Czy ograniczenie ma dopisek „nie dotyczy komunikacji miejskiej / ZDKiUM”
+ * Czy ograniczenie ma dopisek „nie dotyczy komunikacji miejskiej / BKM”
  * (lub równoważny wyjątek dla autobusów) w tagach OSM, opisie znaku albo na
  * ręcznej liście wyjątków.
  */

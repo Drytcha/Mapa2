@@ -280,7 +280,7 @@ export async function parseArchiveBytesDirect(
 
   const feedRows = parseCsvRows(readTxt("feed_info.txt"));
   const agencyRows = parseCsvRows(readTxt("agency.txt"));
-  const defaultAgency = agencyRows[0]?.agency_name || "ZDKiUM / MPK Wałbrzych";
+  const defaultAgency = agencyRows[0]?.agency_name || "BKM – Biuro Komunikacji Miejskiej";
   const feedVersion = feedRows[0]?.feed_version || new Date(nowMs).toISOString().slice(0, 10);
   const feedStartDate = Number.parseInt(feedRows[0]?.feed_start_date ?? "", 10) || 0;
   const feedEndDate = Number.parseInt(feedRows[0]?.feed_end_date ?? "", 10) || 0;
