@@ -2246,11 +2246,11 @@ function MapPlanerWorkspace() {
   );
   /**
    * Nakładka pokazywana na mapie: podgląd nowej trasy albo kursówka. Nowa trasa
-   * ma pierwszeństwo, bo panel planera jest wtedy otwarty, a kursówka z poprzedniego
-   * kliknięcia nie może przysłaniać rysowanej trasy.
+   * ma pierwszeństwo, gdy użytkownik jest w jej widoku; zamknięcie listy nie może
+   * ukryć przebiegu, a kursówka z poprzedniego kliknięcia nie może go przysłaniać.
    */
   const mapOverlay =
-    sidebarView === "newRoutes" && mapSidebarOpen && (newRoutePick || newRouteOverlayState)
+    sidebarView === "newRoutes" && (newRoutePick || newRouteOverlayState)
       ? newRouteOverlayState
       : overlayWithTarget;
   /**

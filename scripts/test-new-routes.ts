@@ -172,6 +172,11 @@ assert.match(
   /newRouteSlugFromUrl\(window\.location\.pathname, window\.location\.search, base\)/,
   "link z kodem w query albo starszej ścieżce otwiera planer tras, a nie mapę",
 );
+assert.match(
+  app,
+  /sidebarView === "newRoutes" &&\s*\(newRoutePick \|\| newRouteOverlayState\)/,
+  "zamknięcie listy przystanków nie ukrywa przebiegu nowej trasy na mapie",
+);
 assert.match(app, /buildNewRouteOverlay/, "trasa jest rysowana istniejącą nakładką mapy");
 
 const worker = read("worker/index.ts");
