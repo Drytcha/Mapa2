@@ -38,6 +38,7 @@ import {
   Loader2,
   MapPin,
   Pencil,
+  Play,
   Plus,
   QrCode as QrCodeIcon,
   RefreshCw,
@@ -83,6 +84,8 @@ export interface NewRoutesPanelProps {
   isPlanner: boolean;
   /** Podgląd trasy na mapie — korzysta z istniejącej nakładki kursówki. */
   onPreviewRoute: (route: NewRoutePreview | null) => void;
+  /** Symulacja jazdy po publicznej, nieautoryzowanej trasie. */
+  onSimulateRoute?: (route: NewRoutePreview) => void;
   /** Wejście w tryb zaznaczania przystanków; kliknięcia wracają przez `onMapPointPick`. */
   pickActive: boolean;
   onEditMap: () => void;
@@ -233,6 +236,7 @@ export default function NewRoutesPanel({
   basePath,
   isPlanner,
   onPreviewRoute,
+  onSimulateRoute,
   pickActive,
   onEditMap,
   onPickActiveChange,
@@ -551,6 +555,7 @@ export default function NewRoutesPanel({
   const removePoint = (index: number) => changeOrder(draft.points.filter((_, i) => i !== index));
   const routes = load.state === "ready" ? load.routes : [];
   const currentPreview = viewing && previewRoute === viewing ? preview : null;
+  const simulationPath = viewing?.path ?? currentPreview?.path ?? null;
   const printData = useMemo(
     () => (viewing ? buildNewRoutePdfData(viewing, viewing.path ?? currentPreview?.path) : null),
     [viewing, currentPreview],
@@ -628,6 +633,32 @@ export default function NewRoutesPanel({
                   className="flex items-center gap-1 rounded-lg bg-raised px-2 py-1.5 text-2sm font-bold text-ink"
                 >
                   <Pencil className="h-3.5 w-3.5" /> Edytuj
+                </button>
+              )}
+              {onSimulateRoute && (
+                <button
+                  type="button"
+                  data-testid="new-route-simulate"
+                  disabled={
+                    routing || viewing.points.length < 2 || (simulationPath?.length ?? 0) < 2
+                  }
+                  title="Uruchom symulację trasy — to nie jest zatwierdzony rozkład jazdy"
+                  onClick={() =>
+                    onSimulateRoute({
+                      line: viewing.line,
+                      label: viewing.label,
+                      points: viewing.points,
+                      path: simulationPath ?? undefined,
+                    })
+                  }
+                  className="flex items-center gap-1 rounded-lg bg-brand px-2 py-1.5 text-2sm font-bold text-on-brand disabled:cursor-wait disabled:opacity-50"
+                >
+                  {routing ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Play className="h-3.5 w-3.5" fill="currentColor" />
+                  )}
+                  Symuluj przejazd
                 </button>
               )}
               <button

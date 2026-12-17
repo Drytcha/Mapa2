@@ -57,7 +57,7 @@ export interface Waypoint {
   lat: number;
   lon: number;
   empty?: boolean;
-  /** New-route stop served only on selected runs; used to fade its map marker. */
+  /** New-route stop served only on selected runs; highlights its route section. */
   sometimes?: boolean;
 }
 

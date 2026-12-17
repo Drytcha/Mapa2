@@ -253,6 +253,7 @@ function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverl
   return {
     onAdjust: route.onAdjust,
     title: `${route.line} · ${route.label || "nowa trasa"}`,
+    lineShort: route.line,
     color: "#f59e0b",
     polylines: [
       route.path ?? route.points.map((point) => [point.lat, point.lon] as [number, number]),
@@ -266,6 +267,7 @@ function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverl
     })),
     // Trasa nie ma rozkładu, więc nie udajemy kursu z godzinami.
     estimated: !route.path,
+    simulationOnly: true,
   };
 }
 
@@ -2262,6 +2264,22 @@ function MapPlanerWorkspace() {
   const handleNewRoutePreview = useCallback((route: NewRoutePreview | null) => {
     setNewRouteOverlayState(buildNewRouteOverlay(route));
   }, []);
+  const handleSimulateNewRoute = useCallback(
+    (route: NewRoutePreview) => {
+      const overlay = buildNewRouteOverlay(route);
+      if (!overlay) {
+        showToast("Brakuje geometrii lub przystanków do zasymulowania trasy.");
+        return;
+      }
+      cancelDuty();
+      setNewRoutePick(false);
+      setEditingOnMap(false);
+      setNewRouteOverlayState(null);
+      setKursowkaOverlay(overlay);
+      startCourseNavigation(overlay, true);
+    },
+    [cancelDuty, setKursowkaOverlay, showToast, startCourseNavigation],
+  );
 
   /**
    * Klik w przystanek kursu na mapie: pokaż trasę do niego i podświetl jego
@@ -3528,6 +3546,7 @@ function MapPlanerWorkspace() {
                       if (name) showToast(`Wskaż na mapie: ${name}`);
                     }}
                     onPreviewRoute={handleNewRoutePreview}
+                    onSimulateRoute={handleSimulateNewRoute}
                     onToast={showToast}
                   />
                 </Suspense>

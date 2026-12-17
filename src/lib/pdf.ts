@@ -16,6 +16,7 @@ import {
   type PdfOptions,
 } from "./printLayout";
 import { TILES } from "./services";
+import { SOMETIMES_ROUTE_COLOR, splitRouteBySometimesStops } from "./sometimesRouteSegments";
 import type { BrigadeInfo, ProfileMetrics, RouteData, VehicleId, Waypoint } from "./types";
 import { printKilometres, waypointProgress } from "./waypointProgress";
 
@@ -182,9 +183,10 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
 
   checkAbort(signal);
   onProgress?.("Rysuję całą trasę i wszystkie punkty...");
-  const line = (color: string, weight: number) => {
+  const line = (coords: readonly [number, number][], color: string, weight: number) => {
+    if (coords.length < 2) return;
     ctx.beginPath();
-    route.coords.forEach((coord, index) => {
+    coords.forEach((coord, index) => {
       const [x, y] = projection.toPoint(coord);
       if (index === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
@@ -195,29 +197,38 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
     ctx.lineCap = "round";
     ctx.stroke();
   };
-  const routeOpacity = waypoints.some((point) => point.sometimes) ? 0.8 : 1;
+  const routeSegments = splitRouteBySometimesStops(route.coords, waypoints);
   ctx.save();
-  ctx.globalAlpha = routeOpacity;
-  line("#ffffff", 9);
-  line("#0d4f3b", 4.5);
+  line(route.coords, "#ffffff", 9);
+  for (const segment of routeSegments) {
+    line(segment.path, segment.sometimes ? SOMETIMES_ROUTE_COLOR : "#0d4f3b", 4.5);
+  }
   ctx.restore();
   waypoints.forEach((point, index) => {
     const [x, y] = projection.toPoint([point.lat, point.lon]);
     const end = index === waypoints.length - 1;
     const start = index === 0;
     ctx.save();
-    ctx.globalAlpha = point.sometimes ? 0.42 : 1;
     ctx.beginPath();
     ctx.arc(x, y, start || end ? 13 : 10, 0, Math.PI * 2);
-    ctx.fillStyle = start ? "#d7f36e" : end ? "#0d4f3b" : "#ffffff";
+    ctx.fillStyle = point.sometimes
+      ? SOMETIMES_ROUTE_COLOR
+      : start
+        ? "#d7f36e"
+        : end
+          ? "#0d4f3b"
+          : "#ffffff";
     ctx.fill();
-    ctx.strokeStyle = "#0d4f3b";
+    ctx.strokeStyle = point.sometimes ? "#ffffff" : "#0d4f3b";
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.font = "bold 11px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = end && input.documentContext?.stopListStyle !== "stops" ? "#ffffff" : "#0d4f3b";
+    ctx.fillStyle =
+      point.sometimes || (end && input.documentContext?.stopListStyle !== "stops")
+        ? "#ffffff"
+        : "#0d4f3b";
     ctx.fillText(
       input.documentContext?.stopListStyle === "stops"
         ? String(index + 1)

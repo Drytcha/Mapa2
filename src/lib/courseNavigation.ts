@@ -51,14 +51,18 @@ export interface CourseNavRoute {
   totalMeters: number;
   stops: CourseNavStop[];
   maneuvers: CourseNavManeuver[];
+  /** True for unapproved public routes that must remain simulation-only. */
+  simulationOnly?: boolean;
 }
 
 export interface CourseNavOverlayInput {
   title: string;
+  lineShort?: string;
   color: string;
   polylines: [number, number][][];
   stops: Array<{ name: string; lat: number; lon: number; sequence?: number }>;
   course?: CoursePreview;
+  simulationOnly?: boolean;
 }
 
 export interface CourseNavGpsFix {
@@ -510,7 +514,7 @@ export function buildCourseNavRoute(
   const stops = projectStopsAlongPath(input.stops, path, cumMeters);
   const maneuvers = extractCourseManeuvers(path, cumMeters, stops);
   const lineMatch = input.title.match(/Linia\s+([^\s·]+)/i);
-  const routeShort = lineMatch?.[1] ?? "•";
+  const routeShort = input.lineShort?.trim() || lineMatch?.[1] || "•";
   const headsign = stops[stops.length - 1]?.name ?? input.title;
 
   return {
@@ -529,6 +533,7 @@ export function buildCourseNavRoute(
     totalMeters: cumMeters[cumMeters.length - 1] ?? 0,
     stops,
     maneuvers,
+    simulationOnly: input.simulationOnly === true,
   };
 }
 
