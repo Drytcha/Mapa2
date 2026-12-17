@@ -202,7 +202,7 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
     const end = index === waypoints.length - 1;
     const start = index === 0;
     ctx.save();
-    ctx.globalAlpha = point.sometimes ? 0.42 : 1;
+    ctx.globalAlpha = point.sometimes ? 0.8 : 1;
     ctx.beginPath();
     ctx.arc(x, y, start || end ? 13 : 10, 0, Math.PI * 2);
     ctx.fillStyle = start ? "#d7f36e" : end ? "#0d4f3b" : "#ffffff";

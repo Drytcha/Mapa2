@@ -48,7 +48,7 @@ function Tile({
       ref={setNodeRef}
       data-testid={testId}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`relative min-w-0 rounded-md border bg-surface text-mini ${isDragging ? "z-10 border-brand shadow-xl ring-2 ring-brand" : "border-line"}`}
+      className={`relative min-w-0 rounded-md border bg-surface text-mini ${sometimes ? "opacity-80 " : ""}${isDragging ? "z-10 border-brand shadow-xl ring-2 ring-brand" : "border-line"}`}
     >
       <button
         type="button"

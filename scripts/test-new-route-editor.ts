@@ -83,6 +83,9 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
     expect(sometimesStops).toHaveLength(3);
     await act(async () => sometimesStops[0].click());
     expect(preview.mock.lastCall?.[0].points[0].sometimes).toBe(true);
+    expect(
+      el.querySelector('[data-testid="new-route-draft-point"]')?.classList.contains("opacity-80"),
+    ).toBe(true);
     await click("[data-testid=new-route-pick-toggle]");
     const byText = async (text: string) =>
       act(async () => {

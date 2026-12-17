@@ -1065,7 +1065,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       lat: number,
       lon: number,
       stopNumber: number,
-      faded = false,
+      status: "faded" | "sometimes" | null = null,
       textColor = "#ffffff",
     ) => {
       L.marker([lat, lon], {
@@ -1073,7 +1073,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         interactive: false,
         icon: L.divIcon({
           className: "pin-wrap pin-wrap--passive",
-          html: `<div class="course-stop-num-wrap"><span class="course-stop-num${faded ? " course-stop-num--faded" : ""}" style="color:${escapeHtml(textColor)}" data-course-stop-num="${stopNumber}">${stopNumber}</span></div>`,
+          html: `<div class="course-stop-num-wrap"><span class="course-stop-num${status ? ` course-stop-num--${status}` : ""}" style="color:${escapeHtml(textColor)}" data-course-stop-num="${stopNumber}">${stopNumber}</span></div>`,
           iconSize: [22, 22],
           iconAnchor: [11, 11],
         }),
@@ -1131,7 +1131,14 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
             className: isTarget ? "waypoint-tooltip waypoint-tooltip--target" : "waypoint-tooltip",
           })
           .addTo(group);
-        addStopNumberBadge(group, stop.lat, stop.lon, stopNum, faded, numTextColor);
+        addStopNumberBadge(
+          group,
+          stop.lat,
+          stop.lon,
+          stopNum,
+          faded ? "faded" : null,
+          numTextColor,
+        );
         if (courseStopClickRef.current) {
           const routeStop = stop;
           marker.on("click", (event) => {
@@ -1153,9 +1160,9 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           radius: isFirst || isLast ? 10 : 9,
           weight: 2,
           color: sometimes ? "#a8b0b8" : "#ffffff",
-          opacity: sometimes ? 0.55 : 1,
+          opacity: sometimes ? 0.8 : 1,
           fillColor: sometimes ? "#94a3b8" : isFirst ? "#0891b2" : isLast ? "#e11d48" : lineColor,
-          fillOpacity: sometimes ? 0.38 : 1,
+          fillOpacity: sometimes ? 0.8 : 1,
           interactive: !pickingRouteStops,
           bubblingMouseEvents: false,
         })
@@ -1168,7 +1175,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
             },
           )
           .addTo(group);
-        addStopNumberBadge(group, stop.lat, stop.lon, stopNum, sometimes);
+        addStopNumberBadge(group, stop.lat, stop.lon, stopNum, sometimes ? "sometimes" : null);
       });
     }
     if (

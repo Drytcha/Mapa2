@@ -918,6 +918,9 @@ path.course-stop--tappable:hover {
 .course-stop-num--faded {
   opacity: 0.65;
 }
+.course-stop-num--sometimes {
+  opacity: 0.8;
+}
 [data-zoom-tier="far"] .course-stop-num {
   font-size: calc(8px * var(--text-scale));
 }

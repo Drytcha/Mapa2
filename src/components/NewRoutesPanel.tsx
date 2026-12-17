@@ -694,7 +694,7 @@ export default function NewRoutesPanel({
             {viewing.points.map((point, index) => (
               <li
                 key={`${point.name}-${index}`}
-                className={cn("flex items-start gap-2 py-1", point.sometimes && "opacity-65")}
+                className={cn("flex items-start gap-2 py-1", point.sometimes && "opacity-80")}
               >
                 <span className="metric mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-soft text-tiny font-extrabold text-brand-ink">
                   {index + 1}

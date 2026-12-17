@@ -273,12 +273,33 @@ assert.match(
 const mapViewSource = read("src/components/MapView.tsx");
 assert.match(
   mapViewSource,
-  /fillOpacity: sometimes \? 0\.38 : 1/,
-  "przystanki czasem są wyblakłe na trasie mapy",
+  /opacity: sometimes \? 0\.8 : 1/,
+  "kontur przystanku czasem zachowuje 80% widoczności",
 );
 assert.match(
   mapViewSource,
-  /addStopNumberBadge\(group, stop\.lat, stop\.lon, stopNum, sometimes\)/,
+  /fillOpacity: sometimes \? 0\.8 : 1/,
+  "wypełnienie przystanku czasem zachowuje 80% widoczności",
+);
+assert.match(
+  mapViewSource,
+  /addStopNumberBadge\(group, stop\.lat, stop\.lon, stopNum, sometimes \? "sometimes" : null\)/,
+  "numer przystanku czasem używa osobnego stylu 80% opacity",
+);
+assert.match(
+  read("src/app/globals.css"),
+  /\.course-stop-num--sometimes\s*\{\s*opacity: 0\.8;/,
+  "numer przystanku czasem jest widoczny w 80%",
+);
+assert.match(
+  pdfRendererSource,
+  /ctx\.globalAlpha = point\.sometimes \? 0\.8 : 1/,
+  "przystanek czasem na mapie PDF zachowuje 80% widoczności",
+);
+assert.match(
+  panel,
+  /point\.sometimes && "opacity-80"/,
+  "lista nowej trasy wygasza przystanek do 80%",
 );
 
 /*
