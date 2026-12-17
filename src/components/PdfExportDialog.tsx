@@ -7,6 +7,7 @@ import { WALBRZYCH_CENTER } from "../lib/busStops";
 import { formatBrigadeTitle } from "../lib/brigade";
 import { isWaypointSet } from "../lib/data";
 import { formatDistance, formatDuration } from "../lib/geo";
+import type { PdfDocumentContext } from "../lib/pdf";
 import {
   createMapProjection,
   DEFAULT_PDF_OPTIONS,
@@ -34,6 +35,7 @@ interface Props {
   vehicle: VehicleId;
   brigade?: BrigadeInfo;
   routeReady: boolean;
+  documentContext?: PdfDocumentContext;
 }
 
 export default function PdfExportDialog({
@@ -45,6 +47,7 @@ export default function PdfExportDialog({
   vehicle,
   brigade,
   routeReady,
+  documentContext,
 }: Props) {
   const [options, setOptions] = useState<PdfOptions>(() => ({
     ...DEFAULT_PDF_OPTIONS,
@@ -108,6 +111,8 @@ export default function PdfExportDialog({
 
   const activeBrand = options.customBrandName?.trim() || APP_NAME;
   const brigadeTitle = formatBrigadeTitle(brigade);
+  const isStopList = documentContext?.stopListStyle === "stops";
+  const previewHeading = brandedHeading(documentContext?.heading ?? "PLAN PODRÓŻY", activeBrand);
 
   const download = async () => {
     if (busy || !routeReady) return;
@@ -126,6 +131,7 @@ export default function PdfExportDialog({
         vehicle,
         brigade,
         options,
+        documentContext,
         signal: controller.signal,
         onProgress: setProgress,
       });
@@ -153,12 +159,21 @@ export default function PdfExportDialog({
   };
 
   return (
-    <Dialog open={open} onClose={close} className="max-w-[730px]" label="Eksport trasy do PDF">
+    <Dialog
+      open={open}
+      onClose={close}
+      className="max-w-[730px]"
+      label={isStopList ? "Eksport nowej trasy do PDF" : "Eksport trasy do PDF"}
+    >
       <div className="scroll-area max-h-[90dvh] overflow-y-auto">
         <ModalHeader
           eyebrow="Bezpłatny eksport"
-          title="Cała trasa w PDF"
-          subtitle="Nie zrzut ekranu. Pełny przebieg trasy, wszystkie punkty i dokładnie 2 cm marginesu z każdej strony."
+          title={isStopList ? "Nowa trasa w PDF" : "Cała trasa w PDF"}
+          subtitle={
+            isStopList
+              ? "Pełna geometria nowej trasy, przystanki po kolei i margines 2 cm. Dokument wyraźnie oznacza trasę jako nieautoryzowaną."
+              : "Nie zrzut ekranu. Pełny przebieg trasy, wszystkie punkty i dokładnie 2 cm marginesu z każdej strony."
+          }
           icon={<FileDown className="h-4 w-4" />}
           onClose={close}
         />
@@ -171,23 +186,26 @@ export default function PdfExportDialog({
               <div className="flex h-full flex-col border border-dashed border-[#cbd8c5]">
                 <span
                   className="truncate px-2 pb-0.5 pt-2 text-mini font-extrabold text-[#0d4f3b]"
-                  title={brandedHeading("PLAN PODRÓŻY", activeBrand)}
+                  title={previewHeading}
                 >
-                  {brandedHeading("PLAN PODRÓŻY", activeBrand)}
+                  {previewHeading}
                 </span>
-                {brigadeTitle && (
+                {(documentContext?.routeHeadline || brigadeTitle) && (
                   <span className="truncate px-2 text-2xs font-bold text-[#13221b]">
-                    {brigadeTitle}
+                    {documentContext?.routeHeadline ?? brigadeTitle}
                   </span>
                 )}
                 <span className="truncate px-2 text-3xs text-[#68776c]">
-                  {formatDistance(metrics.distance)} · {formatDuration(metrics.duration)}
+                  {documentContext?.summary ??
+                    `${formatDistance(metrics.distance)} · ${formatDuration(metrics.duration)}`}
                 </span>
                 <svg
                   viewBox={`0 0 230 ${preview.height}`}
                   className="my-2 min-h-0 flex-1 bg-[#edf1e9]"
                   role="img"
-                  aria-label="Podgląd całej trasy do PDF"
+                  aria-label={
+                    isStopList ? "Podgląd nowej trasy do PDF" : "Podgląd całej trasy do PDF"
+                  }
                   preserveAspectRatio="xMidYMid meet"
                 >
                   <polyline
@@ -220,7 +238,8 @@ export default function PdfExportDialog({
                   })}
                 </svg>
                 <span className="px-2 pb-2 text-3xs text-[#68776c]">
-                  Pełna trasa · {activeWaypoints.length} punktów · OSM / Esri
+                  Pełna trasa · {activeWaypoints.length} {isStopList ? "przystanków" : "punktów"} ·
+                  OSM / Esri
                 </span>
               </div>
             </div>
@@ -282,14 +301,20 @@ export default function PdfExportDialog({
               {[
                 {
                   key: "includeWaypoints" as const,
-                  label: "Pełna lista punktów",
-                  detail: "Współrzędne, kilometry i czas od startu przy każdym punkcie.",
+                  label: isStopList ? "Pełna lista przystanków" : "Pełna lista punktów",
+                  detail: isStopList
+                    ? "Nazwy przystanków i współrzędne w kolejności przejazdu."
+                    : "Współrzędne, kilometry i czas od startu przy każdym punkcie.",
                 },
-                {
-                  key: "includeInstructions" as const,
-                  label: "Instrukcje krok po kroku",
-                  detail: "Wszystkie manewry z Twoim czasem.",
-                },
+                ...(!isStopList
+                  ? [
+                      {
+                        key: "includeInstructions" as const,
+                        label: "Instrukcje krok po kroku",
+                        detail: "Wszystkie manewry z Twoim czasem.",
+                      },
+                    ]
+                  : []),
                 {
                   key: "background" as const,
                   label: "Podkład mapy",
@@ -319,7 +344,9 @@ export default function PdfExportDialog({
         <div className="border-t border-line bg-raised px-5 py-3">
           {!routeReady && (
             <p role="alert" className="mb-2 text-2sm text-warning">
-              Sprawdź aktualność trasy oraz poprawność daty i godziny przed eksportem.
+              {isStopList
+                ? "Przebieg trasy nie jest jeszcze gotowy do eksportu."
+                : "Sprawdź aktualność trasy oraz poprawność daty i godziny przed eksportem."}
             </p>
           )}
           {error && (
