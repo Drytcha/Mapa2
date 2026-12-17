@@ -141,11 +141,7 @@ export function MapRouteCard({
           {live ? "GOTOWA" : hasStart && hasEnd ? "PODGLĄD" : "PUSTA"}
           <span className="text-mute">·</span>
           <span className="text-mute">
-            {mapStyle === "satellite"
-              ? "SAT"
-              : mapStyle === "training"
-                ? "NAUKA"
-                : mapStyle.toUpperCase()}
+            {mapStyle === "satellite" ? "SAT" : mapStyle.toUpperCase()}
           </span>
         </span>
       </div>

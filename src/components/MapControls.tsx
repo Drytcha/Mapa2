@@ -32,20 +32,6 @@ const MAP_CONTROL_STYLES: Array<{
   swatch: string;
 }> = [
   {
-    id: "osm",
-    label: "OpenStreetMap",
-    hint: "Standardowe kolory mapy",
-    icon: Sun,
-    swatch: "#e4ebd6",
-  },
-  {
-    id: "training",
-    label: "Mapa szkoleniowa",
-    hint: "Stonowane tło pod przebiegiem trasy",
-    icon: Sun,
-    swatch: "#dedede",
-  },
-  {
     id: "light",
     label: "Mapa jasna",
     hint: "Czytelne ulice, chodniki i przystanki",

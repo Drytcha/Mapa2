@@ -197,6 +197,7 @@ export function calculateDutyWindowMileage(params: {
   fromClock: string;
   toClock: string;
   trips: readonly BrigadeTripView[];
+  cutoffs?: ReadonlyMap<string, number>;
   excluded?: ReadonlySet<string>;
   profiles?: ReadonlyMap<string, TripProgressProfile>;
 }): DutyWindowMileageResult | null {
@@ -222,7 +223,10 @@ export function calculateDutyWindowMileage(params: {
     if (fromMs === toMs) continue;
 
     const overlapStartMs = Math.max(fromMs, trip.startMs);
-    const overlapEndMs = Math.min(toMs, trip.endMs);
+    const cutoff = params.cutoffs?.get(trip.id);
+    const terminal =
+      cutoff == null ? undefined : profiles?.get(trip.id)?.stops.find((s) => s.sequence === cutoff);
+    const overlapEndMs = Math.min(toMs, trip.endMs, terminal?.arrivalMs ?? Infinity);
     if (overlapEndMs <= overlapStartMs) continue;
 
     const profile = profiles?.get(trip.id);
@@ -231,7 +235,7 @@ export function calculateDutyWindowMileage(params: {
       profile && profile.totalMeters > 0 ? profile.totalMeters : trip.length,
     );
 
-    const isFull = overlapStartMs <= trip.startMs && overlapEndMs >= trip.endMs;
+    const isFull = !terminal && overlapStartMs <= trip.startMs && overlapEndMs >= trip.endMs;
     let drivenMeters = fullMeters;
     let fromStopName = trip.firstStop.name;
     let toStopName = trip.lastStop.name;
@@ -239,9 +243,13 @@ export function calculateDutyWindowMileage(params: {
     if (!isFull) {
       const atStart = interpolateAtTimestamp(trip, profile, overlapStartMs, "start");
       const atEnd = interpolateAtTimestamp(trip, profile, overlapEndMs, "end");
-      drivenMeters = Math.max(0, Math.round(atEnd.meters - atStart.meters));
+      const reached = terminal && overlapEndMs === terminal.arrivalMs;
+      drivenMeters = Math.max(
+        0,
+        Math.round((reached ? terminal.cumulativeMeters : atEnd.meters) - atStart.meters),
+      );
       fromStopName = atStart.stopName;
-      toStopName = atEnd.stopName;
+      toStopName = reached ? terminal.name : atEnd.stopName;
     }
 
     const technical = isTechnicalLine(trip.lineId.trim().toUpperCase());
@@ -278,6 +286,7 @@ export function calculateDutyWindowMileage(params: {
   for (let i = 1; i < ordered.length; i += 1) {
     const prev = ordered[i - 1];
     const curr = ordered[i];
+    if (params.cutoffs?.has(prev.id)) continue;
     if (params.excluded?.has(prev.id) || params.excluded?.has(curr.id)) continue;
     if (prev.endMs < fromMs || curr.startMs > toMs) continue;
     const a = prev.lastStop;

@@ -1488,10 +1488,6 @@ input[data-search-field] {
   background: var(--color-brand-soft);
 }
 
-/* Wyciszenie tylko podkładu, bez zmiany kolorów przystanków i trasy. */
-.basemap-training {
-  filter: grayscale(1) contrast(0.72) brightness(1.15);
-}
 .basemap-light {
   filter: saturate(0.7) brightness(1.05);
 }
