@@ -11,6 +11,7 @@ import { formatDistance, formatDuration } from "./geo";
 import {
   createMapProjection,
   getPdfLayout,
+  getPdfStopListLayout,
   splitPdfStopColumns,
   type PdfOptions,
 } from "./printLayout";
@@ -350,6 +351,26 @@ export async function createRoutePdf(input: PdfInput) {
     doc.line(margin, 31, width - margin, 31);
     y = 39;
   };
+  const newStopListPage = (heading: string) => {
+    const pageWidth = 210;
+    const pageHeight = 297;
+    const pageContentWidth = pageWidth - margin * 2;
+    doc.addPage("a4", "portrait");
+    doc.setTextColor("#0d4f3b");
+    const pageHeading = documentContext?.routeHeadline
+      ? `${heading} · ${documentContext.routeHeadline}`
+      : heading;
+    fitText(brandedHeading(pageHeading, brandName), margin, 27, pageContentWidth, 24);
+    doc.setDrawColor("#d2dccf");
+    doc.line(margin, 31, pageWidth - margin, 31);
+    y = 39;
+    return {
+      width: pageWidth,
+      height: pageHeight,
+      contentWidth: pageContentWidth,
+      bottom: pageHeight - margin - 15,
+    };
+  };
   const bottom = height - margin - 15;
   const row = (label: string, text: string, detail: string, heading: string) => {
     doc.setFontSize(9.5);
@@ -379,7 +400,7 @@ export async function createRoutePdf(input: PdfInput) {
     } while (offset < lines.length);
   };
 
-  if (options.includeWaypoints) {
+  if (options.includeWaypoints || documentContext?.stopListStyle === "stops") {
     onProgress?.(
       documentContext?.stopListStyle === "stops"
         ? "Dodaję listę przystanków..."
@@ -388,53 +409,50 @@ export async function createRoutePdf(input: PdfInput) {
     const endX = width - margin;
     if (documentContext?.stopListStyle === "stops") {
       const heading = documentContext.stopListHeading ?? `Przystanki (${waypoints.length})`;
-      newSectionPage(heading);
-      y = 49;
+      const stopPage = newStopListPage(heading);
+      let stopY = 49;
 
       const note = documentContext.routeNote?.trim();
       if (note) {
-        const allNoteLines = doc.splitTextToSize(clean(note), contentWidth - 19) as string[];
+        const allNoteLines = doc.splitTextToSize(
+          clean(note),
+          stopPage.contentWidth - 19,
+        ) as string[];
         const noteLines = allNoteLines.slice(0, 2);
         if (allNoteLines.length > noteLines.length && noteLines.length > 0) {
           noteLines[noteLines.length - 1] = `${noteLines[noteLines.length - 1].trimEnd()}…`;
         }
         doc.setTextColor("#0d4f3b");
         doc.setFontSize(7.5);
-        doc.text("Opis:", margin + 1, y + 3);
+        doc.text("Opis:", margin + 1, stopY + 3);
         doc.setTextColor("#13221b");
         doc.setFontSize(7.5);
-        doc.text(noteLines, margin + 13, y + 3, { lineHeightFactor: 1.15 });
-        y += noteLines.length * 3.3 + 2;
+        doc.text(noteLines, margin + 13, stopY + 3, { lineHeightFactor: 1.15 });
+        stopY += noteLines.length * 3.3 + 2;
         doc.setDrawColor("#e3e9e0");
-        doc.line(margin, y - 1, endX, y - 1);
-        y += 1;
+        doc.line(margin, stopY - 1, stopPage.width - margin, stopY - 1);
+        stopY += 1;
       }
 
-      const availableHeight = bottom - y;
-      const preferredRowHeight = 7.2;
-      const minSingleColumnRowHeight = 6.2;
-      const oneColumnRowHeight = Math.min(
-        preferredRowHeight,
-        (availableHeight - 0.1) / waypoints.length,
-      );
-      const columnCount = oneColumnRowHeight >= minSingleColumnRowHeight ? 1 : 2;
+      const availableHeight = stopPage.bottom - stopY;
+      const stopListLayout = getPdfStopListLayout(waypoints.length, availableHeight);
+      const columnCount = stopListLayout.columnCount;
       const gutter = columnCount === 2 ? 4 : 0;
-      const columnWidth = (contentWidth - gutter) / columnCount;
+      const columnWidth = (stopPage.contentWidth - gutter) / columnCount;
       const leftColumnX = margin;
       const rightColumnX = margin + columnWidth + gutter;
       doc.setFillColor("#edf1e9");
-      doc.rect(margin, 35, contentWidth, 10, "F");
+      doc.rect(margin, 35, stopPage.contentWidth, 10, "F");
       for (const x of columnCount === 2 ? [leftColumnX, rightColumnX] : [leftColumnX]) {
         doc.setTextColor("#4d6254");
-        doc.setFontSize(7.5);
+        doc.setFontSize(10);
         doc.text("Nr. / przystanek", x + 1, 39);
-        doc.setFontSize(5.5);
+        doc.setFontSize(7.5);
         doc.text("Współrzędne", x + 1, 43);
         doc.text("km: odcinek / narastająco", x + columnWidth - 1, 43, { align: "right" });
       }
 
-      const rowsPerColumn = Math.ceil(waypoints.length / columnCount);
-      const rowHeight = Math.min(preferredRowHeight, (availableHeight - 0.1) / rowsPerColumn);
+      const rowHeight = stopListLayout.rowHeight;
       const stops = waypoints.map((point, index) => ({
         value: {
           point,
@@ -448,8 +466,8 @@ export async function createRoutePdf(input: PdfInput) {
           ? splitPdfStopColumns(stops, availableHeight)
           : [stops, [] as typeof stops];
       const stopProgress = waypointProgress(route, waypoints, metrics);
-      const stopFontSize = Math.min(7.2, rowHeight);
-      const detailFontSize = Math.max(0.8, Math.min(5.8, stopFontSize - 0.6));
+      const stopFontSize = stopListLayout.fontSize;
+      const detailFontSize = Math.min(13, stopFontSize * 0.72);
       const coordinateWidth = Math.min(31, columnWidth * 0.42);
       const kmValue = (meters: number | null) => printKilometres(meters).replace(/ km$/, "");
       const drawStopName = (label: string, x: number, baseline: number, maxWidth: number) => {
@@ -470,7 +488,7 @@ export async function createRoutePdf(input: PdfInput) {
         doc.text(display, x, baseline);
       };
       const drawColumn = (column: typeof stops, x: number) => {
-        let rowY = y;
+        let rowY = stopY;
         for (const { value, height: itemHeight } of column) {
           const nameBaseline = rowY + itemHeight * 0.32;
           const detailBaseline = rowY + itemHeight * 0.73;
@@ -589,15 +607,19 @@ export async function createRoutePdf(input: PdfInput) {
   const pageCount = doc.getNumberOfPages();
   for (let page = 1; page <= pageCount; page += 1) {
     doc.setPage(page);
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
     doc.setTextColor("#68776c");
     if (page === 1) {
       const credit = options.background
         ? "© Esri, HERE, Garmin | © OpenStreetMap contributors | openstreetmap.org/copyright"
         : "© OpenStreetMap contributors | openstreetmap.org/copyright";
-      fitText(credit, margin, height - margin - 1, contentWidth - 16, 7.5);
+      fitText(credit, margin, pageHeight - margin - 1, pageWidth - margin * 2 - 16, 7.5);
     }
     doc.setFontSize(7);
-    doc.text(`${page}/${pageCount}`, width - margin, height - margin - 1, { align: "right" });
+    doc.text(`${page}/${pageCount}`, pageWidth - margin, pageHeight - margin - 1, {
+      align: "right",
+    });
   }
   checkAbort(signal);
   return { doc, missingTiles, pageCount, layout };

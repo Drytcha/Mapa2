@@ -41,7 +41,13 @@ import {
 } from "../src/lib/newRouteGeometry";
 import { buildNewRoutePdfData } from "../src/lib/newRoutePdf";
 import { waypointProgress } from "../src/lib/waypointProgress";
-import { DEFAULT_PDF_OPTIONS, getPdfLayout, splitPdfStopColumns } from "../src/lib/printLayout";
+import {
+  DEFAULT_PDF_OPTIONS,
+  getPdfLayout,
+  getPdfStopListLayout,
+  PDF_STOP_LIST_MAX_FONT_SIZE,
+  splitPdfStopColumns,
+} from "../src/lib/printLayout";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
@@ -186,6 +192,16 @@ assert.match(pdfDialogSource, /option value="a4"/, "eksport pozwala wybrać papi
 assert.match(pdfDialogSource, /option value="a3"/, "eksport pozwala wybrać papier A3");
 assert.match(
   pdfDialogSource,
+  /option value="portrait"/,
+  "eksport pozwala wybrać pionową stronę mapy",
+);
+assert.match(
+  pdfDialogSource,
+  /option value="landscape"/,
+  "eksport pozwala wybrać poziomą stronę mapy",
+);
+assert.match(
+  pdfDialogSource,
   /stopListStyle === "stops"/,
   "PDF nowej trasy pokazuje listę przystanków",
 );
@@ -224,6 +240,22 @@ assert.match(
   /compactMapHeader = documentContext\?\.stopListStyle === "stops"/,
   "pierwsza strona listy przystanków pomija duży nagłówek nad mapą",
 );
+assert.match(
+  pdfRendererSource,
+  /doc\.addPage\("a4", "portrait"\)/,
+  "lista przystanków ma osobną stronę A4 w pionie, niezależnie od rozmiaru mapy",
+);
+assert.match(
+  pdfRendererSource,
+  /options\.includeWaypoints \|\| documentContext\?\.stopListStyle === "stops"/,
+  "lista przystanków nowej trasy jest zawsze dołączana",
+);
+assert.match(
+  pdfRendererSource,
+  /getPdfStopListLayout\(waypoints\.length, availableHeight\)/,
+  "czcionka i kolumny listy są dobierane do jednej strony",
+);
+assert.equal(PDF_STOP_LIST_MAX_FONT_SIZE, 24, "czcionka przystanków może sięgać 24 pt");
 assert.match(
   pdfRendererSource,
   /const distanceText = `\$\{kmValue\(segmentDistance\)\} \/ \$\{kmValue\(currentDistance\)\}`/,
@@ -797,6 +829,37 @@ assert.throws(
   /nie mieści się na jednej stronie/,
   "układ nie przepełnia strony przy zbyt wysokich wierszach",
 );
+const shortStopListLayout = getPdfStopListLayout(4, 205);
+assert.equal(shortStopListLayout.columnCount, 1);
+assert.equal(shortStopListLayout.fontSize, 24, "krótka lista może użyć czcionki 24 pt");
+const fullStopListLayout = getPdfStopListLayout(50, 205);
+assert.equal(fullStopListLayout.columnCount, 2);
+assert.ok(
+  fullStopListLayout.fontSize > 7.2,
+  "50 przystanków mają większy tekst niż dawny limit 7,2 pt",
+);
+assert.ok(fullStopListLayout.fontSize <= 24);
+assert.ok(
+  fullStopListLayout.rowsPerColumn * fullStopListLayout.rowHeight <= 205,
+  "50 przystanków mieści się na jednej stronie A4 w dwóch kolumnach",
+);
+const maxSupportedStopListLayout = getPdfStopListLayout(400, 195);
+assert.ok(maxSupportedStopListLayout.fontSize <= PDF_STOP_LIST_MAX_FONT_SIZE);
+const maxSupportedStopCells = Array.from({ length: 400 }, (_, index) => ({
+  value: index,
+  height: maxSupportedStopListLayout.rowHeight,
+}));
+const [maxLeftStopColumn, maxRightStopColumn] = splitPdfStopColumns(maxSupportedStopCells, 195);
+assert.equal(
+  maxLeftStopColumn.length + maxRightStopColumn.length,
+  400,
+  "maksymalna obsługiwana lista nowych tras (400 przystanków) pozostaje kompletna",
+);
+assert.ok(
+  maxLeftStopColumn.reduce((height, stop) => height + stop.height, 0) <= 195 &&
+    maxRightStopColumn.reduce((height, stop) => height + stop.height, 0) <= 195,
+  "maksymalna obsługiwana lista mieści się na jednej stronie A4",
+);
 
 assert.equal(
   buildNewRoutePdfData(printableRoute, [[50.79, 16.28]]),
@@ -820,6 +883,46 @@ assert.deepEqual(
     getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a3" }, paperCoords).height,
   ],
   [297, 420],
+);
+assert.deepEqual(
+  [
+    getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a4", orientation: "portrait" }, paperCoords)
+      .width,
+    getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a4", orientation: "portrait" }, paperCoords)
+      .height,
+  ],
+  [210, 297],
+  "wybór orientacji pionowej działa na stronie mapy A4",
+);
+assert.deepEqual(
+  [
+    getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a4", orientation: "landscape" }, paperCoords)
+      .width,
+    getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a4", orientation: "landscape" }, paperCoords)
+      .height,
+  ],
+  [297, 210],
+  "wybór orientacji poziomej działa na stronie mapy A4",
+);
+assert.deepEqual(
+  [
+    getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a3", orientation: "portrait" }, paperCoords)
+      .width,
+    getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a3", orientation: "portrait" }, paperCoords)
+      .height,
+  ],
+  [297, 420],
+  "wybór orientacji pionowej działa na stronie mapy A3",
+);
+assert.deepEqual(
+  [
+    getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a3", orientation: "landscape" }, paperCoords)
+      .width,
+    getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a3", orientation: "landscape" }, paperCoords)
+      .height,
+  ],
+  [420, 297],
+  "wybór orientacji poziomej działa na stronie mapy A3",
 );
 const defaultMapLayout = getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a4" }, paperCoords);
 const compactMapLayout = getPdfLayout({ ...DEFAULT_PDF_OPTIONS, format: "a4" }, paperCoords, {
