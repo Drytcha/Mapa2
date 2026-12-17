@@ -1,3 +1,5 @@
+import { useRouteDrafts } from "@/lib/hooks/useRouteDrafts";
+import { validPath } from "@/lib/routeDrag";
 import StopTiles from "./StopTiles";
 import { NEW_ROUTE_POINT_EVENT, isNewRoutePoint } from "@/lib/newRoutes";
 import { placeStop, useRoadEditor } from "./RouteTools";
@@ -61,6 +63,25 @@ export default function PrivateLines({
     [msg, M] = useState(""),
     [busy, B] = useState(false),
     [dirty, F] = useState(false);
+  const backup = useRouteDrafts(
+    "private",
+    draft?.id ?? "",
+    dirty ? draft : null,
+    (d) =>
+      typeof d?.id === "string" &&
+      typeof d.line === "string" &&
+      typeof d.variant === "string" &&
+      Array.isArray(d.stops) &&
+      d.stops.every((s) => typeof s?.name === "string") &&
+      (!d.path || validPath(d.path)),
+  );
+  function resume(project: PrivateLine) {
+    reset();
+    setUndo(null);
+    D(project);
+    F(true);
+    if (!project.path && project.stops.length >= 2) recalc();
+  }
   const { controls, placement, action, setAction, recalc, reset, pending } = useRoadEditor(
     draft?.stops ?? [],
     draft?.path,
@@ -98,6 +119,11 @@ export default function PrivateLines({
     return () => onPreview(null);
   }, [draft, onPreview, recalc]);
   async function openProject(id: string) {
+    const previous = backup.records.find((r) => r.id === id);
+    if (previous) {
+      resume(previous.value);
+      return;
+    }
     const project: PrivateLine = await api("GET", id);
     if (project.stops.some((s) => s.lat === undefined)) {
       const store = await ensureGtfsSeeded().catch(() => null);
@@ -193,11 +219,34 @@ export default function PrivateLines({
   }
   return (
     <details className="rounded-xl border p-3 text-2sm">
-      <summary className="cursor-pointer font-bold">Zamknięta baza linii · Planista</summary>
+      <summary className="cursor-pointer font-bold">
+        Zamknięta baza linii · Planista
+        {backup.records.length > 0 ? ` · Szkice: ${backup.records.length}` : ""}
+      </summary>
       <fieldset
         disabled={busy}
         className="mt-3 grid min-w-0 gap-2 [&_button]:rounded-lg [&_button]:border [&_button]:p-2 [&_input]:min-w-0 [&_input]:rounded-lg [&_input]:bg-canvas [&_input]:border [&_input]:p-2"
       >
+        {!draft &&
+          backup.records.map(({ id, value }) => (
+            <div key={id} className="flex gap-1">
+              <button
+                type="button"
+                className="flex-1 text-left font-bold text-brand-ink"
+                onClick={() => resume(value)}
+              >
+                Wznów szkic · {value.line} · {value.variant} · {value.stops.length} przyst.
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirm("Usunąć tylko szkic z urządzenia?")) backup.discard(id);
+                }}
+              >
+                Usuń szkic
+              </button>
+            </div>
+          ))}
         {!draft && (
           <CopyGtfsCourse
             onCopy={({ id, line, stops, path }) => {
@@ -257,7 +306,7 @@ export default function PrivateLines({
           )
         ) : (
           <>
-            <strong>{dirty ? "Niezapisany projekt" : "Zapisany projekt"}</strong>
+            <strong>{dirty ? backup.notice : "Zapisany projekt"}</strong>
             {controls}
             {placement}
             <button type="button" onClick={() => onPick(!pickActive)}>
@@ -346,6 +395,10 @@ export default function PrivateLines({
                   if (!validLine(draft))
                     throw Error("Wpisz numer, wariant i co najmniej dwa przystanki.");
                   await api("POST", "", draft);
+                  if (!backup.discard(draft.id, draft)) {
+                    M("Zapisano wcześniejszą wersję. Nowsze zmiany pozostają w szkicu.");
+                    return;
+                  }
                   F(false);
                   if (list)
                     L([
@@ -425,14 +478,12 @@ export default function PrivateLines({
             </StopTiles>
             <button
               onClick={() => {
-                if (!dirty || confirm("Porzucić niezapisane zmiany?")) {
-                  reset();
-                  onPick(false);
-                  D(null);
-                  F(false);
-                  H([]);
-                  M("");
-                }
+                reset();
+                onPick(false);
+                D(null);
+                F(false);
+                H([]);
+                M("");
               }}
             >
               Wróć do bazy
@@ -443,6 +494,7 @@ export default function PrivateLines({
                   run(async () => {
                     if (confirm("Usunąć projekt z bazy?")) {
                       await api("DELETE", draft.id);
+                      backup.discard(draft.id);
                       L(list.filter((p) => p.id !== draft.id));
                       reset();
                       onPick(false);

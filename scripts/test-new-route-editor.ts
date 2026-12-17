@@ -149,10 +149,20 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
     expect(preview.mock.lastCall?.[0].points[1].lat).toBe(50.4);
     await byText("Cofnij zmianę");
     expect(preview.mock.lastCall?.[0].points[1].lat).toBe(51);
+    const reopen = async () => {
+      await act(async () => root.render(null));
+      await act(async () => root.render(React.createElement(Panel)));
+    };
+    await reopen();
+    await byText("Wznów szkic");
+    expect(preview.mock.lastCall?.[0].points[0].name).toBe("Nowa pętla");
+    expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.5, 16.2]);
     await click("[data-testid=new-route-editor] button");
     await byText("Pokaż kursy");
-    await byText("Rusinów");
+    await byText("05:00 Rusinów");
     await act(async () => preview.mock.lastCall?.[0].onAdjust(change));
+    await reopen();
+    await byText("Wznów szkic · 5 · Podstawowy");
     expect(preview.mock.lastCall?.[0].path).toEqual(change.path);
     expect(
       Array.from(el.querySelectorAll<HTMLInputElement>("input[type=time]")).map((i) => i.value),

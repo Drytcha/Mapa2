@@ -1,3 +1,5 @@
+import { useRouteDrafts } from "@/lib/hooks/useRouteDrafts";
+import { validPath } from "@/lib/routeDrag";
 import StopTiles from "./StopTiles";
 import { placeStop, useRoadEditor } from "./RouteTools";
 import CopyGtfsCourse from "./CopyGtfsCourse";
@@ -136,6 +138,31 @@ export default function NewRoutesPanel({
   const [undo, setUndo] = useState<Draft | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [editing, setEditing] = useState(false);
+  const [draftId, setDraftId] = useState("");
+  const backup = useRouteDrafts(
+    "public",
+    draftId,
+    isPlanner && editing ? draft : null,
+    (d) =>
+      typeof d?.line === "string" &&
+      typeof d.note === "string" &&
+      Array.isArray(d.points) &&
+      d.points.every(isNewRoutePoint) &&
+      (!d.path || validPath(d.path)),
+  );
+  function resume(id: string, value: Draft) {
+    reset();
+    setUndo(null);
+    setDraftId(id);
+    setDraft(value);
+    setEditing(true);
+    setSaved(null);
+    setSelected(null);
+    setViewing(null);
+    onPickActiveChange(false);
+    if (!value.path && value.points.length >= 2) recalc();
+  }
+
   const [plannerKey, setPlannerKey] = useState(() => readPlannerKey());
   const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -327,6 +354,7 @@ export default function NewRoutesPanel({
   };
 
   const startNew = () => {
+    setDraftId(crypto.randomUUID());
     reset();
     setUndo(null);
     setDraft(emptyDraft());
@@ -338,6 +366,12 @@ export default function NewRoutesPanel({
   };
 
   const startEdit = (route: NewRouteRecord) => {
+    const previous = backup.records.find((r) => r.value.slug === route.slug);
+    if (previous) {
+      resume(previous.id, previous.value);
+      return;
+    }
+    setDraftId(crypto.randomUUID());
     reset();
     setUndo(null);
     setDraft({
@@ -368,6 +402,10 @@ export default function NewRoutesPanel({
        * Wcześniej panel zostawał w edytorze i wyglądało to tak, jakby zapis
        * się nie udał — a to link jest tu całym celem.
        */
+      if (!backup.discard(draftId, draft)) {
+        onToast("Zapisano wcześniejszą wersję. Nowsze zmiany pozostają w szkicu.");
+        return;
+      }
       setSaved(result.route);
       setViewing(result.route);
       setDraft({
@@ -541,14 +579,17 @@ export default function NewRoutesPanel({
             type="button"
             onClick={() => {
               reset();
+              if (!draft.points.length && !draft.line && !draft.note) backup.discard(draftId);
               setEditing(false);
+              setViewing(null);
+              setSaved(null);
               onPickActiveChange(false);
             }}
             className="flex w-fit items-center gap-1 rounded-lg bg-raised px-2 py-1.5 text-2sm font-bold text-ink"
           >
-            <ArrowLeft className="h-4 w-4" /> Wróć
+            <ArrowLeft className="h-4 w-4" /> Wróć do listy
           </button>
-
+          <p className="text-mini text-mute">{backup.notice}</p>
           <label className="flex flex-col gap-1 text-tiny font-bold text-ink">
             Linia (numer lub nazwa)
             <input
@@ -749,6 +790,34 @@ export default function NewRoutesPanel({
       ) : (
         /* ─────── Lista tras ─────── */
         <div className="flex flex-col gap-2">
+          {isPlanner &&
+            backup.records.map(({ id, value }) => (
+              <div
+                key={id}
+                className="flex items-center gap-2 rounded-xl border border-line bg-surface p-2"
+              >
+                <button
+                  type="button"
+                  className="min-w-0 flex-1 break-words p-2 text-left text-2sm font-bold text-brand-ink"
+                  onClick={() => resume(id, value)}
+                >
+                  Wznów szkic · {value.line || "Bez nazwy"} · {value.points.length} przyst.
+                  <br />
+                  {value.points[0]?.name} → {value.points.at(-1)?.name}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Usuń lokalny szkic"
+                  className="p-2"
+                  onClick={() => {
+                    if (confirm("Usunąć szkic z urządzenia? Nie zmieni to opublikowanej trasy."))
+                      backup.discard(id);
+                  }}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
           {isPlanner && (
             <button
               type="button"

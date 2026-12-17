@@ -2817,6 +2817,7 @@ function MapPlanerWorkspace() {
                   else showToast("Kliknij bliżej przystanku lub dodaj go po nazwie.");
                   return;
                 }
+                if (mapOverlay?.onAdjust) return;
                 if (!seekMap(lat, lon)) handleMapClick(lat, lon);
               }}
               onMapContextMenu={handleMapContextMenu}
