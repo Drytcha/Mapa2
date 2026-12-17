@@ -42,6 +42,7 @@ import {
 import {
   buildRouteBetweenPoints,
   formatRouteLength,
+  routeLengthMeters,
   type BuiltRoute,
 } from "@/lib/newRouteGeometry";
 import { encodeQr, qrSvgPath } from "@/lib/qrCode";
@@ -56,6 +57,7 @@ export interface NewRoutesPanelProps {
   onPreviewRoute: (route: NewRoutePreview | null) => void;
   /** Wejście w tryb zaznaczania przystanków; kliknięcia wracają przez `onMapPointPick`. */
   pickActive: boolean;
+  onEditMap: () => void;
   onPickActiveChange: (active: boolean) => void;
   onToast: (message: string) => void;
 }
@@ -122,12 +124,14 @@ export default function NewRoutesPanel({
   isPlanner,
   onPreviewRoute,
   pickActive,
+  onEditMap,
   onPickActiveChange,
   onToast,
 }: NewRoutesPanelProps) {
   const [load, setLoad] = useState<LoadState>({ state: "loading" });
   const [selected, setSelected] = useState<NewRouteRecord | null>(null);
   const [viewing, setViewing] = useState<NewRouteRecord | null>(null);
+  const [undo, setUndo] = useState<Draft | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [editing, setEditing] = useState(false);
   const [plannerKey, setPlannerKey] = useState(() => readPlannerKey());
@@ -141,7 +145,11 @@ export default function NewRoutesPanel({
   const [matches, setMatches] = useState<NewRoutePoint[]>([]);
   const addPoint = useCallback(
     (point: NewRoutePoint) =>
-      setDraft((d) => ({ ...d, path: undefined, points: [...d.points, point] })),
+      setDraft((d) => ({
+        ...d,
+        path: d.path ? [...d.path, [point.lat, point.lon]] : undefined,
+        points: [...d.points, point],
+      })),
     [],
   );
 
@@ -183,7 +191,22 @@ export default function NewRoutesPanel({
   // Dopasowanie po ulicach dopiero, gdy trasa jest wybrana — OSRM jest wolny.
   useEffect(() => {
     if (editing) {
-      onPreviewRoute({ line: draft.line, label: "Szkic", points: draft.points, path: draft.path });
+      onPreviewRoute({
+        line: draft.line,
+        label: "Szkic",
+        points: draft.points,
+        path: draft.path,
+        onAdjust: ({ stop, position, path }) => {
+          setUndo(draft);
+          setDraft((current) => ({
+            ...current,
+            path,
+            points: current.points.map((p, i) =>
+              i === stop ? { ...p, lat: position[0], lon: position[1] } : p,
+            ),
+          }));
+        },
+      });
       return;
     }
     const route = viewing ?? saved;
@@ -193,6 +216,16 @@ export default function NewRoutesPanel({
       return;
     }
     onPreviewRoute(route);
+    if (route.path) {
+      setRouting(false);
+      setPreview({
+        path: route.path,
+        points: route.points,
+        snapped: true,
+        lengthMeters: routeLengthMeters(route.path),
+      });
+      return;
+    }
     let cancelled = false;
     setRouting(true);
     void buildRouteBetweenPoints(route.points)
@@ -208,7 +241,7 @@ export default function NewRoutesPanel({
     return () => {
       cancelled = true;
     };
-  }, [viewing, saved, onPreviewRoute, editing, draft.line, draft.points, draft.path]);
+  }, [viewing, saved, onPreviewRoute, editing, draft]);
 
   useEffect(() => {
     if (!editing || !pickActive || !isPlanner) return;
@@ -277,6 +310,7 @@ export default function NewRoutesPanel({
   };
 
   const startNew = () => {
+    setUndo(null);
     setDraft(emptyDraft());
     setEditing(true);
     setSaved(null);
@@ -286,7 +320,14 @@ export default function NewRoutesPanel({
   };
 
   const startEdit = (route: NewRouteRecord) => {
-    setDraft({ slug: route.slug, line: route.line, note: route.note, points: route.points });
+    setUndo(null);
+    setDraft({
+      path: route.path,
+      slug: route.slug,
+      line: route.line,
+      note: route.note,
+      points: route.points,
+    });
     setEditing(true);
     setSaved(null);
     setViewing(route);
@@ -335,9 +376,10 @@ export default function NewRoutesPanel({
   };
 
   const removePoint = (index: number) => {
+    setUndo(draft);
     setDraft((current) => ({
       ...current,
-      path: undefined,
+      path: index > 0 && index < current.points.length - 1 ? current.path : undefined,
       points: current.points.filter((_, i) => i !== index),
     }));
   };
@@ -530,6 +572,7 @@ export default function NewRoutesPanel({
                 path,
                 points: stops.map(({ id, name, lat, lon }) => ({ stopId: id, name, lat, lon })),
               }));
+              setUndo(null);
               onPickActiveChange(false);
               onToast(`Skopiowano ${stops.length} przystanków linii ${line}.`);
             }}
@@ -571,6 +614,29 @@ export default function NewRoutesPanel({
             rozpisać.
           </p>
 
+          <p className="text-mini">
+            Przeciągnij numer przystanku lub chwyć linię między przystankami, aby poprawić przebieg.
+          </p>
+          {draft.points.length >= 2 && (
+            <button
+              type="button"
+              className="rounded-lg bg-brand p-2 text-2sm font-bold text-on-brand"
+              onClick={onEditMap}
+            >
+              Edytuj przebieg na mapie
+            </button>
+          )}
+          {undo && (
+            <button
+              type="button"
+              onClick={() => {
+                setDraft((d) => ({ ...d, points: undo.points, path: undo.path }));
+                setUndo(null);
+              }}
+            >
+              Cofnij przesunięcie
+            </button>
+          )}
           <ol className="rounded-xl border border-line bg-surface p-2 text-2sm">
             {draft.points.length === 0 ? (
               <li className="p-2 text-center text-tiny text-mute">
@@ -587,6 +653,23 @@ export default function NewRoutesPanel({
                     {index + 1}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-ink">{point.name}</span>
+                  {[-1, 1].map((delta) => (
+                    <button
+                      key={delta}
+                      className="p-2 disabled:opacity-30"
+                      type="button"
+                      disabled={!draft.points[index + delta]}
+                      aria-label={delta < 0 ? "Przesuń wyżej" : "Przesuń niżej"}
+                      onClick={() => {
+                        const points = draft.points.slice();
+                        points.splice(index + delta, 0, ...points.splice(index, 1));
+                        setUndo(draft);
+                        setDraft({ ...draft, points, path: undefined });
+                      }}
+                    >
+                      {delta < 0 ? "↑" : "↓"}
+                    </button>
+                  ))}
                   <button
                     type="button"
                     aria-label={`Usuń przystanek ${point.name}`}
@@ -657,7 +740,14 @@ export default function NewRoutesPanel({
             </button>
           )}
 
-          {isPlanner && <PrivateLines base={apiBase} initialKey={plannerKey} />}
+          {isPlanner && (
+            <PrivateLines
+              base={apiBase}
+              initialKey={plannerKey}
+              onPreview={onPreviewRoute}
+              onMap={onEditMap}
+            />
+          )}
           {load.state === "loading" && (
             <p className="flex items-center justify-center gap-1.5 p-4 text-2sm text-mute">
               <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie tras…

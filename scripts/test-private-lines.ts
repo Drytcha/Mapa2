@@ -21,8 +21,15 @@ const draft = {
   line: "5A",
   variant: "A",
   source: "5",
+  path: [
+    [50, 16],
+    [50.1, 16.1],
+    [50.2, 16],
+  ],
   stops: ["Rusinów", "Szczawno"].map((name, i) => ({
     id: String(i),
+    lat: 50 + 0.2 * i,
+    lon: 16,
     name,
     time: "",
     sometimes: !!i,

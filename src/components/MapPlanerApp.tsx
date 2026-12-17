@@ -251,6 +251,7 @@ const subscribeToHydration = () => () => {};
 function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverlay | null {
   if (!route || !route.points.length) return null;
   return {
+    onAdjust: route.onAdjust,
     title: `${route.line} · ${route.label || "nowa trasa"}`,
     color: "#f59e0b",
     polylines: [
@@ -373,12 +374,16 @@ function MapPlanerWorkspace() {
       ? null
       : newRouteSlugFromPath(window.location.pathname, import.meta.env.BASE_URL),
   );
+  const [editingOnMap, setEditingOnMap] = useState(false);
   const [pickingStops, setNewRoutePick] = useState(false);
   const mapSidebarOpen = useSidebarNavigation((state) => state.open);
   const sidebarView = useSidebarNavigation((state) => state.view);
   const newRoutePick = pickingStops && isPlanner && mapSidebarOpen && sidebarView === "newRoutes";
   useEffect(() => {
-    if (!isPlanner || sidebarView !== "newRoutes" || !mapSidebarOpen) setNewRoutePick(false);
+    if (!isPlanner || sidebarView !== "newRoutes" || !mapSidebarOpen) {
+      setNewRoutePick(false);
+      setEditingOnMap(false);
+    }
   }, [isPlanner, sidebarView, mapSidebarOpen]);
   const [plannerLoginOpen, setPlannerLoginOpen] = useState(false);
 
@@ -2628,7 +2633,8 @@ function MapPlanerWorkspace() {
         event.target.closest("input, textarea, select, [contenteditable=true]")
       )
         return;
-      if (newRoutePick) {
+      if (newRoutePick || editingOnMap) {
+        setEditingOnMap(false);
         event.preventDefault();
         setNewRoutePick(false);
         return;
@@ -2804,6 +2810,7 @@ function MapPlanerWorkspace() {
               onLineClick={handleLineClick}
               onMarkerDrag={handleMarkerDrag}
               onMapClick={(lat, lon) => {
+                if (editingOnMap) return;
                 if (newRoutePick) {
                   const stop = nearestStop(lat, lon, 35);
                   if (stop) handleNewRouteStopClick(stop);
@@ -3196,12 +3203,12 @@ function MapPlanerWorkspace() {
                 onFit={() =>
                   lineEditorOpen && lineEditorMapState
                     ? mapRef.current?.fitLineEditor()
-                    : kursowkaOverlay
+                    : mapOverlay
                       ? mapRef.current?.fitOverlay()
                       : mapRef.current?.fitRoute()
                 }
                 showFit={Boolean(
-                  routeReady || kursowkaOverlay || (lineEditorOpen && lineEditorMapState),
+                  routeReady || mapOverlay || (lineEditorOpen && lineEditorMapState),
                 )}
                 onLocate={centerOnMe}
                 locateState={
@@ -3251,17 +3258,20 @@ function MapPlanerWorkspace() {
             )}
           </div>
 
-          {newRoutePick && !isRailViewport && (
+          {(newRoutePick || editingOnMap) && !isRailViewport && (
             <button
               type="button"
               className="fixed bottom-8 left-1/2 z-[2000] -translate-x-1/2 whitespace-nowrap rounded-xl bg-brand px-4 py-3 text-body font-bold text-on-brand shadow-lg"
-              onClick={() => setNewRoutePick(false)}
+              onClick={() => {
+                setEditingOnMap(false);
+                setNewRoutePick(false);
+              }}
             >
               Wróć do trasy · {newRouteOverlayState?.stops.length ?? 0} przyst.
             </button>
           )}
           <MapInfoSidebar
-            open={mapSidebarOpen && (!newRoutePick || isRailViewport)}
+            open={mapSidebarOpen && (!(newRoutePick || editingOnMap) || isRailViewport)}
             onOpenChange={(nextOpen) => {
               sidebarActions.setOpen(nextOpen);
               if (!nextOpen) {
@@ -3471,6 +3481,11 @@ function MapPlanerWorkspace() {
                     basePath={import.meta.env.BASE_URL}
                     isPlanner={isPlanner}
                     pickActive={newRoutePick}
+                    onEditMap={() => {
+                      setNewRoutePick(false);
+                      setEditingOnMap(!isRailViewport);
+                      mapRef.current?.fitOverlay();
+                    }}
                     onPickActiveChange={setNewRoutePick}
                     onPreviewRoute={handleNewRoutePreview}
                     onToast={showToast}

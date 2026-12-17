@@ -1,9 +1,18 @@
-export type LineStop = { id: string; name: string; time: string; sometimes: boolean };
+import { validPath, type Coord } from "./routeDrag";
+export type LineStop = {
+  lat?: number;
+  lon?: number;
+  id: string;
+  name: string;
+  time: string;
+  sometimes: boolean;
+};
 export type PrivateLine = {
   id: string;
   line: string;
   variant: string;
   source: string;
+  path?: Coord[];
   stops: LineStop[];
 };
 export function validLine(p: PrivateLine) {
@@ -15,6 +24,7 @@ export function validLine(p: PrivateLine) {
     text(p.line) &&
     text(p.variant) &&
     text(p.source) &&
+    (p.path === undefined || validPath(p.path)) &&
     Array.isArray(p.stops) &&
     p.stops.length >= 2 &&
     p.stops.length <= 300 &&
@@ -22,6 +32,11 @@ export function validLine(p: PrivateLine) {
       (s) =>
         s &&
         text(s.id) &&
+        ((s.lat === undefined && s.lon === undefined) ||
+          (typeof s.lat === "number" &&
+            typeof s.lon === "number" &&
+            Math.abs(s.lat) <= 90 &&
+            Math.abs(s.lon) <= 180)) &&
         text(s.name) &&
         typeof s.sometimes === "boolean" &&
         typeof s.time === "string" &&

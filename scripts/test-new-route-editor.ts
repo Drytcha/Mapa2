@@ -48,6 +48,7 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
       basePath: "/",
       isPlanner: true,
       pickActive: pick,
+      onEditMap: () => {},
       onPickActiveChange: set,
       onToast: () => {},
       onPreviewRoute: preview,
@@ -90,9 +91,24 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
       "Szczawno",
       "Rusinów",
     ]);
+    const change = {
+      stop: 1,
+      position: [50.4, 16.1],
+      path: [
+        [50, 16],
+        [50.4, 16.1],
+        [50, 16],
+      ],
+    };
+    await act(async () => preview.mock.lastCall?.[0].onAdjust(change));
+    expect(preview.mock.lastCall?.[0].points[1].lat).toBe(50.4);
+    await byText("Cofnij przesunięcie");
+    expect(preview.mock.lastCall?.[0].points[1].lat).toBe(51);
     await click("[data-testid=new-route-editor] button");
     await byText("Pokaż kursy");
     await byText("Rusinów");
+    await act(async () => preview.mock.lastCall?.[0].onAdjust(change));
+    expect(preview.mock.lastCall?.[0].path).toEqual(change.path);
     expect(
       Array.from(el.querySelectorAll<HTMLInputElement>("input[type=time]")).map((i) => i.value),
     ).toEqual(["05:00", "05:10", "05:20"]);
@@ -100,5 +116,56 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
     await act(async () => root.unmount());
     el.remove();
     vi.unstubAllGlobals();
+  }
+});
+
+test("Leaflet: drag a segment, move a stop and cancel without committing", async () => {
+  const L = await import("leaflet");
+  const { bindRouteDrag } = await import("../src/lib/routeDrag");
+  const el = document.createElement("div");
+  document.body.append(el);
+  Object.assign(el, { setPointerCapture: () => {}, hasPointerCapture: () => false });
+  Object.defineProperties(el, { clientWidth: { value: 600 }, clientHeight: { value: 400 } });
+  const map = L.map(el).setView([50, 16], 15);
+  map.createPane("lineEditor");
+  map.createPane("lineEditorHandles");
+  const commit = vi.fn();
+  const detach = bindRouteDrag(
+    L,
+    map,
+    [
+      [50, 15.995],
+      [50, 16.005],
+    ],
+    [
+      { lat: 50, lon: 15.995 },
+      { lat: 50, lon: 16.005 },
+    ],
+    commit,
+  );
+  function pointer(type: string, x: number, y: number) {
+    const e = new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true });
+    Object.assign(e, { pointerId: 1, isPrimary: true, pointerType: "mouse" });
+    el.dispatchEvent(e);
+  }
+  try {
+    pointer("pointerdown", 300, 200);
+    expect(map.dragging.enabled()).toBe(false);
+    pointer("pointermove", 300, 240);
+    pointer("pointerup", 300, 240);
+    expect(commit.mock.calls[0][0].path).toHaveLength(3);
+    expect(map.dragging.enabled()).toBe(true);
+    const start = map.latLngToContainerPoint([50, 15.995]);
+    pointer("pointerdown", start.x, start.y);
+    pointer("pointerup", start.x, 250);
+    expect(commit.mock.calls[1][0].stop).toBe(0);
+    pointer("pointerdown", 300, 200);
+    pointer("pointercancel", 300, 240);
+    expect(commit).toHaveBeenCalledTimes(2);
+    expect(map.dragging.enabled()).toBe(true);
+  } finally {
+    detach();
+    map.remove();
+    el.remove();
   }
 });

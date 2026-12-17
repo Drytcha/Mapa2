@@ -1,3 +1,4 @@
+import { validPath } from "../src/lib/routeDrag";
 import { validLine, type PrivateLine } from "../src/lib/privateLine";
 import { majorUpdate } from "../src/config/majorUpdate";
 import { distanceCoords } from "../src/lib/core/spatial";
@@ -1448,6 +1449,7 @@ export interface NewRoutePoint {
 }
 
 export interface NewRouteRecord {
+  path?: [number, number][];
   slug: string;
   groupName: string;
   line: string;
@@ -1509,8 +1511,11 @@ export function sanitizeNewRoutePoints(raw: unknown): NewRoutePoint[] {
 
 export function newRouteRowToRecord(row: Record<string, unknown>): NewRouteRecord {
   let points: NewRoutePoint[] = [];
+  let path: [number, number][] | undefined;
   try {
-    points = sanitizeNewRoutePoints(JSON.parse(String(row.points_json ?? "[]")));
+    const data = JSON.parse(String(row.points_json ?? "[]"));
+    points = sanitizeNewRoutePoints(Array.isArray(data) ? data : data.points);
+    if (validPath(data.path)) path = data.path;
   } catch {
     points = [];
   }
@@ -1522,6 +1527,7 @@ export function newRouteRowToRecord(row: Record<string, unknown>): NewRouteRecor
     note: String(row.note ?? ""),
     status: String(row.status ?? NEW_ROUTES_STATUS),
     points,
+    path,
     createdAt: Number(row.created_at ?? 0),
     updatedAt: Number(row.updated_at ?? 0),
   };
@@ -1673,7 +1679,7 @@ async function privateLines(req: Request, env: Env, url: URL) {
   }
   if (req.method !== "POST") return reply(null, 405);
   const p = (await readJsonBody(req)) as PrivateLine | null;
-  if (!p || !validLine(p) || JSON.stringify(p).length > 150000) return reply(null, 400);
+  if (!p || !validLine(p) || JSON.stringify(p).length > 1200000) return reply(null, 400);
   await db
     .prepare("INSERT OR REPLACE INTO private_lines VALUES(?,?,?)")
     .bind(p.id, JSON.stringify(p), Date.now())
@@ -1795,6 +1801,9 @@ async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Re
     }
     const line = clampText(body.line, 24);
     const points = sanitizeNewRoutePoints(body.points);
+    if (body.path !== undefined && !validPath(body.path))
+      return jsonError(400, "Nieprawidłowa geometria trasy");
+    const serializedRoute = JSON.stringify(body.path ? { points, path: body.path } : points);
     if (!line) {
       return Response.json(
         { ok: false, error: "Podaj numer lub nazwę linii" },
@@ -1849,7 +1858,7 @@ async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Re
         // Statusu nie da się ustawić z żądania: trasa jest nieautoryzowana,
         // dopóki ktoś nie zrobi osobnego, świadomego kroku zatwierdzenia.
         NEW_ROUTES_STATUS,
-        JSON.stringify(points),
+        serializedRoute,
         createdAt,
         now,
       )
@@ -1866,7 +1875,7 @@ async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Re
           label,
           note,
           status: NEW_ROUTES_STATUS,
-          points_json: JSON.stringify(points),
+          points_json: serializedRoute,
           created_at: createdAt,
           updated_at: now,
         }),

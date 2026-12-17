@@ -1,3 +1,4 @@
+import { validPath, type Adjustment } from "./routeDrag";
 /**
  * Planer nowych tras — trasy rysowane przez planistę po przystankach.
  *
@@ -26,6 +27,7 @@ export interface NewRoutePoint {
 }
 
 export interface NewRouteRecord {
+  path?: [number, number][];
   slug: string;
   groupName: string;
   line: string;
@@ -38,6 +40,7 @@ export interface NewRouteRecord {
 }
 
 export interface NewRouteDraft {
+  path?: [number, number][];
   slug?: string;
   line: string;
   label?: string;
@@ -66,6 +69,7 @@ export interface NewRouteListResult {
 export const NEW_ROUTE_POINT_EVENT = "mapa2:new-route-point";
 export type NewRoutePreview = Pick<NewRouteRecord, "line" | "points" | "label"> & {
   path?: [number, number][];
+  onAdjust?: (change: Adjustment) => void;
 };
 
 export function isNewRoutePoint(value: unknown): value is NewRoutePoint {
@@ -175,6 +179,7 @@ export function sanitizeNewRoute(raw: unknown): NewRouteRecord | null {
     // nieautoryzowana, cokolwiek by twierdził payload.
     status: NEW_ROUTE_STATUS,
     points,
+    path: validPath(entry.path) ? entry.path : undefined,
     createdAt: Number(entry.createdAt ?? 0) || 0,
     updatedAt: Number(entry.updatedAt ?? 0) || 0,
   };
@@ -284,6 +289,7 @@ export async function saveNewRoute(
         note: draft.note ?? "",
         status: NEW_ROUTE_STATUS,
         points: draft.points,
+        path: draft.path,
       }),
     });
     if (res.status === 401) return { state: "unauthorized" };
