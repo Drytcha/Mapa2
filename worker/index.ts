@@ -1580,6 +1580,56 @@ async function readJsonBody(request: Request): Promise<Record<string, unknown> |
   }
 }
 
+// Public release assets only. D1 is a read-through catalog, never a ZIP store.
+async function archiveResponse(url: URL, env: Env) {
+  const asset = url.pathname.slice("/api/history/gtfs/".length);
+  const catalog = asset === "index.json";
+  if (!catalog && !/^[a-f0-9]{64}\.zip$/.test(asset)) return jsonError(404, "Nieznana paczka");
+  const headers = {
+    ...CORS_HEADERS,
+    "Content-Type": catalog ? "application/json" : "application/zip",
+    "Cache-Control": catalog ? "public, max-age=60" : "public, max-age=31536000, immutable",
+  };
+  const db = catalog ? env.DB : null;
+  let cached: { data: string; updated: number } | null = null;
+  if (db) {
+    await db
+      .prepare(
+        "CREATE TABLE IF NOT EXISTS gtfs_catalog (id INTEGER PRIMARY KEY,data TEXT NOT NULL,updated INTEGER NOT NULL)",
+      )
+      .run();
+    cached = await db.prepare("SELECT data,updated FROM gtfs_catalog WHERE id=1").first();
+    if (cached && Date.now() - cached.updated < 300000)
+      return new Response(cached.data, { headers });
+  }
+  const upstream = await fetch(
+    `https://github.com/Drytcha/Mapa2/releases/download/gtfs-archive/${asset}`,
+    { headers: { "User-Agent": "Mapa2-GTFS" }, redirect: "follow" },
+  ).catch(() => null);
+  if (!upstream?.ok) {
+    if (cached)
+      return new Response(cached.data, {
+        headers: {
+          ...headers,
+          "X-Archive-Stale": "1",
+          "Access-Control-Expose-Headers": "X-Archive-Stale",
+        },
+      });
+    return jsonError(503, "Archiwum niedostępne");
+  }
+  if (!catalog)
+    return new Response(upstream.body, {
+      headers: { ...headers, "Content-Disposition": `attachment; filename="${asset}"` },
+    });
+  const data = await upstream.text();
+  if (!Array.isArray(JSON.parse(data))) return jsonError(502, "Niepoprawny katalog");
+  if (db)
+    await db
+      .prepare("INSERT OR REPLACE INTO gtfs_catalog VALUES(1,?,?)")
+      .bind(data, Date.now())
+      .run();
+  return new Response(data, { headers });
+}
 async function privateLines(req: Request, env: Env, url: URL) {
   const headers = {
     ...CORS_HEADERS,
@@ -1908,6 +1958,8 @@ export default {
 
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname.startsWith("/api/history/gtfs/"))
+      return archiveResponse(url, env).catch(() => jsonError(503, "Archiwum niedostępne"));
     if (url.pathname.startsWith("/api/history/release/")) return releaseClaim(request, env, url);
 
     if (request.method === "OPTIONS" && url.pathname.startsWith("/api/history")) {

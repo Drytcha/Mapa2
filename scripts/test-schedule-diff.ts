@@ -272,6 +272,42 @@ import {
   assert.equal(def.serviceIdA, "387_RS", "domyślnie wybiera stary dzień roboczy 387_RS");
   assert.equal(def.serviceIdB, "388_RS", "domyślnie wybiera nowy dzień roboczy 388_RS");
 
+  const original = archive.tripsByService.get(def.serviceIdA)![0];
+  for (const change of [
+    { departure: 377 },
+    { name: "Nowa nazwa" },
+    { lat: 50.5 },
+    { id: "inny" },
+  ]) {
+    const modified = structuredClone(original);
+    Object.assign(modified.stops![1], change);
+    const delta = compareScheduleTrips([original], [modified], "A", "B");
+    assert.equal(delta.totals.changedCount, 1);
+    assert.equal(delta.trips[0].timeChanged, "departure" in change);
+  }
+  const shapeDiff = compareScheduleTrips(
+    [
+      {
+        ...original,
+        path: [
+          [50, 16],
+          [51, 16],
+        ],
+      },
+    ],
+    [
+      {
+        ...original,
+        path: [
+          [50, 16],
+          [51, 17],
+        ],
+      },
+    ],
+    "A",
+    "B",
+  );
+  assert.equal(shapeDiff.totals.routeChangedCount, 1);
   const zipDiff = compareScheduleTrips(
     archive.tripsByService.get(def.serviceIdA)!,
     archive.tripsByService.get(def.serviceIdB)!,
