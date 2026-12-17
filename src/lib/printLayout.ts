@@ -17,6 +17,47 @@ export const DEFAULT_PDF_OPTIONS: PdfOptions = {
   customBrandName: "",
 };
 
+export interface PdfStopCell<T> {
+  value: T;
+  height: number;
+}
+
+/** Splits the ordered stop list into balanced columns while preserving reading order. */
+export function splitPdfStopColumns<T>(
+  stops: readonly PdfStopCell<T>[],
+  maxColumnHeight: number,
+): [PdfStopCell<T>[], PdfStopCell<T>[]] {
+  if (!Number.isFinite(maxColumnHeight) || maxColumnHeight <= 0) {
+    throw new Error("Nieprawidłowa wysokość listy przystanków.");
+  }
+  const heights = stops.map(({ height }) => {
+    if (!Number.isFinite(height) || height <= 0 || height > maxColumnHeight) {
+      throw new Error("Przystanek nie mieści się w kolumnie wydruku.");
+    }
+    return height;
+  });
+  const totalHeight = heights.reduce((total, height) => total + height, 0);
+  if (totalHeight > maxColumnHeight * 2) {
+    throw new Error("Lista przystanków nie mieści się na jednej stronie.");
+  }
+
+  let bestCut = 0;
+  let bestImbalance = Infinity;
+  let leftHeight = 0;
+  for (let cut = 0; cut <= stops.length; cut += 1) {
+    const rightHeight = totalHeight - leftHeight;
+    if (leftHeight <= maxColumnHeight && rightHeight <= maxColumnHeight) {
+      const imbalance = Math.abs(leftHeight - rightHeight);
+      if (imbalance < bestImbalance || (imbalance === bestImbalance && cut > bestCut)) {
+        bestCut = cut;
+        bestImbalance = imbalance;
+      }
+    }
+    leftHeight += heights[cut] ?? 0;
+  }
+  return [stops.slice(0, bestCut), stops.slice(bestCut)];
+}
+
 type Coordinate = [number, number];
 
 function worldPoint([lat, lon]: Coordinate, anchor: number): Coordinate {
