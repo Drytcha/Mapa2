@@ -1,3 +1,4 @@
+import { majorUpdate } from "../src/config/majorUpdate";
 import { distanceCoords } from "../src/lib/core/spatial";
 import { captureStopProximity } from "./stopProximity";
 import {
@@ -1782,6 +1783,66 @@ async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Re
   );
 }
 
+// One atomic claim per release and public IP, shared across Pages and Worker.
+const salts = new WeakMap<D1Database, Promise<string>>();
+async function releaseClaim(request: Request, env: Env, url: URL) {
+  const headers = {
+    ...CORS_HEADERS,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Cache-Control": "no-store",
+  };
+  const origin = request.headers.get("Origin");
+  if (origin !== url.origin && origin !== "https://drytcha.github.io")
+    return new Response(null, { status: 403 });
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  const db = env.DB,
+    ip = request.headers.get("CF-Connecting-IP");
+  if (
+    request.method !== "POST" ||
+    !db ||
+    !ip ||
+    url.pathname !== `/api/history/release/${majorUpdate.id}`
+  )
+    return Response.json({ show: false }, { headers });
+  try {
+    let salt = salts.get(db);
+    if (!salt) {
+      salt = (async () => {
+        await db.prepare("CREATE TABLE IF NOT EXISTS release_seen (token TEXT PRIMARY KEY)").run();
+        await db
+          .prepare(
+            "CREATE TABLE IF NOT EXISTS release_salt (id TEXT PRIMARY KEY, salt TEXT NOT NULL)",
+          )
+          .run();
+        await db
+          .prepare("INSERT OR IGNORE INTO release_salt VALUES (?, hex(randomblob(32)))")
+          .bind(majorUpdate.id)
+          .run();
+        const row = await db
+          .prepare("SELECT salt FROM release_salt WHERE id=?")
+          .bind(majorUpdate.id)
+          .first<{ salt: string }>();
+        if (!row) throw new Error("Missing release salt");
+        return row.salt;
+      })();
+      salts.set(db, salt);
+    }
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(`${await salt}:${ip}`),
+    );
+    const token = btoa(String.fromCharCode(...new Uint8Array(digest)));
+    const inserted = await db
+      .prepare("INSERT OR IGNORE INTO release_seen(token) VALUES (?) RETURNING token")
+      .bind(token)
+      .first();
+    return Response.json({ show: !!inserted }, { headers });
+  } catch {
+    salts.delete(db);
+    return Response.json({ show: false }, { status: 503, headers });
+  }
+}
+
 export default {
   async scheduled(_event: unknown, env: Env): Promise<void> {
     try {
@@ -1796,6 +1857,7 @@ export default {
 
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/history/release/")) return releaseClaim(request, env, url);
 
     if (request.method === "OPTIONS" && url.pathname.startsWith("/api/history")) {
       return new Response(null, { status: 204, headers: CORS_HEADERS });

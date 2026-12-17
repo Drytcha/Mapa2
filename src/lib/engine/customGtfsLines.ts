@@ -737,8 +737,8 @@ export function buildMergedGtfsZip(options: GtfsMergeOptions): GtfsMergeResult {
     agencyTbl.rows.push(
       makeRowFromMap(agencyTbl.headers, {
         agency_id: defaultAgencyId,
-        agency_name: "ZDKiUM Wałbrzych (Planer)",
-        agency_url: "https://zdkium.walbrzych.pl",
+        agency_name: "BKM – Biuro Komunikacji Miejskiej (Planer)",
+        agency_url: "https://walbrzych.pl",
         agency_timezone: "Europe/Warsaw",
         agency_lang: "pl",
       }),

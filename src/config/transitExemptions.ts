@@ -1,5 +1,5 @@
 /**
- * Znaki z tabliczką „nie dotyczy komunikacji miejskiej / ZDKiUM”.
+ * Znaki z tabliczką „nie dotyczy komunikacji miejskiej / BKM”.
  *
  * OpenStreetMap rzadko zapisuje tabliczki dodatkowe, dlatego tutaj można ręcznie
  * dopisać obiekty, o których wiadomo, że mają taki dopisek. Klucz to identyfikator
@@ -14,4 +14,4 @@ export const MANUAL_TRANSIT_EXEMPT_IDS: ReadonlySet<string> = new Set<string>([
 ]);
 
 /** Tekst dopisku pokazywany w aplikacji. */
-export const TRANSIT_EXEMPT_LABEL = "Nie dotyczy komunikacji miejskiej / ZDKiUM";
+export const TRANSIT_EXEMPT_LABEL = "Nie dotyczy komunikacji miejskiej / BKM";
