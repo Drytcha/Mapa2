@@ -157,6 +157,13 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
     await byText("Wznów szkic");
     expect(preview.mock.lastCall?.[0].points[0].name).toBe("Nowa pętla");
     expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.5, 16.2]);
+    osrm.mockClear();
+    await click("[data-testid=save-local-route]");
+    expect(osrm).not.toHaveBeenCalled();
+    await reopen();
+    await byText("Edytuj · 5");
+    expect(preview.mock.lastCall?.[0].points[0].name).toBe("Nowa pętla");
+    expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.5, 16.2]);
     await click("[data-testid=new-route-editor] button");
     await byText("Pokaż kursy");
     await byText("05:00 Rusinów");

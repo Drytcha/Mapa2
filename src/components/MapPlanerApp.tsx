@@ -375,16 +375,18 @@ function MapPlanerWorkspace() {
       : newRouteSlugFromPath(window.location.pathname, import.meta.env.BASE_URL),
   );
   const [editingOnMap, setEditingOnMap] = useState(false);
+  const [customStopName, setCustomStopName] = useState("");
   const [pickingStops, setNewRoutePick] = useState(false);
   const mapSidebarOpen = useSidebarNavigation((state) => state.open);
   const sidebarView = useSidebarNavigation((state) => state.view);
   const newRoutePick = pickingStops && isPlanner && mapSidebarOpen && sidebarView === "newRoutes";
   useEffect(() => {
+    if (!newRoutePick) setCustomStopName("");
     if (!isPlanner || sidebarView !== "newRoutes" || !mapSidebarOpen) {
       setNewRoutePick(false);
       setEditingOnMap(false);
     }
-  }, [isPlanner, sidebarView, mapSidebarOpen]);
+  }, [isPlanner, sidebarView, mapSidebarOpen, newRoutePick]);
   const [plannerLoginOpen, setPlannerLoginOpen] = useState(false);
 
   // Keep self-contained panels in the URL, including reload and browser back/forward.
@@ -1733,9 +1735,30 @@ function MapPlanerWorkspace() {
    * Klik w przystanek, gdy planer tras jest otwarty. Idzie przez `onBusStopClick`,
    * bo tylko ta ścieżka jest wołana dla prawdziwych markerów przystanków.
    */
+  const createStopHere = useCallback(
+    (lat: number, lon: number) => {
+      const point = { lat, lon, name: customStopName, stopId: "local-" + crypto.randomUUID() };
+      window.dispatchEvent(new CustomEvent(NEW_ROUTE_POINT_EVENT, { detail: point }));
+      setNewRoutePick(false);
+      setCustomStopName("");
+      try {
+        const key = "mapa2:custom-stops:v1";
+        const rows = JSON.parse(localStorage.getItem(key) ?? "[]");
+        localStorage.setItem(key, JSON.stringify([point, ...rows]));
+        showToast(`Dodano przystanek „${point.name}”.`);
+      } catch {
+        showToast("Dodano do trasy, ale nie udało się zapisać przystanku na urządzeniu.");
+      }
+    },
+    [customStopName, showToast],
+  );
   const handleNewRouteStopClick = useCallback(
     (stop: BusStop) => {
       if (!newRoutePick) return false;
+      if (customStopName) {
+        createStopHere(stop.lat, stop.lon);
+        return true;
+      }
       window.dispatchEvent(
         new CustomEvent(NEW_ROUTE_POINT_EVENT, {
           detail: { name: stop.name, lat: stop.lat, lon: stop.lon, stopId: stop.id },
@@ -1744,7 +1767,7 @@ function MapPlanerWorkspace() {
       showToast(`Przystanek „${stop.name}” dodany do trasy.`);
       return true;
     },
-    [newRoutePick, showToast],
+    [newRoutePick, showToast, customStopName, createStopHere],
   );
 
   const lastBlankClick = useRef(-Infinity);
@@ -2812,6 +2835,10 @@ function MapPlanerWorkspace() {
               onMapClick={(lat, lon) => {
                 if (editingOnMap) return;
                 if (newRoutePick) {
+                  if (customStopName) {
+                    createStopHere(lat, lon);
+                    return;
+                  }
                   const stop = nearestStop(lat, lon, 35);
                   if (stop) handleNewRouteStopClick(stop);
                   else showToast("Kliknij bliżej przystanku lub dodaj go po nazwie.");
@@ -3487,7 +3514,12 @@ function MapPlanerWorkspace() {
                       setEditingOnMap(!isRailViewport);
                       mapRef.current?.fitOverlay();
                     }}
-                    onPickActiveChange={setNewRoutePick}
+                    onPickActiveChange={(active, name) => {
+                      setEditingOnMap(false);
+                      setCustomStopName(name ?? "");
+                      setNewRoutePick(active);
+                      if (name) showToast(`Wskaż na mapie: ${name}`);
+                    }}
                     onPreviewRoute={handleNewRoutePreview}
                     onToast={showToast}
                   />
