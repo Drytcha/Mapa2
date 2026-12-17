@@ -34,19 +34,19 @@ export function distanceMeters(
 /**
  * Kolejność przystanków z kliknięć.
  *
- * Dwa kliknięcia w ten sam przystanek to pomyłka, a nie zawracanie na trasie —
+ * Dwa kolejne kliknięcia w ten sam przystanek to pomyłka, a nie zawracanie na trasie —
  * drugi odrzucamy. Gdy planista klika „grupami”, kolejność kliknięć jest już
  * sensowna, więc jej nie zgadujemy: sortowanie po współrzędnych potrafi
  * odwrócić pętlę (np. trasa przez centrum i z powrotem).
  */
 export function dedupeRoutePoints(points: readonly RoutePoint[]): RoutePoint[] {
-  const seen = new Set<string>();
+  let previous: string | undefined;
   const result: RoutePoint[] = [];
   for (const point of points) {
     const key =
       point.stopId?.trim() || `${point.name}@${point.lat.toFixed(5)},${point.lon.toFixed(5)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    if (previous === key) continue;
+    previous = key;
     result.push(point);
   }
   return result;

@@ -1,5 +1,7 @@
+import CopyGtfsCourse from "./CopyGtfsCourse";
+import { searchGtfsStops } from "@/lib/engine/gtfsStore";
 import PrivateLines from "./PrivateLines";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -22,9 +24,7 @@ import {
 import { cn } from "@/utils/cn";
 import {
   NEW_ROUTES_GROUP,
-  NEW_ROUTE_PICK_EVENT,
   NEW_ROUTE_POINT_EVENT,
-  NEW_ROUTE_POINT_INPUT_EVENT,
   isNewRoutePoint,
   NEW_ROUTES_NOTICE,
   NEW_ROUTE_STATUS_LABEL,
@@ -36,6 +36,7 @@ import {
   saveNewRoute,
   writePlannerKey,
   type NewRoutePoint,
+  type NewRoutePreview,
   type NewRouteRecord,
 } from "@/lib/newRoutes";
 import {
@@ -52,7 +53,7 @@ export interface NewRoutesPanelProps {
   basePath: string;
   isPlanner: boolean;
   /** Podgląd trasy na mapie — korzysta z istniejącej nakładki kursówki. */
-  onPreviewRoute: (route: NewRouteRecord | null) => void;
+  onPreviewRoute: (route: NewRoutePreview | null) => void;
   /** Wejście w tryb zaznaczania przystanków; kliknięcia wracają przez `onMapPointPick`. */
   pickActive: boolean;
   onPickActiveChange: (active: boolean) => void;
@@ -65,6 +66,7 @@ type LoadState =
   | { state: "error" };
 
 interface Draft {
+  path?: [number, number][];
   slug?: string;
   line: string;
   note: string;
@@ -135,7 +137,13 @@ export default function NewRoutesPanel({
   const [preview, setPreview] = useState<BuiltRoute | null>(null);
   const [routing, setRouting] = useState(false);
   const [copied, setCopied] = useState(false);
-  const pendingPoint = useRef<((point: NewRoutePoint) => void) | null>(null);
+  const [query, setQuery] = useState("");
+  const [matches, setMatches] = useState<NewRoutePoint[]>([]);
+  const addPoint = useCallback(
+    (point: NewRoutePoint) =>
+      setDraft((d) => ({ ...d, path: undefined, points: [...d.points, point] })),
+    [],
+  );
 
   const apiBase = useMemo(() => newRoutesApiBase(), []);
 
@@ -174,6 +182,10 @@ export default function NewRoutesPanel({
 
   // Dopasowanie po ulicach dopiero, gdy trasa jest wybrana — OSRM jest wolny.
   useEffect(() => {
+    if (editing) {
+      onPreviewRoute({ line: draft.line, label: "Szkic", points: draft.points, path: draft.path });
+      return;
+    }
     const route = viewing ?? saved;
     if (!route) {
       setPreview(null);
@@ -185,7 +197,10 @@ export default function NewRoutesPanel({
     setRouting(true);
     void buildRouteBetweenPoints(route.points)
       .then((built) => {
-        if (!cancelled) setPreview(built);
+        if (!cancelled) {
+          setPreview(built);
+          if (built.snapped) onPreviewRoute({ ...route, path: built.path });
+        }
       })
       .finally(() => {
         if (!cancelled) setRouting(false);
@@ -193,48 +208,35 @@ export default function NewRoutesPanel({
     return () => {
       cancelled = true;
     };
-  }, [viewing, saved, onPreviewRoute]);
+  }, [viewing, saved, onPreviewRoute, editing, draft.line, draft.points, draft.path]);
 
-  /** Tryb zaznaczania jest zdarzeniem, bo mapa żyje poza drzewem panelu. */
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent(NEW_ROUTE_PICK_EVENT, { detail: { active: pickActive } }));
-  }, [pickActive]);
-
-  /** Klik w przystanek na mapie trafia tutaj, gdy tryb zaznaczania jest włączony. */
-  useEffect(() => {
-    if (!pickActive) return;
-    pendingPoint.current = (point) => {
-      setDraft((current) => {
-        const key = point.stopId ?? `${point.name}@${point.lat.toFixed(5)},${point.lon.toFixed(5)}`;
-        const exists = current.points.some(
-          (item) =>
-            (item.stopId ?? `${item.name}@${item.lat.toFixed(5)},${item.lon.toFixed(5)}`) === key,
-        );
-        if (exists) return current;
-        return { ...current, points: [...current.points, point] };
-      });
-    };
-    return () => {
-      pendingPoint.current = null;
-    };
-  }, [pickActive]);
-
-  /** Publiczny hook dla mapy: `window` nie jest potrzebny, ale zdarzenie tak. */
-  useEffect(() => {
+    if (!editing || !pickActive || !isPlanner) return;
     const handler = (event: Event) => {
-      const detail = (event as CustomEvent<unknown>).detail;
-      if (!isNewRoutePoint(detail)) return;
-      pendingPoint.current?.(detail);
+      const point = (event as CustomEvent<unknown>).detail;
+      if (isNewRoutePoint(point)) addPoint(point);
     };
     window.addEventListener(NEW_ROUTE_POINT_EVENT, handler);
-    // Mapa musi wiedzieć, że panel stoi otwarty — dopiero wtedy klik w przystanek
-    // jest punktem trasy, a nie otwarciem karty przystanku.
-    window.dispatchEvent(new CustomEvent(NEW_ROUTE_POINT_INPUT_EVENT));
+    return () => window.removeEventListener(NEW_ROUTE_POINT_EVENT, handler);
+  }, [editing, pickActive, isPlanner, addPoint]);
+  useEffect(() => {
+    if (!editing || query.trim().length < 2) {
+      setMatches([]);
+      return;
+    }
+    let current = true;
+    void searchGtfsStops(query, 15)
+      .then((rows) => {
+        if (current)
+          setMatches(rows.map((s) => ({ name: s.name, lat: s.lat, lon: s.lon, stopId: s.id })));
+      })
+      .catch(() => {
+        if (current) onToast("Nie udało się wczytać przystanków.");
+      });
     return () => {
-      window.removeEventListener(NEW_ROUTE_POINT_EVENT, handler);
-      window.dispatchEvent(new CustomEvent(NEW_ROUTE_POINT_INPUT_EVENT));
+      current = false;
     };
-  }, []);
+  }, [query, editing, onToast]);
 
   const shareUrl = useMemo(() => {
     const route = saved ?? viewing ?? selected;
@@ -280,7 +282,7 @@ export default function NewRoutesPanel({
     setSaved(null);
     setSelected(null);
     setViewing(null);
-    onPickActiveChange(true);
+    onPickActiveChange(window.matchMedia("(min-width: 768px)").matches);
   };
 
   const startEdit = (route: NewRouteRecord) => {
@@ -288,7 +290,7 @@ export default function NewRoutesPanel({
     setEditing(true);
     setSaved(null);
     setViewing(route);
-    onPickActiveChange(true);
+    onPickActiveChange(window.matchMedia("(min-width: 768px)").matches);
   };
 
   const submit = async () => {
@@ -333,7 +335,11 @@ export default function NewRoutesPanel({
   };
 
   const removePoint = (index: number) => {
-    setDraft((current) => ({ ...current, points: current.points.filter((_, i) => i !== index) }));
+    setDraft((current) => ({
+      ...current,
+      path: undefined,
+      points: current.points.filter((_, i) => i !== index),
+    }));
   };
 
   const routes = load.state === "ready" ? load.routes : [];
@@ -514,6 +520,39 @@ export default function NewRoutesPanel({
             />
           </label>
 
+          <CopyGtfsCourse
+            onCopy={({ line, stops, path }) => {
+              if (draft.points.length && !confirm("Zastąpić przystanki szkicu całym kursem?"))
+                return;
+              setDraft((d) => ({
+                ...d,
+                line: d.line || line,
+                path,
+                points: stops.map(({ id, name, lat, lon }) => ({ stopId: id, name, lat, lon })),
+              }));
+              onPickActiveChange(false);
+              onToast(`Skopiowano ${stops.length} przystanków linii ${line}.`);
+            }}
+          />
+          <input
+            className="rounded-lg border border-line bg-surface p-2 text-body"
+            placeholder="Dodaj przystanek po nazwie"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {matches.map((p) => (
+            <button
+              type="button"
+              key={p.stopId}
+              className="rounded-lg bg-raised p-2 text-left text-2sm"
+              onClick={() => {
+                addPoint(p);
+                setQuery("");
+              }}
+            >
+              + {p.name} · {p.stopId}
+            </button>
+          ))}
           <button
             type="button"
             onClick={() => onPickActiveChange(!pickActive)}
@@ -524,11 +563,12 @@ export default function NewRoutesPanel({
             )}
           >
             <MapPin className="h-4 w-4" />
-            {pickActive ? "Klikaj przystanki na mapie…" : "Zaznacz przystanki na mapie"}
+            {pickActive ? "Zakończ zaznaczanie" : "Zaznacz przystanki na mapie"}
           </button>
           <p className="-mt-1 text-tiny text-mute">
-            Kolejność kliknięć = kolejność przejazdu. Punkt zawsze przykleja się do przystanku z
-            bazy, więc trasa ma nazwy i da się ją później rozpisać.
+            Dodano: {draft.points.length}. Klikaj przystanki na mapie w kolejności przejazdu. Punkt
+            zawsze przykleja się do przystanku z bazy, więc trasa ma nazwy i da się ją później
+            rozpisać.
           </p>
 
           <ol className="rounded-xl border border-line bg-surface p-2 text-2sm">

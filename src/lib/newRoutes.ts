@@ -64,10 +64,9 @@ export interface NewRouteListResult {
  * wtedy, gdy planista nie może dodać przystanku.
  */
 export const NEW_ROUTE_POINT_EVENT = "mapa2:new-route-point";
-/** `false` = panel otworzył się ponownie i poprzednia trasa nie jest już podglądana. */
-export const NEW_ROUTE_POINT_INPUT_EVENT = "mapa2:new-route-point-input";
-/** `event.detail` = `{ active: boolean }` — mapa wie, czy klik przystanku to punkt trasy. */
-export const NEW_ROUTE_PICK_EVENT = "mapa2:new-route-pick";
+export type NewRoutePreview = Pick<NewRouteRecord, "line" | "points" | "label"> & {
+  path?: [number, number][];
+};
 
 export function isNewRoutePoint(value: unknown): value is NewRoutePoint {
   if (!value || typeof value !== "object") return false;

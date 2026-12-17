@@ -83,9 +83,9 @@ const points = [
   { name: "Mieszka I", lat: 50.79, lon: 16.28, stopId: "s1" },
 ];
 assert.equal(
-  dedupeRoutePoints(points).length,
-  2,
-  "ten sam przystanek kliknięty dwa razy liczy się raz",
+  dedupeRoutePoints([...points, points[2]]).length,
+  3,
+  "zachowujemy pętlę A-B-A, ignorując tylko podwójne kliknięcie",
 );
 assert.equal(isDegenerateRoute([points[0]]), true, "jeden przystanek to nie trasa");
 assert.equal(isDegenerateRoute([points[0], points[1]]), false, "dwa różne przystanki to trasa");

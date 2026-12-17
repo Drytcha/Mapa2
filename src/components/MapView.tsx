@@ -179,6 +179,7 @@ interface MapViewProps {
   fitNonce: number;
   pickMode?: boolean;
   draftMode?: boolean;
+  pickingRouteStops?: boolean;
   busStops?: BusStop[];
   selectedStopId?: string | null;
   nearRouteIds?: Set<string>;
@@ -309,6 +310,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     fitNonce,
     pickMode = false,
     draftMode = false,
+    pickingRouteStops = false,
     busStops = [],
     selectedStopId = null,
     nearRouteIds,
@@ -1141,6 +1143,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           color: "#ffffff",
           fillColor: isFirst ? "#0891b2" : isLast ? "#e11d48" : lineColor,
           fillOpacity: 1,
+          interactive: !pickingRouteStops,
           bubblingMouseEvents: false,
         })
           .bindTooltip(`<b>#${stopNum}</b> · ${escapeHtml(stop.name)}`, {
@@ -1152,8 +1155,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         addStopNumberBadge(group, stop.lat, stop.lon, stopNum);
       });
     }
-    if (!kursowkaOverlay.courseTarget) fitOverlayMap();
-  }, [kursowkaOverlay]);
+    if (!pickingRouteStops && !kursowkaOverlay.courseTarget) fitOverlayMap();
+  }, [kursowkaOverlay, pickingRouteStops]);
 
   /* Trasa do wybranego przystanku: kolorowy odcinek od startu kursu do
      przystanku docelowego, z ta sama obwodka co caly kurs. Reszta kursu jest
@@ -2079,6 +2082,13 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       marker.addTo(group);
     });
   }, [waypoints, draftMode]);
+
+  // Start picking at a zoom where both Leaflet and the stylesheet expose platforms.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (pickingRouteStops && map && !stopsVisibleAtZoom(map.getZoom()))
+      map.setZoom(15, { animate: false });
+  }, [pickingRouteStops]);
 
   /* Bus stops layer — rysujemy tylko przystanki wokół widoku. */
   useEffect(() => {

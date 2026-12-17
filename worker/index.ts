@@ -1969,6 +1969,15 @@ export default {
     if (url.pathname === "/api/new-routes/private")
       return privateLines(request, env, url).catch(() => jsonError(503, "D1 unavailable"));
     if (url.pathname === "/api/new-routes") {
+      if (request.method === "OPTIONS")
+        return new Response(null, {
+          status: 204,
+          headers: {
+            ...CORS_HEADERS,
+            "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type, x-planner-key",
+          },
+        });
       try {
         return await handleNewRoutes(request, env, url);
       } catch (error) {
@@ -1976,10 +1985,6 @@ export default {
         return jsonError(503, "Planer tras: D1 unavailable");
       }
     }
-    if (request.method === "OPTIONS" && url.pathname === "/api/new-routes") {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
-    }
-
     /*
      * Odtworzenie przejazdów przystanków z pozycji, które **już są w D1**.
      *
