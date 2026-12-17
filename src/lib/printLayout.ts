@@ -17,6 +17,11 @@ export const DEFAULT_PDF_OPTIONS: PdfOptions = {
   customBrandName: "",
 };
 
+export interface PdfLayoutOptions {
+  /** Reserve no title area above the map when the first page is map-only. */
+  compactMapHeader?: boolean;
+}
+
 export interface PdfStopCell<T> {
   value: T;
   height: number;
@@ -113,7 +118,11 @@ export function createMapProjection(
   };
 }
 
-export function getPdfLayout(options: PdfOptions, coords: Coordinate[]) {
+export function getPdfLayout(
+  options: PdfOptions,
+  coords: Coordinate[],
+  layoutOptions: PdfLayoutOptions = {},
+) {
   const projection = createMapProjection(coords, 1000, 1000);
   const { bounds } = projection;
   const orientation: "portrait" | "landscape" =
@@ -126,6 +135,7 @@ export function getPdfLayout(options: PdfOptions, coords: Coordinate[]) {
   const long = options.format === "a3" ? 420 : 297;
   const width = orientation === "landscape" ? long : short;
   const height = orientation === "landscape" ? short : long;
+  const mapTop = layoutOptions.compactMapHeader ? PDF_MARGIN_MM : 49;
   return {
     orientation,
     width,
@@ -133,9 +143,9 @@ export function getPdfLayout(options: PdfOptions, coords: Coordinate[]) {
     margin: PDF_MARGIN_MM,
     map: {
       x: PDF_MARGIN_MM,
-      y: 49,
+      y: mapTop,
       width: width - PDF_MARGIN_MM * 2,
-      height: height - 49 - PDF_MARGIN_MM - 16,
+      height: height - mapTop - PDF_MARGIN_MM - 16,
     },
   };
 }

@@ -245,7 +245,8 @@ export async function createRoutePdf(input: PdfInput) {
     ...route.coords,
     ...waypoints.map((p) => [p.lat, p.lon] as [number, number]),
   ];
-  const layout = getPdfLayout(options, allCoords);
+  const compactMapHeader = documentContext?.stopListStyle === "stops";
+  const layout = getPdfLayout(options, allCoords, { compactMapHeader });
   const { width, height, margin, map } = layout;
   const contentWidth = width - margin * 2;
   onProgress?.("Przygotowuję dokument z marginesem 20 mm...");
@@ -281,30 +282,32 @@ export async function createRoutePdf(input: PdfInput) {
     doc.text(lines[0] || "", x, y);
   };
 
-  doc.setTextColor("#0d4f3b");
-  fitText(
-    brandedHeading(documentContext?.heading ?? "PLAN PODRÓŻY", brandName),
-    margin,
-    26,
-    contentWidth,
-    20,
-  );
-  doc.setTextColor("#13221b");
-  const routeHeadline =
-    documentContext?.routeHeadline ??
-    (brigadeTitle
-      ? `${brigadeTitle}  |  ${clean(waypoints[0].short)} > ${clean(waypoints[waypoints.length - 1].short)}`
-      : `${clean(waypoints[0].short)} > ${clean(waypoints[waypoints.length - 1].short)}`);
-  fitText(routeHeadline, margin, 34, contentWidth, 12);
-  const profile = metrics.name ?? vehicle;
-  const timeModel =
-    metrics.customSpeed === undefined
-      ? "czas orientacyjny"
-      : `Własna prędkość: ${metrics.customSpeed.toLocaleString("pl-PL")} km/h`;
-  const summary =
-    documentContext?.summary ??
-    `${profile}  |  ${formatDistance(metrics.distance)}  |  ${formatDuration(metrics.duration)}  |  ${timeModel}  |  ${waypoints.length} punktów`;
-  fitText(summary, margin, 42, contentWidth, 9);
+  if (!compactMapHeader) {
+    doc.setTextColor("#0d4f3b");
+    fitText(
+      brandedHeading(documentContext?.heading ?? "PLAN PODRÓŻY", brandName),
+      margin,
+      26,
+      contentWidth,
+      20,
+    );
+    doc.setTextColor("#13221b");
+    const routeHeadline =
+      documentContext?.routeHeadline ??
+      (brigadeTitle
+        ? `${brigadeTitle}  |  ${clean(waypoints[0].short)} > ${clean(waypoints[waypoints.length - 1].short)}`
+        : `${clean(waypoints[0].short)} > ${clean(waypoints[waypoints.length - 1].short)}`);
+    fitText(routeHeadline, margin, 34, contentWidth, 12);
+    const profile = metrics.name ?? vehicle;
+    const timeModel =
+      metrics.customSpeed === undefined
+        ? "czas orientacyjny"
+        : `Własna prędkość: ${metrics.customSpeed.toLocaleString("pl-PL")} km/h`;
+    const summary =
+      documentContext?.summary ??
+      `${profile}  |  ${formatDistance(metrics.distance)}  |  ${formatDuration(metrics.duration)}  |  ${timeModel}  |  ${waypoints.length} punktów`;
+    fitText(summary, margin, 42, contentWidth, 9);
+  }
 
   const { canvas, missingTiles } = await renderMap(input, layout);
   checkAbort(signal);
@@ -408,22 +411,30 @@ export async function createRoutePdf(input: PdfInput) {
       }
 
       const availableHeight = bottom - y;
-      const columnCount = waypoints.length * 6.2 > availableHeight - 0.1 ? 2 : 1;
+      const preferredRowHeight = 7.2;
+      const minSingleColumnRowHeight = 6.2;
+      const oneColumnRowHeight = Math.min(
+        preferredRowHeight,
+        (availableHeight - 0.1) / waypoints.length,
+      );
+      const columnCount = oneColumnRowHeight >= minSingleColumnRowHeight ? 1 : 2;
       const gutter = columnCount === 2 ? 4 : 0;
       const columnWidth = (contentWidth - gutter) / columnCount;
       const leftColumnX = margin;
       const rightColumnX = margin + columnWidth + gutter;
       doc.setFillColor("#edf1e9");
       doc.rect(margin, 35, contentWidth, 10, "F");
-      doc.setTextColor("#4d6254");
-      doc.setFontSize(7.5);
       for (const x of columnCount === 2 ? [leftColumnX, rightColumnX] : [leftColumnX]) {
-        doc.text("Nr. / przystanek", x + 1, 41);
-        doc.text("Współrzędne", x + columnWidth - 1, 41, { align: "right" });
+        doc.setTextColor("#4d6254");
+        doc.setFontSize(7.5);
+        doc.text("Nr. / przystanek", x + 1, 39);
+        doc.setFontSize(5.5);
+        doc.text("Współrzędne", x + 1, 43);
+        doc.text("km: odcinek / narastająco", x + columnWidth - 1, 43, { align: "right" });
       }
 
       const rowsPerColumn = Math.ceil(waypoints.length / columnCount);
-      const rowHeight = Math.min(6.2, (availableHeight - 0.1) / rowsPerColumn);
+      const rowHeight = Math.min(preferredRowHeight, (availableHeight - 0.1) / rowsPerColumn);
       const stops = waypoints.map((point, index) => ({
         value: {
           point,
@@ -436,9 +447,11 @@ export async function createRoutePdf(input: PdfInput) {
         columnCount === 2
           ? splitPdfStopColumns(stops, availableHeight)
           : [stops, [] as typeof stops];
-      const stopFontSize = Math.min(7.2, rowHeight * 1.08);
-      const coordinateFontSize = Math.max(0.8, Math.min(6, stopFontSize - 0.8));
+      const stopProgress = waypointProgress(route, waypoints, metrics);
+      const stopFontSize = Math.min(7.2, rowHeight);
+      const detailFontSize = Math.max(0.8, Math.min(5.8, stopFontSize - 0.6));
       const coordinateWidth = Math.min(31, columnWidth * 0.42);
+      const kmValue = (meters: number | null) => printKilometres(meters).replace(/ km$/, "");
       const drawStopName = (label: string, x: number, baseline: number, maxWidth: number) => {
         const characters = Array.from(clean(label).trim());
         let display = characters.join("");
@@ -459,23 +472,41 @@ export async function createRoutePdf(input: PdfInput) {
       const drawColumn = (column: typeof stops, x: number) => {
         let rowY = y;
         for (const { value, height: itemHeight } of column) {
-          const baseline = rowY + itemHeight * 0.68;
+          const nameBaseline = rowY + itemHeight * 0.32;
+          const detailBaseline = rowY + itemHeight * 0.73;
           const coordinate = `${value.point.lat.toFixed(6)}, ${value.point.lon.toFixed(6)}`;
-          const coordinateX = x + columnWidth - 1;
           const nameX = x + 8;
-          const nameWidth = columnWidth - 8 - coordinateWidth - 2;
+          const nameWidth = columnWidth - 9;
+          const currentDistance = stopProgress[value.index]?.distance ?? null;
+          const previousDistance =
+            value.index === 0 ? null : (stopProgress[value.index - 1]?.distance ?? null);
+          const segmentDistance =
+            value.index === 0 || currentDistance === null || previousDistance === null
+              ? null
+              : Math.max(0, currentDistance - previousDistance);
+          const distanceText = `${kmValue(segmentDistance)} / ${kmValue(currentDistance)}`;
+          const coordinateX = x + 1;
+          const distanceRight = x + columnWidth - 1;
+          const distanceWidth = columnWidth - coordinateWidth - 4;
 
           doc.setTextColor("#0d4f3b");
           doc.setFontSize(stopFontSize);
-          doc.text(String(value.index + 1), x + 1, baseline);
+          doc.text(String(value.index + 1), x + 1, nameBaseline);
           doc.setTextColor("#13221b");
-          drawStopName(value.label, nameX, baseline, nameWidth);
+          drawStopName(value.label, nameX, nameBaseline, nameWidth);
+
           doc.setTextColor("#68776c");
-          doc.setFontSize(coordinateFontSize);
-          while (doc.getTextWidth(coordinate) > coordinateWidth && doc.getFontSize() > 4.2) {
-            doc.setFontSize(Math.max(4.2, doc.getFontSize() - 0.25));
+          doc.setFontSize(detailFontSize);
+          while (doc.getTextWidth(coordinate) > coordinateWidth && doc.getFontSize() > 1) {
+            doc.setFontSize(Math.max(1, doc.getFontSize() - 0.25));
           }
-          doc.text(coordinate, coordinateX, baseline, { align: "right" });
+          doc.text(coordinate, coordinateX, detailBaseline);
+          doc.setFontSize(detailFontSize);
+          while (doc.getTextWidth(distanceText) > distanceWidth && doc.getFontSize() > 1) {
+            doc.setFontSize(Math.max(1, doc.getFontSize() - 0.25));
+          }
+          doc.text(distanceText, distanceRight, detailBaseline, { align: "right" });
+
           doc.setDrawColor("#e3e9e0");
           doc.line(x, rowY + itemHeight - 0.2, x + columnWidth, rowY + itemHeight - 0.2);
           rowY += itemHeight;
