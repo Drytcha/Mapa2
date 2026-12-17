@@ -131,6 +131,7 @@ const informational = new Set([
   "operations.osmfoundation.org",
   "github.com",
   "zdkium.walbrzych.pl",
+  "walbrzych.pl", // agency_url w eksportowanym GTFS, bez żądania sieciowego
   "routing.openstreetmap.de",
 ]);
 const missing = [...hosts].filter((host) => !informational.has(host) && !allowed.includes(host));

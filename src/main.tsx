@@ -21,6 +21,8 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary scope="app">
       <App />
+    </ErrorBoundary>
+    <ErrorBoundary scope="WhatsNew">
       <WhatsNew />
     </ErrorBoundary>
   </StrictMode>,
