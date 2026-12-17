@@ -30,12 +30,8 @@ import type {
 } from "./MapView";
 import type { LineEditorMapHandlers } from "./LineRouteEditorPanel";
 import type { CustomGtfsResumeTarget } from "./CustomGtfsBuilderDialog";
-import type { NewRouteRecord } from "@/lib/newRoutes";
-import {
-  NEW_ROUTE_PICK_EVENT,
-  NEW_ROUTE_POINT_EVENT,
-  NEW_ROUTE_POINT_INPUT_EVENT,
-} from "@/lib/newRoutes";
+import type { NewRoutePreview } from "@/lib/newRoutes";
+import { NEW_ROUTE_POINT_EVENT } from "@/lib/newRoutes";
 import type { CustomGtfsMapSession } from "./CustomGtfsMapDrawToolbar";
 import MapInfoSidebar from "./MapInfoSidebar";
 import { useUserLocation } from "@/lib/useUserLocation";
@@ -252,12 +248,14 @@ const subscribeToHydration = () => () => {};
  * rysuje linię po ulicach, ponumerowane przystanki i dopasowuje kadr. Druga
  * implementacja rysowania byłaby drugim miejscem do poprawiania.
  */
-function buildNewRouteOverlay(route: NewRouteRecord | null): KursowkaShapeOverlay | null {
-  if (!route || route.points.length < 2) return null;
+function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverlay | null {
+  if (!route || !route.points.length) return null;
   return {
     title: `${route.line} · ${route.label || "nowa trasa"}`,
     color: "#f59e0b",
-    polylines: [route.points.map((point) => [point.lat, point.lon] as [number, number])],
+    polylines: [
+      route.path ?? route.points.map((point) => [point.lat, point.lon] as [number, number]),
+    ],
     stops: route.points.map((point, index) => ({
       name: point.name,
       lat: point.lat,
@@ -265,7 +263,7 @@ function buildNewRouteOverlay(route: NewRouteRecord | null): KursowkaShapeOverla
       sequence: index + 1,
     })),
     // Trasa nie ma rozkładu, więc nie udajemy kursu z godzinami.
-    estimated: true,
+    estimated: !route.path,
   };
 }
 
@@ -375,15 +373,13 @@ function MapPlanerWorkspace() {
       ? null
       : newRouteSlugFromPath(window.location.pathname, import.meta.env.BASE_URL),
   );
-  /**
-   * Stan planera nowych tras. `pick` włącza panel, `canPick` mówi, czy panel
-   * w ogóle jest otwarty. Oba przychodzą zdarzeniami z panelu, bo mapa nie ma
-   * referencji do jego setterów.
-   */
-  const [newRoutePick, setNewRoutePick] = useState(false);
-  const [newRoutePanelReady, setNewRoutePanelReady] = useState(false);
+  const [pickingStops, setNewRoutePick] = useState(false);
   const mapSidebarOpen = useSidebarNavigation((state) => state.open);
   const sidebarView = useSidebarNavigation((state) => state.view);
+  const newRoutePick = pickingStops && isPlanner && mapSidebarOpen && sidebarView === "newRoutes";
+  useEffect(() => {
+    if (!isPlanner || sidebarView !== "newRoutes" || !mapSidebarOpen) setNewRoutePick(false);
+  }, [isPlanner, sidebarView, mapSidebarOpen]);
   const [plannerLoginOpen, setPlannerLoginOpen] = useState(false);
 
   // Keep self-contained panels in the URL, including reload and browser back/forward.
@@ -1017,6 +1013,7 @@ function MapPlanerWorkspace() {
     [activeLine, fleetVisibleBuses],
   );
   const mapStops = useMemo(() => {
+    if (newRoutePick) return busStops;
     if (stopDisplay === "off") return [];
     if (kursowkaOverlay?.stops.length)
       return visibleStops.filter((stop) =>
@@ -1028,7 +1025,7 @@ function MapPlanerWorkspace() {
       );
     if (stopDisplay === "route") return visibleStops.filter((stop) => nearRouteIds.has(stop.id));
     return visibleStops;
-  }, [stopDisplay, visibleStops, nearRouteIds, kursowkaOverlay]);
+  }, [stopDisplay, visibleStops, nearRouteIds, kursowkaOverlay, newRoutePick, busStops]);
   const showingSnapshotStops = busStops.some((stop) => stop.source === "snapshot");
   const selectedStopInRoute = Boolean(
     isPlanner && selectedStop && usedStopKeys.has(coordKey(selectedStop.lat, selectedStop.lon, 5)),
@@ -1727,28 +1724,13 @@ function MapPlanerWorkspace() {
     return best;
   };
 
-  /** Panel nowych tras zgłasza gotowość i tryb zaznaczania; mapa tylko słucha. */
-  useEffect(() => {
-    const onPick = (event: Event) => {
-      const detail = (event as CustomEvent<{ active?: boolean }>).detail;
-      setNewRoutePick(Boolean(detail?.active));
-    };
-    const onInput = () => setNewRoutePanelReady(true);
-    window.addEventListener(NEW_ROUTE_PICK_EVENT, onPick);
-    window.addEventListener(NEW_ROUTE_POINT_INPUT_EVENT, onInput);
-    return () => {
-      window.removeEventListener(NEW_ROUTE_PICK_EVENT, onPick);
-      window.removeEventListener(NEW_ROUTE_POINT_INPUT_EVENT, onInput);
-    };
-  }, []);
-
   /**
    * Klik w przystanek, gdy planer tras jest otwarty. Idzie przez `onBusStopClick`,
    * bo tylko ta ścieżka jest wołana dla prawdziwych markerów przystanków.
    */
   const handleNewRouteStopClick = useCallback(
     (stop: BusStop) => {
-      if (!newRoutePanelReady || !newRoutePick) return false;
+      if (!newRoutePick) return false;
       window.dispatchEvent(
         new CustomEvent(NEW_ROUTE_POINT_EVENT, {
           detail: { name: stop.name, lat: stop.lat, lon: stop.lon, stopId: stop.id },
@@ -1757,7 +1739,7 @@ function MapPlanerWorkspace() {
       showToast(`Przystanek „${stop.name}” dodany do trasy.`);
       return true;
     },
-    [newRoutePanelReady, newRoutePick, showToast],
+    [newRoutePick, showToast],
   );
 
   const handleMapClick = (lat: number, lon: number) => {
@@ -2224,13 +2206,16 @@ function MapPlanerWorkspace() {
    * ma pierwszeństwo, bo panel planera jest wtedy otwarty, a kursówka z poprzedniego
    * kliknięcia nie może przysłaniać rysowanej trasy.
    */
-  const mapOverlay = newRouteOverlayState ?? overlayWithTarget;
+  const mapOverlay =
+    sidebarView === "newRoutes" && mapSidebarOpen && (newRoutePick || newRouteOverlayState)
+      ? newRouteOverlayState
+      : overlayWithTarget;
   /**
    * Stabilna referencja jest tu istotna: panel odpala dopasowanie trasy
    * w efekcie zależnym od tej funkcji, więc nowa funkcja przy każdym renderze
    * kasowałaby podgląd tuż po jego ustawieniu.
    */
-  const handleNewRoutePreview = useCallback((route: NewRouteRecord | null) => {
+  const handleNewRoutePreview = useCallback((route: NewRoutePreview | null) => {
     setNewRouteOverlayState(buildNewRouteOverlay(route));
   }, []);
 
@@ -2618,6 +2603,7 @@ function MapPlanerWorkspace() {
               fitNonce={fitNonce}
               pickMode={Boolean(pickTarget) || addMode || tripPick !== null}
               draftMode={addMode}
+              pickingRouteStops={newRoutePick}
               busStops={mapStops}
               selectedStopId={selectedStop?.id ?? null}
               nearRouteIds={nearRouteIds}
@@ -2742,6 +2728,12 @@ function MapPlanerWorkspace() {
               onLineClick={handleLineClick}
               onMarkerDrag={handleMarkerDrag}
               onMapClick={(lat, lon) => {
+                if (newRoutePick) {
+                  const stop = nearestStop(lat, lon, 35);
+                  if (stop) handleNewRouteStopClick(stop);
+                  else showToast("Kliknij bliżej przystanku lub dodaj go po nazwie.");
+                  return;
+                }
                 if (!seekMap(lat, lon)) handleMapClick(lat, lon);
               }}
               onMapContextMenu={handleMapContextMenu}
@@ -3183,8 +3175,17 @@ function MapPlanerWorkspace() {
             )}
           </div>
 
+          {newRoutePick && !isRailViewport && (
+            <button
+              type="button"
+              className="fixed bottom-8 left-1/2 z-[2000] -translate-x-1/2 whitespace-nowrap rounded-xl bg-brand px-4 py-3 text-body font-bold text-on-brand shadow-lg"
+              onClick={() => setNewRoutePick(false)}
+            >
+              Wróć do trasy · {newRouteOverlayState?.stops.length ?? 0} przyst.
+            </button>
+          )}
           <MapInfoSidebar
-            open={mapSidebarOpen}
+            open={mapSidebarOpen && (!newRoutePick || isRailViewport)}
             onOpenChange={(nextOpen) => {
               sidebarActions.setOpen(nextOpen);
               if (!nextOpen) {

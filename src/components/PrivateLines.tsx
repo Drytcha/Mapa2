@@ -1,8 +1,7 @@
+import CopyGtfsCourse from "./CopyGtfsCourse";
 import { useState } from "react";
-import { ensureGtfsSeeded, searchGtfsStops, getTripOrderedStops } from "@/lib/engine/gtfsStore";
+import { searchGtfsStops } from "@/lib/engine/gtfsStore";
 import { validLine, type PrivateLine, type LineStop } from "@/lib/privateLine";
-const clock = (n: number) =>
-  [Math.floor(n / 60) % 24, Math.floor(n % 60)].map((v) => String(v).padStart(2, "0")).join(":");
 function printLine(p: PrivateLine) {
   const w = window.open("", "_blank");
   if (!w) throw Error("Zezwól na otwieranie okien do wydruku.");
@@ -39,8 +38,6 @@ export default function PrivateLines({ base, initialKey }: { base: string; initi
   const [key, K] = useState(initialKey),
     [list, L] = useState<Pick<PrivateLine, "id" | "line" | "variant">[] | null>(null),
     [draft, D] = useState<PrivateLine | null>(null),
-    [line, N] = useState("5"),
-    [trips, T] = useState<{ id: string; label: string }[]>([]),
     [query, Q] = useState(""),
     [hits, H] = useState<LineStop[]>([]),
     [msg, M] = useState(""),
@@ -84,34 +81,6 @@ export default function PrivateLines({ base, initialKey }: { base: string; initi
     a.splice(j, 0, ...a.splice(i, 1));
     edit(a);
   }
-  async function courses() {
-    const { base: g } = await ensureGtfsSeeded();
-    const rows = [...g.rawTripsById.values()]
-      .filter((t) => t.routeShort === line.trim())
-      .sort((a, b) => a.startMinutes - b.startMinutes)
-      .map((t) => ({
-        id: t.rawTripId,
-        label: `${clock(t.startMinutes)} ${t.firstStopName} → ${t.lastStopName} · ${t.stopCount} prz. · ${t.serviceId} · ${t.kursowkaCode}`,
-      }));
-    T(rows);
-    if (!rows.length) M("Brak kursów tej linii.");
-  }
-  async function copy(id: string) {
-    const { base: g } = await ensureGtfsSeeded();
-    const times = g.rawStopTimesByTrip.get(id) ?? [];
-    const stops = (await getTripOrderedStops(id)).map((s) => {
-      const st = times.find((t) => t.stopSequence === s.sequence);
-      return {
-        name: s.name,
-        id: s.id,
-        time: st ? clock(st.departureMinutes) : "",
-        sometimes: false,
-      };
-    });
-    if (stops.length !== times.length || stops.length < 2) throw Error("Niepełny przebieg kursu.");
-    D({ id: crypto.randomUUID(), line: line.trim(), source: id, variant: "Podstawowy", stops });
-    F(true);
-  }
   return (
     <details className="rounded-xl border p-3 text-2sm">
       <summary className="cursor-pointer font-bold">Zamknięta baza linii · Planista</summary>
@@ -119,11 +88,30 @@ export default function PrivateLines({ base, initialKey }: { base: string; initi
         disabled={busy}
         className="mt-3 grid min-w-0 gap-2 [&_button]:rounded-lg [&_button]:border [&_button]:p-2 [&_input]:min-w-0 [&_input]:rounded-lg [&_input]:bg-canvas [&_input]:border [&_input]:p-2"
       >
-        {!list ? (
+        {!draft && (
+          <CopyGtfsCourse
+            onCopy={({ id, line, stops }) => {
+              D({
+                id: crypto.randomUUID(),
+                line,
+                source: id,
+                variant: "Podstawowy",
+                stops: stops.map(({ id, name, time, sometimes }) => ({
+                  id,
+                  name,
+                  time,
+                  sometimes,
+                })),
+              });
+              F(true);
+            }}
+          />
+        )}
+        {!list && (
           <>
             <input
               type="password"
-              placeholder="Klucz planisty"
+              placeholder="Klucz planisty do zapisu i odczytu"
               value={key}
               onChange={(e) => K(e.target.value)}
             />
@@ -131,43 +119,26 @@ export default function PrivateLines({ base, initialKey }: { base: string; initi
               Otwórz bazę
             </button>
           </>
-        ) : !draft ? (
-          <>
-            <p>Projekty są dostępne tylko z kluczem planisty. Zapis nie publikuje trasy.</p>
-            {list.map((p) => (
-              <button key={p.id} onClick={() => run(async () => D(await api("GET", p.id)))}>
-                Linia {p.line} · {p.variant}
+        )}
+        {!draft ? (
+          list && (
+            <>
+              <p>Projekty są dostępne tylko z kluczem planisty. Zapis nie publikuje trasy.</p>
+              {list.map((p) => (
+                <button key={p.id} onClick={() => run(async () => D(await api("GET", p.id)))}>
+                  Linia {p.line} · {p.variant}
+                </button>
+              ))}
+              <button
+                onClick={() => {
+                  K("");
+                  L(null);
+                }}
+              >
+                Zamknij bazę
               </button>
-            ))}
-            <label>Skopiuj kurs z GTFS</label>
-            <input
-              aria-label="Linia źródłowa"
-              value={line}
-              onChange={(e) => {
-                N(e.target.value);
-                T([]);
-              }}
-            />
-            <button onClick={() => run(courses)}>Pokaż kursy</button>
-            {trips.length > 0 && (
-              <div className="grid max-h-72 gap-1 overflow-y-auto">
-                {trips.map((t) => (
-                  <button className="text-left" key={t.id} onClick={() => run(() => copy(t.id))}>
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            )}
-            <button
-              onClick={() => {
-                K("");
-                L(null);
-                T([]);
-              }}
-            >
-              Zamknij bazę
-            </button>
-          </>
+            </>
+          )
         ) : (
           <>
             <strong>{dirty ? "Niezapisany projekt" : "Zapisany projekt"}</strong>
@@ -193,14 +164,16 @@ export default function PrivateLines({ base, initialKey }: { base: string; initi
               className="bg-brand text-on-brand"
               onClick={() =>
                 run(async () => {
+                  if (!key.trim()) throw Error("Podaj klucz planisty do zapisu.");
                   if (!validLine(draft))
                     throw Error("Wpisz numer, wariant i co najmniej dwa przystanki.");
                   await api("POST", "", draft);
                   F(false);
-                  L([
-                    { id: draft.id, line: draft.line, variant: draft.variant },
-                    ...list.filter((x) => x.id !== draft.id),
-                  ]);
+                  if (list)
+                    L([
+                      { id: draft.id, line: draft.line, variant: draft.variant },
+                      ...(list ?? []).filter((x) => x.id !== draft.id),
+                    ]);
                   M("Zapisano w zamkniętej bazie.");
                 })
               }
@@ -311,7 +284,7 @@ export default function PrivateLines({ base, initialKey }: { base: string; initi
             >
               Wróć do bazy
             </button>
-            {list.some((p) => p.id === draft.id) && (
+            {list?.some((p) => p.id === draft.id) && (
               <button
                 onClick={() =>
                   run(async () => {
