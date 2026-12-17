@@ -3113,19 +3113,9 @@ function MapPlanerWorkspace() {
                       : availableLiveBuses
                   }
                   favoritesOnly={favoritesOnlyFleet}
-                  busKursowka={visibility.busKursowka}
-                  onToggleBusKursowka={() => rolePreferenceActions.toggleVisibility("busKursowka")}
                   busStops={busStops}
                   liveTraffic={liveTraffic}
                   onRefreshLive={() => void fetchLiveBuses(true)}
-                  signalCount={isPlanner ? trafficSignals.length : 0}
-                  showTrafficSignals={visibility.trafficSignals}
-                  onToggleTrafficSignals={() =>
-                    rolePreferenceActions.toggleVisibility("trafficSignals")
-                  }
-                  turnaroundCount={isPlanner ? turnaroundSpots.length : 0}
-                  showTurnarounds={visibility.turnarounds}
-                  onToggleTurnarounds={() => rolePreferenceActions.toggleVisibility("turnarounds")}
                   onSelectBus={handleSelectBus}
                   onSelectStop={selectStopFromFinder}
                 />

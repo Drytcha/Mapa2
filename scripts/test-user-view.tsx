@@ -483,12 +483,6 @@ const liveFleetHtml = renderToStaticMarkup(
     liveTraffic={null}
     liveLoading={false}
     onRefreshLive={noop}
-    signalCount={0}
-    showTrafficSignals={false}
-    onToggleTrafficSignals={noop}
-    turnaroundCount={0}
-    showTurnarounds={false}
-    onToggleTurnarounds={noop}
     onSelectBus={noop}
     onSelectStop={noop}
   />,
@@ -523,12 +517,6 @@ const liveFleetOffHtml = renderToStaticMarkup(
     liveTraffic={null}
     liveLoading={false}
     onRefreshLive={noop}
-    signalCount={0}
-    showTrafficSignals={false}
-    onToggleTrafficSignals={noop}
-    turnaroundCount={0}
-    showTurnarounds={false}
-    onToggleTurnarounds={noop}
     onSelectBus={noop}
     onSelectStop={noop}
   />,
@@ -548,12 +536,6 @@ const liveFleetFavoritesHtml = renderToStaticMarkup(
     liveTraffic={null}
     liveLoading={false}
     onRefreshLive={noop}
-    signalCount={0}
-    showTrafficSignals={false}
-    onToggleTrafficSignals={noop}
-    turnaroundCount={0}
-    showTurnarounds={false}
-    onToggleTurnarounds={noop}
     onSelectBus={noop}
     onSelectStop={noop}
     favoritesOnly={true}
@@ -1811,21 +1793,13 @@ const staffFleetBarHtml = renderToStaticMarkup(
     busStops={[]}
     liveTraffic={null}
     onRefreshLive={noop}
-    signalCount={0}
-    showTrafficSignals={true}
-    onToggleTrafficSignals={noop}
-    turnaroundCount={0}
-    showTurnarounds={true}
-    onToggleTurnarounds={noop}
     onSelectBus={noop}
-    busKursowka={true}
-    onToggleBusKursowka={noop}
   />,
 );
-assert.match(
+assert.doesNotMatch(
   staffFleetBarHtml,
   /data-testid="live-kursowka-toggle"/,
-  "pasek floty GPS dla Planisty/Dyspozytora ma szybki przełącznik widoczności brygad na autobusach",
+  "widoczność brygady zmieniamy w ustawieniach",
 );
 
 // Osadzony widok Kursówek w sidebarze (.sidebar-single-col) nie może ograniczać wysokości

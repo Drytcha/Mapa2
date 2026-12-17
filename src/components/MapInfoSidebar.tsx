@@ -26,7 +26,6 @@ import {
   Moon,
   Navigation,
   Route as RouteIcon,
-  SlidersHorizontal,
   Sun,
   Truck,
   BarChart3,
@@ -477,7 +476,9 @@ function MapInfoSidebarInner({
   useEffect(() => {
     if (!open || showRail) setMenuOverlayOpen(false);
   }, [open, showRail]);
-  const view = controlledView ?? internalView;
+  // Stare linki /widocznosc i zapamiętane widoki otwierają teraz zębatkę.
+  const requestedView = controlledView ?? internalView;
+  const view = requestedView === "visibility" ? "settings" : requestedView;
 
   const setView = (next: SidebarView) => {
     setMenuOverlayOpen(false);
@@ -701,6 +702,7 @@ function MapInfoSidebarInner({
           {isPlanner && (
             <SidebarNavItem
               icon={<RouteIcon className="h-4 w-4" />}
+              testId="sidebar-nav-planner"
               title="Planer tras"
               onClick={() => {
                 onOpenPlanner?.();
@@ -884,16 +886,7 @@ function MapInfoSidebarInner({
 
               <span className="my-0.5 h-px w-6 bg-line/55" aria-hidden="true" />
 
-              {isPlanner ? (
-                <RailButton
-                  testId="rail-planner"
-                  label="Panel: Planer tras i edytor linii"
-                  active={open && view === "planner"}
-                  dotColor={routeReady ? "bg-emerald-500" : isRouting ? "bg-amber-500" : undefined}
-                  onClick={() => handleRailSelect("planner")}
-                  icon={<RouteIcon className="h-4.5 w-4.5" strokeWidth={2} />}
-                />
-              ) : (
+              {onOpenTripPlanner && (
                 <RailButton
                   testId="rail-trip"
                   label="Panel: Wyznacz dojazd (A → B)"
@@ -906,22 +899,12 @@ function MapInfoSidebarInner({
                 />
               )}
 
-              {isStaff && (
-                <RailButton
-                  testId="rail-mileage"
-                  label="Panel: Kalkulator kilometrów kursówki (od–do)"
-                  active={open && view === "mileage"}
-                  onClick={() => handleRailSelect("mileage")}
-                  icon={<Gauge className="h-4.5 w-4.5" strokeWidth={2} />}
-                />
-              )}
-
               <RailButton
                 testId="rail-lines"
                 label="Panel: Linie autobusowe"
                 active={open && view === "lines"}
                 onClick={() => handleRailSelect("lines")}
-                icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
+                icon={<Bus className="h-4.5 w-4.5" strokeWidth={2} />}
               />
 
               <RailButton
@@ -968,13 +951,25 @@ function MapInfoSidebarInner({
                 icon={<Heart className="h-4.5 w-4.5" strokeWidth={2} />}
               />
 
-              <RailButton
-                testId="rail-visibility"
-                label="Panel: Widoczność na mapie"
-                active={open && view === "visibility"}
-                onClick={() => handleRailSelect("visibility")}
-                icon={<SlidersHorizontal className="h-4.5 w-4.5" strokeWidth={2} />}
-              />
+              {isPlanner && (
+                <RailButton
+                  testId="rail-planner"
+                  label="Panel: Planer tras i edytor linii"
+                  active={open && view === "planner"}
+                  dotColor={routeReady ? "bg-emerald-500" : isRouting ? "bg-amber-500" : undefined}
+                  onClick={() => handleRailSelect("planner")}
+                  icon={<RouteIcon className="h-4.5 w-4.5" strokeWidth={2} />}
+                />
+              )}
+              {isStaff && onOpenMileage && (
+                <RailButton
+                  testId="rail-mileage"
+                  label="Panel: Kalkulator kilometrów kursówki (od–do)"
+                  active={open && view === "mileage"}
+                  onClick={() => handleRailSelect("mileage")}
+                  icon={<Gauge className="h-4.5 w-4.5" strokeWidth={2} />}
+                />
+              )}
 
               {isPlanner && onOpenSteps && (
                 <RailButton
@@ -1113,6 +1108,7 @@ function MapInfoSidebarInner({
             <div className="w-full px-1.5">
               <RailButton
                 testId="rail-settings"
+                active={open && view === "settings"}
                 label="Ustawienia"
                 onClick={() => handleRailSelect("settings")}
                 icon={<Settings className="h-5 w-5" />}
@@ -1712,43 +1708,10 @@ function MapInfoSidebarInner({
               data-testid="bus-marker-settings"
               className="scroll-area flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3.5"
             >
-              <h3 className="text-md font-extrabold text-ink">Oznaczenia autobusów na mapie</h3>
-              <p className="text-tiny text-mute">
-                Linia i opóźnienie są zawsze widoczne. Pozostałe informacje możesz włączyć poniżej.
-              </p>
-              <SidebarSwitch
-                label="Brygada"
-                hint="Pełna brygada po dopasowaniu do rozkładu"
-                checked={visibility.busKursowka}
-                onChange={(next) => onVisibilityChange({ busKursowka: next })}
-              />
-              <SidebarSwitch
-                label="Numer wozu"
-                hint="Numer taborowy pojazdu"
-                checked={visibility.busVehicleNumber}
-                onChange={(next) => onVisibilityChange({ busVehicleNumber: next })}
-              />
-              <SidebarSwitch
-                label="Prędkość"
-                hint="Prędkość pojazdu w km/h"
-                checked={visibility.busSpeed}
-                onChange={(next) => onVisibilityChange({ busSpeed: next })}
-              />
-            </div>
-          )}
-
-          {/* ================================================================ */}
-          {/*  FOCUSED SETTING 1: WIDOCZNOŚĆ NA MAPIE                          */}
-          {/* ================================================================ */}
-          {view === "visibility" && (
-            <div
-              role="region"
-              aria-label="Ustawienia widoczności"
-              className="scroll-area flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3.5 py-3.5"
-            >
+              <h3 className="text-md font-extrabold text-ink">Widoczność na mapie</h3>
               <div>
                 <span className="px-1 text-sm2 font-semibold text-mute">Przystanki autobusowe</span>
-                <div className="mt-2 flex gap-1 rounded-xl bg-soft p-1">
+                <div className="mt-2 flex flex-wrap gap-1 rounded-xl bg-soft p-1">
                   {stopOptions.map((option) => {
                     const Icon = option.icon;
                     const active = stopsValue === option.id;
@@ -1789,25 +1752,33 @@ function MapInfoSidebarInner({
               </div>
 
               <div className="flex flex-col gap-1 border-t border-line/45 pt-3.5">
-                <span className="px-1 pb-1 text-sm2 font-semibold text-mute">
-                  Oznaczenia autobusów GPS
-                </span>
+                <h3 className="text-md font-extrabold text-ink">Oznaczenia autobusów na mapie</h3>
+                <p className="text-tiny text-mute">
+                  Linia i opóźnienie są zawsze widoczne. Pozostałe informacje możesz włączyć
+                  poniżej.
+                </p>
                 <SidebarSwitch
                   label="Pokaż autobusy na mapie"
                   checked={visibility.liveBuses}
                   onChange={(next) => onVisibilityChange({ liveBuses: next })}
                 />
                 <SidebarSwitch
-                  label="Kursówka nad pojazdem"
-                  hint="Widoczna na znaczniku pojazdu na mapie (np. 15/01)"
+                  label="Brygada"
+                  hint="Pełna brygada po dopasowaniu do rozkładu"
                   checked={visibility.busKursowka}
                   onChange={(next) => onVisibilityChange({ busKursowka: next })}
                 />
                 <SidebarSwitch
-                  label="Numer taborowy wozu"
-                  hint="Widoczny na znaczniku pojazdu na mapie (np. #340)"
+                  label="Numer wozu"
+                  hint="Numer taborowy pojazdu"
                   checked={visibility.busVehicleNumber}
                   onChange={(next) => onVisibilityChange({ busVehicleNumber: next })}
+                />
+                <SidebarSwitch
+                  label="Prędkość"
+                  hint="Prędkość pojazdu w km/h"
+                  checked={visibility.busSpeed}
+                  onChange={(next) => onVisibilityChange({ busSpeed: next })}
                 />
               </div>
 

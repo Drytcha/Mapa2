@@ -10,7 +10,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  CornerUpLeft,
   Crosshair,
   Flag,
   Heart,
@@ -29,7 +28,6 @@ import {
   Scale,
   Square,
   Timer,
-  TrafficCone,
   Trash2,
   Undo2,
   X,
@@ -387,12 +385,6 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   busStops = [],
   liveLoading: propLiveLoading,
   onRefreshLive,
-  signalCount,
-  showTrafficSignals,
-  onToggleTrafficSignals,
-  turnaroundCount,
-  showTurnarounds,
-  onToggleTurnarounds,
   onSelectBus,
   onSelectStop,
   isPlanner = false,
@@ -411,19 +403,10 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   liveTraffic: LiveTrafficSummary | null;
   liveLoading?: boolean;
   onRefreshLive: () => void;
-  signalCount: number;
-  showTrafficSignals: boolean;
-  onToggleTrafficSignals: () => void;
-  turnaroundCount: number;
-  showTurnarounds: boolean;
-  onToggleTurnarounds: () => void;
   onSelectBus: (bus: LiveBusVehicle) => void;
   onSelectStop?: (stop: BusStop) => void;
   /** Czy mapa pokazuje wyłącznie ulubione autobusy (ustawia to widok Ulubionych). */
   favoritesOnly?: boolean;
-  /** Szybki przełącznik pokazywania kodu kursówki (/brygady) na znacznikach autobusów. */
-  busKursowka?: boolean;
-  onToggleBusKursowka?: () => void;
 }) {
   const [legendExpanded, setLegendExpanded] = useState(false);
   const [fleetExpanded, setFleetExpanded] = useState(false);
@@ -628,39 +611,6 @@ export const LiveFleetControl = memo(function LiveFleetControl({
           </div>
         )}
       </div>
-
-      {signalCount > 0 && (
-        <button
-          type="button"
-          onClick={onToggleTrafficSignals}
-          className={cn(
-            "pointer-events-auto flex ctl-h-8 w-fit shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-tiny font-extrabold shadow-[0_8px_24px_rgba(13,42,28,0.12)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-            showTrafficSignals
-              ? "border-amber-500/40 bg-surface/94 text-amber-700 dark:text-amber-300"
-              : "border-line/80 bg-surface/94 text-mute",
-          )}
-        >
-          <TrafficCone className="h-3 w-3" />
-          Światła: <span className="metric">{signalCount}</span>
-        </button>
-      )}
-
-      {turnaroundCount > 0 && (
-        <button
-          type="button"
-          onClick={onToggleTurnarounds}
-          title="Miejsca na zawrócenie wozu ≥ 12 m: ronda i duże skrzyżowania"
-          className={cn(
-            "pointer-events-auto flex ctl-h-8 w-fit shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-tiny font-extrabold shadow-[0_8px_24px_rgba(13,42,28,0.12)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-            showTurnarounds
-              ? "border-sky-500/40 bg-surface/94 text-sky-700 dark:text-sky-300"
-              : "border-line/80 bg-surface/94 text-mute",
-          )}
-        >
-          <CornerUpLeft className="h-3 w-3" />
-          Zawrotki: <span className="metric">{turnaroundCount}</span>
-        </button>
-      )}
     </div>
   );
 });

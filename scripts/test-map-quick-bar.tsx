@@ -90,12 +90,6 @@ await act(async () => {
       liveTraffic={null}
       liveLoading={false}
       onRefreshLive={() => refreshes++}
-      signalCount={0}
-      showTrafficSignals={false}
-      onToggleTrafficSignals={() => {}}
-      turnaroundCount={0}
-      showTurnarounds={false}
-      onToggleTurnarounds={() => {}}
       onSelectBus={() => {}}
     />,
   );
@@ -175,12 +169,6 @@ function FleetHarness({ gps }: { gps: boolean }) {
       liveTraffic={null}
       liveLoading={false}
       onRefreshLive={() => {}}
-      signalCount={0}
-      showTrafficSignals={false}
-      onToggleTrafficSignals={() => {}}
-      turnaroundCount={0}
-      showTurnarounds={false}
-      onToggleTurnarounds={() => {}}
       onSelectBus={() => {}}
     />
   );

@@ -78,6 +78,28 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   if (role !== "planner") assert.doesNotMatch(desktop, /data-testid="rail-analytics"/);
   else assert.match(desktop, /data-testid="rail-analytics"/);
   assert.match(desktop, /data-testid="rail-settings"/);
+  assert.doesNotMatch(desktop, /rail-visibility/);
+  const ids = (markup: string, prefix: string) =>
+    [...markup.matchAll(/data-testid="([^"]+)"/g)]
+      .map((m) => m[1])
+      .filter((id) => id.startsWith(prefix));
+  const mobileOrder = ids(mobile, "sidebar-")
+    .filter((id) => /^sidebar-(nav-|open-|favorite-stops|settings)/.test(id))
+    .map((id) =>
+      id
+        .replace(/^sidebar-(nav-|open-)?/, "rail-")
+        .replace("trip-planner", "trip")
+        .replace("favorite-stops", "favorites"),
+    );
+  assert.deepEqual(ids(desktop, "rail-"), mobileOrder, role);
+  for (const showRail of [true, false]) {
+    const html = renderToStaticMarkup(
+      <MapInfoSidebar {...props} showRail={showRail} view="settings" />,
+    );
+    assert.match(html, /Przystanki autobusowe/);
+    assert.match(html, /Pokaż autobusy na mapie/);
+    assert.equal(html.includes("Warstwy planisty"), role === "planner");
+  }
   assert.equal(desktop.includes('data-testid="rail-history"'), role !== "traveler");
   assert.doesNotMatch(
     desktop,
@@ -284,8 +306,8 @@ await act(async () =>
 );
 const settingsPanel = container.querySelector('[data-testid="bus-marker-settings"]')!;
 const switches = [...settingsPanel.querySelectorAll('[role="switch"]')];
-assert.equal(switches.length, 3);
-await act(async () => (switches[2] as HTMLButtonElement).click());
+assert.equal(switches.length, 4);
+await act(async () => (switches[3] as HTMLButtonElement).click());
 assert.deepEqual(visibilityPatch, { busSpeed: true });
 
 // Desktop: one set of icons expands into labeled buttons without changing the view.
