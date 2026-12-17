@@ -71,6 +71,34 @@ async function waitForAnalyticsPanel(page, problems = []) {
   );
 }
 
+/** Retries the desktop rail entry once after a fresh load and reports app errors on failure. */
+async function openDesktopAnalytics(page, problems = []) {
+  const rail = page.getByTestId("rail-analytics");
+  const panel = page.getByTestId("analytics-panel");
+  for (const attempt of [1, 2]) {
+    try {
+      await rail.click({ timeout: 30_000 });
+      await panel.waitFor({ state: "visible", timeout: 30_000 });
+      return;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message.slice(0, 180) : String(error);
+      problems.push(`pasek analityki, próba ${attempt}: ${detail}`);
+      if (attempt === 1) {
+        try {
+          await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
+        } catch (reloadError) {
+          const reloadDetail =
+            reloadError instanceof Error ? reloadError.message.slice(0, 180) : String(reloadError);
+          problems.push(`odświeżenie strony: ${reloadDetail}`);
+        }
+      }
+    }
+  }
+  throw new Error(
+    `Panel analityki nie pojawił się po kliknięciu paska: ${await describeAnalyticsPanel(page, problems)}`,
+  );
+}
+
 /**
  * Wejście w menu mobilne po świeżym wdrożeniu.
  *
@@ -108,6 +136,23 @@ async function openMobileMenu(page) {
 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const desktopProblems = [];
+  page.on("pageerror", (error) =>
+    desktopProblems.push(`pageerror: ${error.message.slice(0, 160)}`),
+  );
+  page.on("console", (message) => {
+    if (message.type() === "error")
+      desktopProblems.push(`console: ${message.text().slice(0, 160)}`);
+  });
+  page.on("requestfailed", (request) => {
+    const url = new URL(request.url());
+    if (
+      url.origin === "https://mapa2.xdrytcha.workers.dev" &&
+      /\.(?:m?js|css)$/.test(url.pathname)
+    ) {
+      desktopProblems.push(`asset requestfailed: ${url.pathname}`);
+    }
+  });
   // Analytics is planner-only; seed the same role that a logged-in planner uses.
   const usePlannerRole = () => {
     if (!localStorage.getItem("mapplaner.role")) localStorage.setItem("mapplaner.role", "planner");
@@ -124,8 +169,7 @@ try {
     waitUntil: "domcontentloaded",
     timeout: 60_000,
   });
-  await page.getByTestId("rail-analytics").click({ timeout: 30_000 });
-  await page.getByTestId("analytics-panel").waitFor({ state: "visible", timeout: 30_000 });
+  await openDesktopAnalytics(page, desktopProblems);
   const crash = await page.getByTestId("sidebar-view-error").count();
   if (crash) {
     const text = await page.getByTestId("sidebar-view-error").innerText();

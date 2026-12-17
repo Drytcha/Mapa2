@@ -188,6 +188,9 @@ assert.ok(
 // `/analitycs` trafia w SPA-fallback zaraz po wdrożeniu.
 assert.match(verifySource, /async function waitForAnalyticsPanel/);
 assert.match(verifySource, /describeAnalyticsPanel\(page, problems\)/);
+assert.match(verifySource, /async function openDesktopAnalytics/);
+assert.match(verifySource, /await openDesktopAnalytics\(page, desktopProblems\)/);
+assert.match(verifySource, /desktopProblems\.push\(`pageerror:/);
 // Ta sama pułapka dotyczy telefonu: po wdrożeniu przycisk menu potrafi nie
 // pojawić się w 30 s (dwa nieudane runy na `main`, 8.12.2026), więc ścieżka
 // mobilna musi mieć własne ponowienie i diagnostykę, a nie goły `click()`.
