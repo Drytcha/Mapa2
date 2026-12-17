@@ -1,6 +1,12 @@
 import type L from "leaflet";
 export type Coord = [number, number];
-export type Adjustment = { path: Coord[]; stop?: number; position: Coord };
+export type Adjustment = {
+  vertex?: number;
+  original?: Coord[];
+  path: Coord[];
+  stop?: number;
+  position: Coord;
+};
 export function validPath(path: unknown): path is Coord[] {
   return (
     Array.isArray(path) &&
@@ -109,7 +115,13 @@ export function bindRouteDrag(
         return;
       const ll = map.mouseEventToLatLng(ev),
         position: Coord = [ll.lat, ll.lng];
-      change = { stop, position, path: adjustPath(path, vertex, insert, position) };
+      change = {
+        original: path,
+        vertex,
+        stop,
+        position,
+        path: adjustPath(path, vertex, insert, position),
+      };
       if (!preview)
         preview = leaflet
           .polyline([], { pane: "lineEditor", color: "#0891b2", weight: 6, interactive: false })

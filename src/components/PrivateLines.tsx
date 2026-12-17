@@ -1,3 +1,5 @@
+import { NEW_ROUTE_POINT_EVENT, isNewRoutePoint } from "@/lib/newRoutes";
+import { placeStop, useRoadEditor } from "./RouteTools";
 import type { NewRoutePreview } from "@/lib/newRoutes";
 import CopyGtfsCourse from "./CopyGtfsCourse";
 import { useState, useEffect } from "react";
@@ -40,11 +42,15 @@ export default function PrivateLines({
   initialKey,
   onPreview,
   onMap,
+  pickActive,
+  onPick,
 }: {
   base: string;
   initialKey: string;
   onPreview: (p: NewRoutePreview | null) => void;
   onMap: () => void;
+  pickActive: boolean;
+  onPick: (active: boolean) => void;
 }) {
   const [key, K] = useState(initialKey),
     [list, L] = useState<Pick<PrivateLine, "id" | "line" | "variant">[] | null>(null),
@@ -54,6 +60,14 @@ export default function PrivateLines({
     [msg, M] = useState(""),
     [busy, B] = useState(false),
     [dirty, F] = useState(false);
+  const { controls, placement, action, setAction, recalc, reset, pending } = useRoadEditor(
+    draft?.stops ?? [],
+    draft?.path,
+    (path) => {
+      D((d) => (d ? { ...d, path } : null));
+      F(true);
+    },
+  );
   const [undo, setUndo] = useState<PrivateLine | null>(null);
   useEffect(() => {
     if (!draft) return;
@@ -66,7 +80,9 @@ export default function PrivateLines({
       label: draft.variant,
       path: draft.path,
       points: draft.stops.map((s) => ({ name: s.name, stopId: s.id, lat: s.lat!, lon: s.lon! })),
-      onAdjust: ({ path, stop, position }) => {
+      onAdjust: (change) => {
+        const { path, stop, position } = change;
+        recalc(change);
         setUndo(draft);
         D({
           ...draft,
@@ -79,7 +95,7 @@ export default function PrivateLines({
       },
     });
     return () => onPreview(null);
-  }, [draft, onPreview]);
+  }, [draft, onPreview, recalc]);
   async function openProject(id: string) {
     const project: PrivateLine = await api("GET", id);
     if (project.stops.some((s) => s.lat === undefined)) {
@@ -92,6 +108,7 @@ export default function PrivateLines({
         });
     }
     setUndo(null);
+    reset();
     D(project);
   }
   const run = async (fn: () => Promise<void>) => {
@@ -123,12 +140,50 @@ export default function PrivateLines({
   function edit(stops: LineStop[]) {
     if (draft) {
       const sameOrder =
-        stops.length === draft.stops.length && stops.every((s, i) => s.id === draft.stops[i].id);
-      if (!sameOrder) setUndo(draft);
+        stops.length === draft.stops.length &&
+        stops.every(
+          (s, i) =>
+            s.id === draft.stops[i].id &&
+            s.lat === draft.stops[i].lat &&
+            s.lon === draft.stops[i].lon,
+        );
+      if (!sameOrder) {
+        setUndo(draft);
+        setAction("append");
+        recalc();
+      }
       D({ ...draft, stops, path: sameOrder ? draft.path : undefined });
       F(true);
     }
   }
+  function chooseStop(s: LineStop) {
+    if (!draft) return;
+    const replace =
+      action === "start" ? draft.stops[0] : action === "end" ? draft.stops.at(-1) : null;
+    const selected = replace ? { ...s, time: replace.time, sometimes: replace.sometimes } : s;
+    edit(placeStop(draft.stops, selected, action));
+    setAction("append");
+    onPick(false);
+    H([]);
+    Q("");
+  }
+  useEffect(() => {
+    if (!draft || !pickActive) return;
+    const receive = (e: Event) => {
+      const p = (e as CustomEvent).detail;
+      if (isNewRoutePoint(p))
+        chooseStop({
+          name: p.name,
+          id: p.stopId || p.name,
+          lat: p.lat,
+          lon: p.lon,
+          time: "",
+          sometimes: false,
+        });
+    };
+    window.addEventListener(NEW_ROUTE_POINT_EVENT, receive);
+    return () => window.removeEventListener(NEW_ROUTE_POINT_EVENT, receive);
+  });
   function move(i: number, j: number) {
     if (!draft) return;
     const a = [...draft.stops];
@@ -145,6 +200,8 @@ export default function PrivateLines({
         {!draft && (
           <CopyGtfsCourse
             onCopy={({ id, line, stops, path }) => {
+              reset();
+              if (!path) recalc();
               setUndo(null);
               D({
                 id: crypto.randomUUID(),
@@ -200,6 +257,50 @@ export default function PrivateLines({
         ) : (
           <>
             <strong>{dirty ? "Niezapisany projekt" : "Zapisany projekt"}</strong>
+            {controls}
+            {placement}
+            <button type="button" onClick={() => onPick(!pickActive)}>
+              {pickActive ? "Anuluj wybór" : "Wybierz przystanek na mapie"}
+            </button>
+            <input
+              placeholder="Nazwa przystanku"
+              value={query}
+              onChange={(e) => {
+                Q(e.target.value);
+                H([]);
+              }}
+            />
+            <button
+              disabled={query.trim().length < 2}
+              onClick={() =>
+                run(async () => {
+                  const rows = await searchGtfsStops(query, 30);
+                  H(
+                    rows.map((s) => ({
+                      id: s.id,
+                      name: s.name,
+                      lat: s.lat,
+                      lon: s.lon,
+                      time: "",
+                      sometimes: false,
+                    })),
+                  );
+                  if (!rows.length) M("Brak przystanków.");
+                })
+              }
+            >
+              Szukaj przystanku
+            </button>
+            {hits.map((s) => (
+              <button
+                key={s.id}
+                onClick={() => {
+                  chooseStop(s);
+                }}
+              >
+                + {s.name} · {s.id}
+              </button>
+            ))}
             <p>Przeciągnij numer przystanku lub chwyć linię, aby poprawić przebieg na mapie.</p>
             <button type="button" onClick={onMap}>
               Edytuj na mapie
@@ -208,12 +309,13 @@ export default function PrivateLines({
               <button
                 type="button"
                 onClick={() => {
+                  reset();
                   D({ ...draft, path: undo.path, stops: undo.stops });
                   F(true);
                   setUndo(null);
                 }}
               >
-                Cofnij przesunięcie
+                Cofnij zmianę
               </button>
             )}
             Numer nowej linii
@@ -235,6 +337,7 @@ export default function PrivateLines({
               }}
             />
             <button
+              disabled={pending}
               className="bg-brand text-on-brand"
               onClick={() =>
                 run(async () => {
@@ -300,6 +403,14 @@ export default function PrivateLines({
                     />{" "}
                     Czasami
                   </label>
+                  {i > 0 && i < draft.stops.length - 1 && (
+                    <>
+                      <button onClick={() => edit(draft.stops.slice(i))}>Zacznij tutaj</button>
+                      <button onClick={() => edit(draft.stops.slice(0, i + 1))}>
+                        Zakończ tutaj
+                      </button>
+                    </>
+                  )}
                   <button disabled={!i} aria-label="Przesuń wyżej" onClick={() => move(i, i - 1)}>
                     ↑
                   </button>
@@ -314,50 +425,11 @@ export default function PrivateLines({
                 </div>
               </div>
             ))}
-            <input
-              placeholder="Nazwa przystanku"
-              value={query}
-              onChange={(e) => {
-                Q(e.target.value);
-                H([]);
-              }}
-            />
-            <button
-              disabled={query.trim().length < 2}
-              onClick={() =>
-                run(async () => {
-                  const rows = await searchGtfsStops(query, 30);
-                  H(
-                    rows.map((s) => ({
-                      id: s.id,
-                      name: s.name,
-                      lat: s.lat,
-                      lon: s.lon,
-                      time: "",
-                      sometimes: false,
-                    })),
-                  );
-                  if (!rows.length) M("Brak przystanków.");
-                })
-              }
-            >
-              Szukaj przystanku
-            </button>
-            {hits.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => {
-                  edit([...draft.stops, s]);
-                  H([]);
-                  Q("");
-                }}
-              >
-                + {s.name} · {s.id}
-              </button>
-            ))}
             <button
               onClick={() => {
                 if (!dirty || confirm("Porzucić niezapisane zmiany?")) {
+                  reset();
+                  onPick(false);
                   D(null);
                   F(false);
                   H([]);
@@ -374,6 +446,8 @@ export default function PrivateLines({
                     if (confirm("Usunąć projekt z bazy?")) {
                       await api("DELETE", draft.id);
                       L(list.filter((p) => p.id !== draft.id));
+                      reset();
+                      onPick(false);
                       D(null);
                       F(false);
                     }
