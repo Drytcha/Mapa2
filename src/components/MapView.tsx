@@ -1003,7 +1003,16 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     // odcinek do wybranego przystanku rysuje osobna warstwa `courseTarget`.
     // Kadrowanie robi wyłącznie ta warstwa — pełny kurs nie nadpisuje kadru.
     const targetDimmed = Boolean(kursowkaOverlay.courseTarget);
-    const lineOpacity = targetDimmed ? 0.28 : kursowkaOverlay.course?.approximate ? 0.72 : 0.96;
+    // Przystanek „Czasami” oznacza wariantową obsługę, więc wyciszamy całą linię.
+    const hasSometimesStop = kursowkaOverlay.stops.some((stop) => stop.sometimes === true);
+    const lineOpacity = targetDimmed
+      ? 0.28
+      : kursowkaOverlay.course?.approximate
+        ? 0.72
+        : hasSometimesStop
+          ? 0.8
+          : 0.96;
+    const casingOpacity = targetDimmed ? 0.35 : hasSometimesStop ? 0.8 : 0.85;
     const drawable = kursowkaOverlay.polylines.filter((line) => line.length >= 2);
 
     // Pass 1: every white casing. Pass 2: every coloured line on top of them.
@@ -1022,7 +1031,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       L.polyline(path, {
         color: "#ffffff",
         weight: kursowkaOverlay.strokeStyles ? weight + 3 : casingWeight,
-        opacity: targetDimmed ? 0.35 : 0.85,
+        opacity: casingOpacity,
         lineCap: "round",
         lineJoin: "round",
         pane: "kursowka",
@@ -1065,7 +1074,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       lat: number,
       lon: number,
       stopNumber: number,
-      status: "faded" | "sometimes" | null = null,
+      faded = false,
       textColor = "#ffffff",
     ) => {
       L.marker([lat, lon], {
@@ -1073,7 +1082,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         interactive: false,
         icon: L.divIcon({
           className: "pin-wrap pin-wrap--passive",
-          html: `<div class="course-stop-num-wrap"><span class="course-stop-num${status ? ` course-stop-num--${status}` : ""}" style="color:${escapeHtml(textColor)}" data-course-stop-num="${stopNumber}">${stopNumber}</span></div>`,
+          html: `<div class="course-stop-num-wrap"><span class="course-stop-num${faded ? " course-stop-num--faded" : ""}" style="color:${escapeHtml(textColor)}" data-course-stop-num="${stopNumber}">${stopNumber}</span></div>`,
           iconSize: [22, 22],
           iconAnchor: [11, 11],
         }),
@@ -1131,14 +1140,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
             className: isTarget ? "waypoint-tooltip waypoint-tooltip--target" : "waypoint-tooltip",
           })
           .addTo(group);
-        addStopNumberBadge(
-          group,
-          stop.lat,
-          stop.lon,
-          stopNum,
-          faded ? "faded" : null,
-          numTextColor,
-        );
+        addStopNumberBadge(group, stop.lat, stop.lon, stopNum, faded, numTextColor);
         if (courseStopClickRef.current) {
           const routeStop = stop;
           marker.on("click", (event) => {
@@ -1160,9 +1162,9 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           radius: isFirst || isLast ? 10 : 9,
           weight: 2,
           color: sometimes ? "#a8b0b8" : "#ffffff",
-          opacity: sometimes ? 0.8 : 1,
+          opacity: sometimes ? 0.55 : 1,
           fillColor: sometimes ? "#94a3b8" : isFirst ? "#0891b2" : isLast ? "#e11d48" : lineColor,
-          fillOpacity: sometimes ? 0.8 : 1,
+          fillOpacity: sometimes ? 0.38 : 1,
           interactive: !pickingRouteStops,
           bubblingMouseEvents: false,
         })
@@ -1175,7 +1177,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
             },
           )
           .addTo(group);
-        addStopNumberBadge(group, stop.lat, stop.lon, stopNum, sometimes ? "sometimes" : null);
+        addStopNumberBadge(group, stop.lat, stop.lon, stopNum, sometimes);
       });
     }
     if (

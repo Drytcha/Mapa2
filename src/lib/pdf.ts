@@ -195,14 +195,18 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
     ctx.lineCap = "round";
     ctx.stroke();
   };
+  const routeOpacity = waypoints.some((point) => point.sometimes) ? 0.8 : 1;
+  ctx.save();
+  ctx.globalAlpha = routeOpacity;
   line("#ffffff", 9);
   line("#0d4f3b", 4.5);
+  ctx.restore();
   waypoints.forEach((point, index) => {
     const [x, y] = projection.toPoint([point.lat, point.lon]);
     const end = index === waypoints.length - 1;
     const start = index === 0;
     ctx.save();
-    ctx.globalAlpha = point.sometimes ? 0.8 : 1;
+    ctx.globalAlpha = point.sometimes ? 0.42 : 1;
     ctx.beginPath();
     ctx.arc(x, y, start || end ? 13 : 10, 0, Math.PI * 2);
     ctx.fillStyle = start ? "#d7f36e" : end ? "#0d4f3b" : "#ffffff";

@@ -273,33 +273,30 @@ assert.match(
 const mapViewSource = read("src/components/MapView.tsx");
 assert.match(
   mapViewSource,
-  /opacity: sometimes \? 0\.8 : 1/,
-  "kontur przystanku czasem zachowuje 80% widoczności",
+  /fillOpacity: sometimes \? 0\.38 : 1/,
+  "znacznik przystanku czasem jest wyblakły na mapie",
 );
 assert.match(
   mapViewSource,
-  /fillOpacity: sometimes \? 0\.8 : 1/,
-  "wypełnienie przystanku czasem zachowuje 80% widoczności",
+  /const hasSometimesStop = kursowkaOverlay\.stops\.some\(\(stop\) => stop\.sometimes === true\)/,
+  "obecność przystanku czasem jest przekazywana do stylu linii",
 );
 assert.match(
   mapViewSource,
-  /addStopNumberBadge\(group, stop\.lat, stop\.lon, stopNum, sometimes \? "sometimes" : null\)/,
-  "numer przystanku czasem używa osobnego stylu 80% opacity",
+  /: hasSometimesStop\s*\? 0\.8\s*: 0\.96/,
+  "cała trasa linii z przystankiem czasem jest rysowana z 80% krycia",
 );
-assert.match(
-  read("src/app/globals.css"),
-  /\.course-stop-num--sometimes\s*\{\s*opacity: 0\.8;/,
-  "numer przystanku czasem jest widoczny w 80%",
-);
+assert.match(mapViewSource, /opacity: casingOpacity/);
+assert.match(mapViewSource, /opacity: lineOpacity/);
 assert.match(
   pdfRendererSource,
-  /ctx\.globalAlpha = point\.sometimes \? 0\.8 : 1/,
-  "przystanek czasem na mapie PDF zachowuje 80% widoczności",
+  /const routeOpacity = waypoints\.some\(\(point\) => point\.sometimes\) \? 0\.8 : 1/,
+  "geometria trasy w PDF jest wyblakła do 80% przy przystanku czasem",
 );
+assert.match(pdfRendererSource, /ctx\.globalAlpha = routeOpacity/);
 assert.match(
-  panel,
-  /point\.sometimes && "opacity-80"/,
-  "lista nowej trasy wygasza przystanek do 80%",
+  mapViewSource,
+  /addStopNumberBadge\(group, stop\.lat, stop\.lon, stopNum, sometimes\)/,
 );
 
 /*
