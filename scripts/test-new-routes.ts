@@ -36,7 +36,10 @@ import { generatePagesRoutes } from "./pages-routes";
 import {
   dedupeRoutePoints,
   formatRouteLength,
+  interleaveRouteViaPoints,
   isDegenerateRoute,
+  nearestRouteLegIndex,
+  remapRouteViaPoints,
   routeLengthMeters,
 } from "../src/lib/newRouteGeometry";
 import { buildNewRoutePdfData } from "../src/lib/newRoutePdf";
@@ -232,6 +235,37 @@ assert.equal(
 );
 assert.equal(isDegenerateRoute([points[0]]), true, "jeden przystanek to nie trasa");
 assert.equal(isDegenerateRoute([points[0], points[1]]), false, "dwa różne przystanki to trasa");
+const viaTestStops = [
+  { name: "A", lat: 50, lon: 16 },
+  { name: "B", lat: 50, lon: 16.02 },
+  { name: "C", lat: 50.01, lon: 16.02 },
+];
+const viaTestPoint = { lat: 50, lon: 16.015, legIndex: 0 };
+assert.deepEqual(
+  interleaveRouteViaPoints(viaTestStops, [viaTestPoint]).map(({ name, lat, lon }) => [
+    name,
+    lat,
+    lon,
+  ]),
+  [
+    ["A", 50, 16],
+    ["Punkt pośredni 1", 50, 16.015],
+    ["B", 50, 16.02],
+    ["C", 50.01, 16.02],
+  ],
+  "punkt OSRM trafia między przystanki, ale oryginalna lista przystanków pozostaje osobna",
+);
+assert.equal(nearestRouteLegIndex(viaTestStops, viaTestPoint).legIndex, 0);
+const insertedStop = { name: "Nowy", lat: 50, lon: 16.01 };
+assert.equal(
+  remapRouteViaPoints(
+    viaTestStops,
+    [viaTestStops[0], insertedStop, viaTestStops[1], viaTestStops[2]],
+    [viaTestPoint],
+  )[0].legIndex,
+  1,
+  "wstawienie przystanku przypina via do najbliższego nowego odcinka zamiast do obcego indeksu",
+);
 assert.equal(formatRouteLength(0), "—");
 assert.equal(formatRouteLength(640), "640 m");
 assert.equal(formatRouteLength(4321), "4,3 km", "polski przecinek dziesiętny");
@@ -255,7 +289,13 @@ assert.match(
 );
 assert.match(panel, /encodeQr\(/, "panel generuje kod QR sam, bez zewnętrznej usługi");
 assert.match(panel, /new-route-share/, "sekcja udostępniania istnieje");
-assert.match(panel, /NEW_ROUTE_POINT_EVENT/, "panel słucha zdarzenia z mapy");
+assert.match(panel, /NEW_ROUTE_POINT_EVENT/, "panel słucha zdarzenia z mapy dla przystanków");
+assert.match(panel, /NEW_ROUTE_VIA_POINT_EVENT/, "panel osobno odbiera punkty pośrednie OSRM");
+assert.match(
+  panel,
+  /data-testid="new-route-via-pick-toggle"/,
+  "edytor udostępnia osobny tryb dodawania via z mapy",
+);
 assert.match(
   panel,
   /<DndContext[\s\S]*?<SortableContext/,
@@ -425,13 +465,28 @@ assert.match(
 const app = read("src/components/MapPlanerApp.tsx");
 assert.match(
   app,
-  /onBusStopClick=\{\(stop\) => \{\s*\/\*[\s\S]*?\*\/\s*if \(handleNewRouteStopClick\(stop\)\) return;/,
-  "klik w przystanek w trybie planera dodaje punkt trasy i przerywa dalszą obsługę",
+  /onBusStopClick=\{\(stop\) => \{[\s\S]*?if \(newRouteViaPick\)[\s\S]*?if \(handleNewRouteStopClick\(stop\)\) return;/,
+  "klik w mapę rozróżnia via OSRM od przystanku i przerywa dalszą obsługę",
 );
 assert.match(
   app,
   /new CustomEvent\(NEW_ROUTE_POINT_EVENT/,
   "mapa wysyła zdarzenie z przystankiem do panelu",
+);
+assert.match(
+  app,
+  /new CustomEvent\(NEW_ROUTE_VIA_POINT_EVENT/,
+  "mapa wysyła współrzędne via osobnym zdarzeniem",
+);
+assert.match(
+  app,
+  /viaPoints: route\.viaPoints \?\? \[\]/,
+  "nakładka nie zamienia via w przystanki",
+);
+assert.match(
+  mapViewSource,
+  /const marker = L\.circleMarker\(\[via\.lat, via\.lon\][\s\S]*?interactive: !pickingRouteStops[\s\S]*?marker\.on\("click"[\s\S]*?L\.DomEvent\.stop/,
+  "marker via podczas wybierania przystanków nie przesłania kliknięcia w mapę",
 );
 assert.match(
   app,
@@ -477,6 +532,7 @@ const worker = read("worker/index.ts");
 assert.match(worker, /NEW_ROUTES_STATUS = "nieautoryzowana"/, "status w jednym miejscu");
 assert.match(worker, /x-planner-key/, "zapis wymaga nagłówka z kluczem planisty");
 assert.match(worker, /PLANNER_WRITE_KEY/, "klucz pochodzi z sekretu Workera");
+assert.match(worker, /sanitizeNewRouteViaPoints/, "Worker waliduje i zapisuje osobne punkty OSRM");
 // Status nie może pochodzić z żądania.
 assert.match(
   worker,
@@ -583,7 +639,19 @@ function fakeDb({ legacySchema = false }: { legacySchema?: boolean } = {}) {
   return { db, rows, statements, hasSortOrderColumn: () => hasSortOrderColumn };
 }
 
-const { default: workerHandler } = await import("../worker/index");
+const { default: workerHandler, newRouteRowToRecord } = await import("../worker/index");
+const legacyRouteRecord = newRouteRowToRecord({
+  slug: "LEGACY",
+  points_json: JSON.stringify([
+    { name: "Początek", lat: 50.79, lon: 16.28 },
+    { name: "Koniec", lat: 50.8, lon: 16.29 },
+  ]),
+});
+assert.deepEqual(
+  legacyRouteRecord.viaPoints,
+  [],
+  "starsze rekordy zapisane jako tablica przystanków nadal wczytują się bez via",
+);
 const KEY = "klucz-testowy-123";
 
 function call(
@@ -615,6 +683,7 @@ const draftBody = {
     [50.795, 16.284],
     [50.8, 16.29],
   ],
+  viaPoints: [{ lat: 50.795, lon: 16.284, legIndex: 0 }],
   points: [
     { name: "Mieszka I", lat: 50.79, lon: 16.28 },
     { name: "Konopnickiej", lat: 50.8, lon: 16.29, sometimes: true },
@@ -671,6 +740,16 @@ const draftBody = {
     (createdBody.route.points as Array<{ sometimes?: boolean }>)[1].sometimes,
     true,
     "Worker zapisuje znacznik przystanku obsługiwanego tylko wybranymi kursami",
+  );
+  assert.equal(
+    (createdBody.route.points as unknown[]).length,
+    2,
+    "punktów OSRM nie dopisuje się do listy przystanków",
+  );
+  assert.deepEqual(
+    createdBody.route.viaPoints,
+    draftBody.viaPoints,
+    "Worker zachowuje osobne punkty pośrednie w zapisanym rekordzie",
   );
   assert.equal(rows.size, 1, "trasa trafiła do bazy");
 
@@ -806,9 +885,12 @@ const draftBody = {
   // Odczyt po kodzie — dokładnie to robi osoba, która zeskanowała QR.
   const bySlug = await call(db, {}, { search: `?slug=${createdBody.slug}` });
   assert.equal(bySlug.status, 200);
-  const bySlugBody = (await bySlug.json()) as { route: { points: unknown[]; path: unknown[] } };
+  const bySlugBody = (await bySlug.json()) as {
+    route: { points: unknown[]; path: unknown[]; viaPoints: unknown[] };
+  };
   assert.deepEqual(bySlugBody.route.path, draftBody.path);
-  assert.equal(bySlugBody.route.points.length, 2, "link zwraca pełną trasę");
+  assert.deepEqual(bySlugBody.route.viaPoints, draftBody.viaPoints, "link zachowuje via OSRM");
+  assert.equal(bySlugBody.route.points.length, 2, "link zwraca dwa przystanki, bez via");
   assert.equal(
     (bySlugBody.route.points[1] as { sometimes?: boolean }).sometimes,
     true,
@@ -904,6 +986,7 @@ const routeFixture = {
     { name: "Mieszka I", lat: 50.79, lon: 16.28 },
     { name: "Konopnickiej", lat: 50.8, lon: 16.29, sometimes: true },
   ],
+  viaPoints: [{ lat: 50.795, lon: 16.284, legIndex: 0 }],
   sortOrder: 7,
   createdAt: 1,
   updatedAt: 2,
@@ -1122,6 +1205,12 @@ assert.equal(
     true,
     "frontend zachowuje oznaczenie przystanku obsługiwanego tylko wybranymi kursami",
   );
+  assert.deepEqual(
+    list.routes[0].viaPoints,
+    routeFixture.viaPoints,
+    "frontend wczytuje osobne punkty pośrednie OSRM",
+  );
+  assert.equal(list.routes[0].points.length, 2, "wczytane via nie trafiają do listy przystanków");
   assert.equal(
     list.routes[0].status,
     NEW_ROUTE_STATUS,
@@ -1167,13 +1256,22 @@ assert.equal(
   );
   assert.equal(unauthorized.state, "unauthorized");
 
+  let saveRequestBody: Record<string, unknown> | undefined;
   const savedRoute = await saveNewRoute(
     "/api/new-routes",
-    { line: "30", points: routeFixture.points },
+    { line: "30", points: routeFixture.points, viaPoints: routeFixture.viaPoints },
     "dobry",
-    async () => new Response(JSON.stringify({ ok: true, route: routeFixture }), { status: 200 }),
+    async (_input, init) => {
+      saveRequestBody = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ ok: true, route: routeFixture }), { status: 200 });
+    },
   );
   assert.equal(savedRoute.state, "saved");
+  assert.deepEqual(
+    saveRequestBody?.viaPoints,
+    routeFixture.viaPoints,
+    "zapis planisty wysyła viaPoints osobno od points",
+  );
 
   let orderFetchCalled = false;
   const noOrderKey = await saveNewRouteOrder(
@@ -1236,6 +1334,23 @@ assert.equal(
   sanitizeNewRoute({ ...routeFixture, sortOrder: undefined })?.sortOrder,
   0,
   "starsze odpowiedzi bez pola kolejności pozostają zgodne wstecz",
+);
+assert.deepEqual(
+  sanitizeNewRoute({
+    ...routeFixture,
+    viaPoints: [
+      { lat: 50.795, lon: 16.284, legIndex: 0 },
+      { lat: 50.795, lon: 16.284, legIndex: 1 },
+      { lat: 95, lon: 16, legIndex: 0 },
+    ],
+  })?.viaPoints,
+  [{ lat: 50.795, lon: 16.284, legIndex: 0 }],
+  "via poza listą przystanków albo poza zakresem współrzędnych jest odrzucane",
+);
+assert.deepEqual(
+  sanitizeNewRoute({ ...routeFixture, viaPoints: undefined })?.viaPoints,
+  [],
+  "odpowiedzi sprzed dodania via zachowują zgodność wstecz",
 );
 
 console.log(

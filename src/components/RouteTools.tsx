@@ -3,8 +3,38 @@ import type { Adjustment, Coord } from "@/lib/routeDrag";
 import { routeThroughStopsViaOsrm } from "@/lib/routeEditorGeometry";
 import { distanceCoords } from "@/lib/core/spatial";
 import { routeStopAnchors } from "@/lib/routeProgress";
+import type { NewRouteViaPoint } from "@/lib/newRouteGeometry";
 
 type Stop = { name: string; lat?: number; lon?: number };
+
+function interleaveStopVias(
+  stops: readonly { lat: number; lon: number }[],
+  viaPoints: readonly NewRouteViaPoint[],
+): Array<{ lat: number; lon: number }> {
+  const ordered: Array<{ lat: number; lon: number }> = [];
+  for (let index = 0; index < stops.length; index += 1) {
+    ordered.push(stops[index]);
+    if (index >= stops.length - 1) continue;
+    for (const via of viaPoints) {
+      if (via.legIndex === index) ordered.push({ lat: via.lat, lon: via.lon });
+    }
+  }
+  return ordered;
+}
+
+function nearestPathVertex(path: readonly Coord[], target: Coord): number {
+  let nearest = 0;
+  let nearestDistance = Number.POSITIVE_INFINITY;
+  path.forEach((point, index) => {
+    const distance = distanceCoords(target[0], target[1], point[0], point[1]);
+    if (distance < nearestDistance) {
+      nearest = index;
+      nearestDistance = distance;
+    }
+  });
+  return nearest;
+}
+
 export function placeStop<T>(items: T[], item: T, action: string) {
   const next = items.slice();
   if (action === "start") next.splice(0, 1, item);
@@ -78,6 +108,7 @@ export function useRoadEditor(
   items: Stop[],
   path: Coord[] | undefined,
   apply: (p: Coord[]) => void,
+  viaPoints: readonly NewRouteViaPoint[] = [],
 ) {
   const [mode, setMode] = useState(true),
     [action, setAction] = useState("append");
@@ -87,11 +118,18 @@ export function useRoadEditor(
   useEffect(() => {
     commit.current = apply;
   }, [apply]);
-  const signature = JSON.stringify(items.map((s) => [s.lat, s.lon]));
+  const signature = JSON.stringify({
+    stops: items.map((stop) => [stop.lat, stop.lon]),
+    viaPoints: viaPoints.map((via) => [via.lat, via.lon, via.legIndex]),
+  });
   const pending = !!request && mode && items.length >= 2;
   useEffect(() => {
     if (!request || !mode) return;
-    const coords: Coord[] = JSON.parse(signature);
+    const snapshot = JSON.parse(signature) as {
+      stops: Coord[];
+      viaPoints: Array<[number, number, number]>;
+    };
+    const coords = snapshot.stops;
     if (coords.length < 2) {
       setRequest(null);
       setStatus("");
@@ -105,10 +143,12 @@ export function useRoadEditor(
     const abort = new AbortController();
     const timer = setTimeout(async () => {
       const stops = coords.map(([lat, lon]) => ({ lat, lon }));
+      const vias = snapshot.viaPoints.map(([lat, lon, legIndex]) => ({ lat, lon, legIndex }));
+      let routeStops = interleaveStopVias(stops, vias);
       let before: Coord[] = [],
         after: Coord[] = [];
       const drag = request.drag;
-      // Route just the affected leg when pulling a line, leaving other GTFS legs intact.
+      // Route just the affected stop leg when pulling a line, leaving other GTFS legs intact.
       if (drag && drag.stop === undefined) {
         const original = drag.original ?? drag.path;
         // Map drags always provide `vertex`; coordinate lookup keeps adjustments
@@ -139,8 +179,27 @@ export function useRoadEditor(
           const left = right - 1;
           before = left === 0 ? [] : original.slice(0, vertices[left]);
           after = right === stops.length - 1 ? [] : original.slice(vertices[right] + 1);
-          const via = { lat: drag.position[0], lon: drag.position[1] };
-          stops.splice(0, stops.length, stops[left], via, stops[right]);
+          const segmentAnchors = [
+            {
+              point: [stops[left].lat, stops[left].lon] as Coord,
+              pathIndex: vertices[left],
+              order: 0,
+            },
+            ...vias
+              .filter((via) => via.legIndex === left)
+              .map((via, index) => ({
+                point: [via.lat, via.lon] as Coord,
+                pathIndex: nearestPathVertex(original, [via.lat, via.lon]),
+                order: index + 1,
+              })),
+            { point: drag.position, pathIndex: k, order: vias.length + 1 },
+            {
+              point: [stops[right].lat, stops[right].lon] as Coord,
+              pathIndex: vertices[right],
+              order: vias.length + 2,
+            },
+          ].sort((a, b) => a.pathIndex - b.pathIndex || a.order - b.order);
+          routeStops = segmentAnchors.map(({ point }) => ({ lat: point[0], lon: point[1] }));
         } else {
           setStatus("Nie udało się ustalić przystanków trasy. Spróbuj przeliczyć całą trasę.");
           setRequest(null);
@@ -148,7 +207,7 @@ export function useRoadEditor(
         }
       }
       try {
-        const result = await routeThroughStopsViaOsrm(stops, abort.signal);
+        const result = await routeThroughStopsViaOsrm(routeStops, abort.signal);
         if (abort.signal.aborted) return;
         if (!result.totalChunks || result.snappedChunks !== result.totalChunks) throw Error();
         commit.current([...before, ...result.path, ...after]);

@@ -1,4 +1,5 @@
 import { validPath, type Adjustment } from "./routeDrag";
+import type { NewRouteViaPoint } from "./newRouteGeometry";
 /**
  * Planer nowych tras — trasy rysowane przez planistę po przystankach.
  *
@@ -17,6 +18,7 @@ export const NEW_ROUTES_GROUP = "Nowe trasy (nieautoryzowane)";
 export const NEW_ROUTES_NOTICE = "NOWE TRASY, NIEAUTORYZOWANE";
 export const NEW_ROUTE_STATUS = "nieautoryzowana";
 export const NEW_ROUTE_STATUS_LABEL = "Nowa trasa — nieautoryzowana";
+export const MAX_NEW_ROUTE_VIA_POINTS = 200;
 
 /** Punkt trasy = przystanek z bazy (nazwa jest obowiązkowa). */
 export interface NewRoutePoint {
@@ -30,6 +32,8 @@ export interface NewRoutePoint {
 
 export interface NewRouteRecord {
   path?: [number, number][];
+  /** Non-stop coordinates that OSRM must pass through on their stop leg. */
+  viaPoints?: NewRouteViaPoint[];
   slug: string;
   groupName: string;
   line: string;
@@ -44,6 +48,8 @@ export interface NewRouteRecord {
 
 export interface NewRouteDraft {
   path?: [number, number][];
+  /** OSRM routing anchors that are deliberately not included in `points`. */
+  viaPoints?: readonly NewRouteViaPoint[];
   slug?: string;
   line: string;
   label?: string;
@@ -70,10 +76,44 @@ export interface NewRouteListResult {
  * wtedy, gdy planista nie może dodać przystanku.
  */
 export const NEW_ROUTE_POINT_EVENT = "mapa2:new-route-point";
+export const NEW_ROUTE_VIA_POINT_EVENT = "mapa2:new-route-via-point";
 export type NewRoutePreview = Pick<NewRouteRecord, "line" | "points" | "label"> & {
   path?: [number, number][];
+  /** Shown separately from numbered stop markers. */
+  viaPoints?: readonly NewRouteViaPoint[];
   onAdjust?: (change: Adjustment) => void;
 };
+
+export function isNewRouteViaPoint(value: unknown): value is NewRouteViaPoint {
+  if (!value || typeof value !== "object") return false;
+  const entry = value as Record<string, unknown>;
+  const lat = Number(entry.lat);
+  const lon = Number(entry.lon);
+  return (
+    Number.isInteger(entry.legIndex) &&
+    Number(entry.legIndex) >= 0 &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lon) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lon) <= 180
+  );
+}
+
+export function sanitizeNewRouteViaPoints(raw: unknown, stopCount: number): NewRouteViaPoint[] {
+  if (!Array.isArray(raw) || stopCount < 2) return [];
+  const viaPoints: NewRouteViaPoint[] = [];
+  for (const item of raw) {
+    if (!isNewRouteViaPoint(item)) continue;
+    if (item.legIndex >= stopCount - 1) continue;
+    viaPoints.push({
+      lat: Math.round(Number(item.lat) * 1e6) / 1e6,
+      lon: Math.round(Number(item.lon) * 1e6) / 1e6,
+      legIndex: item.legIndex,
+    });
+    if (viaPoints.length >= MAX_NEW_ROUTE_VIA_POINTS) break;
+  }
+  return viaPoints;
+}
 
 export function isNewRoutePoint(value: unknown): value is NewRoutePoint {
   if (!value || typeof value !== "object") return false;
@@ -185,6 +225,7 @@ export function sanitizeNewRoute(raw: unknown): NewRouteRecord | null {
     status: NEW_ROUTE_STATUS,
     points,
     path: validPath(entry.path) ? entry.path : undefined,
+    viaPoints: sanitizeNewRouteViaPoints(entry.viaPoints, points.length),
     sortOrder: Number.isFinite(Number(entry.sortOrder)) ? Number(entry.sortOrder) : 0,
     createdAt: Number(entry.createdAt ?? 0) || 0,
     updatedAt: Number(entry.updatedAt ?? 0) || 0,
@@ -296,6 +337,7 @@ export async function saveNewRoute(
         status: NEW_ROUTE_STATUS,
         points: draft.points,
         path: draft.path,
+        viaPoints: draft.viaPoints ?? [],
       }),
     });
     if (res.status === 401) return { state: "unauthorized" };
