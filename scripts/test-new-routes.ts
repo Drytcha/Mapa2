@@ -43,6 +43,7 @@ import { buildNewRoutePdfData } from "../src/lib/newRoutePdf";
 import { waypointProgress } from "../src/lib/waypointProgress";
 import { getStopNumberBadgeOffsets } from "../src/lib/stopNumberBadges";
 import { buildCourseNavRoute } from "../src/lib/courseNavigation";
+import { SOMETIMES_STOP_LABEL } from "../src/lib/types";
 import {
   SOMETIMES_ROUTE_COLOR,
   splitRouteBySometimesStops,
@@ -116,9 +117,9 @@ assert.deepEqual(
     { path: sometimesRoutePath.slice(1, 4), sometimes: true },
     { path: sometimesRoutePath.slice(3), sometimes: false },
   ],
-  "odcinki wchodzące do i wychodzące z przystanku czasem mają osobny kolor",
+  "odcinki przy przystanku obsługiwanym tylko wybranymi kursami mają osobny kolor",
 );
-assert.equal(SOMETIMES_ROUTE_COLOR, "#c026d3", "kurs dodatkowy ma kontrastowy kolor fioletowy");
+assert.equal(SOMETIMES_ROUTE_COLOR, "#65a30d", "kurs dodatkowy ma kontrastowy kolor jasnozielony");
 
 const unauthorizedRouteNav = buildCourseNavRoute({
   title: "30 · Nowa trasa",
@@ -238,6 +239,12 @@ assert.equal(formatRouteLength(4321), "4,3 km", "polski przecinek dziesiętny");
 // ─────────────────────────── panel i Worker: kontrakt ───────────────────────────
 
 const panel = read("src/components/NewRoutesPanel.tsx");
+assert.equal(
+  SOMETIMES_STOP_LABEL,
+  "Tylko wybranymi kursami",
+  "status jest opisany tylko wybranymi kursami",
+);
+assert.doesNotMatch(panel, /Czasami/, "panel nie pokazuje już etykiety „Czasami”");
 // Komunikat pochodzi ze wspólnej stałej — tekst nie może się rozjechać z API.
 assert.equal(NEW_ROUTES_NOTICE, "NOWE TRASY, NIEAUTORYZOWANE", "wymagany komunikat grupy");
 assert.match(panel, /\{NEW_ROUTES_NOTICE\}/, "panel renderuje ten komunikat, a nie własny tekst");
@@ -275,9 +282,9 @@ assert.match(
 assert.match(
   panel,
   /data-testid="new-route-stop-sometimes"/,
-  "w edytorze nowych tras można oznaczyć przystanek jako czasem",
+  "edytor nowych tras pozwala oznaczyć przystanek obsługiwany tylko wybranymi kursami",
 );
-assert.match(panel, /point\.sometimes &&/, "szczegóły pokazują znacznik czasem");
+assert.match(panel, /point\.sometimes &&/, "szczegóły pokazują znacznik „Tylko wybranymi kursami”");
 assert.match(
   panel,
   /documentContext=\{printData\.documentContext\}/,
@@ -365,23 +372,23 @@ const privateLinesSource = read("src/components/PrivateLines.tsx");
 assert.match(
   privateLinesSource,
   /sometimes: s\.sometimes/,
-  "podgląd zamkniętej bazy linii przekazuje status czasem",
+  "podgląd zamkniętej bazy linii przekazuje status obsługi tylko wybranymi kursami",
 );
 const mapViewSource = read("src/components/MapView.tsx");
 assert.match(
   mapViewSource,
   /fillColor: sometimes[\s\S]{0,180}SOMETIMES_ROUTE_COLOR/,
-  "przystanek czasem używa tego samego wyróżniającego koloru co odcinek dodatkowy",
+  "przystanek obsługiwany tylko wybranymi kursami ma ten sam wyróżniający kolor co odcinek dodatkowy",
 );
 assert.match(
   mapViewSource,
   /const hasSometimesStop = kursowkaOverlay\.stops\.some\(\(stop\) => stop\.sometimes === true\)/,
-  "obecność przystanku czasem uruchamia podział trasy na odcinki",
+  "obecność przystanku obsługiwanego tylko wybranymi kursami uruchamia podział trasy na odcinki",
 );
 assert.match(
   mapViewSource,
   /splitRouteBySometimesStops\(drawable\[0\], kursowkaOverlay\.stops\)/,
-  "mapa dzieli geometrię przy przystankach czasem",
+  "mapa dzieli geometrię przy przystanku obsługiwanym tylko wybranymi kursami",
 );
 assert.match(mapViewSource, /segment\.sometimes \? SOMETIMES_ROUTE_COLOR : color/);
 assert.match(mapViewSource, /splitRouteBySometimesStops\(route\.coords, waypoints\)/);
@@ -391,7 +398,7 @@ assert.match(mapViewSource, /opacity: lineOpacity/);
 assert.match(
   pdfRendererSource,
   /splitRouteBySometimesStops\(route\.coords, waypoints\)/,
-  "PDF dzieli geometrię przy przystankach czasem",
+  "PDF dzieli geometrię przy przystanku obsługiwanym tylko wybranymi kursami",
 );
 assert.match(
   pdfRendererSource,
@@ -401,12 +408,12 @@ assert.match(
 assert.match(
   pdfRendererSource,
   /point\.sometimes\s*\?\s*SOMETIMES_ROUTE_COLOR/,
-  "znacznik czasem w PDF jest czytelny i spójny z kolorem odcinka",
+  "znacznik „Tylko wybranymi kursami” w PDF jest czytelny i spójny z kolorem odcinka",
 );
 assert.match(
   mapViewSource,
   /addStopNumberBadge\(stop, index \+ 1, offsets\[index\], false\)/,
-  "numery przy kolorowych przystankach czasem pozostają czytelne",
+  "numery przy kolorowych przystankach obsługiwanych tylko wybranymi kursami pozostają czytelne",
 );
 
 /*
@@ -653,7 +660,7 @@ const draftBody = {
   assert.equal(
     (createdBody.route.points as Array<{ sometimes?: boolean }>)[1].sometimes,
     true,
-    "Worker zapisuje znacznik przystanku obsługiwanego czasami",
+    "Worker zapisuje znacznik przystanku obsługiwanego tylko wybranymi kursami",
   );
   assert.equal(rows.size, 1, "trasa trafiła do bazy");
 
@@ -795,7 +802,7 @@ const draftBody = {
   assert.equal(
     (bySlugBody.route.points[1] as { sometimes?: boolean }).sometimes,
     true,
-    "link zachowuje status przystanku obsługiwanego czasami",
+    "link zachowuje status przystanku obsługiwanego tylko wybranymi kursami",
   );
 
   // Zły kod: 400, brak trasy: 404.
@@ -904,7 +911,11 @@ assert.deepEqual(
   printData.waypoints.map((point) => point.label),
   ["Mieszka I", "Konopnickiej"],
 );
-assert.equal(printData.waypoints[1].sometimes, true, "PDF zachowuje znacznik przystanku czasem");
+assert.equal(
+  printData.waypoints[1].sometimes,
+  true,
+  "PDF zachowuje znacznik „Tylko wybranymi kursami”",
+);
 assert.equal(printData.documentContext.stopListStyle, "stops");
 assert.equal(printData.documentContext.routeNote, "przez Batorego");
 assert.equal(printData.documentContext.heading, "NOWA TRASA — NIEAUTORYZOWANA");
@@ -1099,7 +1110,7 @@ assert.equal(
   assert.equal(
     list.routes[0].points[1].sometimes,
     true,
-    "frontend zachowuje oznaczenie przystanku obsługiwanego czasami",
+    "frontend zachowuje oznaczenie przystanku obsługiwanego tylko wybranymi kursami",
   );
   assert.equal(
     list.routes[0].status,

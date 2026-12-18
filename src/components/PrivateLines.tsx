@@ -1,4 +1,5 @@
 import CustomStop from "./CustomStop";
+import { SOMETIMES_STOP_LABEL } from "@/lib/types";
 import { useLocalRoutes } from "@/lib/hooks/useLocalRoutes";
 import { useRouteDrafts } from "@/lib/hooks/useRouteDrafts";
 import { validPath } from "@/lib/routeDrag";
@@ -36,10 +37,17 @@ function printLine(p: PrivateLine) {
   const b = t.createTBody();
   p.stops.forEach((s, i) => {
     const row = b.insertRow();
-    for (const v of [String(i + 1), s.name, s.time || "—", s.sometimes ? "Czasami" : "Stała"])
+    for (const v of [
+      String(i + 1),
+      s.name,
+      s.time || "—",
+      s.sometimes ? SOMETIMES_STOP_LABEL : "Stała",
+    ])
       row.insertCell().textContent = v;
   });
-  d.body.append("Czasami – przystanek obsługiwany tylko przez wybrane kursy.");
+  d.body.append(
+    `Znacznik „${SOMETIMES_STOP_LABEL}” oznacza, że przystanek jest obsługiwany tylko na wybranych kursach.`,
+  );
   w.print();
 }
 export default function PrivateLines({
@@ -472,8 +480,8 @@ export default function PrivateLines({
               Drukuj / Zapisz jako PDF
             </button>
             <p>
-              „Czasami” oznacza obsługę tylko na wybranych kursach. Po zmianie kolejności sprawdź
-              godziny.
+              Zaznacz „{SOMETIMES_STOP_LABEL}”, aby oznaczyć obsługę przystanku tylko na wybranych
+              kursach. Po zmianie kolejności sprawdź godziny.
             </p>
             <StopTiles items={draft.stops} onChange={edit}>
               {(s, i) => (
@@ -501,7 +509,7 @@ export default function PrivateLines({
                         )
                       }
                     />{" "}
-                    Czasami
+                    {SOMETIMES_STOP_LABEL}
                   </label>
                   {i > 0 && i < draft.stops.length - 1 && (
                     <>

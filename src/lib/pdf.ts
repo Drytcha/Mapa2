@@ -17,6 +17,7 @@ import {
 } from "./printLayout";
 import { TILES } from "./services";
 import { SOMETIMES_ROUTE_COLOR, splitRouteBySometimesStops } from "./sometimesRouteSegments";
+import { SOMETIMES_STOP_LABEL } from "./types";
 import type { BrigadeInfo, ProfileMetrics, RouteData, VehicleId, Waypoint } from "./types";
 import { printKilometres, waypointProgress } from "./waypointProgress";
 
@@ -472,7 +473,7 @@ export async function createRoutePdf(input: PdfInput) {
         value: {
           point,
           index,
-          label: point.sometimes ? `${point.label} · Czasami` : point.label,
+          label: point.sometimes ? `${point.label} · ${SOMETIMES_STOP_LABEL}` : point.label,
         },
         height: rowHeight,
       }));
