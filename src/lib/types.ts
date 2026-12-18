@@ -50,6 +50,9 @@ export interface BrigadeInfo {
   duty: string;
 }
 
+/** User-facing description for a stop served only on selected trips. */
+export const SOMETIMES_STOP_LABEL = "Tylko wybranymi kursami";
+
 export interface Waypoint {
   id: string;
   label: string;

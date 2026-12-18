@@ -8,6 +8,7 @@ import L from "leaflet";
 import { coordKey } from "@/lib/core/spatial";
 import { getStopNumberBadgeOffsets } from "@/lib/stopNumberBadges";
 import { SOMETIMES_ROUTE_COLOR, splitRouteBySometimesStops } from "@/lib/sometimesRouteSegments";
+import { SOMETIMES_STOP_LABEL } from "@/lib/types";
 import { escapeHtml } from "@/lib/core/text";
 import { createDarkTileLayer } from "@/lib/mapTiles";
 import { TILES } from "@/lib/services";
@@ -1024,8 +1025,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     // odcinek do wybranego przystanku rysuje osobna warstwa `courseTarget`.
     // Kadrowanie robi wyłącznie ta warstwa — pełny kurs nie nadpisuje kadru.
     const targetDimmed = Boolean(kursowkaOverlay.courseTarget);
-    // „Czasami” oznacza wariant przejazdu: wyróżniamy odcinki przylegające do
-    // tak oznaczonego przystanku zamiast przygaszać całą trasę.
+    // Przystanek obsługiwany tylko wybranymi kursami wyznacza wariant przejazdu:
+    // wyróżniamy przylegające do niego odcinki zamiast przygaszać całą trasę.
     const hasSometimesStop = kursowkaOverlay.stops.some((stop) => stop.sometimes === true);
     const lineOpacity = targetDimmed ? 0.28 : kursowkaOverlay.course?.approximate ? 0.72 : 0.96;
     const casingOpacity = targetDimmed ? 0.35 : 0.85;
@@ -1174,7 +1175,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           bubblingMouseEvents: false,
         })
           .bindTooltip(
-            `<b>#${stopNum}${sometimes ? " · Czasami" : ""}</b> · ${escapeHtml(stop.name)}`,
+            `<b>#${stopNum}${sometimes ? ` · ${SOMETIMES_STOP_LABEL}` : ""}</b> · ${escapeHtml(stop.name)}`,
             {
               direction: "top",
               offset: [0, -10],

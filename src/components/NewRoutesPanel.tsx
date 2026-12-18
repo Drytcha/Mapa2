@@ -1,4 +1,5 @@
 import CustomStop from "./CustomStop";
+import { SOMETIMES_STOP_LABEL } from "@/lib/types";
 import { useLocalRoutes } from "@/lib/hooks/useLocalRoutes";
 import { useRouteDrafts } from "@/lib/hooks/useRouteDrafts";
 import { validPath } from "@/lib/routeDrag";
@@ -733,7 +734,7 @@ export default function NewRoutesPanel({
                 <span className="min-w-0 flex-1 text-ink">{point.name}</span>
                 {point.sometimes && (
                   <span className="shrink-0 rounded bg-raised px-1.5 py-0.5 text-mini text-mute">
-                    Czasami
+                    {SOMETIMES_STOP_LABEL}
                   </span>
                 )}
               </li>
@@ -883,8 +884,9 @@ export default function NewRoutesPanel({
           </p>
 
           <p className="text-mini">
-            Otwórz opcje przystanku i zaznacz „Czasami”, aby wygasić go na mapie. Przeciągnij numer
-            przystanku lub chwyć linię między przystankami, aby poprawić przebieg.
+            Otwórz opcje przystanku i zaznacz „{SOMETIMES_STOP_LABEL}”, aby wyróżnić odpowiednie
+            odcinki na mapie i w PDF. Przeciągnij numer przystanku lub chwyć linię między
+            przystankami, aby poprawić przebieg.
           </p>
           {draft.points.length >= 2 && (
             <button
@@ -944,7 +946,7 @@ export default function NewRoutesPanel({
                       type="checkbox"
                       className="h-4 w-4 accent-brand"
                       data-testid="new-route-stop-sometimes"
-                      aria-label={`Oznacz przystanek ${point.name} jako obsługiwany czasami`}
+                      aria-label={`Oznacz przystanek ${point.name}: ${SOMETIMES_STOP_LABEL}`}
                       checked={point.sometimes === true}
                       onChange={() => {
                         setUndo(draft);
@@ -958,7 +960,7 @@ export default function NewRoutesPanel({
                         }));
                       }}
                     />
-                    Czasami
+                    {SOMETIMES_STOP_LABEL}
                   </label>
                   {index > 0 && index < draft.points.length - 1 && (
                     <div className="flex w-full justify-end gap-3 text-mini text-brand-ink">

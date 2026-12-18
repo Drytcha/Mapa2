@@ -1,7 +1,7 @@
 import { cumulativeRouteMeters, pointToSegmentMeters } from "./core/spatial";
 
 /** Bright accent used for route sections served only on selected runs. */
-export const SOMETIMES_ROUTE_COLOR = "#c026d3";
+export const SOMETIMES_ROUTE_COLOR = "#65a30d";
 
 export interface RouteServiceStop {
   lat: number;

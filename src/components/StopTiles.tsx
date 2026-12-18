@@ -16,6 +16,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Ellipsis } from "lucide-react";
+import { SOMETIMES_STOP_LABEL } from "@/lib/types";
 
 function Tile({
   id,
@@ -66,7 +67,11 @@ function Tile({
           {name}
         </span>
         {sometimes && (
-          <span className="shrink-0 text-brand-ink" title="Czasami" aria-label="Czasami">
+          <span
+            className="shrink-0 text-brand-ink"
+            title={SOMETIMES_STOP_LABEL}
+            aria-label={SOMETIMES_STOP_LABEL}
+          >
             *
           </span>
         )}
