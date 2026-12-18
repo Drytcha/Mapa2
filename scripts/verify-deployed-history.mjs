@@ -33,6 +33,19 @@ async function describeAnalyticsPanel(page, problems = []) {
       panel: box(document.querySelector('[data-testid="analytics-panel"]')),
       tabs: box(document.querySelector('[data-testid="analytics-tabs"]')),
       scroll: box(document.querySelector('[data-testid="analytics-scroll"]')),
+      historyEmpty:
+        document.querySelector('[data-testid="analytics-history-empty"]')?.innerText ?? null,
+      historyHourlyObservations:
+        document.querySelector('[data-testid="analytics-history-empty"]')?.dataset
+          .hourlyObservations ??
+        document.querySelector('[data-testid="history-data-quality"]')?.innerText ??
+        null,
+      historyKpi:
+        document.querySelector('[data-testid="analytics-history-kpi"]')?.innerText ?? null,
+      hourlyChart: box(document.querySelector('[data-testid="history-hourly-chart"]')),
+      hourlyChartPoints: document.querySelectorAll(
+        '[data-testid="history-hourly-chart"] rect[role="button"]',
+      ).length,
       error: error ? error.innerText.slice(0, 200) : null,
     });
   }, problems);
@@ -135,7 +148,10 @@ async function openMobileMenu(page) {
 }
 
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 900 },
+    timezoneId: "Europe/Warsaw",
+  });
   const desktopProblems = [];
   page.on("pageerror", (error) =>
     desktopProblems.push(`pageerror: ${error.message.slice(0, 160)}`),
@@ -266,7 +282,25 @@ try {
   }
   if ((await page.getByLabel("Wybierz pojazd do analizy").count()) !== 0)
     throw new Error("Zduplikowany wybór autobusu w analityce");
-  const chartSvg = page.locator('[data-testid="history-hourly-chart"] svg');
+  // Wykres sprawdzamy dla całej retencji, a nie tylko ostatnich 7 dni: cron
+  // może nie zapisać kursów w każdym tygodniu. Nadal wymagamy prawdziwej próbki.
+  await page.getByRole("button", { name: "30 dni", exact: true }).click();
+  const chartSection = page.getByTestId("history-hourly-chart");
+  try {
+    await chartSection.waitFor({ state: "visible", timeout: 10_000 });
+  } catch {
+    throw new Error(
+      `Wykres godzinowy nie został wyrenderowany w zakresie 30 dni: ${await describeAnalyticsPanel(page, desktopProblems)}`,
+    );
+  }
+  const chartSvg = chartSection.locator("svg");
+  try {
+    await chartSvg.waitFor({ state: "visible", timeout: 10_000 });
+  } catch {
+    throw new Error(
+      `Sekcja wykresu nie zawiera widocznego SVG: ${await describeAnalyticsPanel(page, desktopProblems)}`,
+    );
+  }
   const chartBox = await chartSvg.boundingBox();
   if (!chartBox || chartBox.width < 1100 || chartBox.height > 285)
     throw new Error(`Nieprawidłowy rozmiar wykresu: ${JSON.stringify(chartBox)}`);
@@ -274,24 +308,29 @@ try {
   for (let hour = 0; hour < 24; hour++)
     if (!hourLabels.includes(`${String(hour).padStart(2, "0")}:00`))
       throw new Error(`Brak etykiety godziny ${hour}`);
-  const hourlyPoint = page
-    .locator('[data-testid="history-hourly-chart"] rect[role="button"]')
-    .first();
-  if (await hourlyPoint.count()) {
-    await hourlyPoint.hover();
-    const detail = page.getByTestId("history-hour-details");
-    await detail.waitFor({ state: "visible", timeout: 10_000 });
-    const text = await detail.innerText();
-    for (const part of ["Średnia:", "90% w granicach:", "Punktualnie:", "Obserwacje:"])
-      if (!text.includes(part)) throw new Error(`Brak danych na wykresie: ${part}`);
+  const hourlyPoints = chartSection.locator('rect[role="button"]');
+  if (!(await hourlyPoints.count())) {
+    throw new Error(
+      `Wykres godzinowy nie zawiera obserwacji w zakresie 30 dni: ${await describeAnalyticsPanel(page, desktopProblems)}`,
+    );
+  }
+  const hourlyPoint = hourlyPoints.first();
+  await hourlyPoint.hover();
+  const detail = page.getByTestId("history-hour-details");
+  await detail.waitFor({ state: "visible", timeout: 10_000 });
+  const text = await detail.innerText();
+  for (const part of ["Średnia:", "90% w granicach:", "Punktualnie:", "Obserwacje:"])
+    if (!text.includes(part)) throw new Error(`Brak danych na wykresie: ${part}`);
+  if (await page.getByTestId("analytics-history-kpi").count()) {
     const bars = page.locator('[data-testid="history-lines-table"] [role="img"]');
     if (!(await bars.count())) throw new Error("Brak pasków opóźnienia linii");
-    console.log("OK: wykres pokazuje szczegóły godziny i paski opóźnień");
   }
+  console.log("OK: wykres pokazuje szczegóły godziny i dostępne paski opóźnień");
   const mobile = await browser.newPage({
     viewport: { width: 390, height: 844 },
     isMobile: true,
     hasTouch: true,
+    timezoneId: "Europe/Warsaw",
   });
   await mobile.addInitScript(usePlannerRole);
   await mobile.goto("https://mapa2.xdrytcha.workers.dev/", {

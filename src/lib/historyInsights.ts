@@ -8,6 +8,17 @@ import {
 } from "./analyticsHistoryStore";
 import { foldPolish, isPlannerOnlyLine } from "./core/text";
 
+/**
+ * Godzinowe pomiary mogą istnieć niezależnie od podsumowań kursów. Nie ukrywaj
+ * wykresów w takim zakresie: HistoryCharts potrafi pokazać same obserwacje godzinowe.
+ */
+export function hasHistoryChartData(
+  records: readonly HistoricalTripRecord[],
+  hourly: readonly HourlyObservation[],
+): boolean {
+  return records.length > 0 || hourly.length > 0;
+}
+
 /** Ostatnia obserwacja danego wozu; pojazdy widoczne teraz nie są oznaczane jako offline. */
 export function findOfflineVehicles(
   records: readonly HistoricalTripRecord[],
