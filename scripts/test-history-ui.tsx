@@ -4,6 +4,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import HistoryCharts from "../src/components/HistoryCharts";
 import HistoryHeatmap from "../src/components/HistoryHeatmap";
+import { hasHistoryChartData } from "../src/lib/historyInsights";
 import StopDelayList from "../src/components/StopDelayList";
 import TripStopTimeline, {
   pairTripStops,
@@ -92,6 +93,40 @@ assert.match(
 assert.match(chart, /Opóźnienie 4–9 min: 1 obserwacji/);
 assert.match(chart, /Opóźnienie 1–3 min \(w normie\)/);
 assert.match(chart, /role="button"/);
+const hourlySample = {
+  dateId: record.dateId,
+  hour: 9,
+  line: "7",
+  vehicleId: "10",
+  delayMin: 4,
+  observedMs: now,
+};
+assert.equal(
+  hasHistoryChartData([], []),
+  false,
+  "nie pokazuj wykresów, gdy brak obu rodzajów danych",
+);
+assert.equal(
+  hasHistoryChartData([], [hourlySample]),
+  true,
+  "same obserwacje godzinowe wystarczają do pokazania wykresu",
+);
+assert.equal(hasHistoryChartData([record], []), true);
+const hourlyOnlyChart = renderToStaticMarkup(
+  <HistoryCharts
+    records={[]}
+    hourlyRecords={[hourlySample]}
+    days={7}
+    line="all"
+    timeOfDay="all"
+    selectedHour={null}
+    onSelectHour={() => {}}
+    onSelectLine={() => {}}
+    onSelectDay={() => {}}
+  />,
+);
+assert.match(hourlyOnlyChart, /data-testid="history-hourly-chart"/);
+assert.match(hourlyOnlyChart, /09:00, średnie opóźnienie 4 min, 90% w granicach 4 min/);
 const heatmap = renderToStaticMarkup(
   <HistoryHeatmap
     samples={[
@@ -252,6 +287,13 @@ assert.match(
 );
 assert.match(vehicleHistorySource, /Szacunkowo dopasowany kurs rozkładowy/);
 const analyticsSource = readFileSync("src/components/AnalyticsPanel.tsx", "utf8");
+assert.match(analyticsSource, /hasHistoryChartData\(historyChartRecords, historyHeatmapSamples\)/);
+assert.match(analyticsSource, /data-testid="analytics-history-empty"/);
+assert.match(analyticsSource, /history-empty-hourly-count/);
+assert.match(
+  analyticsSource,
+  /data-testid="analytics-history-empty"[\s\S]*?\{historyCharts\}[\s\S]*?\{historyHeatmap\}/,
+);
 assert.match(analyticsSource, /delayTone\(live\.highestDelay\.delayMin\)/);
 assert.match(analyticsSource, /delayTone\(live\.lowestDelay\.delayMin\)/);
 assert.match(analyticsSource, /delayTone\(delayMin\)/);

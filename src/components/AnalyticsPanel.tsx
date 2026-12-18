@@ -26,7 +26,11 @@ import {
   type HourlyObservation,
   type HistoricalTripRecord,
 } from "@/lib/analyticsHistoryStore";
-import { mergeHourlyObservations, filterHistoryVehicle } from "@/lib/historyInsights";
+import {
+  mergeHourlyObservations,
+  filterHistoryVehicle,
+  hasHistoryChartData,
+} from "@/lib/historyInsights";
 import { HISTORY_HOUR_PRESETS, matchesHistoryRange, validHistoryRange } from "@/lib/historyRange";
 import { isPlannerOnlyLine } from "@/lib/core/text";
 import { cn } from "@/utils/cn";
@@ -475,6 +479,38 @@ export default function AnalyticsPanel({
       }),
     [hourRecords, selectedLine],
   );
+  const historyChartRecords = useMemo(
+    () => scopedRecords.filter((record) => selectedLine === "all" || record.line === selectedLine),
+    [scopedRecords, selectedLine],
+  );
+  const historyHeatmapSamples = useMemo(
+    () => scopedHours.filter((sample) => selectedLine === "all" || sample.line === selectedLine),
+    [scopedHours, selectedLine],
+  );
+  const historyCharts = hasHistoryChartData(historyChartRecords, historyHeatmapSamples) ? (
+    <HistoryCharts
+      records={historyChartRecords}
+      hourlyRecords={historyHeatmapSamples}
+      days={MAX_HISTORY_DAYS}
+      line={selectedLine}
+      timeOfDay="all"
+      onSelectLine={(line) => {
+        setSelectedLine(line);
+        setSelectedHour(null);
+        scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      }}
+      onSelectDay={(date) => {
+        setDaysRange(null);
+        setFromDate(date);
+        setToDate(date);
+        setSelectedHour(null);
+        scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      }}
+      selectedHour={selectedHour}
+      onSelectHour={setSelectedHour}
+    />
+  ) : null;
+  const historyHeatmap = <HistoryHeatmap samples={historyHeatmapSamples} />;
 
   const toggleSort = (col: SortCol) => {
     if (sortCol === col) setSortAsc((prev) => !prev);
@@ -1022,21 +1058,27 @@ export default function AnalyticsPanel({
                 Ładowanie historii…
               </div>
             ) : history.totalTrips === 0 ? (
-              <div className="rounded-xl border border-line bg-surface p-5 text-center">
-                <BarChart3 className="mx-auto h-7 w-7 text-mute/60" />
-                <p className="mt-2 text-2sm font-bold text-ink">
-                  Brak zapisów historii w wybranym okresie
-                </p>
-                <p className="mt-1 text-mini text-mute">
-                  Aplikacja automatycznie zapisuje obserwacje GPS z mapy (retencja do{" "}
-                  {MAX_HISTORY_DAYS} dni) podczas korzystania z podglądu na żywo.
-                </p>
-                <HistoryHeatmap
-                  samples={scopedHours.filter(
-                    (sample) => selectedLine === "all" || sample.line === selectedLine,
-                  )}
-                />
-              </div>
+              <>
+                <div
+                  className="rounded-xl border border-line bg-surface p-5 text-center"
+                  data-testid="analytics-history-empty"
+                  data-hourly-observations={historyHeatmapSamples.length}
+                >
+                  <BarChart3 className="mx-auto h-7 w-7 text-mute/60" />
+                  <p className="mt-2 text-2sm font-bold text-ink">
+                    Brak zapisów kursów dla wybranych filtrów
+                  </p>
+                  <p className="mt-1 text-mini text-mute">
+                    Aplikacja automatycznie zapisuje obserwacje GPS z mapy (retencja do{" "}
+                    {MAX_HISTORY_DAYS} dni) podczas korzystania z podglądu na żywo.
+                  </p>
+                  <p className="mt-1 text-mini text-mute" data-testid="history-empty-hourly-count">
+                    Dostępne obserwacje godzinowe: {historyHeatmapSamples.length}
+                  </p>
+                </div>
+                {historyCharts}
+                {historyHeatmap}
+              </>
             ) : (
               <>
                 {/* Punktualność — jedna karta: główna liczba + 4 mierniki + najgorsze przypadki */}
@@ -1172,32 +1214,8 @@ export default function AnalyticsPanel({
                     zapisy mogą zawierać tylko pierwszą i ostatnią obserwację.
                   </p>
                 </details>
-                <HistoryCharts
-                  records={scopedRecords}
-                  hourlyRecords={scopedHours}
-                  days={MAX_HISTORY_DAYS}
-                  line={selectedLine}
-                  timeOfDay="all"
-                  onSelectLine={(line) => {
-                    setSelectedLine(line);
-                    setSelectedHour(null);
-                    scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                  onSelectDay={(date) => {
-                    setDaysRange(null);
-                    setFromDate(date);
-                    setToDate(date);
-                    setSelectedHour(null);
-                    scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                  selectedHour={selectedHour}
-                  onSelectHour={setSelectedHour}
-                />
-                <HistoryHeatmap
-                  samples={scopedHours.filter(
-                    (sample) => selectedLine === "all" || sample.line === selectedLine,
-                  )}
-                />
+                {historyCharts}
+                {historyHeatmap}
               </>
             )}
             {/* Filtr musi pozostać dostępny także wtedy, gdy wybrany wóz nie ma kursów. */}

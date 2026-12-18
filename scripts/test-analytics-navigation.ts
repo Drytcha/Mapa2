@@ -195,6 +195,10 @@ assert.match(
 );
 assert.match(verifySource, /async function openDesktopAnalytics/);
 assert.match(verifySource, /await openDesktopAnalytics\(page, desktopProblems\)/);
+assert.match(verifySource, /30 dni/);
+assert.match(verifySource, /timezoneId: "Europe\/Warsaw"/);
+assert.match(verifySource, /Wykres godzinowy nie zawiera obserwacji w zakresie 30 dni/);
+assert.match(verifySource, /if \(!\(await hourlyPoints\.count\(\)\)\)/);
 assert.match(verifySource, /desktopProblems\.push\(`pageerror:/);
 // Ta sama pułapka dotyczy telefonu: po wdrożeniu przycisk menu potrafi nie
 // pojawić się w 30 s (dwa nieudane runy na `main`, 8.12.2026), więc ścieżka
