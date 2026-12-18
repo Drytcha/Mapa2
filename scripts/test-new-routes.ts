@@ -440,8 +440,18 @@ assert.match(
 );
 assert.match(
   app,
-  /sidebarView === "newRoutes" &&\s*\(newRoutePick \|\| newRouteOverlayState\)/,
-  "zamknięcie listy przystanków nie ukrywa przebiegu nowej trasy na mapie",
+  /const mapOverlay = newRouteViewActive \? newRouteOverlayState : overlayWithTarget/,
+  "widok nowych tras nie pokazuje poprzedniej kursówki pod przebiegiem OSRM",
+);
+assert.match(
+  app,
+  /route=\{newRouteViewActive \? EMPTY_ROUTE : activeRoute\}/,
+  "widok nowych tras ukrywa poprzednią główną trasę planera",
+);
+assert.match(
+  app,
+  /waypoints=\{isPlanner && !newRouteViewActive \? waypoints : \[\]\}/,
+  "widok nowych tras ukrywa stare punkty planera, ale zachowuje punkty nowej nakładki",
 );
 assert.match(app, /buildNewRouteOverlay/, "trasa jest rysowana istniejącą nakładką mapy");
 assert.match(app, /onSimulateRoute=\{handleSimulateNewRoute\}/);

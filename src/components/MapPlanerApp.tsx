@@ -91,6 +91,7 @@ import {
   type SavedBrigadePlan,
 } from "@/lib/brigade";
 import {
+  EMPTY_ROUTE,
   createEmptyWaypoint,
   createInitialWaypoints,
   DEFAULT_BUS_SPEED,
@@ -2248,14 +2249,11 @@ function MapPlanerWorkspace() {
     [kursowkaOverlay, courseRouteTarget],
   );
   /**
-   * Nakładka pokazywana na mapie: podgląd nowej trasy albo kursówka. Nowa trasa
-   * ma pierwszeństwo, gdy użytkownik jest w jej widoku; zamknięcie listy nie może
-   * ukryć przebiegu, a kursówka z poprzedniego kliknięcia nie może go przysłaniać.
+   * Podgląd nowych tras jest osobną warstwą. Nie pokazujemy pod nim poprzedniej
+   * kursówki ani głównej trasy planera — ich linie i punkty nakładały się na OSRM.
    */
-  const mapOverlay =
-    sidebarView === "newRoutes" && (newRoutePick || newRouteOverlayState)
-      ? newRouteOverlayState
-      : overlayWithTarget;
+  const newRouteViewActive = sidebarView === "newRoutes";
+  const mapOverlay = newRouteViewActive ? newRouteOverlayState : overlayWithTarget;
   /**
    * Stabilna referencja jest tu istotna: panel odpala dopasowanie trasy
    * w efekcie zależnym od tej funkcji, więc nowa funkcja przy każdym renderze
@@ -2726,8 +2724,8 @@ function MapPlanerWorkspace() {
           >
             <MapView
               ref={setMapHandle}
-              route={activeRoute}
-              waypoints={isPlanner ? waypoints : []}
+              route={newRouteViewActive ? EMPTY_ROUTE : activeRoute}
+              waypoints={isPlanner && !newRouteViewActive ? waypoints : []}
               mapStyle={mapStyle}
               theme={theme}
               fitNonce={fitNonce}

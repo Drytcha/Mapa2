@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import NewRoutesPanel from "../src/components/NewRoutesPanel";
 import CourseNavigationHud from "../src/components/CourseNavigationHud";
 import { NEW_ROUTE_POINT_EVENT } from "../src/lib/newRoutes";
+import { routeSegmentViaOsrm } from "../src/lib/routeEditorGeometry";
 import { buildCourseNavRoute, evaluateCourseNavigation } from "../src/lib/courseNavigation";
 vi.mock("../src/lib/engine/gtfsStore", () => ({
   normalizeStopName: (s: string) => s.toLowerCase(),
@@ -112,10 +113,10 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
                     [16, 51],
                   ]
                 : [
-                    [16.1, 50.105],
+                    [16.1, 50.1],
                     [16.2, 50.5],
-                    [16, 51.005],
-                    [16, 50.005],
+                    [16, 51],
+                    [16, 50],
                   ],
             },
           },
@@ -215,6 +216,46 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
   } finally {
     await act(async () => root.unmount());
     el.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("OSRM keeps every requested stop as an ordered route point", async () => {
+  const stops: [number, number][] = [
+    [50.75, 16.25],
+    [50.76, 16.26],
+    [50.77, 16.27],
+  ];
+  const osrm = vi.fn(async () =>
+    Response.json({
+      code: "Ok",
+      routes: [
+        {
+          geometry: {
+            coordinates: [
+              [16.25005, 50.75],
+              [16.255, 50.755],
+              [16.2601, 50.76],
+              [16.265, 50.765],
+              [16.27005, 50.77],
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  vi.stubGlobal("fetch", osrm);
+  try {
+    const result = await routeSegmentViaOsrm(stops);
+    expect(result.snapped).toBe(true);
+    expect(result.path[0]).toEqual(stops[0]);
+    expect(result.path.at(-1)).toEqual(stops.at(-1));
+    for (const stop of stops) expect(result.path).toContainEqual(stop);
+    expect(osrm).toHaveBeenCalledWith(
+      expect.stringContaining("radiuses=150;150;150"),
+      expect.anything(),
+    );
+  } finally {
     vi.unstubAllGlobals();
   }
 });

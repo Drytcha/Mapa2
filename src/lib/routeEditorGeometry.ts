@@ -305,6 +305,90 @@ interface OsrmRouteJson {
   }>;
 }
 
+const MAX_OSRM_WAYPOINT_GAP_METERS = 150;
+
+/** Put every requested waypoint on the returned road geometry, in route order. */
+function anchorPathAtWaypoints(
+  path: readonly LatLng[],
+  waypoints: readonly LatLng[],
+): LatLng[] | null {
+  if (path.length < 2 || waypoints.length < 2) return null;
+
+  const firstGap = distanceCoords(path[0][0], path[0][1], waypoints[0][0], waypoints[0][1]);
+  const last = path[path.length - 1];
+  const lastWaypoint = waypoints[waypoints.length - 1];
+  const lastGap = distanceCoords(last[0], last[1], lastWaypoint[0], lastWaypoint[1]);
+  if (firstGap > MAX_OSRM_WAYPOINT_GAP_METERS || lastGap > MAX_OSRM_WAYPOINT_GAP_METERS) {
+    return null;
+  }
+
+  const anchors: Array<{ segment: number; t: number; point: LatLng; waypoint: LatLng }> = [];
+  let minimumProgress = 0;
+  for (let waypointIndex = 1; waypointIndex < waypoints.length - 1; waypointIndex += 1) {
+    const waypoint = waypoints[waypointIndex];
+    let best: { segment: number; t: number; progress: number; distance: number } | null = null;
+    for (let segment = Math.floor(minimumProgress); segment < path.length - 1; segment += 1) {
+      const start = path[segment];
+      const end = path[segment + 1];
+      const projection = pointToSegmentMeters(
+        waypoint[0],
+        waypoint[1],
+        start[0],
+        start[1],
+        end[0],
+        end[1],
+      );
+      const progress = segment + projection.t;
+      if (progress + 1e-8 < minimumProgress) continue;
+      if (!best || projection.distance < best.distance) {
+        best = { segment, t: projection.t, progress, distance: projection.distance };
+      }
+    }
+    if (!best || best.distance > MAX_OSRM_WAYPOINT_GAP_METERS) return null;
+    const start = path[best.segment];
+    const end = path[best.segment + 1];
+    anchors.push({
+      segment: best.segment,
+      t: best.t,
+      point: [start[0] + (end[0] - start[0]) * best.t, start[1] + (end[1] - start[1]) * best.t],
+      waypoint,
+    });
+    minimumProgress = best.progress;
+  }
+
+  const result: LatLng[] = [roundCoord(waypoints[0])];
+  const append = (point: LatLng) => {
+    const rounded = roundCoord(point);
+    const previous = result[result.length - 1];
+    if (!previous || distanceCoords(previous[0], previous[1], rounded[0], rounded[1]) >= 0.5) {
+      result.push(rounded);
+    }
+  };
+  const appendWaypoint = (point: LatLng) => {
+    const rounded = roundCoord(point);
+    const previous = result[result.length - 1];
+    if (previous && distanceCoords(previous[0], previous[1], rounded[0], rounded[1]) < 0.5) {
+      result[result.length - 1] = rounded;
+    } else {
+      result.push(rounded);
+    }
+  };
+
+  append(path[0]);
+  let anchorIndex = 0;
+  for (let segment = 0; segment < path.length - 1; segment += 1) {
+    while (anchors[anchorIndex]?.segment === segment) {
+      const anchor = anchors[anchorIndex++];
+      append(anchor.point);
+      appendWaypoint(anchor.waypoint);
+      append(anchor.point);
+    }
+    append(path[segment + 1]);
+  }
+  appendWaypoint(lastWaypoint);
+  return result.length >= 2 ? result : null;
+}
+
 /**
  * Routes an ordered list of waypoints along real streets via OSRM.
  * Falls back cleanly to the input waypoints if OSRM is unavailable or cannot route a leg.
@@ -317,7 +401,8 @@ export async function routeSegmentViaOsrm(
   if (clean.length < 2) return { path: clean, snapped: false };
 
   const coordsStr = clean.map(([lat, lon]) => `${lon.toFixed(6)},${lat.toFixed(6)}`).join(";");
-  const url = `${BUS_ROUTING_URL}/route/v1/driving/${coordsStr}?overview=full&geometries=geojson&steps=false&alternatives=false&continue_straight=true`;
+  const radiuses = clean.map(() => MAX_OSRM_WAYPOINT_GAP_METERS).join(";");
+  const url = `${BUS_ROUTING_URL}/route/v1/driving/${coordsStr}?overview=full&geometries=geojson&steps=false&alternatives=false&continue_straight=true&radiuses=${radiuses}`;
 
   try {
     const routed = await withRoutingSlot(async () => {
@@ -331,7 +416,8 @@ export async function routeSegmentViaOsrm(
         const data = (await res.json()) as OsrmRouteJson;
         const coords = data.routes?.[0]?.geometry?.coordinates;
         if (data.code !== "Ok" || !coords || coords.length < 2) return null;
-        return sanitizePath(coords.map(([lon, lat]) => [lat, lon] as LatLng));
+        const roadPath = sanitizePath(coords.map(([lon, lat]) => [lat, lon] as LatLng));
+        return anchorPathAtWaypoints(roadPath, clean);
       } finally {
         clearTimeout(timer);
         signal?.removeEventListener("abort", abort);
