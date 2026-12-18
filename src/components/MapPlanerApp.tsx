@@ -31,7 +31,7 @@ import type {
 import type { LineEditorMapHandlers } from "./LineRouteEditorPanel";
 import type { CustomGtfsResumeTarget } from "./CustomGtfsBuilderDialog";
 import type { NewRoutePreview } from "@/lib/newRoutes";
-import { NEW_ROUTE_POINT_EVENT } from "@/lib/newRoutes";
+import { NEW_ROUTE_POINT_EVENT, NEW_ROUTE_VIA_POINT_EVENT } from "@/lib/newRoutes";
 import type { CustomGtfsMapSession } from "./CustomGtfsMapDrawToolbar";
 import MapInfoSidebar from "./MapInfoSidebar";
 import { useUserLocation } from "@/lib/useUserLocation";
@@ -266,6 +266,7 @@ function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverl
       sequence: index + 1,
       sometimes: point.sometimes,
     })),
+    viaPoints: route.viaPoints ?? [],
     // Trasa nie ma rozkładu, więc nie udajemy kursu z godzinami.
     estimated: !route.path,
     simulationOnly: true,
@@ -385,16 +386,20 @@ function MapPlanerWorkspace() {
   const [editingOnMap, setEditingOnMap] = useState(false);
   const [customStopName, setCustomStopName] = useState("");
   const [pickingStops, setNewRoutePick] = useState(false);
+  const [pickingRouteVias, setNewRouteViaPick] = useState(false);
   const mapSidebarOpen = useSidebarNavigation((state) => state.open);
   const sidebarView = useSidebarNavigation((state) => state.view);
   const newRoutePick = pickingStops && isPlanner && mapSidebarOpen && sidebarView === "newRoutes";
+  const newRouteViaPick =
+    pickingRouteVias && isPlanner && mapSidebarOpen && sidebarView === "newRoutes";
   useEffect(() => {
     if (!newRoutePick) setCustomStopName("");
     if (!isPlanner || sidebarView !== "newRoutes" || !mapSidebarOpen) {
       setNewRoutePick(false);
+      setNewRouteViaPick(false);
       setEditingOnMap(false);
     }
-  }, [isPlanner, sidebarView, mapSidebarOpen, newRoutePick]);
+  }, [isPlanner, sidebarView, mapSidebarOpen, newRoutePick, newRouteViaPick]);
   const [plannerLoginOpen, setPlannerLoginOpen] = useState(false);
 
   // Keep self-contained panels in the URL, including reload and browser back/forward.
@@ -1762,6 +1767,10 @@ function MapPlanerWorkspace() {
     },
     [customStopName, showToast],
   );
+  const createNewRouteVia = (lat: number, lon: number) => {
+    window.dispatchEvent(new CustomEvent(NEW_ROUTE_VIA_POINT_EVENT, { detail: { lat, lon } }));
+    setNewRouteViaPick(false);
+  };
   const handleNewRouteStopClick = useCallback(
     (stop: BusStop) => {
       if (!newRoutePick) return false;
@@ -2271,6 +2280,7 @@ function MapPlanerWorkspace() {
       }
       cancelDuty();
       setNewRoutePick(false);
+      setNewRouteViaPick(false);
       setEditingOnMap(false);
       setNewRouteOverlayState(null);
       setKursowkaOverlay(overlay);
@@ -2653,6 +2663,7 @@ function MapPlanerWorkspace() {
     setBusOverlay(false);
     setNewRouteOverlayState(null);
     setNewRoutePick(false);
+    setNewRouteViaPick(false);
     setCourseSidebarOpen(false);
     setCourseTargetStop(null);
     setTripOpen(false);
@@ -2679,10 +2690,11 @@ function MapPlanerWorkspace() {
         event.target.closest("input, textarea, select, [contenteditable=true]")
       )
         return;
-      if (newRoutePick || editingOnMap) {
+      if (newRoutePick || newRouteViaPick || editingOnMap) {
         setEditingOnMap(false);
         event.preventDefault();
         setNewRoutePick(false);
+        setNewRouteViaPick(false);
         return;
       }
       if (tripPick || pickTarget || addMode) {
@@ -2729,19 +2741,22 @@ function MapPlanerWorkspace() {
               mapStyle={mapStyle}
               theme={theme}
               fitNonce={fitNonce}
-              pickMode={Boolean(pickTarget) || addMode || tripPick !== null}
+              pickMode={Boolean(pickTarget) || addMode || tripPick !== null || newRouteViaPick}
               draftMode={addMode}
-              pickingRouteStops={newRoutePick}
+              pickingRouteStops={newRoutePick || newRouteViaPick}
               busStops={mapStops}
               selectedStopId={selectedStop?.id ?? null}
               nearRouteIds={nearRouteIds}
               usedStopKeys={usedStopKeys}
               onBusStopClick={(stop) => {
                 /*
-                 * Planer nowych tras: kliknięty przystanek jest punktem trasy.
-                 * Zdarzenie idzie przez `window`, żeby panel nie musiał
-                 * przeciągać przez całe drzewo referencji do setterów.
+                 * Planer nowych tras: kliknięty przystanek jest punktem trasy,
+                 * chyba że planista wskazuje właśnie osobny punkt dla OSRM.
                  */
+                if (newRouteViaPick) {
+                  createNewRouteVia(stop.lat, stop.lon);
+                  return;
+                }
                 if (handleNewRouteStopClick(stop)) return;
                 if (isPlanner && lineEditorOpen && lineEditorMapState) {
                   if (
@@ -2857,6 +2872,10 @@ function MapPlanerWorkspace() {
               onMarkerDrag={handleMarkerDrag}
               onMapClick={(lat, lon) => {
                 if (editingOnMap) return;
+                if (newRouteViaPick) {
+                  createNewRouteVia(lat, lon);
+                  return;
+                }
                 if (newRoutePick) {
                   if (customStopName) {
                     createStopHere(lat, lon);
@@ -3309,20 +3328,24 @@ function MapPlanerWorkspace() {
             )}
           </div>
 
-          {(newRoutePick || editingOnMap) && !isRailViewport && (
+          {(newRoutePick || newRouteViaPick || editingOnMap) && !isRailViewport && (
             <button
               type="button"
               className="fixed bottom-8 left-1/2 z-[2000] -translate-x-1/2 whitespace-nowrap rounded-xl bg-brand px-4 py-3 text-body font-bold text-on-brand shadow-lg"
               onClick={() => {
                 setEditingOnMap(false);
                 setNewRoutePick(false);
+                setNewRouteViaPick(false);
               }}
             >
               Wróć do trasy · {newRouteOverlayState?.stops.length ?? 0} przyst.
             </button>
           )}
           <MapInfoSidebar
-            open={mapSidebarOpen && (!(newRoutePick || editingOnMap) || isRailViewport)}
+            open={
+              mapSidebarOpen &&
+              (!(newRoutePick || newRouteViaPick || editingOnMap) || isRailViewport)
+            }
             onOpenChange={(nextOpen) => {
               sidebarActions.setOpen(nextOpen);
               if (!nextOpen) {
@@ -3532,16 +3555,25 @@ function MapPlanerWorkspace() {
                     basePath={import.meta.env.BASE_URL}
                     isPlanner={isPlanner}
                     pickActive={newRoutePick}
+                    viaPickActive={newRouteViaPick}
                     onEditMap={() => {
                       setNewRoutePick(false);
+                      setNewRouteViaPick(false);
                       setEditingOnMap(!isRailViewport);
                       mapRef.current?.fitOverlay();
                     }}
                     onPickActiveChange={(active, name) => {
                       setEditingOnMap(false);
+                      setNewRouteViaPick(false);
                       setCustomStopName(name ?? "");
                       setNewRoutePick(active);
                       if (name) showToast(`Wskaż na mapie: ${name}`);
+                    }}
+                    onViaPickActiveChange={(active) => {
+                      setEditingOnMap(false);
+                      setNewRoutePick(false);
+                      setCustomStopName("");
+                      setNewRouteViaPick(active);
                     }}
                     onPreviewRoute={handleNewRoutePreview}
                     onSimulateRoute={handleSimulateNewRoute}

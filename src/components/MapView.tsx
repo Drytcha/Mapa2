@@ -130,6 +130,8 @@ export interface KursowkaShapeOverlay {
     sequence?: number;
     sometimes?: boolean;
   }>;
+  /** Separate, unnumbered routing anchors; they are not bus stops. */
+  viaPoints?: readonly { lat: number; lon: number; legIndex?: number }[];
   /** Present only when previewing one scheduled course, not a whole brigade. */
   course?: CoursePreview;
   /**
@@ -566,7 +568,11 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     const allCoords: [number, number][] =
       targetPath && targetPath.length >= 2
         ? targetPath
-        : [...overlay.polylines.flat(), ...visibleStops];
+        : [
+            ...overlay.polylines.flat(),
+            ...visibleStops,
+            ...(overlay.viaPoints ?? []).map((via): [number, number] => [via.lat, via.lon]),
+          ];
     if (allCoords.length < 2) return;
     const size = map.getSize();
     // Na telefonie trasa musi zmieścić się NAD dolną kartą autobusu, inaczej
@@ -1185,13 +1191,36 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           .addTo(group);
       });
     }
+    (kursowkaOverlay.viaPoints ?? []).forEach((via, index) => {
+      const marker = L.circleMarker([via.lat, via.lon], {
+        pane: "courseStops",
+        radius: 7,
+        weight: 2,
+        color: "#ffffff",
+        fillColor: "#7c3aed",
+        fillOpacity: 1,
+        interactive: !pickingRouteStops,
+        bubblingMouseEvents: false,
+      })
+        .bindTooltip(`<b>Punkt pośredni ${index + 1} · OSRM</b><br>Nie jest przystankiem`, {
+          direction: "top",
+          offset: [0, -9],
+          className: "waypoint-tooltip",
+        })
+        .addTo(group);
+      if (!pickingRouteStops) {
+        marker.on("click", (event) => {
+          if (event.originalEvent) L.DomEvent.stop(event.originalEvent);
+        });
+      }
+    });
     if (
       !pickingRouteStops &&
       !kursowkaOverlay.courseTarget &&
       !(wasEditing && kursowkaOverlay.onAdjust)
     )
       fitOverlayMap();
-    if (kursowkaOverlay.onAdjust && kursowkaOverlay.polylines[0])
+    if (!pickingRouteStops && kursowkaOverlay.onAdjust && kursowkaOverlay.polylines[0])
       return bindRouteDrag(
         L,
         map,

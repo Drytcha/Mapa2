@@ -8,13 +8,133 @@
  * dopasowania do ulic, w ostateczności odcinki proste między przystankami.
  * Trasa „prawie po ulicach” jest lepsza niż brak podglądu.
  */
-import { routeSegmentViaOsrm } from "./routeEditorGeometry";
+import { pointToSegmentMeters } from "./core/spatial";
+import { routeThroughStopsViaOsrm } from "./routeEditorGeometry";
 
 export interface RoutePoint {
   name: string;
   lat: number;
   lon: number;
   stopId?: string | null;
+}
+
+/** A road-routing anchor on the leg after `legIndex`; it is not a bus stop. */
+export interface NewRouteViaPoint {
+  lat: number;
+  lon: number;
+  legIndex: number;
+}
+
+/** Inserts non-stop road anchors between the corresponding ordered stops. */
+export function interleaveRouteViaPoints(
+  points: readonly RoutePoint[],
+  viaPoints: readonly NewRouteViaPoint[] = [],
+): RoutePoint[] {
+  const ordered: RoutePoint[] = [];
+  let viaNumber = 0;
+  for (let index = 0; index < points.length; index += 1) {
+    ordered.push(points[index]);
+    if (index >= points.length - 1) continue;
+    for (const via of viaPoints) {
+      if (via.legIndex !== index) continue;
+      ordered.push({
+        name: `Punkt pośredni ${++viaNumber}`,
+        lat: via.lat,
+        lon: via.lon,
+      });
+    }
+  }
+  return ordered;
+}
+
+/** Finds the stop-to-stop leg closest to a map coordinate. */
+export function nearestRouteLegIndex(
+  points: readonly RoutePoint[],
+  target: { lat: number; lon: number },
+): { legIndex: number; distanceMeters: number } {
+  let legIndex = -1;
+  let distanceMeters = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const start = points[index];
+    const end = points[index + 1];
+    const distance = pointToSegmentMeters(
+      target.lat,
+      target.lon,
+      start.lat,
+      start.lon,
+      end.lat,
+      end.lon,
+    ).distance;
+    if (distance < distanceMeters) {
+      legIndex = index;
+      distanceMeters = distance;
+    }
+  }
+  return { legIndex, distanceMeters };
+}
+
+function occurrenceIndex<T>(items: readonly T[], target: T, occurrence: number): number {
+  let seen = 0;
+  for (let index = 0; index < items.length; index += 1) {
+    if (items[index] !== target) continue;
+    if (seen === occurrence) return index;
+    seen += 1;
+  }
+  return -1;
+}
+
+/**
+ * Keeps via anchors attached to the same stop leg when the stop list is edited.
+ * If a leg is split or reordered, the closest resulting leg is chosen instead
+ * of leaving a via point attached to an unrelated numeric index.
+ */
+export function remapRouteViaPoints(
+  previousStops: readonly RoutePoint[],
+  nextStops: readonly RoutePoint[],
+  viaPoints: readonly NewRouteViaPoint[] = [],
+): NewRouteViaPoint[] {
+  if (nextStops.length < 2) return [];
+  return viaPoints.flatMap((via) => {
+    if (
+      !Number.isInteger(via.legIndex) ||
+      via.legIndex < 0 ||
+      via.legIndex >= previousStops.length - 1
+    )
+      return [];
+    const previousStart = previousStops[via.legIndex];
+    const previousEnd = previousStops[via.legIndex + 1];
+    const startOccurrence = previousStops
+      .slice(0, via.legIndex)
+      .filter((point) => point === previousStart).length;
+    const endOccurrence = previousStops
+      .slice(0, via.legIndex + 1)
+      .filter((point) => point === previousEnd).length;
+    const startIndex = occurrenceIndex(nextStops, previousStart, startOccurrence);
+    const endIndex = occurrenceIndex(nextStops, previousEnd, endOccurrence);
+    const candidateLegs =
+      startIndex >= 0 && endIndex > startIndex
+        ? Array.from({ length: endIndex - startIndex }, (_, offset) => startIndex + offset)
+        : Array.from({ length: nextStops.length - 1 }, (_, index) => index);
+    let nearest = candidateLegs[0] ?? 0;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    for (const index of candidateLegs) {
+      const start = nextStops[index];
+      const end = nextStops[index + 1];
+      const distance = pointToSegmentMeters(
+        via.lat,
+        via.lon,
+        start.lat,
+        start.lon,
+        end.lat,
+        end.lon,
+      ).distance;
+      if (distance < nearestDistance) {
+        nearest = index;
+        nearestDistance = distance;
+      }
+    }
+    return [{ ...via, legIndex: nearest }];
+  });
 }
 
 export function distanceMeters(
@@ -88,22 +208,30 @@ export interface BuiltRoute {
 }
 
 /**
- * Buduje linię trasy. OSRM wołamy raz dla całej listy przystanków; gdy się nie
- * uda, zostają odcinki proste. Timeout i przerwanie są obsługiwane wyżej
- * (`routeSegmentViaOsrm`), więc tutaj nie ma własnego `AbortController`.
+ * Buduje linię przez przystanki i opcjonalne punkty pośrednie OSRM. Długie
+ * trasy są dzielone na fragmenty, a nieudany fragment zostaje linią prostą.
  */
 export async function buildRouteBetweenPoints(
   input: readonly RoutePoint[],
   signal?: AbortSignal,
+  viaPoints: readonly NewRouteViaPoint[] = [],
 ): Promise<BuiltRoute> {
   const points = dedupeRoutePoints(input);
-  const straight = points.map((point): [number, number] => [point.lat, point.lon]);
+  // Keep the source indices intact for leg-bound vias; duplicate stops are
+  // sanitized by the OSRM routing helper after their anchors have been placed.
   if (points.length < 2) {
-    return { path: straight, snapped: false, points, lengthMeters: 0 };
+    const straightStops = points.map((point): [number, number] => [point.lat, point.lon]);
+    return { path: straightStops, snapped: false, points, lengthMeters: 0 };
   }
+  const routingPoints = interleaveRouteViaPoints(input, viaPoints);
+  const straight = routingPoints.map((point): [number, number] => [point.lat, point.lon]);
   try {
-    const { path, snapped } = await routeSegmentViaOsrm(straight, signal);
-    const clean = path.length >= 2 ? path : straight;
+    const result = await routeThroughStopsViaOsrm(
+      routingPoints.map(({ lat, lon }) => ({ lat, lon })),
+      signal,
+    );
+    const clean = result.path.length >= 2 ? result.path : straight;
+    const snapped = result.totalChunks > 0 && result.snappedChunks === result.totalChunks;
     return {
       path: clean,
       snapped,

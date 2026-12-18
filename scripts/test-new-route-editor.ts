@@ -4,7 +4,8 @@ import React, { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import NewRoutesPanel from "../src/components/NewRoutesPanel";
 import CourseNavigationHud from "../src/components/CourseNavigationHud";
-import { NEW_ROUTE_POINT_EVENT } from "../src/lib/newRoutes";
+import { NEW_ROUTE_POINT_EVENT, NEW_ROUTE_VIA_POINT_EVENT } from "../src/lib/newRoutes";
+import { buildRouteBetweenPoints } from "../src/lib/newRouteGeometry";
 import { routeSegmentViaOsrm } from "../src/lib/routeEditorGeometry";
 import { buildCourseNavRoute, evaluateCourseNavigation } from "../src/lib/courseNavigation";
 vi.mock("../src/lib/engine/gtfsStore", () => ({
@@ -47,12 +48,21 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
   const preview = vi.fn();
   function Panel() {
     const [pick, set] = useState(false);
+    const [viaPick, setViaPick] = useState(false);
     return React.createElement(NewRoutesPanel, {
       basePath: "/",
       isPlanner: true,
       pickActive: pick,
+      viaPickActive: viaPick,
       onEditMap: () => {},
-      onPickActiveChange: set,
+      onPickActiveChange: (active: boolean) => {
+        set(active);
+        setViaPick(false);
+      },
+      onViaPickActiveChange: (active: boolean) => {
+        set(false);
+        setViaPick(active);
+      },
       onToast: () => {},
       onPreviewRoute: preview,
     });
@@ -67,6 +77,9 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
         el.querySelector<HTMLButtonElement>(selector)!.click();
       });
     await click("[data-testid=new-route-create]");
+    expect(
+      el.querySelector<HTMLButtonElement>("[data-testid=new-route-via-pick-toggle]")?.disabled,
+    ).toBe(true);
     await act(async () => {
       for (const name of ["A", "B", "A"])
         window.dispatchEvent(
@@ -111,6 +124,7 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
                     [16.1, 50.1],
                     [16.15, 50.3],
                     [16, 51],
+                    [16, 50],
                   ]
                 : [
                     [16.1, 50.1],
@@ -138,23 +152,36 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
       "Szczawno",
       "Rusinów",
     ]);
+    await click("[data-testid=new-route-via-pick-toggle]");
+    expect(
+      el
+        .querySelector<HTMLButtonElement>("[data-testid=new-route-via-pick-toggle]")
+        ?.getAttribute("aria-pressed"),
+    ).toBe("true");
+    await act(async () => {
+      window.dispatchEvent(
+        new CustomEvent(NEW_ROUTE_VIA_POINT_EVENT, { detail: { lat: 50.3, lon: 16.15 } }),
+      );
+    });
+    expect(preview.mock.lastCall?.[0].points).toHaveLength(3);
+    expect(preview.mock.lastCall?.[0].viaPoints).toEqual([{ lat: 50.3, lon: 16.15, legIndex: 0 }]);
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 500));
     });
     expect(osrm).toHaveBeenCalledWith(
       expect.stringContaining(
-        "/route/v1/driving/16.100000,50.100000;16.000000,51.000000;16.000000,50.000000",
+        "/route/v1/driving/16.100000,50.100000;16.150000,50.300000;16.000000,51.000000;16.000000,50.000000",
       ),
       expect.anything(),
     );
-    expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.5, 16.2]);
+    expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.3, 16.15]);
 
     // Dragging the road line must send the moved point back to OSRM as a via
     // waypoint, then replace the visible path with the routed geometry.
     const routedPath = preview.mock.lastCall?.[0].path;
     expect(routedPath).toHaveLength(4);
     osrm.mockClear();
-    const draggedPosition: [number, number] = [50.3, 16.15];
+    const draggedPosition: [number, number] = [50.31, 16.16];
     await act(async () =>
       preview.mock.lastCall?.[0].onAdjust({
         vertex: 1,
@@ -170,7 +197,11 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
       expect.stringContaining("16.150000,50.300000"),
       expect.anything(),
     );
-    expect(preview.mock.lastCall?.[0].path).toHaveLength(4);
+    expect(osrm).toHaveBeenCalledWith(
+      expect.stringContaining("16.160000,50.310000"),
+      expect.anything(),
+    );
+    expect(preview.mock.lastCall?.[0].path).toHaveLength(5);
 
     await byText("Zacznij tutaj");
     expect(preview.mock.lastCall?.[0].points).toHaveLength(2);
@@ -195,14 +226,16 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
     await reopen();
     await byText("Wznów szkic");
     expect(preview.mock.lastCall?.[0].points[0].name).toBe("Nowa pętla");
-    expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.3, 16.15]);
+    expect(preview.mock.lastCall?.[0].viaPoints).toEqual([{ lat: 50.3, lon: 16.15, legIndex: 0 }]);
+    expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.31, 16.16]);
     osrm.mockClear();
     await click("[data-testid=save-local-route]");
     expect(osrm).not.toHaveBeenCalled();
     await reopen();
     await byText("Edytuj · 5");
     expect(preview.mock.lastCall?.[0].points[0].name).toBe("Nowa pętla");
-    expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.3, 16.15]);
+    expect(preview.mock.lastCall?.[0].viaPoints).toEqual([{ lat: 50.3, lon: 16.15, legIndex: 0 }]);
+    expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.31, 16.16]);
     await click("[data-testid=new-route-editor] button");
     await byText("Pokaż kursy");
     await byText("05:00 Rusinów");
@@ -216,6 +249,46 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
   } finally {
     await act(async () => root.unmount());
     el.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("saved new-route previews route through non-stop via points but return only bus stops", async () => {
+  const stops = [
+    { name: "A", lat: 50, lon: 16, stopId: "A" },
+    { name: "B", lat: 50.01, lon: 16.01, stopId: "B" },
+  ];
+  const via = { lat: 50.005, lon: 16.005, legIndex: 0 };
+  const osrm = vi.fn(async () =>
+    Response.json({
+      code: "Ok",
+      routes: [
+        {
+          geometry: {
+            coordinates: [
+              [16, 50],
+              [16.005, 50.005],
+              [16.01, 50.01],
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  vi.stubGlobal("fetch", osrm);
+  try {
+    const built = await buildRouteBetweenPoints(stops, undefined, [via]);
+    expect(osrm).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "/route/v1/driving/16.000000,50.000000;16.005000,50.005000;16.010000,50.010000",
+      ),
+      expect.anything(),
+    );
+    expect(built.points).toEqual(stops);
+    expect(built.points).toHaveLength(2);
+    expect(built.path).toContainEqual([50.005, 16.005]);
+    expect(built.snapped).toBe(true);
+  } finally {
     vi.unstubAllGlobals();
   }
 });

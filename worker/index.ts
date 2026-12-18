@@ -1435,6 +1435,7 @@ export const NEW_ROUTES_STATUS = "nieautoryzowana" as const;
 /** Bez `0/O/1/I/L`, żeby slug dało się przeczytać z ekranu i przepisać. */
 const SLUG_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const MAX_NEW_ROUTE_STOPS = 400;
+const MAX_NEW_ROUTE_VIA_POINTS = 200;
 const MAX_NEW_ROUTE_NAME = 120;
 const MAX_NEW_ROUTE_NOTE = 600;
 const MAX_NEW_ROUTES_RESPONSE = 50;
@@ -1452,6 +1453,8 @@ export interface NewRoutePoint {
 
 export interface NewRouteRecord {
   path?: [number, number][];
+  /** Routing-only anchors; these never appear in the stop list. */
+  viaPoints?: Array<{ lat: number; lon: number; legIndex: number }>;
   slug: string;
   groupName: string;
   line: string;
@@ -1513,15 +1516,43 @@ export function sanitizeNewRoutePoints(raw: unknown): NewRoutePoint[] {
   return points;
 }
 
+export function sanitizeNewRouteViaPoints(
+  raw: unknown,
+  stopCount: number,
+): Array<{ lat: number; lon: number; legIndex: number }> {
+  if (!Array.isArray(raw) || stopCount < 2) return [];
+  const viaPoints: Array<{ lat: number; lon: number; legIndex: number }> = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const entry = item as Record<string, unknown>;
+    const lat = Number(entry.lat);
+    const lon = Number(entry.lon);
+    const legIndex = Number(entry.legIndex);
+    if (!Number.isInteger(legIndex) || legIndex < 0 || legIndex >= stopCount - 1) continue;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+    viaPoints.push({
+      lat: Math.round(lat * 1e6) / 1e6,
+      lon: Math.round(lon * 1e6) / 1e6,
+      legIndex,
+    });
+    if (viaPoints.length >= MAX_NEW_ROUTE_VIA_POINTS) break;
+  }
+  return viaPoints;
+}
+
 export function newRouteRowToRecord(row: Record<string, unknown>): NewRouteRecord {
   let points: NewRoutePoint[] = [];
   let path: [number, number][] | undefined;
+  let viaPoints: Array<{ lat: number; lon: number; legIndex: number }> = [];
   try {
     const data = JSON.parse(String(row.points_json ?? "[]"));
     points = sanitizeNewRoutePoints(Array.isArray(data) ? data : data.points);
     if (validPath(data.path)) path = data.path;
+    if (!Array.isArray(data)) viaPoints = sanitizeNewRouteViaPoints(data.viaPoints, points.length);
   } catch {
     points = [];
+    viaPoints = [];
   }
   return {
     slug: String(row.slug ?? ""),
@@ -1532,6 +1563,7 @@ export function newRouteRowToRecord(row: Record<string, unknown>): NewRouteRecor
     status: String(row.status ?? NEW_ROUTES_STATUS),
     points,
     path,
+    viaPoints,
     sortOrder: Math.trunc(Number(row.sort_order ?? 0)) || 0,
     createdAt: Number(row.created_at ?? 0),
     updatedAt: Number(row.updated_at ?? 0),
@@ -1862,9 +1894,14 @@ async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Re
     }
     const line = clampText(body.line, 24);
     const points = sanitizeNewRoutePoints(body.points);
+    const viaPoints = sanitizeNewRouteViaPoints(body.viaPoints, points.length);
     if (body.path !== undefined && !validPath(body.path))
       return jsonError(400, "Nieprawidłowa geometria trasy");
-    const serializedRoute = JSON.stringify(body.path ? { points, path: body.path } : points);
+    const routeData: Record<string, unknown> = { points };
+    if (body.path) routeData.path = body.path;
+    if (viaPoints.length) routeData.viaPoints = viaPoints;
+    const serializedRoute =
+      body.path || viaPoints.length ? JSON.stringify(routeData) : JSON.stringify(points);
     if (!line) {
       return Response.json(
         { ok: false, error: "Podaj numer lub nazwę linii" },
