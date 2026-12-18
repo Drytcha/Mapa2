@@ -81,6 +81,8 @@ export type NewRoutePreview = Pick<NewRouteRecord, "line" | "points" | "label"> 
   path?: [number, number][];
   /** Shown separately from numbered stop markers. */
   viaPoints?: readonly NewRouteViaPoint[];
+  /** True when the visible line is only an approximate straight-line draft. */
+  estimated?: boolean;
   onAdjust?: (change: Adjustment) => void;
 };
 

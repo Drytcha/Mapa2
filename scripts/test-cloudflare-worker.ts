@@ -20,7 +20,12 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { resolveHistoryApiBase } from "../src/lib/analyticsHistoryStore";
-import { allowHistoryOrigin, historyApiOrigin } from "./vite-plugin-history-csp";
+import {
+  allowConnectOrigins,
+  allowHistoryOrigin,
+  historyApiOrigin,
+  routingApiOrigins,
+} from "./vite-plugin-history-csp";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
@@ -477,6 +482,36 @@ assert.equal(
   "ten sam host nie jest dopisywany drugi raz",
 );
 assert.equal(allowHistoryOrigin(policyHtml, ""), policyHtml, "pusty origin nie zmienia HTML");
+
+// Niestandardowy OSRM jest równie ważny dla routingu nowych tras. Bez tego
+// wpisu przeglądarka blokuje fetch przez CSP mimo poprawnego kodu routingu.
+assert.deepEqual(
+  routingApiOrigins({
+    VITE_OSRM_URL: "https://routing.example.com/base",
+    VITE_OSRM_BUS_URL: "https://bus-routing.example.com/api",
+  }),
+  ["https://routing.example.com", "https://bus-routing.example.com"],
+  "obie zmienne OSRM dostarczają origins do CSP",
+);
+assert.deepEqual(
+  routingApiOrigins({ VITE_OSRM_URL: "http://routing.example.com" }),
+  [],
+  "OSRM przez http nie jest dopuszczany do CSP",
+);
+const withRouting = allowConnectOrigins(policyHtml, [
+  "https://routing.example.com",
+  "https://bus-routing.example.com",
+]);
+assert.match(
+  withRouting,
+  /connect-src 'self' https:\/\/api\.zbiorkom\.live https:\/\/routing\.example\.com https:\/\/bus-routing\.example\.com;/,
+  "niestandardowe hosty OSRM trafiają do connect-src",
+);
+assert.equal(
+  allowConnectOrigins(withRouting, ["https://routing.example.com"]),
+  withRouting,
+  "origin OSRM nie jest dopisywany drugi raz",
+);
 
 /* 10. Skrypty wdrożeniowe istnieją i nie dziedziczą base patha GitHub Pages. */
 for (const script of ["build:worker", "deploy:worker", "d1:create", "d1:migrate", "worker:dev"]) {

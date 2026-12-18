@@ -323,7 +323,16 @@ export default function NewRoutesPanel({
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
-  const { controls, placement, action, setAction, recalc, reset, pending } = useRoadEditor(
+  const {
+    controls,
+    placement,
+    action,
+    setAction,
+    recalc,
+    reset,
+    pending,
+    snapped: roadSnapped,
+  } = useRoadEditor(
     draft.points,
     draft.path,
     (path) => setDraft((d) => ({ ...d, path })),
@@ -447,6 +456,7 @@ export default function NewRoutesPanel({
         points: draft.points,
         path: draft.path,
         viaPoints: draft.viaPoints ?? [],
+        estimated: draft.path ? roadSnapped === false : true,
         onAdjust: (change) => {
           const { stop, position, path } = change;
           recalc(change);
@@ -483,15 +493,19 @@ export default function NewRoutesPanel({
       return;
     }
     let cancelled = false;
+    const controller = new AbortController();
     setPreview(null);
     setPreviewRoute(null);
     setRouting(true);
-    void buildRouteBetweenPoints(route.points, undefined, route.viaPoints ?? [])
+    void buildRouteBetweenPoints(route.points, controller.signal, route.viaPoints ?? [])
       .then((built) => {
         if (!cancelled) {
           setPreview(built);
           setPreviewRoute(route);
-          if (built.snapped) onPreviewRoute({ ...route, path: built.path });
+          // Always publish the complete geometry, including the straight-line
+          // fallback. Otherwise a saved route without `path` keeps only stop
+          // markers (and loses its via anchors) when OSRM is unavailable.
+          onPreviewRoute({ ...route, path: built.path, estimated: !built.snapped });
         }
       })
       .finally(() => {
@@ -499,8 +513,9 @@ export default function NewRoutesPanel({
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [viewing, saved, onPreviewRoute, editing, draft, recalc]);
+  }, [viewing, saved, onPreviewRoute, editing, draft, recalc, roadSnapped]);
 
   useEffect(() => {
     if (!editing || !pickActive || !isPlanner) return;
@@ -610,6 +625,7 @@ export default function NewRoutesPanel({
     setSaved(null);
     setViewing(route);
     onPickActiveChange(window.matchMedia("(min-width: 768px)").matches);
+    if (!route.path && route.points.length >= 2) recalc();
   };
 
   const submit = async () => {

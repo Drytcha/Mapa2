@@ -223,7 +223,9 @@ export async function buildRouteBetweenPoints(
     const straightStops = points.map((point): [number, number] => [point.lat, point.lon]);
     return { path: straightStops, snapped: false, points, lengthMeters: 0 };
   }
-  const routingPoints = interleaveRouteViaPoints(input, viaPoints);
+  const routingViaPoints =
+    points.length === input.length ? viaPoints : remapRouteViaPoints(input, points, viaPoints);
+  const routingPoints = interleaveRouteViaPoints(points, routingViaPoints);
   const straight = routingPoints.map((point): [number, number] => [point.lat, point.lon]);
   try {
     const result = await routeThroughStopsViaOsrm(
