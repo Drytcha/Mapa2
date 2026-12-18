@@ -293,6 +293,41 @@ test("saved new-route previews route through non-stop via points but return only
   }
 });
 
+test("route building dedupes consecutive stops and remaps via legs", async () => {
+  const a = { name: "A", lat: 50, lon: 16, stopId: "A" };
+  const b = { name: "B", lat: 50.01, lon: 16.01, stopId: "B" };
+  const osrm = vi.fn(async () =>
+    Response.json({
+      code: "Ok",
+      routes: [
+        {
+          geometry: {
+            coordinates: [
+              [16, 50],
+              [16.005, 50.005],
+              [16.01, 50.01],
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  vi.stubGlobal("fetch", osrm);
+  try {
+    const built = await buildRouteBetweenPoints([a, { ...a }, b], undefined, [
+      { lat: 50.005, lon: 16.005, legIndex: 1 },
+    ]);
+    expect(built.points.map((point) => point.name)).toEqual(["A", "B"]);
+    expect(osrm).toHaveBeenCalledWith(
+      expect.stringContaining("16.000000,50.000000;16.005000,50.005000;16.010000,50.010000"),
+      expect.anything(),
+    );
+    expect(built.path).toContainEqual([50.005, 16.005]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 test("OSRM keeps every requested stop as an ordered route point", async () => {
   const stops: [number, number][] = [
     [50.75, 16.25],
@@ -476,6 +511,110 @@ test("unauthorized route navigation displays the warning and cannot switch to GP
     );
     expect(el.querySelector('[data-testid="course-nav-mode-gps"]')).toBeNull();
     expect(el.querySelector('[data-testid="course-nav-mode-sim"]')).not.toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("opening and editing a saved route without geometry recalculates OSRM", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("React", React);
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const route = {
+    slug: "ABCDEF",
+    groupName: "Nowe trasy (nieautoryzowane)",
+    line: "30",
+    label: "Trasa bez geometrii",
+    note: "",
+    status: "nieautoryzowana",
+    points: [
+      { name: "A", lat: 50, lon: 16, stopId: "A" },
+      { name: "B", lat: 50.01, lon: 16.01, stopId: "B" },
+    ],
+    viaPoints: [{ lat: 50.005, lon: 16.005, legIndex: 0 }],
+    sortOrder: 0,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  const osrmCalls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("router.project-osrm.org")) {
+        osrmCalls.push(url);
+        return Response.json({
+          code: "Ok",
+          routes: [
+            {
+              geometry: {
+                coordinates: [
+                  [16, 50],
+                  [16.005, 50.005],
+                  [16.01, 50.01],
+                ],
+              },
+            },
+          ],
+        });
+      }
+      if (url.includes("/api/new-routes")) {
+        if (url.includes("slug=")) return Response.json({ route });
+        return Response.json({ ok: true, dbConfigured: true, routes: [] });
+      }
+      return Response.json({});
+    }),
+  );
+  const preview = vi.fn();
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const waitFor = async (predicate: () => boolean, timeoutMs = 7000) => {
+    const started = Date.now();
+    while (!predicate() && Date.now() - started < timeoutMs) {
+      await act(async () => await new Promise((resolve) => setTimeout(resolve, 100)));
+    }
+    expect(predicate()).toBe(true);
+  };
+  try {
+    await act(async () =>
+      root.render(
+        React.createElement(NewRoutesPanel, {
+          slug: route.slug,
+          basePath: "/",
+          isPlanner: true,
+          pickActive: false,
+          viaPickActive: false,
+          onEditMap: () => {},
+          onPickActiveChange: () => {},
+          onViaPickActiveChange: () => {},
+          onToast: () => {},
+          onPreviewRoute: preview,
+        }),
+      ),
+    );
+    await waitFor(
+      () =>
+        osrmCalls.length > 0 &&
+        Array.isArray(preview.mock.lastCall?.[0]?.path) &&
+        preview.mock.lastCall?.[0]?.estimated === false,
+    );
+    expect(osrmCalls[0]).toContain("16.000000,50.000000;16.005000,50.005000;16.010000,50.010000");
+
+    osrmCalls.length = 0;
+    const edit = Array.from(el.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Edytuj"),
+    )!;
+    await act(async () => edit.click());
+    await waitFor(
+      () =>
+        osrmCalls.length > 0 &&
+        Array.isArray(preview.mock.lastCall?.[0]?.path) &&
+        preview.mock.lastCall?.[0]?.estimated === false,
+    );
+    expect(preview.mock.lastCall?.[0].path).toContainEqual([50.005, 16.005]);
   } finally {
     await act(async () => root.unmount());
     el.remove();

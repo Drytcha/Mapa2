@@ -85,7 +85,7 @@
     "prebuild:worker": "if [ \"${WORKERS_CI:-}\" = \"1\" ] || [ \"${CF_PAGES:-}\" = \"1\" ]; then bash scripts/fetch-gtfs.sh; fi",
     "test:line30-feed": "tsx scripts/test-line30-feed.ts",
     "test:trip-direction": "tsx scripts/test-trip-direction.ts",
-    "test:new-routes": "tsx scripts/test-new-routes.ts && vitest run scripts/test-new-route-editor.ts",
+    "test:new-routes": "tsx scripts/test-new-routes.ts && vitest run scripts/test-new-route-editor.ts scripts/test-route-tools-regression.ts",
     "test:qr-code": "tsx scripts/test-qr-code.ts",
     "test:brigade-signal": "tsx scripts/test-brigade-signal.ts",
     "test:live-delay": "tsx scripts/test-live-delay-from-schedule.ts",

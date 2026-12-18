@@ -35,6 +35,23 @@ function nearestPathVertex(path: readonly Coord[], target: Coord): number {
   return nearest;
 }
 
+/** Join path pieces without dropping a road-snapped endpoint. */
+function joinRoadPaths(parts: readonly (readonly Coord[])[]): Coord[] {
+  const merged: Coord[] = [];
+  for (const part of parts) {
+    if (!part.length) continue;
+    if (!merged.length) {
+      merged.push(...part);
+      continue;
+    }
+    const previous = merged[merged.length - 1];
+    const first = part[0];
+    const skip = distanceCoords(previous[0], previous[1], first[0], first[1]) < 0.5 ? 1 : 0;
+    merged.push(...part.slice(skip));
+  }
+  return merged;
+}
+
 export function placeStop<T>(items: T[], item: T, action: string) {
   const next = items.slice();
   if (action === "start") next.splice(0, 1, item);
@@ -114,10 +131,21 @@ export function useRoadEditor(
     [action, setAction] = useState("append");
   const [request, setRequest] = useState<{ drag?: Adjustment } | null>(null);
   const [status, setStatus] = useState("");
+  const [snapped, setSnapped] = useState<boolean | null>(null);
   const commit = useRef(apply);
+  const pathRef = useRef(path);
+  const snappedRef = useRef(snapped);
+  pathRef.current = path;
+  snappedRef.current = snapped;
+  const requestSequence = useRef(0);
   useEffect(() => {
     commit.current = apply;
   }, [apply]);
+  useEffect(() => {
+    // A path supplied by a saved record or a GTFS shape is already geometry;
+    // its quality is unknown until the next explicit recalculation.
+    if (path && snapped === null) setSnapped(true);
+  }, [path, snapped]);
   const signature = JSON.stringify({
     stops: items.map((stop) => [stop.lat, stop.lon]),
     viaPoints: viaPoints.map((via) => [via.lat, via.lon, via.legIndex]),
@@ -133,15 +161,20 @@ export function useRoadEditor(
     if (coords.length < 2) {
       setRequest(null);
       setStatus("");
+      setSnapped(null);
       return;
     }
     if (coords.some((p) => !p.every(Number.isFinite))) {
       setRequest(null);
       setStatus("Brak współrzędnych przystanku. Wybierz go ponownie.");
+      setSnapped(false);
       return;
     }
     const abort = new AbortController();
+    const sequence = ++requestSequence.current;
+    let cancelled = false;
     const timer = setTimeout(async () => {
+      if (cancelled || sequence !== requestSequence.current) return;
       const stops = coords.map(([lat, lon]) => ({ lat, lon }));
       const vias = snapshot.viaPoints.map(([lat, lon, legIndex]) => ({ lat, lon, legIndex }));
       let routeStops = interleaveStopVias(stops, vias);
@@ -201,41 +234,83 @@ export function useRoadEditor(
           ].sort((a, b) => a.pathIndex - b.pathIndex || a.order - b.order);
           routeStops = segmentAnchors.map(({ point }) => ({ lat: point[0], lon: point[1] }));
         } else {
+          if (cancelled || sequence !== requestSequence.current) return;
           setStatus("Nie udało się ustalić przystanków trasy. Spróbuj przeliczyć całą trasę.");
+          setSnapped(false);
           setRequest(null);
           return;
         }
       }
+      const fallback = routeStops.map(({ lat, lon }): Coord => [lat, lon]);
+      const previousPath = pathRef.current ? [...pathRef.current] : undefined;
+      const previousSnapped = snappedRef.current;
       try {
         const result = await routeThroughStopsViaOsrm(routeStops, abort.signal);
-        if (abort.signal.aborted) return;
-        if (!result.totalChunks || result.snappedChunks !== result.totalChunks) throw Error();
-        commit.current([...before, ...result.path, ...after]);
-        setStatus("OSRM · przebieg dopasowany do ulic.");
+        if (cancelled || abort.signal.aborted || sequence !== requestSequence.current) return;
+        const complete = result.totalChunks > 0 && result.snappedChunks === result.totalChunks;
+        const partial = result.snappedChunks > 0 && !complete;
+        const keepPrevious = !drag && !complete && !partial && (previousPath?.length ?? 0) >= 2;
+        const nextPath =
+          drag && !complete && !partial && drag.path.length >= 2
+            ? drag.path
+            : keepPrevious
+              ? previousPath!
+              : joinRoadPaths([before, result.path.length >= 2 ? result.path : fallback, after]);
+        if (nextPath.length >= 2) commit.current(nextPath);
+        setSnapped(keepPrevious ? previousSnapped : complete);
+        setStatus(
+          complete
+            ? "OSRM · przebieg dopasowany do ulic."
+            : partial
+              ? `OSRM · ${result.snappedChunks}/${result.totalChunks} fragmentów po drogach; pozostałe są orientacyjne.`
+              : keepPrevious
+                ? "OSRM niedostępny · zachowano poprzedni przebieg."
+                : "OSRM niedostępny · zapisano ciągły szkic z odcinkami prostymi.",
+        );
       } catch {
-        if (!abort.signal.aborted)
-          setStatus(
-            "OSRM nie wyznaczył przejazdu. Widoczny jest szkic. Spróbuj ponownie lub wybierz tryb ręczny.",
-          );
+        if (cancelled || abort.signal.aborted || sequence !== requestSequence.current) return;
+        // A routing failure must not leave the map empty. For an explicit
+        // recalculation keep a valid previous path; for a new draft use the
+        // editable straight-line fallback instead.
+        const keepPrevious = !drag && (previousPath?.length ?? 0) >= 2;
+        const nextPath =
+          drag && drag.path.length >= 2
+            ? drag.path
+            : keepPrevious
+              ? previousPath!
+              : joinRoadPaths([before, fallback, after]);
+        if (nextPath.length >= 2) commit.current(nextPath);
+        if (!keepPrevious) setSnapped(false);
+        setStatus(
+          keepPrevious
+            ? "OSRM nie wyznaczył przejazdu · zachowano poprzedni przebieg."
+            : "OSRM nie wyznaczył przejazdu · zapisano szkic. Spróbuj ponownie lub wybierz tryb ręczny.",
+        );
       } finally {
-        if (!abort.signal.aborted) setRequest(null);
+        if (!cancelled && !abort.signal.aborted && sequence === requestSequence.current) {
+          setRequest(null);
+        }
       }
     }, 350);
     return () => {
+      cancelled = true;
       clearTimeout(timer);
       abort.abort();
     };
   }, [request, mode, signature]);
   const recalc = useCallback(
     (drag?: Adjustment) => {
+      requestSequence.current += 1;
       setStatus("");
       setRequest(mode ? { drag } : null);
     },
     [mode],
   );
   function reset() {
+    requestSequence.current += 1;
     setRequest(null);
     setStatus("");
+    setSnapped(null);
     setAction("append");
   }
   const controls = (
@@ -283,6 +358,7 @@ export function useRoadEditor(
   return {
     controls,
     pending,
+    snapped,
     action,
     setAction,
     recalc,

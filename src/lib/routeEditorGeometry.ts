@@ -4,7 +4,7 @@
 
 import { cumulativeRouteMeters, distanceCoords, pointToSegmentMeters } from "./core/spatial";
 import { withRoutingSlot } from "./requests";
-import { BUS_ROUTING_URL } from "./services";
+import { BUS_ROUTING_URL, ROUTING_PROFILE } from "./services";
 
 export type LatLng = [number, number];
 
@@ -295,22 +295,214 @@ export function snapEndsToStops(
   return sanitizePath(next);
 }
 
+interface OsrmGeometry {
+  coordinates?: unknown;
+}
+
+interface OsrmStep {
+  geometry?: OsrmGeometry;
+  distance?: number;
+}
+
 interface OsrmRouteJson {
   code?: string;
   routes?: Array<{
     distance?: number;
-    geometry?: {
-      coordinates?: [number, number][];
-    };
+    geometry?: OsrmGeometry;
+    /** OSRM returns one leg per pair of requested waypoints. */
+    legs?: Array<{
+      geometry?: OsrmGeometry;
+      steps?: OsrmStep[];
+    }>;
   }>;
+  /** Snapped input locations and their distance from the requested points. */
+  waypoints?: Array<{ distance?: number; location?: [number, number] }>;
 }
 
 const MAX_OSRM_WAYPOINT_GAP_METERS = 150;
+const OSRM_RETRY_RADIUS_METERS = 1000;
+const OSRM_TIMEOUT_MS = 12_000;
+
+/** Convert GeoJSON [lon, lat] coordinates to the application's [lat, lon] order. */
+function osrmPath(value: unknown): LatLng[] {
+  if (!Array.isArray(value)) return [];
+  const coordinates: LatLng[] = [];
+  for (const entry of value) {
+    if (
+      !Array.isArray(entry) ||
+      entry.length < 2 ||
+      typeof entry[0] !== "number" ||
+      typeof entry[1] !== "number" ||
+      !Number.isFinite(entry[0]) ||
+      !Number.isFinite(entry[1]) ||
+      Math.abs(entry[1]) > 90 ||
+      Math.abs(entry[0]) > 180
+    ) {
+      // Do not silently bridge across a malformed GeoJSON coordinate.
+      return [];
+    }
+    coordinates.push([entry[1], entry[0]]);
+  }
+  return sanitizePath(coordinates);
+}
+
+function osrmGeometryPath(geometry: OsrmGeometry | undefined): LatLng[] {
+  return osrmPath(geometry?.coordinates);
+}
+
+/**
+ * Join independent OSRM legs/steps without losing the first point of a leg.
+ * A road-snapped endpoint is not necessarily identical to the requested stop;
+ * keeping both points preserves a continuous, honest connector in that case.
+ */
+function joinOsrmPaths(paths: readonly (readonly LatLng[])[]): LatLng[] {
+  const merged: LatLng[] = [];
+  for (const path of paths) {
+    if (path.length === 0) continue;
+    if (merged.length === 0) {
+      merged.push(...path);
+      continue;
+    }
+    const previous = merged[merged.length - 1];
+    const first = path[0];
+    const skipDuplicate =
+      distanceCoords(previous[0], previous[1], first[0], first[1]) < MIN_POINT_SPACING_M ? 1 : 0;
+    merged.push(...path.slice(skipDuplicate));
+  }
+  return sanitizePath(merged);
+}
+
+/** Add the requested stop coordinates around a road-snapped leg. */
+function anchorRoadLeg(path: readonly LatLng[], start: LatLng, end: LatLng): LatLng[] | null {
+  if (path.length < 2) return null;
+  // OSRM normally starts and ends a leg on the road, not at the input stop.
+  // Keep both points: the short connector is honest and the stop remains on
+  // the rendered route instead of disappearing beside it.
+  return joinOsrmPaths([[start], path, [end]]);
+}
+
+function pathMatchesWaypointEnds(
+  path: readonly LatLng[],
+  start: LatLng,
+  end: LatLng,
+  maxGapMeters: number,
+): boolean {
+  if (path.length < 2) return false;
+  const first = path[0];
+  const last = path[path.length - 1];
+  return (
+    distanceCoords(first[0], first[1], start[0], start[1]) <= maxGapMeters &&
+    distanceCoords(last[0], last[1], end[0], end[1]) <= maxGapMeters
+  );
+}
+
+function validSnapMetadata(
+  snappedWaypoints: readonly { distance?: number }[] | undefined,
+  waypointCount: number,
+  maxGapMeters: number,
+): boolean {
+  if (!snappedWaypoints) return true;
+  return (
+    snappedWaypoints.length === waypointCount &&
+    snappedWaypoints.every(
+      (waypoint) =>
+        typeof waypoint.distance !== "number" ||
+        (Number.isFinite(waypoint.distance) &&
+          waypoint.distance >= 0 &&
+          waypoint.distance <= maxGapMeters),
+    )
+  );
+}
+
+/**
+ * Prefer OSRM's own leg/step geometries. Besides being more accurate, this
+ * avoids guessing where an intermediate stop occurred on a looping polyline.
+ * Every requested waypoint is retained as an explicit anchor, including when
+ * OSRM snapped it to a different point on the road.
+ */
+function osrmRoutePath(
+  route: NonNullable<OsrmRouteJson["routes"]>[number],
+  waypoints: readonly LatLng[],
+  snappedWaypoints: readonly { distance?: number }[] | undefined,
+  maxSnapDistance: number,
+): LatLng[] | null {
+  if (!validSnapMetadata(snappedWaypoints, waypoints.length, maxSnapDistance)) return null;
+  const expectedLegs = waypoints.length - 1;
+  if (Array.isArray(route.legs) && route.legs.length === expectedLegs) {
+    const legs: LatLng[][] = [];
+    let complete = true;
+    for (let index = 0; index < route.legs.length; index += 1) {
+      const leg = route.legs[index];
+      const start = waypoints[index];
+      const end = waypoints[index + 1];
+      const parsedSteps = (leg.steps ?? []).map((step) => osrmGeometryPath(step.geometry));
+      const stepsComplete = parsedSteps.every(
+        (path, stepIndex) => path.length >= 2 || leg.steps?.[stepIndex]?.distance === 0,
+      );
+      const stepPath =
+        parsedSteps.length > 0 && stepsComplete
+          ? joinOsrmPaths(parsedSteps.filter((path) => path.length >= 2))
+          : null;
+      const candidates = [stepPath, osrmGeometryPath(leg.geometry)];
+      let anchoredLeg: LatLng[] | null = null;
+      for (const candidate of candidates) {
+        if (!candidate || !pathMatchesWaypointEnds(candidate, start, end, maxSnapDistance))
+          continue;
+        anchoredLeg = anchorRoadLeg(candidate, start, end);
+        if (anchoredLeg && anchoredLeg.length >= 2) break;
+      }
+      if (!anchoredLeg || anchoredLeg.length < 2) {
+        complete = false;
+        break;
+      }
+      legs.push(anchoredLeg);
+    }
+    if (complete) {
+      const path = joinOsrmPaths(legs);
+      if (path.length >= 2) return path;
+    }
+  }
+
+  const overall = osrmGeometryPath(route.geometry);
+  if (overall.length < 2) return null;
+  // The overall geometry is only a legacy fallback. Use the same radius as
+  // the request so a wider-radius retry cannot silently drop a waypoint.
+  return anchorPathAtWaypoints(overall, waypoints, maxSnapDistance);
+}
+
+async function requestOsrmJson(url: string, signal?: AbortSignal): Promise<OsrmRouteJson | null> {
+  return withRoutingSlot(async () => {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const controller = new AbortController();
+    let timedOut = false;
+    const abort = () => controller.abort();
+    signal?.addEventListener("abort", abort, { once: true });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, OSRM_TIMEOUT_MS);
+    try {
+      const response = await fetch(url, { signal: controller.signal });
+      if (!response.ok) return null;
+      const data = (await response.json()) as OsrmRouteJson;
+      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      return data;
+    } catch (error) {
+      const aborted = error instanceof DOMException && error.name === "AbortError";
+      if (!timedOut && (signal?.aborted || aborted)) throw error;
+      return null;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    }
+  }, signal);
+}
 
 /** Put every requested waypoint on the returned road geometry, in route order. */
 function anchorPathAtWaypoints(
   path: readonly LatLng[],
   waypoints: readonly LatLng[],
+  maxGapMeters = MAX_OSRM_WAYPOINT_GAP_METERS,
 ): LatLng[] | null {
   if (path.length < 2 || waypoints.length < 2) return null;
 
@@ -318,7 +510,7 @@ function anchorPathAtWaypoints(
   const last = path[path.length - 1];
   const lastWaypoint = waypoints[waypoints.length - 1];
   const lastGap = distanceCoords(last[0], last[1], lastWaypoint[0], lastWaypoint[1]);
-  if (firstGap > MAX_OSRM_WAYPOINT_GAP_METERS || lastGap > MAX_OSRM_WAYPOINT_GAP_METERS) {
+  if (firstGap > maxGapMeters || lastGap > maxGapMeters) {
     return null;
   }
 
@@ -344,7 +536,7 @@ function anchorPathAtWaypoints(
         best = { segment, t: projection.t, progress, distance: projection.distance };
       }
     }
-    if (!best || best.distance > MAX_OSRM_WAYPOINT_GAP_METERS) return null;
+    if (!best || best.distance > maxGapMeters) return null;
     const start = path[best.segment];
     const end = path[best.segment + 1];
     anchors.push({
@@ -391,7 +583,11 @@ function anchorPathAtWaypoints(
 
 /**
  * Routes an ordered list of waypoints along real streets via OSRM.
- * Falls back cleanly to the input waypoints if OSRM is unavailable or cannot route a leg.
+ *
+ * The first request uses a conservative snap radius. If OSRM cannot snap one
+ * of the stops, a single wider-radius retry often fixes the request without
+ * turning the whole route into a straight line. Every failure still returns a
+ * usable straight fallback; callers can therefore render and save a draft.
  */
 export async function routeSegmentViaOsrm(
   waypoints: readonly LatLng[],
@@ -401,34 +597,42 @@ export async function routeSegmentViaOsrm(
   if (clean.length < 2) return { path: clean, snapped: false };
 
   const coordsStr = clean.map(([lat, lon]) => `${lon.toFixed(6)},${lat.toFixed(6)}`).join(";");
-  const radiuses = clean.map(() => MAX_OSRM_WAYPOINT_GAP_METERS).join(";");
-  const url = `${BUS_ROUTING_URL}/route/v1/driving/${coordsStr}?overview=full&geometries=geojson&steps=false&alternatives=false&continue_straight=true&radiuses=${radiuses}`;
+  const attempt = async (
+    radius: number,
+  ): Promise<{ data: OsrmRouteJson | null; path: LatLng[] | null }> => {
+    const radiuses = clean.map(() => radius).join(";");
+    // steps=true gives us one geometry per leg. It is intentional: using the
+    // overall polyline plus geometric guesswork breaks on loops and repeated
+    // streets. Older servers simply omit these optional leg geometries.
+    const url = `${BUS_ROUTING_URL}/route/v1/${ROUTING_PROFILE}/${coordsStr}?overview=full&geometries=geojson&steps=true&alternatives=false&continue_straight=true&radiuses=${radiuses}`;
+    const data = await requestOsrmJson(url, signal);
+    if (!data || data.code !== "Ok") return { data, path: null };
+    const route = data.routes?.[0];
+    return {
+      data,
+      path: route ? osrmRoutePath(route, clean, data.waypoints, radius) : null,
+    };
+  };
 
   try {
-    const routed = await withRoutingSlot(async () => {
-      const controller = new AbortController();
-      const abort = () => controller.abort();
-      signal?.addEventListener("abort", abort, { once: true });
-      const timer = setTimeout(abort, 12_000);
-      try {
-        const res = await fetch(url, { signal: controller.signal });
-        if (!res.ok) return null;
-        const data = (await res.json()) as OsrmRouteJson;
-        const coords = data.routes?.[0]?.geometry?.coordinates;
-        if (data.code !== "Ok" || !coords || coords.length < 2) return null;
-        const roadPath = sanitizePath(coords.map(([lon, lat]) => [lat, lon] as LatLng));
-        return anchorPathAtWaypoints(roadPath, clean);
-      } finally {
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", abort);
-      }
-    }, signal);
-
-    if (routed && routed.length >= 2) {
-      return { path: routed, snapped: true };
+    let result = await attempt(MAX_OSRM_WAYPOINT_GAP_METERS);
+    const retryable =
+      result.data &&
+      (result.data.code === "Ok" || ["NoRoute", "NoSegment"].includes(result.data.code ?? ""));
+    if (!result.path && retryable) {
+      result = await attempt(OSRM_RETRY_RADIUS_METERS);
     }
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    if (result.path && result.path.length >= 2) {
+      return { path: result.path, snapped: true };
+    }
+  } catch (error) {
+    if (
+      signal?.aborted ||
+      (error instanceof Error && error.name === "AbortError") ||
+      (error instanceof DOMException && error.name === "AbortError")
+    ) {
+      throw error;
+    }
   }
   return { path: clean, snapped: false };
 }
@@ -459,11 +663,11 @@ export async function routeThroughStopsViaOsrm(
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const { path, snapped } = await routeSegmentViaOsrm(chunks[c], signal);
     if (snapped) snappedChunks += 1;
-    if (merged.length === 0) {
-      merged.push(...path);
-    } else {
-      merged.push(...path.slice(1));
-    }
+    // Do not blindly remove path[0]: after road snapping it can differ from
+    // the previous chunk's final point. Keeping both preserves continuity.
+    const combined = joinOsrmPaths([merged, path]);
+    merged.length = 0;
+    merged.push(...combined);
     onProgress?.(c + 1, chunks.length);
   }
 

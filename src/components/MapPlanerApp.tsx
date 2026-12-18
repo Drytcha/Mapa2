@@ -32,6 +32,7 @@ import type { LineEditorMapHandlers } from "./LineRouteEditorPanel";
 import type { CustomGtfsResumeTarget } from "./CustomGtfsBuilderDialog";
 import type { NewRoutePreview } from "@/lib/newRoutes";
 import { NEW_ROUTE_POINT_EVENT, NEW_ROUTE_VIA_POINT_EVENT } from "@/lib/newRoutes";
+import { interleaveRouteViaPoints } from "@/lib/newRouteGeometry";
 import type { CustomGtfsMapSession } from "./CustomGtfsMapDrawToolbar";
 import MapInfoSidebar from "./MapInfoSidebar";
 import { useUserLocation } from "@/lib/useUserLocation";
@@ -251,14 +252,15 @@ const subscribeToHydration = () => () => {};
  */
 function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverlay | null {
   if (!route || !route.points.length) return null;
+  const draftPath = interleaveRouteViaPoints(route.points, route.viaPoints ?? []).map(
+    (point) => [point.lat, point.lon] as [number, number],
+  );
   return {
     onAdjust: route.onAdjust,
     title: `${route.line} · ${route.label || "nowa trasa"}`,
     lineShort: route.line,
     color: "#f59e0b",
-    polylines: [
-      route.path ?? route.points.map((point) => [point.lat, point.lon] as [number, number]),
-    ],
+    polylines: [route.path ?? draftPath],
     stops: route.points.map((point, index) => ({
       name: point.name,
       lat: point.lat,
@@ -268,7 +270,7 @@ function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverl
     })),
     viaPoints: route.viaPoints ?? [],
     // Trasa nie ma rozkładu, więc nie udajemy kursu z godzinami.
-    estimated: !route.path,
+    estimated: route.estimated ?? !route.path,
     simulationOnly: true,
   };
 }
