@@ -389,6 +389,7 @@ function MapPlanerWorkspace() {
   const [customStopName, setCustomStopName] = useState("");
   const [pickingStops, setNewRoutePick] = useState(false);
   const [pickingRouteVias, setNewRouteViaPick] = useState(false);
+  const [newRouteViaEditIndex, setNewRouteViaEditIndex] = useState<number | null>(null);
   const mapSidebarOpen = useSidebarNavigation((state) => state.open);
   const sidebarView = useSidebarNavigation((state) => state.view);
   const newRoutePick = pickingStops && isPlanner && mapSidebarOpen && sidebarView === "newRoutes";
@@ -396,9 +397,11 @@ function MapPlanerWorkspace() {
     pickingRouteVias && isPlanner && mapSidebarOpen && sidebarView === "newRoutes";
   useEffect(() => {
     if (!newRoutePick) setCustomStopName("");
+    if (!newRouteViaPick) setNewRouteViaEditIndex(null);
     if (!isPlanner || sidebarView !== "newRoutes" || !mapSidebarOpen) {
       setNewRoutePick(false);
       setNewRouteViaPick(false);
+      setNewRouteViaEditIndex(null);
       setEditingOnMap(false);
     }
   }, [isPlanner, sidebarView, mapSidebarOpen, newRoutePick, newRouteViaPick]);
@@ -1772,6 +1775,7 @@ function MapPlanerWorkspace() {
   const createNewRouteVia = (lat: number, lon: number) => {
     window.dispatchEvent(new CustomEvent(NEW_ROUTE_VIA_POINT_EVENT, { detail: { lat, lon } }));
     setNewRouteViaPick(false);
+    setNewRouteViaEditIndex(null);
   };
   const handleNewRouteStopClick = useCallback(
     (stop: BusStop) => {
@@ -3558,24 +3562,28 @@ function MapPlanerWorkspace() {
                     isPlanner={isPlanner}
                     pickActive={newRoutePick}
                     viaPickActive={newRouteViaPick}
+                    viaEditIndex={newRouteViaEditIndex}
                     onEditMap={() => {
                       setNewRoutePick(false);
                       setNewRouteViaPick(false);
+                      setNewRouteViaEditIndex(null);
                       setEditingOnMap(!isRailViewport);
                       mapRef.current?.fitOverlay();
                     }}
                     onPickActiveChange={(active, name) => {
                       setEditingOnMap(false);
                       setNewRouteViaPick(false);
+                      setNewRouteViaEditIndex(null);
                       setCustomStopName(name ?? "");
                       setNewRoutePick(active);
                       if (name) showToast(`Wskaż na mapie: ${name}`);
                     }}
-                    onViaPickActiveChange={(active) => {
+                    onViaPickActiveChange={(active, editIndex = null) => {
                       setEditingOnMap(false);
                       setNewRoutePick(false);
                       setCustomStopName("");
                       setNewRouteViaPick(active);
+                      setNewRouteViaEditIndex(active ? editIndex : null);
                     }}
                     onPreviewRoute={handleNewRoutePreview}
                     onSimulateRoute={handleSimulateNewRoute}

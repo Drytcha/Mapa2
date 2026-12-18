@@ -226,7 +226,10 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
     await reopen();
     await byText("Wznów szkic");
     expect(preview.mock.lastCall?.[0].points[0].name).toBe("Nowa pętla");
-    expect(preview.mock.lastCall?.[0].viaPoints).toEqual([{ lat: 50.3, lon: 16.15, legIndex: 0 }]);
+    expect(preview.mock.lastCall?.[0].viaPoints).toEqual([
+      { lat: 50.3, lon: 16.15, legIndex: 0 },
+      { lat: 50.31, lon: 16.16, legIndex: 0 },
+    ]);
     expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.31, 16.16]);
     osrm.mockClear();
     await click("[data-testid=save-local-route]");
@@ -234,7 +237,10 @@ test("planner selects a loop, returns to the editor and copies a complete trip w
     await reopen();
     await byText("Edytuj · 5");
     expect(preview.mock.lastCall?.[0].points[0].name).toBe("Nowa pętla");
-    expect(preview.mock.lastCall?.[0].viaPoints).toEqual([{ lat: 50.3, lon: 16.15, legIndex: 0 }]);
+    expect(preview.mock.lastCall?.[0].viaPoints).toEqual([
+      { lat: 50.3, lon: 16.15, legIndex: 0 },
+      { lat: 50.31, lon: 16.16, legIndex: 0 },
+    ]);
     expect(preview.mock.lastCall?.[0].path[1]).toEqual([50.31, 16.16]);
     await click("[data-testid=new-route-editor] button");
     await byText("Pokaż kursy");
@@ -282,6 +288,10 @@ test("saved new-route previews route through non-stop via points but return only
       expect.stringContaining(
         "/route/v1/driving/16.000000,50.000000;16.005000,50.005000;16.010000,50.010000",
       ),
+      expect.anything(),
+    );
+    expect(osrm).toHaveBeenCalledWith(
+      expect.stringContaining("continue_straight=false"),
       expect.anything(),
     );
     expect(built.points).toEqual(stops);
@@ -615,6 +625,126 @@ test("opening and editing a saved route without geometry recalculates OSRM", asy
         preview.mock.lastCall?.[0]?.estimated === false,
     );
     expect(preview.mock.lastCall?.[0].path).toContainEqual([50.005, 16.005]);
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("via anchors can be added to a chosen leg and moved without changing stops", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("React", React);
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const osrm = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (!url.includes("router.project-osrm.org")) {
+      return Response.json({ ok: true, dbConfigured: true, routes: [] });
+    }
+    const coordinates = (url.split("/route/v1/driving/")[1] ?? "")
+      .split("?")[0]
+      .split(";")
+      .filter(Boolean)
+      .map((pair) => pair.split(",").map(Number));
+    return Response.json({
+      code: "Ok",
+      routes: [{ geometry: { coordinates } }],
+    });
+  });
+  vi.stubGlobal("fetch", osrm);
+  const preview = vi.fn();
+  function Panel() {
+    const [pick, setPick] = useState(false);
+    const [viaPick, setViaPick] = useState(false);
+    const [viaEdit, setViaEdit] = useState<number | null>(null);
+    return React.createElement(NewRoutesPanel, {
+      basePath: "/",
+      isPlanner: true,
+      pickActive: pick,
+      viaPickActive: viaPick,
+      viaEditIndex: viaEdit,
+      onEditMap: () => {},
+      onPickActiveChange: (active: boolean) => {
+        setPick(active);
+        setViaPick(false);
+        setViaEdit(null);
+      },
+      onViaPickActiveChange: (active: boolean, editIndex: number | null = null) => {
+        setPick(false);
+        setViaPick(active);
+        setViaEdit(active ? editIndex : null);
+      },
+      onToast: () => {},
+      onPreviewRoute: preview,
+    });
+  }
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const waitFor = async (predicate: () => boolean, timeoutMs = 7000) => {
+    const started = Date.now();
+    while (!predicate() && Date.now() - started < timeoutMs) {
+      await act(async () => await new Promise((resolve) => setTimeout(resolve, 100)));
+    }
+    expect(predicate()).toBe(true);
+  };
+  const click = async (selector: string) =>
+    act(async () => {
+      el.querySelector<HTMLButtonElement>(selector)!.click();
+    });
+  const mapVia = async (lat: number, lon: number) =>
+    act(async () => {
+      window.dispatchEvent(new CustomEvent(NEW_ROUTE_VIA_POINT_EVENT, { detail: { lat, lon } }));
+    });
+  try {
+    await act(async () => root.render(React.createElement(Panel)));
+    await click("[data-testid=new-route-create]");
+    for (const [name, lat, lon] of [
+      ["A", 50, 16],
+      ["B", 50, 16.02],
+      ["C", 50.02, 16.02],
+    ] as const) {
+      await act(async () => {
+        window.dispatchEvent(
+          new CustomEvent(NEW_ROUTE_POINT_EVENT, {
+            detail: { name, lat, lon, stopId: name },
+          }),
+        );
+      });
+    }
+    await waitFor(() => preview.mock.lastCall?.[0]?.points?.length === 3);
+
+    const leg = el.querySelector<HTMLSelectElement>("[data-testid=new-route-via-leg]")!;
+    await act(async () => {
+      leg.value = "1";
+      leg.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await click("[data-testid=new-route-via-pick-toggle]");
+    await mapVia(50.01, 16.01);
+    await waitFor(() => preview.mock.lastCall?.[0]?.viaPoints?.length === 1);
+    expect(preview.mock.lastCall?.[0].viaPoints).toEqual([{ lat: 50.01, lon: 16.01, legIndex: 1 }]);
+    expect(preview.mock.lastCall?.[0].points.map((point: { name: string }) => point.name)).toEqual([
+      "A",
+      "B",
+      "C",
+    ]);
+
+    await click('[aria-label="Przesuń punkt pośredni 1"]');
+    expect(
+      el.querySelector("[data-testid=new-route-via-pick-toggle]")?.getAttribute("aria-pressed"),
+    ).toBe("true");
+    await mapVia(50.015, 16.015);
+    await waitFor(() => preview.mock.lastCall?.[0]?.viaPoints?.[0]?.lat === 50.015);
+    expect(preview.mock.lastCall?.[0].viaPoints).toEqual([
+      { lat: 50.015, lon: 16.015, legIndex: 1 },
+    ]);
+    expect(preview.mock.lastCall?.[0].points).toHaveLength(3);
+    await waitFor(() =>
+      osrm.mock.calls.some(([input]) => String(input).includes("16.015000,50.015000")),
+    );
+    expect(
+      osrm.mock.calls.some(([input]) => String(input).includes("continue_straight=false")),
+    ).toBe(true);
   } finally {
     await act(async () => root.unmount());
     el.remove();

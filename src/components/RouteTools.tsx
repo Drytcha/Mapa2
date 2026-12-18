@@ -3,7 +3,7 @@ import type { Adjustment, Coord } from "@/lib/routeDrag";
 import { routeThroughStopsViaOsrm } from "@/lib/routeEditorGeometry";
 import { distanceCoords } from "@/lib/core/spatial";
 import { routeStopAnchors } from "@/lib/routeProgress";
-import type { NewRouteViaPoint } from "@/lib/newRouteGeometry";
+import { orderRouteViaPoints, type NewRouteViaPoint } from "@/lib/newRouteGeometry";
 
 type Stop = { name: string; lat?: number; lon?: number };
 
@@ -126,6 +126,7 @@ export function useRoadEditor(
   path: Coord[] | undefined,
   apply: (p: Coord[]) => void,
   viaPoints: readonly NewRouteViaPoint[] = [],
+  continueStraight = true,
 ) {
   const [mode, setMode] = useState(true),
     [action, setAction] = useState("append");
@@ -177,10 +178,16 @@ export function useRoadEditor(
       if (cancelled || sequence !== requestSequence.current) return;
       const stops = coords.map(([lat, lon]) => ({ lat, lon }));
       const vias = snapshot.viaPoints.map(([lat, lon, legIndex]) => ({ lat, lon, legIndex }));
-      let routeStops = interleaveStopVias(stops, vias);
+      const drag = request.drag;
+      const draggedVia = drag?.via;
+      const orderedVias = orderRouteViaPoints(
+        stops,
+        vias,
+        drag?.original ?? pathRef.current ?? undefined,
+      );
+      let routeStops = interleaveStopVias(stops, orderedVias);
       let before: Coord[] = [],
         after: Coord[] = [];
-      const drag = request.drag;
       // Route just the affected stop leg when pulling a line, leaving other GTFS legs intact.
       if (drag && drag.stop === undefined) {
         const original = drag.original ?? drag.path;
@@ -209,27 +216,46 @@ export function useRoadEditor(
           });
           let right = vertices.findIndex((n, i) => i > 0 && n >= k);
           if (right < 0) right = stops.length - 1;
-          const left = right - 1;
+          let left = right - 1;
+          if (
+            draggedVia &&
+            Number.isInteger(draggedVia.legIndex) &&
+            draggedVia.legIndex >= 0 &&
+            draggedVia.legIndex < stops.length - 1
+          ) {
+            left = draggedVia.legIndex;
+            right = left + 1;
+          }
           before = left === 0 ? [] : original.slice(0, vertices[left]);
           after = right === stops.length - 1 ? [] : original.slice(vertices[right] + 1);
+          const segmentVias = orderedVias.filter(
+            (via) =>
+              via.legIndex === left &&
+              (!draggedVia ||
+                Math.abs(via.lat - draggedVia.lat) > 1e-8 ||
+                Math.abs(via.lon - draggedVia.lon) > 1e-8 ||
+                via.legIndex !== draggedVia.legIndex),
+          );
           const segmentAnchors = [
             {
               point: [stops[left].lat, stops[left].lon] as Coord,
               pathIndex: vertices[left],
               order: 0,
             },
-            ...vias
-              .filter((via) => via.legIndex === left)
-              .map((via, index) => ({
-                point: [via.lat, via.lon] as Coord,
-                pathIndex: nearestPathVertex(original, [via.lat, via.lon]),
-                order: index + 1,
-              })),
-            { point: drag.position, pathIndex: k, order: vias.length + 1 },
+            ...segmentVias.map((via, index) => ({
+              point: [via.lat, via.lon] as Coord,
+              pathIndex: nearestPathVertex(original, [via.lat, via.lon]),
+              order: index + 1,
+            })),
+            {
+              point: drag.position,
+              pathIndex: k,
+              order: (draggedVia ? segmentVias.length : orderedVias.length) + 1,
+            },
             {
               point: [stops[right].lat, stops[right].lon] as Coord,
               pathIndex: vertices[right],
-              order: vias.length + 2,
+              order: (draggedVia ? segmentVias.length : orderedVias.length) + 2,
             },
           ].sort((a, b) => a.pathIndex - b.pathIndex || a.order - b.order);
           routeStops = segmentAnchors.map(({ point }) => ({ lat: point[0], lon: point[1] }));
@@ -245,7 +271,9 @@ export function useRoadEditor(
       const previousPath = pathRef.current ? [...pathRef.current] : undefined;
       const previousSnapped = snappedRef.current;
       try {
-        const result = await routeThroughStopsViaOsrm(routeStops, abort.signal);
+        const result = await routeThroughStopsViaOsrm(routeStops, abort.signal, undefined, {
+          continueStraight,
+        });
         if (cancelled || abort.signal.aborted || sequence !== requestSequence.current) return;
         const complete = result.totalChunks > 0 && result.snappedChunks === result.totalChunks;
         const partial = result.snappedChunks > 0 && !complete;
@@ -297,7 +325,7 @@ export function useRoadEditor(
       clearTimeout(timer);
       abort.abort();
     };
-  }, [request, mode, signature]);
+  }, [request, mode, signature, continueStraight]);
   const recalc = useCallback(
     (drag?: Adjustment) => {
       requestSequence.current += 1;
@@ -306,6 +334,13 @@ export function useRoadEditor(
     },
     [mode],
   );
+  /** Via anchors are routing data, so adding one also enables road routing. */
+  const recalcWithRoad = useCallback(() => {
+    requestSequence.current += 1;
+    setMode(true);
+    setStatus("");
+    setRequest({});
+  }, []);
   function reset() {
     requestSequence.current += 1;
     setRequest(null);
@@ -362,6 +397,7 @@ export function useRoadEditor(
     action,
     setAction,
     recalc,
+    recalcWithRoad,
     reset,
     placement: <Placement items={items} value={action} change={setAction} />,
   };

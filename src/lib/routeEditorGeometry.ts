@@ -323,6 +323,11 @@ const MAX_OSRM_WAYPOINT_GAP_METERS = 150;
 const OSRM_RETRY_RADIUS_METERS = 1000;
 const OSRM_TIMEOUT_MS = 12_000;
 
+export interface OsrmRoutingOptions {
+  /** Force straight continuation at waypoints (the historical editor default). */
+  continueStraight?: boolean;
+}
+
 /** Convert GeoJSON [lon, lat] coordinates to the application's [lat, lon] order. */
 function osrmPath(value: unknown): LatLng[] {
   if (!Array.isArray(value)) return [];
@@ -592,6 +597,7 @@ function anchorPathAtWaypoints(
 export async function routeSegmentViaOsrm(
   waypoints: readonly LatLng[],
   signal?: AbortSignal,
+  options: OsrmRoutingOptions = {},
 ): Promise<{ path: LatLng[]; snapped: boolean }> {
   const clean = sanitizePath(waypoints);
   if (clean.length < 2) return { path: clean, snapped: false };
@@ -604,7 +610,8 @@ export async function routeSegmentViaOsrm(
     // steps=true gives us one geometry per leg. It is intentional: using the
     // overall polyline plus geometric guesswork breaks on loops and repeated
     // streets. Older servers simply omit these optional leg geometries.
-    const url = `${BUS_ROUTING_URL}/route/v1/${ROUTING_PROFILE}/${coordsStr}?overview=full&geometries=geojson&steps=true&alternatives=false&continue_straight=true&radiuses=${radiuses}`;
+    const continueStraight = options.continueStraight ?? true;
+    const url = `${BUS_ROUTING_URL}/route/v1/${ROUTING_PROFILE}/${coordsStr}?overview=full&geometries=geojson&steps=true&alternatives=false&continue_straight=${continueStraight}&radiuses=${radiuses}`;
     const data = await requestOsrmJson(url, signal);
     if (!data || data.code !== "Ok") return { data, path: null };
     const route = data.routes?.[0];
@@ -645,6 +652,7 @@ export async function routeThroughStopsViaOsrm(
   stops: ReadonlyArray<{ lat: number; lon: number }>,
   signal?: AbortSignal,
   onProgress?: (done: number, total: number) => void,
+  options: OsrmRoutingOptions = {},
 ): Promise<{ path: LatLng[]; snappedChunks: number; totalChunks: number }> {
   const coords = sanitizePath(stops.map((s) => [s.lat, s.lon] as LatLng));
   if (coords.length < 2) {
@@ -661,7 +669,7 @@ export async function routeThroughStopsViaOsrm(
   let snappedChunks = 0;
   for (let c = 0; c < chunks.length; c += 1) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    const { path, snapped } = await routeSegmentViaOsrm(chunks[c], signal);
+    const { path, snapped } = await routeSegmentViaOsrm(chunks[c], signal, options);
     if (snapped) snappedChunks += 1;
     // Do not blindly remove path[0]: after road snapping it can differ from
     // the previous chunk's final point. Keeping both preserves continuity.

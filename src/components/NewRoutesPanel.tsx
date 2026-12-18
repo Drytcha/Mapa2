@@ -74,6 +74,7 @@ import {
   buildRouteBetweenPoints,
   formatRouteLength,
   nearestRouteLegIndex,
+  orderRouteViaPoints,
   remapRouteViaPoints,
   routeLengthMeters,
   type BuiltRoute,
@@ -98,9 +99,11 @@ export interface NewRoutesPanelProps {
   pickActive: boolean;
   /** Zaznaczanie punktu pośredniego OSRM bez dodawania przystanku. */
   viaPickActive?: boolean;
+  /** Existing via being moved; null means that the next map click adds a new one. */
+  viaEditIndex?: number | null;
   onEditMap: () => void;
   onPickActiveChange: (active: boolean, name?: string) => void;
-  onViaPickActiveChange?: (active: boolean) => void;
+  onViaPickActiveChange?: (active: boolean, editIndex?: number | null) => void;
   onToast: (message: string) => void;
 }
 
@@ -266,6 +269,7 @@ export default function NewRoutesPanel({
   onSimulateRoute,
   pickActive,
   viaPickActive = false,
+  viaEditIndex = null,
   onEditMap,
   onPickActiveChange,
   onViaPickActiveChange = () => {},
@@ -319,6 +323,7 @@ export default function NewRoutesPanel({
   const [copied, setCopied] = useState(false);
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<NewRoutePoint[]>([]);
+  const [viaLegIndex, setViaLegIndex] = useState<number | "auto">("auto");
   const routeSortSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -329,6 +334,7 @@ export default function NewRoutesPanel({
     action,
     setAction,
     recalc,
+    recalcWithRoad,
     reset,
     pending,
     snapped: roadSnapped,
@@ -337,6 +343,7 @@ export default function NewRoutesPanel({
     draft.path,
     (path) => setDraft((d) => ({ ...d, path })),
     draft.viaPoints ?? [],
+    (draft.viaPoints?.length ?? 0) > 0 ? false : true,
   );
   const addPoint = useCallback(
     (point: NewRoutePoint) => {
@@ -369,36 +376,66 @@ export default function NewRoutesPanel({
     setAction("append");
     recalc();
   }
+  const startViaPick = useCallback(
+    (editIndex: number | null = null) => {
+      if (editIndex !== null) {
+        const via = draft.viaPoints?.[editIndex];
+        setViaLegIndex(via?.legIndex ?? "auto");
+      }
+      onViaPickActiveChange(true, editIndex);
+    },
+    [draft.viaPoints, onViaPickActiveChange],
+  );
   const addViaPoint = useCallback(
     (coordinate: { lat: number; lon: number }) => {
+      const vias = draft.viaPoints ?? [];
+      const editingIndex = viaEditIndex !== null && vias[viaEditIndex] ? viaEditIndex : null;
+      if (viaEditIndex !== null && editingIndex === null) {
+        onViaPickActiveChange(false);
+        return;
+      }
       if (draft.points.length < 2) {
         onToast("Punkt pośredni wymaga co najmniej dwóch przystanków.");
         onViaPickActiveChange(false);
         return;
       }
-      if ((draft.viaPoints ?? []).length >= MAX_NEW_ROUTE_VIA_POINTS) {
+      if (editingIndex === null && vias.length >= MAX_NEW_ROUTE_VIA_POINTS) {
         onToast(`Osiągnięto limit ${MAX_NEW_ROUTE_VIA_POINTS} punktów pośrednich.`);
         onViaPickActiveChange(false);
         return;
       }
-      const { legIndex } = nearestRouteLegIndex(draft.points, coordinate);
-      if (legIndex < 0) return;
+      const legIndex =
+        viaLegIndex === "auto"
+          ? nearestRouteLegIndex(draft.points, coordinate, draft.path).legIndex
+          : viaLegIndex;
+      if (legIndex < 0 || legIndex >= draft.points.length - 1) {
+        onToast("Wybierz prawidłowy odcinek między przystankami.");
+        return;
+      }
       setUndo(draft);
-      setDraft((current) => ({
-        ...current,
-        path: undefined,
-        viaPoints: [
-          ...(current.viaPoints ?? []),
-          { lat: coordinate.lat, lon: coordinate.lon, legIndex },
-        ],
-      }));
-      recalc();
+      setDraft((current) => {
+        const nextVias = [...(current.viaPoints ?? [])];
+        const via = { lat: coordinate.lat, lon: coordinate.lon, legIndex };
+        if (editingIndex === null) nextVias.push(via);
+        else nextVias[editingIndex] = via;
+        return {
+          ...current,
+          path: undefined,
+          viaPoints: orderRouteViaPoints(current.points, nextVias, draft.path),
+        };
+      });
+      // The first via also turns road routing back on if the planner had
+      // switched to a manual, straight-line draft.
+      recalcWithRoad();
       onViaPickActiveChange(false);
+      setViaLegIndex("auto");
       onToast(
-        `Dodano punkt pośredni OSRM na odcinku: ${draft.points[legIndex].name} → ${draft.points[legIndex + 1].name}. Nie jest przystankiem.`,
+        editingIndex === null
+          ? `Dodano punkt pośredni OSRM na odcinku: ${draft.points[legIndex].name} → ${draft.points[legIndex + 1].name}. Nie jest przystankiem.`
+          : `Przesunięto punkt pośredni OSRM na odcinek: ${draft.points[legIndex].name} → ${draft.points[legIndex + 1].name}.`,
       );
     },
-    [draft, recalc, onToast, onViaPickActiveChange],
+    [draft, viaEditIndex, viaLegIndex, recalcWithRoad, onToast, onViaPickActiveChange],
   );
   const removeViaPoint = useCallback(
     (index: number) => {
@@ -406,11 +443,17 @@ export default function NewRoutesPanel({
       setDraft((current) => ({
         ...current,
         path: undefined,
-        viaPoints: (current.viaPoints ?? []).filter((_, viaIndex) => viaIndex !== index),
+        viaPoints: orderRouteViaPoints(
+          current.points,
+          (current.viaPoints ?? []).filter((_, viaIndex) => viaIndex !== index),
+          draft.path,
+        ),
       }));
-      recalc();
+      recalcWithRoad();
+      if (viaEditIndex !== null) onViaPickActiveChange(false);
+      setViaLegIndex("auto");
     },
-    [draft, recalc],
+    [draft, viaEditIndex, recalcWithRoad, onViaPickActiveChange],
   );
   const apiBase = useMemo(() => newRoutesApiBase(), []);
 
@@ -459,8 +502,47 @@ export default function NewRoutesPanel({
         estimated: draft.path ? roadSnapped === false : true,
         onAdjust: (change) => {
           const { stop, position, path } = change;
-          recalc(change);
           setUndo(draft);
+          const original = change.original ?? draft.path;
+          if (stop === undefined && original && draft.points.length >= 2) {
+            const coordinate = { lat: position[0], lon: position[1] };
+            const draggedVertex = change.vertex === undefined ? undefined : original[change.vertex];
+            const existingViaIndex =
+              path.length === original.length && draggedVertex
+                ? (draft.viaPoints ?? []).findIndex(
+                    (via) =>
+                      Math.abs(via.lat - draggedVertex[0]) < 1e-6 &&
+                      Math.abs(via.lon - draggedVertex[1]) < 1e-6,
+                  )
+                : -1;
+            const canAddVia =
+              existingViaIndex >= 0 || (draft.viaPoints?.length ?? 0) < MAX_NEW_ROUTE_VIA_POINTS;
+            const { legIndex } = nearestRouteLegIndex(draft.points, coordinate, original);
+            if (canAddVia && legIndex >= 0) {
+              const dragVia = { ...coordinate, legIndex };
+              setDraft((current) => {
+                const viaPoints = [...(current.viaPoints ?? [])];
+                if (existingViaIndex >= 0) {
+                  viaPoints[existingViaIndex] = {
+                    ...viaPoints[existingViaIndex],
+                    ...dragVia,
+                  };
+                } else {
+                  viaPoints.push(dragVia);
+                }
+                return {
+                  ...current,
+                  path,
+                  viaPoints: orderRouteViaPoints(current.points, viaPoints, original),
+                };
+              });
+              // The anchor is now part of the draft. Mark it on the adjustment
+              // so the partial leg recalculation does not add it a second time.
+              recalc({ ...change, via: dragVia });
+              return;
+            }
+          }
+          recalc(change);
           setDraft((current) => ({
             ...current,
             path,
@@ -497,7 +579,7 @@ export default function NewRoutesPanel({
     setPreview(null);
     setPreviewRoute(null);
     setRouting(true);
-    void buildRouteBetweenPoints(route.points, controller.signal, route.viaPoints ?? [])
+    void buildRouteBetweenPoints(route.points, controller.signal, route.viaPoints ?? [], route.path)
       .then((built) => {
         if (!cancelled) {
           setPreview(built);
@@ -975,24 +1057,48 @@ export default function NewRoutesPanel({
             <div>
               <h3 className="text-2sm font-extrabold">Punkty pośrednie OSRM</h3>
               <p className="text-tiny text-mute">
-                Prowadzą trasę przez wybrane miejsce, ale nie są przystankami.
+                Prowadzą trasę przez wybrane miejsce, ale nie są przystankami. Możesz też przesunąć
+                istniejący punkt.
               </p>
             </div>
+            <label className="grid gap-1 text-tiny font-bold text-ink">
+              Odcinek dla punktu z mapy
+              <select
+                data-testid="new-route-via-leg"
+                className="rounded-lg border border-line bg-surface p-2 text-2sm font-normal"
+                value={String(viaLegIndex)}
+                onChange={(event) =>
+                  setViaLegIndex(
+                    event.target.value === "auto" ? "auto" : Number(event.target.value),
+                  )
+                }
+              >
+                <option value="auto">Automatycznie — według rzeczywistej trasy</option>
+                {draft.points.slice(0, -1).map((stop, index) => (
+                  <option key={index} value={index}>
+                    {index + 1}. {stop.name} → {draft.points[index + 1].name}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               data-testid="new-route-via-pick-toggle"
               aria-pressed={viaPickActive}
               disabled={
                 draft.points.length < 2 ||
-                (draft.viaPoints ?? []).length >= MAX_NEW_ROUTE_VIA_POINTS
+                (!viaPickActive &&
+                  viaEditIndex === null &&
+                  (draft.viaPoints ?? []).length >= MAX_NEW_ROUTE_VIA_POINTS)
               }
               onClick={() => {
                 if (viaPickActive) {
                   onViaPickActiveChange(false);
+                  setViaLegIndex("auto");
                   return;
                 }
                 onPickActiveChange(false);
-                onViaPickActiveChange(true);
+                startViaPick(null);
                 onToast("Kliknij na mapie miejsce, przez które ma prowadzić OSRM.");
               }}
               className={cn(
@@ -1001,7 +1107,11 @@ export default function NewRoutesPanel({
               )}
             >
               <MapPin className="h-4 w-4" />
-              {viaPickActive ? "Anuluj wybór punktu" : "Dodaj punkt z mapy"}
+              {viaPickActive
+                ? viaEditIndex === null
+                  ? "Anuluj wybór punktu"
+                  : "Anuluj przesuwanie"
+                : "Dodaj punkt z mapy"}
             </button>
             {(draft.viaPoints ?? []).length >= MAX_NEW_ROUTE_VIA_POINTS && (
               <p className="text-tiny text-mute">
@@ -1025,6 +1135,19 @@ export default function NewRoutesPanel({
                           {via.lat.toFixed(5)}, {via.lon.toFixed(5)} · tylko OSRM
                         </span>
                       </span>
+                      <button
+                        type="button"
+                        aria-label={`Przesuń punkt pośredni ${index + 1}`}
+                        title="Kliknij, a potem wskaż nowe miejsce na mapie"
+                        onClick={() => {
+                          onPickActiveChange(false);
+                          startViaPick(index);
+                          onToast("Kliknij na mapie nową lokalizację punktu pośredniego.");
+                        }}
+                        className="rounded-md p-1 text-mute hover:text-ink"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
                       <button
                         type="button"
                         aria-label={`Usuń punkt pośredni ${index + 1}`}
