@@ -518,6 +518,11 @@ assert.match(
 const app = read("src/components/MapPlanerApp.tsx");
 assert.match(
   app,
+  /data-testid="new-route-map-mode-toggle"[\s\S]*?const editAfterViaPick = newRouteViaPick && !editingOnMap;[\s\S]*?setEditingOnMap\(editAfterViaPick \? !isRailViewport : false\)/,
+  "dolny przycisk kończy wybór via i jednym dotknięciem włącza edycję przebiegu",
+);
+assert.match(
+  app,
   /onBusStopClick=\{\(stop\) => \{[\s\S]*?if \(newRouteViaPick\)[\s\S]*?if \(handleNewRouteStopClick\(stop\)\) return;/,
   "klik w mapę rozróżnia via OSRM od przystanku i przerywa dalszą obsługę",
 );
