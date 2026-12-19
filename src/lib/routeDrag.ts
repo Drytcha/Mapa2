@@ -6,6 +6,8 @@ export type Adjustment = {
   path: Coord[];
   stop?: number;
   position: Coord;
+  /** Persisted OSRM anchor created or moved by this adjustment. */
+  via?: { lat: number; lon: number; legIndex: number };
 };
 export function validPath(path: unknown): path is Coord[] {
   return (

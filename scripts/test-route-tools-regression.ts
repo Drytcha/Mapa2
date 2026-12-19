@@ -63,6 +63,78 @@ test("road editor keeps a usable preview and recalculates after a failed request
   }
 });
 
+test("adding a via re-enables road routing with the latest anchor", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const stops = [
+    { name: "A", lat: 50, lon: 16 },
+    { name: "B", lat: 50.01, lon: 16.01 },
+  ];
+  function Harness() {
+    const [path, setPath] = useState<[number, number][]>();
+    const [vias, setVias] = useState<Array<{ lat: number; lon: number; legIndex: number }>>([]);
+    const editor = useRoadEditor(stops, path, setPath, vias, false);
+    return React.createElement(
+      React.Fragment,
+      null,
+      editor.controls,
+      React.createElement(
+        "button",
+        {
+          id: "add-via",
+          onClick: () => {
+            setVias([{ lat: 50.005, lon: 16.005, legIndex: 0 }]);
+            editor.recalcWithRoad();
+          },
+        },
+        "Dodaj via",
+      ),
+      React.createElement("output", { "data-testid": "path" }, JSON.stringify(path ?? null)),
+    );
+  }
+  const fetchMock = vi.fn(async () =>
+    Response.json({
+      code: "Ok",
+      routes: [
+        {
+          geometry: {
+            coordinates: [
+              [16, 50],
+              [16.005, 50.005],
+              [16.01, 50.01],
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    await act(async () => root.render(React.createElement(Harness)));
+    const roadMode = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(async () => roadMode.click());
+    expect(roadMode.checked).toBe(false);
+    await act(async () => host.querySelector<HTMLButtonElement>("#add-via")!.click());
+    await act(async () => await new Promise((resolve) => setTimeout(resolve, 1800)));
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("16.005000,50.005000"),
+      expect.anything(),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("continue_straight=false"),
+      expect.anything(),
+    );
+    expect(host.querySelector("output")!.textContent).toContain("50.005");
+    expect(roadMode.checked).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 test("OSRM leg geometries are used instead of guessing anchors on the overview", async () => {
   const fetchMock = vi.fn(async () =>
     Response.json({

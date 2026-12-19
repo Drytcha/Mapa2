@@ -39,6 +39,8 @@ import {
   interleaveRouteViaPoints,
   isDegenerateRoute,
   nearestRouteLegIndex,
+  orderRouteViaPoints,
+  reverseRouteViaPoints,
   remapRouteViaPoints,
   routeLengthMeters,
 } from "../src/lib/newRouteGeometry";
@@ -256,6 +258,57 @@ assert.deepEqual(
   "punkt OSRM trafia między przystanki, ale oryginalna lista przystanków pozostaje osobna",
 );
 assert.equal(nearestRouteLegIndex(viaTestStops, viaTestPoint).legIndex, 0);
+const loopPath: [number, number][] = [
+  [50, 16],
+  [50.02, 16],
+  [50.02, 16.02],
+  [50, 16.02],
+  [50.01, 16.02],
+];
+const loopVia = { lat: 50.02, lon: 16.01 };
+assert.equal(
+  nearestRouteLegIndex(viaTestStops, loopVia).legIndex,
+  1,
+  "bez geometrii prosta linia może wskazać inny odcinek",
+);
+assert.equal(
+  nearestRouteLegIndex(viaTestStops, loopVia, loopPath).legIndex,
+  0,
+  "klik na objazd pętli musi trafić na rzeczywisty odcinek A → B",
+);
+const orderedVias = orderRouteViaPoints(
+  viaTestStops.slice(0, 2),
+  [
+    { lat: 50.01, lon: 16.015, legIndex: 0 },
+    { lat: 50.01, lon: 16.005, legIndex: 0 },
+  ],
+  [
+    [50, 16],
+    [50.01, 16.005],
+    [50.01, 16.015],
+    [50, 16.02],
+  ],
+);
+assert.deepEqual(
+  orderedVias.map((via) => via.lon),
+  [16.005, 16.015],
+  "punkty OSRM na jednym odcinku zachowują kolejność jazdy",
+);
+assert.deepEqual(
+  reverseRouteViaPoints(viaTestStops, [
+    { lat: 50.001, lon: 16.001, legIndex: 0 },
+    { lat: 50.002, lon: 16.002, legIndex: 0 },
+    { lat: 50.011, lon: 16.021, legIndex: 1 },
+    { lat: 50.012, lon: 16.022, legIndex: 1 },
+  ]).map((via) => [via.legIndex, via.lat]),
+  [
+    [0, 50.012],
+    [0, 50.011],
+    [1, 50.002],
+    [1, 50.001],
+  ],
+  "odwrócenie trasy odwraca także odcinki i kolejność punktów OSRM",
+);
 const insertedStop = { name: "Nowy", lat: 50, lon: 16.01 };
 assert.equal(
   remapRouteViaPoints(

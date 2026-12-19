@@ -8,8 +8,8 @@
  * dopasowania do ulic, w ostateczności odcinki proste między przystankami.
  * Trasa „prawie po ulicach” jest lepsza niż brak podglądu.
  */
-import { pointToSegmentMeters } from "./core/spatial";
-import { routeThroughStopsViaOsrm } from "./routeEditorGeometry";
+import { distanceCoords, pointToSegmentMeters } from "./core/spatial";
+import { pathHasOrderedPoints, routeThroughStopsViaOsrm } from "./routeEditorGeometry";
 
 export interface RoutePoint {
   name: string;
@@ -47,11 +47,155 @@ export function interleaveRouteViaPoints(
   return ordered;
 }
 
-/** Finds the stop-to-stop leg closest to a map coordinate. */
-export function nearestRouteLegIndex(
-  points: readonly RoutePoint[],
+type RoutePath = readonly (readonly [number, number])[];
+type RouteCoordinate = { lat: number; lon: number };
+
+interface RouteProjection {
+  segment: number;
+  t: number;
+  progress: number;
+  distance: number;
+}
+
+/** Project stops onto the road geometry without losing their route order. */
+function routeAnchorsOnPath(
+  path: RoutePath,
+  points: readonly RouteCoordinate[],
+): RouteProjection[] | null {
+  if (path.length < 2 || points.length < 2) return null;
+  const anchors: RouteProjection[] = [];
+  let position = 0;
+  for (let stopIndex = 0; stopIndex < points.length; stopIndex += 1) {
+    const stop = points[stopIndex];
+    let best: RouteProjection | null = null;
+    const firstSegment = Math.max(0, Math.floor(position));
+    for (let segment = firstSegment; segment < path.length - 1; segment += 1) {
+      const start = path[segment];
+      const end = path[segment + 1];
+      const projection = pointToSegmentMeters(
+        stop.lat,
+        stop.lon,
+        start[0],
+        start[1],
+        end[0],
+        end[1],
+      );
+      const progress = segment + projection.t;
+      if (progress + 1e-8 < position) continue;
+      if (
+        !best ||
+        projection.distance < best.distance - 0.01 ||
+        (stopIndex === points.length - 1 && Math.abs(projection.distance - best.distance) <= 0.01)
+      ) {
+        best = { segment, t: projection.t, progress, distance: projection.distance };
+      }
+    }
+    // An unrelated saved shape must not silently assign a new anchor to an
+    // arbitrary leg. The straight-line fallback remains available to the UI.
+    if (!best || best.distance > 1000) return null;
+    anchors.push(best);
+    position = best.progress;
+  }
+  return anchors;
+}
+
+function pointAtRouteProgress(path: RoutePath, progress: number): [number, number] {
+  const segment = Math.min(path.length - 2, Math.max(0, Math.floor(progress)));
+  const t = Math.max(0, Math.min(1, progress - segment));
+  const start = path[segment];
+  const end = path[segment + 1];
+  return [start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t];
+}
+
+interface RouteLegProjection {
+  progress: number;
+  distance: number;
+}
+
+/** Closest point on just one stop-to-stop portion of the road polyline. */
+function closestRouteLegProjection(
+  path: RoutePath,
   target: { lat: number; lon: number },
+  startProgress: number,
+  endProgress: number,
+): RouteLegProjection {
+  if (endProgress < startProgress) {
+    return { progress: startProgress, distance: Number.POSITIVE_INFINITY };
+  }
+  if (startProgress === endProgress && startProgress >= path.length - 1) {
+    const end = path[path.length - 1];
+    return {
+      progress: startProgress,
+      distance: distanceCoords(target.lat, target.lon, end[0], end[1]),
+    };
+  }
+  let best: RouteLegProjection = { progress: startProgress, distance: Number.POSITIVE_INFINITY };
+  const firstSegment = Math.max(0, Math.floor(startProgress));
+  const lastSegment = Math.min(path.length - 2, Math.ceil(endProgress));
+  for (let segment = firstSegment; segment <= lastSegment; segment += 1) {
+    if (segment + 1 < startProgress || segment > endProgress) continue;
+    const start = path[segment];
+    const end = path[segment + 1];
+    const projection = pointToSegmentMeters(
+      target.lat,
+      target.lon,
+      start[0],
+      start[1],
+      end[0],
+      end[1],
+    );
+    const progress = segment + projection.t;
+    const clamped = Math.max(startProgress, Math.min(endProgress, progress));
+    let distance = projection.distance;
+    if (Math.abs(clamped - progress) > 1e-8) {
+      const point = pointAtRouteProgress(path, clamped);
+      distance = distanceCoords(target.lat, target.lon, point[0], point[1]);
+    }
+    if (distance < best.distance) best = { progress: clamped, distance };
+  }
+  return best;
+}
+
+function distanceToRouteLeg(
+  path: RoutePath,
+  target: { lat: number; lon: number },
+  startProgress: number,
+  endProgress: number,
+): number {
+  return closestRouteLegProjection(path, target, startProgress, endProgress).distance;
+}
+
+/**
+ * Finds the stop-to-stop leg closest to a map coordinate. When the current
+ * road geometry is supplied, projections are ordered along that geometry;
+ * straight stop-to-stop lines are only a fallback for a missing/broken shape.
+ */
+export function nearestRouteLegIndex(
+  points: readonly RouteCoordinate[],
+  target: { lat: number; lon: number },
+  path?: RoutePath,
 ): { legIndex: number; distanceMeters: number } {
+  if (path && path.length >= 2) {
+    const anchors = routeAnchorsOnPath(path, points);
+    if (anchors) {
+      let legIndex = -1;
+      let distanceMeters = Number.POSITIVE_INFINITY;
+      for (let index = 0; index < points.length - 1; index += 1) {
+        const distance = distanceToRouteLeg(
+          path,
+          target,
+          anchors[index].progress,
+          anchors[index + 1].progress,
+        );
+        if (distance < distanceMeters) {
+          legIndex = index;
+          distanceMeters = distance;
+        }
+      }
+      if (legIndex >= 0 && Number.isFinite(distanceMeters)) return { legIndex, distanceMeters };
+    }
+  }
+
   let legIndex = -1;
   let distanceMeters = Number.POSITIVE_INFINITY;
   for (let index = 0; index < points.length - 1; index += 1) {
@@ -71,6 +215,68 @@ export function nearestRouteLegIndex(
     }
   }
   return { legIndex, distanceMeters };
+}
+
+/**
+ * Keep anchors grouped by stop leg. By default their order within a leg follows
+ * the existing road shape; `preserveOrder` keeps the planner's click order.
+ * The latter is important when several manually selected points are added one
+ * after another, including points clicked in the opposite geometric direction.
+ */
+export function orderRouteViaPoints(
+  points: readonly RouteCoordinate[],
+  viaPoints: readonly NewRouteViaPoint[],
+  path?: RoutePath,
+  preserveOrder = false,
+): NewRouteViaPoint[] {
+  if (viaPoints.length < 2) return [...viaPoints];
+  if (preserveOrder) {
+    return viaPoints
+      .map((via, index) => ({ via, index }))
+      .sort((a, b) => a.via.legIndex - b.via.legIndex || a.index - b.index)
+      .map(({ via }) => via);
+  }
+  if (!path || path.length < 2) return [...viaPoints];
+  const anchors = routeAnchorsOnPath(path, points);
+  if (!anchors) return [...viaPoints];
+  return viaPoints
+    .map((via, index) => {
+      if (
+        !Number.isInteger(via.legIndex) ||
+        via.legIndex < 0 ||
+        via.legIndex >= points.length - 1
+      ) {
+        return { via, index, progress: Number.POSITIVE_INFINITY };
+      }
+      const projection = closestRouteLegProjection(
+        path,
+        via,
+        anchors[via.legIndex].progress,
+        anchors[via.legIndex + 1].progress,
+      );
+      return { via, index, progress: projection.progress };
+    })
+    .sort((a, b) => a.via.legIndex - b.via.legIndex || a.progress - b.progress || a.index - b.index)
+    .map(({ via }) => via);
+}
+
+/** Reverse stop legs and the order of anchors within each leg. */
+export function reverseRouteViaPoints(
+  points: readonly RouteCoordinate[],
+  viaPoints: readonly NewRouteViaPoint[],
+): NewRouteViaPoint[] {
+  if (points.length < 2) return [];
+  const lastLeg = points.length - 2;
+  return viaPoints
+    .map((via, index) => ({
+      via: { ...via, legIndex: lastLeg - via.legIndex },
+      index,
+    }))
+    .filter(
+      ({ via }) => Number.isInteger(via.legIndex) && via.legIndex >= 0 && via.legIndex <= lastLeg,
+    )
+    .sort((a, b) => a.via.legIndex - b.via.legIndex || b.index - a.index)
+    .map(({ via }) => via);
 }
 
 function occurrenceIndex<T>(items: readonly T[], target: T, occurrence: number): number {
@@ -215,6 +421,8 @@ export async function buildRouteBetweenPoints(
   input: readonly RoutePoint[],
   signal?: AbortSignal,
   viaPoints: readonly NewRouteViaPoint[] = [],
+  path?: RoutePath,
+  preserveViaOrder = false,
 ): Promise<BuiltRoute> {
   const points = dedupeRoutePoints(input);
   // Keep the source indices intact for leg-bound vias; duplicate stops are
@@ -223,17 +431,31 @@ export async function buildRouteBetweenPoints(
     const straightStops = points.map((point): [number, number] => [point.lat, point.lon]);
     return { path: straightStops, snapped: false, points, lengthMeters: 0 };
   }
-  const routingViaPoints =
-    points.length === input.length ? viaPoints : remapRouteViaPoints(input, points, viaPoints);
+  const routingViaPoints = orderRouteViaPoints(
+    points,
+    points.length === input.length ? viaPoints : remapRouteViaPoints(input, points, viaPoints),
+    path,
+    preserveViaOrder,
+  );
   const routingPoints = interleaveRouteViaPoints(points, routingViaPoints);
   const straight = routingPoints.map((point): [number, number] => [point.lat, point.lon]);
   try {
     const result = await routeThroughStopsViaOsrm(
       routingPoints.map(({ lat, lon }) => ({ lat, lon })),
       signal,
+      undefined,
+      // A bus loop may need a U-turn at a via anchor. Other editors keep the
+      // historical straight-continuation default through routeSegmentViaOsrm.
+      { continueStraight: routingViaPoints.length === 0 },
     );
-    const clean = result.path.length >= 2 ? result.path : straight;
-    const snapped = result.totalChunks > 0 && result.snappedChunks === result.totalChunks;
+    const requireOrderedAnchors = preserveViaOrder || routingViaPoints.length > 0;
+    const clean =
+      result.path.length >= 2 &&
+      (!requireOrderedAnchors || pathHasOrderedPoints(result.path, straight))
+        ? result.path
+        : straight;
+    const snapped =
+      clean !== straight && result.totalChunks > 0 && result.snappedChunks === result.totalChunks;
     return {
       path: clean,
       snapped,
