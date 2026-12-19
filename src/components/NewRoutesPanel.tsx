@@ -24,7 +24,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -102,6 +102,8 @@ export interface NewRoutesPanelProps {
   viaPickActive?: boolean;
   /** Existing via being moved; null means that the next map click adds a new one. */
   viaEditIndex?: number | null;
+  /** Incremented when map editing is requested, including from the mobile map bar. */
+  editMapNonce?: number;
   onEditMap: () => void;
   onPickActiveChange: (active: boolean, name?: string) => void;
   onViaPickActiveChange?: (active: boolean, editIndex?: number | null) => void;
@@ -272,6 +274,7 @@ export default function NewRoutesPanel({
   pickActive,
   viaPickActive = false,
   viaEditIndex = null,
+  editMapNonce,
   onEditMap,
   onPickActiveChange,
   onViaPickActiveChange = () => {},
@@ -337,6 +340,8 @@ export default function NewRoutesPanel({
     setAction,
     recalc,
     recalcWithRoad,
+    setRoadMode,
+    roadMode,
     reset,
     pending,
     snapped: roadSnapped,
@@ -348,6 +353,14 @@ export default function NewRoutesPanel({
     (draft.viaPoints?.length ?? 0) > 0 ? false : true,
     true,
   );
+  const previousEditMapNonce = useRef(editMapNonce);
+  useEffect(() => {
+    // Entering map editing is an explicit request for freehand geometry.
+    // Adding via points can still switch road routing back on explicitly.
+    if (editMapNonce === undefined || editMapNonce === previousEditMapNonce.current) return;
+    previousEditMapNonce.current = editMapNonce;
+    if (editMapNonce > 0) setRoadMode(false);
+  }, [editMapNonce, setRoadMode]);
   const addPoint = useCallback(
     (point: NewRoutePoint) => {
       setUndo(draft);
@@ -530,49 +543,71 @@ export default function NewRoutesPanel({
         points: draft.points,
         path: draft.path,
         viaPoints: draft.viaPoints ?? [],
-        estimated: draft.path ? roadSnapped === false : true,
+        estimated: draft.path ? roadSnapped !== true : true,
         onAdjust: (change) => {
           const { stop, position, path } = change;
           setUndo(draft);
           const original = change.original ?? draft.path;
+          const manualGeometry = !roadMode;
+          const coordinate = { lat: position[0], lon: position[1] };
+          const draggedVertex =
+            original && change.vertex !== undefined ? original[change.vertex] : undefined;
+          const existingViaIndex =
+            stop === undefined && original && path.length === original.length && draggedVertex
+              ? (draft.viaPoints ?? []).findIndex(
+                  (via) =>
+                    Math.abs(via.lat - draggedVertex[0]) < 1e-6 &&
+                    Math.abs(via.lon - draggedVertex[1]) < 1e-6,
+                )
+              : -1;
           if (stop === undefined && original && draft.points.length >= 2) {
-            const coordinate = { lat: position[0], lon: position[1] };
-            const draggedVertex = change.vertex === undefined ? undefined : original[change.vertex];
-            const existingViaIndex =
-              path.length === original.length && draggedVertex
-                ? (draft.viaPoints ?? []).findIndex(
-                    (via) =>
-                      Math.abs(via.lat - draggedVertex[0]) < 1e-6 &&
-                      Math.abs(via.lon - draggedVertex[1]) < 1e-6,
-                  )
-                : -1;
-            const canAddVia =
-              existingViaIndex >= 0 || (draft.viaPoints?.length ?? 0) < MAX_NEW_ROUTE_VIA_POINTS;
-            const { legIndex } = nearestRouteLegIndex(draft.points, coordinate, original);
-            if (canAddVia && legIndex >= 0) {
-              const dragVia = { ...coordinate, legIndex };
-              setDraft((current) => {
-                const viaPoints = [...(current.viaPoints ?? [])];
-                if (existingViaIndex >= 0) {
-                  viaPoints[existingViaIndex] = {
-                    ...viaPoints[existingViaIndex],
-                    ...dragVia,
-                  };
-                } else {
-                  viaPoints.push(dragVia);
-                }
-                return {
-                  ...current,
-                  path,
-                  viaPoints: orderRouteViaPoints(current.points, viaPoints, original, true),
-                };
-              });
-              // The anchor is now part of the draft. Mark it on the adjustment
-              // so the partial leg recalculation does not add it a second time.
-              recalc({ ...change, via: dragVia });
+            if (manualGeometry && existingViaIndex >= 0) {
+              // Moving an existing anchor in freehand mode must move it with the
+              // line. Otherwise the anchor validation would reject the manual path.
+              const dragVia = {
+                ...coordinate,
+                legIndex: draft.viaPoints?.[existingViaIndex]?.legIndex ?? 0,
+              };
+              setDraft((current) => ({
+                ...current,
+                path,
+                viaPoints: (current.viaPoints ?? []).map((via, index) =>
+                  index === existingViaIndex ? { ...via, ...dragVia } : via,
+                ),
+              }));
               return;
             }
+            if (!manualGeometry) {
+              const canAddVia =
+                existingViaIndex >= 0 || (draft.viaPoints?.length ?? 0) < MAX_NEW_ROUTE_VIA_POINTS;
+              const { legIndex } = nearestRouteLegIndex(draft.points, coordinate, original);
+              if (canAddVia && legIndex >= 0) {
+                const dragVia = { ...coordinate, legIndex };
+                setDraft((current) => {
+                  const viaPoints = [...(current.viaPoints ?? [])];
+                  if (existingViaIndex >= 0) {
+                    viaPoints[existingViaIndex] = {
+                      ...viaPoints[existingViaIndex],
+                      ...dragVia,
+                    };
+                  } else {
+                    viaPoints.push(dragVia);
+                  }
+                  return {
+                    ...current,
+                    path,
+                    viaPoints: orderRouteViaPoints(current.points, viaPoints, original, true),
+                  };
+                });
+                // The anchor is now part of the draft. Mark it on the adjustment
+                // so the partial leg recalculation does not add it a second time.
+                recalc({ ...change, via: dragVia });
+                return;
+              }
+            }
           }
+          // In freehand mode recalc is intentionally a no-op. The supplied path
+          // is the user's geometry and must not be replaced by an OSRM result.
           recalc(change);
           setDraft((current) => ({
             ...current,
@@ -1185,6 +1220,7 @@ export default function NewRoutesPanel({
                   // Finishing via selection must also make the route draggable.
                   // On mobile onEditMap opens the map editing mode; on desktop
                   // it keeps the sidebar available while re-enabling the line.
+                  setRoadMode(false);
                   onEditMap();
                   return;
                 }
@@ -1301,8 +1337,12 @@ export default function NewRoutesPanel({
           {draft.points.length >= 2 && (
             <button
               type="button"
+              data-testid="new-route-edit-map"
               className="rounded-lg bg-brand p-2 text-2sm font-bold text-on-brand"
-              onClick={onEditMap}
+              onClick={() => {
+                setRoadMode(false);
+                onEditMap();
+              }}
             >
               Edytuj przebieg na mapie
             </button>

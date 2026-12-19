@@ -363,6 +363,14 @@ export function useRoadEditor(
     setStatus("");
     setRequest({});
   }, []);
+  /** Switch between road routing and freehand geometry without a late OSRM overwrite. */
+  const setRoadMode = useCallback((enabled: boolean) => {
+    requestSequence.current += 1;
+    setMode(enabled);
+    setRequest(null);
+    setStatus("");
+    if (!enabled) setSnapped(false);
+  }, []);
   function reset() {
     requestSequence.current += 1;
     setRequest(null);
@@ -420,6 +428,8 @@ export function useRoadEditor(
     setAction,
     recalc,
     recalcWithRoad,
+    setRoadMode,
+    roadMode: mode,
     reset,
     placement: <Placement items={items} value={action} change={setAction} />,
   };
