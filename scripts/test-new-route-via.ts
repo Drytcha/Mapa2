@@ -50,6 +50,7 @@ test("via picking stays active and routes several points in click order", async 
   });
   vi.stubGlobal("fetch", osrm);
   const preview = vi.fn();
+  const editMap = vi.fn();
 
   function Panel() {
     const [pick, setPick] = useState(false);
@@ -61,7 +62,7 @@ test("via picking stays active and routes several points in click order", async 
       pickActive: pick,
       viaPickActive: viaPick,
       viaEditIndex: viaEdit,
-      onEditMap: () => {},
+      onEditMap: editMap,
       onPickActiveChange: (active: boolean) => {
         setPick(active);
         setViaPick(false);
@@ -143,6 +144,14 @@ test("via picking stays active and routes several points in click order", async 
         path.some((point: [number, number]) => point[0] === second.lat && point[1] === second.lon)
       );
     });
+
+    // Leaving the continuous picker is an explicit edit action, not merely
+    // another way to cancel map clicks. This keeps the route draggable.
+    await click("[data-testid=new-route-via-pick-toggle]");
+    expect(editMap).toHaveBeenCalledTimes(1);
+    expect(
+      host.querySelector("[data-testid=new-route-via-pick-toggle]")?.getAttribute("aria-pressed"),
+    ).toBe("false");
   } finally {
     await act(async () => root.unmount());
     host.remove();

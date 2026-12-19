@@ -1144,7 +1144,8 @@ export default function NewRoutesPanel({
               <h3 className="text-2sm font-extrabold">Punkty pośrednie OSRM</h3>
               <p className="text-tiny text-mute">
                 Prowadzą trasę przez wybrane miejsca w kolejności wskazywania, ale nie są
-                przystankami. Możesz dodawać wiele punktów i przesuwać istniejące.
+                przystankami. Możesz dodawać wiele punktów i przesuwać istniejące. Po zakończeniu
+                wybierania przeciągnij linię na mapie, aby zmienić przebieg trasy.
               </p>
             </div>
             <label className="grid gap-1 text-tiny font-bold text-ink">
@@ -1181,6 +1182,10 @@ export default function NewRoutesPanel({
                 if (viaPickActive) {
                   onViaPickActiveChange(false);
                   setViaLegIndex("auto");
+                  // Finishing via selection must also make the route draggable.
+                  // On mobile onEditMap opens the map editing mode; on desktop
+                  // it keeps the sidebar available while re-enabling the line.
+                  onEditMap();
                   return;
                 }
                 onPickActiveChange(false);
@@ -1197,8 +1202,8 @@ export default function NewRoutesPanel({
               <MapPin className="h-4 w-4" />
               {viaPickActive
                 ? viaEditIndex === null
-                  ? "Zakończ dodawanie punktów"
-                  : "Anuluj przesuwanie"
+                  ? "Zakończ punkty i edytuj trasę"
+                  : "Zakończ przesuwanie i edytuj trasę"
                 : "Dodaj punkt z mapy"}
             </button>
             {(draft.viaPoints ?? []).length >= MAX_NEW_ROUTE_VIA_POINTS && (

@@ -3353,14 +3353,28 @@ function MapPlanerWorkspace() {
           {(newRoutePick || newRouteViaPick || editingOnMap) && !isRailViewport && (
             <button
               type="button"
-              className="fixed bottom-8 left-1/2 z-[2000] -translate-x-1/2 whitespace-nowrap rounded-xl bg-brand px-4 py-3 text-body font-bold text-on-brand shadow-lg"
+              data-testid="new-route-map-mode-toggle"
+              title={
+                newRouteViaPick && !editingOnMap
+                  ? "Zakończ wskazywanie punktów i przeciągnij linię, aby zmienić przebieg"
+                  : undefined
+              }
+              className="fixed bottom-8 left-1/2 z-[2000] max-w-[calc(100vw-2rem)] -translate-x-1/2 whitespace-normal rounded-xl bg-brand px-4 py-3 text-center text-body font-bold text-on-brand shadow-lg"
               onClick={() => {
-                setEditingOnMap(false);
+                // Via picking intentionally stays active for several clicks.
+                // Its explicit exit action also enters route editing, so the
+                // user does not have to reopen the panel to drag the line.
+                const editAfterViaPick = newRouteViaPick && !editingOnMap;
+                setEditingOnMap(editAfterViaPick ? !isRailViewport : false);
                 setNewRoutePick(false);
                 setNewRouteViaPick(false);
+                setNewRouteViaEditIndex(null);
+                if (editAfterViaPick) mapRef.current?.fitOverlay();
               }}
             >
-              Wróć do trasy · {newRouteOverlayState?.stops.length ?? 0} przyst.
+              {newRouteViaPick && !editingOnMap
+                ? `Edytuj trasę · ${newRouteOverlayState?.stops.length ?? 0} przyst.`
+                : `Wróć do trasy · ${newRouteOverlayState?.stops.length ?? 0} przyst.`}
             </button>
           )}
           <MapInfoSidebar
