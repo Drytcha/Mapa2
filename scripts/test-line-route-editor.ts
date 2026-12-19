@@ -23,6 +23,7 @@ import {
   sliceCorridorForTrip,
   slicePolylineByDistance,
   snapEndsToStops,
+  visibleRouteVertexIndices,
   type LatLng,
 } from "../src/lib/routeEditorGeometry";
 
@@ -143,6 +144,30 @@ import {
   assert.equal(removeAll.nextPoints.length, 2, "zawsze zostają co najmniej 2 punkty");
   assert.deepEqual(removeAll.nextPoints[0], boxPath[0], "zachowany punkt startowy");
   assert.deepEqual(removeAll.nextPoints[1], boxPath[4], "zachowany punkt końcowy");
+}
+
+// Gęsta geometria nie może zostać przerzedzona podczas ręcznej edycji:
+// każdy punkt w widoku musi otrzymać własny uchwyt.
+{
+  const dense: LatLng[] = Array.from({ length: 200 }, (_, index) => [
+    50.77 + index * 0.00001,
+    16.28 + index * 0.00001,
+  ]);
+  const allVisible = visibleRouteVertexIndices(dense, () => true, new Set());
+  assert.equal(allVisible.length, dense.length, "wszystkie punkty gęstej trasy są widoczne");
+  assert.deepEqual(allVisible.slice(0, 4), [0, 1, 2, 3]);
+
+  const selected = new Set([7, 199]);
+  const withViewport = visibleRouteVertexIndices(
+    dense,
+    (_point, index) => index >= 10 && index <= 12,
+    selected,
+  );
+  assert.deepEqual(
+    withViewport,
+    [0, 7, 10, 11, 12, 199],
+    "zaznaczone i skrajne punkty pozostają dostępne także poza widokiem",
+  );
 }
 
 // 2. Syntetyczny GTFS do sprawdzenia integracji z całym silnikiem

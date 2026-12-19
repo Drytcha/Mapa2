@@ -657,6 +657,24 @@ path.course-stop--tappable:hover {
   pointer-events: none !important;
 }
 
+/* Cała ikona edytora jest celem wskaźnika, a nie tylko mała kropka w środku.
+   Dzięki temu klik w pobliżu wierzchołka nie wpada w szeroką strefę linii. */
+.line-editor-vertex-wrap {
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.line-editor-vertex-wrap > span {
+  flex: none;
+  pointer-events: none;
+}
+
+.line-editor-vertex-wrap:active {
+  cursor: grabbing !important;
+}
+
 .pin {
   position: relative;
   display: flex;

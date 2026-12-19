@@ -205,6 +205,27 @@ export interface SelectionBounds {
   east: number;
 }
 
+/**
+ * Indices that need a visible editor handle. Unlike a display-only overview,
+ * the editor must not thin out dense geometry: every in-view vertex remains
+ * grabbable. Endpoints and selected vertices stay visible at the edge of the
+ * viewport as well, so they cannot be lost while editing.
+ */
+export function visibleRouteVertexIndices(
+  points: readonly LatLng[],
+  isInView: (point: LatLng, index: number) => boolean,
+  selected: ReadonlySet<number>,
+): number[] {
+  const last = points.length - 1;
+  const indices: number[] = [];
+  for (let index = 0; index < points.length; index += 1) {
+    if (index === 0 || index === last || selected.has(index) || isInView(points[index], index)) {
+      indices.push(index);
+    }
+  }
+  return indices;
+}
+
 /** Returns sorted indices of all vertices located inside geographic `bounds`. */
 export function findVerticesInBounds(points: readonly LatLng[], bounds: SelectionBounds): number[] {
   const s = Math.min(bounds.south, bounds.north);
