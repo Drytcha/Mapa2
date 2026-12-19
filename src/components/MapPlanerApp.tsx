@@ -396,6 +396,7 @@ function MapPlanerWorkspace() {
         ),
   );
   const [editingOnMap, setEditingOnMap] = useState(false);
+  const [newRouteGeometryMapActive, setNewRouteGeometryMapActive] = useState(false);
   const [newRouteEditNonce, setNewRouteEditNonce] = useState(0);
   const [customStopName, setCustomStopName] = useState("");
   const [pickingStops, setNewRoutePick] = useState(false);
@@ -414,6 +415,7 @@ function MapPlanerWorkspace() {
       setNewRouteViaPick(false);
       setNewRouteViaEditIndex(null);
       setEditingOnMap(false);
+      setNewRouteGeometryMapActive(false);
     }
   }, [isPlanner, sidebarView, mapSidebarOpen, newRoutePick, newRouteViaPick]);
   const [plannerLoginOpen, setPlannerLoginOpen] = useState(false);
@@ -814,6 +816,9 @@ function MapPlanerWorkspace() {
     null,
   );
   const lineEditorHandlersRef = useRef<LineEditorMapHandlers | null>(null);
+  const [newRouteGeometryEditor, setNewRouteGeometryEditor] =
+    useState<LineRouteEditorMapState | null>(null);
+  const newRouteGeometryHandlersRef = useRef<LineEditorMapHandlers | null>(null);
   const [editedRoutesCount, setEditedRoutesCount] = useState<number>(
     () => getOverridesSummary().totalActive,
   );
@@ -829,6 +834,9 @@ function MapPlanerWorkspace() {
     if (!isPlanner) {
       setLineEditorOpen(false);
       setLineEditorMapState(null);
+      setNewRouteGeometryEditor(null);
+      setNewRouteGeometryMapActive(false);
+      newRouteGeometryHandlersRef.current = null;
     }
   }, [isPlanner]);
 
@@ -2306,6 +2314,9 @@ function MapPlanerWorkspace() {
       setNewRoutePick(false);
       setNewRouteViaPick(false);
       setEditingOnMap(false);
+      setNewRouteGeometryMapActive(false);
+      setNewRouteGeometryEditor(null);
+      newRouteGeometryHandlersRef.current = null;
       setNewRouteOverlayState(null);
       setKursowkaOverlay(overlay);
       startCourseNavigation(overlay, true);
@@ -2686,6 +2697,10 @@ function MapPlanerWorkspace() {
     setSelectedLiveBus(null);
     setBusOverlay(false);
     setNewRouteOverlayState(null);
+    setNewRouteGeometryEditor(null);
+    newRouteGeometryHandlersRef.current = null;
+    setEditingOnMap(false);
+    setNewRouteGeometryMapActive(false);
     setNewRoutePick(false);
     setNewRouteViaPick(false);
     setCourseSidebarOpen(false);
@@ -2714,11 +2729,18 @@ function MapPlanerWorkspace() {
         event.target.closest("input, textarea, select, [contenteditable=true]")
       )
         return;
+      // The geometry hook owns Escape so a selection is cleared before the
+      // whole map-editing session is closed.
+      if (newRouteGeometryMapActive) return;
       if (newRoutePick || newRouteViaPick || editingOnMap) {
         setEditingOnMap(false);
+        setNewRouteGeometryMapActive(false);
+        setNewRouteGeometryEditor(null);
+        newRouteGeometryHandlersRef.current = null;
         event.preventDefault();
         setNewRoutePick(false);
         setNewRouteViaPick(false);
+        setNewRouteViaEditIndex(null);
         return;
       }
       if (tripPick || pickTarget || addMode) {
@@ -2736,6 +2758,12 @@ function MapPlanerWorkspace() {
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   });
+
+  const activeLineEditorHandlersRef = newRouteGeometryEditor
+    ? newRouteGeometryHandlersRef
+    : customGtfsMapSession
+      ? customGtfsMapHandlersRef
+      : lineEditorHandlersRef;
 
   return (
     <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-canvas text-ink">
@@ -2915,65 +2943,40 @@ function MapPlanerWorkspace() {
               }}
               onMapContextMenu={handleMapContextMenu}
               lineRouteEditor={
-                isPlanner && customGtfsMapSession
-                  ? customGtfsMapState
-                  : isPlanner && lineEditorOpen
-                    ? lineEditorMapState
-                    : null
+                isPlanner && newRouteGeometryEditor
+                  ? newRouteGeometryEditor
+                  : isPlanner && customGtfsMapSession
+                    ? customGtfsMapState
+                    : isPlanner && lineEditorOpen
+                      ? lineEditorMapState
+                      : null
               }
               onLineEditorVertexMove={(index, lat, lon) =>
-                (customGtfsMapSession
-                  ? customGtfsMapHandlersRef.current
-                  : lineEditorHandlersRef.current
-                )?.onVertexMove(index, lat, lon)
+                activeLineEditorHandlersRef.current?.onVertexMove(index, lat, lon)
               }
               onLineEditorVertexInsert={(lat, lon) =>
-                (customGtfsMapSession
-                  ? customGtfsMapHandlersRef.current
-                  : lineEditorHandlersRef.current
-                )?.onVertexInsert(lat, lon)
+                activeLineEditorHandlersRef.current?.onVertexInsert(lat, lon)
               }
               onLineEditorVertexRemove={(index) =>
-                (customGtfsMapSession
-                  ? customGtfsMapHandlersRef.current
-                  : lineEditorHandlersRef.current
-                )?.onVertexRemove(index)
+                activeLineEditorHandlersRef.current?.onVertexRemove(index)
               }
               onLineEditorMapClick={(lat, lon) =>
-                (customGtfsMapSession
-                  ? customGtfsMapHandlersRef.current
-                  : lineEditorHandlersRef.current
-                )?.onMapClick(lat, lon)
+                activeLineEditorHandlersRef.current?.onMapClick(lat, lon)
               }
               onLineEditorSegmentPickVertex={(index) =>
-                (customGtfsMapSession
-                  ? customGtfsMapHandlersRef.current
-                  : lineEditorHandlersRef.current
-                )?.onSegmentPickVertex(index)
+                activeLineEditorHandlersRef.current?.onSegmentPickVertex(index)
               }
               onLineEditorBoxSelect={(indices, additive) =>
-                (customGtfsMapSession
-                  ? customGtfsMapHandlersRef.current
-                  : lineEditorHandlersRef.current
-                )?.onBoxSelect(indices, additive)
+                activeLineEditorHandlersRef.current?.onBoxSelect(indices, additive)
               }
               onLineEditorToggleSelectVertex={(index) =>
-                (customGtfsMapSession
-                  ? customGtfsMapHandlersRef.current
-                  : lineEditorHandlersRef.current
-                )?.onToggleSelectVertex(index)
+                activeLineEditorHandlersRef.current?.onToggleSelectVertex(index)
               }
               onLineEditorDeleteSelected={() =>
-                (customGtfsMapSession
-                  ? customGtfsMapHandlersRef.current
-                  : lineEditorHandlersRef.current
-                )?.onDeleteSelected()
+                activeLineEditorHandlersRef.current?.onDeleteSelected()
               }
               onLineEditorClearSelection={() =>
-                (customGtfsMapSession
-                  ? customGtfsMapHandlersRef.current
-                  : lineEditorHandlersRef.current
-                )?.onClearSelection()
+                activeLineEditorHandlersRef.current?.onClearSelection()
               }
             />
           </Suspense>
@@ -3367,6 +3370,9 @@ function MapPlanerWorkspace() {
                 // Its explicit exit action also enters route editing, so the
                 // user does not have to reopen the panel to drag the line.
                 const editAfterViaPick = newRouteViaPick && !editingOnMap;
+                setNewRouteGeometryMapActive(false);
+                setNewRouteGeometryEditor(null);
+                newRouteGeometryHandlersRef.current = null;
                 setEditingOnMap(editAfterViaPick ? !isRailViewport : false);
                 setNewRoutePick(false);
                 setNewRouteViaPick(false);
@@ -3599,16 +3605,34 @@ function MapPlanerWorkspace() {
                     viaPickActive={newRouteViaPick}
                     viaEditIndex={newRouteViaEditIndex}
                     editMapNonce={newRouteEditNonce}
+                    mapEditingActive={newRouteGeometryMapActive}
+                    geometryHandlersRef={newRouteGeometryHandlersRef}
+                    onGeometryEditorStateChange={setNewRouteGeometryEditor}
                     onEditMap={() => {
                       setNewRouteEditNonce((value) => value + 1);
+                      setNewRouteGeometryMapActive(false);
+                      setNewRouteGeometryEditor(null);
+                      newRouteGeometryHandlersRef.current = null;
                       setNewRoutePick(false);
                       setNewRouteViaPick(false);
                       setNewRouteViaEditIndex(null);
                       setEditingOnMap(!isRailViewport);
                       mapRef.current?.fitOverlay();
                     }}
+                    onGeometryEditMap={() => {
+                      setNewRouteEditNonce((value) => value + 1);
+                      setNewRouteGeometryMapActive(true);
+                      setNewRoutePick(false);
+                      setNewRouteViaPick(false);
+                      setNewRouteViaEditIndex(null);
+                      setEditingOnMap(false);
+                      mapRef.current?.fitOverlay();
+                    }}
                     onPickActiveChange={(active, name) => {
                       setEditingOnMap(false);
+                      setNewRouteGeometryMapActive(false);
+                      setNewRouteGeometryEditor(null);
+                      newRouteGeometryHandlersRef.current = null;
                       setNewRouteViaPick(false);
                       setNewRouteViaEditIndex(null);
                       setCustomStopName(name ?? "");
@@ -3617,6 +3641,9 @@ function MapPlanerWorkspace() {
                     }}
                     onViaPickActiveChange={(active, editIndex = null) => {
                       setEditingOnMap(false);
+                      setNewRouteGeometryMapActive(false);
+                      setNewRouteGeometryEditor(null);
+                      newRouteGeometryHandlersRef.current = null;
                       setNewRoutePick(false);
                       setCustomStopName("");
                       setNewRouteViaPick(active);
