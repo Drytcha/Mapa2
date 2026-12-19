@@ -102,6 +102,8 @@ export interface LineRouteEditorMapState {
   segmentDraftPoints: [number, number][];
   segmentPreviewPath: [number, number][];
   selectedVertexIndices: number[];
+  /** Stops/via anchors which geometry-only editors must not remove or move. */
+  protectedVertexIndices?: number[];
 }
 
 /**
@@ -465,6 +467,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
   const liveBusClickRef = useRef(onLiveBusClick);
   const routeRef = useRef(route);
   const overlayRef = useRef(kursowkaOverlay);
+  const lineEditorActive = Boolean(lineRouteEditor);
   const refreshStopNumberBadgesRef = useRef<(() => void) | null>(null);
   const courseStopClickRef = useRef(onCourseStopClick);
   const lineEditorRef = useRef(lineRouteEditor);
@@ -1229,11 +1232,17 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     });
     if (
       !pickingRouteStops &&
+      !lineEditorActive &&
       !kursowkaOverlay.courseTarget &&
       !(wasEditing && kursowkaOverlay.onAdjust)
     )
       fitOverlayMap();
-    if (!pickingRouteStops && kursowkaOverlay.onAdjust && kursowkaOverlay.polylines[0])
+    if (
+      !pickingRouteStops &&
+      !lineEditorActive &&
+      kursowkaOverlay.onAdjust &&
+      kursowkaOverlay.polylines[0]
+    )
       return bindRouteDrag(
         L,
         map,
@@ -1241,7 +1250,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         kursowkaOverlay.stops,
         kursowkaOverlay.onAdjust,
       );
-  }, [kursowkaOverlay, pickingRouteStops]);
+  }, [kursowkaOverlay, pickingRouteStops, lineEditorActive]);
 
   /* Numery są osobną warstwą: układamy ich plakietki w pikselach mapy,
      żeby współrzędne wspólne i bliskie przystanki nie przykrywały numerów. */
@@ -2693,9 +2702,11 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       segmentDraftPoints,
       segmentPreviewPath,
       selectedVertexIndices,
+      protectedVertexIndices = [],
     } = lineRouteEditor;
 
     const selectedSet = new Set(selectedVertexIndices);
+    const protectedSet = new Set(protectedVertexIndices);
     const lineColor = color || "#0d4f3b";
 
     // 1. Oryginał GTFS w tle (ciągła półprzezroczysta linia — bez dashArray).
@@ -2900,27 +2911,32 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         const isStart = i === 0;
         const isEnd = i === liveCoords.length - 1;
         const isSelected = selectedSet.has(i);
+        const isProtected = protectedSet.has(i);
         const [lat, lon] = liveCoords[i];
 
         const size = isSelected
           ? 18
-          : isStart || isEnd
-            ? 17
-            : mode === "delete" || mode === "box-delete"
-              ? 15
-              : 14;
+          : isProtected
+            ? 16
+            : isStart || isEnd
+              ? 17
+              : mode === "delete" || mode === "box-delete"
+                ? 15
+                : 14;
         const fill = isSelected
           ? "#dc2626"
-          : mode === "delete"
-            ? "#ef4444"
-            : isStart
-              ? "#0891b2"
-              : isEnd
-                ? "#e11d48"
-                : "#ffffff";
+          : isProtected
+            ? "#7c3aed"
+            : mode === "delete"
+              ? "#ef4444"
+              : isStart
+                ? "#0891b2"
+                : isEnd
+                  ? "#e11d48"
+                  : "#ffffff";
         const border = isSelected
           ? "#fef08a"
-          : mode === "delete"
+          : isProtected || mode === "delete"
             ? "#ffffff"
             : isStart || isEnd
               ? "#ffffff"
@@ -2928,8 +2944,9 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         const ring = isSelected
           ? "0 0 0 2px #dc2626, 0 2px 6px rgba(0,0,0,0.45)"
           : "0 1px 4px rgba(0,0,0,0.42)";
-        const cursor =
-          mode === "vertices"
+        const cursor = isProtected
+          ? "not-allowed"
+          : mode === "vertices"
             ? "grab"
             : mode === "delete" || mode === "box-delete" || mode === "segment"
               ? "pointer"
@@ -2937,7 +2954,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
 
         const marker = L.marker([lat, lon], {
           pane: "lineEditorHandles",
-          draggable: mode === "vertices",
+          draggable: mode === "vertices" && !isProtected,
           bubblingMouseEvents: false,
           riseOnHover: true,
           zIndexOffset: isSelected ? 1000 : isStart || isEnd ? 500 : 100,
@@ -2950,6 +2967,12 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         });
 
         const vertexIndex = i;
+        if (isProtected) {
+          marker.bindTooltip("Przystanek lub punkt pośredni — chroniony", {
+            direction: "top",
+            className: "waypoint-tooltip",
+          });
+        }
         if (mode === "vertices") {
           marker.on("drag", () => {
             const pos = marker.getLatLng();
@@ -3065,12 +3088,17 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       const bottom = Math.max(y1, y2);
       const nw = map.containerPointToLatLng(L.point(left, top));
       const se = map.containerPointToLatLng(L.point(right, bottom));
-      return findVerticesInBounds(editor.path, {
+      const indices = findVerticesInBounds(editor.path, {
         south: se.lat,
         west: nw.lng,
         north: nw.lat,
         east: se.lng,
       });
+      if (!editor.protectedVertexIndices) return indices;
+      const protectedSet = new Set(editor.protectedVertexIndices);
+      return indices.filter(
+        (index) => index > 0 && index < editor.path.length - 1 && !protectedSet.has(index),
+      );
     };
 
     const onPointerDown = (event: PointerEvent) => {

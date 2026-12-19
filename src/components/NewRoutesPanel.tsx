@@ -5,6 +5,10 @@ import { useRouteDrafts } from "@/lib/hooks/useRouteDrafts";
 import { validPath } from "@/lib/routeDrag";
 import StopTiles from "./StopTiles";
 import { placeStop, useRoadEditor } from "./RouteTools";
+import { useNewRouteGeometryEditor } from "./useNewRouteGeometryEditor";
+import type { LineEditorMapHandlers } from "./LineRouteEditorPanel";
+import type { LineRouteEditorMapState } from "./MapView";
+import { newRouteGeometryAnchors } from "@/lib/newRouteGeometryEditor";
 import CopyGtfsCourse from "./CopyGtfsCourse";
 import { searchGtfsStops } from "@/lib/engine/gtfsStore";
 import PrivateLines from "./PrivateLines";
@@ -24,10 +28,20 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from "react";
 import {
   AlertTriangle,
   ArrowLeft,
+  BoxSelect,
   BusFront,
   Check,
   Copy,
@@ -38,13 +52,17 @@ import {
   Link2,
   Loader2,
   MapPin,
+  MousePointerClick,
   Pencil,
   Play,
   Plus,
   QrCode as QrCodeIcon,
+  Redo2,
   RefreshCw,
   Route as RouteIcon,
+  Sparkles,
   Trash2,
+  Undo2,
   Unlock,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
@@ -108,6 +126,12 @@ export interface NewRoutesPanelProps {
   onPickActiveChange: (active: boolean, name?: string) => void;
   onViaPickActiveChange?: (active: boolean, editIndex?: number | null) => void;
   onToast: (message: string) => void;
+  /** True while the parent has the geometry-only map session active. */
+  mapEditingActive?: boolean;
+  /** Opens the geometry-only map session while keeping the panel available. */
+  onGeometryEditMap?: () => void;
+  geometryHandlersRef?: MutableRefObject<LineEditorMapHandlers | null>;
+  onGeometryEditorStateChange?: (state: LineRouteEditorMapState | null) => void;
 }
 
 type LoadState =
@@ -126,6 +150,7 @@ interface Draft {
 }
 
 const emptyDraft = (): Draft => ({ line: "", note: "", points: [], viaPoints: [] });
+const ignoreGeometryEditorState = () => {};
 
 function isRouteCoordinate(value: unknown): value is { lat: number; lon: number } {
   if (!value || typeof value !== "object") return false;
@@ -279,12 +304,18 @@ export default function NewRoutesPanel({
   onPickActiveChange,
   onViaPickActiveChange = () => {},
   onToast,
+  mapEditingActive,
+  onGeometryEditMap,
+  geometryHandlersRef,
+  onGeometryEditorStateChange = ignoreGeometryEditorState,
 }: NewRoutesPanelProps) {
   const [load, setLoad] = useState<LoadState>({ state: "loading" });
   const [selected, setSelected] = useState<NewRouteRecord | null>(null);
   const [viewing, setViewing] = useState<NewRouteRecord | null>(null);
   const [undo, setUndo] = useState<Draft | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const localGeometryHandlersRef = useRef<LineEditorMapHandlers | null>(null);
+  const geometryMapHandlersRef = geometryHandlersRef ?? localGeometryHandlersRef;
   const [editing, setEditing] = useState(false);
   const [draftId, setDraftId] = useState("");
   const validLocal: (d: Draft) => boolean = (d) =>
@@ -353,6 +384,49 @@ export default function NewRoutesPanel({
     (draft.viaPoints?.length ?? 0) > 0 ? false : true,
     true,
   );
+
+  const geometryAnchors = useMemo(
+    () => newRouteGeometryAnchors(draft.points, draft.viaPoints ?? []),
+    [draft.points, draft.viaPoints],
+  );
+  const geometryStops = useMemo<LineRouteEditorMapState["stops"]>(
+    () =>
+      draft.points.map((point, index) => ({
+        id: point.stopId ?? `new-route-stop-${index}`,
+        name: point.name,
+        lat: point.lat,
+        lon: point.lon,
+        sequence: index + 1,
+      })),
+    [draft.points],
+  );
+  const applyGeometryPath = useCallback(
+    (nextPath: [number, number][] | undefined) => {
+      setDraft((current) => ({ ...current, path: nextPath }));
+      // Geometry edits are deliberately freehand. A late OSRM result must not
+      // overwrite the curve the planner just arranged.
+      setRoadMode(false);
+    },
+    [setRoadMode],
+  );
+  const exitGeometryMap = useCallback(() => onPickActiveChange(false), [onPickActiveChange]);
+  const geometryEditor = useNewRouteGeometryEditor({
+    enabled: editing && isPlanner && draft.points.length >= 2,
+    mapActive: mapEditingActive ?? true,
+    path: draft.path,
+    anchors: geometryAnchors,
+    stops: geometryStops,
+    fitKey: draft.slug ?? "new-route-draft",
+    lineShort: draft.line || "Nowa trasa",
+    onRequestMapActive: onGeometryEditMap ?? onEditMap,
+    onExitMapActive: exitGeometryMap,
+    onRecalculate: recalcWithRoad,
+    onPathChange: applyGeometryPath,
+    onToast,
+    onMapStateChange: onGeometryEditorStateChange,
+    handlersRef: geometryMapHandlersRef,
+  });
+
   const previousEditMapNonce = useRef(editMapNonce);
   useEffect(() => {
     // Entering map editing is an explicit request for freehand geometry.
@@ -1193,6 +1267,150 @@ export default function NewRoutesPanel({
               <RefreshCw className="h-4 w-4" /> Odwróć kolejność przystanków
             </button>
           )}
+          {!geometryEditor.active && draft.points.length >= 2 && (
+            <button
+              type="button"
+              data-testid="new-route-geometry-edit"
+              onClick={() => {
+                setRoadMode(false);
+                geometryEditor.start();
+              }}
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-brand/40 bg-brand-soft px-3 py-2 text-2sm font-extrabold text-brand-ink"
+            >
+              <MousePointerClick className="h-4 w-4" /> Edytuj punkty geometrii (zakręty)
+            </button>
+          )}
+          {geometryEditor.active && (
+            <section
+              className="grid gap-2 rounded-xl border border-brand/30 bg-surface p-3"
+              aria-label="Edycja punktów geometrii trasy"
+              data-testid="new-route-geometry-editor"
+            >
+              <div>
+                <h3 className="text-2sm font-extrabold text-ink">Punkty geometrii trasy</h3>
+                <p className="text-tiny text-mute">
+                  Zaznacz wiele wierzchołków zakrętu ramką, usuń je lub przesuń. Przystanki, punkty
+                  pośrednie OSRM i końce trasy są fioletowe i chronione.
+                </p>
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                <button
+                  type="button"
+                  data-testid="new-route-geometry-mode-vertices"
+                  aria-pressed={geometryEditor.mode === "vertices"}
+                  onClick={() => geometryEditor.changeMode("vertices")}
+                  className={cn(
+                    "flex items-center justify-center gap-1 rounded-lg px-2 py-2 text-tiny font-bold",
+                    geometryEditor.mode === "vertices"
+                      ? "bg-brand text-on-brand"
+                      : "bg-raised text-ink",
+                  )}
+                >
+                  <MousePointerClick className="h-3.5 w-3.5" /> Przesuń
+                </button>
+                <button
+                  type="button"
+                  data-testid="new-route-geometry-mode-delete"
+                  aria-pressed={geometryEditor.mode === "delete"}
+                  onClick={() => geometryEditor.changeMode("delete")}
+                  className={cn(
+                    "flex items-center justify-center gap-1 rounded-lg px-2 py-2 text-tiny font-bold",
+                    geometryEditor.mode === "delete"
+                      ? "bg-red-600 text-white"
+                      : "bg-raised text-ink",
+                  )}
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Usuń
+                </button>
+                <button
+                  type="button"
+                  data-testid="new-route-geometry-mode-box-delete"
+                  aria-pressed={geometryEditor.mode === "box-delete"}
+                  onClick={() => geometryEditor.changeMode("box-delete")}
+                  className={cn(
+                    "flex items-center justify-center gap-1 rounded-lg px-2 py-2 text-tiny font-bold",
+                    geometryEditor.mode === "box-delete"
+                      ? "bg-red-600 text-white"
+                      : "bg-raised text-ink",
+                  )}
+                >
+                  <BoxSelect className="h-3.5 w-3.5" /> Ramka
+                </button>
+              </div>
+              <p className="text-tiny text-mute">
+                {geometryEditor.mode === "vertices"
+                  ? "Przeciągnij zwykły punkt, aby ułożyć zakręt. Kliknij linię, aby dodać punkt."
+                  : geometryEditor.mode === "delete"
+                    ? "Kliknij punkt, aby go usunąć. Shift + ramka zaznacza wiele punktów."
+                    : "Przeciągnij ramkę po mapie. Shift + ramka dodaje do zaznaczenia; Delete usuwa, Esc odznacza."}
+              </p>
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  data-testid="new-route-geometry-simplify"
+                  disabled={(draft.path?.length ?? geometryAnchors.length) <= 4}
+                  onClick={geometryEditor.simplify}
+                  className="flex items-center justify-center gap-1 rounded-lg border border-line bg-raised px-2 py-2 text-tiny font-bold text-ink disabled:opacity-40"
+                >
+                  <Sparkles className="h-3.5 w-3.5" /> Uprość geometrię (8 m)
+                </button>
+                <button
+                  type="button"
+                  onClick={geometryEditor.fit}
+                  className="rounded-lg border border-line bg-raised px-2 py-2 text-tiny font-bold text-ink"
+                >
+                  Dopasuj widok
+                </button>
+                <button
+                  type="button"
+                  data-testid="new-route-geometry-undo"
+                  disabled={!geometryEditor.canUndo}
+                  onClick={geometryEditor.undo}
+                  className="flex items-center justify-center gap-1 rounded-lg border border-line bg-raised px-2 py-2 text-tiny font-bold text-ink disabled:opacity-40"
+                >
+                  <Undo2 className="h-3.5 w-3.5" /> Cofnij ({geometryEditor.historyCount})
+                </button>
+                <button
+                  type="button"
+                  data-testid="new-route-geometry-redo"
+                  disabled={!geometryEditor.canRedo}
+                  onClick={geometryEditor.redo}
+                  className="flex items-center justify-center gap-1 rounded-lg border border-line bg-raised px-2 py-2 text-tiny font-bold text-ink disabled:opacity-40"
+                >
+                  <Redo2 className="h-3.5 w-3.5" /> Ponów
+                </button>
+              </div>
+              <button
+                type="button"
+                data-testid="new-route-geometry-rebuild"
+                onClick={() => {
+                  geometryEditor.exit();
+                  recalcWithRoad();
+                }}
+                className="rounded-lg border border-brand/30 bg-brand-soft px-3 py-2 text-tiny font-extrabold text-brand-ink"
+              >
+                Ułóż geometrię według przystanków (OSRM)
+              </button>
+              {geometryEditor.selected.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="new-route-geometry-delete-selected"
+                  onClick={geometryEditor.deleteSelected}
+                  className="flex items-center justify-center gap-1 rounded-lg bg-red-600 px-3 py-2 text-2sm font-extrabold text-white"
+                >
+                  <Trash2 className="h-4 w-4" /> Usuń zaznaczone ({geometryEditor.selected.length})
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="new-route-geometry-exit"
+                onClick={geometryEditor.exit}
+                className="rounded-lg bg-raised px-3 py-2 text-2sm font-bold text-ink"
+              >
+                Zakończ edycję geometrii
+              </button>
+            </section>
+          )}
           {controls}
           <section
             className="grid gap-2 rounded-xl border border-line bg-surface p-3"
@@ -1364,6 +1582,7 @@ export default function NewRoutesPanel({
               data-testid="new-route-edit-map"
               className="rounded-lg bg-brand p-2 text-2sm font-bold text-on-brand"
               onClick={() => {
+                if (geometryEditor.active) geometryEditor.exit();
                 setRoadMode(false);
                 onEditMap();
               }}
@@ -1371,7 +1590,7 @@ export default function NewRoutesPanel({
               Edytuj przebieg na mapie
             </button>
           )}
-          {undo && (
+          {undo && !geometryEditor.active && (
             <button
               type="button"
               onClick={() => {

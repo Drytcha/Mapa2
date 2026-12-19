@@ -3,6 +3,7 @@ import { vi, test, expect } from "vitest";
 import React, { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import NewRoutesPanel from "../src/components/NewRoutesPanel";
+import type { LineRouteEditorMapState } from "../src/components/MapView";
 import CourseNavigationHud from "../src/components/CourseNavigationHud";
 import { NEW_ROUTE_POINT_EVENT, NEW_ROUTE_VIA_POINT_EVENT } from "../src/lib/newRoutes";
 import { buildRouteBetweenPoints } from "../src/lib/newRouteGeometry";
@@ -919,6 +920,87 @@ test("a summary list loads the saved geometry when a route is selected", async (
       },
       { timeout: 5000 },
     );
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("new-route panel publishes and clears geometry editor map state", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("React", React);
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.stubGlobal("fetch", async (input: string) => {
+    if (input.includes("route/v1")) return Response.json({ code: "NoRoute" });
+    return Response.json({ ok: true, dbConfigured: true, routes: [] });
+  });
+  let latestGeometryState: LineRouteEditorMapState | null = null;
+  function Panel() {
+    const [pick, setPick] = useState(false);
+    const [mapActive, setMapActive] = useState(false);
+    return React.createElement(
+      "div",
+      { "data-map-active": String(mapActive) },
+      React.createElement(
+        "button",
+        { "data-testid": "external-map-exit", onClick: () => setMapActive(false) },
+        "exit",
+      ),
+      React.createElement(NewRoutesPanel, {
+        basePath: "/",
+        isPlanner: true,
+        pickActive: pick,
+        onEditMap: () => setMapActive(true),
+        onPickActiveChange: (active: boolean) => {
+          setPick(active);
+          setMapActive(false);
+        },
+        onToast: () => {},
+        onPreviewRoute: () => {},
+        mapEditingActive: mapActive,
+        onGeometryEditMap: () => {
+          setPick(false);
+          setMapActive(true);
+        },
+        onGeometryEditorStateChange: (state: LineRouteEditorMapState | null) => {
+          latestGeometryState = state;
+        },
+      }),
+    );
+  }
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const click = async (selector: string) =>
+    act(async () => {
+      el.querySelector<HTMLButtonElement>(selector)!.click();
+    });
+  try {
+    await act(async () => root.render(React.createElement(Panel)));
+    await click("[data-testid=new-route-create]");
+    await act(async () => {
+      for (const [index, name] of ["A", "B", "C"].entries()) {
+        window.dispatchEvent(
+          new CustomEvent(NEW_ROUTE_POINT_EVENT, {
+            detail: { name, lat: 50 + index * 0.005, lon: 16 + index * 0.005, stopId: name },
+          }),
+        );
+      }
+    });
+    await vi.waitFor(() => {
+      expect(el.querySelector("[data-testid=new-route-geometry-edit]")).not.toBeNull();
+    });
+    await click("[data-testid=new-route-geometry-edit]");
+    await vi.waitFor(() => {
+      expect(latestGeometryState?.mode).toBe("box-delete");
+    });
+    expect(el.querySelector("[data-map-active]")?.getAttribute("data-map-active")).toBe("true");
+    await click("[data-testid=external-map-exit]");
+    await vi.waitFor(() => {
+      expect(latestGeometryState).toBeNull();
+    });
+    expect(el.querySelector("[data-map-active]")?.getAttribute("data-map-active")).toBe("false");
   } finally {
     await act(async () => root.unmount());
     el.remove();

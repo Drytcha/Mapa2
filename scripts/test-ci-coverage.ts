@@ -33,6 +33,8 @@ const E2E = new Set([
 const ALIASES: Record<string, string> = {
   "test:progress": "test:bus",
   "test:course": "test:bus",
+  // Included directly by test:new-routes, just like the other nested suites.
+  "test:new-route-geometry": "test:new-routes",
   "test:vitest": "test:role-store",
   "test:watch": "test:role-store",
   "test:coverage": "test:role-store",
