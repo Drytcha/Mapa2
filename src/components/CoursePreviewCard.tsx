@@ -15,6 +15,11 @@ import {
   X,
 } from "lucide-react";
 import { formatWarsawClock } from "@/lib/core/time";
+import {
+  ON_REQUEST_STOP_LABEL,
+  ON_REQUEST_STOP_SHORT_LABEL,
+  isOnRequestStop,
+} from "@/lib/courseStops";
 import type { CoursePreview } from "@/lib/engine/gtfsStore";
 import { courseStopTarget } from "@/lib/courseRoute";
 import { formatDistanceCompact } from "@/lib/geo";
@@ -95,6 +100,7 @@ export default function CoursePreviewCard({
   // Oficjalna legenda linii: litera wariantu wynika z kierunku i trasy kursu.
   // Kierunkiem jest rzeczywisty koniec kursu — `headsign` bywa nieaktualny.
   const courseStops = course.stops.map((stop) => stop.name);
+  const hasOnRequestStops = course.stops.some((stop) => isOnRequestStop(stop));
   const variantCode = legendCodeForTrip(course.routeShort, {
     terminus: courseStops.at(-1),
     destination: course.headsign,
@@ -300,6 +306,16 @@ export default function CoursePreviewCard({
               </span>
             )}
           </div>
+          {hasOnRequestStops && (
+            <p className="mt-2 flex items-center gap-1.5 text-tiny font-semibold leading-snug text-warning">
+              <span className="metric shrink-0 rounded bg-[#d97706] px-1 py-0.5 font-mono text-2xs font-extrabold text-white">
+                {ON_REQUEST_STOP_SHORT_LABEL}
+              </span>
+              <span>
+                {ON_REQUEST_STOP_LABEL} — przystanek obsługiwany po wcześniejszym zgłoszeniu.
+              </span>
+            </p>
+          )}
           {onSelectRouteTarget && target && targetStop && (
             <div
               data-testid="course-target-summary"
@@ -375,6 +391,7 @@ export default function CoursePreviewCard({
             const isEnd = index === course.stops.length - 1;
             const isTarget = targetIndex === index;
             const beyondTarget = targetIndex != null && index > targetIndex;
+            const onRequest = isOnRequestStop(stop);
             const time = formatWarsawClock(isEnd ? stop.arrivalMs : stop.departureMs);
             return (
               <li
@@ -466,7 +483,15 @@ export default function CoursePreviewCard({
                           : "text-ink group-hover:text-brand-ink",
                       )}
                     >
-                      {stop.name}
+                      <span className="block">{stop.name}</span>
+                      {onRequest && (
+                        <span
+                          data-testid="course-preview-stop-request"
+                          className="mt-0.5 inline-flex rounded bg-[#d97706]/10 px-1 py-px text-2xs font-extrabold uppercase text-[#b45309] dark:text-[#fbbf24]"
+                        >
+                          {ON_REQUEST_STOP_LABEL}
+                        </span>
+                      )}
                     </span>
                     {isTarget ? (
                       <span className="shrink-0 rounded bg-[#7c3aed] px-1 py-0.5 text-2xs font-extrabold uppercase text-white">

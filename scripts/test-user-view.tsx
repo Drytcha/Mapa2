@@ -239,6 +239,30 @@ const timedCourse = {
   ],
 } satisfies CoursePreview;
 
+const requestCourse: CoursePreview = {
+  ...timedCourse,
+  stops: timedCourse.stops.map((stop, index) =>
+    index === 1 ? { ...stop, onRequest: true } : stop,
+  ),
+};
+const requestCard = renderToStaticMarkup(
+  <CoursePreviewCard
+    course={requestCourse}
+    onClose={noop}
+    onFit={noop}
+    onBack={noop}
+    onSelectStop={noop}
+  />,
+);
+assert.match(requestCard, /data-testid="course-preview-stop-request"/);
+assert.match(requestCard, /Na żądanie/);
+assert.match(requestCard, /N\/Z/);
+assert.equal(
+  requestCard.match(/data-testid="course-preview-stop-request"/g)?.length,
+  1,
+  "tylko przystanek na żądanie dostaje znacznik w liście kursu",
+);
+
 const targets: Array<number | null> = [];
 const withTarget = renderToStaticMarkup(
   <CoursePreviewCard

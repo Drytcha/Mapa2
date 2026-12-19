@@ -91,7 +91,7 @@ const files: Record<string, string> = {
     "t11old,08:20:00,08:20:00,s-loop,3,0,0\n" +
     "t11old,08:30:00,08:30:00,s-jul,4,0,0\n" +
     "t7,11:00:00,11:00:00,s7a,1,0,0\n" +
-    "t7,11:06:00,11:06:00,s7b,2,0,0\n" +
+    "t7,11:06:00,11:06:00,s7b,2,3,3\n" +
     "t9,12:00:00,12:00:00,s9a,1,0,0\n" +
     "t9,12:05:00,12:05:00,s9b,2,0,0\n" +
     "t9,12:10:00,12:10:00,s9c,3,0,0\n" +
@@ -192,6 +192,18 @@ const { getLineCatalogue } = await import("../src/lib/engine/lineRoutes");
 await syncWalbrzychGtfs();
 await ensureGtfsSeeded();
 
+const { isOnRequestStop } = await import("../src/lib/courseStops");
+assert.equal(
+  isOnRequestStop({ name: "Przystanek - na żądanie", onRequest: false }),
+  false,
+  "rozstrzygnięta flaga kursu ma pierwszeństwo przed nazwą",
+);
+assert.equal(
+  isOnRequestStop({ name: "Węzeł - na żądanie", pickupType: 1, dropOffType: 1 }),
+  false,
+  "przystanek niedostępny w obu kierunkach nie jest przystankiem na żądanie",
+);
+
 const closeTo = (a: [number, number], b: { lat: number; lon: number }, meters: number) => {
   const dLat = Math.abs(a[0] - b.lat) * 111_320;
   const dLon = Math.abs(a[1] - b.lon) * 111_320 * Math.cos((b.lat * Math.PI) / 180);
@@ -240,6 +252,11 @@ const closeTo = (a: [number, number], b: { lat: number; lon: number }, meters: n
 {
   const course = await getCoursePreview("t11", "20261120");
   assert.ok(course, "podgląd kursu linii 11 musi istnieć");
+  assert.equal(
+    course.stops.find((stop) => stop.id === "s2")?.onRequest,
+    true,
+    "dopisek „na żądanie” w nazwie przystanku trafia do podglądu kursu",
+  );
   assert.equal(course.polylines.length, 1, "kurs rysowany jedną linią");
   const end = course.polylines[0][course.polylines[0].length - 1];
   assert.ok(closeTo(end, loop, 5), "kurs kończy się na pętli");
@@ -258,6 +275,16 @@ const closeTo = (a: [number, number], b: { lat: number; lon: number }, meters: n
   const before = osrmCalls;
   const course = await getCoursePreview("t7", "20261120");
   assert.ok(course);
+  assert.equal(
+    course.stops.find((stop) => stop.id === "s7b")?.onRequest,
+    true,
+    "GTFS pickup_type/drop_off_type=3 oznacza przystanek na żądanie",
+  );
+  assert.equal(
+    course.stops.find((stop) => stop.id === "s7a")?.onRequest,
+    false,
+    "zwykły przystanek nie dostaje oznaczenia na żądanie",
+  );
   assert.equal(course.polylines.length, 1, "jeden kawałek trasy, nie dwa");
   assert.ok(
     course.polylines[0].length >= 3,

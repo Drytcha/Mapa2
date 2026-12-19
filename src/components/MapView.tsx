@@ -9,6 +9,7 @@ import { coordKey } from "@/lib/core/spatial";
 import { getStopNumberBadgeOffsets } from "@/lib/stopNumberBadges";
 import { SOMETIMES_ROUTE_COLOR, splitRouteBySometimesStops } from "@/lib/sometimesRouteSegments";
 import { SOMETIMES_STOP_LABEL } from "@/lib/types";
+import { ON_REQUEST_STOP_COLOR, ON_REQUEST_STOP_LABEL, isOnRequestStop } from "@/lib/courseStops";
 import { escapeHtml } from "@/lib/core/text";
 import { createDarkTileLayer } from "@/lib/mapTiles";
 import { TILES } from "@/lib/services";
@@ -129,6 +130,7 @@ export interface KursowkaShapeOverlay {
     lon: number;
     sequence?: number;
     sometimes?: boolean;
+    onRequest?: boolean;
   }>;
   /** Separate, unnumbered routing anchors; they are not bus stops. */
   viaPoints?: readonly { lat: number; lon: number; legIndex?: number }[];
@@ -1110,6 +1112,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         // Gdy wybrano przystanek docelowy, przystanki za nim blakną — trasa
         // prowadzi tylko do wybranego miejsca.
         const faded = Boolean(target && index > target.stopIndex);
+        const onRequest = isOnRequestStop(stop);
         const kind = isFirst
           ? `Start (#1)`
           : isLast
@@ -1117,8 +1120,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
             : `Przystanek #${stopNum}`;
         const time = formatWarsawClock(isLast ? stop.arrivalMs : stop.departureMs);
         const tooltip = `<b>${kind} · ${escapeHtml(time)}${stop.afterMidnight ? " (+1 dzień)" : ""}</b><br>${escapeHtml(stop.name)}${
-          isTarget ? "<br><i>Jedziesz tutaj — trasa kończy się na tym przystanku</i>" : ""
-        }`;
+          onRequest ? `<br><i>${escapeHtml(ON_REQUEST_STOP_LABEL)}</i>` : ""
+        }${isTarget ? "<br><i>Jedziesz tutaj — trasa kończy się na tym przystanku</i>" : ""}`;
         const fillColor = isTarget
           ? "#7c3aed"
           : faded
@@ -1131,14 +1134,20 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         const marker = L.circleMarker([stop.lat, stop.lon], {
           pane: "courseStops",
           radius: isTarget ? 11 : isFirst || isLast ? 10 : 9,
-          weight: isTarget ? 3 : 2,
-          color: isTarget ? "#7c3aed" : "#ffffff",
+          weight: isTarget || onRequest ? 3 : 2,
+          color: isTarget ? "#7c3aed" : onRequest ? ON_REQUEST_STOP_COLOR : "#ffffff",
           fillColor,
           fillOpacity: faded ? 0.45 : 1,
           bubblingMouseEvents: false,
           // Klik w kropkę na mapie = „chcę dojechać tutaj”. Ten sam przystanek
           // drugi raz wraca do całej trasy kursu.
-          className: courseStopClickRef.current ? "course-stop--tappable" : undefined,
+          className:
+            [
+              courseStopClickRef.current ? "course-stop--tappable" : "",
+              onRequest ? "course-stop--on-request" : "",
+            ]
+              .filter(Boolean)
+              .join(" ") || undefined,
         })
           .bindTooltip(tooltip, {
             direction: isLast ? "bottom" : "top",
@@ -1247,14 +1256,16 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           return { x: point.x, y: point.y };
         }),
       );
+      const isCoursePreview = Boolean(kursowkaOverlay.course);
       const addStopNumberBadge = (
-        stop: { lat: number; lon: number },
+        stop: { lat: number; lon: number; name?: string; onRequest?: boolean },
         stopNumber: number,
         offset: readonly [number, number],
         faded = false,
         textColor = "#ffffff",
       ) => {
         const isOffset = offset[0] !== 0 || offset[1] !== 0;
+        const onRequest = isCoursePreview && isOnRequestStop(stop);
         const classNames = [
           "course-stop-num",
           faded ? "course-stop-num--faded" : "",
@@ -1262,12 +1273,14 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         ]
           .filter(Boolean)
           .join(" ");
+        const requestClass = onRequest ? " course-stop-num-wrap--request" : "";
+        const requestData = onRequest ? ' data-course-stop-request="true"' : "";
         L.marker([stop.lat, stop.lon], {
           pane: "courseStopLabels",
           interactive: false,
           icon: L.divIcon({
             className: "pin-wrap pin-wrap--passive",
-            html: `<div class="course-stop-num-wrap"><span class="${classNames}" style="color:${isOffset ? "#0f172a" : escapeHtml(textColor)}" data-course-stop-num="${stopNumber}">${stopNumber}</span></div>`,
+            html: `<div class="course-stop-num-wrap${requestClass}"${requestData}><span class="${classNames}" style="color:${isOffset ? "#0f172a" : escapeHtml(textColor)}" data-course-stop-num="${stopNumber}">${stopNumber}</span></div>`,
             iconSize: [22, 22],
             iconAnchor: [11 - offset[0], 11 - offset[1]],
           }),
