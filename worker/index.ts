@@ -1541,7 +1541,10 @@ export function sanitizeNewRouteViaPoints(
   return viaPoints;
 }
 
-export function newRouteRowToRecord(row: Record<string, unknown>): NewRouteRecord {
+export function newRouteRowToRecord(
+  row: Record<string, unknown>,
+  includePath = true,
+): NewRouteRecord {
   let points: NewRoutePoint[] = [];
   let path: [number, number][] | undefined;
   let viaPoints: Array<{ lat: number; lon: number; legIndex: number }> = [];
@@ -1562,7 +1565,9 @@ export function newRouteRowToRecord(row: Record<string, unknown>): NewRouteRecor
     note: String(row.note ?? ""),
     status: String(row.status ?? NEW_ROUTES_STATUS),
     points,
-    path,
+    // Lista kafelków nie potrzebuje geometrii. `summary=1` znacząco zmniejsza
+    // odpowiedź przy trasach z tysiącami punktów; szczegóły pobierane są po slug.
+    path: includePath ? path : undefined,
     viaPoints,
     sortOrder: Math.trunc(Number(row.sort_order ?? 0)) || 0,
     createdAt: Number(row.created_at ?? 0),
@@ -1753,6 +1758,7 @@ async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Re
   if (request.method === "GET") {
     const slug = url.searchParams.get("slug");
     if (!slug) {
+      const summary = url.searchParams.get("summary") === "1";
       const rows = await db
         .prepare(
           `SELECT slug, group_name, line, label, note, status, points_json, sort_order, created_at, updated_at
@@ -1760,7 +1766,7 @@ async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Re
         )
         .bind(MAX_NEW_ROUTES_RESPONSE)
         .all<Record<string, unknown>>();
-      const routes = (rows.results ?? []).map(newRouteRowToRecord);
+      const routes = (rows.results ?? []).map((row) => newRouteRowToRecord(row, !summary));
       return Response.json(
         {
           ok: true,
