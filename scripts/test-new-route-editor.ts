@@ -847,3 +847,81 @@ test("przeciągnięcie ostatniego kafelka na początek przenosi też czas i wari
     vi.unstubAllGlobals();
   }
 });
+
+test("a summary list loads the saved geometry when a route is selected", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("React", React);
+  const savedRoute = {
+    slug: "7K3M9QXB2T4A",
+    groupName: "Nowe trasy (nieautoryzowana)",
+    line: "30",
+    label: "Zapisana trasa",
+    note: "",
+    status: "nieautoryzowana",
+    points: [
+      { name: "Początek", lat: 50.75, lon: 16.25 },
+      { name: "Koniec", lat: 50.76, lon: 16.26 },
+    ],
+    path: [
+      [50.75, 16.25],
+      [50.755, 16.255],
+      [50.76, 16.26],
+    ],
+    sortOrder: 0,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  const fetchMock = vi.fn(async (input: string) => {
+    const url = new URL(input, "https://example.test");
+    if (url.searchParams.get("slug") === savedRoute.slug) {
+      return Response.json({ ok: true, route: savedRoute });
+    }
+    return Response.json({
+      ok: true,
+      dbConfigured: true,
+      routes: [{ ...savedRoute, path: [] }],
+    });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const onPreviewRoute = vi.fn();
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  try {
+    await act(async () =>
+      root.render(
+        React.createElement(NewRoutesPanel, {
+          basePath: "/",
+          isPlanner: false,
+          pickActive: false,
+          onEditMap: () => {},
+          onPickActiveChange: () => {},
+          onToast: () => {},
+          onPreviewRoute,
+        }),
+      ),
+    );
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    const card = el.querySelector<HTMLButtonElement>("[data-testid=new-route-card]");
+    expect(card).not.toBeNull();
+    await act(async () => {
+      card?.click();
+    });
+    await vi.waitFor(
+      () => {
+        expect(fetchMock).toHaveBeenCalledWith(
+          expect.stringContaining("slug=7K3M9QXB2T4A"),
+          expect.anything(),
+        );
+        expect(onPreviewRoute).toHaveBeenCalledWith(
+          expect.objectContaining({ path: savedRoute.path }),
+        );
+      },
+      { timeout: 5000 },
+    );
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+    vi.unstubAllGlobals();
+  }
+});

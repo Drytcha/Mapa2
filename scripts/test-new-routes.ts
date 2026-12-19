@@ -822,6 +822,22 @@ const draftBody = {
   assert.equal(listBody.status, NEW_ROUTE_STATUS);
   assert.equal(listBody.dbConfigured, true);
   assert.equal(listBody.routes.length, 1, "lista widzi zapisaną trasę");
+  const listedRoute = listBody.routes[0] as { path?: unknown };
+  assert.deepEqual(listedRoute.path, draftBody.path, "pełna lista zachowuje geometrię");
+
+  // Lista kafelków jest lekka: nie przenosi path wszystkich tras. Pełny
+  // rekord nadal jest dostępny po slug dla mapy i edytora.
+  const summaryList = await call(db, {}, { search: "?summary=1" });
+  assert.equal(summaryList.status, 200);
+  const summaryBody = (await summaryList.json()) as {
+    routes: Array<{ path?: unknown; points: unknown[] }>;
+  };
+  assert.equal(summaryBody.routes.length, 1);
+  assert.equal(summaryBody.routes[0].path, undefined, "summary nie zawiera geometrii");
+  assert.equal(summaryBody.routes[0].points.length, 2, "summary zachowuje przystanki");
+  const oneRoute = await call(db, {}, { search: `?slug=${createdBody.slug}` });
+  const oneRouteBody = (await oneRoute.json()) as { route: { path?: unknown } };
+  assert.deepEqual(oneRouteBody.route.path, draftBody.path, "pobranie po slug zachowuje path");
 
   const createdSecond = await call(
     db,
@@ -1243,8 +1259,10 @@ assert.equal(
 );
 
 {
+  let listRequestUrl = "";
   const fakeFetch = async (input: string) => {
     const url = new URL(input, "https://example.test");
+    if (!url.searchParams.has("slug")) listRequestUrl = input;
     if (url.searchParams.get("slug") === "7K3M9QXB2T4A") {
       return new Response(JSON.stringify({ ok: true, route: routeFixture }), { status: 200 });
     }
@@ -1256,6 +1274,11 @@ assert.equal(
 
   const list = await loadNewRoutes("/api/new-routes", fakeFetch);
   assert.equal(list.remoteAvailable, true);
+  assert.equal(
+    new URL(listRequestUrl, "https://example.test").searchParams.get("summary"),
+    "1",
+    "lista kafelków prosi o odpowiedź bez geometrii",
+  );
   assert.equal(list.routes.length, 1);
   assert.equal(list.routes[0].sortOrder, 7, "frontend zachowuje kolejność zapisaną przez API");
   assert.equal(

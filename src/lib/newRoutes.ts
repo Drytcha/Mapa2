@@ -252,7 +252,9 @@ export async function loadNewRoutes(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetchImpl(apiUrl(base), {
+    // Lista kafelków nie potrzebuje ciężkiej geometrii wszystkich tras.
+    // Pełny zapis (path/via) jest pobierany osobno po `slug`, po wyborze trasy.
+    const res = await fetchImpl(apiUrl(base, { summary: "1" }), {
       signal: controller.signal,
       headers: { accept: "application/json" },
     });

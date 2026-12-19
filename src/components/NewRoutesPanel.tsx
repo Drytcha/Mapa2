@@ -501,6 +501,30 @@ export default function NewRoutesPanel({
   );
   const apiBase = useMemo(() => newRoutesApiBase(), []);
 
+  const selectRoute = useCallback(
+    async (route: NewRouteRecord) => {
+      setSaved(null);
+      // `summary=1` celowo nie zawiera geometrii. Jeśli lista pochodzi z
+      // takiej odpowiedzi, najpierw pobieramy zapisany rekord po slug, żeby
+      // mapa nie zaczęła od nowa liczyć przebiegu przez OSRM.
+      if (!route.path) {
+        const result = await loadNewRoute(apiBase, route.slug);
+        if (result.state === "found") {
+          setSelected(result.route);
+          setViewing(result.route);
+          return;
+        }
+        if (result.state === "unavailable") {
+          onToast("Nie udało się pobrać zapisanej geometrii trasy. Spróbuj ponownie.");
+          return;
+        }
+      }
+      setSelected(route);
+      setViewing(route);
+    },
+    [apiBase, onToast],
+  );
+
   const refresh = useCallback(async () => {
     setLoad({ state: "loading" });
     const result = await loadNewRoutes(apiBase);
@@ -1688,8 +1712,7 @@ export default function NewRoutesPanel({
                         isPlanner={isPlanner}
                         disabled={savingOrder}
                         onSelect={() => {
-                          setViewing(route);
-                          setSaved(null);
+                          void selectRoute(route);
                         }}
                       />
                     ))}
