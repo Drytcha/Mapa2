@@ -396,6 +396,7 @@ function MapPlanerWorkspace() {
         ),
   );
   const [editingOnMap, setEditingOnMap] = useState(false);
+  const [newRouteEditNonce, setNewRouteEditNonce] = useState(0);
   const [customStopName, setCustomStopName] = useState("");
   const [pickingStops, setNewRoutePick] = useState(false);
   const [pickingRouteVias, setNewRouteViaPick] = useState(false);
@@ -3369,7 +3370,10 @@ function MapPlanerWorkspace() {
                 setNewRoutePick(false);
                 setNewRouteViaPick(false);
                 setNewRouteViaEditIndex(null);
-                if (editAfterViaPick) mapRef.current?.fitOverlay();
+                if (editAfterViaPick) {
+                  setNewRouteEditNonce((value) => value + 1);
+                  mapRef.current?.fitOverlay();
+                }
               }}
             >
               {newRouteViaPick && !editingOnMap
@@ -3593,7 +3597,9 @@ function MapPlanerWorkspace() {
                     pickActive={newRoutePick}
                     viaPickActive={newRouteViaPick}
                     viaEditIndex={newRouteViaEditIndex}
+                    editMapNonce={newRouteEditNonce}
                     onEditMap={() => {
+                      setNewRouteEditNonce((value) => value + 1);
                       setNewRoutePick(false);
                       setNewRouteViaPick(false);
                       setNewRouteViaEditIndex(null);

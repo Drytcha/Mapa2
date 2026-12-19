@@ -222,6 +222,169 @@ test("a failed recalculation cannot retain a path which misses a new via", async
   }
 });
 
+test("freehand map editing keeps the dragged geometry without adding an OSRM via", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("React", React);
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const osrm = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (!url.includes("/route/v1/")) {
+      return Response.json({ ok: true, dbConfigured: true, routes: [] });
+    }
+    const coordinates = (url.split("/route/v1/driving/")[1] ?? "")
+      .split("?")[0]
+      .split(";")
+      .filter(Boolean)
+      .map((pair) => pair.split(",").map(Number));
+    return Response.json({ code: "Ok", routes: [{ geometry: { coordinates } }] });
+  });
+  vi.stubGlobal("fetch", osrm);
+  const preview = vi.fn();
+
+  function Panel() {
+    const [pick, setPick] = useState(false);
+    const [viaPick, setViaPick] = useState(false);
+    const [viaEdit, setViaEdit] = useState<number | null>(null);
+    const [editNonce, setEditNonce] = useState(0);
+    return React.createElement(
+      React.Fragment,
+      null,
+      React.createElement(
+        "button",
+        { id: "external-edit-map", onClick: () => setEditNonce((value) => value + 1) },
+        "Edit map",
+      ),
+      React.createElement(NewRoutesPanel, {
+        basePath: "/",
+        isPlanner: true,
+        pickActive: pick,
+        viaPickActive: viaPick,
+        viaEditIndex: viaEdit,
+        editMapNonce: editNonce,
+        onEditMap: () => setEditNonce((value) => value + 1),
+        onPickActiveChange: (active: boolean) => {
+          setPick(active);
+          setViaPick(false);
+          setViaEdit(null);
+        },
+        onViaPickActiveChange: (active: boolean, editIndex: number | null = null) => {
+          setPick(false);
+          setViaPick(active);
+          setViaEdit(active ? editIndex : null);
+        },
+        onToast: () => {},
+        onPreviewRoute: preview,
+      }),
+    );
+  }
+
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const click = async (selector: string) =>
+    act(async () => {
+      host.querySelector<HTMLButtonElement>(selector)!.click();
+    });
+  const addStop = async (point: (typeof stops)[number]) =>
+    act(async () => {
+      window.dispatchEvent(new CustomEvent(NEW_ROUTE_POINT_EVENT, { detail: point }));
+    });
+  const addVia = async (lat: number, lon: number) =>
+    act(async () => {
+      window.dispatchEvent(new CustomEvent(NEW_ROUTE_VIA_POINT_EVENT, { detail: { lat, lon } }));
+    });
+
+  try {
+    await act(async () => root.render(React.createElement(Panel)));
+    await click("[data-testid=new-route-create]");
+    for (const stop of stops.slice(0, 2)) await addStop(stop);
+    await waitFor(() => preview.mock.lastCall?.[0]?.points?.length === 2);
+
+    await click("[data-testid=new-route-via-pick-toggle]");
+    await addVia(50.001, 16.01);
+    await waitFor(() => {
+      const current = preview.mock.lastCall?.[0];
+      return (
+        current?.viaPoints?.length === 1 &&
+        current.path?.some((point: [number, number]) => point[0] === 50.001 && point[1] === 16.01)
+      );
+    });
+    await waitFor(
+      () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked === true,
+    );
+
+    // This is the external map-bar request, not the panel button's own handler.
+    await click("#external-edit-map");
+    await waitFor(
+      () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked === false,
+    );
+    const original = preview.mock.lastCall?.[0]?.path as [number, number][];
+    expect(original.length).toBeGreaterThanOrEqual(3);
+    const manualPosition: [number, number] = [50.0004, 16.004];
+    const manualPath: [number, number][] = [original[0], manualPosition, ...original.slice(1)];
+    const routeCallsBefore = osrm.mock.calls.filter(([input]) =>
+      String(input).includes("/route/v1/"),
+    ).length;
+
+    await act(async () => {
+      preview.mock.lastCall?.[0]?.onAdjust({
+        vertex: 1,
+        original,
+        position: manualPosition,
+        path: manualPath,
+      });
+    });
+    await waitFor(() => {
+      const path = preview.mock.lastCall?.[0]?.path;
+      return path?.some(
+        (point: [number, number]) =>
+          point[0] === manualPosition[0] && point[1] === manualPosition[1],
+      );
+    });
+    const current = preview.mock.lastCall?.[0];
+    expect(current.path).toEqual(manualPath);
+    expect(current.viaPoints).toEqual([{ lat: 50.001, lon: 16.01, legIndex: 0 }]);
+    expect(
+      pathHasOrderedPoints(current.path, [
+        [50, 16],
+        [50.001, 16.01],
+        [50, 16.02],
+      ]),
+    ).toBe(true);
+
+    const viaPosition: [number, number] = [50.002, 16.012];
+    const viaIndex = current.path.findIndex(
+      (point: [number, number]) => point[0] === 50.001 && point[1] === 16.01,
+    );
+    expect(viaIndex).toBeGreaterThan(0);
+    const movedPath = current.path.map((point: [number, number], index: number) =>
+      index === viaIndex ? viaPosition : point,
+    );
+    await act(async () => {
+      preview.mock.lastCall?.[0]?.onAdjust({
+        vertex: viaIndex,
+        original: current.path,
+        position: viaPosition,
+        path: movedPath,
+      });
+    });
+    await waitFor(() => preview.mock.lastCall?.[0]?.viaPoints?.[0]?.lat === viaPosition[0]);
+    const moved = preview.mock.lastCall?.[0];
+    expect(moved.path).toEqual(movedPath);
+    expect(moved.viaPoints).toEqual([{ lat: viaPosition[0], lon: viaPosition[1], legIndex: 0 }]);
+    expect(pathHasOrderedPoints(moved.path, [[50, 16], viaPosition, [50, 16.02]])).toBe(true);
+
+    await act(async () => await new Promise((resolve) => setTimeout(resolve, 800)));
+    expect(osrm.mock.calls.filter(([input]) => String(input).includes("/route/v1/"))).toHaveLength(
+      routeCallsBefore,
+    );
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 test("manual via order can be retained without changing legacy geometric ordering", () => {
   const points = stops.slice(0, 2);
   const vias: NewRouteViaPoint[] = [
