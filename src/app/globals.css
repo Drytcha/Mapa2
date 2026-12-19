@@ -898,11 +898,30 @@ path.course-stop--tappable:hover {
 
 /* Numer przystanku (1, 2, 3…) wewnątrz kółka na wybranej trasie kursu / linii */
 .course-stop-num-wrap {
+  position: relative;
   display: grid;
   place-items: center;
   width: 22px;
   height: 22px;
   pointer-events: none;
+}
+.course-stop-num-wrap--request::after {
+  content: "N/Z";
+  position: absolute;
+  top: -7px;
+  left: calc(100% + 2px);
+  padding: 1px 2px;
+  border-radius: 3px;
+  background: #d97706;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: calc(7px * var(--text-scale));
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  text-shadow: none;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.35);
 }
 .course-stop-num {
   font-family: var(--font-mono);

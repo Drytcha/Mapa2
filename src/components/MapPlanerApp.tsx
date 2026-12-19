@@ -2154,7 +2154,8 @@ function MapPlanerWorkspace() {
           title: `Kurs ${course.routeShort} · ${formatWarsawClock(course.startMs)} → ${formatWarsawClock(course.endMs)}`,
           color: course.color,
           polylines: course.polylines,
-          stops: course.stops.map(({ name, lat, lon }) => ({ name, lat, lon })),
+          // Keep the complete timed stop, including its on-request flag, for the map.
+          stops: course.stops,
           course,
         });
         setKursowkaReturnDateId(course.dateId);

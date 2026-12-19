@@ -25,7 +25,7 @@ const files = {
   "stop_times.txt":
     "trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type\n" +
     "t7,08:00:00,08:00:00,a,1,0,0\n" +
-    "t7,08:06:00,08:06:00,b,2,0,0\n" +
+    "t7,08:06:00,08:06:00,b,2,3,3\n" +
     "t7,08:12:00,08:12:00,c,3,0,0\n" +
     "t7,08:18:00,08:18:00,d,4,0,0\n",
   // Kształt biegnie po ulicy: 4 punkty, żeby trasa była ciągłą linią.
@@ -133,6 +133,17 @@ try {
   await sidebar.waitFor({ timeout: 20000 });
   await page.waitForFunction(
     () => document.querySelectorAll('[data-testid="course-preview-stop"]').length === 4,
+  );
+  assert.equal(
+    await page.getByTestId("course-preview-stop-request").count(),
+    1,
+    "przystanek na żądanie jest opisany w liście kursu",
+  );
+  assert.match(await page.getByTestId("course-preview-stop-request").innerText(), /Na żądanie/);
+  assert.equal(
+    await page.locator('[data-course-stop-request="true"]').count(),
+    1,
+    "ten sam przystanek ma plakietkę N/Z na mapie",
   );
 
   const width = await sidebar.evaluate((element) => element.getBoundingClientRect().width);

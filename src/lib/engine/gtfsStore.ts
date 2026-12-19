@@ -8,6 +8,7 @@ import {
 } from "../core/runtimeHub";
 import { distanceCoords, polylineLengthMeters } from "../core/spatial";
 import { foldStopKey, isPlannerOnlyLine } from "../core/text";
+import { isOnRequestStop } from "../courseStops";
 import { formatWarsawShortDate, minutesToClock, WARSAW_ZONE } from "../core/time";
 import { formatVehicleNumber } from "../delay";
 import { legendCodeForTrip, legendText, lineLegendNeedsStops } from "../lineLegend";
@@ -3230,6 +3231,8 @@ export interface CoursePreviewStop {
   arrivalMs: number;
   departureMs: number;
   afterMidnight: boolean;
+  /** Request-based service in this course, from GTFS flags or the stop name. */
+  onRequest?: boolean;
 }
 
 export interface CoursePreview {
@@ -3288,6 +3291,11 @@ export async function getCoursePreview(
       arrivalMs: dayStartMs + st.arrivalMinutes * 60_000,
       departureMs: dayStartMs + st.departureMinutes * 60_000,
       afterMidnight: st.arrivalMinutes >= 1440 || st.departureMinutes >= 1440,
+      onRequest: isOnRequestStop({
+        name: stop.name,
+        pickupType: st.pickupType,
+        dropOffType: st.dropOffType,
+      }),
     });
   }
   if (stops.length < 2) return null;
