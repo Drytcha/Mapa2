@@ -1884,12 +1884,11 @@ export default function LineRouteEditorPanel({
                       <>
                         <b>Przeciągnij</b> punkt, aby przesunąć trasę · <b>Kliknij linię</b>, aby
                         dodać nowy punkt · <b>PPM / Shift+klik</b> na punkcie usuwa go.
-                        {draftPath.length > 140 && (
-                          <span className="mt-1 block text-brand-ink">
-                            Wskazówka: trasa ma {draftPath.length} punktów — przybliż mapę (zoom ≥
-                            15) lub kliknij „Uprość punkty”.
-                          </span>
-                        )}
+                        <span className="mt-1 block text-brand-ink">
+                          Wszystkie punkty na widoku mają widoczne uchwyty. Przy gęstej trasie („
+                          {draftPath.length} punktów”) możesz kliknąć „Uprość punkty”, aby uprościć
+                          edycję.
+                        </span>
                       </>
                     )}
                     {mode === "draw" && (

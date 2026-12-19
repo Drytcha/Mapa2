@@ -33,7 +33,11 @@ import {
 import { WALBRZYCH_CENTER, WALBRZYCH_ZOOM } from "@/lib/busStops";
 import { cachedStopDirectionIndex, getStopBearing, stopMapLabel } from "@/lib/stopMapInfo";
 import { routeArrowIconHtml, routeArrowIconSize, routeArrowPoints } from "@/lib/routeArrows";
-import { findVerticesInBounds, nearestVertexOnPath } from "@/lib/routeEditorGeometry";
+import {
+  findVerticesInBounds,
+  nearestVertexOnPath,
+  visibleRouteVertexIndices,
+} from "@/lib/routeEditorGeometry";
 import type {
   BusStop,
   LiveBusVehicle,
@@ -2876,31 +2880,35 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       });
     }
 
-    // 5. Uchwyty wierzchołków (widokowo przycinane i zagęszczane przy zbliżeniu).
+    // 5. Uchwyty wierzchołków. W trybie edycji nie zagęszczamy ich sztucznie:
+    // każdy punkt widoczny na mapie musi mieć własny, chwytalny znacznik.
+    // Duża przezroczysta strefa ikonki jest celowo większa od samej kropki —
+    // dzięki temu linia nie przechwytuje próby złapania wierzchołka.
     const syncHandles = () => {
       handlesGroup.clearLayers();
       if (liveCoords.length === 0) return;
 
       const bounds = map.getBounds().pad(0.25);
-      const zoom = map.getZoom();
-      const dense = liveCoords.length > 140 && zoom < 15;
-      const step = dense ? Math.ceil(liveCoords.length / 90) : 1;
+      const hitSize = 32;
+      const handleIndices = visibleRouteVertexIndices(
+        liveCoords,
+        (point) => bounds.contains(point),
+        selectedSet,
+      );
 
-      for (let i = 0; i < liveCoords.length; i += 1) {
+      for (const i of handleIndices) {
         const isStart = i === 0;
         const isEnd = i === liveCoords.length - 1;
         const isSelected = selectedSet.has(i);
-        if (!isStart && !isEnd && !isSelected && i % step !== 0) continue;
         const [lat, lon] = liveCoords[i];
-        if (!isStart && !isEnd && !isSelected && !bounds.contains([lat, lon])) continue;
 
         const size = isSelected
-          ? 16
+          ? 18
           : isStart || isEnd
-            ? 16
+            ? 17
             : mode === "delete" || mode === "box-delete"
-              ? 13
-              : 12;
+              ? 15
+              : 14;
         const fill = isSelected
           ? "#dc2626"
           : mode === "delete"
@@ -2930,11 +2938,14 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         const marker = L.marker([lat, lon], {
           pane: "lineEditorHandles",
           draggable: mode === "vertices",
+          bubblingMouseEvents: false,
+          riseOnHover: true,
+          zIndexOffset: isSelected ? 1000 : isStart || isEnd ? 500 : 100,
           icon: L.divIcon({
             className: "line-editor-vertex-wrap",
-            html: `<span style="display:block;width:${size}px;height:${size}px;border-radius:9999px;background:${fill};border:2.5px solid ${border};box-shadow:${ring};cursor:${cursor};"></span>`,
-            iconSize: [size, size],
-            iconAnchor: [size / 2, size / 2],
+            html: `<span style="display:block;box-sizing:border-box;width:${size}px;height:${size}px;border-radius:9999px;background:${fill};border:2.5px solid ${border};box-shadow:${ring};"></span>`,
+            iconSize: [hitSize, hitSize],
+            iconAnchor: [hitSize / 2, hitSize / 2],
           }),
         });
 
@@ -2980,6 +2991,13 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         }
 
         marker.addTo(handlesGroup);
+        const element = marker.getElement();
+        if (element) {
+          element.dataset.vertexIndex = String(i);
+          element.dataset.testid = "line-editor-vertex";
+          element.setAttribute("aria-label", `Punkt trasy ${i + 1}`);
+          element.style.cursor = cursor;
+        }
       }
     };
 
