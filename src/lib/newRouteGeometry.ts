@@ -9,7 +9,7 @@
  * Trasa „prawie po ulicach” jest lepsza niż brak podglądu.
  */
 import { distanceCoords, pointToSegmentMeters } from "./core/spatial";
-import { routeThroughStopsViaOsrm } from "./routeEditorGeometry";
+import { pathHasOrderedPoints, routeThroughStopsViaOsrm } from "./routeEditorGeometry";
 
 export interface RoutePoint {
   name: string;
@@ -217,13 +217,26 @@ export function nearestRouteLegIndex(
   return { legIndex, distanceMeters };
 }
 
-/** Keep anchors in travel order within each stop leg when a road shape exists. */
+/**
+ * Keep anchors grouped by stop leg. By default their order within a leg follows
+ * the existing road shape; `preserveOrder` keeps the planner's click order.
+ * The latter is important when several manually selected points are added one
+ * after another, including points clicked in the opposite geometric direction.
+ */
 export function orderRouteViaPoints(
   points: readonly RouteCoordinate[],
   viaPoints: readonly NewRouteViaPoint[],
   path?: RoutePath,
+  preserveOrder = false,
 ): NewRouteViaPoint[] {
-  if (viaPoints.length < 2 || !path || path.length < 2) return [...viaPoints];
+  if (viaPoints.length < 2) return [...viaPoints];
+  if (preserveOrder) {
+    return viaPoints
+      .map((via, index) => ({ via, index }))
+      .sort((a, b) => a.via.legIndex - b.via.legIndex || a.index - b.index)
+      .map(({ via }) => via);
+  }
+  if (!path || path.length < 2) return [...viaPoints];
   const anchors = routeAnchorsOnPath(path, points);
   if (!anchors) return [...viaPoints];
   return viaPoints
@@ -244,6 +257,25 @@ export function orderRouteViaPoints(
       return { via, index, progress: projection.progress };
     })
     .sort((a, b) => a.via.legIndex - b.via.legIndex || a.progress - b.progress || a.index - b.index)
+    .map(({ via }) => via);
+}
+
+/** Reverse stop legs and the order of anchors within each leg. */
+export function reverseRouteViaPoints(
+  points: readonly RouteCoordinate[],
+  viaPoints: readonly NewRouteViaPoint[],
+): NewRouteViaPoint[] {
+  if (points.length < 2) return [];
+  const lastLeg = points.length - 2;
+  return viaPoints
+    .map((via, index) => ({
+      via: { ...via, legIndex: lastLeg - via.legIndex },
+      index,
+    }))
+    .filter(
+      ({ via }) => Number.isInteger(via.legIndex) && via.legIndex >= 0 && via.legIndex <= lastLeg,
+    )
+    .sort((a, b) => a.via.legIndex - b.via.legIndex || b.index - a.index)
     .map(({ via }) => via);
 }
 
@@ -390,6 +422,7 @@ export async function buildRouteBetweenPoints(
   signal?: AbortSignal,
   viaPoints: readonly NewRouteViaPoint[] = [],
   path?: RoutePath,
+  preserveViaOrder = false,
 ): Promise<BuiltRoute> {
   const points = dedupeRoutePoints(input);
   // Keep the source indices intact for leg-bound vias; duplicate stops are
@@ -402,6 +435,7 @@ export async function buildRouteBetweenPoints(
     points,
     points.length === input.length ? viaPoints : remapRouteViaPoints(input, points, viaPoints),
     path,
+    preserveViaOrder,
   );
   const routingPoints = interleaveRouteViaPoints(points, routingViaPoints);
   const straight = routingPoints.map((point): [number, number] => [point.lat, point.lon]);
@@ -414,8 +448,14 @@ export async function buildRouteBetweenPoints(
       // historical straight-continuation default through routeSegmentViaOsrm.
       { continueStraight: routingViaPoints.length === 0 },
     );
-    const clean = result.path.length >= 2 ? result.path : straight;
-    const snapped = result.totalChunks > 0 && result.snappedChunks === result.totalChunks;
+    const requireOrderedAnchors = preserveViaOrder || routingViaPoints.length > 0;
+    const clean =
+      result.path.length >= 2 &&
+      (!requireOrderedAnchors || pathHasOrderedPoints(result.path, straight))
+        ? result.path
+        : straight;
+    const snapped =
+      clean !== straight && result.totalChunks > 0 && result.snappedChunks === result.totalChunks;
     return {
       path: clean,
       snapped,

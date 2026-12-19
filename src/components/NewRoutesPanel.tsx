@@ -75,6 +75,7 @@ import {
   formatRouteLength,
   nearestRouteLegIndex,
   orderRouteViaPoints,
+  reverseRouteViaPoints,
   remapRouteViaPoints,
   routeLengthMeters,
   type BuiltRoute,
@@ -116,6 +117,7 @@ interface Draft {
   path?: [number, number][];
   viaPoints: NewRouteViaPoint[];
   slug?: string;
+  label?: string;
   line: string;
   note: string;
   points: NewRoutePoint[];
@@ -344,6 +346,7 @@ export default function NewRoutesPanel({
     (path) => setDraft((d) => ({ ...d, path })),
     draft.viaPoints ?? [],
     (draft.viaPoints?.length ?? 0) > 0 ? false : true,
+    true,
   );
   const addPoint = useCallback(
     (point: NewRoutePoint) => {
@@ -376,6 +379,27 @@ export default function NewRoutesPanel({
     setAction("append");
     recalc();
   }
+  const reverseStops = () => {
+    if (draft.points.length < 2) return;
+    setUndo(draft);
+    setDraft((current) => ({
+      ...current,
+      points: [...current.points].reverse(),
+      // The old road shape belongs to the old direction. Recalculate it from
+      // the reversed stops instead of displaying a backwards, stale shape.
+      path: undefined,
+      viaPoints: reverseRouteViaPoints(
+        current.points,
+        orderRouteViaPoints(current.points, current.viaPoints ?? [], current.path, true),
+      ),
+    }));
+    setAction("append");
+    setViaLegIndex("auto");
+    onPickActiveChange(false);
+    onViaPickActiveChange(false);
+    recalcWithRoad();
+    onToast("Odwrócono kolejność przystanków w tym szkicu i przeliczono trasę.");
+  };
   const startViaPick = useCallback(
     (editIndex: number | null = null) => {
       if (editIndex !== null) {
@@ -412,6 +436,8 @@ export default function NewRoutesPanel({
         onToast("Wybierz prawidłowy odcinek między przystankami.");
         return;
       }
+      const isEditing = editingIndex !== null;
+      const willReachLimit = !isEditing && vias.length + 1 >= MAX_NEW_ROUTE_VIA_POINTS;
       setUndo(draft);
       setDraft((current) => {
         const nextVias = [...(current.viaPoints ?? [])];
@@ -421,18 +447,22 @@ export default function NewRoutesPanel({
         return {
           ...current,
           path: undefined,
-          viaPoints: orderRouteViaPoints(current.points, nextVias, draft.path),
+          // Within a leg the array is the planner's click order. Keeping it
+          // here (and in the routing hook) prevents a stale road shape from
+          // silently reversing several consecutively selected points.
+          viaPoints: orderRouteViaPoints(current.points, nextVias, draft.path, true),
         };
       });
       // The first via also turns road routing back on if the planner had
       // switched to a manual, straight-line draft.
       recalcWithRoad();
-      onViaPickActiveChange(false);
-      setViaLegIndex("auto");
+      if (isEditing || willReachLimit) onViaPickActiveChange(false);
+      if (isEditing) setViaLegIndex("auto");
       onToast(
-        editingIndex === null
-          ? `Dodano punkt pośredni OSRM na odcinku: ${draft.points[legIndex].name} → ${draft.points[legIndex + 1].name}. Nie jest przystankiem.`
-          : `Przesunięto punkt pośredni OSRM na odcinek: ${draft.points[legIndex].name} → ${draft.points[legIndex + 1].name}.`,
+        (isEditing
+          ? `Przesunięto punkt pośredni OSRM na odcinek: ${draft.points[legIndex].name} → ${draft.points[legIndex + 1].name}.`
+          : `Dodano punkt pośredni OSRM na odcinku: ${draft.points[legIndex].name} → ${draft.points[legIndex + 1].name}. Nie jest przystankiem.`) +
+          (!isEditing && !willReachLimit ? " Możesz wskazać kolejny punkt." : ""),
       );
     },
     [draft, viaEditIndex, viaLegIndex, recalcWithRoad, onToast, onViaPickActiveChange],
@@ -447,6 +477,7 @@ export default function NewRoutesPanel({
           current.points,
           (current.viaPoints ?? []).filter((_, viaIndex) => viaIndex !== index),
           draft.path,
+          true,
         ),
       }));
       recalcWithRoad();
@@ -533,7 +564,7 @@ export default function NewRoutesPanel({
                 return {
                   ...current,
                   path,
-                  viaPoints: orderRouteViaPoints(current.points, viaPoints, original),
+                  viaPoints: orderRouteViaPoints(current.points, viaPoints, original, true),
                 };
               });
               // The anchor is now part of the draft. Mark it on the adjustment
@@ -579,7 +610,13 @@ export default function NewRoutesPanel({
     setPreview(null);
     setPreviewRoute(null);
     setRouting(true);
-    void buildRouteBetweenPoints(route.points, controller.signal, route.viaPoints ?? [], route.path)
+    void buildRouteBetweenPoints(
+      route.points,
+      controller.signal,
+      route.viaPoints ?? [],
+      route.path,
+      true,
+    )
       .then((built) => {
         if (!cancelled) {
           setPreview(built);
@@ -699,6 +736,7 @@ export default function NewRoutesPanel({
       path: route.path,
       viaPoints: route.viaPoints ?? [],
       slug: route.slug,
+      label: route.label,
       line: route.line,
       note: route.note,
       points: route.points,
@@ -708,6 +746,33 @@ export default function NewRoutesPanel({
     setViewing(route);
     onPickActiveChange(window.matchMedia("(min-width: 768px)").matches);
     if (!route.path && route.points.length >= 2) recalc();
+  };
+
+  const startCopy = (route: NewRouteRecord) => {
+    // Do not reuse `draftId` or `slug`: both identify the original draft/route.
+    // A fresh id protects an existing local draft and a missing slug makes the
+    // server create a new route instead of updating the source record.
+    const copy: Draft = {
+      path: route.path?.map((point) => [...point] as [number, number]),
+      viaPoints: (route.viaPoints ?? []).map((via) => ({ ...via })),
+      line: route.line,
+      label: route.label,
+      note: route.note,
+      points: route.points.map((point) => ({ ...point })),
+    };
+    setDraftId(crypto.randomUUID());
+    reset();
+    setUndo(null);
+    setDraft(copy);
+    setEditing(true);
+    setSaved(null);
+    setSelected(null);
+    setViewing(null);
+    onPickActiveChange(false);
+    onViaPickActiveChange(false);
+    setViaLegIndex("auto");
+    if (!copy.path && copy.points.length >= 2) recalcWithRoad();
+    onToast("Utworzono kopię jako nowy szkic. Oryginalna trasa pozostała bez zmian.");
   };
 
   const submit = async () => {
@@ -837,6 +902,16 @@ export default function NewRoutesPanel({
                   className="flex items-center gap-1 rounded-lg bg-raised px-2 py-1.5 text-2sm font-bold text-ink"
                 >
                   <Pencil className="h-3.5 w-3.5" /> Edytuj
+                </button>
+              )}
+              {isPlanner && (
+                <button
+                  type="button"
+                  data-testid="new-route-copy"
+                  onClick={() => startCopy(viewing)}
+                  className="flex items-center gap-1 rounded-lg bg-raised px-2 py-1.5 text-2sm font-bold text-ink"
+                >
+                  <Copy className="h-3.5 w-3.5" /> Kopiuj trasę
                 </button>
               )}
               {onSimulateRoute && (
@@ -1048,6 +1123,17 @@ export default function NewRoutesPanel({
               onToast(`Skopiowano ${stops.length} przystanków linii ${line}.`);
             }}
           />
+          {draft.points.length >= 2 && (
+            <button
+              type="button"
+              data-testid="new-route-reverse-stops"
+              onClick={reverseStops}
+              className="flex items-center justify-center gap-1.5 rounded-lg bg-raised px-3 py-2 text-2sm font-extrabold text-ink"
+              title="Odwraca przystanki w tym szkicu; zapisana trasa pozostaje bez zmian"
+            >
+              <RefreshCw className="h-4 w-4" /> Odwróć kolejność przystanków
+            </button>
+          )}
           {controls}
           <section
             className="grid gap-2 rounded-xl border border-line bg-surface p-3"
@@ -1057,8 +1143,8 @@ export default function NewRoutesPanel({
             <div>
               <h3 className="text-2sm font-extrabold">Punkty pośrednie OSRM</h3>
               <p className="text-tiny text-mute">
-                Prowadzą trasę przez wybrane miejsce, ale nie są przystankami. Możesz też przesunąć
-                istniejący punkt.
+                Prowadzą trasę przez wybrane miejsca w kolejności wskazywania, ale nie są
+                przystankami. Możesz dodawać wiele punktów i przesuwać istniejące.
               </p>
             </div>
             <label className="grid gap-1 text-tiny font-bold text-ink">
@@ -1099,7 +1185,9 @@ export default function NewRoutesPanel({
                 }
                 onPickActiveChange(false);
                 startViaPick(null);
-                onToast("Kliknij na mapie miejsce, przez które ma prowadzić OSRM.");
+                onToast(
+                  "Kliknij na mapie miejsca, przez które ma prowadzić OSRM. Tryb dodawania pozostanie aktywny.",
+                );
               }}
               className={cn(
                 "flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-2sm font-extrabold disabled:opacity-50",
@@ -1109,7 +1197,7 @@ export default function NewRoutesPanel({
               <MapPin className="h-4 w-4" />
               {viaPickActive
                 ? viaEditIndex === null
-                  ? "Anuluj wybór punktu"
+                  ? "Zakończ dodawanie punktów"
                   : "Anuluj przesuwanie"
                 : "Dodaj punkt z mapy"}
             </button>

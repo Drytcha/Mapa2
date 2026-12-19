@@ -33,6 +33,7 @@ import type { CustomGtfsResumeTarget } from "./CustomGtfsBuilderDialog";
 import type { NewRoutePreview } from "@/lib/newRoutes";
 import { NEW_ROUTE_POINT_EVENT, NEW_ROUTE_VIA_POINT_EVENT } from "@/lib/newRoutes";
 import { interleaveRouteViaPoints } from "@/lib/newRouteGeometry";
+import { pathHasOrderedPoints } from "@/lib/routeEditorGeometry";
 import type { CustomGtfsMapSession } from "./CustomGtfsMapDrawToolbar";
 import MapInfoSidebar from "./MapInfoSidebar";
 import { useUserLocation } from "@/lib/useUserLocation";
@@ -255,12 +256,21 @@ function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverl
   const draftPath = interleaveRouteViaPoints(route.points, route.viaPoints ?? []).map(
     (point) => [point.lat, point.lon] as [number, number],
   );
+  // A saved path can outlive an edit. Only use it when it still visits every
+  // current stop and via anchor in order; otherwise show the complete draft,
+  // rather than leaving the newly selected points beside an old line.
+  const requiresOrderedAnchors = Boolean(route.onAdjust) || (route.viaPoints?.length ?? 0) > 0;
+  const roadPath =
+    route.path && (!requiresOrderedAnchors || pathHasOrderedPoints(route.path, draftPath))
+      ? route.path
+      : null;
+  const visiblePath = roadPath ?? draftPath;
   return {
     onAdjust: route.onAdjust,
     title: `${route.line} · ${route.label || "nowa trasa"}`,
     lineShort: route.line,
     color: "#f59e0b",
-    polylines: [route.path ?? draftPath],
+    polylines: [visiblePath],
     stops: route.points.map((point, index) => ({
       name: point.name,
       lat: point.lat,
@@ -270,7 +280,7 @@ function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverl
     })),
     viaPoints: route.viaPoints ?? [],
     // Trasa nie ma rozkładu, więc nie udajemy kursu z godzinami.
-    estimated: route.estimated ?? !route.path,
+    estimated: roadPath ? (route.estimated ?? false) : true,
     simulationOnly: true,
   };
 }
@@ -1773,9 +1783,15 @@ function MapPlanerWorkspace() {
     [customStopName, showToast],
   );
   const createNewRouteVia = (lat: number, lon: number) => {
+    const editingExisting = newRouteViaEditIndex !== null;
     window.dispatchEvent(new CustomEvent(NEW_ROUTE_VIA_POINT_EVENT, { detail: { lat, lon } }));
-    setNewRouteViaPick(false);
-    setNewRouteViaEditIndex(null);
+    // Adding several anchors is a continuous mode. Only moving an existing
+    // anchor is a one-shot action; the panel can still cancel at the limit or
+    // when the draft no longer has enough stops.
+    if (editingExisting) {
+      setNewRouteViaPick(false);
+      setNewRouteViaEditIndex(null);
+    }
   };
   const handleNewRouteStopClick = useCallback(
     (stop: BusStop) => {

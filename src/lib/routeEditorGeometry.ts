@@ -48,6 +48,57 @@ export function sanitizePath(points: readonly (readonly [number, number])[]): La
 }
 
 /**
+ * Check that a polyline visits every routing anchor in the requested order.
+ *
+ * OSRM snaps input coordinates to roads, so the routing helpers deliberately
+ * put the requested coordinates back into the returned path. A saved or an
+ * in-flight preview can nevertheless contain an older shape. This small guard
+ * lets callers reject that shape instead of drawing markers beside a line which
+ * no longer passes through them. A one-metre tolerance covers coordinate
+ * rounding without hiding a genuinely missed stop.
+ */
+export function pathHasOrderedPoints(
+  path: readonly (readonly [number, number])[] | undefined,
+  anchors: readonly (readonly [number, number])[],
+  toleranceMeters = 1,
+): boolean {
+  if (
+    !path ||
+    path.length < 2 ||
+    anchors.length < 2 ||
+    !path.every(isValidLatLng) ||
+    !anchors.every(isValidLatLng)
+  ) {
+    return false;
+  }
+  const first = anchors[0];
+  const last = anchors[anchors.length - 1];
+  const pathFirst = path[0];
+  const pathLast = path[path.length - 1];
+  if (
+    distanceCoords(pathFirst[0], pathFirst[1], first[0], first[1]) > toleranceMeters ||
+    distanceCoords(pathLast[0], pathLast[1], last[0], last[1]) > toleranceMeters
+  ) {
+    return false;
+  }
+
+  // Greedy matching is sufficient for an ordered subsequence: choosing the
+  // earliest matching vertex always leaves the largest possible remainder.
+  let cursor = 0;
+  for (const anchor of anchors) {
+    while (
+      cursor < path.length &&
+      distanceCoords(path[cursor][0], path[cursor][1], anchor[0], anchor[1]) > toleranceMeters
+    ) {
+      cursor += 1;
+    }
+    if (cursor >= path.length) return false;
+    // Do not advance here: two identical anchors may share one vertex.
+  }
+  return true;
+}
+
+/**
  * Douglas-Peucker simplification in real meters. Always keeps the first and last vertex.
  * Ideal for turning dense 400-point GTFS shapes into clean, draggable road-corner vertices.
  */

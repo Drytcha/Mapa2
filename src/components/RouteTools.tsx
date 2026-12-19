@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Adjustment, Coord } from "@/lib/routeDrag";
-import { routeThroughStopsViaOsrm } from "@/lib/routeEditorGeometry";
+import { pathHasOrderedPoints, routeThroughStopsViaOsrm } from "@/lib/routeEditorGeometry";
 import { distanceCoords } from "@/lib/core/spatial";
 import { routeStopAnchors } from "@/lib/routeProgress";
 import { orderRouteViaPoints, type NewRouteViaPoint } from "@/lib/newRouteGeometry";
@@ -127,6 +127,7 @@ export function useRoadEditor(
   apply: (p: Coord[]) => void,
   viaPoints: readonly NewRouteViaPoint[] = [],
   continueStraight = true,
+  preserveViaOrder = false,
 ) {
   const [mode, setMode] = useState(true),
     [action, setAction] = useState("append");
@@ -184,8 +185,12 @@ export function useRoadEditor(
         stops,
         vias,
         drag?.original ?? pathRef.current ?? undefined,
+        preserveViaOrder,
       );
-      let routeStops = interleaveStopVias(stops, orderedVias);
+      const allRouteStops = interleaveStopVias(stops, orderedVias);
+      const fullFallback = allRouteStops.map(({ lat, lon }): Coord => [lat, lon]);
+      const requireOrderedAnchors = preserveViaOrder || orderedVias.length > 0;
+      let routeStops = allRouteStops;
       let before: Coord[] = [],
         after: Coord[] = [];
       // Route just the affected stop leg when pulling a line, leaving other GTFS legs intact.
@@ -278,22 +283,32 @@ export function useRoadEditor(
         const complete = result.totalChunks > 0 && result.snappedChunks === result.totalChunks;
         const partial = result.snappedChunks > 0 && !complete;
         const keepPrevious = !drag && !complete && !partial && (previousPath?.length ?? 0) >= 2;
-        const nextPath =
+        const candidatePath =
           drag && !complete && !partial && drag.path.length >= 2
             ? drag.path
             : keepPrevious
               ? previousPath!
               : joinRoadPaths([before, result.path.length >= 2 ? result.path : fallback, after]);
+        // Never keep an old road shape merely because OSRM failed: if it does
+        // not visit the current stops and via anchors, use the complete straight
+        // fallback which does. This also covers a via added in the same event.
+        const nextPath =
+          requireOrderedAnchors && !pathHasOrderedPoints(candidatePath, fullFallback)
+            ? fullFallback
+            : candidatePath;
+        const usedFullFallback = nextPath !== candidatePath;
         if (nextPath.length >= 2) commit.current(nextPath);
-        setSnapped(keepPrevious ? previousSnapped : complete);
+        setSnapped(usedFullFallback ? false : keepPrevious ? previousSnapped : complete);
         setStatus(
-          complete
-            ? "OSRM · przebieg dopasowany do ulic."
-            : partial
-              ? `OSRM · ${result.snappedChunks}/${result.totalChunks} fragmentów po drogach; pozostałe są orientacyjne.`
-              : keepPrevious
-                ? "OSRM niedostępny · zachowano poprzedni przebieg."
-                : "OSRM niedostępny · zapisano ciągły szkic z odcinkami prostymi.",
+          usedFullFallback
+            ? "Przeliczono ciągły szkic przez wszystkie punkty; spróbuj ponownie, aby dopasować go do ulic."
+            : complete
+              ? "OSRM · przebieg dopasowany do ulic."
+              : partial
+                ? `OSRM · ${result.snappedChunks}/${result.totalChunks} fragmentów po drogach; pozostałe są orientacyjne.`
+                : keepPrevious
+                  ? "OSRM niedostępny · zachowano poprzedni przebieg."
+                  : "OSRM niedostępny · zapisano ciągły szkic z odcinkami prostymi.",
         );
       } catch {
         if (cancelled || abort.signal.aborted || sequence !== requestSequence.current) return;
@@ -301,18 +316,25 @@ export function useRoadEditor(
         // recalculation keep a valid previous path; for a new draft use the
         // editable straight-line fallback instead.
         const keepPrevious = !drag && (previousPath?.length ?? 0) >= 2;
-        const nextPath =
+        const candidatePath =
           drag && drag.path.length >= 2
             ? drag.path
             : keepPrevious
               ? previousPath!
               : joinRoadPaths([before, fallback, after]);
+        const nextPath =
+          requireOrderedAnchors && !pathHasOrderedPoints(candidatePath, fullFallback)
+            ? fullFallback
+            : candidatePath;
+        const usedFullFallback = nextPath !== candidatePath;
         if (nextPath.length >= 2) commit.current(nextPath);
-        if (!keepPrevious) setSnapped(false);
+        if (!keepPrevious || usedFullFallback) setSnapped(false);
         setStatus(
-          keepPrevious
-            ? "OSRM nie wyznaczył przejazdu · zachowano poprzedni przebieg."
-            : "OSRM nie wyznaczył przejazdu · zapisano szkic. Spróbuj ponownie lub wybierz tryb ręczny.",
+          usedFullFallback
+            ? "OSRM nie wyznaczył przejazdu · zapisano ciągły szkic przez wszystkie punkty."
+            : keepPrevious
+              ? "OSRM nie wyznaczył przejazdu · zachowano poprzedni przebieg."
+              : "OSRM nie wyznaczył przejazdu · zapisano szkic. Spróbuj ponownie lub wybierz tryb ręczny.",
         );
       } finally {
         if (!cancelled && !abort.signal.aborted && sequence === requestSequence.current) {
@@ -325,7 +347,7 @@ export function useRoadEditor(
       clearTimeout(timer);
       abort.abort();
     };
-  }, [request, mode, signature, continueStraight]);
+  }, [request, mode, signature, continueStraight, preserveViaOrder]);
   const recalc = useCallback(
     (drag?: Adjustment) => {
       requestSequence.current += 1;

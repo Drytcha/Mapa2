@@ -40,6 +40,7 @@ import {
   isDegenerateRoute,
   nearestRouteLegIndex,
   orderRouteViaPoints,
+  reverseRouteViaPoints,
   remapRouteViaPoints,
   routeLengthMeters,
 } from "../src/lib/newRouteGeometry";
@@ -292,6 +293,21 @@ assert.deepEqual(
   orderedVias.map((via) => via.lon),
   [16.005, 16.015],
   "punkty OSRM na jednym odcinku zachowują kolejność jazdy",
+);
+assert.deepEqual(
+  reverseRouteViaPoints(viaTestStops, [
+    { lat: 50.001, lon: 16.001, legIndex: 0 },
+    { lat: 50.002, lon: 16.002, legIndex: 0 },
+    { lat: 50.011, lon: 16.021, legIndex: 1 },
+    { lat: 50.012, lon: 16.022, legIndex: 1 },
+  ]).map((via) => [via.legIndex, via.lat]),
+  [
+    [0, 50.012],
+    [0, 50.011],
+    [1, 50.002],
+    [1, 50.001],
+  ],
+  "odwrócenie trasy odwraca także odcinki i kolejność punktów OSRM",
 );
 const insertedStop = { name: "Nowy", lat: 50, lon: 16.01 };
 assert.equal(
