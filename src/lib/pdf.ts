@@ -22,7 +22,9 @@ import {
   MAIN_ROUTE_COLOR,
   SOMETIMES_ROUTE_COLOR,
   SOMETIMES_ROUTE_OPACITY,
-  splitRouteBySometimesStops,
+  VARIANT_ROUTE_DASH_CANVAS,
+  VARIANT_ROUTE_WEIGHT_PDF,
+  deriveFallbackVariantBranches,
 } from "./sometimesRouteSegments";
 import { SOMETIMES_STOP_LABEL } from "./types";
 import type { BrigadeInfo, ProfileMetrics, RouteData, VehicleId, Waypoint } from "./types";
@@ -104,6 +106,9 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
   const height = Math.round((width * layout.map.height) / layout.map.width);
   const coords: [number, number][] = [
     ...route.coords,
+    ...(route.variantBranches?.flatMap((branch) =>
+      branch.overlapsMainOnly ? [] : branch.path,
+    ) ?? []),
     ...allWaypoints.map((p) => [p.lat, p.lon] as [number, number]),
   ];
   const projection = createMapProjection(coords, width, height, 42);
@@ -195,8 +200,17 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
 
   checkAbort(signal);
   onProgress?.("Rysuję całą trasę i wszystkie punkty...");
-  const line = (coords: readonly [number, number][], color: string, weight: number) => {
+  const line = (
+    coords: readonly [number, number][],
+    color: string,
+    weight: number,
+    dash?: readonly number[],
+  ) => {
     if (coords.length < 2) return;
+    ctx.save();
+    if (typeof ctx.setLineDash === "function") {
+      ctx.setLineDash(dash ? [...dash] : []);
+    }
     ctx.beginPath();
     coords.forEach((coord, index) => {
       const [x, y] = projection.toPoint(coord);
@@ -208,22 +222,35 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     ctx.stroke();
+    ctx.restore();
   };
-  const routeSegments = splitRouteBySometimesStops(route.coords, waypoints);
+  const explicitVariants = (route.variantBranches ?? []).filter(
+    (branch) => !branch.overlapsMainOnly && branch.path.length >= 2,
+  );
+  const variantBranches =
+    route.variantBranches !== undefined
+      ? explicitVariants
+      : route.coords.length >= 2 && waypoints.some((stop) => stop.sometimes === true)
+        ? deriveFallbackVariantBranches(route.coords, waypoints, route.coords).filter(
+            (branch) => !branch.overlapsMainOnly && branch.path.length >= 2,
+          )
+        : [];
   ctx.save();
-  ctx.globalAlpha = 1;
-  line(route.coords, "#ffffff", 9);
-  // Selected-course legs are an additional underlay. The standard route is
-  // complete, opaque and painted last, so it remains continuous and has priority.
-  for (const segment of routeSegments) {
-    if (!segment.sometimes) continue;
+  if (route.coords.length >= 2) {
+    ctx.globalAlpha = 1;
+    line(route.coords, "#ffffff", 9);
+  }
+  // Independent dashed variant branches (no thick white casing at junctions).
+  for (const branch of variantBranches) {
     ctx.save();
     ctx.globalAlpha = SOMETIMES_ROUTE_OPACITY;
-    line(segment.path, SOMETIMES_ROUTE_COLOR, 7.5);
+    line(branch.path, SOMETIMES_ROUTE_COLOR, VARIANT_ROUTE_WEIGHT_PDF, VARIANT_ROUTE_DASH_CANVAS);
     ctx.restore();
   }
-  ctx.globalAlpha = 1;
-  line(route.coords, MAIN_ROUTE_COLOR, 4.5);
+  if (route.coords.length >= 2) {
+    ctx.globalAlpha = 1;
+    line(route.coords, MAIN_ROUTE_COLOR, 4.5);
+  }
   ctx.restore();
   waypoints.forEach((point, index) => {
     const [x, y] = projection.toPoint([point.lat, point.lon]);

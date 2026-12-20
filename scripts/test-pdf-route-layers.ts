@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { MAIN_ROUTE_COLOR, SOMETIMES_ROUTE_COLOR } from "../src/lib/sometimesRouteSegments";
+import {
+  MAIN_ROUTE_COLOR,
+  SOMETIMES_ROUTE_COLOR,
+  VARIANT_ROUTE_WEIGHT_PDF,
+} from "../src/lib/sometimesRouteSegments";
 
 type Operation = {
   op: string;
@@ -15,6 +19,10 @@ const context = {
   fillStyle: "#000000",
   strokeStyle: "#000000",
   lineWidth: 1,
+  lineDash: [] as number[],
+  setLineDash(dash: number[]) {
+    this.lineDash = [...dash];
+  },
   globalAlpha: 1,
   save() {
     styleStack.push({
@@ -50,6 +58,7 @@ const context = {
       op: "stroke",
       strokeStyle: this.strokeStyle,
       lineWidth: this.lineWidth,
+      args: this.lineDash,
     });
   },
   fillText(...args: unknown[]) {
@@ -85,7 +94,6 @@ async function main() {
       [50, 16],
       [50, 16.005],
       [50, 16.01],
-      [50, 16.02],
       [50, 16.03],
       [50, 16.04],
     ];
@@ -93,18 +101,33 @@ async function main() {
       { id: "a", label: "A", short: "A", lat: 50, lon: 16 },
       { id: "anchor", label: "anchor", short: "anchor", lat: 50, lon: 16.005, isStop: false },
       { id: "b", label: "B", short: "B", lat: 50, lon: 16.01 },
-      { id: "c", label: "C", short: "C", lat: 50, lon: 16.02, sometimes: true },
+      { id: "c", label: "C", short: "C", lat: 50.002, lon: 16.02, sometimes: true },
       { id: "d", label: "D", short: "D", lat: 50, lon: 16.03 },
       { id: "e", label: "E", short: "E", lat: 50, lon: 16.04 },
     ];
     await createRoutePdf({
       route: {
         coords,
+        variantBranches: [
+          {
+            id: "variant-2-2",
+            startStopIndex: 2,
+            endStopIndex: 2,
+            prevFixedStopIndex: 1,
+            nextFixedStopIndex: 3,
+            path: [
+              [50, 16.01],
+              [50.002, 16.02],
+              [50, 16.03],
+            ],
+            overlapsMainOnly: false,
+          },
+        ],
         distance: 4000,
         duration: 0,
         steps: [],
         engine: "demo",
-        labels: ["A", "anchor", "B", "C", "D", "E"],
+        labels: ["A", "anchor", "B", "D", "E"],
       } as any,
       waypoints,
       metrics: {
@@ -174,7 +197,10 @@ async function main() {
       (operation) =>
         operation.op === "stroke" &&
         operation.strokeStyle === SOMETIMES_ROUTE_COLOR &&
-        operation.lineWidth === 7.5,
+        operation.lineWidth === VARIANT_ROUTE_WEIGHT_PDF &&
+        Array.isArray(operation.args) &&
+        operation.args[0] === 8 &&
+        operation.args[1] === 6,
     );
     const mainIndex = operations.findIndex(
       (operation) =>
@@ -184,7 +210,7 @@ async function main() {
     );
     assert.ok(
       sometimesIndex >= 0 && mainIndex > sometimesIndex,
-      "main route stays above sometimes",
+      "dashed variant branch is rendered behind solid main route",
     );
   } finally {
     for (const key of ["document", "Image", "localStorage"] as const) {

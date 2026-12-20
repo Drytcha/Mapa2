@@ -35,6 +35,7 @@ import {
 import { newRouteSlugFromPath, newRouteSlugFromUrl, SIDEBAR_PATHS } from "../src/lib/sidebarRoutes";
 import { generatePagesRoutes } from "./pages-routes";
 import {
+  buildRouteBetweenPoints,
   dedupeRoutePoints,
   formatRouteLength,
   interleaveRouteViaPoints,
@@ -42,6 +43,7 @@ import {
   nearestRouteLegIndex,
   normalizeRouteDraftGeometry,
   orderRouteViaPoints,
+  partitionViaPointsForBranches,
   reverseRouteViaPoints,
   remapRouteViaPoints,
   routeLengthMeters,
@@ -62,8 +64,15 @@ import { SOMETIMES_STOP_LABEL } from "../src/lib/types";
 import {
   MAIN_ROUTE_COLOR,
   SOMETIMES_ROUTE_COLOR,
+  SOMETIMES_ROUTE_COLOR_DARK,
   SOMETIMES_ROUTE_OPACITY,
+  VARIANT_ARROW_MIN_LENGTH_M,
+  VARIANT_ROUTE_DASH_ARRAY,
+  collapseOutAndBackBranch,
+  groupSometimesStopBranches,
+  sanitizeVariantPaths,
   splitRouteBySometimesStops,
+  trimBranchOverlapWithMain,
 } from "../src/lib/sometimesRouteSegments";
 import {
   DEFAULT_PDF_OPTIONS,
@@ -137,8 +146,169 @@ assert.deepEqual(
   "odcinki przy przystanku obsługiwanym tylko wybranymi kursami mają osobny kolor",
 );
 assert.equal(MAIN_ROUTE_COLOR, "#16803c", "główna trasa używa wyrazistego koloru zielonego");
-assert.equal(SOMETIMES_ROUTE_COLOR, "#65a30d", "trasa poboczna zachowuje odrębny kolor");
-assert.equal(SOMETIMES_ROUTE_OPACITY, 0.8, "trasa poboczna jest ograniczona do 80% krycia");
+assert.equal(SOMETIMES_ROUTE_COLOR, "#d97706", "trasa wariantowa ma wyraźnie odrębny kolor bursztynowy");
+assert.equal(SOMETIMES_ROUTE_COLOR_DARK, "#fbbf24", "trasa wariantowa zachowuje kontrast na ciemnej mapie");
+assert.equal(SOMETIMES_ROUTE_OPACITY, 0.88, "trasa wariantowa ma ustalone krycie 88%");
+assert.equal(VARIANT_ROUTE_DASH_ARRAY, "8 6", "trasa wariantowa jest rysowana linią przerywaną");
+assert.equal(VARIANT_ARROW_MIN_LENGTH_M, 150, "strzałki na wariantach pokazują się od 150 m");
+
+// ── Testy dwuwarstwowego grupowania i przycinania odgałęzień wariantowych ──
+{
+  const branchStops = [
+    { name: "1", lat: 50.75, lon: 16.25 },
+    { name: "2", lat: 50.75, lon: 16.26 },
+    { name: "3*", lat: 50.752, lon: 16.265, sometimes: true },
+    { name: "4*", lat: 50.752, lon: 16.27, sometimes: true },
+    { name: "5", lat: 50.75, lon: 16.28 },
+    { name: "6", lat: 50.75, lon: 16.29 },
+    { name: "7*", lat: 50.748, lon: 16.295, sometimes: true },
+    { name: "8", lat: 50.75, lon: 16.31 },
+  ];
+  const grouped = groupSometimesStopBranches(branchStops);
+  assert.equal(grouped.allVariant, false);
+  assert.deepEqual(
+    grouped.fixedStops.map((s) => s.name),
+    ["1", "2", "5", "6", "8"],
+    "trasa główna zawiera wyłącznie przystanki stałe",
+  );
+  assert.equal(grouped.branches.length, 2, "dwa osobne bloki sometimes tworzą dwie gałęzie");
+  assert.deepEqual(
+    grouped.branches[0].routingStops.map((s) => s.name),
+    ["2", "3*", "4*", "5"],
+  );
+  assert.deepEqual(
+    grouped.branches[1].routingStops.map((s) => s.name),
+    ["6", "7*", "8"],
+  );
+
+  // Wariant na początku i na końcu trasy (brak prevFixed / nextFixed)
+  const edgeStops = [
+    { name: "S0*", lat: 50.75, lon: 16.2, sometimes: true },
+    { name: "S1", lat: 50.75, lon: 16.21 },
+    { name: "S2", lat: 50.75, lon: 16.22 },
+    { name: "S3*", lat: 50.75, lon: 16.23, sometimes: true },
+  ];
+  const edgeGrouped = groupSometimesStopBranches(edgeStops);
+  assert.equal(edgeGrouped.branches[0].prevFixedStopIndex, null);
+  assert.equal(edgeGrouped.branches[0].nextFixedStopIndex, 1);
+  assert.equal(edgeGrouped.branches[1].prevFixedStopIndex, 2);
+  assert.equal(edgeGrouped.branches[1].nextFixedStopIndex, null);
+
+  // Wszystkie przystanki wariantowe (<= 1 stały) => allVariant: true
+  const allVarGrouped = groupSometimesStopBranches([
+    { name: "V1*", lat: 50.75, lon: 16.2, sometimes: true },
+    { name: "F1", lat: 50.75, lon: 16.21 },
+    { name: "V2*", lat: 50.75, lon: 16.22, sometimes: true },
+  ]);
+  assert.equal(allVarGrouped.allVariant, true);
+
+  // Przycinanie wspólnego prefiksu i sufiksu przy skrzyżowaniu (P2: A)
+  const mainLine: [number, number][] = [
+    [50.75, 16.25],
+    [50.75, 16.26],
+    [50.75, 16.27],
+    [50.75, 16.28],
+  ];
+  const detourBranch: [number, number][] = [
+    [50.75, 16.25],
+    [50.75, 16.26], // wspólne z mainLine
+    [50.752, 16.262], // odgałęzienie
+    [50.752, 16.268], // odgałęzienie
+    [50.75, 16.27], // powrót na mainLine
+    [50.75, 16.28], // wspólne z mainLine
+  ];
+  const trimmed = trimBranchOverlapWithMain(detourBranch, mainLine);
+  assert.equal(trimmed.overlapsMainOnly, false);
+  assert.equal(trimmed.path.length, 4, "wspólny początek i koniec zostały przycięte do skrzyżowań");
+  assert.ok(Math.abs(trimmed.splitPoint![1] - 16.26) < 1e-5, "splitPoint leży na rozjeździe");
+  assert.ok(Math.abs(trimmed.mergePoint![1] - 16.27) < 1e-5, "mergePoint leży na powrocie");
+
+  // Pojedynczy przystanek wariantowy leżący dokładnie na trasie głównej (P4: A)
+  const onMainOnly = trimBranchOverlapWithMain(mainLine, mainLine);
+  assert.equal(onMainOnly.overlapsMainOnly, true);
+  assert.equal(onMainOnly.path.length, 0);
+
+  // Kieszeń tam-i-z-powrotem (złożona do jednej linii) vs pętla (zachowana) (P3: C)
+  const outAndBack: [number, number][] = [
+    [50.75, 16.26],
+    [50.752, 16.26],
+    [50.754, 16.26],
+    [50.752, 16.26005],
+    [50.75, 16.26005],
+  ];
+  const collapsed = collapseOutAndBackBranch(outAndBack);
+  assert.equal(collapsed.collapsedOutAndBack, true, "kieszeń tam-i-z-powrotem zostaje zwinięta");
+  assert.equal(collapsed.path.length, 3);
+
+  const realLoop: [number, number][] = [
+    [50.75, 16.26],
+    [50.752, 16.26],
+    [50.752, 16.262],
+    [50.75, 16.262],
+    [50.75, 16.26005],
+  ];
+  const keptLoop = collapseOutAndBackBranch(realLoop);
+  assert.equal(keptLoop.collapsedOutAndBack, false, "szeroka pętla zachowuje obie nitki");
+  assert.equal(keptLoop.path.length, 5);
+
+  // Podział viaPoints między trasę główną i gałąź wariantową
+  const partitioned = partitionViaPointsForBranches(
+    branchStops,
+    grouped.fixedStopIndices,
+    grouped.branches,
+    [
+      { lat: 50.75, lon: 16.255, legIndex: 0 }, // 1 -> 2 (stały)
+      { lat: 50.751, lon: 16.262, legIndex: 1 }, // 2 -> 3* (wariant)
+      { lat: 50.75, lon: 16.285, legIndex: 4 }, // 5 -> 6 (stały)
+    ],
+  );
+  assert.equal(partitioned.mainViaPoints.length, 2);
+  assert.equal(partitioned.mainViaPoints[0].legIndex, 0);
+  assert.equal(partitioned.mainViaPoints[1].legIndex, 2);
+  assert.equal(partitioned.branchViaPoints.get(grouped.branches[0].id)?.length, 1);
+
+  // Walidacja sanitizeVariantPaths (P10: A)
+  const sanitized = sanitizeVariantPaths(
+    [
+      {
+        id: "variant-2-3",
+        startStopIndex: 2,
+        endStopIndex: 3,
+        prevFixedStopIndex: 1,
+        nextFixedStopIndex: 4,
+        path: [
+          [50.75, 16.26],
+          [50.752, 16.265],
+        ],
+        snapped: true,
+      },
+      {
+        id: "invalid",
+        startStopIndex: 99,
+        endStopIndex: 100,
+        path: [[0, 0]],
+      },
+    ],
+    branchStops.length,
+  );
+  assert.equal(sanitized.length, 1);
+  assert.equal(sanitized[0].id, "variant-2-3");
+
+  // buildRouteBetweenPoints bez OSRM (fallback) wyklucza przystanki wariantowe z mainPath
+  const built = await buildRouteBetweenPoints([
+    { name: "1", lat: 50.75, lon: 16.25 },
+    { name: "2", lat: 50.75, lon: 16.26 },
+    { name: "3*", lat: 50.753, lon: 16.265, sometimes: true },
+    { name: "4", lat: 50.75, lon: 16.27 },
+  ]);
+  assert.equal(built.allVariant, false);
+  assert.ok(
+    built.path.every(([lat]) => Math.abs(lat - 50.75) < 1e-4),
+    "trasa główna omija przystanek wariantowy 3*",
+  );
+  assert.equal(built.variantBranches?.length, 1);
+  assert.equal(built.variantBranches?.[0].overlapsMainOnly, false);
+}
 
 // Regresja: kotwice geometrii między przystankami nie mogą przesuwać granicy
 // wyróżnionego odcinka. Przystanki 7–10 są obsługiwane tylko wybranymi kursami,
@@ -676,7 +846,7 @@ assert.match(
 );
 assert.match(
   panel,
-  /buildNewRoutePdfData\(viewing, viewing\.path \?\? currentPreview\?\.path, shareUrl\)/,
+  /buildNewRoutePdfData\(\s*viewing,\s*viewing\.path \?\? currentPreview\?\.path,\s*shareUrl,/,
   "QR wydruku korzysta z tego samego linku co udostępnianie trasy",
 );
 const pdfDialogSource = read("src/components/PdfExportDialog.tsx");
@@ -787,8 +957,8 @@ assert.match(
 const mapViewSource = read("src/components/MapView.tsx");
 assert.match(
   mapViewSource,
-  /fillColor: sometimes[\s\S]{0,180}SOMETIMES_ROUTE_COLOR/,
-  "przystanek obsługiwany tylko wybranymi kursami ma ten sam wyróżniający kolor co odcinek dodatkowy",
+  /fillColor: sometimes[\s\S]{0,180}variantColor/,
+  "przystanek obsługiwany tylko wybranymi kursami ma kolor warstwy wariantowej",
 );
 assert.match(
   mapViewSource,
@@ -803,7 +973,7 @@ assert.match(
 assert.match(
   mapViewSource,
   /\{ name: "kursowkaUnderlay", z: "390", passive: true \}/,
-  "kurs wybierany z przystankiem czasem jest podkładem pod aktywną trasą",
+  "odgałęzienia wariantowe są rysowane pod aktywną trasą bazową",
 );
 assert.match(
   mapViewSource,
@@ -813,74 +983,69 @@ assert.match(
 assert.match(
   mapViewSource,
   /pane: overlayPane/,
-  "wszystkie linie wariantu używają tego samego panelu",
+  "wszystkie linie główne używają tego samego panelu",
 );
 assert.match(
   mapViewSource,
-  /const main = darkTiles \? "#d7f36e" : MAIN_ROUTE_COLOR/,
+  /const main = darkTiles \? MAIN_ROUTE_COLOR_DARK : MAIN_ROUTE_COLOR/,
   "główna trasa używa wyrazistego koloru, nie koloru pobocznego",
 );
 assert.match(
   mapViewSource,
-  /opacity: SOMETIMES_ROUTE_OPACITY/,
-  "odcinki dodatkowe mają co najwyżej 80% krycia",
+  /dashArray: VARIANT_ROUTE_DASH_ARRAY/,
+  "odgałęzienia wariantowe używają linii przerywanej",
 );
 assert.match(
   mapViewSource,
-  /opacity: mainSegments && !targetDimmed && !approximate \? 1 : opacity/,
+  /opacity: hasSometimesStop && !targetDimmed && !approximate \? 1 : opacity/,
   "pełna linia kursu jest główna, ale tryby target i approximate nadal przygaszają",
 );
 assert.match(
   mapViewSource,
-  /splitRouteBySometimesStops\(drawable\[0\], serviceStops\)/,
-  "mapa dzieli geometrię wyłącznie po prawdziwych przystankach",
+  /deriveFallbackVariantBranches\(drawable\[0\], serviceStops, drawable\[0\]\)/,
+  "mapa wyprowadza odgałęzienia dla starszych zapisanych tras bez variantPaths",
 );
 assert.match(
   mapViewSource,
-  /if \(!segment\.sometimes\) continue;/,
-  "tylko odcinki wybranych kursów tworzą dodatkową warstwę",
+  /for \(const branch of variantBranches\) \{[\s\S]*?L\.polyline\(path, \{\s*color,/,
+  "nakładka nowej trasy zachowuje pierwszeństwo linii standardowej nad wariantami",
 );
 assert.match(
   mapViewSource,
-  /splitRouteBySometimesStops\(route\.coords, routeStops\(waypoints\)\)/,
-  "mapa pomija punkty geometrii przy obliczaniu odcinków sometimes",
+  /for \(const branch of effectiveVariants\) \{[\s\S]*?L\.polyline\(route\.coords, \{\s*color: main,/,
+  "aktywna trasa planera zachowuje pierwszeństwo linii bazowej nad wariantami",
 );
 assert.match(
   mapViewSource,
-  /L\.polyline\(route\.coords, \{\s*color: main,/,
-  "pełna linia standardowa jest rysowana przez wszystkie przystanki na wierzchu",
-);
-assert.match(
-  mapViewSource,
-  /for \(const segment of routeSegments\) \{[\s\S]*?L\.polyline\(route\.coords, \{\s*color: main,/,
-  "linia standardowa ma pierwszeństwo nad dodatkową warstwą wybranych kursów",
-);
-assert.match(
-  mapViewSource,
-  /for \(const segment of mainSegments\) \{[\s\S]*?L\.polyline\(path, \{\s*color,/,
-  "nakładka nowej trasy również zachowuje pierwszeństwo linii standardowej",
+  /kursowkaOverlay\.onAdjustVariant/,
+  "mapa umożliwia przeciąganie także odgałęzień wariantowych",
 );
 assert.match(mapViewSource, /opacity: casingOpacity/);
 assert.match(mapViewSource, /opacity: lineOpacity/);
 assert.match(
   pdfRendererSource,
-  /splitRouteBySometimesStops\(route\.coords, waypoints\)/,
-  "PDF dzieli geometrię przy przystanku obsługiwanym tylko wybranymi kursami",
+  /deriveFallbackVariantBranches\(route\.coords, waypoints, route\.coords\)/,
+  "PDF wyprowadza odgałęzienia dla starszych tras bez variantBranches",
 );
 assert.match(
   pdfRendererSource,
   /ctx\.globalAlpha = SOMETIMES_ROUTE_OPACITY/,
-  "PDF przygasza wyłącznie dodatkową warstwę do 80%",
+  "PDF ustawia dedykowane krycie warstwy wariantowej",
+);
+assert.match(
+  pdfRendererSource,
+  /VARIANT_ROUTE_DASH_CANVAS/,
+  "PDF rysuje odgałęzienia wariantowe linią przerywaną",
 );
 assert.match(
   pdfRendererSource,
   /line\(route\.coords, MAIN_ROUTE_COLOR, 4\.5\)/,
-  "PDF rysuje ciągłą linię standardową kolorem głównym na wierzchu dodatkowego kursu",
+  "PDF rysuje ciągłą linię standardową kolorem głównym na wierzchu wariantów",
 );
 assert.match(
   pdfRendererSource,
-  /for \(const segment of routeSegments\) \{[\s\S]*?line\(route\.coords, MAIN_ROUTE_COLOR, 4\.5\)/,
-  "PDF zachowuje pierwszeństwo linii standardowej nad odcinkami wybranych kursów",
+  /for \(const branch of variantBranches\) \{[\s\S]*?line\(route\.coords, MAIN_ROUTE_COLOR, 4\.5\)/,
+  "PDF zachowuje pierwszeństwo linii standardowej nad odgałęzieniami wariantowymi",
 );
 assert.match(
   pdfRendererSource,

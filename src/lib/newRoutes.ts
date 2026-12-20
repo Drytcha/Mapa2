@@ -1,6 +1,7 @@
 import { validPath, type Adjustment } from "./routeDrag";
 import type { NewRouteViaPoint } from "./newRouteGeometry";
 import { routeStops } from "./routePointModel";
+import { sanitizeVariantPaths, type VariantBranchPath } from "./sometimesRouteSegments";
 /**
  * Planer nowych tras — trasy rysowane przez planistę po przystankach.
  *
@@ -35,6 +36,8 @@ export interface NewRoutePoint {
 
 export interface NewRouteRecord {
   path?: [number, number][];
+  /** Independent trimmed polylines for `sometimes` variant stop groups. */
+  variantPaths?: VariantBranchPath[];
   /** Non-stop coordinates that OSRM must pass through on their stop leg. */
   viaPoints?: NewRouteViaPoint[];
   slug: string;
@@ -51,6 +54,8 @@ export interface NewRouteRecord {
 
 export interface NewRouteDraft {
   path?: [number, number][];
+  /** Independent trimmed polylines for `sometimes` variant stop groups. */
+  variantPaths?: readonly VariantBranchPath[];
   /** Leg-bound OSRM anchors; embedded `isStop:false` points may also be in `points`. */
   viaPoints?: readonly NewRouteViaPoint[];
   slug?: string;
@@ -82,11 +87,17 @@ export const NEW_ROUTE_POINT_EVENT = "mapa2:new-route-point";
 export const NEW_ROUTE_VIA_POINT_EVENT = "mapa2:new-route-via-point";
 export type NewRoutePreview = Pick<NewRouteRecord, "line" | "points" | "label"> & {
   path?: [number, number][];
+  /** Independent trimmed polylines for `sometimes` variant stop groups. */
+  variantPaths?: readonly VariantBranchPath[];
+  /** True when <= 1 fixed stop exists and the whole route is variant-only. */
+  allVariant?: boolean;
   /** Shown separately from numbered stop markers. */
   viaPoints?: readonly NewRouteViaPoint[];
   /** True when the visible line is only an approximate straight-line draft. */
   estimated?: boolean;
   onAdjust?: (change: Adjustment) => void;
+  /** Drag/edit callback for an individual variant branch polyline (P11: B). */
+  onAdjustVariant?: (branchId: string, change: Adjustment) => void;
 };
 
 export function isNewRouteViaPoint(value: unknown): value is NewRouteViaPoint {
@@ -218,6 +229,8 @@ export function sanitizeNewRoute(raw: unknown): NewRouteRecord | null {
     ? entry.points.map(sanitizePoint).filter((point): point is NewRoutePoint => point !== null)
     : [];
   const line = typeof entry.line === "string" ? entry.line.trim() : "";
+  const stopCount = routeStops(points).length;
+  const variantPaths = sanitizeVariantPaths(entry.variantPaths, stopCount);
   return {
     slug,
     groupName:
@@ -232,7 +245,8 @@ export function sanitizeNewRoute(raw: unknown): NewRouteRecord | null {
     status: NEW_ROUTE_STATUS,
     points,
     path: validPath(entry.path) ? entry.path : undefined,
-    viaPoints: sanitizeNewRouteViaPoints(entry.viaPoints, routeStops(points).length),
+    ...(variantPaths.length ? { variantPaths } : {}),
+    viaPoints: sanitizeNewRouteViaPoints(entry.viaPoints, stopCount),
     sortOrder: Number.isFinite(Number(entry.sortOrder)) ? Number(entry.sortOrder) : 0,
     createdAt: Number(entry.createdAt ?? 0) || 0,
     updatedAt: Number(entry.updatedAt ?? 0) || 0,
@@ -349,6 +363,7 @@ export async function saveNewRoute(
         status: NEW_ROUTE_STATUS,
         points: draft.points,
         path: draft.path,
+        ...(draft.variantPaths?.length ? { variantPaths: draft.variantPaths } : {}),
         viaPoints: draft.viaPoints ?? [],
       }),
     });

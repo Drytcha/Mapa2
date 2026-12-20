@@ -105,6 +105,11 @@ import {
 import { encodeQr, qrSvgPath } from "@/lib/qrCode";
 import { buildNewRoutePdfData } from "@/lib/newRoutePdf";
 import { placeRouteStop, routeStops, routeWithStopOrder } from "@/lib/routePointModel";
+import {
+  groupSometimesStopBranches,
+  totalVariantLengthMeters,
+  type VariantBranchPath,
+} from "@/lib/sometimesRouteSegments";
 
 const PdfExportDialog = lazy(() => import("./PdfExportDialog"));
 
@@ -145,6 +150,8 @@ type LoadState =
 
 interface Draft {
   path?: [number, number][];
+  /** Independent trimmed polylines for `sometimes` variant stop groups. */
+  variantPaths?: VariantBranchPath[];
   viaPoints: NewRouteViaPoint[];
   slug?: string;
   label?: string;
@@ -554,7 +561,12 @@ export default function NewRoutesPanel({
   } = useRoadEditor(
     draft.points,
     draft.path,
-    (path) => setDraft((d) => ({ ...d, path })),
+    (path) =>
+      setDraft((d) =>
+        d.points.some((point) => point.isStop !== false && point.sometimes === true)
+          ? d
+          : { ...d, path },
+      ),
     draft.viaPoints ?? [],
     (draft.viaPoints?.length ?? 0) > 0 ? false : true,
     true,
@@ -641,6 +653,7 @@ export default function NewRoutesPanel({
       ...draft,
       points,
       path: undefined,
+      variantPaths: undefined,
       viaPoints: remapRouteViaPoints(
         routeStops(draft.points),
         routeStops(points),
@@ -659,6 +672,7 @@ export default function NewRoutesPanel({
       // The old road shape belongs to the old direction. Recalculate it from
       // the reversed stops instead of displaying a backwards, stale shape.
       path: undefined,
+      variantPaths: undefined,
       viaPoints: reverseRouteViaPoints(
         routeStops(current.points),
         orderRouteViaPoints(
@@ -821,6 +835,79 @@ export default function NewRoutesPanel({
     };
   }, [slug, apiBase, onToast]);
 
+  // Compute two-layer geometry (main fixed-stop path + trimmed variant branches)
+  // whenever an editing draft contains any `sometimes` stop and road mode is on.
+  const draftHasSometimes = useMemo(
+    () => draftStops.some((point) => point.sometimes === true),
+    [draftStops],
+  );
+  const draftFixedCount = useMemo(
+    () => draftStops.filter((point) => point.sometimes !== true).length,
+    [draftStops],
+  );
+  const draftAllVariant = draftHasSometimes && draftFixedCount <= 1;
+  const draftPointsKey = useMemo(
+    () =>
+      draft.points
+        .map(
+          (point) =>
+            `${point.isStop === false ? "v" : point.sometimes === true ? "s" : "f"}:${point.lat.toFixed(6)},${point.lon.toFixed(6)}`,
+        )
+        .join("|"),
+    [draft.points],
+  );
+  const draftViaKey = useMemo(
+    () =>
+      (draft.viaPoints ?? [])
+        .map((via) => `${via.legIndex}:${via.lat.toFixed(6)},${via.lon.toFixed(6)}`)
+        .join("|"),
+    [draft.viaPoints],
+  );
+  const lastLayeredKeyRef = useRef("");
+  useEffect(() => {
+    if (!editing || !draftHasSometimes || !roadMode || draftStops.length < 2) {
+      lastLayeredKeyRef.current = "";
+      return;
+    }
+    const key = `${draftPointsKey}#${draftViaKey}`;
+    if (lastLayeredKeyRef.current === key && (draft.variantPaths?.length ?? 0) > 0) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void buildRouteBetweenPoints(
+        draft.points,
+        controller.signal,
+        draft.viaPoints ?? [],
+        draft.path,
+        true,
+      ).then((built) => {
+        if (cancelled) return;
+        lastLayeredKeyRef.current = key;
+        setDraft((current) => ({
+          ...current,
+          path: built.path,
+          variantPaths: built.variantBranches ?? [],
+        }));
+      });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    editing,
+    draftHasSometimes,
+    roadMode,
+    draftStops.length,
+    draftPointsKey,
+    draftViaKey,
+    draft.points,
+    draft.viaPoints,
+    draft.path,
+    draft.variantPaths?.length,
+  ]);
+
   // Szkic przelicza useRoadEditor. Zapisany przebieg ma pierwszeństwo przed ponownym routingiem.
   useEffect(() => {
     if (editing) {
@@ -829,8 +916,35 @@ export default function NewRoutesPanel({
         label: "Szkic",
         points: draft.points,
         path: draft.path,
+        variantPaths: draft.variantPaths,
+        allVariant: draftAllVariant,
         viaPoints: draft.viaPoints ?? [],
         estimated: draft.path ? roadSnapped !== true : true,
+        onAdjustVariant: (branchId, change) => {
+          setUndo(draft);
+          setDraft((current) => {
+            const existing = current.variantPaths?.length
+              ? current.variantPaths
+              : groupSometimesStopBranches(routeStops(current.points)).branches.map((branch) => ({
+                  id: branch.id,
+                  startStopIndex: branch.startStopIndex,
+                  endStopIndex: branch.endStopIndex,
+                  prevFixedStopIndex: branch.prevFixedStopIndex,
+                  nextFixedStopIndex: branch.nextFixedStopIndex,
+                  path: branch.routingStops.map((stop): [number, number] => [stop.lat, stop.lon]),
+                  overlapsMainOnly: false,
+                  snapped: false,
+                }));
+            return {
+              ...current,
+              variantPaths: existing.map((branch) =>
+                branch.id === branchId
+                  ? { ...branch, path: change.path, overlapsMainOnly: false }
+                  : branch,
+              ),
+            };
+          });
+        },
         onAdjust: (change) => {
           const { stop, position, path } = change;
           setUndo(draft);
@@ -967,13 +1081,23 @@ export default function NewRoutesPanel({
       return;
     }
     onPreviewRoute(route);
-    if (route.path) {
+    const hasSometimes = routeStops(route.points).some((stop) => stop.sometimes === true);
+    const hasSavedVariants = route.variantPaths !== undefined;
+    if (route.path && (!hasSometimes || hasSavedVariants)) {
       setRouting(false);
+      const mainLengthMeters = routeLengthMeters(route.path);
+      const variantLengthMeters = totalVariantLengthMeters(route.variantPaths);
+      const grouped = hasSometimes ? groupSometimesStopBranches(routeStops(route.points)) : null;
+      const allVariant = Boolean(grouped?.allVariant && route.path.length < 2);
       setPreview({
         path: route.path,
+        variantBranches: route.variantPaths ?? [],
+        allVariant,
         points: route.points,
         snapped: true,
-        lengthMeters: routeLengthMeters(route.path),
+        lengthMeters: allVariant ? variantLengthMeters : mainLengthMeters,
+        mainLengthMeters,
+        variantLengthMeters,
       });
       setPreviewRoute(route);
       return;
@@ -994,10 +1118,14 @@ export default function NewRoutesPanel({
         if (!cancelled) {
           setPreview(built);
           setPreviewRoute(route);
-          // Always publish the complete geometry, including the straight-line
-          // fallback. Otherwise a saved route without `path` keeps only stop
-          // markers (and loses its via anchors) when OSRM is unavailable.
-          onPreviewRoute({ ...route, path: built.path, estimated: !built.snapped });
+          // Always publish the complete layered geometry, including fallback branches.
+          onPreviewRoute({
+            ...route,
+            path: built.path,
+            variantPaths: built.variantBranches ?? [],
+            allVariant: built.allVariant,
+            estimated: !built.snapped,
+          });
         }
       })
       .finally(() => {
@@ -1013,6 +1141,7 @@ export default function NewRoutesPanel({
     onPreviewRoute,
     editing,
     draft,
+    draftAllVariant,
     draftStops.length,
     recalc,
     roadSnapped,
@@ -1118,6 +1247,7 @@ export default function NewRoutesPanel({
     const geometry = normalizeRouteDraftGeometry(route.points, route.viaPoints ?? []);
     setDraft({
       path: route.path,
+      variantPaths: route.variantPaths,
       viaPoints: sanitizeNewRouteViaPoints(geometry.viaPoints, routeStops(geometry.points).length),
       slug: route.slug,
       label: route.label,
@@ -1139,6 +1269,10 @@ export default function NewRoutesPanel({
     const geometry = normalizeRouteDraftGeometry(route.points, route.viaPoints ?? []);
     const copy: Draft = {
       path: route.path?.map((point) => [...point] as [number, number]),
+      variantPaths: route.variantPaths?.map((branch) => ({
+        ...branch,
+        path: branch.path.map((point) => [...point] as [number, number]),
+      })),
       viaPoints: sanitizeNewRouteViaPoints(
         geometry.viaPoints,
         routeStops(geometry.points).length,
@@ -1189,6 +1323,8 @@ export default function NewRoutesPanel({
         line: result.route.line,
         note: result.route.note,
         points: result.route.points,
+        path: result.route.path,
+        variantPaths: result.route.variantPaths,
         viaPoints: result.route.viaPoints ?? [],
       });
       setEditing(false);
@@ -1285,13 +1421,23 @@ export default function NewRoutesPanel({
   };
   const routes = load.state === "ready" ? load.routes : [];
   const currentPreview = viewing && previewRoute === viewing ? preview : null;
+  const activeVariantPaths = viewing?.variantPaths ?? currentPreview?.variantBranches;
+  const activeVariantLength = totalVariantLengthMeters(activeVariantPaths);
   const simulationPath = viewing?.path ?? currentPreview?.path ?? null;
+  const simulationHasVariant =
+    activeVariantPaths?.some((branch) => !branch.overlapsMainOnly && branch.path.length >= 2) ??
+    false;
   const printData = useMemo(
     () =>
       viewing
-        ? buildNewRoutePdfData(viewing, viewing.path ?? currentPreview?.path, shareUrl)
+        ? buildNewRoutePdfData(
+            viewing,
+            viewing.path ?? currentPreview?.path,
+            shareUrl,
+            activeVariantPaths,
+          )
         : null,
-    [viewing, currentPreview, shareUrl],
+    [viewing, currentPreview, shareUrl, activeVariantPaths],
   );
   const persistRouteOrder = async (ordered: NewRouteRecord[]) => {
     if (savingOrder || deletingSlug) return;
@@ -1383,7 +1529,11 @@ export default function NewRoutesPanel({
                 <button
                   type="button"
                   data-testid="new-route-simulate"
-                  disabled={routing || viewingStops.length < 2 || (simulationPath?.length ?? 0) < 2}
+                  disabled={
+                    routing ||
+                    viewingStops.length < 2 ||
+                    ((simulationPath?.length ?? 0) < 2 && !simulationHasVariant)
+                  }
                   title="Uruchom symulację trasy — to nie jest zatwierdzony rozkład jazdy"
                   onClick={() =>
                     onSimulateRoute({
@@ -1391,6 +1541,8 @@ export default function NewRoutesPanel({
                       label: viewing.label,
                       points: viewing.points,
                       path: simulationPath ?? undefined,
+                      variantPaths: activeVariantPaths,
+                      allVariant: currentPreview?.allVariant,
                       viaPoints: viewing.viaPoints ?? [],
                     })
                   }
@@ -1449,10 +1601,19 @@ export default function NewRoutesPanel({
                   {routing
                     ? "…"
                     : formatRouteLength(
-                        viewing.path
-                          ? routeLengthMeters(viewing.path)
-                          : (currentPreview?.lengthMeters ?? 0),
+                        currentPreview?.allVariant
+                          ? activeVariantLength
+                          : viewing.path
+                            ? routeLengthMeters(viewing.path)
+                            : (currentPreview?.mainLengthMeters ??
+                              currentPreview?.lengthMeters ??
+                              0),
                       )}
+                  {!routing && !currentPreview?.allVariant && activeVariantLength > 0 && (
+                    <span className="block text-mini font-semibold text-mute">
+                      (+ {formatRouteLength(activeVariantLength)} warianty)
+                    </span>
+                  )}
                 </dd>
               </div>
             </dl>
@@ -2015,12 +2176,15 @@ export default function NewRoutesPanel({
                         setUndo(draft);
                         setDraft((current) => ({
                           ...current,
+                          path: undefined,
+                          variantPaths: undefined,
                           points: current.points.map((candidate, pointIndex) =>
                             pointIndex === (draftStopEntries[index]?.sourceIndex ?? index)
                               ? { ...candidate, sometimes: !candidate.sometimes }
                               : candidate,
                           ),
                         }));
+                        recalc();
                       }}
                     />
                     {SOMETIMES_STOP_LABEL}

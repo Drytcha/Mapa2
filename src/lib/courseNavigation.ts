@@ -61,6 +61,8 @@ export interface CourseNavOverlayInput {
   lineShort?: string;
   color: string;
   polylines: [number, number][][];
+  /** Optional variant branch paths used when no base main polyline exists. */
+  variantPolylines?: readonly { path: [number, number][]; overlapsMainOnly?: boolean }[];
   stops: Array<{
     name: string;
     lat: number;
@@ -515,7 +517,13 @@ export function buildCourseNavRoute(
     return buildCourseNavRoute(input.course);
   }
 
-  const path = buildContinuousPath(input.polylines, input.stops);
+  const fallbackPolylines =
+    input.polylines.length > 0
+      ? input.polylines
+      : (input.variantPolylines ?? [])
+          .filter((branch) => !branch.overlapsMainOnly && branch.path.length >= 2)
+          .map((branch) => branch.path);
+  const path = buildContinuousPath(fallbackPolylines, input.stops);
   if (path.length < 2) return null;
   const cumMeters = buildCumulativeMeters(path);
   // The polyline keeps every OSRM anchor; only real stops participate in

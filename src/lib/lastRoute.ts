@@ -135,7 +135,7 @@ export function buildPlanKey(waypoints: Waypoint[], avoid: AvoidOptions): string
   const routeKey = waypoints
     .map((point) =>
       isWaypointSet(point)
-        ? `${point.id}:${point.isStop === false ? "via" : "stop"}:${point.lat.toFixed(6)},${point.lon.toFixed(6)}`
+        ? `${point.id}:${point.isStop === false ? "via" : point.sometimes === true ? "var" : "stop"}:${point.lat.toFixed(6)},${point.lon.toFixed(6)}`
         : `${(point as Waypoint).id}:empty`,
     )
     .join("|");

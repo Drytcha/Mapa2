@@ -1,5 +1,10 @@
 import { NEW_ROUTE_STATUS_LABEL, type NewRouteRecord } from "./newRoutes";
-import { routeStopOffsets } from "./sometimesRouteSegments";
+import {
+  deriveFallbackVariantBranches,
+  routeStopOffsets,
+  totalVariantLengthMeters,
+  type VariantBranchPath,
+} from "./sometimesRouteSegments";
 import { routeLengthMeters } from "./newRouteGeometry";
 import { validPath } from "./routeDrag";
 import { routeStops } from "./routePointModel";
@@ -30,12 +35,30 @@ export function buildNewRoutePdfData(
   route: NewRouteRecord,
   path: unknown,
   qrCodeText?: string,
+  variantPaths?: readonly VariantBranchPath[],
 ): NewRoutePdfData | null {
-  if (!validPath(path) || path.length < 2) return null;
   const stops = routeStops(route.points);
   if (stops.length < 2) return null;
-  const coords = path.map(([lat, lon]) => [lat, lon] as [number, number]);
-  const distance = routeLengthMeters(coords);
+  const hasSometimes = stops.some((stop) => stop.sometimes === true);
+  const coords =
+    validPath(path) && path.length >= 2
+      ? path.map(([lat, lon]) => [lat, lon] as [number, number])
+      : [];
+  const resolvedVariants: VariantBranchPath[] =
+    variantPaths !== undefined
+      ? [...variantPaths]
+      : route.variantPaths !== undefined
+        ? [...route.variantPaths]
+        : hasSometimes && coords.length >= 2
+          ? deriveFallbackVariantBranches(coords, stops, coords)
+          : [];
+  const variantLength = totalVariantLengthMeters(resolvedVariants);
+  const mainDistance = routeLengthMeters(coords);
+  const hasDrawableVariant = resolvedVariants.some(
+    (branch) => !branch.overlapsMainOnly && branch.path.length >= 2,
+  );
+  if (coords.length < 2 && !hasDrawableVariant) return null;
+  const distance = mainDistance > 0 ? mainDistance : variantLength;
   if (!Number.isFinite(distance) || distance <= 0) return null;
 
   const routeData: RouteData = {
@@ -43,9 +66,11 @@ export function buildNewRoutePdfData(
     distance,
     duration: 0,
     steps: [],
-    legs: routeLegsAlongPath(coords, stops),
+    legs: coords.length >= 2 ? routeLegsAlongPath(coords, stops) : [],
     engine: "demo",
     labels: stops.map((point) => point.name),
+    variantBranches: resolvedVariants,
+    allVariant: coords.length < 2 && hasDrawableVariant,
   };
   const waypoints: Waypoint[] = stops.map((point, index) => ({
     id: `${point.stopId ?? point.name}:${index}`,
@@ -66,6 +91,10 @@ export function buildNewRoutePdfData(
   };
   const label = route.label || `Linia ${route.line}`;
   const normalizedQrCodeText = qrCodeText?.trim();
+  const variantNote =
+    variantLength > 0
+      ? ` (+ ${(variantLength / 1000).toFixed(1).replace(".", ",")} km warianty)`
+      : "";
 
   return {
     route: routeData,
@@ -75,7 +104,7 @@ export function buildNewRoutePdfData(
     documentContext: {
       heading: "NOWA TRASA — NIEAUTORYZOWANA",
       routeHeadline: `Linia ${route.line} · ${label}`,
-      summary: `${waypoints.length} przystanków · propozycja planisty · nie jest rozkładem jazdy`,
+      summary: `${waypoints.length} przystanków${variantNote} · propozycja planisty · nie jest rozkładem jazdy`,
       documentTitle: `Nowa trasa ${route.line} — ${label} (${NEW_ROUTE_STATUS_LABEL})`,
       fileNameStart: `nowa-trasa-${route.line}`,
       fileNameDestination: label,

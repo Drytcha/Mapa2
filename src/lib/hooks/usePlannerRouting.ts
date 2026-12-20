@@ -94,7 +94,13 @@ export function usePlannerRouting({
     !routingError;
 
   const activeRoute =
-    isPlanner && route.engine === "osrm" && route.coords.length >= 2 ? route : EMPTY_ROUTE;
+    isPlanner &&
+    route.engine === "osrm" &&
+    (route.coords.length >= 2 ||
+      (route.variantBranches?.some((branch) => !branch.overlapsMainOnly && branch.path.length >= 2) ??
+        false))
+      ? route
+      : EMPTY_ROUTE;
 
   useEffect(() => {
     if (!isPlanner) return;
