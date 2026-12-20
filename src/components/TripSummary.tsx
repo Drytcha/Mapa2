@@ -13,6 +13,7 @@ import {
 import type { BrigadeInfo, ProfileMetrics, RouteData, VehicleId, Waypoint } from "../lib/types";
 import { formatBrigadeTitle } from "../lib/brigade";
 import { isWaypointSet } from "../lib/data";
+import { routeStops } from "../lib/routePointModel";
 import { estimateAverageSpeed, formatDelta, formatDistance } from "../lib/geo";
 import { cn } from "../utils/cn";
 import { CollapseToggle, FieldLabel, Pill, VehicleGlyph } from "./UI";
@@ -93,12 +94,13 @@ export function TripSummary({
   collapsed,
   onToggleCollapse,
 }: TripSummaryProps) {
-  const start = waypoints[0];
-  const end = waypoints[waypoints.length - 1];
+  const stops = routeStops(waypoints);
+  const start = stops[0];
+  const end = stops[stops.length - 1];
   const hasStart = isWaypointSet(start);
   const hasEnd = isWaypointSet(end);
   const hasEndpoints = hasStart && hasEnd;
-  const vias = waypoints.slice(1, -1).filter(isWaypointSet);
+  const vias = stops.slice(1, -1).filter(isWaypointSet);
   const averageSpeed = estimateAverageSpeed(metrics.distance, metrics.duration);
   const timing = routeReady ? metrics.journey : undefined;
   const activeProfile = metrics.profile;

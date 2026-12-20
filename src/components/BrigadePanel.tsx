@@ -1,7 +1,13 @@
 import { BookmarkPlus, BusFront, FolderOpen, Trash2, X } from "lucide-react";
 import type { BrigadeInfo } from "../lib/types";
 import { formatBrigadeTitle, hasBrigade, type SavedBrigadePlan } from "../lib/brigade";
+import { routeStops } from "../lib/routePointModel";
 import { CollapseToggle, FieldLabel, IconButton, Pill } from "./UI";
+
+function savedBrigadeStopSummary(item: SavedBrigadePlan): string {
+  const stops = routeStops(item.waypoints);
+  return `${stops[0]?.short ?? "Start"} → ${stops[stops.length - 1]?.short ?? "Meta"} · ${stops.length} przyst.`;
+}
 
 interface BrigadePanelProps {
   brigade: BrigadeInfo;
@@ -155,9 +161,7 @@ export default function BrigadePanel({
                           {item.title}
                         </span>
                         <span className="mt-0.5 block break-words text-mini leading-snug text-mute">
-                          {item.waypoints[0]?.short ?? "Start"} →{" "}
-                          {item.waypoints[item.waypoints.length - 1]?.short ?? "Meta"} ·{" "}
-                          {item.waypoints.length} pkt
+                          {savedBrigadeStopSummary(item)}
                         </span>
                       </span>
                     </button>

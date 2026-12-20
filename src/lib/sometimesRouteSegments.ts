@@ -1,4 +1,5 @@
 import { cumulativeRouteMeters, pointToSegmentMeters } from "./core/spatial";
+import { routeStops } from "./routePointModel";
 
 /** Vivid green for the complete standard route on light map tiles. */
 export const MAIN_ROUTE_COLOR = "#16803c";
@@ -12,6 +13,8 @@ export interface RouteServiceStop {
   lat: number;
   lon: number;
   sometimes?: boolean;
+  /** Geometry-only routing anchors must not affect stop offsets or numbering. */
+  isStop?: boolean;
 }
 
 export interface RouteServiceSegment {
@@ -29,18 +32,19 @@ export function routeStopOffsets(
   path: readonly [number, number][],
   stops: readonly RouteServiceStop[],
 ): number[] {
-  if (!stops.length) return [];
-  if (stops.length === 1 || path.length < 2) return stops.map(() => 0);
+  const serviceStops = routeStops(stops);
+  if (!serviceStops.length) return [];
+  if (serviceStops.length === 1 || path.length < 2) return serviceStops.map(() => 0);
 
   const cumulative = cumulativeRouteMeters(path);
   const total = cumulative[cumulative.length - 1] ?? 0;
-  const offsets = new Array<number>(stops.length).fill(0);
+  const offsets = new Array<number>(serviceStops.length).fill(0);
   offsets[offsets.length - 1] = total;
 
   let searchFromSegment = 0;
   let previousOffset = 0;
-  for (let stopIndex = 1; stopIndex < stops.length - 1; stopIndex += 1) {
-    const stop = stops[stopIndex];
+  for (let stopIndex = 1; stopIndex < serviceStops.length - 1; stopIndex += 1) {
+    const stop = serviceStops[stopIndex];
     let bestDistance = Number.POSITIVE_INFINITY;
     let bestOffset = previousOffset;
     let bestSegment = searchFromSegment;
@@ -132,7 +136,14 @@ export function splitRouteBySometimesStops(
   stops: readonly RouteServiceStop[],
 ): RouteServiceSegment[] {
   const fullPath = path.map(([lat, lon]) => [lat, lon] as [number, number]);
-  if (path.length < 2 || stops.length < 2 || !stops.some((stop) => stop.sometimes === true)) {
+  // Via anchors belong to the OSRM geometry, not to the stop sequence. They
+  // must not break a continuous sometimes section between stops 6 and 11.
+  const serviceStops = stops.filter((stop) => stop.isStop !== false);
+  if (
+    path.length < 2 ||
+    serviceStops.length < 2 ||
+    !serviceStops.some((stop) => stop.sometimes === true)
+  ) {
     return [{ path: fullPath, sometimes: false }];
   }
 
@@ -140,16 +151,17 @@ export function splitRouteBySometimesStops(
   const total = cumulative[cumulative.length - 1] ?? 0;
   if (total <= 0) return [{ path: fullPath, sometimes: false }];
 
-  const offsets = routeStopOffsets(path, stops);
+  const offsets = routeStopOffsets(path, serviceStops);
   const segments: RouteServiceSegment[] = [];
-  for (let index = 0; index < stops.length - 1; index += 1) {
+  for (let index = 0; index < serviceStops.length - 1; index += 1) {
     const startOffset = Math.max(0, Math.min(total, offsets[index] ?? 0));
     const endOffset = Math.max(startOffset, Math.min(total, offsets[index + 1] ?? total));
     if (endOffset - startOffset <= 0.001) continue;
 
     const segmentPath = slicePathByOffsets(path, cumulative, startOffset, endOffset);
     if (segmentPath.length < 2) continue;
-    const sometimes = stops[index].sometimes === true || stops[index + 1].sometimes === true;
+    const sometimes =
+      serviceStops[index].sometimes === true || serviceStops[index + 1].sometimes === true;
     const previous = segments[segments.length - 1];
     if (previous?.sometimes === sometimes) {
       previous.path.push(...segmentPath.slice(1));

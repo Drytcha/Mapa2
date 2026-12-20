@@ -40,12 +40,21 @@ import {
   interleaveRouteViaPoints,
   isDegenerateRoute,
   nearestRouteLegIndex,
+  normalizeRouteDraftGeometry,
   orderRouteViaPoints,
   reverseRouteViaPoints,
   remapRouteViaPoints,
   routeLengthMeters,
 } from "../src/lib/newRouteGeometry";
 import { buildNewRoutePdfData } from "../src/lib/newRoutePdf";
+import { buildFallbackRoute, routeInsertionIndex } from "../src/lib/geo";
+import {
+  placeRouteStop,
+  routeStopIndexAt,
+  routeStops,
+  routeVias,
+  routeWithStopOrder,
+} from "../src/lib/routePointModel";
 import { waypointProgress } from "../src/lib/waypointProgress";
 import { getStopNumberBadgeOffsets } from "../src/lib/stopNumberBadges";
 import { buildCourseNavRoute } from "../src/lib/courseNavigation";
@@ -131,6 +140,214 @@ assert.equal(MAIN_ROUTE_COLOR, "#16803c", "główna trasa używa wyrazistego kol
 assert.equal(SOMETIMES_ROUTE_COLOR, "#65a30d", "trasa poboczna zachowuje odrębny kolor");
 assert.equal(SOMETIMES_ROUTE_OPACITY, 0.8, "trasa poboczna jest ograniczona do 80% krycia");
 
+// Regresja: kotwice geometrii między przystankami nie mogą przesuwać granicy
+// wyróżnionego odcinka. Przystanki 7–10 są obsługiwane tylko wybranymi kursami,
+// więc cały odcinek 6–11 musi być jednym segmentem, również z geometrią OSRM.
+const regressionStops = [
+  { name: "5", lat: 50.75, lon: 16.25 },
+  { name: "6", lat: 50.75, lon: 16.26 },
+  { name: "7", lat: 50.75, lon: 16.27, sometimes: true },
+  { name: "8", lat: 50.75, lon: 16.28, sometimes: true },
+  { name: "9", lat: 50.75, lon: 16.29, sometimes: true },
+  { name: "10", lat: 50.75, lon: 16.3, sometimes: true },
+  { name: "11", lat: 50.75, lon: 16.31 },
+  { name: "12", lat: 50.75, lon: 16.32 },
+];
+const regressionPath: [number, number][] = [];
+const regressionMixed: Array<(typeof regressionStops)[number] & { isStop?: boolean }> = [];
+for (let index = 0; index < regressionStops.length; index += 1) {
+  const stop = regressionStops[index];
+  if (index >= 2 && index <= 6) {
+    const via = {
+      name: `via-${index}`,
+      lat: stop.lat,
+      lon: 16.25 + (index - 0.5) * 0.01,
+      isStop: false as const,
+    };
+    regressionPath.push([via.lat, via.lon]);
+    regressionMixed.push(via);
+  }
+  regressionPath.push([stop.lat, stop.lon]);
+  regressionMixed.push(stop);
+}
+assert.deepEqual(
+  routeStops(regressionMixed).map((point) => point.name),
+  regressionStops.map((point) => point.name),
+  "punkty geometrii nie wchodzą do listy przystanków",
+);
+assert.equal(routeVias(regressionMixed).length, 5, "wszystkie kotwice geometrii są zachowane");
+assert.deepEqual(
+  splitRouteBySometimesStops(regressionPath, regressionMixed),
+  [
+    { path: regressionPath.slice(0, 2), sometimes: false },
+    { path: regressionPath.slice(1, 12), sometimes: true },
+    { path: regressionPath.slice(11), sometimes: false },
+  ],
+  "wyróżnienie zaczyna się dokładnie przy przystanku 6 i kończy przy 11",
+);
+
+// Independent boundaries: only the legs entering/leaving C are sometimes.
+// Geometry anchors must not create extra stops or move either boundary.
+const independentStops = [
+  { name: "A", lat: 50, lon: 16 },
+  { name: "B", lat: 50, lon: 16.01 },
+  { name: "C", lat: 50, lon: 16.02, sometimes: true },
+  { name: "D", lat: 50, lon: 16.03 },
+  { name: "E", lat: 50, lon: 16.04 },
+];
+const independentPath: [number, number][] = [];
+const independentMixed: Array<(typeof independentStops)[number] & { isStop?: boolean }> = [];
+for (let index = 0; index < independentStops.length; index += 1) {
+  if (index > 0) {
+    const via = {
+      name: `geometry-${index}`,
+      lat: 50.001,
+      lon: 16 + (index - 0.5) * 0.01,
+      isStop: false as const,
+    };
+    independentPath.push([via.lat, via.lon]);
+    independentMixed.push(via);
+  }
+  const stop = independentStops[index];
+  independentPath.push([stop.lat, stop.lon]);
+  independentMixed.push(stop);
+}
+assert.deepEqual(
+  splitRouteBySometimesStops(independentPath, independentMixed),
+  [
+    { path: independentPath.slice(0, 3), sometimes: false },
+    { path: independentPath.slice(2, 7), sometimes: true },
+    { path: independentPath.slice(6), sometimes: false },
+  ],
+  "niezależne granice sometimes pozostają na prawdziwych przystankach",
+);
+
+// A four-stop fixture shared by map, PDF and simulation regressions. The
+// geometry anchors are interleaved in the input, not hidden in a second array.
+const fourRouteStops = [
+  { name: "A", lat: 50, lon: 16 },
+  { name: "B", lat: 50, lon: 16.01, sometimes: true },
+  { name: "C", lat: 50, lon: 16.02 },
+  { name: "D", lat: 50, lon: 16.03 },
+];
+const fourMixedStops: Array<{
+  name: string;
+  lat: number;
+  lon: number;
+  sometimes?: boolean;
+  isStop?: boolean;
+}> = [
+  fourRouteStops[0],
+  { name: "geometry-V1", lat: 50.001, lon: 16.005, isStop: false },
+  fourRouteStops[1],
+  { name: "geometry-V2", lat: 50.001, lon: 16.015, isStop: false },
+  fourRouteStops[2],
+  { name: "geometry-V3", lat: 50.001, lon: 16.025, isStop: false },
+  fourRouteStops[3],
+];
+const fourPath = fourMixedStops.map((point) => [point.lat, point.lon] as [number, number]);
+assert.deepEqual(
+  routeStops(fourMixedStops).map((point) => point.name),
+  ["A", "B", "C", "D"],
+  "cztery prawdziwe przystanki zachowują numerację",
+);
+assert.equal(routeVias(fourMixedStops).length, 3, "wszystkie kotwice są zachowane");
+assert.equal(routeStopIndexAt(fourMixedStops, 2), 1, "przystanek B ma indeks 1 po kotwicy");
+assert.equal(routeStopIndexAt(fourMixedStops, 1), undefined, "kotwica nie ma indeksu przystanku");
+assert.equal(routeStopIndexAt(fourMixedStops, 6), 3, "końcowy przystanek D ma indeks 3");
+assert.equal(
+  routeStopIndexAt(fourMixedStops, 99),
+  undefined,
+  "nieprawidłowy indeks jest odrzucany",
+);
+const reorderedFour = routeWithStopOrder(fourMixedStops, [
+  fourMixedStops[6],
+  fourMixedStops[2],
+  fourMixedStops[0],
+  fourMixedStops[4],
+]);
+assert.deepEqual(
+  reorderedFour.map((point) => point.name),
+  ["D", "geometry-V1", "B", "geometry-V2", "A", "geometry-V3", "C"],
+  "przeciąganie kafelków zmienia tylko przystanki, nie przesuwa kotwic",
+);
+const edgeAndInternalAnchors = normalizeRouteDraftGeometry(
+  [
+    { name: "leading", lat: 49.99, lon: 15.99, isStop: false },
+    fourRouteStops[0],
+    { name: "internal", lat: 50.001, lon: 16.005, isStop: false },
+    fourRouteStops[1],
+    { name: "trailing", lat: 50.04, lon: 16.04, isStop: false },
+  ],
+  [{ lat: 50.002, lon: 16.002, legIndex: 0 }],
+);
+assert.deepEqual(
+  edgeAndInternalAnchors.points.map((point) => point.name),
+  ["leading", "A", "B", "trailing"],
+  "normalizacja zachowuje skrajne kotwice i przenosi tylko wewnętrzne do viaPoints",
+);
+assert.deepEqual(
+  interleaveRouteViaPoints(edgeAndInternalAnchors.points, edgeAndInternalAnchors.viaPoints).map(
+    (point) => point.name,
+  ),
+  ["leading", "A", "Punkt pośredni 1", "Punkt pośredni 2", "B", "trailing"],
+  "przeplatanie odtwarza pełną geometrię z oboma reprezentacjami kotwic",
+);
+const edgePlacement = [
+  { name: "leading", lat: 49.99, lon: 15.99, isStop: false },
+  fourRouteStops[0],
+  fourRouteStops[1],
+  { name: "trailing", lat: 50.04, lon: 16.04, isStop: false },
+];
+const appendedStop = { name: "new", lat: 50.02, lon: 16.02 };
+assert.deepEqual(
+  placeRouteStop(edgePlacement, appendedStop, "append").map((point) => point.name),
+  ["leading", "A", "B", "new", "trailing"],
+  "dodanie końca nie zastępuje skrajnej kotwicy geometrii",
+);
+assert.deepEqual(
+  placeRouteStop(edgePlacement, appendedStop, "prepend").map((point) => point.name),
+  ["leading", "new", "A", "B", "trailing"],
+  "dodanie początku zachowuje kotwicę przed prawdziwym startem",
+);
+assert.deepEqual(
+  placeRouteStop(edgePlacement, appendedStop, "start").map((point) => point.name),
+  ["leading", "new", "B", "trailing"],
+  "zmiana startu podmienia prawdziwy przystanek, nie kotwicę",
+);
+assert.deepEqual(
+  splitRouteBySometimesStops(fourPath, fourMixedStops).map((segment) => segment.sometimes),
+  [true, false],
+  "granica sometimes nie jest przesuwana przez kotwice geometrii",
+);
+assert.ok(
+  splitRouteBySometimesStops(fourPath, fourMixedStops).some((segment) =>
+    segment.path.some(([lat, lon]) => lat === 50.001 && lon === 16.005),
+  ),
+  "mapa zachowuje kotwicę w ścieżce segmentu",
+);
+
+const fourNavigation = buildCourseNavRoute({
+  title: "Linia 30 · cztery przystanki",
+  lineShort: "30",
+  color: "#f59e0b",
+  polylines: [fourPath],
+  stops: fourMixedStops,
+  simulationOnly: true,
+});
+assert.deepEqual(
+  fourNavigation?.stops.map((stop) => [stop.name, stop.number]),
+  [
+    ["A", 1],
+    ["B", 2],
+    ["C", 3],
+    ["D", 4],
+  ],
+  "symulacja numeruje tylko cztery prawdziwe przystanki",
+);
+assert.equal(fourNavigation?.path.length, fourPath.length, "symulacja nie skraca geometrii");
+assert.equal(fourNavigation?.simulationOnly, true);
+
 const unauthorizedRouteNav = buildCourseNavRoute({
   title: "30 · Nowa trasa",
   lineShort: "30",
@@ -154,6 +371,38 @@ assert.equal(
 );
 assert.equal(unauthorizedRouteNav?.routeShort, "30", "symulacja pokazuje numer nowej linii");
 assert.equal(unauthorizedRouteNav?.hasScheduleTimes, false, "nowa trasa nie udaje rozkładu jazdy");
+
+const mixedNavigation = buildCourseNavRoute({
+  title: "30 · Mieszana trasa",
+  lineShort: "30",
+  color: "#f59e0b",
+  polylines: [
+    [
+      [50, 16],
+      [50.005, 16.005],
+      [50, 16.02],
+      [50.005, 16.015],
+      [50.01, 16.02],
+    ],
+  ],
+  stops: [
+    { name: "A", lat: 50, lon: 16 },
+    { name: "geometry-V", lat: 50.005, lon: 16.005, isStop: false },
+    { name: "B", lat: 50, lon: 16.02 },
+    { name: "geometry-W", lat: 50.005, lon: 16.015, isStop: false },
+    { name: "C", lat: 50.01, lon: 16.02 },
+  ],
+  simulationOnly: true,
+});
+assert.deepEqual(
+  mixedNavigation?.stops.map((stop) => stop.name),
+  ["A", "B", "C"],
+  "symulacja pomija kotwice geometrii w liście przystanków",
+);
+assert.ok(
+  mixedNavigation?.path.some(([lat, lon]) => lat === 50.005 && lon === 16.005),
+  "symulacja zachowuje kotwicę w pełnej geometrii",
+);
 
 // ─────────────────────────── logika linku i modelu ───────────────────────────
 
@@ -263,6 +512,43 @@ assert.deepEqual(
   "punkt OSRM trafia między przystanki, ale oryginalna lista przystanków pozostaje osobna",
 );
 assert.equal(nearestRouteLegIndex(viaTestStops, viaTestPoint).legIndex, 0);
+const mixedRoutingPoints = [
+  viaTestStops[0],
+  { name: "embedded-A", lat: 50.002, lon: 16.002, isStop: false as const },
+  viaTestStops[1],
+  { name: "embedded-B", lat: 50.005, lon: 16.015, isStop: false as const },
+  viaTestStops[2],
+];
+const onceInterleaved = interleaveRouteViaPoints(mixedRoutingPoints, [
+  { lat: 50.002, lon: 16.002, legIndex: 0 },
+  { lat: 50.005, lon: 16.015, legIndex: 1 },
+  { lat: 50.003, lon: 16.003, legIndex: 0 },
+]);
+const twiceInterleaved = interleaveRouteViaPoints(onceInterleaved, [
+  { lat: 50.002, lon: 16.002, legIndex: 0 },
+  { lat: 50.005, lon: 16.015, legIndex: 1 },
+  { lat: 50.003, lon: 16.003, legIndex: 0 },
+]);
+assert.deepEqual(
+  twiceInterleaved,
+  onceInterleaved,
+  "przeplatanie już przeplatanego wejścia nie dubluje kotwic",
+);
+assert.deepEqual(
+  routeStops(onceInterleaved).map((point) => point.name),
+  ["A", "B", "C"],
+  "przeplatanie nie zmienia listy prawdziwych przystanków",
+);
+assert.equal(routeVias(onceInterleaved).length, 3, "wszystkie kotwice geometrii pozostają");
+const repeatedLoopVias = [
+  { lat: 50.004, lon: 16.004, legIndex: 0 },
+  { lat: 50.004, lon: 16.004, legIndex: 0 },
+];
+assert.equal(
+  routeVias(interleaveRouteViaPoints(viaTestStops.slice(0, 2), repeatedLoopVias)).length,
+  2,
+  "świadoma pętla przez ten sam punkt geometrii nie jest deduplikowana",
+);
 const loopPath: [number, number][] = [
   [50, 16],
   [50.02, 16],
@@ -481,11 +767,22 @@ assert.match(
 // Planista rysuje; każdy może oglądać.
 assert.match(panel, /isPlanner && \(/, "tworzenie tylko dla planisty");
 assert.match(panel, /onPreviewRoute\(route\)/, "wybrana trasa trafia na mapę");
+assert.match(
+  panel,
+  /viaPoints: viewing\.viaPoints \?\? \[\]/,
+  "symulacja zachowuje osobne kotwice OSRM zamiast dopisywać je do przystanków",
+);
 const privateLinesSource = read("src/components/PrivateLines.tsx");
 assert.match(
   privateLinesSource,
   /sometimes: s\.sometimes/,
   "podgląd zamkniętej bazy linii przekazuje status obsługi tylko wybranymi kursami",
+);
+const copyGtfsSource = read("src/components/CopyGtfsCourse.tsx");
+assert.match(
+  copyGtfsSource,
+  /sometimes: false/,
+  "kopiowanie kursu z GTFS nie nadaje automatycznie statusu sometimes",
 );
 const mapViewSource = read("src/components/MapView.tsx");
 assert.match(
@@ -495,8 +792,8 @@ assert.match(
 );
 assert.match(
   mapViewSource,
-  /const hasSometimesStop = kursowkaOverlay\.stops\.some\(\(stop\) => stop\.sometimes === true\)/,
-  "obecność przystanku obsługiwanego tylko wybranymi kursami uruchamia podział trasy na odcinki",
+  /const hasSometimesStop = serviceStops\.some\(\(stop\) => stop\.sometimes === true\)/,
+  "obecność prawdziwego przystanku obsługiwanego tylko wybranymi kursami uruchamia podział trasy",
 );
 assert.match(
   mapViewSource,
@@ -510,8 +807,8 @@ assert.match(
 );
 assert.match(
   mapViewSource,
-  /const overlayPane = hasSometimesStop \? "kursowkaUnderlay" : "kursowka"/,
-  "tylko wariant czasem przechodzi do warstwy podkładowej",
+  /const overlayPane = "kursowka"/,
+  "pełna linia pozostaje w górnym panelu niezależnie od znaczników przystanków",
 );
 assert.match(
   mapViewSource,
@@ -535,15 +832,19 @@ assert.match(
 );
 assert.match(
   mapViewSource,
-  /splitRouteBySometimesStops\(drawable\[0\], kursowkaOverlay\.stops\)/,
-  "mapa dzieli geometrię przy przystanku obsługiwanym tylko wybranymi kursami",
+  /splitRouteBySometimesStops\(drawable\[0\], serviceStops\)/,
+  "mapa dzieli geometrię wyłącznie po prawdziwych przystankach",
 );
 assert.match(
   mapViewSource,
   /if \(!segment\.sometimes\) continue;/,
   "tylko odcinki wybranych kursów tworzą dodatkową warstwę",
 );
-assert.match(mapViewSource, /splitRouteBySometimesStops\(route\.coords, waypoints\)/);
+assert.match(
+  mapViewSource,
+  /splitRouteBySometimesStops\(route\.coords, routeStops\(waypoints\)\)/,
+  "mapa pomija punkty geometrii przy obliczaniu odcinków sometimes",
+);
 assert.match(
   mapViewSource,
   /L\.polyline\(route\.coords, \{\s*color: main,/,
@@ -621,9 +922,10 @@ assert.match(
 );
 assert.match(
   app,
-  /viaPoints: route\.viaPoints \?\? \[\]/,
-  "nakładka nie zamienia via w przystanki",
+  /viaPoints:\s*routeVias\(route\.points\)\.length > 0[\s\S]*?route\.viaPoints \?\? \[\]/,
+  "nakładka zachowuje osobne viaPoints i nie włącza ich do listy przystanków",
 );
+assert.match(app, /stops: overlayStops/, "nakładka zachowuje flagi kotwic dla dragowania");
 assert.match(
   mapViewSource,
   /const marker = L\.circleMarker\(\[via\.lat, via\.lon\][\s\S]*?interactive: !pickingRouteStops[\s\S]*?marker\.on\("click"[\s\S]*?L\.DomEvent\.stop/,
@@ -650,6 +952,16 @@ assert.match(
   "widok nowych tras ukrywa stare punkty planera, ale zachowuje punkty nowej nakładki",
 );
 assert.match(app, /buildNewRouteOverlay/, "trasa jest rysowana istniejącą nakładką mapy");
+assert.match(
+  app,
+  /const overlayStops = routingPoints\.map/,
+  "dragowanie otrzymuje surową sekwencję routingu, nie tylko przefiltrowane przystanki",
+);
+assert.match(
+  app,
+  /routeStopIndexAt\(routingPoints, change\.stop\)/,
+  "surowe indeksy dragowania są mapowane z powrotem na przystanki edytora",
+);
 assert.match(app, /onSimulateRoute=\{handleSimulateNewRoute\}/);
 assert.match(app, /startCourseNavigation\(overlay, true\)/);
 assert.match(app, /simulationOnly: true/, "nowe trasy pozostają trybem wyłącznie symulacyjnym");
@@ -1149,8 +1461,43 @@ const routeFixture = {
   updatedAt: 2,
 };
 
+const mixedApiRoute = sanitizeNewRoute({
+  ...routeFixture,
+  points: [
+    { name: "A", lat: 50, lon: 16 },
+    { name: "geometry", lat: 50.001, lon: 16.001, isStop: false },
+    { name: "B", lat: 50.01, lon: 16.01 },
+  ],
+  viaPoints: [
+    { lat: 50.002, lon: 16.002, legIndex: 0 },
+    { lat: 50.003, lon: 16.003, legIndex: 1 },
+  ],
+});
+assert.equal(mixedApiRoute?.points[1].isStop, false, "API zachowuje flagę kotwicy geometrii");
+assert.deepEqual(
+  mixedApiRoute?.viaPoints,
+  [{ lat: 50.002, lon: 16.002, legIndex: 0 }],
+  "legIndex viaPoints odnosi się do prawdziwych przystanków, nie surowych indeksów",
+);
+
 const printableRoute = sanitizeNewRoute({ ...routeFixture, note: "przez Batorego" });
 assert.ok(printableRoute, "trasa testowa nadaje się do wydruku");
+const fourPrintRoute = {
+  ...printableRoute,
+  points: fourMixedStops,
+  viaPoints: [],
+} as unknown as typeof printableRoute;
+const fourPrintData = buildNewRoutePdfData(fourPrintRoute, fourPath);
+assert.ok(fourPrintData, "PDF akceptuje mieszane wejście z czterema przystankami");
+assert.deepEqual(
+  fourPrintData.waypoints.map((point) => point.label),
+  ["A", "B", "C", "D"],
+  "PDF wypisuje tylko cztery prawdziwe przystanki",
+);
+assert.deepEqual(fourPrintData.route.coords, fourPath, "PDF zachowuje pełną geometrię OSRM");
+assert.equal(fourPrintData.route.legs?.length, 3, "PDF ma trzy odcinki między przystankami");
+assert.equal(fourPrintData.waypoints[1].sometimes, true, "PDF nie gubi znacznika sometimes");
+
 const printData = buildNewRoutePdfData(printableRoute, [
   [50.79, 16.28],
   [50.8, 16.29],
@@ -1221,6 +1568,93 @@ assert.ok(Math.abs((mileageProgress[1].distance ?? 0) - expectedFirstLeg) < 0.1)
 assert.ok(
   Math.abs((mileageProgress[2].distance ?? 0) - (expectedFirstLeg + expectedSecondLeg)) < 0.1,
   "kilometraż narastający odpowiada długości trasy do każdego przystanku",
+);
+
+// The shared PDF renderer receives raw OSRM legs and the raw planner array.
+// Geometry anchors must be aggregated into stop legs, not make progress null.
+const rawProgressPoints = [
+  mileagePrintData.waypoints[0],
+  {
+    ...mileagePrintData.waypoints[1],
+    id: "geometry-via",
+    label: "Punkt geometrii",
+    isStop: false as const,
+  },
+  ...mileagePrintData.waypoints.slice(1),
+];
+const rawProgressRoute = {
+  ...mileagePrintData.route,
+  legs: [
+    { distance: expectedFirstLeg / 2, duration: 0 },
+    { distance: expectedFirstLeg / 2, duration: 0 },
+    { distance: expectedSecondLeg, duration: 0 },
+  ],
+};
+const rawProgress = waypointProgress(rawProgressRoute, rawProgressPoints, mileagePrintData.metrics);
+assert.deepEqual(
+  rawProgress.map((item) => item.point.label),
+  ["Początek", "Środek", "Koniec"],
+  "PDF progress nie pokazuje punktu geometrii jako przystanku",
+);
+assert.ok(
+  Math.abs((rawProgress[1].distance ?? 0) - expectedFirstLeg) < 0.1,
+  "odcinki OSRM wokół kotwicy geometrii sumują się do odcinka przystanku",
+);
+
+const fallbackPoints = [
+  { id: "A", label: "A", short: "A", lat: 50, lon: 16 },
+  { id: "V", label: "V", short: "V", lat: 50.001, lon: 16.005, isStop: false as const },
+  { id: "B", label: "B", short: "B", lat: 50, lon: 16.01 },
+  { id: "C", label: "C", short: "C", lat: 50.01, lon: 16.02 },
+];
+const fallbackRoute = buildFallbackRoute(fallbackPoints);
+const fallbackProgress = waypointProgress(fallbackRoute, fallbackPoints, {
+  ...mileagePrintData.metrics,
+  distance: fallbackRoute.distance,
+  duration: fallbackRoute.duration,
+});
+assert.deepEqual(
+  fallbackProgress.map((item) => item.point.label),
+  ["A", "B", "C"],
+  "fallback również filtruje punkty geometrii z progress",
+);
+assert.ok(
+  Math.abs(
+    (fallbackProgress[1].distance ?? 0) -
+      (fallbackRoute.legs?.[0].distance ?? 0) -
+      (fallbackRoute.legs?.[1].distance ?? 0),
+  ) < 0.1,
+  "fallback ma odcinki potrzebne do agregacji progress",
+);
+
+const mixedInsertionPoints = [
+  fallbackPoints[0],
+  fallbackPoints[1],
+  fallbackPoints[2],
+  {
+    id: "W",
+    label: "W",
+    short: "W",
+    lat: 50.001,
+    lon: 16.015,
+    isStop: false as const,
+  },
+  fallbackPoints[3],
+];
+const mixedInsertionRoute = buildFallbackRoute(mixedInsertionPoints);
+assert.equal(
+  routeInsertionIndex(mixedInsertionRoute, mixedInsertionPoints, [50, 16.009]),
+  2,
+  "wstawianie na mapie liczy kotwicę geometrii, ale nie przesuwa jej przed odcinkiem",
+);
+assert.deepEqual(
+  [
+    ...mixedInsertionPoints.slice(0, 2),
+    { ...fallbackPoints[2], id: "new-stop" },
+    ...mixedInsertionPoints.slice(2),
+  ].map((point) => point.id),
+  ["A", "V", "new-stop", "B", "W", "C"],
+  "nowy przystanek trafia przed B, za kotwicą V",
 );
 
 const compactStops = Array.from({ length: 64 }, (_, index) => ({

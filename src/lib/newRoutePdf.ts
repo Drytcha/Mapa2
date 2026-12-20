@@ -2,6 +2,7 @@ import { NEW_ROUTE_STATUS_LABEL, type NewRouteRecord } from "./newRoutes";
 import { routeStopOffsets } from "./sometimesRouteSegments";
 import { routeLengthMeters } from "./newRouteGeometry";
 import { validPath } from "./routeDrag";
+import { routeStops } from "./routePointModel";
 import type { PdfDocumentContext } from "./pdf";
 import type { ProfileMetrics, RouteData, RouteLeg, Waypoint } from "./types";
 
@@ -30,7 +31,9 @@ export function buildNewRoutePdfData(
   path: unknown,
   qrCodeText?: string,
 ): NewRoutePdfData | null {
-  if (!validPath(path) || path.length < 2 || route.points.length < 2) return null;
+  if (!validPath(path) || path.length < 2) return null;
+  const stops = routeStops(route.points);
+  if (stops.length < 2) return null;
   const coords = path.map(([lat, lon]) => [lat, lon] as [number, number]);
   const distance = routeLengthMeters(coords);
   if (!Number.isFinite(distance) || distance <= 0) return null;
@@ -40,11 +43,11 @@ export function buildNewRoutePdfData(
     distance,
     duration: 0,
     steps: [],
-    legs: routeLegsAlongPath(coords, route.points),
+    legs: routeLegsAlongPath(coords, stops),
     engine: "demo",
-    labels: route.points.map((point) => point.name),
+    labels: stops.map((point) => point.name),
   };
-  const waypoints: Waypoint[] = route.points.map((point, index) => ({
+  const waypoints: Waypoint[] = stops.map((point, index) => ({
     id: `${point.stopId ?? point.name}:${index}`,
     label: point.name,
     short: point.name,

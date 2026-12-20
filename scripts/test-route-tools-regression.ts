@@ -135,6 +135,58 @@ test("adding a via re-enables road routing with the latest anchor", async () => 
   }
 });
 
+test("road editor routes embedded and edge anchors without turning them into stops", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const items = [
+    { name: "leading", lat: 49.99, lon: 15.99, isStop: false },
+    { name: "A", lat: 50, lon: 16 },
+    { name: "embedded", lat: 50.005, lon: 16.005, isStop: false },
+    { name: "B", lat: 50.01, lon: 16.01 },
+    { name: "trailing", lat: 50.02, lon: 16.02, isStop: false },
+  ];
+  const viaPoints = [{ lat: 50.002, lon: 16.002, legIndex: 0 }];
+  function Harness() {
+    const [path, setPath] = useState<[number, number][]>();
+    const editor = useRoadEditor(items, path, setPath, viaPoints, false, true);
+    return React.createElement(
+      React.Fragment,
+      null,
+      editor.controls,
+      React.createElement("output", { "data-testid": "path" }, JSON.stringify(path ?? null)),
+    );
+  }
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const coordinates = String(input)
+      .split("/driving/")[1]
+      .split("?")[0]
+      .split(";")
+      .map((coordinate) => coordinate.split(",").map(Number));
+    return Response.json({ code: "Ok", routes: [{ geometry: { coordinates } }] });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    await act(async () => root.render(React.createElement(Harness)));
+    const recalc = Array.from(host.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Przelicz całą trasę"),
+    )!;
+    await act(async () => recalc.click());
+    await act(async () => await new Promise((resolve) => setTimeout(resolve, 1800)));
+    const requested = String(fetchMock.mock.calls[0]?.[0]).split("/driving/")[1].split("?")[0];
+    expect(requested).toBe(
+      "15.990000,49.990000;16.000000,50.000000;16.005000,50.005000;16.002000,50.002000;16.010000,50.010000;16.020000,50.020000",
+    );
+    expect(host.querySelector("output")!.textContent).toContain("49.99");
+    expect(host.querySelector("output")!.textContent).toContain("50.02");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 test("OSRM leg geometries are used instead of guessing anchors on the overview", async () => {
   const fetchMock = vi.fn(async () =>
     Response.json({

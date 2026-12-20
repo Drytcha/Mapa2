@@ -186,8 +186,8 @@ assert.deepEqual(
 );
 assert.match(
   mapView,
-  /const overlayPane = hasSometimesStop \? "kursowkaUnderlay" : "kursowka"/,
-  "zwykła trasa kursu używa panelu kursu, a wariant czasem panelu podkładowego",
+  /const overlayPane = "kursowka"/,
+  "pełna linia kursu pozostaje w panelu głównym niezależnie od sometimes",
 );
 assert.match(mapView, /pane: overlayPane/, "trasa kursu rysowana w wybranym pane");
 const kursowkaBlock = mapView.slice(mapView.indexOf("const drawable = kursowkaOverlay.polylines"));

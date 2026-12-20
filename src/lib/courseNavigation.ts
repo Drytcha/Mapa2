@@ -1,4 +1,5 @@
 import type { CoursePreview } from "./engine/gtfsStore";
+import { routeStops } from "./routePointModel";
 
 export type NavPoint = [number, number];
 
@@ -60,7 +61,13 @@ export interface CourseNavOverlayInput {
   lineShort?: string;
   color: string;
   polylines: [number, number][][];
-  stops: Array<{ name: string; lat: number; lon: number; sequence?: number }>;
+  stops: Array<{
+    name: string;
+    lat: number;
+    lon: number;
+    sequence?: number;
+    isStop?: boolean;
+  }>;
   course?: CoursePreview;
   simulationOnly?: boolean;
 }
@@ -480,7 +487,7 @@ export function buildCourseNavRoute(
     );
     if (path.length < 2) return null;
     const cumMeters = buildCumulativeMeters(path);
-    const stops = projectStopsAlongPath(course.stops, path, cumMeters);
+    const stops = projectStopsAlongPath(routeStops(course.stops), path, cumMeters);
     const maneuvers = extractCourseManeuvers(path, cumMeters, stops);
     const hasScheduleTimes = stops.some(
       (s) => typeof s.departureMs === "number" && s.departureMs > 0,
@@ -511,7 +518,9 @@ export function buildCourseNavRoute(
   const path = buildContinuousPath(input.polylines, input.stops);
   if (path.length < 2) return null;
   const cumMeters = buildCumulativeMeters(path);
-  const stops = projectStopsAlongPath(input.stops, path, cumMeters);
+  // The polyline keeps every OSRM anchor; only real stops participate in
+  // navigation progress and stop-to-stop maneuvers.
+  const stops = projectStopsAlongPath(routeStops(input.stops), path, cumMeters);
   const maneuvers = extractCourseManeuvers(path, cumMeters, stops);
   const lineMatch = input.title.match(/Linia\s+([^\s·]+)/i);
   const routeShort = input.lineShort?.trim() || lineMatch?.[1] || "•";

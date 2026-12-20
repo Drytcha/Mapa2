@@ -42,6 +42,7 @@ import type {
 } from "../lib/types";
 import { formatBrigadeTitle } from "../lib/brigade";
 import { isWaypointSet } from "../lib/data";
+import { routeStops } from "../lib/routePointModel";
 import { initialFocusTarget, rememberFocus, trapTabKey } from "../lib/dialogFocus";
 import { createFleetProfile, fleetSpec, type FleetDraft } from "../lib/fleet";
 import {
@@ -297,13 +298,20 @@ export function StepsDrawer({
     acc[step.leg].push(step);
     return acc;
   }, {});
+  const stops = routeStops(waypoints);
+  // OSRM step leg indices refer to the raw routing array. Keep geometry legs
+  // visible in instructions, but label them as geometry instead of stops.
+  const legPointLabel = (index: number, fallback: string) => {
+    const point = waypoints[index];
+    return point?.isStop === false ? "Punkt geometrii" : (point?.short ?? fallback);
+  };
 
   return (
     <Drawer open={open} onClose={onClose} label="Nawigacja krok po kroku">
       <ModalHeader
         eyebrow="Nawigacja krok po kroku"
         title="Instrukcje jazdy"
-        subtitle={`${waypoints[0]?.short || "Start"} → ${waypoints[waypoints.length - 1]?.short || "Meta"} · ${route.steps.length} manewrów · dane ${readableEngine(route.engine)}`}
+        subtitle={`${stops[0]?.short || "Start"} → ${stops[stops.length - 1]?.short || "Meta"} · ${route.steps.length} manewrów · dane ${readableEngine(route.engine)}`}
         onClose={onClose}
         icon={<RouteIcon className="h-4 w-4" />}
       />
@@ -339,9 +347,9 @@ export function StepsDrawer({
                   {leg + 1}
                 </span>
                 <span className="truncate text-2sm font-extrabold text-brand-ink">
-                  {waypoints[leg]?.short ?? route.labels[leg] ?? "Start"}
+                  {legPointLabel(leg, route.labels[leg] ?? "Start")}
                   <span className="mx-1 font-normal text-brand-ink/50">→</span>
-                  {waypoints[leg + 1]?.short ?? route.labels[leg + 1] ?? "Meta"}
+                  {legPointLabel(leg + 1, route.labels[leg + 1] ?? "Meta")}
                 </span>
                 <span className="metric ml-auto shrink-0 text-tiny text-brand-ink/70">
                   {formatDistance(steps.reduce((sum, step) => sum + step.distance, 0))}
@@ -904,6 +912,7 @@ export function ReportDialog({
   const active = metrics.find((metric) => metric.id === activeVehicle) ?? metrics[0];
   const profileName = active.name ?? "Pojazd";
   const brigadeTitle = formatBrigadeTitle(brigade);
+  const stops = routeStops(waypoints);
 
   const makeCsv = () => {
     if (pdfDisabled) return;
@@ -968,8 +977,8 @@ export function ReportDialog({
     const link = document.createElement("a");
     link.href = url;
     link.download = routeFilename(
-      waypoints[0]?.short ?? "start",
-      waypoints[waypoints.length - 1]?.short ?? "meta",
+      stops[0]?.short ?? "start",
+      stops[stops.length - 1]?.short ?? "meta",
       "csv",
       brigadeTitle,
     );
@@ -982,7 +991,7 @@ export function ReportDialog({
   const copySummary = async () => {
     if (pdfDisabled || !active.journey) return;
     const text = [
-      `${APP_NAME}${brigadeTitle ? ` · ${brigadeTitle}` : ""} · ${waypoints.map((point) => point.short).join(" → ")}`,
+      `${APP_NAME}${brigadeTitle ? ` · ${brigadeTitle}` : ""} · ${stops.map((point) => point.short).join(" → ")}`,
       ...(brigadeTitle ? [`Brygada: ${brigadeTitle}`] : []),
       `Profil: ${profileName}`,
       `Dystans: ${formatDistance(active.distance)}`,
@@ -1021,8 +1030,8 @@ export function ReportDialog({
               <div>
                 <FieldLabel>{brigadeTitle ? `Trasa · ${brigadeTitle}` : "Trasa"}</FieldLabel>
                 <div className="mt-0.5 text-md font-extrabold text-ink">
-                  {waypoints.some((point) => point.short)
-                    ? waypoints
+                  {stops.some((point) => point.short)
+                    ? stops
                         .filter((point) => point.short)
                         .map((point) => point.short)
                         .join("  →  ")
@@ -1054,9 +1063,9 @@ export function ReportDialog({
                 </div>
               </div>
               <div>
-                <FieldLabel>Punkty trasy</FieldLabel>
+                <FieldLabel>Przystanki trasy</FieldLabel>
                 <div className="metric mt-0.5 text-body font-bold text-ink">
-                  {waypoints.filter(isWaypointSet).length} / 50
+                  {stops.filter(isWaypointSet).length} / 50
                 </div>
               </div>
             </div>

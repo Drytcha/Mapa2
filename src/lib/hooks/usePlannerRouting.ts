@@ -6,6 +6,7 @@ import { detectTurnaroundSpotsAlongRoute, type TurnaroundSpot } from "@/lib/engi
 import { EMPTY_ROUTE, isWaypointSet } from "@/lib/data";
 import { buildComparisons, fetchRoute, scaleRouteTimes } from "@/lib/geo";
 import { buildPlanKey, buildSnapshot, snapshotSignature, writeSnapshot } from "@/lib/lastRoute";
+import { routeStops } from "@/lib/routePointModel";
 import { calculateJourney, withJourney } from "@/lib/schedule";
 import type {
   AvoidOptions,
@@ -77,8 +78,10 @@ export function usePlannerRouting({
   const avoidRef = useRef(avoid);
   avoidRef.current = avoid;
 
-  const readyForRouting = waypoints.length >= 2 && waypoints.every(isWaypointSet);
-  const assignedCount = useMemo(() => waypoints.filter(isWaypointSet).length, [waypoints]);
+  const stopWaypoints = useMemo(() => routeStops(waypoints), [waypoints]);
+  const readyForRouting =
+    stopWaypoints.length >= 2 && waypoints.length >= 2 && waypoints.every(isWaypointSet);
+  const assignedCount = useMemo(() => stopWaypoints.filter(isWaypointSet).length, [stopWaypoints]);
 
   const planKey = buildPlanKey(waypoints, avoid);
   const routeReady =
@@ -314,7 +317,7 @@ export function usePlannerRouting({
     setNavActive(true);
     setNavPlaying(true);
     onCollapseMobileSheet();
-    const start = waypointsRef.current[0];
+    const start = routeStops(waypointsRef.current)[0];
     if (isWaypointSet(start)) mapRef.current?.centerOn(start.lat, start.lon, 13);
     showToast("Podgląd nawigacji uruchomiony.");
   }, [exportReady, showToast, onCollapseMobileSheet, mapRef]);

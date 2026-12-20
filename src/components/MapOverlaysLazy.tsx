@@ -51,6 +51,7 @@ import { formatBrigadeTitle } from "@/lib/brigade";
 import { normalizeBusLine } from "@/lib/busMarker";
 import { dutyAssignmentStats, dutyLabel } from "@/lib/engine/brigadeVerification";
 import { isWaypointSet } from "@/lib/data";
+import { routeStops } from "@/lib/routePointModel";
 import { formatDistance, formatDuration, formatDurationShort } from "@/lib/geo";
 import { dedupeLines, filterLinesForRole, formatDutyCode, isSameDutyLine } from "@/lib/core/text";
 import { cn } from "@/utils/cn";
@@ -106,11 +107,12 @@ export function MapRouteCard({
   routeReady: boolean;
   turnaroundCount?: number;
 }) {
-  const start = waypoints[0];
-  const end = waypoints[waypoints.length - 1];
+  const stops = routeStops(waypoints);
+  const start = stops[0];
+  const end = stops[stops.length - 1];
   const hasStart = isWaypointSet(start);
   const hasEnd = isWaypointSet(end);
-  const vias = waypoints.slice(1, -1).filter(isWaypointSet);
+  const vias = stops.slice(1, -1).filter(isWaypointSet);
   const live = routeReady && route.engine !== "demo";
   const brigadeTitle = formatBrigadeTitle(brigade);
   if (!routeReady && !hasStart && !hasEnd) return null;

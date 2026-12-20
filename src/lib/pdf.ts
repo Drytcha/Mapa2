@@ -27,6 +27,7 @@ import {
 import { SOMETIMES_STOP_LABEL } from "./types";
 import type { BrigadeInfo, ProfileMetrics, RouteData, VehicleId, Waypoint } from "./types";
 import { printKilometres, waypointProgress } from "./waypointProgress";
+import { routeStops, routeVias } from "./routePointModel";
 
 export interface PdfDocumentContext {
   heading?: string;
@@ -97,12 +98,13 @@ function loadMapTileImage(url: string, signal: AbortSignal): Promise<HTMLImageEl
 }
 
 async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout>) {
-  const { route, waypoints, options, signal, onProgress } = input;
+  const { route, waypoints: allWaypoints, options, signal, onProgress } = input;
+  const waypoints = routeStops(allWaypoints);
   const width = 1100;
   const height = Math.round((width * layout.map.height) / layout.map.width);
   const coords: [number, number][] = [
     ...route.coords,
-    ...waypoints.map((p) => [p.lat, p.lon] as [number, number]),
+    ...allWaypoints.map((p) => [p.lat, p.lon] as [number, number]),
   ];
   const projection = createMapProjection(coords, width, height, 42);
   const canvas = document.createElement("canvas");
@@ -261,11 +263,33 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
     );
     ctx.restore();
   });
+  routeVias(allWaypoints).forEach((point) => {
+    const [x, y] = projection.toPoint([point.lat, point.lon]);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = "#7c3aed";
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  });
   return { canvas, missingTiles };
 }
 
 export async function createRoutePdf(input: PdfInput) {
-  const { route, waypoints, metrics, vehicle, brigade, options, signal, onProgress } = input;
+  const {
+    route,
+    waypoints: allWaypoints,
+    metrics,
+    vehicle,
+    brigade,
+    options,
+    signal,
+    onProgress,
+  } = input;
+  const waypoints = routeStops(allWaypoints);
   const documentContext = input.documentContext;
   if (route.engine !== "osrm" && !documentContext?.allowNonRoadRoute) {
     throw new Error("Najpierw wyznacz trasę drogową.");
@@ -278,7 +302,7 @@ export async function createRoutePdf(input: PdfInput) {
   const brigadeTitle = formatBrigadeTitle(brigade);
   const allCoords: [number, number][] = [
     ...route.coords,
-    ...waypoints.map((p) => [p.lat, p.lon] as [number, number]),
+    ...allWaypoints.map((p) => [p.lat, p.lon] as [number, number]),
   ];
   const compactMapHeader = documentContext?.stopListStyle === "stops";
   const layout = getPdfLayout(options, allCoords, { compactMapHeader });
@@ -340,7 +364,7 @@ export async function createRoutePdf(input: PdfInput) {
         : `Własna prędkość: ${metrics.customSpeed.toLocaleString("pl-PL")} km/h`;
     const summary =
       documentContext?.summary ??
-      `${profile}  |  ${formatDistance(metrics.distance)}  |  ${formatDuration(metrics.duration)}  |  ${timeModel}  |  ${waypoints.length} punktów`;
+      `${profile}  |  ${formatDistance(metrics.distance)}  |  ${formatDuration(metrics.duration)}  |  ${timeModel}  |  ${waypoints.length} przystanków`;
     fitText(summary, margin, 42, contentWidth, 9);
   }
 
@@ -438,7 +462,7 @@ export async function createRoutePdf(input: PdfInput) {
     onProgress?.(
       documentContext?.stopListStyle === "stops"
         ? "Dodaję listę przystanków..."
-        : "Dodaję pełną listę punktów...",
+        : "Dodaję listę przystanków...",
     );
     const endX = width - margin;
     if (documentContext?.stopListStyle === "stops") {
@@ -506,7 +530,7 @@ export async function createRoutePdf(input: PdfInput) {
         columnCount === 2
           ? splitPdfStopColumns(stops, availableHeight, availableHeight - qrReserve)
           : [stops, [] as typeof stops];
-      const stopProgress = waypointProgress(route, waypoints, metrics);
+      const stopProgress = waypointProgress(route, allWaypoints, metrics);
       const stopFontSize = stopListLayout.fontSize;
       const detailFontSize = Math.min(13, stopFontSize * 0.72);
       const coordinateWidth = Math.min(31, columnWidth * 0.42);
@@ -587,9 +611,9 @@ export async function createRoutePdf(input: PdfInput) {
       const distanceRight = endX - 36;
       const addressX = margin + 10;
       const addressWidth = coordinatesX - addressX - 4;
-      const progress = waypointProgress(route, waypoints, metrics);
+      const progress = waypointProgress(route, allWaypoints, metrics);
       const waypointPage = (continuation = false) => {
-        newSectionPage(`Wszystkie punkty (${waypoints.length})${continuation ? " (cd.)" : ""}`);
+        newSectionPage(`Przystanki (${waypoints.length})${continuation ? " (cd.)" : ""}`);
         doc.setFillColor("#edf1e9");
         doc.rect(margin, 35, contentWidth, 10, "F");
         doc.setTextColor("#4d6254");
@@ -681,6 +705,7 @@ export async function exportRoutePdf(input: PdfInput) {
   input.onProgress?.("Zapisuję plik PDF...");
   const brandName = input.options.customBrandName?.trim() || APP_NAME;
   const brigadeTitle = formatBrigadeTitle(input.brigade);
+  const stopWaypoints = routeStops(input.waypoints);
   const fileName =
     input.documentContext?.fileNameStart && input.documentContext.fileNameDestination
       ? routeFilename(
@@ -691,8 +716,8 @@ export async function exportRoutePdf(input: PdfInput) {
           brandName,
         )
       : routeFilename(
-          input.waypoints[0].short,
-          input.waypoints[input.waypoints.length - 1].short,
+          stopWaypoints[0]?.short ?? "start",
+          stopWaypoints[stopWaypoints.length - 1]?.short ?? "meta",
           "pdf",
           brigadeTitle,
           brandName,

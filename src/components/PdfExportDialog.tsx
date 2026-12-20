@@ -6,6 +6,7 @@ import { Button, FieldLabel } from "./UI";
 import { WALBRZYCH_CENTER } from "../lib/busStops";
 import { formatBrigadeTitle } from "../lib/brigade";
 import { isWaypointSet } from "../lib/data";
+import { routeStops, routeVias } from "../lib/routePointModel";
 import { formatDistance, formatDuration } from "../lib/geo";
 import type { PdfDocumentContext } from "../lib/pdf";
 import {
@@ -70,16 +71,18 @@ export default function PdfExportDialog({
     return () => controllerRef.current?.abort();
   }, [open]);
 
-  const activeWaypoints = useMemo(() => waypoints.filter(isWaypointSet), [waypoints]);
+  const assignedWaypoints = useMemo(() => waypoints.filter(isWaypointSet), [waypoints]);
+  const activeWaypoints = useMemo(() => routeStops(assignedWaypoints), [assignedWaypoints]);
+  const geometryWaypoints = useMemo(() => routeVias(assignedWaypoints), [assignedWaypoints]);
   const coordinates = useMemo<[number, number][]>(() => {
     const list: [number, number][] = [
       ...route.coords,
-      ...activeWaypoints.map((p) => [p.lat, p.lon] as [number, number]),
+      ...assignedWaypoints.map((p) => [p.lat, p.lon] as [number, number]),
     ];
     return list.length
       ? list
       : [WALBRZYCH_CENTER, [WALBRZYCH_CENTER[0] + 0.01, WALBRZYCH_CENTER[1] + 0.01]];
-  }, [route.coords, activeWaypoints]);
+  }, [route.coords, assignedWaypoints]);
   const layout = useMemo(() => getPdfLayout(options, coordinates), [options, coordinates]);
   const preview = useMemo(() => {
     const h = (230 * layout.map.height) / layout.map.width;
@@ -126,7 +129,7 @@ export default function PdfExportDialog({
       const { exportRoutePdf } = await import("../lib/pdf");
       const result = await exportRoutePdf({
         route,
-        waypoints: activeWaypoints,
+        waypoints: assignedWaypoints,
         metrics,
         vehicle,
         brigade,
@@ -236,10 +239,27 @@ export default function PdfExportDialog({
                       />
                     );
                   })}
+                  {geometryWaypoints.map((point) => {
+                    const [x, y] = preview.projection.toPoint([point.lat, point.lon]);
+                    return (
+                      <circle
+                        key={point.id}
+                        cx={x}
+                        cy={y}
+                        r={2}
+                        fill="#7c3aed"
+                        stroke="white"
+                        strokeWidth="1"
+                      />
+                    );
+                  })}
                 </svg>
                 <span className="px-2 pb-2 text-3xs text-[#68776c]">
-                  Pełna trasa · {activeWaypoints.length} {isStopList ? "przystanków" : "punktów"} ·
-                  OSM / Esri
+                  Pełna trasa · {activeWaypoints.length} przystanków
+                  {geometryWaypoints.length > 0
+                    ? ` · ${geometryWaypoints.length} punktów geometrii`
+                    : ""}{" "}
+                  · OSM / Esri
                 </span>
               </div>
             </div>
@@ -313,8 +333,8 @@ export default function PdfExportDialog({
                   ? [
                       {
                         key: "includeWaypoints" as const,
-                        label: "Pełna lista punktów",
-                        detail: "Współrzędne, kilometry i czas od startu przy każdym punkcie.",
+                        label: "Lista przystanków",
+                        detail: "Współrzędne, kilometry i czas od startu przy każdym przystanku.",
                       },
                     ]
                   : []),

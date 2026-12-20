@@ -1449,6 +1449,8 @@ export interface NewRoutePoint {
   stopId?: string | null;
   /** Obsługiwany tylko na wybranych kursach. */
   sometimes?: boolean;
+  /** False only for a geometry-only routing anchor; legacy stops omit it. */
+  isStop?: boolean;
 }
 
 export interface NewRouteRecord {
@@ -1510,6 +1512,7 @@ export function sanitizeNewRoutePoints(raw: unknown): NewRoutePoint[] {
       lon: Math.round(lon * 1e6) / 1e6,
       stopId: typeof entry.stopId === "string" && entry.stopId.trim() ? entry.stopId.trim() : null,
       sometimes: entry.sometimes === true,
+      ...(entry.isStop === false ? { isStop: false as const } : {}),
     });
     if (points.length >= MAX_NEW_ROUTE_STOPS) break;
   }
@@ -1552,7 +1555,11 @@ export function newRouteRowToRecord(
     const data = JSON.parse(String(row.points_json ?? "[]"));
     points = sanitizeNewRoutePoints(Array.isArray(data) ? data : data.points);
     if (validPath(data.path)) path = data.path;
-    if (!Array.isArray(data)) viaPoints = sanitizeNewRouteViaPoints(data.viaPoints, points.length);
+    if (!Array.isArray(data))
+      viaPoints = sanitizeNewRouteViaPoints(
+        data.viaPoints,
+        points.filter((point) => point.isStop !== false).length,
+      );
   } catch {
     points = [];
     viaPoints = [];
@@ -1900,7 +1907,8 @@ async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Re
     }
     const line = clampText(body.line, 24);
     const points = sanitizeNewRoutePoints(body.points);
-    const viaPoints = sanitizeNewRouteViaPoints(body.viaPoints, points.length);
+    const stopCount = points.filter((point) => point.isStop !== false).length;
+    const viaPoints = sanitizeNewRouteViaPoints(body.viaPoints, stopCount);
     if (body.path !== undefined && !validPath(body.path))
       return jsonError(400, "Nieprawidłowa geometria trasy");
     const routeData: Record<string, unknown> = { points };
@@ -1917,7 +1925,7 @@ async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Re
         },
       );
     }
-    if (points.length < 2) {
+    if (stopCount < 2) {
       return Response.json(
         { ok: false, error: "Trasa musi mieć co najmniej dwa przystanki" },
         {

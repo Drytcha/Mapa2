@@ -53,7 +53,7 @@ export function bindRouteDrag(
   leaflet: typeof L,
   map: L.Map,
   path: Coord[],
-  stops: { lat: number; lon: number }[],
+  stops: { lat: number; lon: number; isStop?: boolean }[],
   commit: (change: Adjustment) => void,
 ) {
   const container = map.getContainer();
@@ -70,9 +70,26 @@ export function bindRouteDrag(
     const cursor = map.mouseEventToContainerPoint(e),
       pixels = path.map((p) => map.latLngToContainerPoint(p));
     const radius = e.pointerType === "touch" ? 19 : 12;
+    const firstStop = stops.findIndex((stop) => stop.isStop !== false);
+    let lastStop = stops.length - 1;
+    while (lastStop >= 0 && stops[lastStop].isStop === false) lastStop -= 1;
+    const stopVertex = (index: number) => {
+      const target = map.latLngToContainerPoint([stops[index].lat, stops[index].lon]);
+      let vertex = 0;
+      let distance = Number.POSITIVE_INFINITY;
+      pixels.forEach((pixel, pixelIndex) => {
+        const candidate = pixel.distanceTo(target);
+        if (candidate < distance) {
+          distance = candidate;
+          vertex = pixelIndex;
+        }
+      });
+      return vertex;
+    };
     let stop: number | undefined,
       dist = radius;
     stops.forEach((s, i) => {
+      if (s.isStop === false) return;
       const d = cursor.distanceTo(map.latLngToContainerPoint([s.lat, s.lon]));
       if (d < dist) {
         dist = d;
@@ -83,11 +100,11 @@ export function bindRouteDrag(
     if (stop === undefined && segment.distance > radius) return;
     let vertex = segment.index + 1,
       insert = true;
-    if (stop === 0) {
-      vertex = 0;
+    if (stop !== undefined && stop === firstStop) {
+      vertex = firstStop === 0 ? 0 : stopVertex(stop);
       insert = false;
-    } else if (stop === stops.length - 1) {
-      vertex = path.length - 1;
+    } else if (stop !== undefined && stop === lastStop) {
+      vertex = lastStop === stops.length - 1 ? path.length - 1 : stopVertex(stop);
       insert = false;
     } else {
       for (const i of [segment.index, segment.index + 1])
