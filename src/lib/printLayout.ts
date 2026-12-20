@@ -31,16 +31,30 @@ export interface PdfStopListLayout {
   fontSize: number;
 }
 
+export interface PdfStopListLayoutOptions {
+  /** Space reserved at the bottom of the second column, for example for a QR code. */
+  secondColumnReserve?: number;
+}
+
 /** Fits the stop list on one portrait A4 page, increasing its type up to 24 pt when possible. */
 export function getPdfStopListLayout(
   stopCount: number,
   availableHeight: number,
+  options: PdfStopListLayoutOptions = {},
 ): PdfStopListLayout {
   if (!Number.isInteger(stopCount) || stopCount <= 0) {
     throw new Error("Lista przystanków musi zawierać co najmniej jeden wpis.");
   }
   if (!Number.isFinite(availableHeight) || availableHeight <= 0.1) {
     throw new Error("Nieprawidłowa wysokość listy przystanków.");
+  }
+  const secondColumnReserve = options.secondColumnReserve ?? 0;
+  if (
+    !Number.isFinite(secondColumnReserve) ||
+    secondColumnReserve < 0 ||
+    secondColumnReserve >= availableHeight - 0.1
+  ) {
+    throw new Error("Nieprawidłowa rezerwa miejsca w drugiej kolumnie.");
   }
 
   const pointsToMillimetres = 25.4 / 72;
@@ -53,6 +67,38 @@ export function getPdfStopListLayout(
       PDF_STOP_LIST_MAX_FONT_SIZE,
       (rowHeight * baselineGap) / (pointsToMillimetres * leadingFactor),
     );
+
+  if (secondColumnReserve > 0) {
+    // The QR code belongs only to the second column. Choose the split which
+    // allows the largest readable rows while respecting both column heights.
+    const secondColumnHeight = availableHeight - secondColumnReserve;
+    let best: { leftCount: number; rightCount: number; rowHeight: number } | null = null;
+    const lastLeftCount = stopCount === 1 ? 1 : stopCount - 1;
+    for (let leftCount = 1; leftCount <= lastLeftCount; leftCount += 1) {
+      const rightCount = stopCount - leftCount;
+      const rowHeight = Math.min(
+        maxRowHeight,
+        (availableHeight - 0.1) / leftCount,
+        rightCount > 0 ? (secondColumnHeight - 0.1) / rightCount : Infinity,
+      );
+      if (
+        !best ||
+        rowHeight > best.rowHeight + 1e-9 ||
+        (Math.abs(rowHeight - best.rowHeight) <= 1e-9 &&
+          Math.abs(leftCount - rightCount) < Math.abs(best.leftCount - best.rightCount))
+      ) {
+        best = { leftCount, rightCount, rowHeight };
+      }
+    }
+    if (!best) throw new Error("Lista przystanków nie mieści się w dwóch kolumnach.");
+    return {
+      columnCount: 2,
+      rowsPerColumn: Math.max(best.leftCount, best.rightCount),
+      rowHeight: best.rowHeight,
+      fontSize: fontSizeForHeight(best.rowHeight),
+    };
+  }
+
   const oneColumnRowHeight = Math.min(maxRowHeight, (availableHeight - 0.1) / stopCount);
   const columnCount: 1 | 2 = fontSizeForHeight(oneColumnRowHeight) >= 18 ? 1 : 2;
   const rowsPerColumn = Math.ceil(stopCount / columnCount);
@@ -69,18 +115,28 @@ export interface PdfStopCell<T> {
 export function splitPdfStopColumns<T>(
   stops: readonly PdfStopCell<T>[],
   maxColumnHeight: number,
+  secondColumnMaxHeight = maxColumnHeight,
 ): [PdfStopCell<T>[], PdfStopCell<T>[]] {
-  if (!Number.isFinite(maxColumnHeight) || maxColumnHeight <= 0) {
+  if (
+    !Number.isFinite(maxColumnHeight) ||
+    maxColumnHeight <= 0 ||
+    !Number.isFinite(secondColumnMaxHeight) ||
+    secondColumnMaxHeight <= 0
+  ) {
     throw new Error("Nieprawidłowa wysokość listy przystanków.");
   }
   const heights = stops.map(({ height }) => {
-    if (!Number.isFinite(height) || height <= 0 || height > maxColumnHeight) {
+    if (
+      !Number.isFinite(height) ||
+      height <= 0 ||
+      height > Math.max(maxColumnHeight, secondColumnMaxHeight)
+    ) {
       throw new Error("Przystanek nie mieści się w kolumnie wydruku.");
     }
     return height;
   });
   const totalHeight = heights.reduce((total, height) => total + height, 0);
-  if (totalHeight > maxColumnHeight * 2) {
+  if (totalHeight > maxColumnHeight + secondColumnMaxHeight) {
     throw new Error("Lista przystanków nie mieści się na jednej stronie.");
   }
 
@@ -89,7 +145,7 @@ export function splitPdfStopColumns<T>(
   let leftHeight = 0;
   for (let cut = 0; cut <= stops.length; cut += 1) {
     const rightHeight = totalHeight - leftHeight;
-    if (leftHeight <= maxColumnHeight && rightHeight <= maxColumnHeight) {
+    if (leftHeight <= maxColumnHeight && rightHeight <= secondColumnMaxHeight) {
       const imbalance = Math.abs(leftHeight - rightHeight);
       if (imbalance < bestImbalance || (imbalance === bestImbalance && cut > bestCut)) {
         bestCut = cut;
@@ -97,6 +153,9 @@ export function splitPdfStopColumns<T>(
       }
     }
     leftHeight += heights[cut] ?? 0;
+  }
+  if (!Number.isFinite(bestImbalance)) {
+    throw new Error("Lista przystanków nie mieści się w kolumnach wydruku.");
   }
   return [stops.slice(0, bestCut), stops.slice(bestCut)];
 }
