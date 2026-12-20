@@ -19,6 +19,7 @@ import { foldPolish } from "../lib/core/text";
 import { isWaypointSet } from "../lib/data";
 import { geocode, searchLocalPlaces } from "../lib/geo";
 import { MAX_WAYPOINTS } from "../lib/types";
+import { routeStops } from "../lib/routePointModel";
 import EndpointStopPicker from "./EndpointStopPicker";
 import type { AvoidOptions, BusStop, Place, Waypoint } from "../lib/types";
 import { cn } from "../utils/cn";
@@ -38,12 +39,15 @@ interface WaypointFieldProps {
   busLoading: boolean;
   busError: string;
   onRefreshBusStops: () => void;
+  /** Geometry-only anchors use the same editor without stop numbering. */
+  geometryOnly?: boolean;
 }
 
 function WaypointField({
   point,
   index,
   total,
+  geometryOnly = false,
   isPicking,
   clearNonce,
   onSelect,
@@ -65,9 +69,15 @@ function WaypointField({
   const searchController = useRef<AbortController | null>(null);
   const holderRef = useRef<HTMLDivElement | null>(null);
 
-  const isFirst = index === 0;
-  const isLast = index === total - 1;
-  const label = isFirst ? "Start" : isLast ? "Meta" : `Przez ${index}`;
+  const isFirst = !geometryOnly && index === 0;
+  const isLast = !geometryOnly && index === total - 1;
+  const label = geometryOnly
+    ? "Punkt geometrii"
+    : isFirst
+      ? "Start"
+      : isLast
+        ? "Meta"
+        : `Przez ${index}`;
 
   useEffect(() => {
     const hasPoint = isWaypointSet(point);
@@ -149,7 +159,7 @@ function WaypointField({
         />
       )}
       <div className="relative z-10 shrink-0">
-        <Pin kind={isFirst ? "from" : isLast ? "to" : "via"} />
+        <Pin kind={geometryOnly ? "via" : isFirst ? "from" : isLast ? "to" : "via"} />
       </div>
 
       <div className="min-w-0 flex-1">
@@ -168,7 +178,13 @@ function WaypointField({
             data-search-field
             value={query}
             placeholder={
-              isFirst ? "Adres startowy" : isLast ? "Adres docelowy" : "Dodaj punkt pośredni"
+              geometryOnly
+                ? "Dodaj punkt geometrii"
+                : isFirst
+                  ? "Adres startowy"
+                  : isLast
+                    ? "Adres docelowy"
+                    : "Dodaj punkt pośredni"
             }
             onChange={(event) => {
               searchController.current?.abort();
@@ -230,12 +246,12 @@ function WaypointField({
           >
             <MapPin className="h-3 w-3" strokeWidth={2.3} />
           </button>
-          {!isFirst && !isLast && (
+          {(geometryOnly || (!isFirst && !isLast)) && (
             <button
               type="button"
               onClick={onRemove}
-              title="Usuń punkt pośredni"
-              aria-label="Usuń punkt pośredni"
+              title={geometryOnly ? "Usuń punkt geometrii" : "Usuń punkt pośredni"}
+              aria-label={geometryOnly ? "Usuń punkt geometrii" : "Usuń punkt pośredni"}
               className="grid h-5 w-5 shrink-0 place-items-center rounded text-mute transition-colors hover:bg-surface hover:text-danger"
             >
               <X className="h-3 w-3" strokeWidth={2.3} />
@@ -408,8 +424,16 @@ export default function RouteForm({
   onToggleCollapse,
 }: RouteFormProps) {
   const [expandedPoints, setExpandedPoints] = useState(false);
-  const assignedCount = waypoints.filter(isWaypointSet).length;
-  const readyForRoute = waypoints.length >= 2 && waypoints.every(isWaypointSet);
+  const stopEntries = waypoints.flatMap((point, sourceIndex) =>
+    point.isStop === false ? [] : [{ point, sourceIndex }],
+  );
+  const viaEntries = waypoints.flatMap((point, sourceIndex) =>
+    point.isStop === false ? [{ point, sourceIndex }] : [],
+  );
+  const stops = routeStops(waypoints);
+  const assignedCount = stops.filter(isWaypointSet).length;
+  const readyForRoute =
+    stops.length >= 2 && waypoints.length >= 2 && waypoints.every(isWaypointSet);
 
   const toggles = [
     {
@@ -446,10 +470,10 @@ export default function RouteForm({
         >
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
           <h2 className="truncate text-body font-extrabold tracking-[-0.01em] text-ink">
-            Punkty trasy
+            Przystanki trasy
           </h2>
           <Pill tone="neutral" className="shrink-0 font-mono text-tiny">
-            {assignedCount.toString().padStart(2, "0")} / {MAX_WAYPOINTS}
+            {assignedCount} prz. · {viaEntries.length} geo.
           </Pill>
         </button>
         <div className="flex shrink-0 items-center gap-1">
@@ -462,7 +486,7 @@ export default function RouteForm({
             <ArrowLeftRight className="h-3 w-3" strokeWidth={2.2} />
           </IconButton>
           <IconButton
-            label="Dodaj punkt pośredni"
+            label="Dodaj punkt geometrii"
             onClick={onAddVia}
             disabled={waypoints.length >= MAX_WAYPOINTS}
             className="h-6 w-6"
@@ -472,20 +496,20 @@ export default function RouteForm({
           <CollapseToggle
             collapsed={collapsed}
             onToggle={onToggleCollapse}
-            sectionName="Punkty trasy"
+            sectionName="Przystanki trasy"
           />
         </div>
       </div>
 
       {!collapsed && (
         <div className="px-3.5 pb-2.5 pt-2">
-          <div className="flex flex-col gap-1">
-            {waypoints.map((point, index) => {
+          <div className="flex flex-col gap-1" data-testid="route-stop-list">
+            {stopEntries.map(({ point, sourceIndex }, index) => {
               if (
                 !expandedPoints &&
-                waypoints.length > 6 &&
+                stopEntries.length > 6 &&
                 index > 1 &&
-                index < waypoints.length - 2
+                index < stopEntries.length - 2
               ) {
                 return index === 2 ? (
                   <button
@@ -494,7 +518,7 @@ export default function RouteForm({
                     onClick={() => setExpandedPoints(true)}
                     className="ml-8 rounded-md bg-soft px-2 py-2 text-mini font-bold text-brand-ink"
                   >
-                    Pokaż pozostałe {waypoints.length - 4} punktów
+                    Pokaż pozostałe {stopEntries.length - 4} przystanków
                   </button>
                 ) : null;
               }
@@ -503,10 +527,10 @@ export default function RouteForm({
                   key={point.id}
                   point={point}
                   index={index}
-                  total={waypoints.length}
+                  total={stopEntries.length}
                   isPicking={pickTarget === point.id}
                   clearNonce={clearNonce}
-                  onSelect={(place) => onSelectPlace(index, place)}
+                  onSelect={(place) => onSelectPlace(sourceIndex, place)}
                   onRemove={() => onRemovePoint(point.id)}
                   onClearEndpoint={() => onClearEndpoint(point.id)}
                   onPick={() => onPick(point.id)}
@@ -518,14 +542,45 @@ export default function RouteForm({
               );
             })}
           </div>
-          {expandedPoints && waypoints.length > 6 && (
+          {expandedPoints && stopEntries.length > 6 && (
             <button
               type="button"
               onClick={() => setExpandedPoints(false)}
               className="ml-8 mt-1 text-mini font-bold text-brand-ink"
             >
-              Zwiń listę punktów
+              Zwiń listę przystanków
             </button>
+          )}
+          {viaEntries.length > 0 && (
+            <section
+              className="mt-2 grid gap-2 rounded-lg border border-dashed border-line-strong p-2"
+              aria-label="Punkty geometrii trasy — nie są przystankami"
+              data-testid="route-geometry-points"
+            >
+              <p className="text-mini font-bold text-mute">
+                Punkty geometrii — tylko kształt trasy, bez numeracji przystanków.
+              </p>
+              {viaEntries.map(({ point, sourceIndex }, index) => (
+                <div key={point.id} data-testid="route-geometry-point">
+                  <WaypointField
+                    point={point}
+                    index={index}
+                    total={viaEntries.length}
+                    geometryOnly
+                    isPicking={pickTarget === point.id}
+                    clearNonce={clearNonce}
+                    onSelect={(place) => onSelectPlace(sourceIndex, place)}
+                    onRemove={() => onRemovePoint(point.id)}
+                    onClearEndpoint={() => onClearEndpoint(point.id)}
+                    onPick={() => onPick(point.id)}
+                    busStops={busStops}
+                    busLoading={busLoading}
+                    busError={busError}
+                    onRefreshBusStops={onRefreshBusStops}
+                  />
+                </div>
+              ))}
+            </section>
           )}
 
           <button
@@ -554,7 +609,7 @@ export default function RouteForm({
             className="mt-1.5 flex h-[25px] w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-line-strong text-2sm font-bold text-mute transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand-ink"
           >
             <Plus className="h-3 w-3" strokeWidth={2.4} />
-            Dodaj punkt pośredni
+            Dodaj punkt geometrii
           </button>
 
           <div className="mt-2 grid grid-cols-3 gap-1">

@@ -33,6 +33,8 @@ import type { CustomGtfsResumeTarget } from "./CustomGtfsBuilderDialog";
 import type { NewRoutePreview } from "@/lib/newRoutes";
 import { NEW_ROUTE_POINT_EVENT, NEW_ROUTE_VIA_POINT_EVENT } from "@/lib/newRoutes";
 import { interleaveRouteViaPoints } from "@/lib/newRouteGeometry";
+import type { Adjustment } from "@/lib/routeDrag";
+import { routeStopIndexAt, routeStops, routeVias } from "@/lib/routePointModel";
 import { pathHasOrderedPoints } from "@/lib/routeEditorGeometry";
 import type { CustomGtfsMapSession } from "./CustomGtfsMapDrawToolbar";
 import MapInfoSidebar from "./MapInfoSidebar";
@@ -158,7 +160,7 @@ import {
   formatDistance,
   formatDuration,
   haversine,
-  insertionSlot,
+  routeInsertionIndex,
   isValidSpeed,
   pointAtProgress,
   readableEngine,
@@ -252,33 +254,71 @@ const subscribeToHydration = () => () => {};
  * implementacja rysowania byłaby drugim miejscem do poprawiania.
  */
 function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverlay | null {
-  if (!route || !route.points.length) return null;
-  const draftPath = interleaveRouteViaPoints(route.points, route.viaPoints ?? []).map(
-    (point) => [point.lat, point.lon] as [number, number],
-  );
+  if (!route) return null;
+  const stops = routeStops(route.points);
+  if (!stops.length) return null;
+  const routingPoints = interleaveRouteViaPoints(route.points, route.viaPoints ?? []);
+  const draftPath = routingPoints.map((point) => [point.lat, point.lon] as [number, number]);
   // A saved path can outlive an edit. Only use it when it still visits every
   // current stop and via anchor in order; otherwise show the complete draft,
   // rather than leaving the newly selected points beside an old line.
-  const requiresOrderedAnchors = Boolean(route.onAdjust) || (route.viaPoints?.length ?? 0) > 0;
+  const requiresOrderedAnchors =
+    Boolean(route.onAdjust) ||
+    routeVias(route.points).length > 0 ||
+    (route.viaPoints?.length ?? 0) > 0;
   const roadPath =
     route.path && (!requiresOrderedAnchors || pathHasOrderedPoints(route.path, draftPath))
       ? route.path
       : null;
   const visiblePath = roadPath ?? draftPath;
+  let stopNumber = 0;
+  // `stops` is the raw routing sequence, just like `polylines[0]`. In
+  // particular, separate viaPoints must not make a stop index point at the
+  // wrong vertex after Leaflet returns a raw path index.
+  const overlayStops = routingPoints.map((point) => {
+    const geometryOnly = point.isStop === false;
+    if (!geometryOnly) stopNumber += 1;
+    return {
+      name: point.name,
+      lat: point.lat,
+      lon: point.lon,
+      ...(geometryOnly
+        ? { isStop: false as const }
+        : { sequence: stopNumber, sometimes: point.sometimes }),
+    };
+  });
+  const adjust = route.onAdjust;
+  const onAdjust = adjust
+    ? (change: Adjustment) => {
+        if (change.stop === undefined) {
+          adjust(change);
+          return;
+        }
+        // The editor stores real stops only. Translate the raw routing index
+        // back to that list while retaining the raw vertex for geometry edits.
+        const stop = routeStopIndexAt(routingPoints, change.stop);
+        if (stop === undefined) {
+          adjust({ ...change, stop: undefined });
+          return;
+        }
+        adjust({ ...change, stop });
+      }
+    : undefined;
   return {
-    onAdjust: route.onAdjust,
+    onAdjust,
     title: `${route.line} · ${route.label || "nowa trasa"}`,
     lineShort: route.line,
     color: "#f59e0b",
     polylines: [visiblePath],
-    stops: route.points.map((point, index) => ({
-      name: point.name,
-      lat: point.lat,
-      lon: point.lon,
-      sequence: index + 1,
-      sometimes: point.sometimes,
-    })),
-    viaPoints: route.viaPoints ?? [],
+    stops: overlayStops,
+    // Use the complete interleaved routing array so embedded anchors also get
+    // their unnumbered map marker; separate viaPoints are not lost or duplicated.
+    viaPoints:
+      routeVias(route.points).length > 0
+        ? routingPoints
+            .filter((point) => point.isStop === false)
+            .map((point) => ({ lat: point.lat, lon: point.lon }))
+        : (route.viaPoints ?? []),
     // Trasa nie ma rozkładu, więc nie udajemy kursu z godzinami.
     estimated: roadPath ? (route.estimated ?? false) : true,
     simulationOnly: true,
@@ -936,6 +976,7 @@ function MapPlanerWorkspace() {
 
   const waypointsRef = useRef(waypoints);
   waypointsRef.current = waypoints;
+  const plannerStops = useMemo(() => routeStops(waypoints), [waypoints]);
 
   const collapseMobileSheet = useCallback(() => {}, []);
 
@@ -1033,7 +1074,11 @@ function MapPlanerWorkspace() {
   const usedStopKeys = useMemo(
     () =>
       isPlanner
-        ? new Set(waypoints.filter(isWaypointSet).map((point) => coordKey(point.lat, point.lon, 5)))
+        ? new Set(
+            routeStops(waypoints)
+              .filter(isWaypointSet)
+              .map((point) => coordKey(point.lat, point.lon, 5)),
+          )
         : EMPTY_STRING_SET,
     [isPlanner, waypoints],
   );
@@ -1061,9 +1106,10 @@ function MapPlanerWorkspace() {
   const mapStops = useMemo(() => {
     if (newRoutePick) return busStops;
     if (stopDisplay === "off") return [];
-    if (kursowkaOverlay?.stops.length)
+    const overlayStops = kursowkaOverlay ? routeStops(kursowkaOverlay.stops) : [];
+    if (overlayStops.length)
       return visibleStops.filter((stop) =>
-        kursowkaOverlay.stops.some(
+        overlayStops.some(
           (point) =>
             Math.abs(stop.lat - point.lat) < 0.0003 &&
             haversine([stop.lat, stop.lon], [point.lat, point.lon]) <= 30,
@@ -1421,8 +1467,9 @@ function MapPlanerWorkspace() {
   const addBusStop = useCallback(
     (stop: BusStop, role: "via" | "start" | "end" = "via") => {
       const current = waypointsRef.current;
-      const startEmpty = !isWaypointSet(current[0]);
-      const endEmpty = !isWaypointSet(current[current.length - 1]);
+      const currentStops = routeStops(current);
+      const startEmpty = !isWaypointSet(currentStops[0]);
+      const endEmpty = !isWaypointSet(currentStops[currentStops.length - 1]);
       const effectiveRole: "via" | "start" | "end" =
         role === "via" ? (startEmpty ? "start" : endEmpty ? "end" : "via") : role;
 
@@ -1438,18 +1485,31 @@ function MapPlanerWorkspace() {
         short: stopDisplayName(stop).slice(0, 46),
         lat: stop.lat,
         lon: stop.lon,
+        isStop: true,
       };
       setWaypoints((list) => {
-        if (effectiveRole === "start") return [{ ...point, id: list[0].id }, ...list.slice(1)];
-        if (effectiveRole === "end") {
-          return [...list.slice(0, -1), { ...point, id: list[list.length - 1].id }];
+        if (effectiveRole === "start" || effectiveRole === "end") {
+          const stops = routeStops(list);
+          const endpoint = effectiveRole === "start" ? stops[0] : stops[stops.length - 1];
+          if (!endpoint) return list;
+          return list.map((item) =>
+            item.id === endpoint.id ? { ...point, id: endpoint.id } : item,
+          );
         }
         const next = [...list];
-        const slot =
+        const stops = routeStops(next);
+        const destinationId = stops[stops.length - 1]?.id;
+        const destinationIndex = destinationId
+          ? next.findIndex((item) => item.id === destinationId)
+          : next.length - 1;
+        const lastIndex = destinationIndex >= 0 ? destinationIndex : next.length - 1;
+        const firstStopIndex = next.findIndex((item) => item.isStop !== false);
+        const insertAt =
           routeReady && route.coords.length > 1
-            ? insertionSlot(route, list, [stop.lat, stop.lon])
-            : next.length - 2;
-        next.splice(Math.min(Math.max(slot + 1, 1), next.length - 1), 0, point);
+            ? routeInsertionIndex(route, next, [stop.lat, stop.lon])
+            : lastIndex;
+        const lowerBound = firstStopIndex >= 0 ? firstStopIndex + 1 : 1;
+        next.splice(Math.min(Math.max(insertAt, lowerBound), lastIndex), 0, point);
         return next;
       });
       queueFitOnNextRoute();
@@ -1476,25 +1536,34 @@ function MapPlanerWorkspace() {
       return;
     }
     const used = new Set(
-      current.filter(isWaypointSet).map((point) => coordKey(point.lat, point.lon, 5)),
+      routeStops(current)
+        .filter(isWaypointSet)
+        .map((point) => coordKey(point.lat, point.lon, 5)),
     );
     const working = [...current];
-    let offset = 0;
     let added = 0;
     for (const item of near) {
       if (working.length >= MAX_WAYPOINTS) break;
       const key = coordKey(item.stop.lat, item.stop.lon, 5);
       if (used.has(key)) continue;
       used.add(key);
-      const slot = insertionSlot(route, current, [item.stop.lat, item.stop.lon]);
-      working.splice(Math.min(slot + 1 + offset, working.length - 1), 0, {
+      const stops = routeStops(working);
+      const destinationId = stops[stops.length - 1]?.id;
+      const destinationIndex = destinationId
+        ? working.findIndex((point) => point.id === destinationId)
+        : working.length - 1;
+      const lastIndex = destinationIndex >= 0 ? destinationIndex : working.length - 1;
+      const firstStopIndex = working.findIndex((point) => point.isStop !== false);
+      const insertAt = routeInsertionIndex(route, working, [item.stop.lat, item.stop.lon]);
+      const lowerBound = firstStopIndex >= 0 ? firstStopIndex + 1 : 1;
+      working.splice(Math.min(Math.max(insertAt, lowerBound), lastIndex), 0, {
         id: waypointId(),
         label: `Przystanek autobusowy ${stopDisplayName(item.stop)}, Polska`,
         short: stopDisplayName(item.stop).slice(0, 46),
         lat: item.stop.lat,
         lon: item.stop.lon,
+        isStop: true,
       });
-      offset += 1;
       added += 1;
     }
     if (!added) {
@@ -1704,7 +1773,8 @@ function MapPlanerWorkspace() {
     }
 
     const current = waypointsRef.current;
-    const endpoint = target === "start" ? current[0] : current[current.length - 1];
+    const stops = routeStops(current);
+    const endpoint = target === "start" ? stops[0] : stops[stops.length - 1];
     if (!endpoint) return;
     if (stop) {
       addBusStop(stop, target);
@@ -1714,15 +1784,18 @@ function MapPlanerWorkspace() {
     showToast(`${target === "start" ? "Miejsce startowe" : "Miejsce końcowe"} ustawione.`);
   };
 
-  const appendMapPoint = (lat: number, lon: number, slot?: number) => {
+  const appendMapPoint = (lat: number, lon: number, insertIndex?: number, geometryOnly = false) => {
     const current = waypointsRef.current;
-    const firstId = current[0]?.id;
-    const lastId = current[current.length - 1]?.id;
-    if (firstId && !isWaypointSet(current[0])) {
+    const stops = routeStops(current);
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    const firstId = first?.id;
+    const lastId = last?.id;
+    if (firstId && !isWaypointSet(first)) {
       updateCoordinate(firstId, lat, lon, { fit: false, resolveAddress: false });
       return;
     }
-    if (lastId && !isWaypointSet(current[current.length - 1])) {
+    if (lastId && !isWaypointSet(last)) {
       updateCoordinate(lastId, lat, lon, { fit: true, resolveAddress: false });
       return;
     }
@@ -1738,9 +1811,19 @@ function MapPlanerWorkspace() {
       lon,
       label: `Punkt na mapie (${lat.toFixed(5)}, ${lon.toFixed(5)})`,
       short: `Punkt ${current.length - 1}`,
+      isStop: !geometryOnly,
     };
     const next = [...current];
-    next.splice(slot === undefined ? next.length - 1 : slot + 1, 0, newPoint);
+    const nextStops = routeStops(next);
+    const destinationId = nextStops[nextStops.length - 1]?.id;
+    const destinationIndex = destinationId
+      ? next.findIndex((point) => point.id === destinationId)
+      : next.length - 1;
+    const lastIndex = destinationIndex >= 0 ? destinationIndex : next.length - 1;
+    const firstStopIndex = next.findIndex((point) => point.isStop !== false);
+    const requestedIndex = insertIndex ?? lastIndex;
+    const lowerBound = firstStopIndex >= 0 ? firstStopIndex + 1 : 1;
+    next.splice(Math.min(Math.max(requestedIndex, lowerBound), lastIndex), 0, newPoint);
     waypointsRef.current = next;
     setWaypoints(next);
     if (next.length >= MAX_WAYPOINTS) setAddMode(false);
@@ -1888,9 +1971,9 @@ function MapPlanerWorkspace() {
       showToast("Wyznacz najpierw trasę, aby dodawać punkty przeciągając linię.");
       return;
     }
-    const slot = insertionSlot(route, waypoints, point);
-    appendMapPoint(point[0], point[1], slot);
-    showToast("Dodano punkt pośredni. Przeciągnij pinezkę, aby go przesunąć.");
+    const insertIndex = routeInsertionIndex(route, waypoints, point);
+    appendMapPoint(point[0], point[1], insertIndex, true);
+    showToast("Dodano punkt geometrii. Przeciągnij pinezkę, aby go przesunąć.");
   };
 
   const handleAddVia = () => {
@@ -1900,14 +1983,16 @@ function MapPlanerWorkspace() {
     }
     setAddMode(false);
     stopNavigation();
-    const previous = waypoints[waypoints.length - 2] ?? waypoints[0];
-    const destination = waypoints[waypoints.length - 1];
+    const stops = routeStops(waypoints);
+    const previous = stops[stops.length - 2] ?? stops[0];
+    const destination = stops[stops.length - 1];
     const prevSet = isWaypointSet(previous) ? previous : null;
     const destSet = isWaypointSet(destination) ? destination : null;
     const via: Waypoint = {
       id: waypointId(),
-      label: "Nowy punkt pośredni — kliknij mapę",
+      label: "Nowy punkt geometrii — kliknij mapę",
       short: "Nowy punkt",
+      isStop: false,
       lat:
         prevSet && destSet
           ? (prevSet.lat + destSet.lat) / 2
@@ -1918,20 +2003,33 @@ function MapPlanerWorkspace() {
           : (prevSet?.lon ?? destSet?.lon ?? WALBRZYCH_CENTER[1]),
     };
     setWaypoints((current) => {
+      const currentStops = routeStops(current);
+      const destinationId = currentStops[currentStops.length - 1]?.id;
+      const destinationIndex = destinationId
+        ? current.findIndex((point) => point.id === destinationId)
+        : current.length - 1;
       const next = [...current];
-      next.splice(next.length - 1, 0, via);
+      next.splice(destinationIndex >= 0 ? destinationIndex : next.length - 1, 0, via);
       return next;
     });
     setPickTarget(via.id);
-    showToast("Dodano punkt pośredni. Wskaż jego lokalizację na mapie.");
+    showToast("Dodano punkt geometrii. Wskaż jego lokalizację na mapie.");
   };
 
   const handleRemovePoint = (id: string) => {
-    if (waypoints.length <= 2) return;
-    if (id === waypoints[0]?.id || id === waypoints[waypoints.length - 1]?.id) return;
+    const stops = routeStops(waypoints);
+    if (id === stops[0]?.id || id === stops[stops.length - 1]?.id) return;
     stopNavigation();
     setWaypoints((current) => current.filter((point) => point.id !== id));
     showToast("Punkt pośredni usunięty.");
+  };
+
+  const handleUndoLastPoint = () => {
+    const stops = routeStops(waypoints);
+    const candidate = [...waypoints]
+      .reverse()
+      .find((point) => point.id !== stops[0]?.id && point.id !== stops[stops.length - 1]?.id);
+    if (candidate) handleRemovePoint(candidate.id);
   };
 
   const handleClearEndpoint = (id: string) => {
@@ -1941,7 +2039,14 @@ function MapPlanerWorkspace() {
     setPickTarget((current) => (current === id ? null : current));
     setClearNonce((current) => current + 1);
     setWaypoints((current) =>
-      current.map((point) => (point.id === id ? createEmptyWaypoint(point.id) : point)),
+      current.map((point) =>
+        point.id === id
+          ? {
+              ...createEmptyWaypoint(point.id),
+              ...(point.isStop === false ? { isStop: false as const } : {}),
+            }
+          : point,
+      ),
     );
   };
 
@@ -2012,17 +2117,15 @@ function MapPlanerWorkspace() {
               label: `Przystanek autobusowy ${stopDisplayName(stop)}, Polska`,
               short: stopDisplayName(stop).slice(0, 46),
               empty: false,
+              isStop: true,
             }
           : point,
       ),
     );
     queueFitOnNextRoute();
+    const stops = routeStops(waypointsRef.current);
     const role =
-      id === waypointsRef.current[0]?.id
-        ? "Start"
-        : id === waypointsRef.current[waypointsRef.current.length - 1]?.id
-          ? "Meta"
-          : "Punkt";
+      id === stops[0]?.id ? "Start" : id === stops[stops.length - 1]?.id ? "Meta" : "Punkt";
     showToast(`${role}: ${stopDisplayName(stop)}. Trasa zostanie przeliczona.`);
   };
 
@@ -2295,6 +2398,9 @@ function MapPlanerWorkspace() {
    */
   const newRouteViewActive = sidebarView === "newRoutes";
   const mapOverlay = newRouteViewActive ? newRouteOverlayState : overlayWithTarget;
+  const newRouteStopCount = newRouteOverlayState
+    ? routeStops(newRouteOverlayState.stops).length
+    : 0;
   /**
    * Stabilna referencja jest tu istotna: panel odpala dopasowanie trasy
    * w efekcie zależnym od tej funkcji, więc nowa funkcja przy każdym renderze
@@ -2478,7 +2584,7 @@ function MapPlanerWorkspace() {
       queueFitOnNextRoute();
       setKursowkiOpen(false);
       showToast(
-        `Wczytano kurs kursówki ${payload.duty} (${payload.headsign || `${payload.waypoints.length} przyst.`}) do Planera.`,
+        `Wczytano kurs kursówki ${payload.duty} (${payload.headsign || `${routeStops(payload.waypoints).length} przyst.`}) do Planera.`,
       );
     },
     [stopNavigation, resetRoutingState, queueFitOnNextRoute, showToast],
@@ -2494,7 +2600,9 @@ function MapPlanerWorkspace() {
     const text = [
       `${APP_NAME}${brigadeTitle ? ` · ${brigadeTitle}` : ""} · plan podróży`,
       ...(brigadeTitle ? [`Brygada: ${brigadeTitle}`] : []),
-      waypoints.map((point) => point.short).join(" → "),
+      routeStops(waypoints)
+        .map((point) => point.short)
+        .join(" → "),
       `Profil: ${profile}`,
       `Dystans: ${formatDistance(metrics.distance)}`,
       `Czas: ${formatDuration(metrics.duration)}`,
@@ -3099,18 +3207,14 @@ function MapPlanerWorkspace() {
                 <MapDrawingBanner
                   count={assignedCount}
                   onDone={() => setAddMode(false)}
-                  onUndo={() => {
-                    if (waypoints.length > 2) {
-                      handleRemovePoint(waypoints[waypoints.length - 2].id);
-                    }
-                  }}
+                  onUndo={handleUndoLastPoint}
                 />
               ) : pickTarget ? (
                 <PickBanner
                   target={
-                    pickTarget === waypoints[0]?.id
+                    pickTarget === plannerStops[0]?.id
                       ? "start"
-                      : pickTarget === waypoints[waypoints.length - 1]?.id
+                      : pickTarget === plannerStops[plannerStops.length - 1]?.id
                         ? "meta"
                         : "punkt"
                   }
@@ -3384,8 +3488,8 @@ function MapPlanerWorkspace() {
               }}
             >
               {newRouteViaPick && !editingOnMap
-                ? `Edytuj trasę · ${newRouteOverlayState?.stops.length ?? 0} przyst.`
-                : `Wróć do trasy · ${newRouteOverlayState?.stops.length ?? 0} przyst.`}
+                ? `Edytuj trasę · ${newRouteStopCount} przyst.`
+                : `Wróć do trasy · ${newRouteStopCount} przyst.`}
             </button>
           )}
           <MapInfoSidebar

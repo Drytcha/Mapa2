@@ -10,12 +10,16 @@
  */
 import { distanceCoords, pointToSegmentMeters } from "./core/spatial";
 import { pathHasOrderedPoints, routeThroughStopsViaOsrm } from "./routeEditorGeometry";
+import { routeStops } from "./routePointModel";
 
 export interface RoutePoint {
   name: string;
   lat: number;
   lon: number;
   stopId?: string | null;
+  sometimes?: boolean;
+  /** False only for a geometry-only anchor; absent keeps legacy stops compatible. */
+  isStop?: boolean;
 }
 
 /** A road-routing anchor on the leg after `legIndex`; it is not a bus stop. */
@@ -25,25 +29,133 @@ export interface NewRouteViaPoint {
   legIndex: number;
 }
 
-/** Inserts non-stop road anchors between the corresponding ordered stops. */
+interface EmbeddedRoutePoints<T extends RoutePoint = RoutePoint> {
+  /** Geometry anchors grouped by the real-stop leg after which they occur. */
+  byLeg: T[][];
+  leading: T[];
+  trailing: T[];
+}
+
+/**
+ * Keeps the position of geometry-only anchors when a legacy/shared array also
+ * contains real stops. `legIndex` always refers to real stops, never to the
+ * raw array index.
+ */
+function groupEmbeddedRoutePoints<T extends RoutePoint>(
+  points: readonly T[],
+  stopCount: number,
+): EmbeddedRoutePoints<T> {
+  const byLeg = Array.from({ length: Math.max(0, stopCount - 1) }, () => [] as T[]);
+  const leading: T[] = [];
+  const trailing: T[] = [];
+  let stopIndex = -1;
+  for (const point of points) {
+    if (point.isStop !== false) {
+      stopIndex += 1;
+      continue;
+    }
+    if (stopIndex < 0) leading.push(point);
+    else if (stopIndex >= stopCount - 1) trailing.push(point);
+    else byLeg[stopIndex].push(point);
+  }
+  return { byLeg, leading, trailing };
+}
+
+function sameRouteCoordinate(
+  a: { lat: number; lon: number },
+  b: { lat: number; lon: number },
+): boolean {
+  return Math.abs(a.lat - b.lat) < 1e-9 && Math.abs(a.lon - b.lon) < 1e-9;
+}
+
+function embeddedViaPoints(groups: EmbeddedRoutePoints): NewRouteViaPoint[] {
+  return groups.byLeg.flatMap((anchors, legIndex) =>
+    anchors.map((anchor) => ({ lat: anchor.lat, lon: anchor.lon, legIndex })),
+  );
+}
+
+function mergeRouteViaPoints(
+  ...groups: readonly (readonly NewRouteViaPoint[])[]
+): NewRouteViaPoint[] {
+  const merged: NewRouteViaPoint[] = [];
+  for (const group of groups) {
+    // Only duplicates across representations are removed. Repeated coordinates
+    // within one planner list can be intentional loop anchors and must survive.
+    const previousGroups = [...merged];
+    for (const via of group) {
+      // Do not add this group's earlier entries to `previousGroups`: a loop may
+      // deliberately visit the same anchor more than once.
+      if (
+        previousGroups.some(
+          (existing) => existing.legIndex === via.legIndex && sameRouteCoordinate(existing, via),
+        )
+      ) {
+        continue;
+      }
+      merged.push({ ...via });
+    }
+  }
+  return merged;
+}
+
+/**
+ * Normalizes the mixed planner representation into the existing new-route
+ * draft format: real stops plus edge anchors in `points`, and all internal
+ * geometry anchors in `viaPoints`. Edge anchors cannot be represented by a
+ * leg-bound via, so they stay in the raw array rather than being lost.
+ */
+export function normalizeRouteDraftGeometry<T extends RoutePoint>(
+  input: readonly T[],
+  viaPoints: readonly NewRouteViaPoint[] = [],
+): { points: T[]; viaPoints: NewRouteViaPoint[] } {
+  const stops = routeStops(input);
+  const embedded = groupEmbeddedRoutePoints(input, stops.length);
+  const hasEmbeddedAnchors = input.some((point) => point.isStop === false);
+  if (!hasEmbeddedAnchors) return { points: [...input], viaPoints: [...viaPoints] };
+  return {
+    // Keep edge anchors in the raw array because `legIndex` cannot represent
+    // them. Internal anchors move to `viaPoints`; interleaving reconstructs the
+    // original routing order without counting those anchors as stops.
+    points: [...embedded.leading, ...stops, ...embedded.trailing],
+    viaPoints: mergeRouteViaPoints(embeddedViaPoints(embedded), viaPoints),
+  };
+}
+
+/**
+ * Inserts non-stop road anchors between the corresponding ordered stops.
+ *
+ * The input may already contain geometry-only anchors (for example a shared
+ * planner `Waypoint[]`). They are preserved and a separately supplied via is
+ * not inserted twice when it already names the same coordinate on that leg.
+ */
 export function interleaveRouteViaPoints(
-  points: readonly RoutePoint[],
+  input: readonly RoutePoint[],
   viaPoints: readonly NewRouteViaPoint[] = [],
 ): RoutePoint[] {
-  const ordered: RoutePoint[] = [];
+  const points = routeStops(input);
+  const embedded = groupEmbeddedRoutePoints(input, points.length);
+  const ordered: RoutePoint[] = [...embedded.leading];
   let viaNumber = 0;
-  for (let index = 0; index < points.length; index += 1) {
-    ordered.push(points[index]);
-    if (index >= points.length - 1) continue;
+
+  for (let stopIndex = 0; stopIndex < points.length; stopIndex += 1) {
+    ordered.push(points[stopIndex]);
+    if (stopIndex >= points.length - 1) continue;
+
+    const embeddedLegAnchors = [...embedded.byLeg[stopIndex]];
+    const legAnchors = [...embeddedLegAnchors];
     for (const via of viaPoints) {
-      if (via.legIndex !== index) continue;
-      ordered.push({
+      if (via.legIndex !== stopIndex) continue;
+      if (embeddedLegAnchors.some((anchor) => sameRouteCoordinate(anchor, via))) continue;
+      legAnchors.push({
         name: `Punkt pośredni ${++viaNumber}`,
         lat: via.lat,
         lon: via.lon,
+        isStop: false,
       });
     }
+    ordered.push(...legAnchors);
   }
+  ordered.push(...embedded.trailing);
   return ordered;
 }
 
@@ -380,8 +492,9 @@ export function dedupeRoutePoints(points: readonly RoutePoint[]): RoutePoint[] {
 
 /** Czy kolejne przystanki są tak blisko, że trasa nie ma sensu (ten sam przystanek)? */
 export function isDegenerateRoute(points: readonly RoutePoint[]): boolean {
-  if (points.length < 2) return true;
-  const unique = dedupeRoutePoints(points);
+  const stops = routeStops(points);
+  if (stops.length < 2) return true;
+  const unique = dedupeRoutePoints(stops);
   if (unique.length < 2) return true;
   return distanceMeters(unique[0], unique[unique.length - 1]) < 30 && unique.length === 2;
 }
@@ -424,21 +537,46 @@ export async function buildRouteBetweenPoints(
   path?: RoutePath,
   preserveViaOrder = false,
 ): Promise<BuiltRoute> {
-  const points = dedupeRoutePoints(input);
+  const sourcePoints = routeStops(input);
+  const embedded = groupEmbeddedRoutePoints(input, sourcePoints.length);
+  const points = dedupeRoutePoints(sourcePoints);
+  // A mixed planner array can already contain geometry-only anchors. They
+  // belong to the routing sequence even though they are not returned as stops.
+  const embeddedVias = embeddedViaPoints(embedded);
+  const combinedViaPoints = mergeRouteViaPoints(embeddedVias, viaPoints);
   // Keep the source indices intact for leg-bound vias; duplicate stops are
   // sanitized by the OSRM routing helper after their anchors have been placed.
   if (points.length < 2) {
-    const straightStops = points.map((point): [number, number] => [point.lat, point.lon]);
-    return { path: straightStops, snapped: false, points, lengthMeters: 0 };
+    // Even a degenerate route must not lose an embedded anchor between two
+    // duplicate stops. Interleave the source sequence, not the deduped stop
+    // list, so the fallback retains the complete geometry.
+    const straightStops = interleaveRouteViaPoints(input, viaPoints).map(
+      (point): [number, number] => [point.lat, point.lon],
+    );
+    return {
+      path: straightStops,
+      snapped: false,
+      points,
+      lengthMeters: routeLengthMeters(straightStops),
+    };
   }
+  const remappedViaPoints =
+    points.length === sourcePoints.length
+      ? combinedViaPoints
+      : remapRouteViaPoints(sourcePoints, points, combinedViaPoints);
   const routingViaPoints = orderRouteViaPoints(
     points,
-    points.length === input.length ? viaPoints : remapRouteViaPoints(input, points, viaPoints),
+    mergeRouteViaPoints(remappedViaPoints),
     path,
     preserveViaOrder,
   );
-  const routingPoints = interleaveRouteViaPoints(points, routingViaPoints);
+  const routingPoints = [
+    ...embedded.leading,
+    ...interleaveRouteViaPoints(points, routingViaPoints),
+    ...embedded.trailing,
+  ];
   const straight = routingPoints.map((point): [number, number] => [point.lat, point.lon]);
+  const hasGeometryAnchors = routingPoints.some((point) => point.isStop === false);
   try {
     const result = await routeThroughStopsViaOsrm(
       routingPoints.map(({ lat, lon }) => ({ lat, lon })),
@@ -446,9 +584,9 @@ export async function buildRouteBetweenPoints(
       undefined,
       // A bus loop may need a U-turn at a via anchor. Other editors keep the
       // historical straight-continuation default through routeSegmentViaOsrm.
-      { continueStraight: routingViaPoints.length === 0 },
+      { continueStraight: !hasGeometryAnchors },
     );
-    const requireOrderedAnchors = preserveViaOrder || routingViaPoints.length > 0;
+    const requireOrderedAnchors = preserveViaOrder || hasGeometryAnchors;
     const clean =
       result.path.length >= 2 &&
       (!requireOrderedAnchors || pathHasOrderedPoints(result.path, straight))
@@ -469,7 +607,7 @@ export async function buildRouteBetweenPoints(
 
 /** Skrót do etykiety: pierwszy i ostatni przystanek trasy. */
 export function routeEndpointsLabel(points: readonly RoutePoint[]): string {
-  const deduped = dedupeRoutePoints(points);
+  const deduped = dedupeRoutePoints(routeStops(points));
   if (deduped.length === 0) return "";
   if (deduped.length === 1) return deduped[0].name;
   return `${deduped[0].name} → ${deduped[deduped.length - 1].name}`;

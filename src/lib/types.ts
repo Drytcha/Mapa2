@@ -60,7 +60,9 @@ export interface Waypoint {
   lat: number;
   lon: number;
   empty?: boolean;
-  /** New-route stop served only on selected runs; highlights its route section. */
+  /** False for a geometry-only via anchor; it is never a numbered stop. */
+  isStop?: boolean;
+  /** New-route stop served only on selected runs; highlights the stop marker. */
   sometimes?: boolean;
 }
 

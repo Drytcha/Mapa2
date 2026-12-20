@@ -3,9 +3,15 @@ import type { Adjustment, Coord } from "@/lib/routeDrag";
 import { pathHasOrderedPoints, routeThroughStopsViaOsrm } from "@/lib/routeEditorGeometry";
 import { distanceCoords } from "@/lib/core/spatial";
 import { routeStopAnchors } from "@/lib/routeProgress";
-import { orderRouteViaPoints, type NewRouteViaPoint } from "@/lib/newRouteGeometry";
+import {
+  normalizeRouteDraftGeometry,
+  orderRouteViaPoints,
+  type NewRouteViaPoint,
+} from "@/lib/newRouteGeometry";
+import { routeStops } from "@/lib/routePointModel";
 
-type Stop = { name: string; lat?: number; lon?: number };
+type Stop = { name: string; lat?: number; lon?: number; isStop?: boolean };
+type CompleteStop = Stop & { lat: number; lon: number };
 
 function interleaveStopVias(
   stops: readonly { lat: number; lon: number }[],
@@ -20,6 +26,32 @@ function interleaveStopVias(
     }
   }
   return ordered;
+}
+
+function isCompleteStop(item: Stop): item is CompleteStop {
+  return (
+    typeof item.lat === "number" &&
+    Number.isFinite(item.lat) &&
+    typeof item.lon === "number" &&
+    Number.isFinite(item.lon)
+  );
+}
+
+/**
+ * `useRoadEditor` works with real-stop legs, while the draft can also contain
+ * embedded geometry anchors. Normalize only for routing; the caller keeps the
+ * original raw array for Leaflet adjustments and persistence.
+ */
+function prepareRoadEditorItems(items: readonly Stop[], viaPoints: readonly NewRouteViaPoint[]) {
+  if (!items.every(isCompleteStop)) {
+    return { stops: routeStops(items), vias: [...viaPoints], raw: [...items] };
+  }
+  const normalized = normalizeRouteDraftGeometry(items, viaPoints);
+  return {
+    stops: routeStops(normalized.points),
+    vias: normalized.viaPoints,
+    raw: normalized.points,
+  };
 }
 
 function nearestPathVertex(path: readonly Coord[], target: Coord): number {
@@ -148,16 +180,20 @@ export function useRoadEditor(
     // its quality is unknown until the next explicit recalculation.
     if (path && snapped === null) setSnapped(true);
   }, [path, snapped]);
+  const prepared = prepareRoadEditorItems(items, viaPoints);
+  const stopItems = prepared.stops;
   const signature = JSON.stringify({
-    stops: items.map((stop) => [stop.lat, stop.lon]),
-    viaPoints: viaPoints.map((via) => [via.lat, via.lon, via.legIndex]),
+    stops: stopItems.map((stop) => [stop.lat, stop.lon]),
+    viaPoints: prepared.vias.map((via) => [via.lat, via.lon, via.legIndex]),
+    raw: prepared.raw.map((point) => [point.lat, point.lon, point.isStop === false]),
   });
-  const pending = !!request && mode && items.length >= 2;
+  const pending = !!request && mode && stopItems.length >= 2;
   useEffect(() => {
     if (!request || !mode) return;
     const snapshot = JSON.parse(signature) as {
       stops: Coord[];
       viaPoints: Array<[number, number, number]>;
+      raw: Array<[number, number, boolean]>;
     };
     const coords = snapshot.stops;
     if (coords.length < 2) {
@@ -166,7 +202,11 @@ export function useRoadEditor(
       setSnapped(null);
       return;
     }
-    if (coords.some((p) => !p.every(Number.isFinite))) {
+    if (
+      coords.some((p) => !p.every(Number.isFinite)) ||
+      snapshot.raw.some(([lat, lon]) => !Number.isFinite(lat) || !Number.isFinite(lon)) ||
+      snapshot.viaPoints.some(([lat, lon]) => !Number.isFinite(lat) || !Number.isFinite(lon))
+    ) {
       setRequest(null);
       setStatus("Brak współrzędnych przystanku. Wybierz go ponownie.");
       setSnapped(false);
@@ -187,9 +227,21 @@ export function useRoadEditor(
         drag?.original ?? pathRef.current ?? undefined,
         preserveViaOrder,
       );
-      const allRouteStops = interleaveStopVias(stops, orderedVias);
+      const rawStops = snapshot.raw.map(([lat, lon, geometryOnly]) => ({
+        lat,
+        lon,
+        isStop: geometryOnly ? (false as const) : undefined,
+      }));
+      const firstRawStop = rawStops.findIndex((point) => point.isStop !== false);
+      let lastRawStop = rawStops.length - 1;
+      while (lastRawStop >= 0 && rawStops[lastRawStop].isStop === false) lastRawStop -= 1;
+      const leading = firstRawStop > 0 ? rawStops.slice(0, firstRawStop) : [];
+      const trailing = lastRawStop >= 0 ? rawStops.slice(lastRawStop + 1) : [];
+      const allRouteStops = [...leading, ...interleaveStopVias(stops, orderedVias), ...trailing];
       const fullFallback = allRouteStops.map(({ lat, lon }): Coord => [lat, lon]);
-      const requireOrderedAnchors = preserveViaOrder || orderedVias.length > 0;
+      const hasGeometryAnchors =
+        orderedVias.length > 0 || leading.length > 0 || trailing.length > 0;
+      const requireOrderedAnchors = preserveViaOrder || hasGeometryAnchors;
       let routeStops = allRouteStops;
       let before: Coord[] = [],
         after: Coord[] = [];
@@ -277,7 +329,7 @@ export function useRoadEditor(
       const previousSnapped = snappedRef.current;
       try {
         const result = await routeThroughStopsViaOsrm(routeStops, abort.signal, undefined, {
-          continueStraight,
+          continueStraight: continueStraight && !hasGeometryAnchors,
         });
         if (cancelled || abort.signal.aborted || sequence !== requestSequence.current) return;
         const complete = result.totalChunks > 0 && result.snappedChunks === result.totalChunks;
@@ -381,8 +433,8 @@ export function useRoadEditor(
   const controls = (
     <div className="grid min-w-0 gap-2 rounded-xl border border-line bg-surface p-3 text-2sm">
       <b>
-        {items[0]?.name || "Wybierz początek"} →{" "}
-        {items.length > 1 ? items[items.length - 1].name : "Wybierz koniec"}
+        {stopItems[0]?.name || "Wybierz początek"} →{" "}
+        {stopItems.length > 1 ? stopItems[stopItems.length - 1].name : "Wybierz koniec"}
       </b>
       <label className="flex items-center gap-2">
         <input
@@ -400,7 +452,7 @@ export function useRoadEditor(
         <button
           type="button"
           className="rounded-lg bg-raised p-2 font-bold"
-          disabled={items.length < 2 || pending}
+          disabled={stopItems.length < 2 || pending}
           onClick={() => recalc()}
         >
           Przelicz całą trasę po ulicach
@@ -414,7 +466,7 @@ export function useRoadEditor(
               ? "Tryb ręczny · przeciągnij linię na mapie."
               : path
                 ? "Zachowano przebieg. Zmiany będą liczone po ulicach."
-                : items.length >= 2
+                : stopItems.length >= 2
                   ? "Szkic bez dopasowania do ulic."
                   : "Wybierz co najmniej dwa przystanki.")}
       </span>
@@ -431,6 +483,6 @@ export function useRoadEditor(
     setRoadMode,
     roadMode: mode,
     reset,
-    placement: <Placement items={items} value={action} change={setAction} />,
+    placement: <Placement items={stopItems} value={action} change={setAction} />,
   };
 }

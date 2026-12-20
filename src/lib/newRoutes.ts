@@ -1,5 +1,6 @@
 import { validPath, type Adjustment } from "./routeDrag";
 import type { NewRouteViaPoint } from "./newRouteGeometry";
+import { routeStops } from "./routePointModel";
 /**
  * Planer nowych tras — trasy rysowane przez planistę po przystankach.
  *
@@ -28,6 +29,8 @@ export interface NewRoutePoint {
   stopId?: string | null;
   /** Obsługiwany tylko na wybranych kursach. */
   sometimes?: boolean;
+  /** False only for a geometry-only routing anchor; legacy stops omit it. */
+  isStop?: boolean;
 }
 
 export interface NewRouteRecord {
@@ -48,7 +51,7 @@ export interface NewRouteRecord {
 
 export interface NewRouteDraft {
   path?: [number, number][];
-  /** OSRM routing anchors that are deliberately not included in `points`. */
+  /** Leg-bound OSRM anchors; embedded `isStop:false` points may also be in `points`. */
   viaPoints?: readonly NewRouteViaPoint[];
   slug?: string;
   line: string;
@@ -125,7 +128,8 @@ export function isNewRoutePoint(value: unknown): value is NewRoutePoint {
     entry.name.trim().length > 0 &&
     Number.isFinite(Number(entry.lat)) &&
     Number.isFinite(Number(entry.lon)) &&
-    (entry.sometimes === undefined || typeof entry.sometimes === "boolean")
+    (entry.sometimes === undefined || typeof entry.sometimes === "boolean") &&
+    (entry.isStop === undefined || typeof entry.isStop === "boolean")
   );
 }
 
@@ -200,6 +204,7 @@ function sanitizePoint(raw: unknown): NewRoutePoint | null {
     lon,
     stopId: typeof entry.stopId === "string" ? entry.stopId : null,
     sometimes: entry.sometimes === true,
+    ...(entry.isStop === false ? { isStop: false as const } : {}),
   };
 }
 
@@ -227,7 +232,7 @@ export function sanitizeNewRoute(raw: unknown): NewRouteRecord | null {
     status: NEW_ROUTE_STATUS,
     points,
     path: validPath(entry.path) ? entry.path : undefined,
-    viaPoints: sanitizeNewRouteViaPoints(entry.viaPoints, points.length),
+    viaPoints: sanitizeNewRouteViaPoints(entry.viaPoints, routeStops(points).length),
     sortOrder: Number.isFinite(Number(entry.sortOrder)) ? Number(entry.sortOrder) : 0,
     createdAt: Number(entry.createdAt ?? 0) || 0,
     updatedAt: Number(entry.updatedAt ?? 0) || 0,
@@ -263,7 +268,10 @@ export async function loadNewRoutes(
     const routes = Array.isArray(payload.routes)
       ? payload.routes
           .map(sanitizeNewRoute)
-          .filter((route): route is NewRouteRecord => route !== null && route.points.length >= 2)
+          .filter(
+            (route): route is NewRouteRecord =>
+              route !== null && routeStops(route.points).length >= 2,
+          )
       : [];
     return {
       routes,
@@ -299,7 +307,7 @@ export async function loadNewRoute(
     if (!res.ok) return { state: "unavailable" };
     const payload = (await res.json()) as { route?: unknown };
     const route = sanitizeNewRoute(payload.route);
-    if (!route || route.points.length < 2) return { state: "missing" };
+    if (!route || routeStops(route.points).length < 2) return { state: "missing" };
     return { state: "found", route };
   } catch {
     return { state: "unavailable" };

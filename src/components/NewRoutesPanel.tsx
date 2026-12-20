@@ -4,7 +4,7 @@ import { useLocalRoutes } from "@/lib/hooks/useLocalRoutes";
 import { useRouteDrafts } from "@/lib/hooks/useRouteDrafts";
 import { validPath } from "@/lib/routeDrag";
 import StopTiles from "./StopTiles";
-import { placeStop, useRoadEditor } from "./RouteTools";
+import { useRoadEditor } from "./RouteTools";
 import { useNewRouteGeometryEditor } from "./useNewRouteGeometryEditor";
 import type { LineEditorMapHandlers } from "./LineRouteEditorPanel";
 import type { LineRouteEditorMapState } from "./MapView";
@@ -94,6 +94,7 @@ import {
   buildRouteBetweenPoints,
   formatRouteLength,
   nearestRouteLegIndex,
+  normalizeRouteDraftGeometry,
   orderRouteViaPoints,
   reverseRouteViaPoints,
   remapRouteViaPoints,
@@ -103,6 +104,7 @@ import {
 } from "@/lib/newRouteGeometry";
 import { encodeQr, qrSvgPath } from "@/lib/qrCode";
 import { buildNewRoutePdfData } from "@/lib/newRoutePdf";
+import { placeRouteStop, routeStops, routeWithStopOrder } from "@/lib/routePointModel";
 
 const PdfExportDialog = lazy(() => import("./PdfExportDialog"));
 
@@ -148,6 +150,7 @@ interface Draft {
   label?: string;
   line: string;
   note: string;
+  /** Raw routing sequence; `isStop:false` entries are geometry-only anchors. */
   points: NewRoutePoint[];
 }
 
@@ -235,6 +238,7 @@ function NewRouteCard({
   onSelect: () => void;
   onDelete: () => void;
 }) {
+  const stops = routeStops(route.points);
   const {
     attributes,
     listeners,
@@ -429,13 +433,13 @@ function NewRouteCard({
             </strong>
           </span>
           <span className="mt-1.5 flex items-center gap-1 text-tiny text-mute">
-            <MapPin className="h-3 w-3" /> {route.points.length} przystanków
+            <MapPin className="h-3 w-3" /> {stops.length} przystanków
             {(route.viaPoints?.length ?? 0) > 0 &&
               ` · ${route.viaPoints?.length} punktów pośrednich OSRM`}
             {` · ${formatDate(route.updatedAt)}`}
           </span>
           <span className="mt-1 block truncate text-tiny text-ink-soft">
-            {route.points[0]?.name} → {route.points[route.points.length - 1]?.name}
+            {stops[0]?.name} → {stops[stops.length - 1]?.name}
           </span>
           {route.note && (
             <span className="mt-1 block truncate text-tiny text-brand-ink">{route.note}</span>
@@ -473,6 +477,15 @@ export default function NewRoutesPanel({
   const [viewing, setViewing] = useState<NewRouteRecord | null>(null);
   const [undo, setUndo] = useState<Draft | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const draftStopEntries = useMemo(
+    () =>
+      draft.points.flatMap((point, sourceIndex) =>
+        (point as { isStop?: boolean }).isStop === false ? [] : [{ point, sourceIndex }],
+      ),
+    [draft.points],
+  );
+  const draftStops = useMemo(() => draftStopEntries.map(({ point }) => point), [draftStopEntries]);
+  const viewingStops = useMemo(() => (viewing ? routeStops(viewing.points) : []), [viewing]);
   const localGeometryHandlersRef = useRef<LineEditorMapHandlers | null>(null);
   const geometryMapHandlersRef = geometryHandlersRef ?? localGeometryHandlersRef;
   const [editing, setEditing] = useState(false);
@@ -485,7 +498,7 @@ export default function NewRoutesPanel({
     (d.viaPoints === undefined ||
       (Array.isArray(d.viaPoints) &&
         d.viaPoints.every(
-          (via) => isNewRouteViaPoint(via) && via.legIndex < d.points.length - 1,
+          (via) => isNewRouteViaPoint(via) && via.legIndex < routeStops(d.points).length - 1,
         ))) &&
     (!d.path || validPath(d.path));
   const local = useLocalRoutes("public", validLocal);
@@ -494,16 +507,18 @@ export default function NewRoutesPanel({
     reset();
     setUndo(null);
     setDraftId(id);
+    const geometry = normalizeRouteDraftGeometry(value.points, value.viaPoints);
     setDraft({
       ...value,
-      viaPoints: sanitizeNewRouteViaPoints(value.viaPoints, value.points.length),
+      points: geometry.points,
+      viaPoints: sanitizeNewRouteViaPoints(geometry.viaPoints, routeStops(geometry.points).length),
     });
     setEditing(true);
     setSaved(null);
     setSelected(null);
     setViewing(null);
     onPickActiveChange(false);
-    if (!value.path && value.points.length >= 2) recalc();
+    if (!value.path && routeStops(geometry.points).length >= 2) recalc();
   }
 
   const [plannerKey, setPlannerKey] = useState(() => readPlannerKey());
@@ -551,7 +566,7 @@ export default function NewRoutesPanel({
   );
   const geometryStops = useMemo<LineRouteEditorMapState["stops"]>(
     () =>
-      draft.points.map((point, index) => ({
+      routeStops(draft.points).map((point, index) => ({
         id: point.stopId ?? `new-route-stop-${index}`,
         name: point.name,
         lat: point.lat,
@@ -571,7 +586,7 @@ export default function NewRoutesPanel({
   );
   const exitGeometryMap = useCallback(() => onPickActiveChange(false), [onPickActiveChange]);
   const geometryEditor = useNewRouteGeometryEditor({
-    enabled: editing && isPlanner && draft.points.length >= 2,
+    enabled: editing && isPlanner && draftStops.length >= 2,
     mapActive: mapEditingActive ?? true,
     path: draft.path,
     anchors: geometryAnchors,
@@ -599,12 +614,17 @@ export default function NewRoutesPanel({
     (point: NewRoutePoint) => {
       setUndo(draft);
       setDraft((current) => {
-        const points = placeStop(current.points, point, action);
+        const geometry = normalizeRouteDraftGeometry(current.points, current.viaPoints ?? []);
+        const points = placeRouteStop(geometry.points, point, action);
         return {
           ...current,
           path: undefined,
           points,
-          viaPoints: remapRouteViaPoints(current.points, points, current.viaPoints ?? []),
+          viaPoints: remapRouteViaPoints(
+            routeStops(geometry.points),
+            routeStops(points),
+            geometry.viaPoints,
+          ),
         };
       });
       recalc();
@@ -621,13 +641,17 @@ export default function NewRoutesPanel({
       ...draft,
       points,
       path: undefined,
-      viaPoints: remapRouteViaPoints(draft.points, points, draft.viaPoints ?? []),
+      viaPoints: remapRouteViaPoints(
+        routeStops(draft.points),
+        routeStops(points),
+        draft.viaPoints ?? [],
+      ),
     });
     setAction("append");
     recalc();
   }
   const reverseStops = () => {
-    if (draft.points.length < 2) return;
+    if (draftStops.length < 2) return;
     setUndo(draft);
     setDraft((current) => ({
       ...current,
@@ -636,8 +660,13 @@ export default function NewRoutesPanel({
       // the reversed stops instead of displaying a backwards, stale shape.
       path: undefined,
       viaPoints: reverseRouteViaPoints(
-        current.points,
-        orderRouteViaPoints(current.points, current.viaPoints ?? [], current.path, true),
+        routeStops(current.points),
+        orderRouteViaPoints(
+          routeStops(current.points),
+          current.viaPoints ?? [],
+          current.path,
+          true,
+        ),
       ),
     }));
     setAction("append");
@@ -665,7 +694,7 @@ export default function NewRoutesPanel({
         onViaPickActiveChange(false);
         return;
       }
-      if (draft.points.length < 2) {
+      if (draftStops.length < 2) {
         onToast("Punkt pośredni wymaga co najmniej dwóch przystanków.");
         onViaPickActiveChange(false);
         return;
@@ -677,9 +706,9 @@ export default function NewRoutesPanel({
       }
       const legIndex =
         viaLegIndex === "auto"
-          ? nearestRouteLegIndex(draft.points, coordinate, draft.path).legIndex
+          ? nearestRouteLegIndex(routeStops(draft.points), coordinate, draft.path).legIndex
           : viaLegIndex;
-      if (legIndex < 0 || legIndex >= draft.points.length - 1) {
+      if (legIndex < 0 || legIndex >= draftStops.length - 1) {
         onToast("Wybierz prawidłowy odcinek między przystankami.");
         return;
       }
@@ -697,7 +726,7 @@ export default function NewRoutesPanel({
           // Within a leg the array is the planner's click order. Keeping it
           // here (and in the routing hook) prevents a stale road shape from
           // silently reversing several consecutively selected points.
-          viaPoints: orderRouteViaPoints(current.points, nextVias, draft.path, true),
+          viaPoints: orderRouteViaPoints(routeStops(current.points), nextVias, draft.path, true),
         };
       });
       // The first via also turns road routing back on if the planner had
@@ -707,12 +736,12 @@ export default function NewRoutesPanel({
       if (isEditing) setViaLegIndex("auto");
       onToast(
         (isEditing
-          ? `Przesunięto punkt pośredni OSRM na odcinek: ${draft.points[legIndex].name} → ${draft.points[legIndex + 1].name}.`
-          : `Dodano punkt pośredni OSRM na odcinku: ${draft.points[legIndex].name} → ${draft.points[legIndex + 1].name}. Nie jest przystankiem.`) +
+          ? `Przesunięto punkt pośredni OSRM na odcinek: ${draftStops[legIndex]?.name} → ${draftStops[legIndex + 1]?.name}.`
+          : `Dodano punkt pośredni OSRM na odcinku: ${draftStops[legIndex]?.name} → ${draftStops[legIndex + 1]?.name}. Nie jest przystankiem.`) +
           (!isEditing && !willReachLimit ? " Możesz wskazać kolejny punkt." : ""),
       );
     },
-    [draft, viaEditIndex, viaLegIndex, recalcWithRoad, onToast, onViaPickActiveChange],
+    [draft, draftStops, viaEditIndex, viaLegIndex, recalcWithRoad, onToast, onViaPickActiveChange],
   );
   const removeViaPoint = useCallback(
     (index: number) => {
@@ -721,7 +750,7 @@ export default function NewRoutesPanel({
         ...current,
         path: undefined,
         viaPoints: orderRouteViaPoints(
-          current.points,
+          routeStops(current.points),
           (current.viaPoints ?? []).filter((_, viaIndex) => viaIndex !== index),
           draft.path,
           true,
@@ -818,7 +847,39 @@ export default function NewRoutesPanel({
                     Math.abs(via.lon - draggedVertex[1]) < 1e-6,
                 )
               : -1;
-          if (stop === undefined && original && draft.points.length >= 2) {
+          if (stop === undefined && original && draftStops.length >= 2) {
+            const embeddedAnchorIndex =
+              draggedVertex && change.vertex !== undefined
+                ? draft.points.findIndex(
+                    (point) =>
+                      point.isStop === false &&
+                      Math.abs(point.lat - draggedVertex[0]) < 1e-6 &&
+                      Math.abs(point.lon - draggedVertex[1]) < 1e-6,
+                  )
+                : -1;
+            if (embeddedAnchorIndex >= 0) {
+              const anchorLegIndex =
+                routeStops(draft.points.slice(0, embeddedAnchorIndex)).length - 1;
+              const edgeAnchor = anchorLegIndex < 0 || anchorLegIndex >= draftStops.length - 1;
+              const dragVia = edgeAnchor ? undefined : { ...coordinate, legIndex: anchorLegIndex };
+              setDraft((current) => ({
+                ...current,
+                path,
+                points: current.points.map((point, index) =>
+                  index === embeddedAnchorIndex
+                    ? { ...point, lat: position[0], lon: position[1] }
+                    : point,
+                ),
+                viaPoints: (current.viaPoints ?? []).map((via, index) =>
+                  index === existingViaIndex && dragVia ? { ...via, ...dragVia } : via,
+                ),
+              }));
+              if (!manualGeometry) {
+                if (dragVia) recalc({ ...change, via: dragVia });
+                else recalc();
+              }
+              return;
+            }
             if (manualGeometry && existingViaIndex >= 0) {
               // Moving an existing anchor in freehand mode must move it with the
               // line. Otherwise the anchor validation would reject the manual path.
@@ -838,7 +899,11 @@ export default function NewRoutesPanel({
             if (!manualGeometry) {
               const canAddVia =
                 existingViaIndex >= 0 || (draft.viaPoints?.length ?? 0) < MAX_NEW_ROUTE_VIA_POINTS;
-              const { legIndex } = nearestRouteLegIndex(draft.points, coordinate, original);
+              const { legIndex } = nearestRouteLegIndex(
+                routeStops(draft.points),
+                coordinate,
+                original,
+              );
               if (canAddVia && legIndex >= 0) {
                 const dragVia = { ...coordinate, legIndex };
                 setDraft((current) => {
@@ -854,7 +919,12 @@ export default function NewRoutesPanel({
                   return {
                     ...current,
                     path,
-                    viaPoints: orderRouteViaPoints(current.points, viaPoints, original, true),
+                    viaPoints: orderRouteViaPoints(
+                      routeStops(current.points),
+                      viaPoints,
+                      original,
+                      true,
+                    ),
                   };
                 });
                 // The anchor is now part of the draft. Mark it on the adjustment
@@ -867,13 +937,23 @@ export default function NewRoutesPanel({
           // In freehand mode recalc is intentionally a no-op. The supplied path
           // is the user's geometry and must not be replaced by an OSRM result.
           recalc(change);
-          setDraft((current) => ({
-            ...current,
-            path,
-            points: current.points.map((p, i) =>
-              i === stop ? { ...p, lat: position[0], lon: position[1] } : p,
-            ),
-          }));
+          setDraft((current) => {
+            const stopSourceIndex =
+              stop === undefined
+                ? -1
+                : (current.points.flatMap((point, index) =>
+                    (point as { isStop?: boolean }).isStop === false ? [] : [index],
+                  )[stop] ?? -1);
+            return {
+              ...current,
+              path,
+              points: current.points.map((point, index) =>
+                index === stopSourceIndex
+                  ? { ...point, lat: position[0], lon: position[1] }
+                  : point,
+              ),
+            };
+          });
         },
       });
       return;
@@ -927,7 +1007,17 @@ export default function NewRoutesPanel({
       cancelled = true;
       controller.abort();
     };
-  }, [viewing, saved, onPreviewRoute, editing, draft, recalc, roadSnapped]);
+  }, [
+    viewing,
+    saved,
+    onPreviewRoute,
+    editing,
+    draft,
+    draftStops.length,
+    recalc,
+    roadSnapped,
+    roadMode,
+  ]);
 
   useEffect(() => {
     if (!editing || !pickActive || !isPlanner) return;
@@ -1025,33 +1115,38 @@ export default function NewRoutesPanel({
     setDraftId(crypto.randomUUID());
     reset();
     setUndo(null);
+    const geometry = normalizeRouteDraftGeometry(route.points, route.viaPoints ?? []);
     setDraft({
       path: route.path,
-      viaPoints: route.viaPoints ?? [],
+      viaPoints: sanitizeNewRouteViaPoints(geometry.viaPoints, routeStops(geometry.points).length),
       slug: route.slug,
       label: route.label,
       line: route.line,
       note: route.note,
-      points: route.points,
+      points: geometry.points,
     });
     setEditing(true);
     setSaved(null);
     setViewing(route);
     onPickActiveChange(window.matchMedia("(min-width: 768px)").matches);
-    if (!route.path && route.points.length >= 2) recalc();
+    if (!route.path && routeStops(geometry.points).length >= 2) recalc();
   };
 
   const startCopy = (route: NewRouteRecord) => {
     // Do not reuse `draftId` or `slug`: both identify the original draft/route.
     // A fresh id protects an existing local draft and a missing slug makes the
     // server create a new route instead of updating the source record.
+    const geometry = normalizeRouteDraftGeometry(route.points, route.viaPoints ?? []);
     const copy: Draft = {
       path: route.path?.map((point) => [...point] as [number, number]),
-      viaPoints: (route.viaPoints ?? []).map((via) => ({ ...via })),
+      viaPoints: sanitizeNewRouteViaPoints(
+        geometry.viaPoints,
+        routeStops(geometry.points).length,
+      ).map((via) => ({ ...via })),
       line: route.line,
       label: route.label,
       note: route.note,
-      points: route.points.map((point) => ({ ...point })),
+      points: geometry.points.map((point) => ({ ...point })),
     };
     setDraftId(crypto.randomUUID());
     reset();
@@ -1064,7 +1159,7 @@ export default function NewRoutesPanel({
     onPickActiveChange(false);
     onViaPickActiveChange(false);
     setViaLegIndex("auto");
-    if (!copy.path && copy.points.length >= 2) recalcWithRoad();
+    if (!copy.path && routeStops(copy.points).length >= 2) recalcWithRoad();
     onToast("Utworzono kopię jako nowy szkic. Oryginalna trasa pozostała bez zmian.");
   };
 
@@ -1178,6 +1273,16 @@ export default function NewRoutesPanel({
   };
 
   const removePoint = (index: number) => changeOrder(draft.points.filter((_, i) => i !== index));
+  const changeDraftStopOrder = (nextStops: typeof draftStops) => {
+    changeOrder(routeWithStopOrder(draft.points, nextStops));
+  };
+  const moveDraftStop = (fromIndex: number, toIndex: number) => {
+    if (!draftStops[fromIndex] || !draftStops[toIndex]) return;
+    const reordered = [...draftStops];
+    const [moved] = reordered.splice(fromIndex, 1);
+    reordered.splice(toIndex, 0, moved);
+    changeDraftStopOrder(reordered);
+  };
   const routes = load.state === "ready" ? load.routes : [];
   const currentPreview = viewing && previewRoute === viewing ? preview : null;
   const simulationPath = viewing?.path ?? currentPreview?.path ?? null;
@@ -1278,9 +1383,7 @@ export default function NewRoutesPanel({
                 <button
                   type="button"
                   data-testid="new-route-simulate"
-                  disabled={
-                    routing || viewing.points.length < 2 || (simulationPath?.length ?? 0) < 2
-                  }
+                  disabled={routing || viewingStops.length < 2 || (simulationPath?.length ?? 0) < 2}
                   title="Uruchom symulację trasy — to nie jest zatwierdzony rozkład jazdy"
                   onClick={() =>
                     onSimulateRoute({
@@ -1288,6 +1391,7 @@ export default function NewRoutesPanel({
                       label: viewing.label,
                       points: viewing.points,
                       path: simulationPath ?? undefined,
+                      viaPoints: viewing.viaPoints ?? [],
                     })
                   }
                   className="flex items-center gap-1 rounded-lg bg-brand px-2 py-1.5 text-2sm font-bold text-on-brand disabled:cursor-wait disabled:opacity-50"
@@ -1337,7 +1441,7 @@ export default function NewRoutesPanel({
             <dl className="mt-3 grid grid-cols-2 gap-2 text-tiny">
               <div>
                 <dt className="text-mute">Przystanki</dt>
-                <dd className="metric font-bold text-ink">{viewing.points.length}</dd>
+                <dd className="metric font-bold text-ink">{viewingStops.length}</dd>
               </div>
               <div>
                 <dt className="text-mute">Długość</dt>
@@ -1361,7 +1465,7 @@ export default function NewRoutesPanel({
 
           {/* Przystanki po kolei — to jest „jak przebiega trasa”. */}
           <ol className="rounded-xl border border-line bg-surface p-3 text-2sm">
-            {viewing.points.map((point, index) => (
+            {viewingStops.map((point, index) => (
               <li
                 key={`${point.name}-${index}`}
                 className={cn("flex items-start gap-2 py-1", point.sometimes && "opacity-65")}
@@ -1464,7 +1568,7 @@ export default function NewRoutesPanel({
             type="button"
             onClick={() => {
               reset();
-              if (!draft.points.length && !draft.line && !draft.note) backup.discard(draftId);
+              if (!draftStops.length && !draft.line && !draft.note) backup.discard(draftId);
               setEditing(false);
               setViewing(null);
               setSaved(null);
@@ -1502,8 +1606,7 @@ export default function NewRoutesPanel({
 
           <CopyGtfsCourse
             onCopy={({ line, stops, path }) => {
-              if (draft.points.length && !confirm("Zastąpić przystanki szkicu całym kursem?"))
-                return;
+              if (draftStops.length && !confirm("Zastąpić przystanki szkicu całym kursem?")) return;
               setDraft((d) => ({
                 ...d,
                 line: d.line || line,
@@ -1518,7 +1621,7 @@ export default function NewRoutesPanel({
               onToast(`Skopiowano ${stops.length} przystanków linii ${line}.`);
             }}
           />
-          {draft.points.length >= 2 && (
+          {draftStops.length >= 2 && (
             <button
               type="button"
               data-testid="new-route-reverse-stops"
@@ -1529,7 +1632,7 @@ export default function NewRoutesPanel({
               <RefreshCw className="h-4 w-4" /> Odwróć kolejność przystanków
             </button>
           )}
-          {!geometryEditor.active && draft.points.length >= 2 && (
+          {!geometryEditor.active && draftStops.length >= 2 && (
             <button
               type="button"
               data-testid="new-route-geometry-edit"
@@ -1700,9 +1803,9 @@ export default function NewRoutesPanel({
                 }
               >
                 <option value="auto">Automatycznie — według rzeczywistej trasy</option>
-                {draft.points.slice(0, -1).map((stop, index) => (
+                {draftStops.slice(0, -1).map((stop, index) => (
                   <option key={index} value={index}>
-                    {index + 1}. {stop.name} → {draft.points[index + 1].name}
+                    {index + 1}. {stop.name} → {draftStops[index + 1].name}
                   </option>
                 ))}
               </select>
@@ -1712,7 +1815,7 @@ export default function NewRoutesPanel({
               data-testid="new-route-via-pick-toggle"
               aria-pressed={viaPickActive}
               disabled={
-                draft.points.length < 2 ||
+                draftStops.length < 2 ||
                 (!viaPickActive &&
                   viaEditIndex === null &&
                   (draft.viaPoints ?? []).length >= MAX_NEW_ROUTE_VIA_POINTS)
@@ -1754,8 +1857,8 @@ export default function NewRoutesPanel({
             {(draft.viaPoints ?? []).length > 0 && (
               <ul className="grid gap-1.5">
                 {(draft.viaPoints ?? []).map((via, index) => {
-                  const start = draft.points[via.legIndex];
-                  const end = draft.points[via.legIndex + 1];
+                  const start = draftStops[via.legIndex];
+                  const end = draftStops[via.legIndex + 1];
                   return (
                     <li
                       key={`${via.legIndex}-${via.lat}-${via.lon}-${index}`}
@@ -1829,7 +1932,7 @@ export default function NewRoutesPanel({
             {pickActive ? "Zakończ zaznaczanie" : "Zaznacz przystanki na mapie"}
           </button>
           <p className="-mt-1 text-tiny text-mute">
-            Przystanki: {draft.points.length}. „Zacznij tutaj” i „Zakończ tutaj” skracają kurs do
+            Przystanki: {draftStops.length}. „Zacznij tutaj” i „Zakończ tutaj” skracają kurs do
             wskazanego przystanku.
           </p>
 
@@ -1838,7 +1941,7 @@ export default function NewRoutesPanel({
             odcinki na mapie i w PDF. Przeciągnij numer przystanku lub chwyć linię między
             przystankami, aby poprawić przebieg.
           </p>
-          {draft.points.length >= 2 && (
+          {draftStops.length >= 2 && (
             <button
               type="button"
               data-testid="new-route-edit-map"
@@ -1869,12 +1972,16 @@ export default function NewRoutesPanel({
               Cofnij zmianę
             </button>
           )}
-          {draft.points.length === 0 ? (
+          {draftStopEntries.length === 0 ? (
             <p className="text-tiny text-mute">
               Dodaj pierwszy przystanek z mapy lub wyszukiwarki.
             </p>
           ) : (
-            <StopTiles items={draft.points} onChange={changeOrder} testId="new-route-draft-point">
+            <StopTiles
+              items={draftStops}
+              onChange={changeDraftStopOrder}
+              testId="new-route-draft-point"
+            >
               {(point, index) => (
                 <>
                   {[-1, 1].map((delta) => (
@@ -1882,13 +1989,9 @@ export default function NewRoutesPanel({
                       key={delta}
                       className="p-2 disabled:opacity-30"
                       type="button"
-                      disabled={!draft.points[index + delta]}
+                      disabled={!draftStopEntries[index + delta]}
                       aria-label={delta < 0 ? "Przesuń wyżej" : "Przesuń niżej"}
-                      onClick={() => {
-                        const points = draft.points.slice();
-                        points.splice(index + delta, 0, ...points.splice(index, 1));
-                        changeOrder(points);
-                      }}
+                      onClick={() => moveDraftStop(index, index + delta)}
                     >
                       {delta < 0 ? "↑" : "↓"}
                     </button>
@@ -1896,7 +1999,7 @@ export default function NewRoutesPanel({
                   <button
                     type="button"
                     aria-label={`Usuń przystanek ${point.name}`}
-                    onClick={() => removePoint(index)}
+                    onClick={() => removePoint(draftStopEntries[index]?.sourceIndex ?? index)}
                     className="rounded-md p-1 text-mute hover:text-ink"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -1913,7 +2016,7 @@ export default function NewRoutesPanel({
                         setDraft((current) => ({
                           ...current,
                           points: current.points.map((candidate, pointIndex) =>
-                            pointIndex === index
+                            pointIndex === (draftStopEntries[index]?.sourceIndex ?? index)
                               ? { ...candidate, sometimes: !candidate.sometimes }
                               : candidate,
                           ),
@@ -1922,14 +2025,28 @@ export default function NewRoutesPanel({
                     />
                     {SOMETIMES_STOP_LABEL}
                   </label>
-                  {index > 0 && index < draft.points.length - 1 && (
+                  {index > 0 && index < draftStops.length - 1 && (
                     <div className="flex w-full justify-end gap-3 text-mini text-brand-ink">
-                      <button type="button" onClick={() => changeOrder(draft.points.slice(index))}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          changeOrder(
+                            draft.points.slice(draftStopEntries[index]?.sourceIndex ?? index),
+                          )
+                        }
+                      >
                         Zacznij tutaj
                       </button>
                       <button
                         type="button"
-                        onClick={() => changeOrder(draft.points.slice(0, index + 1))}
+                        onClick={() =>
+                          changeOrder(
+                            draft.points.slice(
+                              0,
+                              (draftStopEntries[index]?.sourceIndex ?? index) + 1,
+                            ),
+                          )
+                        }
                       >
                         Zakończ tutaj
                       </button>
@@ -1944,7 +2061,7 @@ export default function NewRoutesPanel({
             type="button"
             data-testid="save-local-route"
             className="rounded-lg bg-brand p-3 text-2sm font-bold text-on-brand disabled:opacity-50"
-            disabled={pending || saving || draft.points.length < 2 || !draft.line.trim()}
+            disabled={pending || saving || draftStops.length < 2 || !draft.line.trim()}
             onClick={() => {
               if (!local.save(draftId, draft)) {
                 onToast("Nie udało się zapisać trasy. Sprawdź wolne miejsce w przeglądarce.");
@@ -1998,7 +2115,7 @@ export default function NewRoutesPanel({
               <button
                 type="button"
                 onClick={() => void submit()}
-                disabled={pending || saving || draft.points.length < 2 || !draft.line.trim()}
+                disabled={pending || saving || draftStops.length < 2 || !draft.line.trim()}
                 data-testid="new-route-save"
                 className="flex items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-2sm font-extrabold text-on-brand disabled:opacity-45"
               >
@@ -2011,7 +2128,7 @@ export default function NewRoutesPanel({
               </button>
             </div>
           </details>
-          {draft.points.length < 2 && (
+          {draftStops.length < 2 && (
             <p className="text-tiny text-mute">Potrzebne są co najmniej dwa przystanki.</p>
           )}
         </div>
@@ -2021,59 +2138,65 @@ export default function NewRoutesPanel({
           {isPlanner && local.routes.length > 0 && (
             <section className="grid gap-2">
               <h3 className="font-bold text-2sm">Moje trasy · na urządzeniu</h3>
-              {local.routes.map(({ id, value }) => (
-                <div key={id} className="flex gap-2 rounded-xl border border-line p-2 text-2sm">
+              {local.routes.map(({ id, value }) => {
+                const stops = routeStops(value.points);
+                return (
+                  <div key={id} className="flex gap-2 rounded-xl border border-line p-2 text-2sm">
+                    <button
+                      type="button"
+                      className="flex-1 text-left font-bold text-brand-ink"
+                      onClick={() => {
+                        const newer = backup.records.find((x) => x.id === id);
+                        resume(id, newer?.value ?? value);
+                      }}
+                    >
+                      Edytuj · {value.line} · {stops.length} przyst.
+                      <br />
+                      {stops[0]?.name} → {stops.at(-1)?.name}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Usuń lokalną trasę"
+                      onClick={() => local.remove(id)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </section>
+          )}
+          {isPlanner &&
+            backup.records.map(({ id, value }) => {
+              const stops = routeStops(value.points);
+              return (
+                <div
+                  key={id}
+                  className="flex items-center gap-2 rounded-xl border border-line bg-surface p-2"
+                >
                   <button
                     type="button"
-                    className="flex-1 text-left font-bold text-brand-ink"
-                    onClick={() => {
-                      const newer = backup.records.find((x) => x.id === id);
-                      resume(id, newer?.value ?? value);
-                    }}
+                    className="min-w-0 flex-1 break-words p-2 text-left text-2sm font-bold text-brand-ink"
+                    onClick={() => resume(id, value)}
                   >
-                    Edytuj · {value.line} · {value.points.length} przyst.
+                    Wznów szkic · {value.line || "Bez nazwy"} · {stops.length} przyst.
                     <br />
-                    {value.points[0]?.name} → {value.points.at(-1)?.name}
+                    {stops[0]?.name} → {stops.at(-1)?.name}
                   </button>
                   <button
                     type="button"
-                    aria-label="Usuń lokalną trasę"
-                    onClick={() => local.remove(id)}
+                    aria-label="Usuń lokalny szkic"
+                    className="p-2"
+                    onClick={() => {
+                      if (confirm("Usunąć szkic z urządzenia? Nie zmieni to opublikowanej trasy."))
+                        backup.discard(id);
+                    }}
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
-              ))}
-            </section>
-          )}
-          {isPlanner &&
-            backup.records.map(({ id, value }) => (
-              <div
-                key={id}
-                className="flex items-center gap-2 rounded-xl border border-line bg-surface p-2"
-              >
-                <button
-                  type="button"
-                  className="min-w-0 flex-1 break-words p-2 text-left text-2sm font-bold text-brand-ink"
-                  onClick={() => resume(id, value)}
-                >
-                  Wznów szkic · {value.line || "Bez nazwy"} · {value.points.length} przyst.
-                  <br />
-                  {value.points[0]?.name} → {value.points.at(-1)?.name}
-                </button>
-                <button
-                  type="button"
-                  aria-label="Usuń lokalny szkic"
-                  className="p-2"
-                  onClick={() => {
-                    if (confirm("Usunąć szkic z urządzenia? Nie zmieni to opublikowanej trasy."))
-                      backup.discard(id);
-                  }}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           {isPlanner && showKey && (
             <label className="grid gap-1 rounded-xl border border-line bg-surface p-3 text-tiny font-bold text-ink">
               Klucz planisty do usuwania

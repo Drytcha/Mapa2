@@ -6,7 +6,7 @@ import NewRoutesPanel from "../src/components/NewRoutesPanel";
 import type { LineRouteEditorMapState } from "../src/components/MapView";
 import CourseNavigationHud from "../src/components/CourseNavigationHud";
 import { NEW_ROUTE_POINT_EVENT, NEW_ROUTE_VIA_POINT_EVENT } from "../src/lib/newRoutes";
-import { buildRouteBetweenPoints } from "../src/lib/newRouteGeometry";
+import { buildRouteBetweenPoints, normalizeRouteDraftGeometry } from "../src/lib/newRouteGeometry";
 import { routeSegmentViaOsrm } from "../src/lib/routeEditorGeometry";
 import { buildCourseNavRoute, evaluateCourseNavigation } from "../src/lib/courseNavigation";
 vi.mock("../src/lib/engine/gtfsStore", () => ({
@@ -304,6 +304,180 @@ test("saved new-route previews route through non-stop via points but return only
   }
 });
 
+test("mixed stops and embedded geometry anchors survive routing without duplicates", async () => {
+  const a = { name: "A", lat: 50, lon: 16, stopId: "A" };
+  const b = { name: "B", lat: 50, lon: 16.02, stopId: "B" };
+  const c = { name: "C", lat: 50.01, lon: 16.02, stopId: "C" };
+  const embeddedV = { name: "V", lat: 50.005, lon: 16.005, isStop: false as const };
+  const embeddedW = { name: "W", lat: 50.005, lon: 16.015, isStop: false as const };
+  const input = [a, embeddedV, b, embeddedW, c];
+  const newVia = { lat: 50.002, lon: 16.002, legIndex: 0 };
+  const osrm = vi.fn(async (inputUrl: string) => {
+    const coordinates = inputUrl
+      .split("/driving/")[1]
+      .split("?")[0]
+      .split(";")
+      .map((coordinate) => coordinate.split(",").map(Number));
+    return Response.json({
+      code: "Ok",
+      routes: [{ geometry: { coordinates } }],
+    });
+  });
+  vi.stubGlobal("fetch", osrm);
+  try {
+    const built = await buildRouteBetweenPoints(input, undefined, [
+      { lat: embeddedV.lat, lon: embeddedV.lon, legIndex: 0 },
+      newVia,
+    ]);
+    const requested = osrm.mock.calls[0]?.[0].split("/driving/")[1].split("?")[0];
+    expect(requested).toBe(
+      "16.000000,50.000000;16.005000,50.005000;16.002000,50.002000;16.020000,50.000000;16.015000,50.005000;16.020000,50.010000",
+    );
+    expect(built.points.map((point) => point.name)).toEqual(["A", "B", "C"]);
+    expect(built.path).toContainEqual([50.005, 16.005]);
+    expect(built.path).toContainEqual([50.002, 16.002]);
+    expect(built.path).toContainEqual([50.005, 16.015]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("mixed draft anchors use the existing viaPoints format without adding stops", () => {
+  const a = { name: "A", lat: 50, lon: 16, stopId: "A" };
+  const b = { name: "B", lat: 50, lon: 16.02, stopId: "B" };
+  const c = { name: "C", lat: 50.01, lon: 16.02, stopId: "C" };
+  const embeddedV = { name: "V", lat: 50.005, lon: 16.005, isStop: false as const };
+  const embeddedW = { name: "W", lat: 50.005, lon: 16.015, isStop: false as const };
+  const separateVia = { lat: 50.002, lon: 16.002, legIndex: 0 };
+  const normalized = normalizeRouteDraftGeometry([a, embeddedV, b, embeddedW, c], [separateVia]);
+  expect(normalized.points.map((point) => point.name)).toEqual(["A", "B", "C"]);
+  expect(normalized.viaPoints).toHaveLength(3);
+  expect(normalized.viaPoints).toEqual(
+    expect.arrayContaining([
+      { lat: embeddedV.lat, lon: embeddedV.lon, legIndex: 0 },
+      { lat: embeddedW.lat, lon: embeddedW.lon, legIndex: 1 },
+      separateVia,
+    ]),
+  );
+
+  const ordinary = normalizeRouteDraftGeometry([a, b], [separateVia]);
+  expect(ordinary.points).toEqual([a, b]);
+  expect(ordinary.viaPoints).toEqual([separateVia]);
+
+  const edgeAnchors = normalizeRouteDraftGeometry([embeddedV, a, b], [separateVia]);
+  expect(edgeAnchors.points).toHaveLength(3);
+  expect(edgeAnchors.viaPoints).toEqual([separateVia]);
+});
+
+test("New Routes tiles reorder real stops without dropping edge anchors", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("React", React);
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.stubGlobal("fetch", async () => Response.json({ routes: [], ok: true }));
+  const storageKey = "mapa2:local-routes:v1:public:mixed-tiles";
+  const points = [
+    { name: "leading", lat: 49.99, lon: 15.99, isStop: false },
+    { name: "A", lat: 50, lon: 16, stopId: "A" },
+    { name: "internal", lat: 50.001, lon: 16.005, isStop: false },
+    { name: "B", lat: 50, lon: 16.01, stopId: "B" },
+    { name: "C", lat: 50.01, lon: 16.02, stopId: "C" },
+    { name: "trailing", lat: 50.02, lon: 16.03, isStop: false },
+  ];
+  const originalPath = points.map((point) => [point.lat, point.lon] as [number, number]);
+  localStorage.setItem(
+    storageKey,
+    JSON.stringify({
+      line: "30",
+      note: "",
+      points,
+      viaPoints: [],
+      path: originalPath,
+    }),
+  );
+  const preview = vi.fn();
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  try {
+    await act(async () =>
+      root.render(
+        React.createElement(NewRoutesPanel, {
+          basePath: "/",
+          isPlanner: true,
+          pickActive: false,
+          onEditMap: () => {},
+          onPickActiveChange: () => {},
+          onToast: () => {},
+          onPreviewRoute: preview,
+        }),
+      ),
+    );
+    const edit = Array.from(el.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Edytuj · 30"),
+    );
+    expect(edit).toBeDefined();
+    await act(async () => edit?.click());
+    const moveUp = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('[aria-label="Przesuń wyżej"]'),
+    ).find((button) => !button.disabled);
+    expect(moveUp).toBeDefined();
+    await act(async () => moveUp?.click());
+    const latest = preview.mock.lastCall?.[0];
+    expect(latest.points.map((point: { name: string }) => point.name)).toEqual([
+      "leading",
+      "B",
+      "A",
+      "C",
+      "trailing",
+    ]);
+    expect(
+      latest.points.filter((point: { isStop?: boolean }) => point.isStop !== false),
+    ).toHaveLength(3);
+    expect(
+      latest.points.filter((point: { isStop?: boolean }) => point.isStop === false),
+    ).toHaveLength(2);
+    expect(latest.viaPoints).toHaveLength(1);
+
+    const movedLeading: [number, number] = [49.98, 15.98];
+    const adjustedPath = [movedLeading, ...originalPath.slice(1)];
+    await act(async () =>
+      latest.onAdjust({
+        vertex: 0,
+        original: originalPath,
+        position: movedLeading,
+        path: adjustedPath,
+      }),
+    );
+    const adjusted = preview.mock.lastCall?.[0];
+    expect(adjusted.points[0]).toMatchObject({
+      name: "leading",
+      lat: movedLeading[0],
+      lon: movedLeading[1],
+      isStop: false,
+    });
+    expect(
+      adjusted.points.filter((point: { isStop?: boolean }) => point.isStop === false),
+    ).toHaveLength(2);
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+    localStorage.removeItem(storageKey);
+    vi.unstubAllGlobals();
+  }
+});
+
+test("degenerate mixed routes keep anchors between duplicate stops", async () => {
+  const a = { name: "A", lat: 50, lon: 16 };
+  const anchor = { name: "V", lat: 50.001, lon: 16.001, isStop: false as const };
+  const built = await buildRouteBetweenPoints([a, anchor, { ...a }]);
+  expect(built.points).toHaveLength(1);
+  expect(built.path).toEqual([
+    [50, 16],
+    [50.001, 16.001],
+    [50, 16],
+  ]);
+});
+
 test("route building dedupes consecutive stops and remaps via legs", async () => {
   const a = { name: "A", lat: 50, lon: 16, stopId: "A" };
   const b = { name: "B", lat: 50.01, lon: 16.01, stopId: "B" };
@@ -405,6 +579,7 @@ test("a regular viewer can start a simulation for an unapproved new route", asyn
             [50.755, 16.255],
             [50.76, 16.26],
           ],
+          viaPoints: [{ lat: 50.755, lon: 16.255, legIndex: 0 }],
           sortOrder: 0,
           createdAt: 1,
           updatedAt: 1,
@@ -448,6 +623,7 @@ test("a regular viewer can start a simulation for an unapproved new route", asyn
           [50.755, 16.255],
           [50.76, 16.26],
         ],
+        viaPoints: [{ lat: 50.755, lon: 16.255, legIndex: 0 }],
       }),
     );
   } finally {
@@ -797,6 +973,120 @@ test("Leaflet: drag a segment, move a stop and cancel without committing", async
     pointer("pointercancel", 300, 240);
     expect(commit).toHaveBeenCalledTimes(2);
     expect(map.dragging.enabled()).toBe(true);
+  } finally {
+    detach();
+    map.remove();
+    el.remove();
+  }
+});
+
+test("Leaflet: mixed stops keep raw drag indexes and geometry anchors stay geometry", async () => {
+  const L = await import("leaflet");
+  const { bindRouteDrag } = await import("../src/lib/routeDrag");
+  const el = document.createElement("div");
+  document.body.append(el);
+  Object.assign(el, { setPointerCapture: () => {}, hasPointerCapture: () => false });
+  Object.defineProperties(el, { clientWidth: { value: 600 }, clientHeight: { value: 400 } });
+  const map = L.map(el).setView([50, 16.02], 15);
+  map.createPane("lineEditor");
+  map.createPane("lineEditorHandles");
+  const path: [number, number][] = [
+    [50, 16],
+    [50.001, 16.005],
+    [50, 16.02],
+    [50.001, 16.025],
+    [50, 16.03],
+    [50.001, 16.035],
+    [50, 16.04],
+  ];
+  const stops = path.map(([lat, lon], index) => ({
+    lat,
+    lon,
+    isStop: index === 1 || index === 3 || index === 5 ? (false as const) : undefined,
+  }));
+  const commit = vi.fn();
+  const detach = bindRouteDrag(L, map, path, stops, commit);
+  function pointer(type: string, point: [number, number], dy = 0) {
+    const screen = map.latLngToContainerPoint(point);
+    const event = new MouseEvent(type, {
+      clientX: screen.x,
+      clientY: screen.y + dy,
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.assign(event, { pointerId: 1, isPrimary: true, pointerType: "mouse" });
+    el.dispatchEvent(event);
+  }
+  try {
+    pointer("pointerdown", path[2]);
+    pointer("pointermove", path[2], 20);
+    pointer("pointerup", path[2], 20);
+    expect(commit.mock.calls[0][0].stop).toBe(2);
+    expect(commit.mock.calls[0][0].path).toHaveLength(path.length);
+    expect(commit.mock.calls[0][0].original).toEqual(path);
+
+    pointer("pointerdown", path[1]);
+    pointer("pointermove", path[1], 20);
+    pointer("pointerup", path[1], 20);
+    expect(commit.mock.calls[1][0].stop).toBeUndefined();
+    expect(commit.mock.calls[1][0].path).toHaveLength(path.length);
+  } finally {
+    detach();
+    map.remove();
+    el.remove();
+  }
+});
+
+test("Leaflet: real route ends stay draggable when geometry anchors are at the raw edges", async () => {
+  const L = await import("leaflet");
+  const { bindRouteDrag } = await import("../src/lib/routeDrag");
+  const el = document.createElement("div");
+  document.body.append(el);
+  Object.assign(el, { setPointerCapture: () => {}, hasPointerCapture: () => false });
+  Object.defineProperties(el, { clientWidth: { value: 600 }, clientHeight: { value: 400 } });
+  const map = L.map(el).setView([50.002, 16.015], 15);
+  map.createPane("lineEditor");
+  map.createPane("lineEditorHandles");
+  const path: [number, number][] = [
+    [50, 16],
+    [50.001, 16.005],
+    [50.002, 16.01],
+    [50.003, 16.015],
+    [50.004, 16.02],
+    [50.005, 16.025],
+  ];
+  const stops = path.map(([lat, lon], index) => ({
+    lat,
+    lon,
+    isStop: index === 0 || index === 2 || index === 5 ? (false as const) : undefined,
+  }));
+  const commit = vi.fn();
+  const detach = bindRouteDrag(L, map, path, stops, commit);
+  const drag = (index: number) => {
+    const point = path[index];
+    const screen = map.latLngToContainerPoint(point);
+    const event = (type: string, dy = 0) => {
+      const pointer = new MouseEvent(type, {
+        clientX: screen.x,
+        clientY: screen.y + dy,
+        bubbles: true,
+        cancelable: true,
+      });
+      Object.assign(pointer, { pointerId: 1, isPrimary: true, pointerType: "mouse" });
+      el.dispatchEvent(pointer);
+    };
+    event("pointerdown");
+    event("pointermove", 20);
+    event("pointerup", 20);
+  };
+  try {
+    drag(1);
+    expect(commit.mock.calls[0][0]).toMatchObject({ stop: 1, vertex: 1 });
+    expect(commit.mock.calls[0][0].path).toHaveLength(path.length);
+
+    drag(4);
+    expect(commit.mock.calls[1][0]).toMatchObject({ stop: 4, vertex: 4 });
+    expect(commit.mock.calls[1][0].path).toHaveLength(path.length);
   } finally {
     detach();
     map.remove();

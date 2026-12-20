@@ -19,6 +19,7 @@ import { escapeHtml } from "@/lib/core/text";
 import { createDarkTileLayer } from "@/lib/mapTiles";
 import { TILES } from "@/lib/services";
 import { isWaypointSet } from "@/lib/data";
+import { routeStops } from "@/lib/routePointModel";
 import { buildBusMarker } from "@/lib/busMarker";
 import {
   BusMotionInterpolator,
@@ -141,6 +142,7 @@ export interface KursowkaShapeOverlay {
     lon: number;
     sequence?: number;
     sometimes?: boolean;
+    isStop?: boolean;
     onRequest?: boolean;
   }>;
   /** Separate, unnumbered routing anchors; they are not bus stops. */
@@ -396,7 +398,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
 ) {
   const stopAnchors = useMemo(() => {
     if (!kursowkaOverlay?.liveVehicleId || !kursowkaOverlay.polylines[0]) return null;
-    return routeStopAnchors(kursowkaOverlay.polylines[0], kursowkaOverlay.stops);
+    return routeStopAnchors(kursowkaOverlay.polylines[0], routeStops(kursowkaOverlay.stops));
   }, [kursowkaOverlay]);
   const indexedLiveRoutes = useMemo<ReadonlyMap<string, IndexedRoutePolyline>>(() => {
     const map = new Map<string, IndexedRoutePolyline>();
@@ -578,7 +580,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         ? courseStops
             .slice(0, targetStopIndex + 1)
             .map((stop): [number, number] => [stop.lat, stop.lon])
-        : overlay.stops.map((stop): [number, number] => [stop.lat, stop.lon]);
+        : routeStops(overlay.stops).map((stop): [number, number] => [stop.lat, stop.lon]);
     const allCoords: [number, number][] =
       targetPath && targetPath.length >= 2
         ? targetPath
@@ -891,7 +893,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     const darkTiles = mapStyle === "dark" || mapStyle === "satellite";
     const main = darkTiles ? "#d7f36e" : MAIN_ROUTE_COLOR;
     const casing = darkTiles ? "#0a1712" : "#ffffff";
-    const routeSegments = splitRouteBySometimesStops(route.coords, waypoints);
+    const routeSegments = splitRouteBySometimesStops(route.coords, routeStops(waypoints));
 
     L.polyline(route.coords, {
       color: casing,
@@ -914,6 +916,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         opacity: SOMETIMES_ROUTE_OPACITY,
         lineCap: "round",
         lineJoin: "round",
+        pane: "kursowkaUnderlay",
         interactive: false,
       }).addTo(group);
     }
@@ -1021,7 +1024,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       if (suppressClick) return;
       lineClickRef.current([event.latlng.lat, event.latlng.lng]);
     });
-    hitArea.bindTooltip("Przeciągnij lub kliknij, aby dodać punkt pośredni", {
+    hitArea.bindTooltip("Przeciągnij lub kliknij, aby dodać punkt geometrii", {
       sticky: true,
       direction: "top",
       className: "waypoint-tooltip waypoint-tooltip--hint",
@@ -1066,22 +1069,19 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     // Przystanek obsługiwany tylko wybranymi kursami wyznacza wariant przejazdu.
     // Taki wariant jest dodatkowym, mniej wyrazistym podkładem; pełna trasa
     // standardowa pozostaje nad nim z kolorem głównym i pełnym kryciem.
-    const hasSometimesStop = kursowkaOverlay.stops.some((stop) => stop.sometimes === true);
-    const lineOpacity = targetDimmed
-      ? 0.28
-      : approximate
-        ? 0.72
-        : hasSometimesStop
-          ? SOMETIMES_ROUTE_OPACITY
-          : 0.96;
-    const casingOpacity = targetDimmed ? 0.35 : hasSometimesStop ? 0.8 : 0.85;
-    // Leaflet panele mają własny z-index, więc kolejność `.addTo()` nie wystarcza.
-    // Ten panel jest poniżej domyślnej warstwy aktywnej trasy (400).
-    const overlayPane = hasSometimesStop ? "kursowkaUnderlay" : "kursowka";
+    const serviceStops = routeStops(kursowkaOverlay.stops);
+    const hasSometimesStop = serviceStops.some((stop) => stop.sometimes === true);
+    // `sometimes` describes stop service, not a reason to dim the complete
+    // course. Only the additional underlay uses the secondary opacity.
+    const lineOpacity = targetDimmed ? 0.28 : approximate ? 0.72 : 0.96;
+    const casingOpacity = targetDimmed ? 0.35 : 0.85;
+    // Main geometry always stays in the upper pane; only the sometimes
+    // underlay is placed below it. Other line variants keep their own colors.
+    const overlayPane = "kursowka";
     const drawable = kursowkaOverlay.polylines.filter((line) => line.length >= 2);
     const sometimesSegments =
       hasSometimesStop && !kursowkaOverlay.strokeStyles && drawable.length === 1
-        ? splitRouteBySometimesStops(drawable[0], kursowkaOverlay.stops)
+        ? splitRouteBySometimesStops(drawable[0], serviceStops)
         : null;
 
     // Pass 1: every white casing. Pass 2: selected-course underlays followed by
@@ -1119,7 +1119,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
             opacity: Math.min(opacity, SOMETIMES_ROUTE_OPACITY),
             lineCap: "round",
             lineJoin: "round",
-            pane: overlayPane,
+            pane: "kursowkaUnderlay",
             interactive: false,
           }).addTo(group);
         }
@@ -1222,10 +1222,10 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     }
     // Podgląd całej linii / brygady: numerowane kółka przystanków 1, 2, 3… z nazwą po najechaniu.
     if (!kursowkaOverlay.course && !kursowkaOverlay.liveVehicleId) {
-      kursowkaOverlay.stops.forEach((stop, index) => {
+      serviceStops.forEach((stop, index) => {
         const stopNum = index + 1;
         const isFirst = index === 0;
-        const isLast = index === kursowkaOverlay.stops.length - 1;
+        const isLast = index === serviceStops.length - 1;
         const sometimes = stop.sometimes === true;
         L.circleMarker([stop.lat, stop.lon], {
           pane: "courseStops",
@@ -1310,7 +1310,9 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       group.clearLayers();
       if (!kursowkaOverlay) return;
 
-      const stops = kursowkaOverlay.course ? kursowkaOverlay.course.stops : kursowkaOverlay.stops;
+      const stops = kursowkaOverlay.course
+        ? kursowkaOverlay.course.stops
+        : routeStops(kursowkaOverlay.stops);
       const offsets = getStopNumberBadgeOffsets(
         stops.map((stop) => {
           const point = map.latLngToContainerPoint([stop.lat, stop.lon]);
@@ -1479,7 +1481,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       drawNav(courseNavProgress.passed, pastRouteColor(theme === "dark"), 6);
       drawNav(courseNavProgress.remaining, FUTURE_ROUTE_COLOR, 6);
 
-      const stopsToMark = overlay.course ? overlay.course.stops : overlay.stops;
+      const stopsToMark = overlay.course ? overlay.course.stops : routeStops(overlay.stops);
       for (
         let idx = 0;
         idx < Math.min(courseNavProgress.passedStopCount, stopsToMark.length);
@@ -1508,7 +1510,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     const nextSequence = bus?.upcomingStops[0]?.sequence;
     const adjustedSequence =
       nextSequence == null ? undefined : nextSequence + (overlay.liveSequenceOffset ?? 0);
-    overlay.stops.forEach((stop, idx) => {
+    routeStops(overlay.stops).forEach((stop, idx) => {
       const stopNum = idx + 1;
       const status = liveStopProgress(stop.sequence, adjustedSequence);
       const fillColor =
@@ -1541,7 +1543,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     });
 
     const path = overlay.polylines[0];
-    const range = stopSegmentRange(overlay.stops, stopAnchors, adjustedSequence);
+    const serviceStops = routeStops(overlay.stops);
+    const range = stopSegmentRange(serviceStops, stopAnchors, adjustedSequence);
     const options = {
       nearIndex: routeDoneIndexRef.current.get(vehicleId) ?? null,
       ...(range ?? {}),
@@ -1550,7 +1553,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     const stopSplit =
       gpsSplit || overlay.estimated
         ? null
-        : splitRouteAtLastPassedStop(path, overlay.stops, adjustedSequence, {
+        : splitRouteAtLastPassedStop(path, serviceStops, adjustedSequence, {
             nearIndex: range?.minIndex ?? options.nearIndex,
           });
     const split = gpsSplit ?? stopSplit;
@@ -2269,11 +2272,15 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       ).addTo(group);
     }
 
-    waypoints.forEach((waypoint, index) => {
+    const stops = routeStops(waypoints);
+    const stopIndexes = new Map(stops.map((point, index) => [point.id, index]));
+    waypoints.forEach((waypoint) => {
       if (!isWaypointSet(waypoint)) return;
-      const isStart = index === 0;
-      const isEnd = index === waypoints.length - 1;
-      const label = isStart ? "A" : isEnd ? "B" : String(index);
+      const geometryOnly = waypoint.isStop === false;
+      const stopIndex = stopIndexes.get(waypoint.id);
+      const isStart = !geometryOnly && stopIndex === 0;
+      const isEnd = !geometryOnly && stopIndex === stops.length - 1;
+      const label = geometryOnly ? "+" : isStart ? "A" : isEnd ? "B" : String(stopIndex);
       const modifier = isStart ? "start" : isEnd ? "end" : "via";
       const icon = L.divIcon({
         className: "pin-wrap",
@@ -2286,15 +2293,18 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         draggable: true,
         autoPan: true,
         riseOnHover: true,
-        zIndexOffset: isStart || isEnd ? 600 : 400,
-        title: waypoint.label,
+        zIndexOffset: geometryOnly ? 300 : isStart || isEnd ? 600 : 400,
+        title: geometryOnly ? "Punkt geometrii — nie jest przystankiem" : waypoint.label,
       });
-      marker.bindTooltip(escapeHtml(waypoint.short), {
-        permanent: isStart || isEnd || waypoints.length <= 6,
-        direction: "bottom",
-        offset: [0, isStart || isEnd ? 18 : 14],
-        className: "waypoint-tooltip",
-      });
+      marker.bindTooltip(
+        geometryOnly ? "Punkt geometrii<br>Nie jest przystankiem" : escapeHtml(waypoint.short),
+        {
+          permanent: !geometryOnly && (isStart || isEnd || stops.length <= 6),
+          direction: "bottom",
+          offset: [0, isStart || isEnd ? 18 : 14],
+          className: "waypoint-tooltip",
+        },
+      );
       marker.on("dragend", () => {
         const position = marker.getLatLng();
         dragRef.current(waypoint.id, position.lat, position.lng);

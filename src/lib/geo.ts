@@ -190,17 +190,38 @@ export function nearestCoordIndex(coords: [number, number][], point: [number, nu
   return best;
 }
 
-/** Returns a zero-based slot between intermediate points (0 = before first via). */
+/**
+ * Returns the raw-array insertion index between the first and last real stops.
+ * Geometry anchors remain in this routing sequence: filtering them here would
+ * put a newly inserted point on the wrong OSRM leg.
+ */
+export function routeInsertionIndex(
+  route: RouteData,
+  waypoints: Waypoint[],
+  point: [number, number],
+): number {
+  if (!waypoints.length) return 0;
+  const clickedIndex = nearestCoordIndex(route.coords, point);
+  const firstStop = waypoints.findIndex((waypoint) => waypoint.isStop !== false);
+  let lastStop = waypoints.length - 1;
+  while (lastStop >= 0 && waypoints[lastStop].isStop === false) lastStop -= 1;
+  if (firstStop < 0 || lastStop <= firstStop) {
+    return Math.min(firstStop + 1, waypoints.length);
+  }
+  const internal = waypoints.slice(firstStop + 1, lastStop);
+  const before = internal.filter(
+    (waypoint) => nearestCoordIndex(route.coords, [waypoint.lat, waypoint.lon]) < clickedIndex,
+  ).length;
+  return Math.min(firstStop + 1 + before, lastStop);
+}
+
+/** Returns the legacy zero-based slot; adding one gives the raw insertion index. */
 export function insertionSlot(
   route: RouteData,
   waypoints: Waypoint[],
   point: [number, number],
 ): number {
-  const clickedIndex = nearestCoordIndex(route.coords, point);
-  const internal = waypoints.slice(1, -1);
-  return internal.filter(
-    (waypoint) => nearestCoordIndex(route.coords, [waypoint.lat, waypoint.lon]) < clickedIndex,
-  ).length;
+  return Math.max(0, routeInsertionIndex(route, waypoints, point) - 1);
 }
 
 export function pointAtProgress(route: RouteData, progress: number): [number, number] {
@@ -546,7 +567,9 @@ async function requestOsrm(
   avoid: AvoidOptions,
   signal?: AbortSignal,
 ): Promise<RouteData> {
-  const labels = waypoints.map((point) => point.short);
+  const labels = waypoints.map((point) =>
+    point.isStop === false ? "punkt geometrii" : point.short,
+  );
   const coords = waypoints
     .map((point) => `${point.lon.toFixed(6)},${point.lat.toFixed(6)}`)
     .join(";");
@@ -611,13 +634,18 @@ export function splitWaypointBatches(waypoints: Waypoint[], size = 20): Waypoint
 export function buildFallbackRoute(waypoints: Waypoint[]): RouteData {
   const coords: [number, number][] = waypoints.map((point) => [point.lat, point.lon]);
   const distance = sumDistance(coords);
+  const legs = waypoints.slice(0, -1).map((_, index) => {
+    const legDistance = haversine(coords[index], coords[index + 1]);
+    return { distance: legDistance, duration: legDistance / 22 };
+  });
   return {
     coords,
     distance,
     duration: distance / 22,
     steps: [],
+    legs,
     engine: "demo",
-    labels: waypoints.map((point) => point.short),
+    labels: waypoints.map((point) => (point.isStop === false ? "punkt geometrii" : point.short)),
     warnings: ["Schemat punktów, nie wyznaczona trasa drogowa. Poczekaj na OSRM."],
   };
 }
@@ -638,7 +666,7 @@ export async function fetchRoute(options: {
     steps: [],
     legs: [],
     engine: "osrm",
-    labels: waypoints.map((point) => point.short),
+    labels: waypoints.map((point) => (point.isStop === false ? "punkt geometrii" : point.short)),
     warnings: [],
   };
   let legOffset = 0;
