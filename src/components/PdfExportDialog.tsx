@@ -15,6 +15,13 @@ import {
   getPdfLayout,
   type PdfOptions,
 } from "../lib/printLayout";
+import {
+  MAIN_ROUTE_COLOR,
+  SOMETIMES_ROUTE_COLOR,
+  SOMETIMES_ROUTE_OPACITY,
+  VARIANT_ROUTE_DASH_ARRAY,
+  deriveFallbackVariantBranches,
+} from "../lib/sometimesRouteSegments";
 import type { BrigadeInfo, ProfileMetrics, RouteData, VehicleId, Waypoint } from "../lib/types";
 
 const PRINT_BRAND_KEY = "mapplaner.print-brand.v1";
@@ -74,15 +81,28 @@ export default function PdfExportDialog({
   const assignedWaypoints = useMemo(() => waypoints.filter(isWaypointSet), [waypoints]);
   const activeWaypoints = useMemo(() => routeStops(assignedWaypoints), [assignedWaypoints]);
   const geometryWaypoints = useMemo(() => routeVias(assignedWaypoints), [assignedWaypoints]);
+  const variantBranches = useMemo(() => {
+    const explicit = (route.variantBranches ?? []).filter(
+      (branch) => !branch.overlapsMainOnly && branch.path.length >= 2,
+    );
+    if (route.variantBranches !== undefined) return explicit;
+    if (route.coords.length >= 2 && activeWaypoints.some((stop) => stop.sometimes === true)) {
+      return deriveFallbackVariantBranches(route.coords, activeWaypoints, route.coords).filter(
+        (branch) => !branch.overlapsMainOnly && branch.path.length >= 2,
+      );
+    }
+    return [];
+  }, [route.variantBranches, route.coords, activeWaypoints]);
   const coordinates = useMemo<[number, number][]>(() => {
     const list: [number, number][] = [
       ...route.coords,
+      ...variantBranches.flatMap((branch) => branch.path),
       ...assignedWaypoints.map((p) => [p.lat, p.lon] as [number, number]),
     ];
     return list.length
       ? list
       : [WALBRZYCH_CENTER, [WALBRZYCH_CENTER[0] + 0.01, WALBRZYCH_CENTER[1] + 0.01]];
-  }, [route.coords, assignedWaypoints]);
+  }, [route.coords, variantBranches, assignedWaypoints]);
   const layout = useMemo(() => getPdfLayout(options, coordinates), [options, coordinates]);
   const preview = useMemo(() => {
     const h = (230 * layout.map.height) / layout.map.width;
@@ -91,8 +111,12 @@ export default function PdfExportDialog({
       height: Math.max(90, h),
       projection: p,
       points: route.coords.map((coord) => p.toPoint(coord).join(",")).join(" "),
+      variantPolylines: variantBranches.map((branch) => ({
+        id: branch.id,
+        points: branch.path.map((coord) => p.toPoint(coord).join(",")).join(" "),
+      })),
     };
-  }, [coordinates, layout, route.coords]);
+  }, [coordinates, layout, route.coords, variantBranches]);
   const patch = (next: Partial<PdfOptions>) => {
     setOptions((current) => {
       const updated = { ...current, ...next };
@@ -211,29 +235,57 @@ export default function PdfExportDialog({
                   }
                   preserveAspectRatio="xMidYMid meet"
                 >
-                  <polyline
-                    points={preview.points}
-                    fill="none"
-                    stroke="#ffffff"
-                    strokeWidth="4"
-                    strokeLinejoin="round"
-                  />
-                  <polyline
-                    points={preview.points}
-                    fill="none"
-                    stroke="#0d4f3b"
-                    strokeWidth="2"
-                    strokeLinejoin="round"
-                  />
+                  {route.coords.length >= 2 && (
+                    <polyline
+                      points={preview.points}
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeWidth="4"
+                      strokeLinejoin="round"
+                    />
+                  )}
+                  {preview.variantPolylines.map((branch) => (
+                    <polyline
+                      key={branch.id}
+                      points={branch.points}
+                      fill="none"
+                      stroke={SOMETIMES_ROUTE_COLOR}
+                      strokeOpacity={SOMETIMES_ROUTE_OPACITY}
+                      strokeWidth="1.8"
+                      strokeDasharray={VARIANT_ROUTE_DASH_ARRAY}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  ))}
+                  {route.coords.length >= 2 && (
+                    <polyline
+                      points={preview.points}
+                      fill="none"
+                      stroke={MAIN_ROUTE_COLOR}
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
                   {activeWaypoints.map((point, index) => {
                     const [x, y] = preview.projection.toPoint([point.lat, point.lon]);
+                    const isStart = index === 0;
+                    const isEnd = index === activeWaypoints.length - 1;
                     return (
                       <circle
                         key={point.id}
                         cx={x}
                         cy={y}
-                        r={index === 0 || index === activeWaypoints.length - 1 ? 4 : 2.5}
-                        fill={index === 0 ? "#d7f36e" : "#0d4f3b"}
+                        r={isStart || isEnd ? 4 : 2.5}
+                        fill={
+                          point.sometimes
+                            ? SOMETIMES_ROUTE_COLOR
+                            : isStart
+                              ? "#d7f36e"
+                              : isEnd
+                                ? "#0d4f3b"
+                                : MAIN_ROUTE_COLOR
+                        }
                         stroke="white"
                         strokeWidth="1"
                       />

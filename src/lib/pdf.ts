@@ -18,13 +18,16 @@ import {
 import { drawPdfQrCode, getPdfQrPlacement, PDF_QR_RESERVE_MM } from "./pdfQrCode";
 import { encodeQr } from "./qrCode";
 import { TILES } from "./services";
+import { routeArrowPoints } from "./routeArrows";
 import {
   MAIN_ROUTE_COLOR,
   SOMETIMES_ROUTE_COLOR,
   SOMETIMES_ROUTE_OPACITY,
+  VARIANT_ARROW_MIN_LENGTH_M,
   VARIANT_ROUTE_DASH_CANVAS,
   VARIANT_ROUTE_WEIGHT_PDF,
   deriveFallbackVariantBranches,
+  polylineMeters,
 } from "./sometimesRouteSegments";
 import { SOMETIMES_STOP_LABEL } from "./types";
 import type { BrigadeInfo, ProfileMetrics, RouteData, VehicleId, Waypoint } from "./types";
@@ -251,6 +254,55 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
     line(route.coords, MAIN_ROUTE_COLOR, 4.5);
   }
   ctx.restore();
+
+  // Static direction chevrons matching the interactive map (`routeArrows`).
+  if (typeof ctx.translate === "function" && typeof ctx.rotate === "function") {
+    const drawArrow = (
+      coord: readonly [number, number],
+      bearingDeg: number,
+      color: string,
+      size: number,
+    ) => {
+      const [x, y] = projection.toPoint([coord[0], coord[1]]);
+      const rad = (bearingDeg * Math.PI) / 180;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rad - Math.PI / 2);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      if (typeof ctx.setLineDash === "function") ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.55, -size * 0.55);
+      ctx.lineTo(size * 0.45, 0);
+      ctx.lineTo(-size * 0.55, size * 0.55);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = size * 0.52;
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = size * 0.26;
+      ctx.stroke();
+      ctx.restore();
+    };
+    if (route.coords.length >= 2) {
+      const mainArrows = routeArrowPoints(route.coords, route.steps ?? []);
+      const stride = Math.max(1, Math.ceil(mainArrows.length / 60));
+      for (let i = 0; i < mainArrows.length; i += stride) {
+        const arrow = mainArrows[i];
+        drawArrow([arrow.lat, arrow.lon], arrow.bearing, "#0d4f3b", 6.5);
+      }
+    }
+    for (const branch of variantBranches) {
+      if (polylineMeters(branch.path) < VARIANT_ARROW_MIN_LENGTH_M) continue;
+      const variantArrows = routeArrowPoints(branch.path, [], {
+        maxArrows: 10,
+        straightMaxGapMeters: 350,
+        minGapMeters: 160,
+      });
+      for (const arrow of variantArrows) {
+        drawArrow([arrow.lat, arrow.lon], arrow.bearing, SOMETIMES_ROUTE_COLOR, 5.2);
+      }
+    }
+  }
   waypoints.forEach((point, index) => {
     const [x, y] = projection.toPoint([point.lat, point.lon]);
     const end = index === waypoints.length - 1;
@@ -309,6 +361,53 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
     ctx.stroke();
     ctx.restore();
   });
+
+  // Compact legend matching the two-layer map styling whenever variant branches are shown.
+  if (variantBranches.length > 0 || waypoints.some((stop) => stop.sometimes === true)) {
+    const legendX = 18;
+    const legendW = 248;
+    const legendH = route.coords.length >= 2 ? 52 : 32;
+    const legendY = height - legendH - 18;
+    ctx.save();
+    ctx.globalAlpha = 0.94;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(legendX, legendY, legendW, legendH);
+    if (typeof ctx.strokeRect === "function") {
+      ctx.strokeStyle = "#cbd8c5";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(legendX, legendY, legendW, legendH);
+    }
+    ctx.globalAlpha = 1;
+    ctx.font = "bold 12px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    let rowY = legendY + 17;
+    if (route.coords.length >= 2) {
+      if (typeof ctx.setLineDash === "function") ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(legendX + 12, rowY);
+      ctx.lineTo(legendX + 44, rowY);
+      ctx.strokeStyle = MAIN_ROUTE_COLOR;
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.stroke();
+      ctx.fillStyle = "#13221b";
+      ctx.fillText("Trasa główna (stała)", legendX + 54, rowY + 0.5);
+      rowY += 20;
+    }
+    if (typeof ctx.setLineDash === "function") ctx.setLineDash([...VARIANT_ROUTE_DASH_CANVAS]);
+    ctx.beginPath();
+    ctx.moveTo(legendX + 12, rowY);
+    ctx.lineTo(legendX + 44, rowY);
+    ctx.strokeStyle = SOMETIMES_ROUTE_COLOR;
+    ctx.lineWidth = VARIANT_ROUTE_WEIGHT_PDF;
+    ctx.lineCap = "round";
+    ctx.stroke();
+    if (typeof ctx.setLineDash === "function") ctx.setLineDash([]);
+    ctx.fillStyle = "#13221b";
+    ctx.fillText(SOMETIMES_STOP_LABEL, legendX + 54, rowY + 0.5);
+    ctx.restore();
+  }
   return { canvas, missingTiles };
 }
 
@@ -328,7 +427,10 @@ export async function createRoutePdf(input: PdfInput) {
   if (route.engine !== "osrm" && !documentContext?.allowNonRoadRoute) {
     throw new Error("Najpierw wyznacz trasę drogową.");
   }
-  if (route.coords.length < 2 || waypoints.length < 2) {
+  const hasDrawableVariant =
+    route.variantBranches?.some((branch) => !branch.overlapsMainOnly && branch.path.length >= 2) ??
+    false;
+  if ((route.coords.length < 2 && !hasDrawableVariant) || waypoints.length < 2) {
     throw new Error("Trasa musi mieć co najmniej dwa punkty.");
   }
   checkAbort(signal);
@@ -336,6 +438,8 @@ export async function createRoutePdf(input: PdfInput) {
   const brigadeTitle = formatBrigadeTitle(brigade);
   const allCoords: [number, number][] = [
     ...route.coords,
+    ...(route.variantBranches?.flatMap((branch) => (branch.overlapsMainOnly ? [] : branch.path)) ??
+      []),
     ...allWaypoints.map((p) => [p.lat, p.lon] as [number, number]),
   ];
   const compactMapHeader = documentContext?.stopListStyle === "stops";
