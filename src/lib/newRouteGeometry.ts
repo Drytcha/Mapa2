@@ -561,7 +561,11 @@ export function partitionViaPointsForBranches(
   if (!viaPoints.length) return { mainViaPoints, branchViaPoints };
 
   for (const via of viaPoints) {
-    if (!Number.isInteger(via.legIndex) || via.legIndex < 0 || via.legIndex >= sourceStops.length - 1) {
+    if (
+      !Number.isInteger(via.legIndex) ||
+      via.legIndex < 0 ||
+      via.legIndex >= sourceStops.length - 1
+    ) {
       continue;
     }
     const startStop = sourceStops[via.legIndex];
