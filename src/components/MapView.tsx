@@ -1372,7 +1372,11 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       !(wasEditing && kursowkaOverlay.onAdjust)
     )
       fitOverlayMap();
-    if (!pickingRouteStops && !lineEditorActive && (kursowkaOverlay.onAdjust || kursowkaOverlay.onAdjustVariant)) {
+    if (
+      !pickingRouteStops &&
+      !lineEditorActive &&
+      (kursowkaOverlay.onAdjust || kursowkaOverlay.onAdjustVariant)
+    ) {
       const cleanups: Array<() => void> = [];
       if (kursowkaOverlay.onAdjust && kursowkaOverlay.polylines[0]?.length >= 2) {
         cleanups.push(

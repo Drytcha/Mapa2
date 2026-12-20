@@ -278,15 +278,14 @@ function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverl
     Boolean(route.onAdjust) ||
     routeVias(route.points).length > 0 ||
     (route.viaPoints?.length ?? 0) > 0;
-  const roadPath =
-    allVariant
-      ? null
-      : route.path &&
-          route.path.length >= 2 &&
-          (!requiresOrderedAnchors ||
-            pathHasOrderedPoints(route.path, hasSometimes ? fixedDraftPath : draftPath))
-        ? route.path
-        : null;
+  const roadPath = allVariant
+    ? null
+    : route.path &&
+        route.path.length >= 2 &&
+        (!requiresOrderedAnchors ||
+          pathHasOrderedPoints(route.path, hasSometimes ? fixedDraftPath : draftPath))
+      ? route.path
+      : null;
   const visiblePath = allVariant ? [] : (roadPath ?? (hasSometimes ? fixedDraftPath : draftPath));
 
   // Derive fallback trimmed branches for legacy saved routes without stored variantPaths.
@@ -298,9 +297,7 @@ function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverl
       variantPolylines = deriveFallbackVariantBranches(route.path, stops, visiblePath);
     } else {
       variantPolylines = grouped.branches.map((branch) => {
-        const rawPath = branch.routingStops.map(
-          (stop): [number, number] => [stop.lat, stop.lon],
-        );
+        const rawPath = branch.routingStops.map((stop): [number, number] => [stop.lat, stop.lon]);
         return {
           id: branch.id,
           startStopIndex: branch.startStopIndex,
@@ -368,7 +365,11 @@ function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverl
             .map((point) => ({ lat: point.lat, lon: point.lon }))
         : (route.viaPoints ?? []),
     // Trasa nie ma rozkładu, więc nie udajemy kursu z godzinami.
-    estimated: allVariant ? (route.estimated ?? true) : roadPath ? (route.estimated ?? false) : true,
+    estimated: allVariant
+      ? (route.estimated ?? true)
+      : roadPath
+        ? (route.estimated ?? false)
+        : true,
     simulationOnly: true,
   };
 }

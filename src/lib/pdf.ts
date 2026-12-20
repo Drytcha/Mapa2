@@ -106,9 +106,8 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
   const height = Math.round((width * layout.map.height) / layout.map.width);
   const coords: [number, number][] = [
     ...route.coords,
-    ...(route.variantBranches?.flatMap((branch) =>
-      branch.overlapsMainOnly ? [] : branch.path,
-    ) ?? []),
+    ...(route.variantBranches?.flatMap((branch) => (branch.overlapsMainOnly ? [] : branch.path)) ??
+      []),
     ...allWaypoints.map((p) => [p.lat, p.lon] as [number, number]),
   ];
   const projection = createMapProjection(coords, width, height, 42);

@@ -146,8 +146,16 @@ assert.deepEqual(
   "odcinki przy przystanku obsługiwanym tylko wybranymi kursami mają osobny kolor",
 );
 assert.equal(MAIN_ROUTE_COLOR, "#16803c", "główna trasa używa wyrazistego koloru zielonego");
-assert.equal(SOMETIMES_ROUTE_COLOR, "#d97706", "trasa wariantowa ma wyraźnie odrębny kolor bursztynowy");
-assert.equal(SOMETIMES_ROUTE_COLOR_DARK, "#fbbf24", "trasa wariantowa zachowuje kontrast na ciemnej mapie");
+assert.equal(
+  SOMETIMES_ROUTE_COLOR,
+  "#d97706",
+  "trasa wariantowa ma wyraźnie odrębny kolor bursztynowy",
+);
+assert.equal(
+  SOMETIMES_ROUTE_COLOR_DARK,
+  "#fbbf24",
+  "trasa wariantowa zachowuje kontrast na ciemnej mapie",
+);
 assert.equal(SOMETIMES_ROUTE_OPACITY, 0.88, "trasa wariantowa ma ustalone krycie 88%");
 assert.equal(VARIANT_ROUTE_DASH_ARRAY, "8 6", "trasa wariantowa jest rysowana linią przerywaną");
 assert.equal(VARIANT_ARROW_MIN_LENGTH_M, 150, "strzałki na wariantach pokazują się od 150 m");
