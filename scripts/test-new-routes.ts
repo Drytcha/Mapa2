@@ -854,7 +854,7 @@ assert.match(
 );
 assert.match(
   panel,
-  /buildNewRoutePdfData\(\s*viewing,\s*viewing\.path \?\? currentPreview\?\.path,\s*shareUrl,/,
+  /buildNewRoutePdfData\(\s*viewing,\s*activeMainPath,\s*shareUrl,/,
   "QR wydruku korzysta z tego samego linku co udostępnianie trasy",
 );
 const pdfDialogSource = read("src/components/PdfExportDialog.tsx");

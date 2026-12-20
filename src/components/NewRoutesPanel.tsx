@@ -1421,23 +1421,19 @@ export default function NewRoutesPanel({
   };
   const routes = load.state === "ready" ? load.routes : [];
   const currentPreview = viewing && previewRoute === viewing ? preview : null;
-  const activeVariantPaths = viewing?.variantPaths ?? currentPreview?.variantBranches;
+  // Prefer the freshly computed layered preview over `viewing.path`: legacy
+  // saved routes still carry a pre-PR#313 single zig-zag polyline on the record.
+  const activeMainPath = currentPreview?.path ?? viewing?.path ?? null;
+  const activeVariantPaths = currentPreview?.variantBranches ?? viewing?.variantPaths;
   const activeVariantLength = totalVariantLengthMeters(activeVariantPaths);
-  const simulationPath = viewing?.path ?? currentPreview?.path ?? null;
+  const simulationPath = activeMainPath;
   const simulationHasVariant =
     activeVariantPaths?.some((branch) => !branch.overlapsMainOnly && branch.path.length >= 2) ??
     false;
   const printData = useMemo(
     () =>
-      viewing
-        ? buildNewRoutePdfData(
-            viewing,
-            viewing.path ?? currentPreview?.path,
-            shareUrl,
-            activeVariantPaths,
-          )
-        : null,
-    [viewing, currentPreview, shareUrl, activeVariantPaths],
+      viewing ? buildNewRoutePdfData(viewing, activeMainPath, shareUrl, activeVariantPaths) : null,
+    [viewing, activeMainPath, shareUrl, activeVariantPaths],
   );
   const persistRouteOrder = async (ordered: NewRouteRecord[]) => {
     if (savingOrder || deletingSlug) return;
@@ -1559,7 +1555,7 @@ export default function NewRoutesPanel({
               <button
                 type="button"
                 onClick={() => setPrintOpen(true)}
-                disabled={!printData}
+                disabled={routing || !printData}
                 data-testid="new-route-print"
                 title="Pobierz PDF w formacie A4 lub A3"
                 className="flex items-center gap-1 rounded-lg bg-raised px-2 py-1.5 text-2sm font-bold text-ink disabled:cursor-wait disabled:opacity-50"
@@ -1603,8 +1599,8 @@ export default function NewRoutesPanel({
                     : formatRouteLength(
                         currentPreview?.allVariant
                           ? activeVariantLength
-                          : viewing.path
-                            ? routeLengthMeters(viewing.path)
+                          : activeMainPath
+                            ? routeLengthMeters(activeMainPath)
                             : (currentPreview?.mainLengthMeters ??
                               currentPreview?.lengthMeters ??
                               0),
