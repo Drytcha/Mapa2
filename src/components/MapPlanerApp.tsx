@@ -33,6 +33,11 @@ import type { CustomGtfsResumeTarget } from "./CustomGtfsBuilderDialog";
 import type { NewRoutePreview } from "@/lib/newRoutes";
 import { NEW_ROUTE_POINT_EVENT, NEW_ROUTE_VIA_POINT_EVENT } from "@/lib/newRoutes";
 import { interleaveRouteViaPoints } from "@/lib/newRouteGeometry";
+import {
+  deriveFallbackVariantBranches,
+  groupSometimesStopBranches,
+  type VariantBranchPath,
+} from "@/lib/sometimesRouteSegments";
 import type { Adjustment } from "@/lib/routeDrag";
 import { routeStopIndexAt, routeStops, routeVias } from "@/lib/routePointModel";
 import { pathHasOrderedPoints } from "@/lib/routeEditorGeometry";
@@ -259,18 +264,58 @@ function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverl
   if (!stops.length) return null;
   const routingPoints = interleaveRouteViaPoints(route.points, route.viaPoints ?? []);
   const draftPath = routingPoints.map((point) => [point.lat, point.lon] as [number, number]);
-  // A saved path can outlive an edit. Only use it when it still visits every
-  // current stop and via anchor in order; otherwise show the complete draft,
-  // rather than leaving the newly selected points beside an old line.
+  const hasSometimes = stops.some((stop) => stop.sometimes === true);
+  const grouped = hasSometimes ? groupSometimesStopBranches(stops) : null;
+  const allVariant = Boolean(route.allVariant || grouped?.allVariant);
+  const fixedDraftPath =
+    grouped && grouped.fixedStops.length >= 2
+      ? grouped.fixedStops.map((stop) => [stop.lat, stop.lon] as [number, number])
+      : draftPath;
+
+  // A saved path can outlive an edit. When `sometimes` stops exist, the base
+  // path only needs to visit fixed stops in order; otherwise check all anchors.
   const requiresOrderedAnchors =
     Boolean(route.onAdjust) ||
     routeVias(route.points).length > 0 ||
     (route.viaPoints?.length ?? 0) > 0;
   const roadPath =
-    route.path && (!requiresOrderedAnchors || pathHasOrderedPoints(route.path, draftPath))
-      ? route.path
-      : null;
-  const visiblePath = roadPath ?? draftPath;
+    allVariant
+      ? null
+      : route.path &&
+          route.path.length >= 2 &&
+          (!requiresOrderedAnchors ||
+            pathHasOrderedPoints(route.path, hasSometimes ? fixedDraftPath : draftPath))
+        ? route.path
+        : null;
+  const visiblePath = allVariant ? [] : (roadPath ?? (hasSometimes ? fixedDraftPath : draftPath));
+
+  // Derive fallback trimmed branches for legacy saved routes without stored variantPaths.
+  let variantPolylines: VariantBranchPath[] | undefined;
+  if (hasSometimes && grouped) {
+    if (route.variantPaths !== undefined) {
+      variantPolylines = [...route.variantPaths];
+    } else if (route.path && route.path.length >= 2) {
+      variantPolylines = deriveFallbackVariantBranches(route.path, stops, visiblePath);
+    } else {
+      variantPolylines = grouped.branches.map((branch) => {
+        const rawPath = branch.routingStops.map(
+          (stop): [number, number] => [stop.lat, stop.lon],
+        );
+        return {
+          id: branch.id,
+          startStopIndex: branch.startStopIndex,
+          endStopIndex: branch.endStopIndex,
+          prevFixedStopIndex: branch.prevFixedStopIndex,
+          nextFixedStopIndex: branch.nextFixedStopIndex,
+          path: rawPath,
+          rawPath,
+          snapped: false,
+          overlapsMainOnly: false,
+        };
+      });
+    }
+  }
+
   let stopNumber = 0;
   // `stops` is the raw routing sequence, just like `polylines[0]`. In
   // particular, separate viaPoints must not make a stop index point at the
@@ -306,10 +351,13 @@ function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverl
     : undefined;
   return {
     onAdjust,
+    onAdjustVariant: route.onAdjustVariant,
     title: `${route.line} · ${route.label || "nowa trasa"}`,
     lineShort: route.line,
     color: "#f59e0b",
-    polylines: [visiblePath],
+    polylines: visiblePath.length >= 2 ? [visiblePath] : [],
+    ...(variantPolylines ? { variantPolylines } : {}),
+    ...(allVariant ? { allVariant: true } : {}),
     stops: overlayStops,
     // Use the complete interleaved routing array so embedded anchors also get
     // their unnumbered map marker; separate viaPoints are not lost or duplicated.
@@ -320,7 +368,7 @@ function buildNewRouteOverlay(route: NewRoutePreview | null): KursowkaShapeOverl
             .map((point) => ({ lat: point.lat, lon: point.lon }))
         : (route.viaPoints ?? []),
     // Trasa nie ma rozkładu, więc nie udajemy kursu z godzinami.
-    estimated: roadPath ? (route.estimated ?? false) : true,
+    estimated: allVariant ? (route.estimated ?? true) : roadPath ? (route.estimated ?? false) : true,
     simulationOnly: true,
   };
 }

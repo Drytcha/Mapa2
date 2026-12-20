@@ -23,6 +23,12 @@ import {
 import { foldPolish } from "./core/text";
 import { BUS_ROUTING_URL, GEOCODING_URL, ROUTING_PROFILE, ROUTING_URL } from "./services";
 import { withGeocodingSlot, withRoutingSlot } from "./requests";
+import {
+  groupSometimesStopBranches,
+  mainOffsetRangeForBranch,
+  trimBranchOverlapWithMain,
+  type VariantBranchPath,
+} from "./sometimesRouteSegments";
 
 /* -------------------------------------------------------------------------- */
 /*  Formatting                                                                */
@@ -650,15 +656,11 @@ export function buildFallbackRoute(waypoints: Waypoint[]): RouteData {
   };
 }
 
-export async function fetchRoute(options: {
-  waypoints: Waypoint[];
-  avoid: AvoidOptions;
-  signal?: AbortSignal;
-}): Promise<RouteData> {
-  const { waypoints, avoid, signal } = options;
-  if (waypoints.length < 2 || waypoints.length > MAX_WAYPOINTS) {
-    throw new Error(`Trasa musi zawierać od 2 do ${MAX_WAYPOINTS} punktów.`);
-  }
+async function fetchBatchedOsrmRoute(
+  routingWaypoints: Waypoint[],
+  avoid: AvoidOptions,
+  signal?: AbortSignal,
+): Promise<RouteData> {
   const route: RouteData = {
     coords: [],
     distance: 0,
@@ -666,11 +668,13 @@ export async function fetchRoute(options: {
     steps: [],
     legs: [],
     engine: "osrm",
-    labels: waypoints.map((point) => (point.isStop === false ? "punkt geometrii" : point.short)),
+    labels: routingWaypoints.map((point) =>
+      point.isStop === false ? "punkt geometrii" : point.short,
+    ),
     warnings: [],
   };
   let legOffset = 0;
-  for (const batch of splitWaypointBatches(waypoints)) {
+  for (const batch of splitWaypointBatches(routingWaypoints)) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const part = await requestOsrm(batch, avoid, signal);
     route.coords.push(...part.coords.slice(route.coords.length ? 1 : 0));
@@ -683,6 +687,153 @@ export async function fetchRoute(options: {
   }
   route.warnings = [...new Set(route.warnings)];
   return route;
+}
+
+export async function fetchRoute(options: {
+  waypoints: Waypoint[];
+  avoid: AvoidOptions;
+  signal?: AbortSignal;
+}): Promise<RouteData> {
+  const { waypoints, avoid, signal } = options;
+  if (waypoints.length < 2 || waypoints.length > MAX_WAYPOINTS) {
+    throw new Error(`Trasa musi zawierać od 2 do ${MAX_WAYPOINTS} punktów.`);
+  }
+
+  const realStops = waypoints.filter((point) => point.isStop !== false);
+  const hasSometimes = realStops.some((point) => point.sometimes === true);
+  if (!hasSometimes) {
+    const route = await fetchBatchedOsrmRoute(waypoints, avoid, signal);
+    return { ...route, variantBranches: [], allVariant: false };
+  }
+
+  // Group embedded geometry anchors by real-stop leg so variant anchors never
+  // distort the base fixed-stop route.
+  const leading: Waypoint[] = [];
+  const trailing: Waypoint[] = [];
+  const byLeg: Waypoint[][] = Array.from({ length: Math.max(0, realStops.length - 1) }, () => []);
+  let stopCursor = -1;
+  for (const point of waypoints) {
+    if (point.isStop !== false) {
+      stopCursor += 1;
+      continue;
+    }
+    if (stopCursor < 0) leading.push(point);
+    else if (stopCursor >= realStops.length - 1) trailing.push(point);
+    else byLeg[stopCursor].push(point);
+  }
+
+  const grouped = groupSometimesStopBranches(realStops);
+  const fixedRoutingWaypoints: Waypoint[] = [];
+  if (realStops[0]?.sometimes !== true) fixedRoutingWaypoints.push(...leading);
+  for (let pos = 0; pos < grouped.fixedStops.length; pos += 1) {
+    fixedRoutingWaypoints.push(grouped.fixedStops[pos]);
+    const stopIdx = grouped.fixedStopIndices[pos];
+    const nextStopIdx = grouped.fixedStopIndices[pos + 1];
+    // Only attach anchors when the consecutive fixed stops were already adjacent.
+    if (nextStopIdx !== undefined && nextStopIdx === stopIdx + 1) {
+      fixedRoutingWaypoints.push(...(byLeg[stopIdx] ?? []));
+    }
+  }
+  if (realStops[realStops.length - 1]?.sometimes !== true) {
+    fixedRoutingWaypoints.push(...trailing);
+  }
+
+  let baseRoute: RouteData;
+  const allVariant = grouped.allVariant || grouped.fixedStops.length < 2;
+  if (!allVariant && fixedRoutingWaypoints.length >= 2) {
+    baseRoute = await fetchBatchedOsrmRoute(fixedRoutingWaypoints, avoid, signal);
+  } else {
+    baseRoute = {
+      coords: [],
+      distance: 0,
+      duration: 0,
+      steps: [],
+      legs: [],
+      engine: "osrm",
+      labels: realStops.map((point) => point.short),
+      warnings: [],
+    };
+  }
+
+  const variantBranches: VariantBranchPath[] = [];
+  for (const branch of grouped.branches) {
+    const branchWaypoints: Waypoint[] = [];
+    if (branch.startStopIndex === 0 && realStops[0]?.sometimes === true) {
+      branchWaypoints.push(...leading);
+    }
+    for (let i = 0; i < branch.routingStops.length; i += 1) {
+      branchWaypoints.push(branch.routingStops[i]);
+      const srcIdx = branch.routingStopIndices[i];
+      const nextSrcIdx = branch.routingStopIndices[i + 1];
+      if (nextSrcIdx !== undefined && nextSrcIdx === srcIdx + 1) {
+        branchWaypoints.push(...(byLeg[srcIdx] ?? []));
+      }
+    }
+    if (
+      branch.endStopIndex === realStops.length - 1 &&
+      realStops[realStops.length - 1]?.sometimes === true
+    ) {
+      branchWaypoints.push(...trailing);
+    }
+
+    let rawBranchPath: [number, number][] = [];
+    let branchSnapped = false;
+    try {
+      const part = await fetchBatchedOsrmRoute(branchWaypoints, avoid, signal);
+      rawBranchPath = part.coords;
+      branchSnapped = part.coords.length >= 2;
+    } catch {
+      rawBranchPath = branchWaypoints.map((pt): [number, number] => [pt.lat, pt.lon]);
+      branchSnapped = false;
+    }
+
+    if (allVariant || baseRoute.coords.length < 2) {
+      variantBranches.push({
+        id: branch.id,
+        startStopIndex: branch.startStopIndex,
+        endStopIndex: branch.endStopIndex,
+        prevFixedStopIndex: branch.prevFixedStopIndex,
+        nextFixedStopIndex: branch.nextFixedStopIndex,
+        path: rawBranchPath,
+        rawPath: rawBranchPath,
+        snapped: branchSnapped,
+        overlapsMainOnly: rawBranchPath.length < 2,
+      });
+      continue;
+    }
+
+    const searchRangeOffsets = mainOffsetRangeForBranch(
+      baseRoute.coords,
+      grouped.fixedStops,
+      grouped.fixedStopIndices,
+      branch,
+    );
+    const trimmed = trimBranchOverlapWithMain(rawBranchPath, baseRoute.coords, {
+      hasStartAnchor: branch.prevFixedStopIndex !== null,
+      hasEndAnchor: branch.nextFixedStopIndex !== null,
+      searchRangeOffsets,
+    });
+    variantBranches.push({
+      id: branch.id,
+      startStopIndex: branch.startStopIndex,
+      endStopIndex: branch.endStopIndex,
+      prevFixedStopIndex: branch.prevFixedStopIndex,
+      nextFixedStopIndex: branch.nextFixedStopIndex,
+      path: trimmed.path,
+      rawPath: rawBranchPath,
+      splitPoint: trimmed.splitPoint,
+      mergePoint: trimmed.mergePoint,
+      snapped: branchSnapped,
+      overlapsMainOnly: trimmed.overlapsMainOnly,
+      collapsedOutAndBack: trimmed.collapsedOutAndBack,
+    });
+  }
+
+  return {
+    ...baseRoute,
+    variantBranches,
+    allVariant,
+  };
 }
 
 export function readableEngine(engine: RouteData["engine"]): string {

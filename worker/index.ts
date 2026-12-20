@@ -1,4 +1,5 @@
 import { validPath } from "../src/lib/routeDrag";
+import { sanitizeVariantPaths, type VariantBranchPath } from "../src/lib/sometimesRouteSegments";
 import { validLine, type PrivateLine } from "../src/lib/privateLine";
 import { majorUpdate } from "../src/config/majorUpdate";
 import { distanceCoords } from "../src/lib/core/spatial";
@@ -1455,6 +1456,8 @@ export interface NewRoutePoint {
 
 export interface NewRouteRecord {
   path?: [number, number][];
+  /** Independent trimmed variant polylines for `sometimes` stops. */
+  variantPaths?: VariantBranchPath[];
   /** Routing-only anchors; these never appear in the stop list. */
   viaPoints?: Array<{ lat: number; lon: number; legIndex: number }>;
   slug: string;
@@ -1550,19 +1553,21 @@ export function newRouteRowToRecord(
 ): NewRouteRecord {
   let points: NewRoutePoint[] = [];
   let path: [number, number][] | undefined;
+  let variantPaths: VariantBranchPath[] = [];
   let viaPoints: Array<{ lat: number; lon: number; legIndex: number }> = [];
   try {
     const data = JSON.parse(String(row.points_json ?? "[]"));
     points = sanitizeNewRoutePoints(Array.isArray(data) ? data : data.points);
+    const stopCount = points.filter((point) => point.isStop !== false).length;
     if (validPath(data.path)) path = data.path;
-    if (!Array.isArray(data))
-      viaPoints = sanitizeNewRouteViaPoints(
-        data.viaPoints,
-        points.filter((point) => point.isStop !== false).length,
-      );
+    if (!Array.isArray(data)) {
+      viaPoints = sanitizeNewRouteViaPoints(data.viaPoints, stopCount);
+      variantPaths = sanitizeVariantPaths(data.variantPaths, stopCount);
+    }
   } catch {
     points = [];
     viaPoints = [];
+    variantPaths = [];
   }
   return {
     slug: String(row.slug ?? ""),
@@ -1575,6 +1580,7 @@ export function newRouteRowToRecord(
     // Lista kafelków nie potrzebuje geometrii. `summary=1` znacząco zmniejsza
     // odpowiedź przy trasach z tysiącami punktów; szczegóły pobierane są po slug.
     path: includePath ? path : undefined,
+    ...(includePath && variantPaths.length ? { variantPaths } : {}),
     viaPoints,
     sortOrder: Math.trunc(Number(row.sort_order ?? 0)) || 0,
     createdAt: Number(row.created_at ?? 0),
@@ -1909,13 +1915,17 @@ async function handleNewRoutes(request: Request, env: Env, url: URL): Promise<Re
     const points = sanitizeNewRoutePoints(body.points);
     const stopCount = points.filter((point) => point.isStop !== false).length;
     const viaPoints = sanitizeNewRouteViaPoints(body.viaPoints, stopCount);
+    const variantPaths = sanitizeVariantPaths(body.variantPaths, stopCount);
     if (body.path !== undefined && !validPath(body.path))
       return jsonError(400, "Nieprawidłowa geometria trasy");
     const routeData: Record<string, unknown> = { points };
     if (body.path) routeData.path = body.path;
     if (viaPoints.length) routeData.viaPoints = viaPoints;
+    if (variantPaths.length) routeData.variantPaths = variantPaths;
     const serializedRoute =
-      body.path || viaPoints.length ? JSON.stringify(routeData) : JSON.stringify(points);
+      body.path || viaPoints.length || variantPaths.length
+        ? JSON.stringify(routeData)
+        : JSON.stringify(points);
     if (!line) {
       return Response.json(
         { ok: false, error: "Podaj numer lub nazwę linii" },

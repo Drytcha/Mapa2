@@ -9,9 +9,16 @@ import { coordKey } from "@/lib/core/spatial";
 import { getStopNumberBadgeOffsets } from "@/lib/stopNumberBadges";
 import {
   MAIN_ROUTE_COLOR,
+  MAIN_ROUTE_COLOR_DARK,
   SOMETIMES_ROUTE_COLOR,
+  SOMETIMES_ROUTE_COLOR_DARK,
   SOMETIMES_ROUTE_OPACITY,
-  splitRouteBySometimesStops,
+  VARIANT_ARROW_MIN_LENGTH_M,
+  VARIANT_ROUTE_DASH_ARRAY,
+  VARIANT_ROUTE_WEIGHT,
+  deriveFallbackVariantBranches,
+  polylineMeters,
+  type VariantBranchPath,
 } from "@/lib/sometimesRouteSegments";
 import { SOMETIMES_STOP_LABEL } from "@/lib/types";
 import { ON_REQUEST_STOP_COLOR, ON_REQUEST_STOP_LABEL, isOnRequestStop } from "@/lib/courseStops";
@@ -130,11 +137,17 @@ export interface CourseRouteTarget {
 
 export interface KursowkaShapeOverlay {
   onAdjust?: (change: Adjustment) => void;
+  /** Drag/edit callback for an individual variant branch polyline (P11: B). */
+  onAdjustVariant?: (branchId: string, change: Adjustment) => void;
   lineShort?: string;
   strokeStyles?: Array<{ color: string; main: boolean }>;
   title: string;
   color: string;
   polylines: [number, number][][];
+  /** Independent trimmed variant branches rendered as dashed secondary polylines. */
+  variantPolylines?: readonly VariantBranchPath[];
+  /** True when <= 1 fixed stops exist and the whole route is drawn as variant. */
+  allVariant?: boolean;
   unresolvedGaps?: number;
   stops: Array<{
     name: string;
@@ -586,6 +599,9 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         ? targetPath
         : [
             ...overlay.polylines.flat(),
+            ...(overlay.variantPolylines?.flatMap((branch) =>
+              branch.overlapsMainOnly ? [] : branch.path,
+            ) ?? []),
             ...visibleStops,
             ...(overlay.viaPoints ?? []).map((via): [number, number] => [via.lat, via.lon]),
           ];
@@ -888,70 +904,113 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     const group = routeGroupRef.current;
     if (!map || !group) return;
     group.clearLayers();
-    if (route.coords.length < 2) return;
+    const drawableVariants = (route.variantBranches ?? []).filter(
+      (branch) => !branch.overlapsMainOnly && branch.path.length >= 2,
+    );
+    const hasMain = route.coords.length >= 2;
+    if (!hasMain && drawableVariants.length === 0) return;
 
     const darkTiles = mapStyle === "dark" || mapStyle === "satellite";
-    const main = darkTiles ? "#d7f36e" : MAIN_ROUTE_COLOR;
+    const main = darkTiles ? MAIN_ROUTE_COLOR_DARK : MAIN_ROUTE_COLOR;
+    const variantColor = darkTiles ? SOMETIMES_ROUTE_COLOR_DARK : SOMETIMES_ROUTE_COLOR;
     const casing = darkTiles ? "#0a1712" : "#ffffff";
-    const routeSegments = splitRouteBySometimesStops(route.coords, routeStops(waypoints));
 
-    L.polyline(route.coords, {
-      color: casing,
-      weight: 11,
-      opacity: 0.96,
-      lineCap: "round",
-      lineJoin: "round",
-      pane: "routeCasing",
-      interactive: false,
-    }).addTo(group);
+    // Legacy fallback: when route came from an older single-path snapshot without
+    // pre-computed variantBranches, derive trimmed branches from stop flags.
+    const effectiveVariants =
+      route.variantBranches !== undefined
+        ? drawableVariants
+        : hasMain && routeStops(waypoints).some((stop) => stop.sometimes === true)
+          ? deriveFallbackVariantBranches(route.coords, routeStops(waypoints), route.coords).filter(
+              (branch) => !branch.overlapsMainOnly && branch.path.length >= 2,
+            )
+          : [];
 
-    // The optional selected-course variant is an underlay, not a replacement
-    // for the standard route. Paint the complete standard line last so it stays
-    // continuous through every stop and wins wherever the variants overlap.
-    for (const segment of routeSegments) {
-      if (!segment.sometimes) continue;
-      L.polyline(segment.path, {
-        color: SOMETIMES_ROUTE_COLOR,
-        weight: 8,
+    if (hasMain) {
+      L.polyline(route.coords, {
+        color: casing,
+        weight: 11,
+        opacity: 0.96,
+        lineCap: "round",
+        lineJoin: "round",
+        pane: "routeCasing",
+        interactive: false,
+      }).addTo(group);
+    }
+
+    // Independent variant branches are drawn as thinner dashed lines in a
+    // distinct amber hue without a thick casing at junctions so they never
+    // visually interrupt the solid base line.
+    for (const branch of effectiveVariants) {
+      L.polyline(branch.path, {
+        color: variantColor,
+        weight: VARIANT_ROUTE_WEIGHT,
         opacity: SOMETIMES_ROUTE_OPACITY,
+        dashArray: VARIANT_ROUTE_DASH_ARRAY,
         lineCap: "round",
         lineJoin: "round",
         pane: "kursowkaUnderlay",
         interactive: false,
       }).addTo(group);
     }
-    L.polyline(route.coords, {
-      color: main,
-      weight: 5.2,
-      opacity: 1,
-      lineCap: "round",
-      lineJoin: "round",
-      className: "route-main",
-      interactive: false,
-    }).addTo(group);
+
+    if (hasMain) {
+      L.polyline(route.coords, {
+        color: main,
+        weight: 5.2,
+        opacity: 1,
+        lineCap: "round",
+        lineJoin: "round",
+        className: "route-main",
+        interactive: false,
+      }).addTo(group);
+    }
 
     // Kierunek pokazują statyczne strzałki (skręty, odcinki w obie strony,
-    // długie proste). Żadnej animacji płynącej linii. Liczenie idzie w kolejnej
-    // klatce, żeby sama linia trasy pojawiła się natychmiast po odpowiedzi OSRM.
+    // długie proste) na głównej trasie oraz mniejsze na odgałęzieniach > 150 m.
     let arrowFrame = requestAnimationFrame(() => {
       arrowFrame = 0;
-      for (const arrow of routeArrowPoints(route.coords, route.steps)) {
-        const size = routeArrowIconSize(arrow);
-        L.marker([arrow.lat, arrow.lon], {
-          icon: L.divIcon({
-            className: "pin-wrap route-arrow-wrap",
-            html: routeArrowIconHtml(arrow),
-            iconSize: [size, size],
-            iconAnchor: [size / 2, size / 2],
-          }),
-          pane: "routeArrows",
-          interactive: false,
-          keyboard: false,
-        }).addTo(group);
+      if (hasMain) {
+        for (const arrow of routeArrowPoints(route.coords, route.steps)) {
+          const size = routeArrowIconSize(arrow);
+          L.marker([arrow.lat, arrow.lon], {
+            icon: L.divIcon({
+              className: "pin-wrap route-arrow-wrap",
+              html: routeArrowIconHtml(arrow),
+              iconSize: [size, size],
+              iconAnchor: [size / 2, size / 2],
+            }),
+            pane: "routeArrows",
+            interactive: false,
+            keyboard: false,
+          }).addTo(group);
+        }
+      }
+      for (const branch of effectiveVariants) {
+        if (polylineMeters(branch.path) < VARIANT_ARROW_MIN_LENGTH_M) continue;
+        const arrows = routeArrowPoints(branch.path, [], {
+          maxArrows: 10,
+          straightMaxGapMeters: 350,
+          minGapMeters: 160,
+        });
+        for (const arrow of arrows) {
+          const size = Math.max(12, Math.round(routeArrowIconSize(arrow) * 0.78));
+          L.marker([arrow.lat, arrow.lon], {
+            icon: L.divIcon({
+              className: "pin-wrap route-arrow-wrap route-arrow-wrap--variant",
+              html: routeArrowIconHtml(arrow),
+              iconSize: [size, size],
+              iconAnchor: [size / 2, size / 2],
+            }),
+            pane: "routeArrows",
+            interactive: false,
+            keyboard: false,
+          }).addTo(group);
+        }
       }
     });
 
-    const hitArea = L.polyline(route.coords, {
+    const hitArea = L.polyline(hasMain ? route.coords : effectiveVariants[0].path, {
       color: "#000000",
       weight: 20,
       opacity: 0.001,
@@ -1069,23 +1128,29 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     // Przystanek obsługiwany tylko wybranymi kursami wyznacza wariant przejazdu.
     // Taki wariant jest dodatkowym, mniej wyrazistym podkładem; pełna trasa
     // standardowa pozostaje nad nim z kolorem głównym i pełnym kryciem.
+    const darkTiles = mapStyle === "dark" || mapStyle === "satellite";
+    const variantColor = darkTiles ? SOMETIMES_ROUTE_COLOR_DARK : SOMETIMES_ROUTE_COLOR;
     const serviceStops = routeStops(kursowkaOverlay.stops);
     const hasSometimesStop = serviceStops.some((stop) => stop.sometimes === true);
-    // `sometimes` describes stop service, not a reason to dim the complete
-    // course. Only the additional underlay uses the secondary opacity.
     const lineOpacity = targetDimmed ? 0.28 : approximate ? 0.72 : 0.96;
     const casingOpacity = targetDimmed ? 0.35 : 0.85;
-    // Main geometry always stays in the upper pane; only the sometimes
-    // underlay is placed below it. Other line variants keep their own colors.
+    const variantOpacity = Math.min(lineOpacity, SOMETIMES_ROUTE_OPACITY);
     const overlayPane = "kursowka";
     const drawable = kursowkaOverlay.polylines.filter((line) => line.length >= 2);
-    const sometimesSegments =
-      hasSometimesStop && !kursowkaOverlay.strokeStyles && drawable.length === 1
-        ? splitRouteBySometimesStops(drawable[0], serviceStops)
-        : null;
+    const explicitVariants = (kursowkaOverlay.variantPolylines ?? []).filter(
+      (branch) => !branch.overlapsMainOnly && branch.path.length >= 2,
+    );
+    const variantBranches: readonly VariantBranchPath[] =
+      kursowkaOverlay.variantPolylines !== undefined
+        ? explicitVariants
+        : hasSometimesStop && !kursowkaOverlay.strokeStyles && drawable.length === 1
+          ? deriveFallbackVariantBranches(drawable[0], serviceStops, drawable[0]).filter(
+              (branch) => !branch.overlapsMainOnly && branch.path.length >= 2,
+            )
+          : [];
 
-    // Pass 1: every white casing. Pass 2: selected-course underlays followed by
-    // each complete main line, so the standard route keeps priority on overlaps.
+    // Pass 1: white casing for base main polylines only (no thick casing on
+    // variant branches so junctions stay visually clean).
     const strokes = drawable.map((path) => {
       const style = kursowkaOverlay.strokeStyles?.[kursowkaOverlay.polylines.indexOf(path)];
       return {
@@ -1106,30 +1171,29 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         interactive: false,
       }).addTo(group);
     }
-    for (const { path, opacity, color, weight } of kursowkaOverlay.liveVehicleId ? [] : strokes) {
-      const mainSegments = sometimesSegments && path === drawable[0] ? sometimesSegments : null;
-      if (mainSegments) {
-        // Selected-course legs are an additional underlay. The complete main
-        // line is painted afterwards, including through every sometimes stop.
-        for (const segment of mainSegments) {
-          if (!segment.sometimes) continue;
-          L.polyline(segment.path, {
-            color: SOMETIMES_ROUTE_COLOR,
-            weight: weight + 3,
-            opacity: Math.min(opacity, SOMETIMES_ROUTE_OPACITY),
-            lineCap: "round",
-            lineJoin: "round",
-            pane: "kursowkaUnderlay",
-            interactive: false,
-          }).addTo(group);
-        }
+
+    // Pass 2: independent dashed variant branches in the underlay pane.
+    if (!kursowkaOverlay.liveVehicleId) {
+      for (const branch of variantBranches) {
+        L.polyline(branch.path, {
+          color: variantColor,
+          weight: VARIANT_ROUTE_WEIGHT,
+          opacity: variantOpacity,
+          dashArray: VARIANT_ROUTE_DASH_ARRAY,
+          lineCap: "round",
+          lineJoin: "round",
+          pane: "kursowkaUnderlay",
+          interactive: false,
+        }).addTo(group);
       }
+    }
+
+    // Pass 3: solid base main lines on top so they always take priority at junctions.
+    for (const { path, opacity, color, weight } of kursowkaOverlay.liveVehicleId ? [] : strokes) {
       L.polyline(path, {
         color,
         weight,
-        // A complete course path is the main line, not the sometimes underlay.
-        // Explicit target/approximate dimming still takes priority.
-        opacity: mainSegments && !targetDimmed && !approximate ? 1 : opacity,
+        opacity: hasSometimesStop && !targetDimmed && !approximate ? 1 : opacity,
         lineCap: "round",
         lineJoin: "round",
         pane: overlayPane,
@@ -1154,6 +1218,29 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           interactive: false,
           keyboard: false,
         }).addTo(group);
+      }
+      // Smaller, sparser direction arrows on variant branches longer than 150 m (P9: B).
+      for (const branch of variantBranches) {
+        if (polylineMeters(branch.path) < VARIANT_ARROW_MIN_LENGTH_M) continue;
+        const variantArrows = routeArrowPoints(branch.path, [], {
+          maxArrows: 10,
+          straightMaxGapMeters: 350,
+          minGapMeters: 160,
+        });
+        for (const arrow of variantArrows) {
+          const size = Math.max(12, Math.round(routeArrowIconSize(arrow) * 0.78));
+          L.marker([arrow.lat, arrow.lon], {
+            icon: L.divIcon({
+              className: "pin-wrap route-arrow-wrap route-arrow-wrap--variant",
+              html: routeArrowIconHtml(arrow),
+              iconSize: [size, size],
+              iconAnchor: [size / 2, size / 2],
+            }),
+            pane: "routeArrows",
+            interactive: false,
+            keyboard: false,
+          }).addTo(group);
+        }
       }
     }
     if (kursowkaOverlay.course) {
@@ -1234,7 +1321,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           color: "#ffffff",
           opacity: 1,
           fillColor: sometimes
-            ? SOMETIMES_ROUTE_COLOR
+            ? variantColor
             : isFirst
               ? "#0891b2"
               : isLast
@@ -1285,20 +1372,37 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       !(wasEditing && kursowkaOverlay.onAdjust)
     )
       fitOverlayMap();
-    if (
-      !pickingRouteStops &&
-      !lineEditorActive &&
-      kursowkaOverlay.onAdjust &&
-      kursowkaOverlay.polylines[0]
-    )
-      return bindRouteDrag(
-        L,
-        map,
-        kursowkaOverlay.polylines[0],
-        kursowkaOverlay.stops,
-        kursowkaOverlay.onAdjust,
-      );
-  }, [kursowkaOverlay, pickingRouteStops, lineEditorActive]);
+    if (!pickingRouteStops && !lineEditorActive && (kursowkaOverlay.onAdjust || kursowkaOverlay.onAdjustVariant)) {
+      const cleanups: Array<() => void> = [];
+      if (kursowkaOverlay.onAdjust && kursowkaOverlay.polylines[0]?.length >= 2) {
+        cleanups.push(
+          bindRouteDrag(
+            L,
+            map,
+            kursowkaOverlay.polylines[0],
+            kursowkaOverlay.stops,
+            kursowkaOverlay.onAdjust,
+          ),
+        );
+      }
+      if (kursowkaOverlay.onAdjustVariant && kursowkaOverlay.variantPolylines?.length) {
+        for (const branch of kursowkaOverlay.variantPolylines) {
+          if (branch.overlapsMainOnly || branch.path.length < 2) continue;
+          const branchStops = serviceStops.slice(branch.startStopIndex, branch.endStopIndex + 1);
+          cleanups.push(
+            bindRouteDrag(L, map, branch.path, branchStops, (change) =>
+              kursowkaOverlay.onAdjustVariant?.(branch.id, change),
+            ),
+          );
+        }
+      }
+      if (cleanups.length) {
+        return () => {
+          for (const cleanup of cleanups) cleanup();
+        };
+      }
+    }
+  }, [kursowkaOverlay, pickingRouteStops, lineEditorActive, mapStyle]);
 
   /* Numery są osobną warstwą: układamy ich plakietki w pikselach mapy,
      żeby współrzędne wspólne i bliskie przystanki nie przykrywały numerów. */

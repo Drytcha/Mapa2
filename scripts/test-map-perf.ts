@@ -191,9 +191,17 @@ assert.match(
 );
 assert.match(mapView, /pane: overlayPane/, "trasa kursu rysowana w wybranym pane");
 const kursowkaBlock = mapView.slice(mapView.indexOf("const drawable = kursowkaOverlay.polylines"));
+const mainPassBlock = kursowkaBlock.slice(
+  kursowkaBlock.indexOf("// Pass 3:"),
+  kursowkaBlock.indexOf("// Pass 3:") + 600,
+);
 assert.ok(
-  kursowkaBlock.length > 0 && !/dashArray/.test(kursowkaBlock.slice(0, 2000)),
-  "trasa kursu bez wzoru kreskowego (jedna ciągła linia)",
+  mainPassBlock.length > 0 && !/dashArray/.test(mainPassBlock),
+  "trasa główna kursu bez wzoru kreskowego (ciągła linia bazowa)",
+);
+assert.ok(
+  /dashArray:\s*VARIANT_ROUTE_DASH_ARRAY/.test(kursowkaBlock),
+  "odgałęzienia wariantowe używają ustalonego wzoru kreskowego",
 );
 // Panele Leafleta są zdefiniowane w jednej tabeli `MAP_PANES` (a nie przez
 // rozproszone `map.createPane`), więc pilnujemy tabeli: kolejności i tego, że

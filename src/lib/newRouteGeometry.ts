@@ -11,6 +11,14 @@
 import { distanceCoords, pointToSegmentMeters } from "./core/spatial";
 import { pathHasOrderedPoints, routeThroughStopsViaOsrm } from "./routeEditorGeometry";
 import { routeStops } from "./routePointModel";
+import {
+  groupSometimesStopBranches,
+  mainOffsetRangeForBranch,
+  totalVariantLengthMeters,
+  trimBranchOverlapWithMain,
+  type VariantBranchPath,
+  type VariantStopGroup,
+} from "./sometimesRouteSegments";
 
 export interface RoutePoint {
   name: string;
@@ -517,18 +525,112 @@ export function formatRouteLength(meters: number): string {
 }
 
 export interface BuiltRoute {
-  /** Ciągła linia do narysowania na mapie (lat, lon). */
+  /** Główna geometria (wyłącznie przystanki stałe, albo pusta gdy `allVariant`). */
   path: [number, number][];
-  /** `true` = udało się poprowadzić trasę po ulicach (OSRM). */
+  /** Niezależne, przycięte odgałęzienia dla grup przystanków `sometimes: true`. */
+  variantBranches?: VariantBranchPath[];
+  /** Prawda, gdy <= 1 przystanków stałych i całość jest rysowana jako wariant. */
+  allVariant?: boolean;
+  /** `true` = główną trasę (lub całą trasę, gdy brak wariantów) udało się dopasować do ulic. */
   snapped: boolean;
-  /** Przystanki w kolejności przejazdu. */
+  /** Przystanki w oryginalnej kolejności przejazdu (z flagą `sometimes`). */
   points: RoutePoint[];
+  /** Długość główna (lub wariantowa, jeśli `allVariant`). */
   lengthMeters: number;
+  /** Długość wyłącznie trasy bazowej (przystanki stałe). */
+  mainLengthMeters?: number;
+  /** Suma długości widocznych odgałęzień wariantowych. */
+  variantLengthMeters?: number;
 }
 
 /**
- * Buduje linię przez przystanki i opcjonalne punkty pośrednie OSRM. Długie
- * trasy są dzielone na fragmenty, a nieudany fragment zostaje linią prostą.
+ * Separates leg-bound `viaPoints` between the base fixed-stop route and each
+ * variant branch so anchors inside a variant never pull the main line off-course.
+ */
+export function partitionViaPointsForBranches(
+  sourceStops: readonly RoutePoint[],
+  fixedStopIndices: readonly number[],
+  branches: readonly VariantStopGroup<RoutePoint>[],
+  viaPoints: readonly NewRouteViaPoint[],
+): { mainViaPoints: NewRouteViaPoint[]; branchViaPoints: Map<string, NewRouteViaPoint[]> } {
+  const mainViaPoints: NewRouteViaPoint[] = [];
+  const branchViaPoints = new Map<string, NewRouteViaPoint[]>();
+  for (const branch of branches) {
+    branchViaPoints.set(branch.id, []);
+  }
+  if (!viaPoints.length) return { mainViaPoints, branchViaPoints };
+
+  for (const via of viaPoints) {
+    if (!Number.isInteger(via.legIndex) || via.legIndex < 0 || via.legIndex >= sourceStops.length - 1) {
+      continue;
+    }
+    const startStop = sourceStops[via.legIndex];
+    const endStop = sourceStops[via.legIndex + 1];
+    const touchesVariant = startStop?.sometimes === true || endStop?.sometimes === true;
+
+    if (!touchesVariant) {
+      const fixedLeg = fixedStopIndices.indexOf(via.legIndex);
+      if (fixedLeg >= 0 && fixedLeg < fixedStopIndices.length - 1) {
+        mainViaPoints.push({ ...via, legIndex: fixedLeg });
+      }
+      continue;
+    }
+
+    for (const branch of branches) {
+      const localStart = branch.routingStopIndices.indexOf(via.legIndex);
+      if (localStart >= 0 && branch.routingStopIndices[localStart + 1] === via.legIndex + 1) {
+        branchViaPoints.get(branch.id)?.push({ ...via, legIndex: localStart });
+        break;
+      }
+    }
+  }
+
+  return { mainViaPoints, branchViaPoints };
+}
+
+function validRoutingCoords(points: readonly RoutePoint[]): RoutePoint[] {
+  return points.filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lon));
+}
+
+async function routeSequenceWithFallback(
+  routingPoints: readonly RoutePoint[],
+  signal?: AbortSignal,
+  continueStraight = true,
+): Promise<{ path: [number, number][]; snapped: boolean }> {
+  const cleanPoints = validRoutingCoords(routingPoints);
+  if (cleanPoints.length < 2) {
+    return {
+      path: cleanPoints.map((point): [number, number] => [point.lat, point.lon]),
+      snapped: false,
+    };
+  }
+  const straight = cleanPoints.map((point): [number, number] => [point.lat, point.lon]);
+  const hasGeometryAnchors = cleanPoints.some((point) => point.isStop === false);
+  try {
+    const result = await routeThroughStopsViaOsrm(
+      cleanPoints.map(({ lat, lon }) => ({ lat, lon })),
+      signal,
+      undefined,
+      { continueStraight: continueStraight && !hasGeometryAnchors },
+    );
+    const clean =
+      result.path.length >= 2 &&
+      (!hasGeometryAnchors || pathHasOrderedPoints(result.path, straight))
+        ? result.path
+        : straight;
+    const snapped =
+      clean !== straight && result.totalChunks > 0 && result.snappedChunks === result.totalChunks;
+    return { path: clean, snapped };
+  } catch {
+    return { path: straight, snapped: false };
+  }
+}
+
+/**
+ * Buduje geometrię trasy. Gdy żadnego przystanku nie oznaczono jako `sometimes`,
+ * zwraca pojedynczą linię jak dotychczas. Gdy występują przystanki wariantowe,
+ * rozdziela routing na trasę główną (wyłącznie przystanki stałe) i osobne,
+ * przycięte do punktów rozjazdu odgałęzienia wariantowe.
  */
 export async function buildRouteBetweenPoints(
   input: readonly RoutePoint[],
@@ -540,69 +642,199 @@ export async function buildRouteBetweenPoints(
   const sourcePoints = routeStops(input);
   const embedded = groupEmbeddedRoutePoints(input, sourcePoints.length);
   const points = dedupeRoutePoints(sourcePoints);
-  // A mixed planner array can already contain geometry-only anchors. They
-  // belong to the routing sequence even though they are not returned as stops.
   const embeddedVias = embeddedViaPoints(embedded);
   const combinedViaPoints = mergeRouteViaPoints(embeddedVias, viaPoints);
-  // Keep the source indices intact for leg-bound vias; duplicate stops are
-  // sanitized by the OSRM routing helper after their anchors have been placed.
+
   if (points.length < 2) {
-    // Even a degenerate route must not lose an embedded anchor between two
-    // duplicate stops. Interleave the source sequence, not the deduped stop
-    // list, so the fallback retains the complete geometry.
     const straightStops = interleaveRouteViaPoints(input, viaPoints).map(
       (point): [number, number] => [point.lat, point.lon],
     );
+    const len = routeLengthMeters(straightStops);
     return {
       path: straightStops,
+      variantBranches: [],
       snapped: false,
       points,
-      lengthMeters: routeLengthMeters(straightStops),
+      lengthMeters: len,
+      mainLengthMeters: len,
+      variantLengthMeters: 0,
     };
   }
-  const remappedViaPoints =
-    points.length === sourcePoints.length
-      ? combinedViaPoints
-      : remapRouteViaPoints(sourcePoints, points, combinedViaPoints);
-  const routingViaPoints = orderRouteViaPoints(
-    points,
-    mergeRouteViaPoints(remappedViaPoints),
-    path,
-    preserveViaOrder,
-  );
-  const routingPoints = [
-    ...embedded.leading,
-    ...interleaveRouteViaPoints(points, routingViaPoints),
-    ...embedded.trailing,
-  ];
-  const straight = routingPoints.map((point): [number, number] => [point.lat, point.lon]);
-  const hasGeometryAnchors = routingPoints.some((point) => point.isStop === false);
-  try {
-    const result = await routeThroughStopsViaOsrm(
-      routingPoints.map(({ lat, lon }) => ({ lat, lon })),
-      signal,
-      undefined,
-      // A bus loop may need a U-turn at a via anchor. Other editors keep the
-      // historical straight-continuation default through routeSegmentViaOsrm.
-      { continueStraight: !hasGeometryAnchors },
-    );
-    const requireOrderedAnchors = preserveViaOrder || hasGeometryAnchors;
-    const clean =
-      result.path.length >= 2 &&
-      (!requireOrderedAnchors || pathHasOrderedPoints(result.path, straight))
-        ? result.path
-        : straight;
-    const snapped =
-      clean !== straight && result.totalChunks > 0 && result.snappedChunks === result.totalChunks;
-    return {
-      path: clean,
-      snapped,
+
+  const hasSometimes = sourcePoints.some((point) => point.sometimes === true);
+  if (!hasSometimes) {
+    const remappedViaPoints =
+      points.length === sourcePoints.length
+        ? combinedViaPoints
+        : remapRouteViaPoints(sourcePoints, points, combinedViaPoints);
+    const routingViaPoints = orderRouteViaPoints(
       points,
-      lengthMeters: routeLengthMeters(clean),
-    };
-  } catch {
-    return { path: straight, snapped: false, points, lengthMeters: routeLengthMeters(straight) };
+      mergeRouteViaPoints(remappedViaPoints),
+      path,
+      preserveViaOrder,
+    );
+    const routingPoints = [
+      ...embedded.leading,
+      ...interleaveRouteViaPoints(points, routingViaPoints),
+      ...embedded.trailing,
+    ];
+    const straight = routingPoints.map((point): [number, number] => [point.lat, point.lon]);
+    const hasGeometryAnchors = routingPoints.some((point) => point.isStop === false);
+    try {
+      const result = await routeThroughStopsViaOsrm(
+        routingPoints.map(({ lat, lon }) => ({ lat, lon })),
+        signal,
+        undefined,
+        { continueStraight: !hasGeometryAnchors },
+      );
+      const requireOrderedAnchors = preserveViaOrder || hasGeometryAnchors;
+      const clean =
+        result.path.length >= 2 &&
+        (!requireOrderedAnchors || pathHasOrderedPoints(result.path, straight))
+          ? result.path
+          : straight;
+      const snapped =
+        clean !== straight && result.totalChunks > 0 && result.snappedChunks === result.totalChunks;
+      const lengthMeters = routeLengthMeters(clean);
+      return {
+        path: clean,
+        variantBranches: [],
+        snapped,
+        points,
+        lengthMeters,
+        mainLengthMeters: lengthMeters,
+        variantLengthMeters: 0,
+      };
+    } catch {
+      const lengthMeters = routeLengthMeters(straight);
+      return {
+        path: straight,
+        variantBranches: [],
+        snapped: false,
+        points,
+        lengthMeters,
+        mainLengthMeters: lengthMeters,
+        variantLengthMeters: 0,
+      };
+    }
   }
+
+  // Two-layer mode: route fixed stops independently from variant stop groups.
+  const grouped = groupSometimesStopBranches(sourcePoints);
+  const { mainViaPoints, branchViaPoints } = partitionViaPointsForBranches(
+    sourcePoints,
+    grouped.fixedStopIndices,
+    grouped.branches,
+    combinedViaPoints,
+  );
+
+  // Leading/trailing geometry anchors belong to the main route only when their
+  // adjacent endpoint is a fixed stop; otherwise attach them to the edge variant.
+  const leadingOnMain = sourcePoints[0]?.sometimes !== true ? embedded.leading : [];
+  const trailingOnMain =
+    sourcePoints[sourcePoints.length - 1]?.sometimes !== true ? embedded.trailing : [];
+
+  let mainPath: [number, number][] = [];
+  let mainSnapped = false;
+  if (!grouped.allVariant && grouped.fixedStops.length >= 2) {
+    const fixedDeduped = dedupeRoutePoints(grouped.fixedStops);
+    const remappedMainVias =
+      fixedDeduped.length === grouped.fixedStops.length
+        ? mainViaPoints
+        : remapRouteViaPoints(grouped.fixedStops, fixedDeduped, mainViaPoints);
+    const orderedMainVias = orderRouteViaPoints(
+      fixedDeduped,
+      remappedMainVias,
+      path,
+      preserveViaOrder,
+    );
+    const mainRoutingPoints = [
+      ...leadingOnMain,
+      ...interleaveRouteViaPoints(fixedDeduped, orderedMainVias),
+      ...trailingOnMain,
+    ];
+    const mainResult = await routeSequenceWithFallback(mainRoutingPoints, signal, true);
+    mainPath = mainResult.path;
+    mainSnapped = mainResult.snapped;
+  }
+
+  // Route each variant branch independently (U-turns allowed for dead-end pockets).
+  const variantBranches: VariantBranchPath[] = [];
+  for (const branch of grouped.branches) {
+    const branchVias = branchViaPoints.get(branch.id) ?? [];
+    const leadingOnBranch =
+      branch.startStopIndex === 0 && sourcePoints[0]?.sometimes === true ? embedded.leading : [];
+    const trailingOnBranch =
+      branch.endStopIndex === sourcePoints.length - 1 &&
+      sourcePoints[sourcePoints.length - 1]?.sometimes === true
+        ? embedded.trailing
+        : [];
+    const branchRoutingPoints = [
+      ...leadingOnBranch,
+      ...interleaveRouteViaPoints(branch.routingStops, branchVias),
+      ...trailingOnBranch,
+    ];
+    const branchResult = await routeSequenceWithFallback(branchRoutingPoints, signal, false);
+    const rawBranchPath = branchResult.path;
+
+    if (grouped.allVariant || mainPath.length < 2) {
+      variantBranches.push({
+        id: branch.id,
+        startStopIndex: branch.startStopIndex,
+        endStopIndex: branch.endStopIndex,
+        prevFixedStopIndex: branch.prevFixedStopIndex,
+        nextFixedStopIndex: branch.nextFixedStopIndex,
+        path: rawBranchPath,
+        rawPath: rawBranchPath,
+        snapped: branchResult.snapped,
+        overlapsMainOnly: rawBranchPath.length < 2,
+      });
+      continue;
+    }
+
+    const searchRangeOffsets = mainOffsetRangeForBranch(
+      mainPath,
+      grouped.fixedStops,
+      grouped.fixedStopIndices,
+      branch,
+    );
+    const trimmed = trimBranchOverlapWithMain(rawBranchPath, mainPath, {
+      hasStartAnchor: branch.prevFixedStopIndex !== null,
+      hasEndAnchor: branch.nextFixedStopIndex !== null,
+      searchRangeOffsets,
+    });
+
+    variantBranches.push({
+      id: branch.id,
+      startStopIndex: branch.startStopIndex,
+      endStopIndex: branch.endStopIndex,
+      prevFixedStopIndex: branch.prevFixedStopIndex,
+      nextFixedStopIndex: branch.nextFixedStopIndex,
+      path: trimmed.path,
+      rawPath: rawBranchPath,
+      splitPoint: trimmed.splitPoint,
+      mergePoint: trimmed.mergePoint,
+      snapped: branchResult.snapped,
+      overlapsMainOnly: trimmed.overlapsMainOnly,
+      collapsedOutAndBack: trimmed.collapsedOutAndBack,
+    });
+  }
+
+  const mainLengthMeters = routeLengthMeters(mainPath);
+  const variantLengthMeters = totalVariantLengthMeters(variantBranches);
+  const allVariant = grouped.allVariant || mainPath.length < 2;
+  return {
+    path: mainPath,
+    variantBranches,
+    allVariant,
+    snapped: allVariant
+      ? variantBranches.length > 0 && variantBranches.every((branch) => branch.snapped)
+      : mainSnapped,
+    points,
+    lengthMeters: allVariant ? variantLengthMeters : mainLengthMeters,
+    mainLengthMeters,
+    variantLengthMeters,
+  };
 }
 
 /** Skrót do etykiety: pierwszy i ostatni przystanek trasy. */

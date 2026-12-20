@@ -1,3 +1,5 @@
+import type { VariantBranchPath } from "./sometimesRouteSegments";
+
 export type VehicleId = string;
 export type MapStyle = "light" | "dark" | "satellite";
 export type ThemeMode = "light" | "dark";
@@ -125,6 +127,10 @@ export interface RouteData {
   engine: "osrm" | "demo";
   labels: string[];
   warnings?: string[];
+  /** Independent trimmed variant branches for stops marked `sometimes: true`. */
+  variantBranches?: VariantBranchPath[];
+  /** True when <= 1 fixed stops exist and the whole route is rendered as variant. */
+  allVariant?: boolean;
 }
 
 export interface TruckParams {
