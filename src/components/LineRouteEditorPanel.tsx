@@ -40,6 +40,8 @@ import { polylineLengthMeters } from "@/lib/core/spatial";
 import { foldPolish } from "@/lib/core/text";
 import { getTripOrderedStops } from "@/lib/engine/gtfsStore";
 import { getLineCatalogue, type LineEntry, type LineVariant } from "@/lib/engine/lineRoutes";
+import { buildLineRouteMileageReport } from "@/lib/engine/lineRouteMileageDiff";
+import LineRouteMileageDiffSection from "./LineRouteMileageDiffSection";
 import {
   clearGitHubPublishToken,
   deleteLineRouteOverride,
@@ -136,6 +138,15 @@ function formatDiffKm(diffMeters: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })} km`;
+}
+
+function formatDiffPct(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "—";
+  const sign = value > 0 ? "+" : "";
+  return `${sign}${value.toLocaleString("pl-PL", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })}%`;
 }
 
 interface DirectionGroup {
@@ -889,6 +900,22 @@ export default function LineRouteEditorPanel({
     setJustSavedOppositeDirId(null);
   };
 
+  const selectVariantTarget = (lineShort: string, variantKey: string, directionId: number) => {
+    if (
+      !confirmDiscardIfDirty(
+        "Masz niezapisane zmiany w bieżącym przebiegu. Przełączyć na wybraną trasę bez zapisywania?",
+      )
+    ) {
+      return;
+    }
+    loadedVariantIdRef.current = "";
+    setSelectedLineShort(lineShort);
+    setEditScope("variant");
+    setSelectedDirectionId(directionId);
+    setSelectedVariantKey(variantKey);
+    setJustSavedOppositeDirId(null);
+  };
+
   const handleCopyFromOppositeDirection = async (useOsrmRoads: boolean) => {
     const oppCorridor = oppositeDirectionGroup?.savedCorridor;
     if (!oppCorridor) {
@@ -1300,6 +1327,11 @@ export default function LineRouteEditorPanel({
   const draftMeters = useMemo(() => polylineLengthMeters(draftPath), [draftPath]);
   const originalMeters = useMemo(() => polylineLengthMeters(originalPath), [originalPath]);
   const diffMeters = draftMeters - originalMeters;
+  const diffPct = originalMeters > 0 ? (diffMeters / originalMeters) * 100 : null;
+  const mileageReport = useMemo(
+    () => buildLineRouteMileageReport(entries, allOverrides),
+    [entries, allOverrides],
+  );
   const pendingTotal = summary.pendingLocalCount + summary.pendingDeleteCount;
   const linesWithOverrides = useMemo(
     () => new Set(allOverrides.map((o) => o.lineShort.toUpperCase())),
@@ -1760,14 +1792,44 @@ export default function LineRouteEditorPanel({
             {/* 2. Metryki i szybki stan */}
             {selectedLine && selectedVariant && (
               <>
-                <section className="grid grid-cols-3 gap-1.5 rounded-xl border border-line bg-surface p-2 text-center">
+                <section className="grid grid-cols-2 gap-1.5 rounded-xl border border-line bg-surface p-2 text-center">
                   <div>
-                    <div className="text-tiny font-bold uppercase text-mute">Długość</div>
+                    <div className="text-tiny font-bold uppercase text-mute">Przed (GTFS)</div>
+                    <div
+                      className="metric text-sm2 font-extrabold text-ink-soft"
+                      data-testid="editor-original-length"
+                    >
+                      {formatKm(originalMeters)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-tiny font-bold uppercase text-mute">Po poprawce</div>
                     <div
                       className="metric text-sm2 font-extrabold text-ink"
                       data-testid="editor-length"
                     >
                       {formatKm(draftMeters)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-tiny font-bold uppercase text-mute">Różnica</div>
+                    <div
+                      className={cn(
+                        "metric text-sm2 font-extrabold",
+                        Math.abs(diffMeters) < 15
+                          ? "text-mute"
+                          : diffMeters > 0
+                            ? "text-amber-700 dark:text-amber-300"
+                            : "text-emerald-700 dark:text-emerald-300",
+                      )}
+                      data-testid="editor-diff-length"
+                    >
+                      {formatDiffKm(diffMeters)}
+                      {diffPct !== null && Math.abs(diffMeters) >= 15 && (
+                        <span className="ml-1 text-tiny font-bold opacity-80">
+                          ({formatDiffPct(diffPct)})
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div>
@@ -1777,17 +1839,6 @@ export default function LineRouteEditorPanel({
                       data-testid="editor-points-count"
                     >
                       {draftPath.length}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-tiny font-bold uppercase text-mute">Vs GTFS</div>
-                    <div
-                      className={cn(
-                        "metric text-sm2 font-extrabold",
-                        Math.abs(diffMeters) < 15 ? "text-mute" : "text-brand-ink",
-                      )}
-                    >
-                      {formatDiffKm(diffMeters)}
                     </div>
                   </div>
                 </section>
@@ -2481,83 +2532,17 @@ export default function LineRouteEditorPanel({
               )}
             </section>
 
-            {/* 6. Lista zmodyfikowanych wariantów */}
-            <section className="rounded-xl border border-line/80 bg-surface">
-              <button
-                type="button"
-                onClick={() => setModifiedListOpen((v) => !v)}
-                className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
-              >
-                <span className="flex items-center gap-1.5 text-sm2 font-extrabold text-ink">
-                  <RouteIcon className="h-3.5 w-3.5 text-brand-ink" />
-                  Zmodyfikowane trasy ({allOverrides.length})
-                </span>
-                {modifiedListOpen ? (
-                  <ChevronUp className="h-3.5 w-3.5 text-mute" />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5 text-mute" />
-                )}
-              </button>
-
-              {modifiedListOpen && (
-                <div className="border-t border-line px-3 pb-3 pt-2">
-                  {allOverrides.length === 0 ? (
-                    <p className="py-2 text-center text-2sm text-mute">
-                      Brak zapisanych korekt tras. Edytuj dowolną linię powyżej i kliknij „Zapisz
-                      trasę”.
-                    </p>
-                  ) : (
-                    <ul className="space-y-1.5">
-                      {allOverrides.map((ovr) => {
-                        const lineMeta = entries.find(
-                          (e) => e.shortName.toUpperCase() === ovr.lineShort.toUpperCase(),
-                        );
-                        const isDir = isDirectionOverride(ovr);
-                        return (
-                          <li key={`${ovr.lineShort}::${ovr.variantKey}`}>
-                            <button
-                              type="button"
-                              onClick={() => selectOverrideTarget(ovr)}
-                              className="flex w-full items-start gap-2 rounded-[10px] border border-line bg-raised/50 px-2.5 py-2 text-left transition-colors hover:border-brand/50"
-                            >
-                              <span
-                                className="metric mt-0.5 grid ctl-h-6 min-w-[28px] shrink-0 place-items-center rounded px-1 text-2sm font-extrabold"
-                                style={{
-                                  backgroundColor: lineMeta?.color ?? "#0d4f3b",
-                                  color: lineMeta?.textColor ?? "#ffffff",
-                                }}
-                              >
-                                {ovr.lineShort}
-                              </span>
-                              <span className="min-w-0 flex-1">
-                                <span className="flex flex-wrap items-center gap-1">
-                                  <span className="break-words text-2sm font-bold leading-snug text-ink">
-                                    {ovr.firstStopName} → {ovr.lastStopName}
-                                  </span>
-                                  <span
-                                    className={cn(
-                                      "shrink-0 rounded px-1.5 py-0.5 text-tiny font-extrabold",
-                                      isDir ? "bg-brand/15 text-brand-ink" : "bg-surface text-mute",
-                                    )}
-                                  >
-                                    {isDir ? "Kierunek" : "Wariant"}
-                                  </span>
-                                </span>
-                                {ovr.note && (
-                                  <span className="mt-0.5 block break-words text-mini leading-snug text-mute">
-                                    {ovr.note}
-                                  </span>
-                                )}
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </section>
+            {/* 6. Lista zmodyfikowanych wariantów i porównanie km */}
+            <LineRouteMileageDiffSection
+              report={mileageReport}
+              allOverridesCount={allOverrides.length}
+              entries={entries}
+              open={modifiedListOpen}
+              onOpenChange={setModifiedListOpen}
+              onSelectVariant={selectVariantTarget}
+              onSelectUnmatchedOverride={selectOverrideTarget}
+              onToast={onToast}
+            />
           </>
         )}
       </div>

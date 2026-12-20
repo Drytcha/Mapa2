@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DateTime } from "luxon";
 import {
   CalendarDays,
@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { formatKilometresExact, formatServiceHours } from "@/lib/brigadeMetrics";
+import { onRuntimeEvent } from "@/lib/core/runtimeHub";
 import { formatDutyCode } from "@/lib/core/text";
 import { calculateDutyWindowMileage, type DutyWindowMileageResult } from "@/lib/dutyWindowMileage";
 import {
@@ -37,8 +38,12 @@ import {
   type GtfsLineItem,
   type TripProgressProfile,
 } from "@/lib/engine/gtfsStore";
+import { getLineCatalogue, type LineEntry } from "@/lib/engine/lineRoutes";
+import { buildLineRouteMileageReport } from "@/lib/engine/lineRouteMileageDiff";
+import { listLineRouteOverrides, type LineRouteOverride } from "@/lib/engine/lineRouteOverrides";
 import { OPERATOR_STYLES } from "@/lib/transit";
 import { cn } from "@/utils/cn";
+import LineRouteMileageDiffSection from "./LineRouteMileageDiffSection";
 
 export interface DutyMileageCalculatorProps {
   /** Lista linii z nadrzędnego komponentu (opcjonalnie — jeśli brak, komponent sam pobierze z GTFS). */
@@ -68,6 +73,24 @@ const formatKmExact2 = (meters: number): string => {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })} km`;
+};
+
+const formatDiffKm2 = (diffMeters: number): string => {
+  const sign = diffMeters > 0 ? "+" : diffMeters < 0 ? "−" : "";
+  return `${sign}${(Math.abs(diffMeters) / 1000).toLocaleString("pl-PL", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} km`;
+};
+
+const formatDiffPct = (diffMeters: number, beforeMeters: number): string | null => {
+  if (!Number.isFinite(beforeMeters) || beforeMeters <= 0) return null;
+  const value = (diffMeters / beforeMeters) * 100;
+  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
+  return `${sign}${Math.abs(value).toLocaleString("pl-PL", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })}%`;
 };
 
 const clockFromMs = (ms: number): string => {
@@ -114,6 +137,48 @@ export default function DutyMileageCalculator({
   const [loadingProfiles, setLoadingProfiles] = useState(false);
   const [previewBusyId, setPreviewBusyId] = useState<string | null>(null);
   const autoInitializedBlockRef = useRef<string>("");
+  const [routeDiffOpen, setRouteDiffOpen] = useState(false);
+  const [routeCatalogue, setRouteCatalogue] = useState<LineEntry[]>([]);
+  const [allOverrides, setAllOverrides] = useState<LineRouteOverride[]>(() =>
+    listLineRouteOverrides(),
+  );
+  const [loadingRouteCatalogue, setLoadingRouteCatalogue] = useState(false);
+  const routeCatalogueLoadedRef = useRef(false);
+
+  const loadRouteCatalogue = useCallback(async () => {
+    setLoadingRouteCatalogue(true);
+    try {
+      const data = await getLineCatalogue();
+      setRouteCatalogue(data);
+      setAllOverrides(listLineRouteOverrides());
+      routeCatalogueLoadedRef.current = true;
+    } finally {
+      setLoadingRouteCatalogue(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!routeDiffOpen && !routeCatalogueLoadedRef.current) return;
+    if (!routeCatalogueLoadedRef.current) {
+      void loadRouteCatalogue();
+    }
+    const unsubGtfs = onRuntimeEvent("gtfs:updated", () => {
+      void loadRouteCatalogue();
+    });
+    const unsubOverrides = onRuntimeEvent("routes:overrides-updated", () => {
+      setAllOverrides(listLineRouteOverrides());
+      void loadRouteCatalogue();
+    });
+    return () => {
+      unsubGtfs();
+      unsubOverrides();
+    };
+  }, [routeDiffOpen, loadRouteCatalogue]);
+
+  const mileageReport = useMemo(
+    () => buildLineRouteMileageReport(routeCatalogue, allOverrides),
+    [routeCatalogue, allOverrides],
+  );
 
   const dates = useMemo(() => getActiveDates(), []);
 
@@ -770,9 +835,24 @@ export default function DutyMileageCalculator({
                   {originalResult && (
                     <>
                       <dt>Różnica</dt>
-                      <dd className="metric text-right font-bold">
-                        {result.totalMeters < originalResult.totalMeters ? "−" : "+"}
-                        {formatKmExact2(Math.abs(result.totalMeters - originalResult.totalMeters))}
+                      <dd
+                        className={cn(
+                          "metric text-right font-bold",
+                          Math.abs(result.totalMeters - originalResult.totalMeters) < 15
+                            ? "text-mute"
+                            : result.totalMeters > originalResult.totalMeters
+                              ? "text-amber-700 dark:text-amber-300"
+                              : "text-emerald-700 dark:text-emerald-300",
+                        )}
+                      >
+                        {formatDiffKm2(result.totalMeters - originalResult.totalMeters)}
+                        {(() => {
+                          const pctText = formatDiffPct(
+                            result.totalMeters - originalResult.totalMeters,
+                            originalResult.totalMeters,
+                          );
+                          return pctText ? ` (${pctText})` : "";
+                        })()}
                       </dd>
                     </>
                   )}
@@ -932,6 +1012,30 @@ export default function DutyMileageCalculator({
                           {slice.fromStopName} <span className="text-mute">→</span>{" "}
                           <span className="font-semibold text-ink">{slice.toStopName}</span>
                         </div>
+                        {originalResult?.trips[idx] && (
+                          <div className="flex flex-wrap items-center gap-1.5 text-mini text-mute">
+                            <span className="metric">
+                              GTFS: {formatKmExact2(originalResult.trips[idx].drivenMeters)} → po:{" "}
+                              {formatKmExact2(slice.drivenMeters)}
+                            </span>
+                            {Math.abs(
+                              slice.drivenMeters - originalResult.trips[idx].drivenMeters,
+                            ) >= 15 && (
+                              <span
+                                className={cn(
+                                  "metric rounded px-1 py-0.5 font-extrabold",
+                                  slice.drivenMeters > originalResult.trips[idx].drivenMeters
+                                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                    : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+                                )}
+                              >
+                                {formatDiffKm2(
+                                  slice.drivenMeters - originalResult.trips[idx].drivenMeters,
+                                )}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -939,6 +1043,16 @@ export default function DutyMileageCalculator({
               )}
             </div>
           ) : null}
+
+          <LineRouteMileageDiffSection
+            report={mileageReport}
+            allOverridesCount={allOverrides.length}
+            entries={routeCatalogue}
+            loading={loadingRouteCatalogue}
+            open={routeDiffOpen}
+            onOpenChange={setRouteDiffOpen}
+            title="Porównanie km wszystkich poprawionych linii"
+          />
         </div>
       )}
     </section>
