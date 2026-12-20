@@ -18,7 +18,12 @@ import {
 import { drawPdfQrCode, getPdfQrPlacement, PDF_QR_RESERVE_MM } from "./pdfQrCode";
 import { encodeQr } from "./qrCode";
 import { TILES } from "./services";
-import { SOMETIMES_ROUTE_COLOR, splitRouteBySometimesStops } from "./sometimesRouteSegments";
+import {
+  MAIN_ROUTE_COLOR,
+  SOMETIMES_ROUTE_COLOR,
+  SOMETIMES_ROUTE_OPACITY,
+  splitRouteBySometimesStops,
+} from "./sometimesRouteSegments";
 import { SOMETIMES_STOP_LABEL } from "./types";
 import type { BrigadeInfo, ProfileMetrics, RouteData, VehicleId, Waypoint } from "./types";
 import { printKilometres, waypointProgress } from "./waypointProgress";
@@ -204,14 +209,19 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
   };
   const routeSegments = splitRouteBySometimesStops(route.coords, waypoints);
   ctx.save();
+  ctx.globalAlpha = 1;
   line(route.coords, "#ffffff", 9);
   // Selected-course legs are an additional underlay. The standard route is
-  // complete and painted last, so it remains continuous and has priority.
+  // complete, opaque and painted last, so it remains continuous and has priority.
   for (const segment of routeSegments) {
     if (!segment.sometimes) continue;
+    ctx.save();
+    ctx.globalAlpha = SOMETIMES_ROUTE_OPACITY;
     line(segment.path, SOMETIMES_ROUTE_COLOR, 7.5);
+    ctx.restore();
   }
-  line(route.coords, "#0d4f3b", 4.5);
+  ctx.globalAlpha = 1;
+  line(route.coords, MAIN_ROUTE_COLOR, 4.5);
   ctx.restore();
   waypoints.forEach((point, index) => {
     const [x, y] = projection.toPoint([point.lat, point.lon]);
