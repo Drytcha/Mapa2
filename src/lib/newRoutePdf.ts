@@ -25,7 +25,11 @@ export interface NewRoutePdfData {
 }
 
 /** Adapts an unapproved route to the shared A4/A3 PDF renderer. */
-export function buildNewRoutePdfData(route: NewRouteRecord, path: unknown): NewRoutePdfData | null {
+export function buildNewRoutePdfData(
+  route: NewRouteRecord,
+  path: unknown,
+  qrCodeText?: string,
+): NewRoutePdfData | null {
   if (!validPath(path) || path.length < 2 || route.points.length < 2) return null;
   const coords = path.map(([lat, lon]) => [lat, lon] as [number, number]);
   const distance = routeLengthMeters(coords);
@@ -58,6 +62,7 @@ export function buildNewRoutePdfData(route: NewRouteRecord, path: unknown): NewR
     automaticDuration: 0,
   };
   const label = route.label || `Linia ${route.line}`;
+  const normalizedQrCodeText = qrCodeText?.trim();
 
   return {
     route: routeData,
@@ -74,6 +79,7 @@ export function buildNewRoutePdfData(route: NewRouteRecord, path: unknown): NewR
       stopListHeading: "Przystanki w kolejności przejazdu",
       stopListStyle: "stops",
       routeNote: route.note,
+      ...(normalizedQrCodeText ? { qrCodeText: normalizedQrCodeText } : {}),
       allowNonRoadRoute: true,
     },
   };

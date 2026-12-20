@@ -21,6 +21,7 @@ import {
   NEW_ROUTES_GROUP,
   NEW_ROUTES_NOTICE,
   NEW_ROUTE_STATUS,
+  deleteNewRoute,
   isNewRouteSlug,
   loadNewRoute,
   loadNewRoutes,
@@ -383,6 +384,11 @@ assert.match(
   /documentContext=\{printData\.documentContext\}/,
   "PDF dostaje opis nowej trasy",
 );
+assert.match(
+  panel,
+  /buildNewRoutePdfData\(viewing, viewing\.path \?\? currentPreview\?\.path, shareUrl\)/,
+  "QR wydruku korzysta z tego samego linku co udostępnianie trasy",
+);
 const pdfDialogSource = read("src/components/PdfExportDialog.tsx");
 const pdfRendererSource = read("src/lib/pdf.ts");
 assert.match(pdfDialogSource, /option value="a4"/, "eksport pozwala wybrać papier A4");
@@ -429,8 +435,8 @@ assert.doesNotMatch(
 );
 assert.match(
   pdfRendererSource,
-  /splitPdfStopColumns\(stops, availableHeight\)/,
-  "lista przystanków w PDF mieści się w maksymalnie dwóch kolumnach jednej strony",
+  /splitPdfStopColumns\(stops, availableHeight, availableHeight - qrReserve\)/,
+  "lista przystanków w PDF mieści się w dwóch kolumnach o różnej wysokości",
 );
 assert.match(
   pdfRendererSource,
@@ -449,8 +455,18 @@ assert.match(
 );
 assert.match(
   pdfRendererSource,
-  /getPdfStopListLayout\(waypoints\.length, availableHeight\)/,
-  "czcionka i kolumny listy są dobierane do jednej strony",
+  /getPdfStopListLayout\(waypoints\.length, availableHeight, \{\s*secondColumnReserve: qrReserve,?\s*\}\)/,
+  "czcionka i kolumny listy są dobierane do jednej strony z rezerwą QR",
+);
+assert.match(
+  pdfRendererSource,
+  /const qrReserve = qrCode \? PDF_QR_RESERVE_MM : 0/,
+  "miejsce QR jest rezerwowane wyłącznie w drugiej kolumnie",
+);
+assert.match(
+  pdfRendererSource,
+  /getPdfQrPlacement\(rightColumnX, stopPage\.bottom, "left"\)/,
+  "QR stoi na dole drugiej kolumny przystanków, nie na prawej krawędzi strony",
 );
 assert.equal(PDF_STOP_LIST_MAX_FONT_SIZE, 24, "czcionka przystanków może sięgać 24 pt");
 assert.match(
@@ -483,9 +499,27 @@ assert.match(
   /splitRouteBySometimesStops\(drawable\[0\], kursowkaOverlay\.stops\)/,
   "mapa dzieli geometrię przy przystanku obsługiwanym tylko wybranymi kursami",
 );
-assert.match(mapViewSource, /segment\.sometimes \? SOMETIMES_ROUTE_COLOR : color/);
+assert.match(
+  mapViewSource,
+  /if \(!segment\.sometimes\) continue;/,
+  "tylko odcinki wybranych kursów tworzą dodatkową warstwę",
+);
 assert.match(mapViewSource, /splitRouteBySometimesStops\(route\.coords, waypoints\)/);
-assert.match(mapViewSource, /segment\.sometimes \? SOMETIMES_ROUTE_COLOR : main/);
+assert.match(
+  mapViewSource,
+  /L\.polyline\(route\.coords, \{\s*color: main,/,
+  "pełna linia standardowa jest rysowana przez wszystkie przystanki na wierzchu",
+);
+assert.match(
+  mapViewSource,
+  /for \(const segment of routeSegments\) \{[\s\S]*?L\.polyline\(route\.coords, \{\s*color: main,/,
+  "linia standardowa ma pierwszeństwo nad dodatkową warstwą wybranych kursów",
+);
+assert.match(
+  mapViewSource,
+  /for \(const segment of sometimesSegments\) \{[\s\S]*?L\.polyline\(path, \{\s*color,/,
+  "nakładka nowej trasy również zachowuje pierwszeństwo linii standardowej",
+);
 assert.match(mapViewSource, /opacity: casingOpacity/);
 assert.match(mapViewSource, /opacity: lineOpacity/);
 assert.match(
@@ -495,8 +529,13 @@ assert.match(
 );
 assert.match(
   pdfRendererSource,
-  /segment\.sometimes\s*\?\s*SOMETIMES_ROUTE_COLOR\s*:\s*"#0d4f3b"/,
-  "PDF rysuje dodatkowy kurs innym kolorem niż stały przebieg",
+  /line\(route\.coords, "#0d4f3b", 4\.5\)/,
+  "PDF rysuje ciągłą linię standardową na wierzchu dodatkowego kursu",
+);
+assert.match(
+  pdfRendererSource,
+  /for \(const segment of routeSegments\) \{[\s\S]*?line\(route\.coords, "#0d4f3b", 4\.5\)/,
+  "PDF zachowuje pierwszeństwo linii standardowej nad odcinkami wybranych kursów",
 );
 assert.match(
   pdfRendererSource,
@@ -1089,6 +1128,23 @@ assert.equal(printData.documentContext.heading, "NOWA TRASA — NIEAUTORYZOWANA"
 assert.equal(printData.documentContext.fileNameStart, "nowa-trasa-30");
 assert.equal(printData.documentContext.fileNameDestination, "Linia 30");
 assert.equal(printData.documentContext.allowNonRoadRoute, true);
+assert.equal(printData.documentContext.qrCodeText, undefined);
+
+const qrShareUrl = "https://example.test/nowe-trasy/?slug=7K3M9QXB2T4A";
+const printDataWithQr = buildNewRoutePdfData(
+  printableRoute,
+  [
+    [50.79, 16.28],
+    [50.8, 16.29],
+  ],
+  qrShareUrl,
+);
+assert.ok(printDataWithQr);
+assert.equal(
+  printDataWithQr.documentContext.qrCodeText,
+  qrShareUrl,
+  "wydruk nowej trasy koduje istniejący link udostępniania",
+);
 
 const mileageRoute = {
   ...printableRoute,
@@ -1151,6 +1207,19 @@ assert.throws(
 const shortStopListLayout = getPdfStopListLayout(4, 205);
 assert.equal(shortStopListLayout.columnCount, 1);
 assert.equal(shortStopListLayout.fontSize, 24, "krótka lista może użyć czcionki 24 pt");
+const qrStopListLayout = getPdfStopListLayout(50, 205, { secondColumnReserve: 40 });
+assert.equal(qrStopListLayout.columnCount, 2, "QR wymaga drugiej kolumny przystanków");
+const qrStopCells = Array.from({ length: 50 }, (_, index) => ({
+  value: index,
+  height: qrStopListLayout.rowHeight,
+}));
+const [qrLeftColumn, qrRightColumn] = splitPdfStopColumns(qrStopCells, 205, 165);
+assert.equal(qrLeftColumn.length + qrRightColumn.length, 50, "QR nie gubi przystanków");
+assert.ok(
+  qrLeftColumn.reduce((height, stop) => height + stop.height, 0) <= 205 &&
+    qrRightColumn.reduce((height, stop) => height + stop.height, 0) <= 165,
+  "tylko druga kolumna jest skracana na potrzeby QR",
+);
 const fullStopListLayout = getPdfStopListLayout(50, 205);
 assert.equal(fullStopListLayout.columnCount, 2);
 assert.ok(
@@ -1395,6 +1464,63 @@ assert.equal(
     ).state,
     "unauthorized",
     "serwer odrzucający klucz zgłasza brak uprawnień",
+  );
+
+  let deleteRequest: RequestInit | undefined;
+  let deleteUrl = "";
+  const deletedRoute = await deleteNewRoute(
+    "/api/new-routes",
+    routeFixture.slug,
+    " dobry ",
+    async (input, init) => {
+      deleteUrl = String(input);
+      deleteRequest = init;
+      return Response.json({ ok: true, dbConfigured: true, slug: routeFixture.slug });
+    },
+  );
+  assert.equal(deletedRoute.state, "deleted");
+  assert.equal(deleteRequest?.method, "DELETE");
+  assert.equal(new Headers(deleteRequest?.headers).get("x-planner-key"), "dobry");
+  assert.equal(
+    new URL(deleteUrl, "https://example.test").searchParams.get("slug"),
+    routeFixture.slug,
+    "usunięcie wskazuje dokładnie udostępnioną trasę",
+  );
+
+  let deleteWithoutKeyCalled = false;
+  const noDeleteKey = await deleteNewRoute("/api/new-routes", routeFixture.slug, "", async () => {
+    deleteWithoutKeyCalled = true;
+    return new Response("{}");
+  });
+  assert.equal(noDeleteKey.state, "unauthorized");
+  assert.equal(deleteWithoutKeyCalled, false, "bez klucza nie wysyłamy żądania DELETE");
+  assert.equal(
+    (
+      await deleteNewRoute(
+        "/api/new-routes",
+        routeFixture.slug,
+        "zly",
+        async () => new Response("{}", { status: 401 }),
+      )
+    ).state,
+    "unauthorized",
+  );
+  assert.equal(
+    (
+      await deleteNewRoute(
+        "/api/new-routes",
+        routeFixture.slug,
+        "dobry",
+        async () => new Response("{}", { status: 503 }),
+      )
+    ).state,
+    "not-configured",
+  );
+  assert.deepEqual(
+    await deleteNewRoute("/api/new-routes", routeFixture.slug, "dobry", async () =>
+      Response.json({ error: "Nie można usunąć" }, { status: 500 }),
+    ),
+    { state: "error", message: "Nie można usunąć" },
   );
 }
 

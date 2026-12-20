@@ -11,6 +11,13 @@
 import assert from "node:assert/strict";
 import jsQR from "jsqr";
 import { encodeQr, qrSvgPath, type QrCode } from "../src/lib/qrCode";
+import {
+  drawPdfQrCode,
+  getPdfQrPlacement,
+  PDF_QR_CODE_SIZE_MM,
+  PDF_QR_RESERVE_MM,
+  type PdfQrDocument,
+} from "../src/lib/pdfQrCode";
 
 /** Wartości informacji formatu (poziom L, maski 0–7) wg ISO/IEC 18004. */
 const FORMAT_BITS = [0x77c4, 0x72f3, 0x7daa, 0x789d, 0x662f, 0x6318, 0x6c41, 0x6976];
@@ -216,6 +223,49 @@ for (const text of [
 ]) {
   const qr = code(text);
   assert.equal(decodeWithJsQr(qr), text, `niezależny dekoder czyta „${text.slice(0, 32)}”`);
+}
+
+/*
+ * 8. PDF: QR ma zarezerwowany blok poniżej listy i zachowuje odstęp ciszy.
+ * Sprawdzamy geometrię i liczbę prostokątów, zamiast tylko wyglądu kodu.
+ */
+{
+  const bottomEdge = 262;
+  const placement = getPdfQrPlacement(190, bottomEdge);
+  assert.equal(placement.x, 190 - PDF_QR_CODE_SIZE_MM);
+  const secondColumnPlacement = getPdfQrPlacement(107, bottomEdge, "left");
+  assert.equal(secondColumnPlacement.x, 107, "QR jest w lewej krawędzi drugiej kolumny");
+  assert.equal(secondColumnPlacement.y, bottomEdge - PDF_QR_RESERVE_MM);
+  assert.equal(placement.y, bottomEdge - PDF_QR_RESERVE_MM);
+  assert.ok(placement.y + placement.size < placement.captionBaseline);
+  assert.ok(placement.captionBaseline < 276, "podpis nie nachodzi na numer strony");
+
+  const pdfCode = encodeQr("https://example.test/nowe-trasy/?slug=7K3M9QXB2T4A");
+  const rects: Array<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    style?: string;
+  }> = [];
+  const fakeDocument: PdfQrDocument = {
+    setFillColor() {},
+    setDrawColor() {},
+    setLineWidth() {},
+    rect(x, y, width, height, style) {
+      rects.push({ x, y, width, height, style });
+    },
+  };
+  drawPdfQrCode(fakeDocument, pdfCode, placement);
+  const darkCount = pdfCode.modules.flat().filter(Boolean).length;
+  assert.equal(rects.length, darkCount + 2, "tło, moduły i obramowanie są rysowane osobno");
+  const moduleSize = placement.size / (pdfCode.size + 8);
+  for (const rect of rects.slice(1, -1)) {
+    assert.ok(rect.x >= placement.x + 4 * moduleSize);
+    assert.ok(rect.y >= placement.y + 4 * moduleSize);
+    assert.ok(rect.x + rect.width <= placement.x + placement.size - 4 * moduleSize + 1e-8);
+    assert.ok(rect.y + rect.height <= placement.y + placement.size - 4 * moduleSize + 1e-8);
+  }
 }
 
 console.log("OK: kod QR generuje się zgodnie z normą i daje się odczytać zwrotnie");

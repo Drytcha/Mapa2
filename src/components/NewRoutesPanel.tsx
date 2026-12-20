@@ -37,6 +37,7 @@ import {
   useRef,
   useState,
   type MutableRefObject,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
   AlertTriangle,
@@ -76,6 +77,7 @@ import {
   sanitizeNewRouteViaPoints,
   NEW_ROUTES_NOTICE,
   NEW_ROUTE_STATUS_LABEL,
+  deleteNewRoute,
   loadNewRoute,
   loadNewRoutes,
   newRouteShareUrl,
@@ -206,16 +208,32 @@ function formatDate(ms: number): string {
   }
 }
 
+const ROUTE_SWIPE_MAX_PX = 64;
+const ROUTE_SWIPE_REVEAL_PX = 40;
+const ROUTE_SWIPE_SLOP_PX = 6;
+
+interface RouteSwipeGesture {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  startOffset: number;
+  horizontal: boolean;
+}
+
 function NewRouteCard({
   route,
   isPlanner,
   disabled,
-  onSelect,
+  deleting,
+  onSelect: onSelectRoute,
+  onDelete,
 }: {
   route: NewRouteRecord;
   isPlanner: boolean;
   disabled: boolean;
+  deleting: boolean;
   onSelect: () => void;
+  onDelete: () => void;
 }) {
   const {
     attributes,
@@ -226,6 +244,106 @@ function NewRouteCard({
     transition,
     isDragging,
   } = useSortable({ id: route.slug, disabled: !isPlanner || disabled });
+  const [swipeOffset, setSwipeOffset] = useState(0);
+  const [swiping, setSwiping] = useState(false);
+  const swipeOffsetRef = useRef(0);
+  const gestureRef = useRef<RouteSwipeGesture | null>(null);
+  const suppressClickRef = useRef(false);
+  const revealDelete = swipeOffset >= ROUTE_SWIPE_REVEAL_PX;
+
+  const updateSwipeOffset = (offset: number) => {
+    swipeOffsetRef.current = offset;
+    setSwipeOffset(offset);
+  };
+  const releasePointerCapture = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+  const onSwipePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (
+      !isPlanner ||
+      disabled ||
+      event.isPrimary === false ||
+      event.button !== 0 ||
+      (event.target as Element | null)?.closest?.("[data-testid='new-route-card-handle']")
+    )
+      return;
+    suppressClickRef.current = false;
+    gestureRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startOffset: swipeOffsetRef.current,
+      horizontal: false,
+    };
+    setSwiping(false);
+  };
+  const onSwipePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const dx = event.clientX - gesture.startX;
+    const dy = event.clientY - gesture.startY;
+    if (!gesture.horizontal) {
+      if (Math.abs(dx) < ROUTE_SWIPE_SLOP_PX && Math.abs(dy) < ROUTE_SWIPE_SLOP_PX) return;
+      if (Math.abs(dy) >= Math.abs(dx)) {
+        gestureRef.current = null;
+        setSwiping(false);
+        if (gesture.startOffset > 0) {
+          suppressClickRef.current = true;
+          updateSwipeOffset(0);
+        }
+        return;
+      }
+      gesture.horizontal = true;
+      setSwiping(true);
+      // Capture only after a horizontal gesture is detected, so a normal tap
+      // still reaches the route button and vertical scrolling remains native.
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    }
+    event.preventDefault();
+    updateSwipeOffset(Math.max(0, Math.min(ROUTE_SWIPE_MAX_PX, gesture.startOffset + dx)));
+  };
+  const onSwipePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    gestureRef.current = null;
+    releasePointerCapture(event);
+    setSwiping(false);
+    if (!gesture.horizontal) {
+      // Tapping an already revealed card closes it instead of opening the route.
+      if (gesture.startOffset > 0) {
+        suppressClickRef.current = true;
+        updateSwipeOffset(0);
+      }
+      return;
+    }
+    // A swipe never deletes by itself. It only reveals the explicit red button.
+    suppressClickRef.current = true;
+    updateSwipeOffset(swipeOffsetRef.current >= ROUTE_SWIPE_REVEAL_PX ? ROUTE_SWIPE_MAX_PX : 0);
+  };
+  const onSwipePointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    gestureRef.current = null;
+    releasePointerCapture(event);
+    setSwiping(false);
+    if (gesture.horizontal || swipeOffsetRef.current > 0) {
+      suppressClickRef.current = true;
+      updateSwipeOffset(0);
+    }
+  };
+  const onSelect = () => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    if (swipeOffsetRef.current > 0) {
+      updateSwipeOffset(0);
+      return;
+    }
+    onSelectRoute();
+  };
 
   return (
     <li
@@ -234,58 +352,99 @@ function NewRouteCard({
       data-route-slug={route.slug}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "flex min-w-0 items-stretch gap-1 rounded-xl border border-line bg-surface p-1.5",
+        "relative min-w-0 overflow-hidden rounded-xl border border-line bg-surface",
         isDragging && "z-10 border-brand shadow-xl ring-2 ring-brand",
       )}
     >
       {isPlanner && (
+        <div className="absolute inset-y-0 left-0 flex w-16 items-stretch bg-red-600">
+          <button
+            type="button"
+            data-testid="new-route-card-delete"
+            data-swipe-delete="true"
+            aria-label={`Usuń udostępnioną trasę: ${route.label || `linia ${route.line}`}`}
+            aria-hidden={!revealDelete}
+            tabIndex={revealDelete ? 0 : -1}
+            title="Kliknij, aby trwale usunąć trasę i unieważnić link"
+            disabled={disabled || !revealDelete}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (revealDelete && !disabled) onDelete();
+            }}
+            className={cn(
+              "flex w-full items-center justify-center bg-red-600 text-white hover:bg-red-700 disabled:cursor-wait",
+              revealDelete ? "opacity-100" : "pointer-events-none opacity-0",
+            )}
+          >
+            {deleting ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <Trash2 className="h-5 w-5" />
+            )}
+          </button>
+        </div>
+      )}
+      <div
+        data-testid="new-route-card-swipe"
+        className="relative z-10 flex min-w-0 touch-pan-y items-stretch gap-1 rounded-xl bg-surface p-1.5"
+        style={{
+          transform: `translateX(${swipeOffset}px)`,
+          transition: swiping ? "none" : "transform 180ms ease",
+        }}
+        onPointerDown={onSwipePointerDown}
+        onPointerMove={onSwipePointerMove}
+        onPointerUp={onSwipePointerUp}
+        onPointerCancel={onSwipePointerCancel}
+      >
+        {isPlanner && (
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            {...attributes}
+            {...listeners}
+            disabled={disabled}
+            aria-label={`Przeciągnij trasę: ${route.label || `linia ${route.line}`}`}
+            title="Przeciągnij, aby zmienić kolejność tras"
+            data-testid="new-route-card-handle"
+            className="touch-none cursor-grab rounded-lg px-1 text-mute hover:bg-raised active:cursor-grabbing disabled:cursor-wait"
+          >
+            <GripVertical className="h-5 w-5" />
+          </button>
+        )}
         <button
           type="button"
-          ref={setActivatorNodeRef}
-          {...attributes}
-          {...listeners}
-          disabled={disabled}
-          aria-label={`Przeciągnij trasę: ${route.label || `linia ${route.line}`}`}
-          title="Przeciągnij, aby zmienić kolejność tras"
-          data-testid="new-route-card-handle"
-          className="touch-none cursor-grab rounded-lg px-1 text-mute hover:bg-raised active:cursor-grabbing disabled:cursor-wait"
+          data-testid="new-route-card"
+          onClick={onSelect}
+          className="min-w-0 flex-1 rounded-lg p-2 text-left transition-colors hover:bg-raised/60"
         >
-          <GripVertical className="h-5 w-5" />
+          <span className="flex items-center gap-2">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand">
+              <BusFront className="h-3.5 w-3.5" />
+            </span>
+            <span className="metric rounded-md bg-brand px-1.5 py-0.5 text-tiny font-extrabold text-on-brand">
+              {route.line}
+            </span>
+            <strong className="min-w-0 flex-1 truncate text-2sm text-ink">
+              {route.label || `Linia ${route.line}`}
+            </strong>
+          </span>
+          <span className="mt-1.5 flex items-center gap-1 text-tiny text-mute">
+            <MapPin className="h-3 w-3" /> {route.points.length} przystanków
+            {(route.viaPoints?.length ?? 0) > 0 &&
+              ` · ${route.viaPoints?.length} punktów pośrednich OSRM`}
+            {` · ${formatDate(route.updatedAt)}`}
+          </span>
+          <span className="mt-1 block truncate text-tiny text-ink-soft">
+            {route.points[0]?.name} → {route.points[route.points.length - 1]?.name}
+          </span>
+          {route.note && (
+            <span className="mt-1 block truncate text-tiny text-brand-ink">{route.note}</span>
+          )}
+          <span className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-tiny font-bold text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">
+            <History className="h-3 w-3" /> {NEW_ROUTE_STATUS_LABEL}
+          </span>
         </button>
-      )}
-      <button
-        type="button"
-        data-testid="new-route-card"
-        onClick={onSelect}
-        className="min-w-0 flex-1 rounded-lg p-2 text-left transition-colors hover:bg-raised/60"
-      >
-        <span className="flex items-center gap-2">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand">
-            <BusFront className="h-3.5 w-3.5" />
-          </span>
-          <span className="metric rounded-md bg-brand px-1.5 py-0.5 text-tiny font-extrabold text-on-brand">
-            {route.line}
-          </span>
-          <strong className="min-w-0 flex-1 truncate text-2sm text-ink">
-            {route.label || `Linia ${route.line}`}
-          </strong>
-        </span>
-        <span className="mt-1.5 flex items-center gap-1 text-tiny text-mute">
-          <MapPin className="h-3 w-3" /> {route.points.length} przystanków
-          {(route.viaPoints?.length ?? 0) > 0 &&
-            ` · ${route.viaPoints?.length} punktów pośrednich OSRM`}
-          {` · ${formatDate(route.updatedAt)}`}
-        </span>
-        <span className="mt-1 block truncate text-tiny text-ink-soft">
-          {route.points[0]?.name} → {route.points[route.points.length - 1]?.name}
-        </span>
-        {route.note && (
-          <span className="mt-1 block truncate text-tiny text-brand-ink">{route.note}</span>
-        )}
-        <span className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-tiny font-bold text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">
-          <History className="h-3 w-3" /> {NEW_ROUTE_STATUS_LABEL}
-        </span>
-      </button>
+      </div>
     </li>
   );
 }
@@ -351,6 +510,7 @@ export default function NewRoutesPanel({
   const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingOrder, setSavingOrder] = useState(false);
+  const [deletingSlug, setDeletingSlug] = useState<string | null>(null);
   const [printOpen, setPrintOpen] = useState(false);
   const [saved, setSaved] = useState<NewRouteRecord | null>(null);
   const [preview, setPreview] = useState<BuiltRoute | null>(null);
@@ -954,15 +1114,82 @@ export default function NewRoutesPanel({
     onToast(`Nie udało się zapisać trasy: ${result.message}`);
   };
 
+  const removeSharedRoute = async (route: NewRouteRecord, confirmed = false) => {
+    if (!isPlanner || deletingSlug) return;
+    if (!plannerKey.trim()) {
+      setShowKey(true);
+      onToast("Wpisz klucz planisty, aby usunąć udostępnioną trasę.");
+      return;
+    }
+    const label = route.label || `Linia ${route.line}`;
+    const clearsCurrentRoute =
+      viewing?.slug === route.slug ||
+      selected?.slug === route.slug ||
+      saved?.slug === route.slug ||
+      (editing && draft.slug === route.slug);
+    // Klik w czerwony kosz po przesunięciu kafelka jest już potwierdzeniem.
+    // Przycisk w szczegółach zachowuje dodatkowy natywny komunikat.
+    if (
+      !confirmed &&
+      !confirm(`Usunąć udostępnioną trasę „${label}”?\n\nLink i kod QR przestaną działać.`)
+    )
+      return;
+    setDeletingSlug(route.slug);
+    const result = await deleteNewRoute(apiBase, route.slug, plannerKey);
+    setDeletingSlug(null);
+    if (result.state === "unauthorized") {
+      setShowKey(true);
+      onToast("Klucz planisty został odrzucony. Udostępniona trasa nie została usunięta.");
+      return;
+    }
+    if (result.state === "not-configured") {
+      onToast("Usuwanie tras nie jest skonfigurowane na serwerze (PLANNER_WRITE_KEY).");
+      return;
+    }
+    if (result.state === "error") {
+      onToast(`Nie udało się usunąć trasy: ${result.message}`);
+      void refresh();
+      return;
+    }
+
+    setLoad((current) =>
+      current.state === "ready"
+        ? { ...current, routes: current.routes.filter((item) => item.slug !== route.slug) }
+        : current,
+    );
+    if (clearsCurrentRoute) {
+      setSelected(null);
+      setViewing(null);
+      setSaved(null);
+      setEditing(false);
+      setDraft(emptyDraft());
+      setPreview(null);
+      setPreviewRoute(null);
+      setPrintOpen(false);
+      setCopied(false);
+      setShowKey(false);
+      reset();
+      onPreviewRoute(null);
+      onPickActiveChange(false);
+      onViaPickActiveChange(false);
+    }
+    onToast(`Usunięto udostępnioną trasę „${label}”. Link i kod QR już nie działają.`);
+    void refresh();
+  };
+
   const removePoint = (index: number) => changeOrder(draft.points.filter((_, i) => i !== index));
   const routes = load.state === "ready" ? load.routes : [];
   const currentPreview = viewing && previewRoute === viewing ? preview : null;
   const simulationPath = viewing?.path ?? currentPreview?.path ?? null;
   const printData = useMemo(
-    () => (viewing ? buildNewRoutePdfData(viewing, viewing.path ?? currentPreview?.path) : null),
-    [viewing, currentPreview],
+    () =>
+      viewing
+        ? buildNewRoutePdfData(viewing, viewing.path ?? currentPreview?.path, shareUrl)
+        : null,
+    [viewing, currentPreview, shareUrl],
   );
   const persistRouteOrder = async (ordered: NewRouteRecord[]) => {
+    if (savingOrder || deletingSlug) return;
     if (!plannerKey.trim()) {
       setShowKey(true);
       onToast("Wpisz klucz planisty, aby zapisać kolejność kafelków dla wszystkich.");
@@ -1184,6 +1411,41 @@ export default function NewRoutesPanel({
                 <Download className="h-3.5 w-3.5" /> Pobierz QR
               </button>
             </div>
+            {isPlanner && (showKey || !plannerKey) && (
+              <label className="mt-3 grid gap-1 text-tiny font-bold text-ink">
+                Klucz planisty do usunięcia
+                <input
+                  type="password"
+                  value={plannerKey}
+                  onChange={(event) => setPlannerKey(event.target.value)}
+                  onBlur={() => writePlannerKey(plannerKey)}
+                  placeholder="wklej klucz planisty"
+                  data-testid="new-route-planner-key"
+                  className="w-full rounded-lg border border-line bg-raised px-2 py-1.5 text-body font-normal text-ink"
+                />
+              </label>
+            )}
+            {isPlanner && (
+              <div className="mt-3 border-t border-line pt-3">
+                <p className="text-tiny text-mute">
+                  Usunięcie jest trwałe. Link i kod QR przestaną działać dla wszystkich.
+                </p>
+                <button
+                  type="button"
+                  data-testid="new-route-delete"
+                  disabled={deletingSlug !== null}
+                  onClick={() => void removeSharedRoute(viewing)}
+                  className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-tiny font-extrabold text-white disabled:opacity-45"
+                >
+                  {deletingSlug === viewing.slug ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" />
+                  )}
+                  {deletingSlug === viewing.slug ? "Usuwanie…" : "Usuń udostępnioną trasę"}
+                </button>
+              </div>
+            )}
             <p className="mt-2 text-tiny text-mute">
               Każdy z tym linkiem zobaczy trasę i ostrzeżenie o braku autoryzacji.
             </p>
@@ -1812,6 +2074,23 @@ export default function NewRoutesPanel({
                 </button>
               </div>
             ))}
+          {isPlanner && showKey && (
+            <label className="grid gap-1 rounded-xl border border-line bg-surface p-3 text-tiny font-bold text-ink">
+              Klucz planisty do usuwania
+              <input
+                type="password"
+                value={plannerKey}
+                onChange={(event) => setPlannerKey(event.target.value)}
+                onBlur={() => {
+                  writePlannerKey(plannerKey);
+                  if (plannerKey.trim()) setShowKey(false);
+                }}
+                placeholder="wklej klucz planisty"
+                data-testid="new-route-planner-key"
+                className="w-full rounded-lg border border-line bg-raised px-2 py-1.5 text-body font-normal text-ink"
+              />
+            </label>
+          )}
           {isPlanner && (
             <button
               type="button"
@@ -1885,8 +2164,8 @@ export default function NewRoutesPanel({
               </p>
               {isPlanner && (
                 <p className="-mt-1 text-mini text-mute">
-                  Przeciągnij uchwyt przy kafelku, aby zmienić kolejność tras. Zmiana będzie
-                  widoczna dla wszystkich.
+                  Przeciągnij uchwyt, aby zmienić kolejność. Przesuń kafelek w prawo, aby odsłonić
+                  czerwony kosz — kliknij go, aby trwale usunąć trasę.
                 </p>
               )}
               <DndContext
@@ -1912,7 +2191,7 @@ export default function NewRoutesPanel({
                   },
                 }}
                 onDragEnd={({ active, over }) => {
-                  if (!over || active.id === over.id || savingOrder) return;
+                  if (!over || active.id === over.id || savingOrder || deletingSlug) return;
                   const from = routes.findIndex((route) => route.slug === String(active.id));
                   const to = routes.findIndex((route) => route.slug === String(over.id));
                   if (from < 0 || to < 0) return;
@@ -1929,10 +2208,12 @@ export default function NewRoutesPanel({
                         key={route.slug}
                         route={route}
                         isPlanner={isPlanner}
-                        disabled={savingOrder}
+                        disabled={savingOrder || deletingSlug !== null}
+                        deleting={deletingSlug === route.slug}
                         onSelect={() => {
                           void selectRoute(route);
                         }}
+                        onDelete={() => void removeSharedRoute(route, true)}
                       />
                     ))}
                   </ol>

@@ -395,6 +395,48 @@ export async function saveNewRouteOrder(
   }
 }
 
+export type DeleteNewRouteResult =
+  | { state: "deleted" }
+  | { state: "unauthorized" }
+  | { state: "not-configured" }
+  | { state: "error"; message: string };
+
+/** Usuwa opublikowaną trasę i unieważnia jej link oraz kod QR. */
+export async function deleteNewRoute(
+  base: string,
+  slug: string,
+  plannerKey: string,
+  fetchImpl: NewRoutesFetch = fetch,
+): Promise<DeleteNewRouteResult> {
+  if (!plannerKey.trim()) return { state: "unauthorized" };
+  if (!isNewRouteSlug(slug)) return { state: "error", message: "Nieprawidłowy link trasy" };
+  try {
+    const res = await fetchImpl(apiUrl(base, { slug }), {
+      method: "DELETE",
+      headers: {
+        accept: "application/json",
+        "x-planner-key": plannerKey.trim(),
+      },
+    });
+    if (res.status === 401) return { state: "unauthorized" };
+    if (res.status === 503) return { state: "not-configured" };
+    if (!res.ok) {
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      return { state: "error", message: payload.error ?? `HTTP ${res.status}` };
+    }
+    // Usunięcie na serwerze jest już trwałe. Błąd lokalnego magazynu nie może
+    // zmienić tego wyniku, dlatego cleanup własnego linku jest najwyżej pomocniczy.
+    try {
+      await forgetOwnSlug(slug);
+    } catch {
+      // IndexedDB może być niedostępne w trybie prywatnym.
+    }
+    return { state: "deleted" };
+  } catch (error) {
+    return { state: "error", message: error instanceof Error ? error.message : "Błąd sieci" };
+  }
+}
+
 /**
  * Trasy zapisane z tej przeglądarki. Serwer może być nieosiągalny (albo trasa
  * może zostać usunięta), a planista i tak musi widzieć, co już opublikował.
@@ -411,6 +453,15 @@ async function rememberOwnSlug(slug: string): Promise<void> {
   const current = await loadOwnSlugs();
   if (current.includes(slug)) return;
   await idbSetKv(OWN_SLUGS_KV, [slug, ...current].slice(0, 200));
+}
+
+async function forgetOwnSlug(slug: string): Promise<void> {
+  const current = await loadOwnSlugs();
+  if (!current.includes(slug)) return;
+  await idbSetKv(
+    OWN_SLUGS_KV,
+    current.filter((candidate) => candidate !== slug),
+  );
 }
 
 /**

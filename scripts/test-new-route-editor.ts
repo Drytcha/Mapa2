@@ -927,6 +927,197 @@ test("a summary list loads the saved geometry when a route is selected", async (
   }
 });
 
+test("planner can delete an already shared route and clear its map preview", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("React", React);
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.stubGlobal("confirm", () => true);
+  const previousPlannerKey = localStorage.getItem("mapa2:new-routes:planner-key");
+  localStorage.setItem("mapa2:new-routes:planner-key", "test-key");
+  const savedRoute = {
+    slug: "7K3M9QXB2T4A",
+    groupName: "Nowe trasy (nieautoryzowana)",
+    line: "30",
+    label: "Udostępniona trasa",
+    note: "",
+    status: "nieautoryzowana",
+    points: [
+      { name: "Początek", lat: 50.75, lon: 16.25 },
+      { name: "Koniec", lat: 50.76, lon: 16.26 },
+    ],
+    path: [
+      [50.75, 16.25],
+      [50.755, 16.255],
+      [50.76, 16.26],
+    ],
+    sortOrder: 0,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  let routes = [savedRoute];
+  const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+    const url = new URL(input, "https://example.test");
+    if (init?.method === "DELETE") {
+      expect(url.searchParams.get("slug")).toBe(savedRoute.slug);
+      expect(new Headers(init.headers).get("x-planner-key")).toBe("test-key");
+      routes = routes.filter((route) => route.slug !== savedRoute.slug);
+      return Response.json({ ok: true, dbConfigured: true, slug: savedRoute.slug });
+    }
+    const slug = url.searchParams.get("slug");
+    if (slug) {
+      const route = routes.find((candidate) => candidate.slug === slug);
+      return route
+        ? Response.json({ ok: true, route })
+        : Response.json({ ok: false, error: "Nie ma takiej trasy" }, { status: 404 });
+    }
+    return Response.json({ ok: true, dbConfigured: true, routes });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const onPreviewRoute = vi.fn();
+  const onToast = vi.fn();
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  try {
+    await act(async () =>
+      root.render(
+        React.createElement(NewRoutesPanel, {
+          basePath: "/",
+          isPlanner: true,
+          pickActive: false,
+          onEditMap: () => {},
+          onPickActiveChange: () => {},
+          onToast,
+          onPreviewRoute,
+        }),
+      ),
+    );
+    await vi.waitFor(() => {
+      expect(el.querySelector("[data-testid=new-route-card]")).not.toBeNull();
+      expect(el.querySelector("[data-testid=new-route-card-delete]")).not.toBeNull();
+    });
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>("[data-testid=new-route-card]")?.click();
+    });
+    await vi.waitFor(() => {
+      expect(el.querySelector("[data-testid=new-route-delete]")).not.toBeNull();
+    });
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>("[data-testid=new-route-delete]")?.click();
+    });
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining(`slug=${savedRoute.slug}`),
+        expect.objectContaining({ method: "DELETE" }),
+      );
+      expect(el.querySelector("[data-testid=new-route-detail]")).toBeNull();
+      expect(onPreviewRoute).toHaveBeenLastCalledWith(null);
+    });
+    expect(onToast).toHaveBeenCalledWith(expect.stringContaining("Usunięto udostępnioną trasę"));
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+    if (previousPlannerKey === null) localStorage.removeItem("mapa2:new-routes:planner-key");
+    else localStorage.setItem("mapa2:new-routes:planner-key", previousPlannerKey);
+    vi.unstubAllGlobals();
+  }
+});
+
+test("swiping a route right reveals a red delete button and requires a click", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("React", React);
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const previousPlannerKey = localStorage.getItem("mapa2:new-routes:planner-key");
+  localStorage.setItem("mapa2:new-routes:planner-key", "test-key");
+  const savedRoute = {
+    slug: "7K3M9QXB2T4A",
+    groupName: "Nowe trasy (nieautoryzowana)",
+    line: "30",
+    label: "Udostępniona trasa",
+    note: "",
+    status: "nieautoryzowana",
+    points: [
+      { name: "Początek", lat: 50.75, lon: 16.25 },
+      { name: "Koniec", lat: 50.76, lon: 16.26 },
+    ],
+    path: [
+      [50.75, 16.25],
+      [50.76, 16.26],
+    ],
+    sortOrder: 0,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  let routes = [savedRoute];
+  const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+    if (init?.method === "DELETE") {
+      routes = [];
+      return Response.json({ ok: true, dbConfigured: true, slug: savedRoute.slug });
+    }
+    return Response.json({ ok: true, dbConfigured: true, routes });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const confirmMock = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirmMock);
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const deleteCalls = () => fetchMock.mock.calls.filter((call) => call[1]?.method === "DELETE");
+  try {
+    await act(async () =>
+      root.render(
+        React.createElement(NewRoutesPanel, {
+          basePath: "/",
+          isPlanner: true,
+          pickActive: false,
+          onEditMap: () => {},
+          onPickActiveChange: () => {},
+          onToast: () => {},
+          onPreviewRoute: () => {},
+        }),
+      ),
+    );
+    await vi.waitFor(() => {
+      expect(el.querySelector("[data-testid=new-route-card-swipe]")).not.toBeNull();
+    });
+    const swipe = el.querySelector<HTMLElement>("[data-testid=new-route-card-swipe]")!;
+    const deleteButton = el.querySelector<HTMLButtonElement>(
+      "[data-testid=new-route-card-delete]",
+    )!;
+    expect(deleteButton.disabled).toBe(true);
+    const pointer = async (type: string, clientX: number) => {
+      await act(async () => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.assign(event, {
+          pointerId: 1,
+          clientX,
+          clientY: 20,
+          button: 0,
+          isPrimary: true,
+        });
+        swipe.dispatchEvent(event);
+      });
+    };
+    await pointer("pointerdown", 10);
+    await pointer("pointermove", 80);
+    await pointer("pointerup", 80);
+    expect(deleteCalls()).toHaveLength(0, "sam gest nie usuwa trasy");
+    expect(deleteButton.disabled).toBe(false);
+    expect(deleteButton.getAttribute("aria-hidden")).toBe("false");
+    expect(deleteButton.className).toContain("bg-red-600");
+    expect(confirmMock).not.toHaveBeenCalled();
+    await act(async () => deleteButton.click());
+    await vi.waitFor(() => expect(deleteCalls()).toHaveLength(1));
+    expect(confirmMock).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    el.remove();
+    if (previousPlannerKey === null) localStorage.removeItem("mapa2:new-routes:planner-key");
+    else localStorage.setItem("mapa2:new-routes:planner-key", previousPlannerKey);
+    vi.unstubAllGlobals();
+  }
+});
+
 test("new-route panel publishes and clears geometry editor map state", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("React", React);

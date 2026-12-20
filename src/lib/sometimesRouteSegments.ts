@@ -118,7 +118,9 @@ function slicePathByOffsets(
 /**
  * Splits a route at its ordered stops and marks the legs that enter, leave, or
  * pass through a `sometimes` stop. Consecutive additional legs are joined so
- * they render as one continuous line in both Leaflet and the PDF canvas.
+ * they render as one continuous underlay in both Leaflet and the PDF canvas.
+ * Renderers still paint the complete standard path afterwards: the selected-
+ * course variant must not replace or interrupt the standard route.
  */
 export function splitRouteBySometimesStops(
   path: readonly [number, number][],

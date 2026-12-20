@@ -15,6 +15,8 @@ import {
   splitPdfStopColumns,
   type PdfOptions,
 } from "./printLayout";
+import { drawPdfQrCode, getPdfQrPlacement, PDF_QR_RESERVE_MM } from "./pdfQrCode";
+import { encodeQr } from "./qrCode";
 import { TILES } from "./services";
 import { SOMETIMES_ROUTE_COLOR, splitRouteBySometimesStops } from "./sometimesRouteSegments";
 import { SOMETIMES_STOP_LABEL } from "./types";
@@ -31,6 +33,8 @@ export interface PdfDocumentContext {
   stopListHeading?: string;
   stopListStyle?: "journey" | "stops";
   routeNote?: string;
+  /** Link kodowany w QR na stronie listy przystanków. */
+  qrCodeText?: string;
   allowNonRoadRoute?: boolean;
 }
 
@@ -201,9 +205,13 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
   const routeSegments = splitRouteBySometimesStops(route.coords, waypoints);
   ctx.save();
   line(route.coords, "#ffffff", 9);
+  // Selected-course legs are an additional underlay. The standard route is
+  // complete and painted last, so it remains continuous and has priority.
   for (const segment of routeSegments) {
-    line(segment.path, segment.sometimes ? SOMETIMES_ROUTE_COLOR : "#0d4f3b", 4.5);
+    if (!segment.sometimes) continue;
+    line(segment.path, SOMETIMES_ROUTE_COLOR, 7.5);
   }
+  line(route.coords, "#0d4f3b", 4.5);
   ctx.restore();
   waypoints.forEach((point, index) => {
     const [x, y] = projection.toPoint([point.lat, point.lon]);
@@ -450,8 +458,15 @@ export async function createRoutePdf(input: PdfInput) {
         stopY += 1;
       }
 
+      const qrCode = documentContext.qrCodeText?.trim()
+        ? encodeQr(documentContext.qrCodeText.trim())
+        : null;
       const availableHeight = stopPage.bottom - stopY;
-      const stopListLayout = getPdfStopListLayout(waypoints.length, availableHeight);
+      const qrReserve = qrCode ? PDF_QR_RESERVE_MM : 0;
+      // QR zajmuje dół drugiej kolumny; lewa kolumna może wykorzystać całą wysokość.
+      const stopListLayout = getPdfStopListLayout(waypoints.length, availableHeight, {
+        secondColumnReserve: qrReserve,
+      });
       const columnCount = stopListLayout.columnCount;
       const gutter = columnCount === 2 ? 4 : 0;
       const columnWidth = (stopPage.contentWidth - gutter) / columnCount;
@@ -479,7 +494,7 @@ export async function createRoutePdf(input: PdfInput) {
       }));
       const [leftColumn, rightColumn] =
         columnCount === 2
-          ? splitPdfStopColumns(stops, availableHeight)
+          ? splitPdfStopColumns(stops, availableHeight, availableHeight - qrReserve)
           : [stops, [] as typeof stops];
       const stopProgress = waypointProgress(route, waypoints, metrics);
       const stopFontSize = stopListLayout.fontSize;
@@ -548,6 +563,15 @@ export async function createRoutePdf(input: PdfInput) {
       };
       drawColumn(leftColumn, leftColumnX);
       if (columnCount === 2) drawColumn(rightColumn, rightColumnX);
+      if (qrCode) {
+        const qrPlacement = getPdfQrPlacement(rightColumnX, stopPage.bottom, "left");
+        drawPdfQrCode(doc, qrCode, qrPlacement);
+        doc.setTextColor("#0d4f3b");
+        doc.setFontSize(7);
+        doc.text("Skanuj link do trasy", rightColumnX, qrPlacement.captionBaseline, {
+          align: "left",
+        });
+      }
     } else {
       const coordinatesX = endX - 109;
       const distanceRight = endX - 36;

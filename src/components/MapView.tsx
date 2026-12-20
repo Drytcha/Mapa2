@@ -893,17 +893,29 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       interactive: false,
     }).addTo(group);
 
+    // The optional selected-course variant is an underlay, not a replacement
+    // for the standard route. Paint the complete standard line last so it stays
+    // continuous through every stop and wins wherever the variants overlap.
     for (const segment of routeSegments) {
+      if (!segment.sometimes) continue;
       L.polyline(segment.path, {
-        color: segment.sometimes ? SOMETIMES_ROUTE_COLOR : main,
-        weight: 5.2,
+        color: SOMETIMES_ROUTE_COLOR,
+        weight: 8,
         opacity: 1,
         lineCap: "round",
         lineJoin: "round",
-        className: "route-main",
         interactive: false,
       }).addTo(group);
     }
+    L.polyline(route.coords, {
+      color: main,
+      weight: 5.2,
+      opacity: 1,
+      lineCap: "round",
+      lineJoin: "round",
+      className: "route-main",
+      interactive: false,
+    }).addTo(group);
 
     // Kierunek pokazują statyczne strzałki (skręty, odcinki w obie strony,
     // długie proste). Żadnej animacji płynącej linii. Liczenie idzie w kolejnej
@@ -1051,9 +1063,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         ? splitRouteBySometimesStops(drawable[0], kursowkaOverlay.stops)
         : null;
 
-    // Pass 1: every white casing. Pass 2: every coloured line on top of them.
-    // Drawing casing+line per shape lets a later casing cut through an earlier
-    // coloured line wherever two variants share a street (visible gaps).
+    // Pass 1: every white casing. Pass 2: selected-course underlays followed by
+    // each complete main line, so the standard route keeps priority on overlaps.
     const strokes = drawable.map((path) => {
       const style = kursowkaOverlay.strokeStyles?.[kursowkaOverlay.polylines.indexOf(path)];
       return {
@@ -1075,18 +1086,31 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       }).addTo(group);
     }
     for (const { path, opacity, color, weight } of kursowkaOverlay.liveVehicleId ? [] : strokes) {
-      const segments = sometimesSegments ?? [{ path, sometimes: false }];
-      for (const segment of segments) {
-        L.polyline(segment.path, {
-          color: segment.sometimes ? SOMETIMES_ROUTE_COLOR : color,
-          weight,
-          opacity,
-          lineCap: "round",
-          lineJoin: "round",
-          pane: "kursowka",
-          interactive: false,
-        }).addTo(group);
+      if (sometimesSegments && path === drawable[0]) {
+        // Selected-course legs are an additional underlay. The complete main
+        // line is painted afterwards, including through every sometimes stop.
+        for (const segment of sometimesSegments) {
+          if (!segment.sometimes) continue;
+          L.polyline(segment.path, {
+            color: SOMETIMES_ROUTE_COLOR,
+            weight: weight + 3,
+            opacity,
+            lineCap: "round",
+            lineJoin: "round",
+            pane: "kursowka",
+            interactive: false,
+          }).addTo(group);
+        }
       }
+      L.polyline(path, {
+        color,
+        weight,
+        opacity,
+        lineCap: "round",
+        lineJoin: "round",
+        pane: "kursowka",
+        interactive: false,
+      }).addTo(group);
     }
 
     if (kursowkaOverlay.lineShort || kursowkaOverlay.course) {
