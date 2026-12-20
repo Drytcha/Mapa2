@@ -229,27 +229,35 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
     const [x, y] = projection.toPoint([point.lat, point.lon]);
     const end = index === waypoints.length - 1;
     const start = index === 0;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(x, y, start || end ? 13 : 10, 0, Math.PI * 2);
-    ctx.fillStyle = point.sometimes
+    // A white intermediate badge cuts the route into apparently separate
+    // pieces. Fixed stops use the main line colour so the connection stays
+    // continuous; sometimes stops remain a secondary, distinct variant.
+    const fixedIntermediateStop = !point.sometimes && !start && !end;
+    const markerFill = point.sometimes
       ? SOMETIMES_ROUTE_COLOR
       : start
         ? "#d7f36e"
         : end
           ? "#0d4f3b"
-          : "#ffffff";
+          : MAIN_ROUTE_COLOR;
+    const markerStroke = point.sometimes
+      ? "#ffffff"
+      : fixedIntermediateStop
+        ? MAIN_ROUTE_COLOR
+        : "#0d4f3b";
+    const labelColor = point.sometimes || fixedIntermediateStop || end ? "#ffffff" : "#0d4f3b";
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, start || end ? 13 : 10, 0, Math.PI * 2);
+    ctx.fillStyle = markerFill;
     ctx.fill();
-    ctx.strokeStyle = point.sometimes ? "#ffffff" : "#0d4f3b";
+    ctx.strokeStyle = markerStroke;
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.font = "bold 11px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle =
-      point.sometimes || (end && input.documentContext?.stopListStyle !== "stops")
-        ? "#ffffff"
-        : "#0d4f3b";
+    ctx.fillStyle = labelColor;
     ctx.fillText(
       input.documentContext?.stopListStyle === "stops"
         ? String(index + 1)

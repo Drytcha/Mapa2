@@ -86,7 +86,7 @@
     "test:line30-feed": "tsx scripts/test-line30-feed.ts",
     "test:trip-direction": "tsx scripts/test-trip-direction.ts",
     "test:new-route-geometry": "tsx scripts/test-new-route-geometry-editor.ts",
-    "test:new-routes": "tsx scripts/test-new-routes.ts && tsx scripts/test-new-route-geometry-editor.ts && vitest run scripts/test-new-route-editor.ts scripts/test-route-tools-regression.ts scripts/test-new-route-copy.ts scripts/test-new-route-via.ts scripts/test-new-route-geometry-ui.ts",
+    "test:new-routes": "tsx scripts/test-new-routes.ts && tsx scripts/test-pdf-route-layers.ts && tsx scripts/test-new-route-geometry-editor.ts && vitest run scripts/test-new-route-editor.ts scripts/test-route-tools-regression.ts scripts/test-new-route-copy.ts scripts/test-new-route-via.ts scripts/test-new-route-geometry-ui.ts",
     "test:qr-code": "tsx scripts/test-qr-code.ts",
     "test:brigade-signal": "tsx scripts/test-brigade-signal.ts",
     "test:live-delay": "tsx scripts/test-live-delay-from-schedule.ts",
