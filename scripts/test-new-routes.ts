@@ -51,7 +51,9 @@ import { getStopNumberBadgeOffsets } from "../src/lib/stopNumberBadges";
 import { buildCourseNavRoute } from "../src/lib/courseNavigation";
 import { SOMETIMES_STOP_LABEL } from "../src/lib/types";
 import {
+  MAIN_ROUTE_COLOR,
   SOMETIMES_ROUTE_COLOR,
+  SOMETIMES_ROUTE_OPACITY,
   splitRouteBySometimesStops,
 } from "../src/lib/sometimesRouteSegments";
 import {
@@ -125,7 +127,9 @@ assert.deepEqual(
   ],
   "odcinki przy przystanku obsługiwanym tylko wybranymi kursami mają osobny kolor",
 );
-assert.equal(SOMETIMES_ROUTE_COLOR, "#65a30d", "kurs dodatkowy ma kontrastowy kolor jasnozielony");
+assert.equal(MAIN_ROUTE_COLOR, "#16803c", "główna trasa używa wyrazistego koloru zielonego");
+assert.equal(SOMETIMES_ROUTE_COLOR, "#65a30d", "trasa poboczna zachowuje odrębny kolor");
+assert.equal(SOMETIMES_ROUTE_OPACITY, 0.8, "trasa poboczna jest ograniczona do 80% krycia");
 
 const unauthorizedRouteNav = buildCourseNavRoute({
   title: "30 · Nowa trasa",
@@ -496,6 +500,41 @@ assert.match(
 );
 assert.match(
   mapViewSource,
+  /\{ name: "routeCasing", z: "380", passive: true \}/,
+  "obwódka głównej trasy jest pod warstwami kolorów",
+);
+assert.match(
+  mapViewSource,
+  /\{ name: "kursowkaUnderlay", z: "390", passive: true \}/,
+  "kurs wybierany z przystankiem czasem jest podkładem pod aktywną trasą",
+);
+assert.match(
+  mapViewSource,
+  /const overlayPane = hasSometimesStop \? "kursowkaUnderlay" : "kursowka"/,
+  "tylko wariant czasem przechodzi do warstwy podkładowej",
+);
+assert.match(
+  mapViewSource,
+  /pane: overlayPane/,
+  "wszystkie linie wariantu używają tego samego panelu",
+);
+assert.match(
+  mapViewSource,
+  /const main = darkTiles \? "#d7f36e" : MAIN_ROUTE_COLOR/,
+  "główna trasa używa wyrazistego koloru, nie koloru pobocznego",
+);
+assert.match(
+  mapViewSource,
+  /opacity: SOMETIMES_ROUTE_OPACITY/,
+  "odcinki dodatkowe mają co najwyżej 80% krycia",
+);
+assert.match(
+  mapViewSource,
+  /opacity: mainSegments && !targetDimmed && !approximate \? 1 : opacity/,
+  "pełna linia kursu jest główna, ale tryby target i approximate nadal przygaszają",
+);
+assert.match(
+  mapViewSource,
   /splitRouteBySometimesStops\(drawable\[0\], kursowkaOverlay\.stops\)/,
   "mapa dzieli geometrię przy przystanku obsługiwanym tylko wybranymi kursami",
 );
@@ -517,7 +556,7 @@ assert.match(
 );
 assert.match(
   mapViewSource,
-  /for \(const segment of sometimesSegments\) \{[\s\S]*?L\.polyline\(path, \{\s*color,/,
+  /for \(const segment of mainSegments\) \{[\s\S]*?L\.polyline\(path, \{\s*color,/,
   "nakładka nowej trasy również zachowuje pierwszeństwo linii standardowej",
 );
 assert.match(mapViewSource, /opacity: casingOpacity/);
@@ -529,12 +568,17 @@ assert.match(
 );
 assert.match(
   pdfRendererSource,
-  /line\(route\.coords, "#0d4f3b", 4\.5\)/,
-  "PDF rysuje ciągłą linię standardową na wierzchu dodatkowego kursu",
+  /ctx\.globalAlpha = SOMETIMES_ROUTE_OPACITY/,
+  "PDF przygasza wyłącznie dodatkową warstwę do 80%",
 );
 assert.match(
   pdfRendererSource,
-  /for \(const segment of routeSegments\) \{[\s\S]*?line\(route\.coords, "#0d4f3b", 4\.5\)/,
+  /line\(route\.coords, MAIN_ROUTE_COLOR, 4\.5\)/,
+  "PDF rysuje ciągłą linię standardową kolorem głównym na wierzchu dodatkowego kursu",
+);
+assert.match(
+  pdfRendererSource,
+  /for \(const segment of routeSegments\) \{[\s\S]*?line\(route\.coords, MAIN_ROUTE_COLOR, 4\.5\)/,
   "PDF zachowuje pierwszeństwo linii standardowej nad odcinkami wybranych kursów",
 );
 assert.match(

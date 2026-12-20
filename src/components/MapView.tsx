@@ -7,7 +7,12 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import L from "leaflet";
 import { coordKey } from "@/lib/core/spatial";
 import { getStopNumberBadgeOffsets } from "@/lib/stopNumberBadges";
-import { SOMETIMES_ROUTE_COLOR, splitRouteBySometimesStops } from "@/lib/sometimesRouteSegments";
+import {
+  MAIN_ROUTE_COLOR,
+  SOMETIMES_ROUTE_COLOR,
+  SOMETIMES_ROUTE_OPACITY,
+  splitRouteBySometimesStops,
+} from "@/lib/sometimesRouteSegments";
 import { SOMETIMES_STOP_LABEL } from "@/lib/types";
 import { ON_REQUEST_STOP_COLOR, ON_REQUEST_STOP_LABEL, isOnRequestStop } from "@/lib/courseStops";
 import { escapeHtml } from "@/lib/core/text";
@@ -712,6 +717,10 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       passive?: boolean;
     }> = [
       { name: "labels", z: "250", passive: true },
+      // The casing and selected-course variants sit below the default overlay
+      // pane (400). The complete standard route is painted above both of them.
+      { name: "routeCasing", z: "380", passive: true },
+      { name: "kursowkaUnderlay", z: "390", passive: true },
       { name: "routeArrows", z: "450", passive: true },
       { name: "kursowka", z: "510" },
       { name: "routeDone", z: "512", passive: true },
@@ -880,7 +889,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     if (route.coords.length < 2) return;
 
     const darkTiles = mapStyle === "dark" || mapStyle === "satellite";
-    const main = darkTiles ? "#d7f36e" : "#0d4f3b";
+    const main = darkTiles ? "#d7f36e" : MAIN_ROUTE_COLOR;
     const casing = darkTiles ? "#0a1712" : "#ffffff";
     const routeSegments = splitRouteBySometimesStops(route.coords, waypoints);
 
@@ -890,6 +899,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       opacity: 0.96,
       lineCap: "round",
       lineJoin: "round",
+      pane: "routeCasing",
       interactive: false,
     }).addTo(group);
 
@@ -901,7 +911,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       L.polyline(segment.path, {
         color: SOMETIMES_ROUTE_COLOR,
         weight: 8,
-        opacity: 1,
+        opacity: SOMETIMES_ROUTE_OPACITY,
         lineCap: "round",
         lineJoin: "round",
         interactive: false,
@@ -1052,11 +1062,22 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     // odcinek do wybranego przystanku rysuje osobna warstwa `courseTarget`.
     // Kadrowanie robi wyłącznie ta warstwa — pełny kurs nie nadpisuje kadru.
     const targetDimmed = Boolean(kursowkaOverlay.courseTarget);
-    // Przystanek obsługiwany tylko wybranymi kursami wyznacza wariant przejazdu:
-    // wyróżniamy przylegające do niego odcinki zamiast przygaszać całą trasę.
+    const approximate = Boolean(kursowkaOverlay.course?.approximate);
+    // Przystanek obsługiwany tylko wybranymi kursami wyznacza wariant przejazdu.
+    // Taki wariant jest dodatkowym, mniej wyrazistym podkładem; pełna trasa
+    // standardowa pozostaje nad nim z kolorem głównym i pełnym kryciem.
     const hasSometimesStop = kursowkaOverlay.stops.some((stop) => stop.sometimes === true);
-    const lineOpacity = targetDimmed ? 0.28 : kursowkaOverlay.course?.approximate ? 0.72 : 0.96;
-    const casingOpacity = targetDimmed ? 0.35 : 0.85;
+    const lineOpacity = targetDimmed
+      ? 0.28
+      : approximate
+        ? 0.72
+        : hasSometimesStop
+          ? SOMETIMES_ROUTE_OPACITY
+          : 0.96;
+    const casingOpacity = targetDimmed ? 0.35 : hasSometimesStop ? 0.8 : 0.85;
+    // Leaflet panele mają własny z-index, więc kolejność `.addTo()` nie wystarcza.
+    // Ten panel jest poniżej domyślnej warstwy aktywnej trasy (400).
+    const overlayPane = hasSometimesStop ? "kursowkaUnderlay" : "kursowka";
     const drawable = kursowkaOverlay.polylines.filter((line) => line.length >= 2);
     const sometimesSegments =
       hasSometimesStop && !kursowkaOverlay.strokeStyles && drawable.length === 1
@@ -1081,23 +1102,24 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         opacity: casingOpacity,
         lineCap: "round",
         lineJoin: "round",
-        pane: "kursowka",
+        pane: overlayPane,
         interactive: false,
       }).addTo(group);
     }
     for (const { path, opacity, color, weight } of kursowkaOverlay.liveVehicleId ? [] : strokes) {
-      if (sometimesSegments && path === drawable[0]) {
+      const mainSegments = sometimesSegments && path === drawable[0] ? sometimesSegments : null;
+      if (mainSegments) {
         // Selected-course legs are an additional underlay. The complete main
         // line is painted afterwards, including through every sometimes stop.
-        for (const segment of sometimesSegments) {
+        for (const segment of mainSegments) {
           if (!segment.sometimes) continue;
           L.polyline(segment.path, {
             color: SOMETIMES_ROUTE_COLOR,
             weight: weight + 3,
-            opacity,
+            opacity: Math.min(opacity, SOMETIMES_ROUTE_OPACITY),
             lineCap: "round",
             lineJoin: "round",
-            pane: "kursowka",
+            pane: overlayPane,
             interactive: false,
           }).addTo(group);
         }
@@ -1105,10 +1127,12 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       L.polyline(path, {
         color,
         weight,
-        opacity,
+        // A complete course path is the main line, not the sometimes underlay.
+        // Explicit target/approximate dimming still takes priority.
+        opacity: mainSegments && !targetDimmed && !approximate ? 1 : opacity,
         lineCap: "round",
         lineJoin: "round",
-        pane: "kursowka",
+        pane: overlayPane,
         interactive: false,
       }).addTo(group);
     }

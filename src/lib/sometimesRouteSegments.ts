@@ -1,7 +1,12 @@
 import { cumulativeRouteMeters, pointToSegmentMeters } from "./core/spatial";
 
-/** Bright accent used for route sections served only on selected runs. */
+/** Vivid green for the complete standard route on light map tiles. */
+export const MAIN_ROUTE_COLOR = "#16803c";
+
+/** Muted accent for route sections served only on selected runs. */
 export const SOMETIMES_ROUTE_COLOR = "#65a30d";
+/** Secondary geometry stays behind the standard route and is never more opaque. */
+export const SOMETIMES_ROUTE_OPACITY = 0.8;
 
 export interface RouteServiceStop {
   lat: number;

@@ -184,7 +184,12 @@ assert.deepEqual(
   ["2 7", "5 7"],
   `kreski tylko dla odcinków pieszych i szkicu trasy (są: ${dashPatterns.join(", ")})`,
 );
-assert.match(mapView, /pane: "kursowka"/, "trasa kursu rysowana w swoim pane");
+assert.match(
+  mapView,
+  /const overlayPane = hasSometimesStop \? "kursowkaUnderlay" : "kursowka"/,
+  "zwykła trasa kursu używa panelu kursu, a wariant czasem panelu podkładowego",
+);
+assert.match(mapView, /pane: overlayPane/, "trasa kursu rysowana w wybranym pane");
 const kursowkaBlock = mapView.slice(mapView.indexOf("const drawable = kursowkaOverlay.polylines"));
 assert.ok(
   kursowkaBlock.length > 0 && !/dashArray/.test(kursowkaBlock.slice(0, 2000)),
@@ -200,7 +205,15 @@ assert.match(
 );
 const routeDoneZ = Number(mapView.match(/\{ name: "routeDone", z: "(\d+)"/)?.[1] ?? 0);
 const kursowkaZ = Number(mapView.match(/\{ name: "kursowka", z: "(\d+)"/)?.[1] ?? 0);
+const routeCasingZ = Number(mapView.match(/\{ name: "routeCasing", z: "(\d+)"/)?.[1] ?? 0);
+const kursowkaUnderlayZ = Number(
+  mapView.match(/\{ name: "kursowkaUnderlay", z: "(\d+)"/)?.[1] ?? 0,
+);
 assert.ok(routeDoneZ > kursowkaZ, "warstwa przejechanego odcinka leży nad całą trasą kursu");
+assert.ok(
+  routeCasingZ < kursowkaUnderlayZ && kursowkaUnderlayZ < 400,
+  "obwódka i podkład sometimes są poniżej pełnej trasy w domyślnej warstwie Leafleta",
+);
 assert.match(
   mapView,
   /for \(const pane of MAP_PANES\) \{[\s\S]{0,200}map\.createPane\(pane\.name\)/,
