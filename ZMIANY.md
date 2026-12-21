@@ -1,5 +1,37 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0aa. Test wdrożenia nie gaśnie na „element is inert” (12/21)
+
+**Objaw.** Czerwony run na `main` po scaleniu #319: krok „Test analityki”
+w `deploy-cloudflare.yml` — `verify-deployed-history.mjs` nie mógł kliknąć
+zakładki „Historia (do 30 dni)” na desktopie; przycisk się trafiał, ale przez
+30 s każde kliknięcie kończyło się „element is inert”.
+
+**Przyczyna.** Klik w aktywną pozycję raila (`handleRailSelect`) **przełącza**
+panel na zamknięty, a zamknięty aside dalej renderuje panel: dla Playwright
+jest „widoczny” (inert ≠ niewidoczny), tylko wszystkie kliknięcia są
+blokowane. Przy ponowieniu wejścia w panel skrypt odświeża stronę na
+adresie `/analitycs` — `restore()` przywraca już otwarty panel, więc kolejny
+klik w rail tylko go zamykał, `waitFor visible` przechodził, a dalej każdy
+klik (zakładka Historia) dostawał „inert”. Wcześniejsze utwardzenia skryptu
+obsługiwały pusty SPA-fallback, ale nie ten przełącznik.
+
+**Poprawka** (`scripts/verify-deployed-history.mjs`):
+
+- `analyticsSidebarOpened()` czyta `data-open` na `map-info-sidebar`;
+- `ensureAnalyticsSidebarOpen()` otwiera panel z powrotem, gdy jest zamknięty
+  (ponowny klik przy `data-open=false` trafia w gałąź otwierającą);
+- `openDesktopAnalytics` nie klika raila, gdy panel już jest otwarty, i po
+  otwarciu sprawdza `data-open`;
+- klik zakładki „Historia” ma ponowienie: przy „inert” panel jest otwierany
+  z powrotem i klik powtarzany.
+
+Kontrakt doklejony w `test-analytics-navigation.ts`.
+
+**Testy.** `node --check` skryptu, `test-analytics-navigation`, `typecheck`,
+`lint`, `prettier` — zielone. Pełny przebieg na wdrożeniu potwierdzi dopiero
+następny run workflowu (krok działa wyłącznie na `main` z sekretami).
+
 ## 0z. Edytor punktów geometrii nowych tras startuje w trybie „Przeciągnij" (12/21)
 
 **Objaw.** Klik „Edytuj punkty geometrii (zakręty)" w Planerze nowych tras
@@ -54,12 +86,12 @@ ale na wątku głównym zostawały trzy synchroniczne bloki:
 syntetyczna paczka 1,1 MB: 2100 kursów, 63 tys. `stop_times`; najdłuższa przerwa
 w tykaniu timera 1 ms = długość najdłuższej blokady wątku głównego):
 
-| Faza                            | Przed             | Po                                     |
-| ------------------------------- | ----------------- | -------------------------------------- |
+| Faza                            | Przed             | Po                                                 |
+| ------------------------------- | ----------------- | -------------------------------------------------- |
 | `getTripLengthMap` (1. raz)     | 491 ms            | **59 ms** (w przeglądarce shapes.txt liczy Worker) |
-| `getTimetableStops`             | 39 ms             | **16 ms**                              |
-| `buildDutyIndex` (`gtfs:index`) | 45–51 ms ciągłego | **≤ 8 ms na porcję**                   |
-| `getGtfsLines` (2. otwarcie)    | 1–2 ms            | **0 ms (cache)**                       |
+| `getTimetableStops`             | 39 ms             | **16 ms**                                          |
+| `buildDutyIndex` (`gtfs:index`) | 45–51 ms ciągłego | **≤ 8 ms na porcję**                               |
+| `getGtfsLines` (2. otwarcie)    | 1–2 ms            | **0 ms (cache)**                                   |
 
 **Testy.** `test:load`, `test:stops`, `test:duty-pdf`, `test:route-editor`,
 `test:bus`, `test:render-loop`, `test:optimizations`, `test:gtfs-data`,
@@ -370,15 +402,15 @@ wszystko poza zapisem działa — listy, linki i kody QR.
 
 **Pomiar** (build `VITE_HISTORY_API_URL=self`, trasa Wałbrzych → Świebodzice):
 
-| scenariusz                                          | wynik                                                                                   |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| wejście z linku `/nowe-trasy/?slug=7K3M9QXB2T4A`    | baner „NOWE TRASY, NIEAUTORYZOWANE”, trasa, link, kod QR                                |
-| lista tras                                          | 1 karta, grupa „Nowe trasy (nieautoryzowane)”                                           |
-| klik w trasę                                        | linia na mapie + 5 numerowanych przystanków, długość 11,1 km                            |
-| rysowanie (planista) + zapis                        | 3 przystanki → `POST` z `x-planner-key`, status `nieautoryzowana`, link i QR po zapisie |
-| ponowne kliknięcie tego samego przystanku           | punkt nie dubluje się                                                                   |
-| zapis bez klucza                                    | 0 żądań do serwera (blokada w przeglądarce); API: 401                                   |
-| brak sekretu w Workerze                             | 503, trasa nie powstaje                                                                 |
+| scenariusz                                       | wynik                                                                                   |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| wejście z linku `/nowe-trasy/?slug=7K3M9QXB2T4A` | baner „NOWE TRASY, NIEAUTORYZOWANE”, trasa, link, kod QR                                |
+| lista tras                                       | 1 karta, grupa „Nowe trasy (nieautoryzowane)”                                           |
+| klik w trasę                                     | linia na mapie + 5 numerowanych przystanków, długość 11,1 km                            |
+| rysowanie (planista) + zapis                     | 3 przystanki → `POST` z `x-planner-key`, status `nieautoryzowana`, link i QR po zapisie |
+| ponowne kliknięcie tego samego przystanku        | punkt nie dubluje się                                                                   |
+| zapis bez klucza                                 | 0 żądań do serwera (blokada w przeglądarce); API: 401                                   |
+| brak sekretu w Workerze                          | 503, trasa nie powstaje                                                                 |
 
 Testy: `test:new-routes` (API na fałszywej D1: klucz, status, edycja pod tym
 samym linkiem, 400/401/404/503, link z QR po odświeżeniu) i `test:qr-code`

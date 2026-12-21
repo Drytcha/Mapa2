@@ -194,6 +194,17 @@ assert.match(
   "diagnostyka przekazuje problemy jawnie do kontekstu strony Playwright",
 );
 assert.match(verifySource, /async function openDesktopAnalytics/);
+// Klik w aktywny element raila przełącza panel na zamknięty (`inert`), a
+// `waitFor visible` tego nie widzi — skrypt musi sprawdzać `data-open` i
+// otwierać panel z powrotem, inaczej zakładka „Historia” kończy się
+// „element is inert” (czerwony run na main, 21.12.2026).
+assert.match(verifySource, /async function analyticsSidebarOpened/);
+assert.match(verifySource, /async function ensureAnalyticsSidebarOpen/);
+assert.match(
+  verifySource,
+  /await ensureAnalyticsSidebarOpen\(page\);[\s\S]*?await historyTab\.click/,
+  "przed kliknięciem zakładki Historia panel musi być otwarty z powrotem",
+);
 assert.match(verifySource, /await openDesktopAnalytics\(page, desktopProblems\)/);
 assert.match(verifySource, /30 dni/);
 assert.match(verifySource, /timezoneId: "Europe\/Warsaw"/);
