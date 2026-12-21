@@ -1,5 +1,57 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0y. Kursówki bez zamrażania interfejsu (12/21)
+
+**Objaw.** „Przy odpaleniu strony od razu się ścina, bo musi załadować kursówki" —
+mapa i dotyk zamierały na sekundy przy starcie i przy pierwszym otwarciu panelu
+Kursówek.
+
+**Problem.** Rozpakowanie CSV było już kooperatywne (a paczka w Web Workerze),
+ale na wątku głównym zostawały trzy synchroniczne bloki:
+
+1. `buildDutyIndex` — indeks brygad (`gtfs:index`) liczony w jednym nieprzerwanym
+   kawałku; przy pełnym rozkładzie i wielu typach dnia to setki ms, i to **przy
+   każdym** wejściu po zmianie obserwacji GPS (`observationsDirty` przebudowuje
+   indeks od nowa);
+2. `getTripLengthMap` — projekcja przystanków na kształty dla każdego kursu
+   (`pointToSegmentMeters`, `findProjectionCandidates`, skany odległości):
+   **491 ms ciągłej blokady** przy pierwszym otwarciu Kursówek (`loadBrigades`
+   wzywa tę funkcję) — na telefonie kilka sekund;
+3. `getTimetableStops` — pętla po przystankach plus druga pętla wyznaczająca
+   kierunki dojazdu po wszystkich kursach (skany wstecz/przód): ~39 ms.
+
+**Poprawka.**
+
+- `buildDutyIndex` i `getTripLengthMap` są async i oddają sterowanie co ~8 ms —
+  budżet **czasowy**, nie licznik wierszy, więc blok jest krótki niezależnie od
+  wielkości paczki i liczby typów dnia; `getTripLengthMap` ma dodatkowo
+  deduplikację równoległych wołań (`tripLengthInflight`), żeby dwa panele nie
+  liczyły tego samego naraz;
+- `getTimetableStops` (pętla przystanków i wektory dojazdu) też oddaje co ~8 ms;
+- `getGtfsLines` jest memoizowane per tożsamość store + data — ponowne otwarcie
+  panelu Kursówek jest natychmiastowe;
+- po starcie, na bezczynności, obok `shapes.txt` docieplane są też długości
+  kursów (`scheduleIdleShapes` → `getTripLengthMap`), więc pierwsze otwarcie
+  Kursówek zwykle trafia w cache.
+
+**Pomiar** (`npx tsx scripts/.bench-kursowki.ts` — scratch poza gitem,
+syntetyczna paczka 1,1 MB: 2100 kursów, 63 tys. `stop_times`; najdłuższa przerwa
+w tykaniu timera 1 ms = długość najdłuższej blokady wątku głównego):
+
+| Faza                            | Przed             | Po                                     |
+| ------------------------------- | ----------------- | -------------------------------------- |
+| `getTripLengthMap` (1. raz)     | 491 ms            | **59 ms** (w przeglądarce shapes.txt liczy Worker) |
+| `getTimetableStops`             | 39 ms             | **16 ms**                              |
+| `buildDutyIndex` (`gtfs:index`) | 45–51 ms ciągłego | **≤ 8 ms na porcję**                   |
+| `getGtfsLines` (2. otwarcie)    | 1–2 ms            | **0 ms (cache)**                       |
+
+**Testy.** `test:load`, `test:stops`, `test:duty-pdf`, `test:route-editor`,
+`test:bus`, `test:render-loop`, `test:optimizations`, `test:gtfs-data`,
+`test:gtfs-builder`, `test:schedule-diff`, `test:persistent-cache`,
+`test:startup-prefetch` — zielone; `typecheck`, `lint`, `prettier` czyste.
+`test:course` (`test-user-view`) nie przechodzi także na samym `main`
+(brak `map-sidebar-toggle` — usterka niezwiązana z tą zmianą).
+
 ## 0x. Plan kursu pod właściwym identyfikatorem i czyszczenie okna (12/12)
 
 **Objaw.** Panel pokazywał 6 przejazdów tego samego przystanku w 15 minut oraz
