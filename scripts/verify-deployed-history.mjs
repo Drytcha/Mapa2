@@ -84,14 +84,48 @@ async function waitForAnalyticsPanel(page, problems = []) {
   );
 }
 
-/** Retries the desktop rail entry once after a fresh load and reports app errors on failure. */
+/**
+ * Czy panel analityki jest otwarty (`data-open="true"` na aside sidebaru).
+ * Zamknięty aside dalej renderuje panel i jest „widoczny” dla Playwright —
+ * różnica to tylko `inert`, przez który każde kliknięcie kończy się
+ * „element is inert”. Sam `waitFor({state:"visible"})` tego nie wykrywa.
+ */
+async function analyticsSidebarOpened(page) {
+  return page.evaluate(() => {
+    const el = document.querySelector('[data-testid="map-info-sidebar"]');
+    return Boolean(el) && el.dataset.open === "true";
+  });
+}
+
+/**
+ * Otwiera panel analityki z powrotem, gdy sidebar został przełączony na
+ * zamknięty. Klik w aktywną pozycję raila zamyka panel (`handleRailSelect`
+ * robi toggle), a po odświeżeniu na `/analitycs` `restore()` już go otwiera —
+ * wtedy kolejny klik w rail tylko go zamyka. Ponowny klik przy `data-open=false`
+ * trafia w gałąź otwierającą, więc panel wraca do stanu „inert-free”.
+ */
+async function ensureAnalyticsSidebarOpen(page) {
+  if (await analyticsSidebarOpened(page)) return;
+  await page.getByTestId("rail-analytics").click({ timeout: 15_000 });
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="map-info-sidebar"]')?.dataset.open === "true",
+    undefined,
+    { timeout: 15_000 },
+  );
+}
+
 async function openDesktopAnalytics(page, problems = []) {
   const rail = page.getByTestId("rail-analytics");
   const panel = page.getByTestId("analytics-panel");
   for (const attempt of [1, 2]) {
     try {
+      // Po ponowieniu z odświeżeniem adres `/analitycs` przywraca panel przez
+      // `restore()` — jest już otwarty, a klik w aktywny rail przełączyłby go
+      // na zamknięty (inert), czego `waitFor visible` nie zauważa.
+      if ((await analyticsSidebarOpened(page)) && (await panel.isVisible())) return;
       await rail.click({ timeout: 30_000 });
       await panel.waitFor({ state: "visible", timeout: 30_000 });
+      await ensureAnalyticsSidebarOpen(page);
       return;
     } catch (error) {
       const detail = error instanceof Error ? error.message.slice(0, 180) : String(error);
@@ -186,6 +220,7 @@ try {
     timeout: 60_000,
   });
   await openDesktopAnalytics(page, desktopProblems);
+  await ensureAnalyticsSidebarOpen(page);
   const crash = await page.getByTestId("sidebar-view-error").count();
   if (crash) {
     const text = await page.getByTestId("sidebar-view-error").innerText();
@@ -193,7 +228,18 @@ try {
   }
   const sidebar = await page.getByTestId("map-info-sidebar").boundingBox();
   if (!sidebar || sidebar.width < 1200) throw new Error("Analityka nie zajmuje ekranu komputera");
-  await page.getByRole("button", { name: /Historia \(do 30 dni\)/ }).click({ timeout: 30_000 });
+  const historyTab = page.getByRole("button", { name: /Historia \(do 30 dni\)/ });
+  try {
+    await historyTab.click({ timeout: 30_000 });
+  } catch (error) {
+    // Panel mógł zostać przełączony na zamknięty — przycisk jest wtedy `inert`
+    // i click nie przechodzi mimo poprawnego dopasowania. Otwórz panel z
+    // powrotem i ponów klik; druga porażka niech się wybroni sama.
+    const detail = error instanceof Error ? error.message.slice(0, 180) : String(error);
+    desktopProblems.push(`zakładka Historia, próba 1: ${detail}`);
+    await ensureAnalyticsSidebarOpen(page);
+    await historyTab.click({ timeout: 30_000 });
+  }
   // Suwak godzin i dokładne daty są w zwijanej sekcji „Dokładne daty i godziny”.
   await page.getByTestId("analytics-filters-advanced").locator("summary").click();
   for (const days of [7, 30]) {
