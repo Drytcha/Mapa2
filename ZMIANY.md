@@ -1,5 +1,21 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0z. Edytor punktów geometrii nowych tras startuje w trybie „Przeciągnij" (12/21)
+
+**Objaw.** Klik „Edytuj punkty geometrii (zakręty)" w Planerze nowych tras
+otwierał edytor w trybie **„Ramka"** — przeciąganie punktu nie reagowało, a klik
+w linię nie dodawał wierzchołka (hit-line jest aktywny tylko w trybie
+„Przeciągnij"). W poprawianiu linii edytor startował od razu w trybie
+„Przeciągnij", więc oba edytory zachowywały się inaczej.
+
+**Poprawka.** `useNewRouteGeometryEditor.start()` ustawia teraz tryb `vertices`
+— tak jak `LineRouteEditorPanel` (jego stan startowy to `vertices`). Tryb
+„Ramka" pozostaje dostępny przyciskiem obok. Asercje trybu startowego
+zaktualizowane w `test-new-route-editor` i `test-new-route-geometry-ui`.
+
+**Testy.** `npm run test:new-routes` (40 testów vitest + łańcuch tsx),
+`typecheck`, `lint`, `prettier` — zielone.
+
 ## 0y. Kursówki bez zamrażania interfejsu (12/21)
 
 **Objaw.** „Przy odpaleniu strony od razu się ścina, bo musi załadować kursówki" —

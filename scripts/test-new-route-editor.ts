@@ -1474,7 +1474,8 @@ test("new-route panel publishes and clears geometry editor map state", async () 
     });
     await click("[data-testid=new-route-geometry-edit]");
     await vi.waitFor(() => {
-      expect(latestGeometryState?.mode).toBe("box-delete");
+      // Tak jak edytor linii: wejście startuje w trybie „Przeciągnij\".
+      expect(latestGeometryState?.mode).toBe("vertices");
     });
     expect(el.querySelector("[data-map-active]")?.getAttribute("data-map-active")).toBe("true");
     await click("[data-testid=external-map-exit]");
