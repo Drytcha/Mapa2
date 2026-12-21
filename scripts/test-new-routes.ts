@@ -903,8 +903,8 @@ assert.doesNotMatch(
 );
 assert.match(
   pdfRendererSource,
-  /splitPdfStopColumns\(stops, availableHeight, availableHeight\)/,
-  "lista przystanków w PDF mieści się w dwóch kolumnach o pełnej wysokości",
+  /splitPdfStopColumns\(stops, availableHeight, availableHeight - qrReserve\)/,
+  "lista przystanków w PDF mieści się w dwóch kolumnach o różnej wysokości",
 );
 assert.match(
   pdfRendererSource,
@@ -923,18 +923,18 @@ assert.match(
 );
 assert.match(
   pdfRendererSource,
-  /getPdfStopListLayout\(waypoints\.length, availableHeight\)/,
-  "czcionka i kolumny listy są dobierane do jednej strony na pełnej wysokości",
+  /getPdfStopListLayout\(waypoints\.length, availableHeight, \{\s*secondColumnReserve: qrReserve,?\s*\}\)/,
+  "czcionka i kolumny listy są dobierane do jednej strony z rezerwą QR",
 );
 assert.match(
   pdfRendererSource,
-  /getMapQrPlacement\(map\)/,
-  "QR stoi w bezpiecznym prawym dolnym rogu mapy",
+  /const qrReserve = qrCode \? PDF_QR_RESERVE_MM : 0/,
+  "miejsce QR jest rezerwowane wyłącznie w drugiej kolumnie",
 );
 assert.match(
   pdfRendererSource,
-  /createSafeMapProjection\(coords, width, height, 42, qrReservePx\)/,
-  "kadrowanie mapy PDF omija prostokąt kodu QR, żeby nie zasłaniać trasy",
+  /getPdfQrPlacement\(rightColumnX, stopPage\.bottom, "left"\)/,
+  "QR stoi na dole drugiej kolumny przystanków, nie na prawej krawędzi strony",
 );
 assert.equal(PDF_STOP_LIST_MAX_FONT_SIZE, 24, "czcionka przystanków może sięgać 24 pt");
 assert.doesNotMatch(
