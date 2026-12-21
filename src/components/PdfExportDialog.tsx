@@ -305,42 +305,6 @@ export default function PdfExportDialog({
                       />
                     );
                   })}
-                  {isStopList && documentContext?.qrCodeText?.trim() && (
-                    <g transform={`translate(202 ${preview.height - 28})`}>
-                      <rect
-                        x="0"
-                        y="0"
-                        width="24"
-                        height="24"
-                        rx="2"
-                        fill="#ffffff"
-                        stroke="#cbd8c5"
-                        strokeWidth="0.8"
-                      />
-                      <rect
-                        x="3"
-                        y="3"
-                        width="18"
-                        height="14"
-                        fill="#edf1e9"
-                        stroke="#13221b"
-                        strokeWidth="0.6"
-                      />
-                      <text
-                        x="12"
-                        y="12"
-                        textAnchor="middle"
-                        fontSize="6"
-                        fontWeight="bold"
-                        fill="#0d4f3b"
-                      >
-                        QR
-                      </text>
-                      <text x="12" y="21.5" textAnchor="middle" fontSize="3.4" fill="#0d4f3b">
-                        link
-                      </text>
-                    </g>
-                  )}
                 </svg>
                 <span className="px-2 pb-2 text-3xs text-[#68776c]">
                   Pełna trasa · {activeWaypoints.length} przystanków

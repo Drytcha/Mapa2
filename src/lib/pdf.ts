@@ -15,13 +15,7 @@ import {
   splitPdfStopColumns,
   type PdfOptions,
 } from "./printLayout";
-import {
-  drawPdfQrCode,
-  getPdfQrPlacement,
-  PDF_QR_BOTTOM_PADDING_MM,
-  PDF_QR_CODE_SIZE_MM,
-  PDF_QR_RESERVE_MM,
-} from "./pdfQrCode";
+import { drawPdfQrCode, getPdfQrPlacement, PDF_QR_RESERVE_MM } from "./pdfQrCode";
 import { encodeQr } from "./qrCode";
 import { TILES } from "./services";
 import { routeArrowPoints } from "./routeArrows";
@@ -108,81 +102,6 @@ function loadMapTileImage(url: string, signal: AbortSignal): Promise<HTMLImageEl
   });
 }
 
-const MAP_QR_INSET_MM = 3;
-const MAP_QR_CARD_PAD_MM = 2;
-const MAP_QR_CARD_WIDTH_MM = PDF_QR_CODE_SIZE_MM + MAP_QR_CARD_PAD_MM * 2;
-const MAP_QR_CARD_HEIGHT_MM = PDF_QR_RESERVE_MM + MAP_QR_CARD_PAD_MM;
-
-function getMapQrPlacement(map: { x: number; y: number; width: number; height: number }) {
-  const cardRight = map.x + map.width - MAP_QR_INSET_MM;
-  const cardBottom = map.y + map.height - MAP_QR_INSET_MM;
-  const cardX = cardRight - MAP_QR_CARD_WIDTH_MM;
-  const cardY = cardBottom - MAP_QR_CARD_HEIGHT_MM;
-  const qr = getPdfQrPlacement(
-    cardRight - MAP_QR_CARD_PAD_MM,
-    cardBottom - MAP_QR_CARD_PAD_MM,
-    "right",
-  );
-  return {
-    cardX,
-    cardY,
-    cardWidth: MAP_QR_CARD_WIDTH_MM,
-    cardHeight: MAP_QR_CARD_HEIGHT_MM,
-    qr,
-    captionX: cardX + MAP_QR_CARD_WIDTH_MM / 2,
-    captionBaseline: cardBottom - Math.max(1.5, PDF_QR_BOTTOM_PADDING_MM - 1.5),
-  };
-}
-
-function createSafeMapProjection(
-  coords: [number, number][],
-  width: number,
-  height: number,
-  basePadding: number,
-  qrReservePx?: { left: number; top: number },
-) {
-  const base = createMapProjection(coords, width, height, basePadding);
-  if (!qrReservePx) return base;
-
-  const overlapsQr = (proj: ReturnType<typeof createMapProjection>, markerPad = 18) =>
-    coords.some((coord) => {
-      const [x, y] = proj.toPoint(coord);
-      return x + markerPad >= qrReservePx.left && y + markerPad >= qrReservePx.top;
-    });
-
-  if (!overlapsQr(base)) return base;
-
-  // Try fitting the route either above the QR card or left of the QR card
-  // (both anchored at (0, 0) so tile coordinates stay exact), picking the larger box.
-  const candidates: Array<{ padW: number; padH: number }> = [
-    {
-      padW: width,
-      padH: Math.max(basePadding * 2 + 20, qrReservePx.top - 10),
-    },
-    {
-      padW: Math.max(basePadding * 2 + 20, qrReservePx.left - 10),
-      padH: height,
-    },
-  ];
-  let best = base;
-  let bestArea = -1;
-  for (const candidate of candidates) {
-    const inner = createMapProjection(coords, candidate.padW, candidate.padH, basePadding);
-    const area = candidate.padW * candidate.padH;
-    if (!overlapsQr(inner) && area > bestArea) {
-      best = inner;
-      bestArea = area;
-    }
-  }
-  if (bestArea >= 0) return best;
-
-  for (let extra = 24; extra <= Math.min(width, height) * 0.45; extra += 24) {
-    const padded = createMapProjection(coords, width, height, basePadding + extra);
-    if (!overlapsQr(padded)) return padded;
-  }
-  return best;
-}
-
 async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout>) {
   const { route, waypoints: allWaypoints, options, signal, onProgress } = input;
   const waypoints = routeStops(allWaypoints);
@@ -194,17 +113,7 @@ async function renderMap(input: PdfInput, layout: ReturnType<typeof getPdfLayout
       []),
     ...allWaypoints.map((p) => [p.lat, p.lon] as [number, number]),
   ];
-  const hasMapQr =
-    input.documentContext?.stopListStyle === "stops" &&
-    Boolean(input.documentContext?.qrCodeText?.trim());
-  const pxPerMm = width / layout.map.width;
-  const qrReservePx = hasMapQr
-    ? {
-        left: width - (MAP_QR_INSET_MM + MAP_QR_CARD_WIDTH_MM) * pxPerMm - 8,
-        top: height - (MAP_QR_INSET_MM + MAP_QR_CARD_HEIGHT_MM) * pxPerMm - 8,
-      }
-    : undefined;
-  const projection = createSafeMapProjection(coords, width, height, 42, qrReservePx);
+  const projection = createMapProjection(coords, width, height, 42);
   const canvas = document.createElement("canvas");
   canvas.width = width * 2;
   canvas.height = height * 2;
@@ -613,26 +522,6 @@ export async function createRoutePdf(input: PdfInput) {
   doc.setLineWidth(0.2);
   doc.rect(map.x, map.y, map.width, map.height);
 
-  // Place QR code safely in the bottom-right corner of the map (outside route bounds).
-  const mapQrCode =
-    documentContext?.stopListStyle === "stops" && documentContext.qrCodeText?.trim()
-      ? encodeQr(documentContext.qrCodeText.trim())
-      : null;
-  if (mapQrCode) {
-    const placement = getMapQrPlacement(map);
-    doc.setFillColor("#ffffff");
-    doc.rect(placement.cardX, placement.cardY, placement.cardWidth, placement.cardHeight, "F");
-    doc.setDrawColor("#cbd8c5");
-    doc.setLineWidth(0.25);
-    doc.rect(placement.cardX, placement.cardY, placement.cardWidth, placement.cardHeight, "S");
-    drawPdfQrCode(doc, mapQrCode, placement.qr);
-    doc.setTextColor("#0d4f3b");
-    doc.setFontSize(7);
-    doc.text("Skanuj link do trasy", placement.captionX, placement.captionBaseline, {
-      align: "center",
-    });
-  }
-
   const warning =
     missingTiles > 0
       ? "Podkład mapy niepełny lub niedostępny. Cała geometria trasy i wszystkie punkty są zachowane."
@@ -741,9 +630,15 @@ export async function createRoutePdf(input: PdfInput) {
         stopY += 1;
       }
 
+      const qrCode = documentContext.qrCodeText?.trim()
+        ? encodeQr(documentContext.qrCodeText.trim())
+        : null;
       const availableHeight = stopPage.bottom - stopY;
-      // QR jest na mapie w prawym dolnym rogu, więc obie kolumny przystanków mają pełną wysokość.
-      const stopListLayout = getPdfStopListLayout(waypoints.length, availableHeight);
+      const qrReserve = qrCode ? PDF_QR_RESERVE_MM : 0;
+      // QR zajmuje dół drugiej kolumny; lewa kolumna może wykorzystać całą wysokość.
+      const stopListLayout = getPdfStopListLayout(waypoints.length, availableHeight, {
+        secondColumnReserve: qrReserve,
+      });
       const columnCount = stopListLayout.columnCount;
       const gutter = columnCount === 2 ? 4 : 0;
       const columnWidth = (stopPage.contentWidth - gutter) / columnCount;
@@ -770,7 +665,7 @@ export async function createRoutePdf(input: PdfInput) {
       }));
       const [leftColumn, rightColumn] =
         columnCount === 2
-          ? splitPdfStopColumns(stops, availableHeight, availableHeight)
+          ? splitPdfStopColumns(stops, availableHeight, availableHeight - qrReserve)
           : [stops, [] as typeof stops];
       const stopFontSize = stopListLayout.fontSize;
       const detailFontSize = Math.min(13, stopFontSize * 0.72);
@@ -822,6 +717,15 @@ export async function createRoutePdf(input: PdfInput) {
       };
       drawColumn(leftColumn, leftColumnX);
       if (columnCount === 2) drawColumn(rightColumn, rightColumnX);
+      if (qrCode) {
+        const qrPlacement = getPdfQrPlacement(rightColumnX, stopPage.bottom, "left");
+        drawPdfQrCode(doc, qrCode, qrPlacement);
+        doc.setTextColor("#0d4f3b");
+        doc.setFontSize(7);
+        doc.text("Skanuj link do trasy", rightColumnX, qrPlacement.captionBaseline, {
+          align: "left",
+        });
+      }
     } else {
       const coordinatesX = endX - 109;
       const distanceRight = endX - 36;
