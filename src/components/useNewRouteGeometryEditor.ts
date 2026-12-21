@@ -242,7 +242,10 @@ export function useNewRouteGeometryEditor({
       return;
     }
     if (!current) commitPath(anchors, false);
-    setMode("box-delete");
+    // Start w trybie „Przeciągnij\" — tak jak edytor przebiegu linii: od razu
+    // można przeciągać punkty i kliknąć linię, żeby dołożyć wierzchołek.
+    // Tryb „Ramka\" jest dostępny przyciskiem obok.
+    setMode("vertices");
     selectedRef.current = [];
     setSelected([]);
     setFitNonce((value) => value + 1);

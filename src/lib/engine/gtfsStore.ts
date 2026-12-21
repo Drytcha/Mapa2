@@ -38,6 +38,7 @@ import {
 } from "./lineRouteOverrides";
 import type { BuilderStop, BuilderTrip } from "./brigadeBuilder";
 import { createLap, recordTiming } from "../core/perfMarks";
+import { yieldToMain } from "../core/cooperative";
 import { idbGetKv, idbSetKv, loadLiveObservations, type LiveTripObservation } from "./storage";
 import type {
   GtfsRouteRecord,
@@ -368,12 +369,33 @@ function registerMissingLineSevenDuty(
   registerLineSevenRosters(rosters);
 }
 
-function buildDutyIndex(base: ParsedArchiveBase, observations: DutyObservation[]): GtfsMemoryStore {
+/**
+ * Buduje indeks kursówek (brygady, kursy, odjazdy per przystanek).
+ *
+ * Praca jest **kooperatywna**: między porcjami oddajemy sterowanie przeglądarce
+ * (`yieldToMain`), żeby indeks — notorycznie największy synchroniczny blok na
+ * starcie i przy każdej przebudowie po zmianie obserwacji GPS — nie zamrażał
+ * mapy ani dotyku. Budżet czasowy (a nie licznik wierszy) gwarantuje, że blok
+ * jest krótki niezależnie od wielkości paczki i liczby typów dnia.
+ */
+async function buildDutyIndex(
+  base: ParsedArchiveBase,
+  observations: DutyObservation[],
+): Promise<GtfsMemoryStore> {
   const kursowki: GtfsKursowkaRecord[] = [];
   const kursowkiById = new Map<string, GtfsKursowkaRecord>();
   const tripsByKursowkaId = new Map<string, GtfsTripRecord[]>();
   const stopTimesByStopId = new Map<string, StopTimeWithTripMeta[]>();
   let totalTripsCount = 0;
+
+  // Maksymalny nieprzerwany odcinek pracy na wątku głównym (≈ klatka przy 60 Hz).
+  const CHUNK_BUDGET_MS = 8;
+  let sliceStart = performance.now();
+  const yieldIfNeeded = async (): Promise<void> => {
+    if (performance.now() - sliceStart < CHUNK_BUDGET_MS) return;
+    await yieldToMain();
+    sliceStart = performance.now();
+  };
 
   // Index all stop_times directly by raw service_id so every date (387_*, 388_*, NH, NS, SO, RS)
   // resolves exact official departures, brigades and operators without synthetic-day loss.
@@ -408,6 +430,7 @@ function buildDutyIndex(base: ParsedArchiveBase, observations: DutyObservation[]
         lastStopName: detail.lastStopName,
       });
     }
+    await yieldIfNeeded();
   }
 
   const canonicalRouteByShort = new Map(
@@ -417,6 +440,7 @@ function buildDutyIndex(base: ParsedArchiveBase, observations: DutyObservation[]
   for (const svc of base.services) {
     const activeRawServices = base.dayTypeServices[svc.serviceId];
     const tripsForDay = new Map<string, RawTripDetail[]>();
+    let grouped = 0;
     for (const trip of base.rawTrips) {
       if (!activeRawServices.has(trip.serviceId)) continue;
       const canonical = canonicalRouteByShort.get(trip.routeShort.toUpperCase());
@@ -424,9 +448,16 @@ function buildDutyIndex(base: ParsedArchiveBase, observations: DutyObservation[]
       const list = tripsForDay.get(canonicalId) ?? [];
       list.push(trip);
       tripsForDay.set(canonicalId, list);
+      // Grupowanie to zagnieżdżona pętla typ_dnia × kursy — kontrolujemy co
+      // 1024 kursy, żeby nie wołać `performance.now()` na każdym obrocie.
+      if ((grouped & 1023) === 1023) await yieldIfNeeded();
+      grouped += 1;
     }
 
     for (const [routeId, routeTrips] of tripsForDay) {
+      // `assignDuties` (szacowanie brygad po czasach i odległościach) jest
+      // najdroższym fragmentem — zaczynamy każdą linię ze świeżym budżetem.
+      await yieldIfNeeded();
       const schedule: ScheduleTrip[] = routeTrips.map((trip) => ({
         ...trip,
         routeId,
@@ -818,7 +849,7 @@ async function loadAndBuild(forceLive: boolean): Promise<GtfsMemoryStore> {
   archiveLap("gtfs:observations");
   registerMissingLineSevenDuty(feedBase, observations);
   lap("gtfs:line7");
-  const store = buildDutyIndex(feedBase, observations);
+  const store = await buildDutyIndex(feedBase, observations);
   lap("gtfs:index");
   memoryStore = store;
   bakedIdentity = currentArchive.identity;
@@ -916,10 +947,16 @@ export function getActiveGtfsWorkerContext(): {
   };
 }
 
-/** W tle, po pierwszym ekranie: pierwsze rysowanie trasy nie czeka na shapes.txt. */
+/**
+ * W tle, po pierwszym ekranie: pierwsze rysowanie trasy nie czeka na shapes.txt,
+ * a pierwsze otwarcie Kursówek / podglądu kursu nie czeka na liczenie długości
+ * wszystkich kursów (ten sam zestaw danych wylicza `getTripLengthMap`).
+ */
 function scheduleIdleShapes(store: GtfsMemoryStore): void {
   const prewarm = () => {
-    void ensureShapesReady(store).catch(() => undefined);
+    void ensureShapesReady(store)
+      .then(() => getTripLengthMap())
+      .catch(() => undefined);
   };
   const idle = (
     globalThis as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }
@@ -934,7 +971,7 @@ export async function ensureGtfsSeeded(): Promise<GtfsMemoryStore> {
       observationsDirty = false;
       const observations = await loadLiveObservations();
       registerMissingLineSevenDuty(memoryStore.base, observations);
-      memoryStore = buildDutyIndex(memoryStore.base, observations);
+      memoryStore = await buildDutyIndex(memoryStore.base, observations);
     }
     return memoryStore;
   }
@@ -1002,7 +1039,7 @@ export async function loadCustomGtfsArchivePreview(
   await parseShapesInto(base, bytes, identity);
   const observations = await loadLiveObservations();
   registerMissingLineSevenDuty(base, observations);
-  const store = buildDutyIndex(base, observations);
+  const store = await buildDutyIndex(base, observations);
 
   currentArchive = { bytes, source: label, identity };
   memoryStore = store;
@@ -1392,17 +1429,30 @@ export async function getGtfsStatus(): Promise<{ feed: GtfsFeedInfo }> {
   return { feed: store.feed };
 }
 
+/** Wynik `getGtfsLines` przypięty do tożsamości store i daty („dziś”). */
+let gtfsLinesCache: {
+  store: GtfsMemoryStore;
+  todayKey: number;
+  payload: GtfsLinesPayload;
+} | null = null;
+
 export async function getGtfsLines(): Promise<GtfsLinesPayload> {
   const store = await ensureGtfsSeeded();
   const now = DateTime.now().setZone(ZONE);
   const todayKey = Number(now.toFormat("yyyyMMdd"));
+  // Panel Kursówek woła tę funkcję przy każdym otwarciu; zestawienie liczy
+  // filtrację kursów dla każdej linii × typu dnia. Liczymy je raz na daną bazę
+  // i datę — nowy rozkład (nowa tożsamość store) albo północ kasują cache.
+  if (gtfsLinesCache && gtfsLinesCache.store === store && gtfsLinesCache.todayKey === todayKey) {
+    return gtfsLinesCache.payload;
+  }
   const defaultServiceId = serviceForDate(store.base.services, todayKey, now.weekday);
   const order: Record<string, number> = { weekday: 1, saturday: 2, sunday: 3 };
   const sortedServices = [...store.base.services].sort(
     (a, b) => (order[a.serviceId] ?? 9) - (order[b.serviceId] ?? 9),
   );
 
-  return {
+  const payload: GtfsLinesPayload = {
     feed: {
       ...store.feed,
       version: store.feed.version.split("+")[0],
@@ -1446,6 +1496,8 @@ export async function getGtfsLines(): Promise<GtfsLinesPayload> {
       return { ...route, perService };
     }),
   };
+  gtfsLinesCache = { store, todayKey, payload };
+  return payload;
 }
 
 export async function getDutyCatalog(
@@ -2182,6 +2234,11 @@ const tripLengthCache = new WeakMap<
   GtfsMemoryStore,
   { revision: number; lengths: Map<string, number> }
 >();
+/** Trwające obliczenie długości — współdzielone przez równoległe wołania. */
+const tripLengthInflight = new WeakMap<
+  GtfsMemoryStore,
+  { revision: number; promise: Promise<Map<string, number>> }
+>();
 const polylineMeters = polylineLengthMeters;
 
 /** Mapa długości wszystkich kursów danego dnia w metrach. */
@@ -2190,8 +2247,37 @@ export async function getTripLengthMap(): Promise<Map<string, number>> {
   const rev = getOverridesRevision();
   const cached = tripLengthCache.get(store);
   if (cached && cached.revision === rev) return cached.lengths;
+  const pending = tripLengthInflight.get(store);
+  if (pending && pending.revision === rev) return pending.promise;
+  const promise = computeTripLengths(store, rev).finally(() => {
+    if (tripLengthInflight.get(store)?.promise === promise) {
+      tripLengthInflight.delete(store);
+    }
+  });
+  tripLengthInflight.set(store, { revision: rev, promise });
+  return promise;
+}
+
+/**
+ * Liczy długości kursów kooperatywnie (porcje ~8 ms).
+ *
+ * Projekcja przystanków na kształt trasy (`pointToSegmentMeters`,
+ * `findProjectionCandidates`, skany odległości) na pełnym rozkładzie potrafiła
+ * zająć ~0,5 s ciągłej pracy — przy pierwszym otwarciu Kursówek (panel wzywa
+ * tę funkcję przez `loadBrigades`) było to widoczne jako zamrożenie interfejsu.
+ */
+async function computeTripLengths(
+  store: GtfsMemoryStore,
+  rev: number,
+): Promise<Map<string, number>> {
   const lengths = new Map<string, number>();
+  const CHUNK_BUDGET_MS = 8;
+  let sliceStart = performance.now();
   for (const trip of store.base.rawTrips) {
+    if (performance.now() - sliceStart >= CHUNK_BUDGET_MS) {
+      await yieldToMain();
+      sliceStart = performance.now();
+    }
     const stops = store.base.rawStopTimesByTrip.get(trip.rawTripId) ?? [];
     const stopPoints: [number, number][] = [];
     const stopCoords: Array<{ lat: number; lon: number }> = [];

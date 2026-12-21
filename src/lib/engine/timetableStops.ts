@@ -1,3 +1,4 @@
+import { yieldToMain } from "@/lib/core/cooperative";
 import { onRuntimeEvent, runDeduped } from "@/lib/core/runtimeHub";
 import { distanceCoords } from "@/lib/core/spatial";
 import { dedupeLines, foldStopKey } from "@/lib/core/text";
@@ -63,7 +64,16 @@ export async function getTimetableStops(force = false): Promise<TimetableStopsRe
       [...store.base.routesById].map(([id, route]) => [id, route.shortName]),
     );
 
+    // Budowa listy przystanków to synchroniczna pętla po całym rozkładzie —
+    // oddajemy sterowanie co ~8 ms, żeby nie blokować mapy przy starcie
+    // (pierwszy ekran czeka na ten wynik, żeby zamienić migawkę na pełny rozkład).
+    const CHUNK_BUDGET_MS = 8;
+    let sliceStart = performance.now();
     for (const g of store.base.stops) {
+      if (performance.now() - sliceStart >= CHUNK_BUDGET_MS) {
+        await yieldToMain();
+        sliceStart = performance.now();
+      }
       if (!store.base.activeStopIds.has(g.id)) continue;
       const { lines, destination } = boardableStopInfo(
         store.stopTimesByStopId.get(g.id) ?? [],
@@ -117,6 +127,12 @@ export async function getTimetableStops(force = false): Promise<TimetableStopsRe
     // routes can branch after the same physical platform.
     const vectors = new Map<string, StopVector[]>();
     for (const [tripId, times] of store.base.rawStopTimesByTrip) {
+      // Ten sam budżet co pętla wyżej: skany wstecz/przód po przystankach
+      // potrafią zjechać kilkadziesiąt ms na jednym kursie przy dużym rozkładzie.
+      if (performance.now() - sliceStart >= CHUNK_BUDGET_MS) {
+        await yieldToMain();
+        sliceStart = performance.now();
+      }
       const trip = store.base.rawTripsById.get(tripId);
       if (!trip || (activeServices.size && !activeServices.has(trip.serviceId))) continue;
       for (let i = 0; i < times.length - 1; i++) {

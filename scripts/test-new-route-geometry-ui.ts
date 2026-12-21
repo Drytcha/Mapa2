@@ -113,7 +113,8 @@ test("new-route geometry editor selects, removes, undoes and exits with the map"
     await act(async () => root.render(React.createElement(Harness)));
     await click("start");
     expect(harness().dataset.mapActive).toBe("true");
-    expect(harness().dataset.mapMode).toBe("box-delete");
+    // Wejście startuje w trybie „Przeciągnij\" — jak w edytorze linii.
+    expect(harness().dataset.mapMode).toBe("vertices");
     expect(JSON.parse(harness().dataset.protected ?? "[]")).toEqual([0, 5, 10]);
 
     await click("box");
