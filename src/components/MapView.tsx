@@ -814,6 +814,17 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     const observer = new ResizeObserver(() => map.invalidateSize({ animate: false }));
     observer.observe(container);
 
+    // Refy kopiowane do zmiennych lokalnych tuż przed zwrotką: cleanup nie może
+    // czytać `.current` w momencie wykonywania (react-hooks/exhaustive-deps),
+    // bo między rejestracją a sprzątaniem referencja mogła już wskazać inny
+    // obiekt. Ten efekt tworzy i usuwa mapę dokładnie raz, więc kopia jest
+    // tożsama z tym, co cleanup czytałby z `.current`.
+    const busInterpolator = busInterpolatorRef.current;
+    const stopMarkers = stopMarkersRef.current;
+    const stopState = stopStateRef.current;
+    const liveBusMarkers = liveBusMarkersRef.current;
+    const liveBusById = liveBusByIdRef.current;
+
     return () => {
       observer.disconnect();
       map.off("zoomend", syncBadgeZoom);
@@ -821,12 +832,12 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         cancelAnimationFrame(busAnimRafRef.current);
         busAnimRafRef.current = 0;
       }
-      busInterpolatorRef.current.clear();
+      busInterpolator.clear();
       tileRef.current = [];
-      stopMarkersRef.current.clear();
-      stopStateRef.current.clear();
-      liveBusMarkersRef.current.clear();
-      liveBusByIdRef.current.clear();
+      stopMarkers.clear();
+      stopState.clear();
+      liveBusMarkers.clear();
+      liveBusById.clear();
       delete (container as HTMLElement & { __map?: L.Map }).__map;
       map.remove();
       mapRef.current = null;
@@ -1406,6 +1417,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         };
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fitOverlayMap czyta tylko refy i arkusz nakładki; dopisanie niestabilnej funkcji przebudowałoby warstwy przy każdym renderze
   }, [kursowkaOverlay, pickingRouteStops, lineEditorActive, mapStyle]);
 
   /* Numery są osobną warstwą: układamy ich plakietki w pikselach mapy,
@@ -1540,6 +1552,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       lastTargetFitKeyRef.current = targetFitKey;
       fitOverlayMap();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- kadr celowo zależy tylko od celu i nakładki; fitOverlayMap jest niestabilne (czyta refy), a odświeżanie go przerywałoby kadrowanie
   }, [kursowkaOverlay, targetFitKey]);
 
   // Indeksy dotyczą konkretnej geometrii, nie tylko numeru pojazdu.
@@ -1564,6 +1577,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       // reagujemy na zmianę stanu panelu.
       fitOverlayMap();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- j.w.: fitOverlayMap niestabilne, efekt ma reagować tylko na widoczność panelu i nakładkę
   }, [sidebarVisibleForFit, kursowkaOverlay]);
 
   /* Osobne odcinki na jednym pane: zielony rysowany po szarym, dzięki czemu

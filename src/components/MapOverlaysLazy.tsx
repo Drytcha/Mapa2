@@ -767,6 +767,7 @@ export function LiveBusCard({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- celowe depy na polach `bus`: odświeżanie floty co kilkanaście sekund tworzy nowy obiekt pojazdu, a zapytanie zależy od identyfikatorów
   }, [
     bus.vehicleId,
     bus.tripId,

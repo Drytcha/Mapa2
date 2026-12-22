@@ -15,7 +15,14 @@
 const VERSION = "__SW_VERSION__";
 const SHELL_CACHE = `mapplaner-shell-${VERSION}`;
 const ASSET_CACHE = `mapplaner-assets-${VERSION}`;
-// Lista wydawanych modułów, generowana przez Vite (także dla /Mapa2/).
+// Precache w dwóch fazach:
+// - faza 1 (instalacja): CRITICAL_ASSETS = graf wejścia (entry + jego importy
+//   statyczne + CSS), generowane przez Vite. Mały zestaw, żeby instalacja nie
+//   ściągała ~3 MB leniwych chunków tuż po `load`;
+// - faza 2 (wiadomość PRECACHE_REST od aplikacji, po idle): PRECACHE_ASSETS =
+//   pełna lista modułów — wszystko i tak trafia do cache, tylko później.
+// eslint-disable-next-line no-undef -- placeholder replaced by Vite during build
+const CRITICAL_ASSETS = __CRITICAL_ASSETS__;
 // eslint-disable-next-line no-undef -- placeholder replaced by Vite during build
 const PRECACHE_ASSETS = __PRECACHE_ASSETS__;
 const ASSET_CACHE_PREFIX = "mapplaner-assets-";
@@ -48,15 +55,17 @@ async function findCachedAsset(request) {
   return null;
 }
 
-async function precacheAssets() {
+async function precacheList(files, { lowPriority = false } = {}) {
   const cache = await caches.open(ASSET_CACHE);
   let index = 0;
   // Nie rozpoczynamy kilkudziesięciu pobrań równocześnie na telefonie.
   async function fetchNext() {
-    while (index < PRECACHE_ASSETS.length) {
-      const file = PRECACHE_ASSETS[index++];
+    while (index < files.length) {
+      const file = files[index++];
       const url = new URL(file, self.registration.scope);
-      const request = new Request(url.href);
+      // Faza 2 startuje, gdy strona już stoi — obniżamy priorytet, żeby
+      // pobieranie ustępowało miejsca interakcji użytkownika i prefetchowi.
+      const request = new Request(url.href, lowPriority ? { priority: "low" } : undefined);
       try {
         const existing = await findCachedAsset(request);
         const response = existing || (await fetch(request));
@@ -87,13 +96,21 @@ self.addEventListener("install", (event) => {
           }
         }),
       );
-      await precacheAssets();
+      // Faza 1: tylko graf wejścia. Pełna lista czeka na PRECACHE_REST.
+      await precacheList(CRITICAL_ASSETS);
       if (!self.registration.active) await self.skipWaiting();
     })(),
   );
 });
 
 self.addEventListener("message", (event) => {
+  // Faza 2 precache — aplikacja wysyła po requestIdleCallback, gdy strona
+  // stoi i nic innego nie konkuruje o pasmo. Idempotentna: powtórka na każdej
+  // wizycie pomija już pobrane pliki (findCachedAsset).
+  if (event.data && event.data.type === "PRECACHE_REST") {
+    event.waitUntil(precacheList(PRECACHE_ASSETS, { lowPriority: true }));
+    return;
+  }
   if (event.data === "ACTIVATE_UPDATE") event.waitUntil(self.skipWaiting());
 });
 

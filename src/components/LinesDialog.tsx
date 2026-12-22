@@ -250,6 +250,7 @@ export default function LinesDialog({
       color: selected.color,
       textColor: selected.textColor,
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- celowe depy na polach `selected`: nowy obiekt linii przy każdym renderze nie może odświeżać efektu, liczą się wartości
   }, [
     open,
     selected?.shortName,

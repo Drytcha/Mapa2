@@ -247,12 +247,17 @@ console.log("OK: zwinięta lupa, rozwijanie z focusem i szybki dostęp do A–B"
 
 const { readFileSync } = await import("node:fs");
 const app = readFileSync("src/components/MapPlanerApp.tsx", "utf8");
+// `onOpenTripPlanner` jest wyodrębniony do `useCallback` (stabilna tożsamość
+// dla `memo` sidebara) — sprawdzamy podłączenie i ciało handlera.
+assert.match(app, /onOpenTripPlanner=\{openTripPlannerFromSidebar\}/);
 assert.match(
   app,
-  /onOpenTripPlanner=\{\(\) => \{[\s\S]*?setTripOpen\(true\);[\s\S]*?sidebarActions\.setView\("trip"\);/,
+  /const openTripPlannerFromSidebar = useCallback\([\s\S]*?setTripOpen\(true\);[\s\S]*?sidebarActions\.setView\("trip"\);/,
 );
 assert.match(app, /isPlanner: isPlanner && sidebarView !== "trip"/);
-assert.match(app, /tripContent=\{\s*<Suspense/);
+// Węzły treści też są w `memo` (elementy tworzone raz, nie przy każdym ticku).
+assert.match(app, /tripContent=\{tripContentNode\}/);
+assert.match(app, /const tripContentNode = useMemo\([\s\S]*?<TripPlannerPanel/);
 assert.match(app, /if \(tripPick && !isRailViewport\)/);
 
 assert.match(
