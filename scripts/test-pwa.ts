@@ -76,6 +76,16 @@ assert.match(template, /caches\.delete/, "SW sprząta stare wersje cache przy ak
 const builtSw = await read("dist/sw.js").catch(() => null);
 if (builtSw) {
   assert.doesNotMatch(builtSw, /__PRECACHE_ASSETS__/, "precache ma listę rzeczywistych plików");
+  assert.doesNotMatch(
+    builtSw,
+    /__CRITICAL_ASSETS__/,
+    "precache fazy 1 ma listę rzeczywistych plików",
+  );
+  assert.match(
+    builtSw,
+    /PRECACHE_REST/,
+    "SW nasłuchuje wiadomości uruchamiającej drugą fazę precache",
+  );
   assert.match(builtSw, /assets\/TripsHistoryPanel-[^"]+\.js/, "precache obejmuje historię");
   assert.match(builtSw, /assets\/AnalyticsPanel-[^"]+\.js/, "precache obejmuje analitykę");
   assert.doesNotMatch(builtSw, /__SW_VERSION__/, "wersja w sw.js jest podlewa (brak placeholdera)");

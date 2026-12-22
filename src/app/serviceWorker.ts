@@ -23,6 +23,30 @@ export function registerServiceWorker(): void {
       void navigator.serviceWorker
         .register(swUrl, { scope: import.meta.env.BASE_URL })
         .then((registration) => {
+          // Faza 2 precache: instalacja SW pobiera tylko graf wejścia, a reszta
+          // (~3 MB leniwych chunków) rusza dopiero stąd — po idle, gdy strona
+          // stoi i nie konkuruje o pasmo z pierwszym rysowaniem. Przy pierwszej
+          // wizycie aktywacja trwa chwilę, więc czekamy na `activated`.
+          const nudgeRestPrecache = () => {
+            const post = () => registration.active?.postMessage({ type: "PRECACHE_REST" });
+            const scheduleIdle = (callback: () => void): void => {
+              if (typeof window.requestIdleCallback === "function") {
+                window.requestIdleCallback(callback);
+              } else {
+                window.setTimeout(callback, 4000);
+              }
+            };
+            scheduleIdle(() => {
+              if (registration.active) {
+                post();
+                return;
+              }
+              registration.installing?.addEventListener("statechange", () => {
+                if (registration.active) post();
+              });
+            });
+          };
+          nudgeRestPrecache();
           const offer = () => {
             if (
               !registration.waiting ||

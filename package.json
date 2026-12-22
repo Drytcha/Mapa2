@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json",
     "check:env": "tsx scripts/check-env-usage.ts",
-    "lint": "eslint src scripts worker --max-warnings 35",
+    "lint": "eslint src scripts worker --max-warnings 0",
     "lint:fix": "eslint src scripts worker --fix",
     "format": "prettier --check \"src/**/*.{ts,tsx,css}\" \"scripts/**/*.{ts,tsx,mjs}\" \"worker/**/*.ts\" README.md",
     "format:fix": "prettier --write \"src/**/*.{ts,tsx,css}\" \"scripts/**/*.{ts,tsx,mjs}\" \"worker/**/*.ts\" README.md",

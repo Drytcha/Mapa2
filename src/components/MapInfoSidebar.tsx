@@ -1,6 +1,7 @@
 import {
   createContext,
   memo,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -480,11 +481,14 @@ function MapInfoSidebarInner({
   const requestedView = controlledView ?? internalView;
   const view = requestedView === "visibility" ? "settings" : requestedView;
 
-  const setView = (next: SidebarView) => {
-    setMenuOverlayOpen(false);
-    setInternalView(next);
-    onViewChange?.(next);
-  };
+  const setView = useCallback(
+    (next: SidebarView) => {
+      setMenuOverlayOpen(false);
+      setInternalView(next);
+      onViewChange?.(next);
+    },
+    [onViewChange],
+  );
 
   const setOpen = (next: boolean) => {
     if (next) {
@@ -600,7 +604,7 @@ function MapInfoSidebarInner({
     return () => {
       window.removeEventListener("keydown", onKey);
     };
-  }, [open, view, onClose, menuOverlayOpen, railExpanded, showRail]);
+  }, [open, view, onClose, setView, menuOverlayOpen, railExpanded, showRail]);
 
   const favoriteTotal = favoriteStops.length + favoriteBuses.length + favoriteLines.length;
 

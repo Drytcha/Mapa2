@@ -93,6 +93,7 @@ export function placeStop<T>(items: T[], item: T, action: string) {
   else next.push(item);
   return next;
 }
+// eslint-disable-next-line react-refresh/only-export-components -- wewnętrzny komponent zwracany jako element JSX z useRoadEditor; plik eksportuje tylko funkcje, HMR konsumentów przeładowuje cały moduł
 function Placement({
   items,
   value,

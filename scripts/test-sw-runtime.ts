@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 
+// Precache jest dwufazowy: instalacja bierze tylko graf wejścia
+// (`__CRITICAL_ASSETS__`), pełna lista (`__PRECACHE_ASSETS__`) rusza po
+// wiadomości PRECACHE_REST od aplikacji.
 const source = (await readFile("src/app/sw.template.js", "utf8"))
   .replaceAll("__SW_VERSION__", "new-version")
+  .replace("__CRITICAL_ASSETS__", JSON.stringify(["assets/index-new.css"]))
   .replace(
     "__PRECACHE_ASSETS__",
     JSON.stringify(["assets/Analytics-new.js", "assets/index-new.css", "assets/missing.js"]),
@@ -107,10 +111,20 @@ for (const base of ["https://example.test/", "https://example.test/Mapa2/"]) {
   await pending;
   assert.equal(skip, 1);
   const current = await cacheStorage.open("mapplaner-assets-new-version");
-  assert.ok(await current.match(new ScopedRequest("assets/Analytics-new.js")));
-  assert.ok(await current.match(new ScopedRequest("assets/index-new.css")));
-  assert.equal(await current.match(new ScopedRequest("assets/missing.js")), undefined);
-  assert.equal(await old.match(new ScopedRequest("assets/missing.js")), undefined);
+  // Faza 1 (instalacja): tylko graf wejścia — leniwe chunki czekają na fazę 2.
+  assert.ok(
+    await current.match(new ScopedRequest("assets/index-new.css")),
+    "instalacja precache'uje graf wejścia",
+  );
+  assert.equal(
+    await current.match(new ScopedRequest("assets/Analytics-new.js")),
+    undefined,
+    "leniwe chunki nie są pobierane przy instalacji",
+  );
+  assert.ok(
+    await old.match(new ScopedRequest("assets/missing.js")),
+    "stary cache sprzątany jest przy pełnej liście, nie przy instalacji",
+  );
   listeners.activate({
     waitUntil: (p: Promise<unknown>) => {
       pending = p;
@@ -122,6 +136,30 @@ for (const base of ["https://example.test/", "https://example.test/Mapa2/"]) {
   assert.ok(!stores.has("mapplaner-assets-oldest"));
   assert.ok(stores.has("mapplaner-assets-old"));
   assert.equal([...stores.keys()].filter((x) => x.startsWith("mapplaner-assets-")).length, 3);
+  // Faza 2: aplikacja wysyła PRECACHE_REST po idle — pełna lista ląduje
+  // w cache, a niepoprawne wpisy w starych wersjach są usuwane.
+  let restPending: Promise<unknown> | undefined;
+  listeners.message({
+    data: { type: "PRECACHE_REST" },
+    waitUntil: (p: Promise<unknown>) => {
+      restPending = p;
+    },
+  } as never);
+  await restPending;
+  assert.ok(
+    await current.match(new ScopedRequest("assets/Analytics-new.js")),
+    "PRECACHE_REST dopina pozostałe chunki",
+  );
+  assert.equal(
+    await current.match(new ScopedRequest("assets/missing.js")),
+    undefined,
+    "SPA HTML nie jest poprawnym chunkiem",
+  );
+  assert.equal(
+    await old.match(new ScopedRequest("assets/missing.js")),
+    undefined,
+    "stary cache posprzątany przy pełnej liście",
+  );
   async function get(path: string) {
     let result: Promise<Response> | undefined;
     listeners.fetch({

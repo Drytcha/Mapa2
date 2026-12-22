@@ -95,9 +95,24 @@ function serviceWorkerPlugin(): Plugin {
         .map((file) => file.replace(/^assets\//, ""))
         .join(",");
       const version = createHash("sha256").update(hashes).digest("hex").slice(0, 12);
-      const precacheAssets = Object.keys(bundle)
+      const allAssets = Object.keys(bundle)
         .filter((file) => file.startsWith("assets/") && /\.(?:js|css)$/.test(file))
         .sort();
+
+      // Faza 1 precache (instalacja SW): wyłącznie graf wejścia — entry
+      // (index + themeBoot), jego importy statyczne i CSS. Reszta (~3 MB
+      // leniwych chunków: vendor-pdf, route-overrides, panele…) pobierana jest
+      // dopiero po wiadomości `PRECACHE_REST` (patrz `serviceWorker.ts`),
+      // żeby nie konkurować z pierwszym rysowaniem strony o pasmo.
+      const critical = new Set<string>();
+      for (const file of Object.values(bundle)) {
+        if (file.type !== "chunk" || !file.isEntry) continue;
+        critical.add(file.fileName);
+        for (const imported of file.imports) critical.add(imported);
+        for (const css of file.viteMetadata?.importedCss ?? []) critical.add(css);
+      }
+      const criticalAssets = allAssets.filter((file) => critical.has(file));
+
       const template = fs.readFileSync(path.resolve(__dirname, "src/app/sw.template.js"), "utf8");
       this.emitFile({
         type: "asset",
@@ -106,7 +121,9 @@ function serviceWorkerPlugin(): Plugin {
         source: template
           .split("__SW_VERSION__")
           .join(version)
-          .replace("__PRECACHE_ASSETS__", JSON.stringify(precacheAssets)),
+          .split("__CRITICAL_ASSETS__")
+          .join(JSON.stringify(criticalAssets))
+          .replace("__PRECACHE_ASSETS__", JSON.stringify(allAssets)),
       });
     },
   };

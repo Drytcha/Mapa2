@@ -129,15 +129,22 @@ const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 
     "wejście logowania jest w szynie (PWA nie ma paska adresu, więc `?planista=1` nie wystarcza)",
   );
   const app = await read("src/components/MapPlanerApp.tsx");
+  // Handler jest wyodrębniony do `useCallback` (stabilna tożsamość dla
+  // `memo` sidebara), więc sprawdzamy i podłączenie, i ciało funkcji.
   assert.match(
     app,
-    /onOpenStaffLogin=\{\(\) => \{[\s\S]{0,300}setPlannerLoginOpen\(true\)/,
+    /onOpenStaffLogin=\{openStaffLogin\}/,
     "MapPlanerApp podłącza wiersz menu do okna logowania",
+  );
+  assert.match(
+    app,
+    /const openStaffLogin = useCallback\(\(\) => \{[\s\S]{0,300}setPlannerLoginOpen\(true\)/,
+    "handler otwiera okno logowania planisty",
   );
   // W PWA panel boczny i modal nie mogą walczyć o miejsce na wąskim ekranie.
   assert.match(
     app,
-    /onOpenStaffLogin=\{\(\) => \{[\s\S]{0,200}sidebarActions\.setOpen\(false\)/,
+    /const openStaffLogin[\s\S]{0,200}sidebarActions\.setOpen\(false\)/,
     "menu zamyka się przed otwarciem okna logowania",
   );
 }

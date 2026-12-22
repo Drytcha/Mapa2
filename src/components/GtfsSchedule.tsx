@@ -475,6 +475,7 @@ export default function GtfsSchedule({
       window.clearTimeout(fallbackTimer);
       fallbackController.abort();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- celowe depy na polach `stop`: tożsamość obiektu zmienia się przy każdym odświeżeniu rozkładu, a interesują nas zmiany wartości
   }, [
     stop.id,
     stop.lat,

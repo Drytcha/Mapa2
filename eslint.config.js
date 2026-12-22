@@ -41,10 +41,10 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       // Hooki muszą być wołane w tej samej kolejności w każdym renderze —
       // to najczęstsza klasa błędów Reacta, której TypeScript nie widzi.
-      // `exhaustive-deps` zostaje ostrzeżeniem, a nie błędem: istniejące
-      // 29 miejsc (MapView, TripPlannerPanel) to przeważnie celowe pominięcia
-      // zależności w efektach Leafleta. Budżet pilnuje `lint:max-warnings`,
-      // więc nowe ostrzeżenia nie przejdą po cichu.
+      // `exhaustive-deps` zostaje ostrzeżeniem, a nie błędem: celowe
+      // pominięcia (efekty Leafleta, depy na polach obiektów z odświeżania
+      // floty) mają lokalne `eslint-disable` z uzasadnieniem przy regule.
+      // Budżet to `--max-warnings 0` — każde nowe ostrzeżenie jest błędem CI.
       "no-unused-vars": "off",
       "@typescript-eslint/no-unused-vars": [
         "error",
@@ -75,7 +75,25 @@ export default tseslint.config(
     rules: {
       "react-refresh/only-export-components": [
         "warn",
-        { allowConstantExport: true },
+        {
+          allowConstantExport: true,
+          // Czyste funkcje/logika eksportowane z plików komponentów, z których
+          // korzystają testy (`scripts/test-*`) lub inne moduły. Przeniesienie
+          // ich do osobnych plików zmieniłoby ścieżki importów w testach
+          // bez wartości dla HMR — dlatego są to jawnie dozwolone nazwy.
+          allowExportNames: [
+            "authenticateStaffCredentials",
+            "printComparison",
+            "pairTripVisits",
+            "visitDelayMinutes",
+            "pairTripStops",
+            "roundedGpsMinutes",
+            "STEP_GLYPHS",
+            "textSizeStepLabel",
+            "placeStop",
+            "useRoadEditor",
+          ],
+        },
       ],
     },
   },

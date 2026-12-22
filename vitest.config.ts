@@ -36,6 +36,14 @@ export default defineConfig({
   test: {
     globals: false,
     environment: "node",
+    // Vitest żyje w Vite, więc `import.meta.env` istnieje i `src/config/env.ts`
+    // uznaje build za przeglądarkowy (`isBrowserBuild`) — a przez to
+    // `STATIC_PAGES` flipuje na `true` i `historyApiBase()` zwraca `null`.
+    // Skutek: `test-analytics-history.ts` failował tu, choć pod `tsx` przechodził
+    // (tam `import.meta.env` nie istnieje). Wymuszamy flagę zgodną z trybem tsx.
+    env: {
+      VITE_STATIC_PAGES: "0",
+    },
     include: ["scripts/test-*.ts"],
     // Pliki w `scripts/` to skrypty z `assert`, nie `describe/it` — setup
     // rejestruje dla każdego pusty test, żeby Vitest nie zgłaszał

@@ -87,6 +87,7 @@ function WaypointField({
       setSearchError("");
       setOpen(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- celowe depy na polach `point`: rodzic tworzy nowy obiekt punktu przy każdym renderze, stan pola ma się zerować tylko przy realnej zmianie
   }, [point?.id, point?.label, point?.empty, clearNonce]);
 
   useEffect(() => () => searchController.current?.abort(), []);
