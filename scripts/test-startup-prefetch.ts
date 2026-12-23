@@ -64,6 +64,20 @@ assert.doesNotMatch(
 );
 assert.match(main, /prefetchDutySnapshotForRole\(role\)/, "migawka brygad tylko dla służb");
 
+// Kursowki: lazy-chunk jest widoczny z raila dla każdej roli, więc startuje
+// pobranie w idle razem z migawkami — bez tego pierwsze otwarcie czeka na
+// siatkę kilku chunków naraz.
+assert.match(
+  main,
+  /void import\("\.\/components\/KursowkiDialog"\)/,
+  "main.tsx preloaduje chunk kursówek po pierwszej klatce",
+);
+assert.match(
+  main,
+  /void import\("\.\/components\/CoursePreviewCard"\)/,
+  "main.tsx preloaduje podgląd kursu (druga część przepływu)",
+);
+
 // ── 5. Każdy klucz ma loader w `builtInData` ──────────────────────────────
 const builtIn = await read("src/lib/engine/builtInData.ts");
 for (const key of known) {

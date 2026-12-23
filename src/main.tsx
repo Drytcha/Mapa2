@@ -43,6 +43,21 @@ const prefetchKeys = startupPrefetchKeys(role);
 scheduleIdle(() => {
   prefetchBuiltInData(prefetchKeys.filter((key) => key !== "dutySnapshot"));
   prefetchDutySnapshotForRole(role);
+  // Kursowki: `KursowkiDialog` w MapPlanerApp jest lazy i dotychczas pobieral
+  // sie dopiero przy pierwszym kliknieciu — a otwarcie ciagnie od razu kilka
+  // chunkow naraz (KursowkiDialog ~88 kB + brigades, Modals,
+  // DutyMileageCalculator, vendor-luxon, cards-support...), stad dlugie
+  // ladowanie przy pierwszym wejsciu do widoku. `import()` po pierwszej klatce
+  // grzeje ten sam graf chunkow (identyczny modul, co lazy w MapPlanerApp)
+  // oraz cache `getGtfsLines()`, wiec widok otwiera sie od razu.
+  // Rail „Kursowki i brygady" jest widoczny dla kazdej roli, wiec preload
+  // nie jest warunkowany rola. `CoursePreviewCard` (14 kB) to druga
+  // czesc tego samego przeplywu — podglad kursu po kliknieciu kursowki.
+  void import("./components/KursowkiDialog");
+  void import("./components/CoursePreviewCard");
+  void import("./lib/engine/gtfsStore")
+    .then((module) => module.getGtfsLines())
+    .catch(() => undefined);
 });
 
 // Powłoka offline: rejestracja po `load`, po migawkach w tle. Service Worker
