@@ -9,6 +9,7 @@ import {
   type LiveFleetSnapshot,
 } from "@/lib/core/runtimeHub";
 import { isPlannerOnlyLine } from "@/lib/core/text";
+import { startLiveTransport } from "@/lib/engine/liveTransport";
 import type { LiveBusVehicle, LiveTrafficSummary } from "@/lib/types";
 import { readStorageJson, writeStorageJson } from "@/lib/core/time";
 import {
@@ -115,6 +116,14 @@ export function useLiveFleetState({
   }, [liveVehicles]);
   const hasSelectedLiveBus = Boolean(selectedLiveBus);
   const liveDemandActive = showLiveBuses || tripOpen || kursowkiOpen || hasSelectedStop;
+
+  // WebSocket livetransport startuje dopiero gdy flota faktycznie jest potrzebna
+  // (ten sam warunek co odpytywanie HTTP). Idempotentny; pauza przy ukrytej
+  // karcie i reconnecty (2 s → 20 s, max 10) są w środku klienta.
+  useEffect(() => {
+    if (!liveDemandActive) return;
+    startLiveTransport();
+  }, [liveDemandActive]);
 
   useEffect(() => {
     return setFleetDemand("workspace", {

@@ -10,6 +10,7 @@ import {
 import { hasUsableDelay } from "../core/delayQuality";
 import { fetchWithRetry } from "@/lib/core/fetchRetry";
 import { fetchOdtPositions } from "./odtPositions";
+import { getLiveTransportSnapshot } from "./liveTransport";
 import {
   emitRuntimeEvent,
   onRuntimeEvent,
@@ -41,6 +42,7 @@ const ZBIORKOM_GTFS_RT_URL =
 
 const ZBIORKOM_SOURCE = "api.zbiorkom.live (MZUK / ŚKA Wałbrzych)";
 const ODT_SOURCE = "api.odt.org.pl (MZUK / ŚKA Wałbrzych)";
+const WS_SOURCE = "wss://api.livetransport.eu (MZUK / ŚKA Wałbrzych)";
 
 export type { LiveBusVehicle, LiveTrafficSummary };
 export { resolveWalbrzychOperator };
@@ -223,6 +225,8 @@ interface RawZbiorkomPosition {
   timestamp?: number;
   bearing?: number;
   delay?: number;
+  /** Prędkość z drugiego źródła (livetransport WS), km/h — zapas dla `trackSpeed`. */
+  speedKmh?: number;
   headsign?: string | null;
   upcomingStops?: Array<{
     sequence: number;
@@ -308,17 +312,55 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
      * ODT odpowiada tylko wtedy, gdy ten nie dostarczył żadnej pozycji.
      */
     let source = ZBIORKOM_SOURCE;
+    let httpCount = rawPositions.length;
     if (!rawPositions.length) {
       try {
         const odtPositions = await fetchOdtPositions();
         if (odtPositions.length) {
           rawPositions = odtPositions;
           source = ODT_SOURCE;
+          httpCount = odtPositions.length;
         }
       } catch {
         /* Drugie źródło też martwe — zostajemy przy pustej flocie. */
       }
     }
+
+    /*
+     * Trzecie źródło: WebSocket livetransport — ten sam serwis, z którego
+     * korzysta livetransport.eu (ich strona deklaruje źródło „odt.org.pl”
+     * i pokazuje ~35 pojazdów Wałbrzycha na żywo). Klient WS żyje w tle
+     * (start przy popycie na flotę w `useLiveFleetState`), a tutaj czytamy
+     * jego świeży snapshot „przy okazji" cyklu HTTP: WS uzupełnia wozów,
+     * których nie ma w zbiorkom/ODT, i przejmuje całość, gdy oba feedy
+     * milczą — wtedy mapa nie gaśnie, tylko źródło zmienia się na WS.
+     */
+    const wsVehicles = getLiveTransportSnapshot().vehicles;
+    let wsCount = 0;
+    if (wsVehicles.length) {
+      const seen = new Set(
+        rawPositions.map((p) => String(p.vehicle?.id ?? "").trim()).filter(Boolean),
+      );
+      for (const v of wsVehicles) {
+        const wsId = String(v.vehicleId ?? "").trim();
+        if (!wsId || seen.has(wsId)) continue;
+        seen.add(wsId);
+        rawPositions.push({
+          vehicle: { id: wsId },
+          ...(v.routeName ? { routeName: v.routeName } : {}),
+          ...(v.brigade ? { brigade: v.brigade } : {}),
+          location: [v.lon, v.lat],
+          timestamp: v.timestamp,
+          ...(typeof v.bearing === "number" ? { bearing: v.bearing } : {}),
+          ...(v.delayMs !== null ? { delay: v.delayMs } : {}),
+          ...(typeof v.speedKmh === "number" ? { speedKmh: v.speedKmh } : {}),
+          headsign: v.destination || null,
+        });
+        wsCount += 1;
+      }
+    }
+    if (httpCount && wsCount) source = `${source} + livetransport WS`;
+    else if (!httpCount && wsCount) source = WS_SOURCE;
 
     if (!posRes.ok && !rawPositions.length) {
       throw new Error(`Błąd pobierania pozycji GPS: HTTP ${posRes.status}`);
@@ -407,12 +449,13 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
         delaySource: rtDelay !== null ? "trip-update" : positionDelayKnown ? "positions" : null,
         rtStopUpdates: rtMatch?.evidence?.stopUpdates ?? [],
         rtUpdateMs: rtMatch?.evidence?.updateMs ?? null,
-        speedKmh: trackSpeed(
-          vehicleId,
-          lat,
-          lon,
-          typeof pos.timestamp === "number" ? pos.timestamp : Date.now(),
-        ),
+        speedKmh:
+          trackSpeed(
+            vehicleId,
+            lat,
+            lon,
+            typeof pos.timestamp === "number" ? pos.timestamp : Date.now(),
+          ) ?? (typeof pos.speedKmh === "number" ? pos.speedKmh : null),
         headsign: pos.headsign ?? null,
         timestamp: typeof pos.timestamp === "number" ? pos.timestamp : Date.now(),
         upcomingStops: Array.isArray(pos.upcomingStops) ? pos.upcomingStops : [],

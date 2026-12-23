@@ -517,7 +517,17 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                 title={`Źródło pozycji GPS: ${liveSource}`}
                 data-testid="fleet-source"
               >
-                Źródło: {liveSource.includes("odt.org.pl") ? "ODT" : "zbiorkom"}
+                Źródło:{" "}
+                {liveSource
+                  .split(" + ")
+                  .map((part) =>
+                    part.includes("odt.org.pl")
+                      ? "ODT"
+                      : part.includes("livetransport")
+                        ? "livetransport"
+                        : "zbiorkom",
+                  )
+                  .join(" + ")}
               </p>
             )}
 
