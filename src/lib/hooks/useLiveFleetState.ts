@@ -56,6 +56,8 @@ export function useLiveFleetState({
     writeStorageJson("mapa2.fleet-operators.v1", operatorFilter);
   }, [operatorFilter]);
   const [selectedLiveBus, setSelectedLiveBus] = useState<LiveBusVehicle | null>(null);
+  // Źródło bieżącego snapshotu (zbiorkom albo ODT) — chip „Źródło pozycji” w HUDzie.
+  const [liveSource, setLiveSource] = useState<string | null>(null);
 
   const fetchLiveBuses = useCallback(async (force = false) => {
     await triggerFleetRefresh(force);
@@ -66,6 +68,9 @@ export function useLiveFleetState({
     let lastTrafficSig = "";
 
     const applySnapshot = (snapshot: LiveFleetSnapshot) => {
+      // Przed wczesnymi returnami: przełączenie źródła bez zmiany floty też
+      // ma być widoczne. Ta sama wartość = React pomija rerender.
+      setLiveSource(snapshot.source);
       const nextTrafficSig = computeTrafficSignature(snapshot.traffic);
       if (nextTrafficSig !== lastTrafficSig) {
         lastTrafficSig = nextTrafficSig;
@@ -139,5 +144,6 @@ export function useLiveFleetState({
     visibleLiveBuses,
     availableLiveBuses,
     hasLiveBuses: liveVehicles.length > 0,
+    liveSource,
   };
 }

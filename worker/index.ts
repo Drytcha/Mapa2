@@ -1,4 +1,5 @@
 import { validPath } from "../src/lib/routeDrag";
+import { fetchOdtPositions } from "../src/lib/engine/odtPositions";
 import { sanitizeVariantPaths, type VariantBranchPath } from "../src/lib/sometimesRouteSegments";
 import { validLine, type PrivateLine } from "../src/lib/privateLine";
 import { majorUpdate } from "../src/config/majorUpdate";
@@ -1060,15 +1061,31 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   const db = getDb(env);
   if (!db) return { saved: 0, parsed: 0 };
   // Najpierw sprawdź GPS. Przy pustej lub nieaktualnej odpowiedzi nie dotykamy D1.
-  const posRes = await fetch(POSITIONS_URL, {
-    headers: { Accept: "application/json", "User-Agent": "Mapa2-Walbrzych-Collector/1.1" },
-  });
-  if (!posRes.ok) return { saved: 0, parsed: 0 };
-
-  const payload = (await posRes.json()) as { positions?: RawZbiorkomPosition[] };
-  // Odpowiedź to `{ positions: [...] }` (nie tablica i nie `vehicles`) — tak samo
-  // parsuje ją `src/lib/engine/gtfsRt.ts`.
-  const allPositions = Array.isArray(payload?.positions) ? payload.positions : [];
+  let allPositions: RawZbiorkomPosition[] = [];
+  let zbiorkomAnswered = false;
+  try {
+    const posRes = await fetch(POSITIONS_URL, {
+      headers: { Accept: "application/json", "User-Agent": "Mapa2-Walbrzych-Collector/1.1" },
+    });
+    if (posRes.ok) {
+      const payload = (await posRes.json()) as { positions?: RawZbiorkomPosition[] };
+      // Odpowiedź to `{ positions: [...] }` (nie tablica i nie `vehicles`) — tak samo
+      // parsuje ją `src/lib/engine/gtfsRt.ts`.
+      allPositions = Array.isArray(payload?.positions) ? payload.positions : [];
+      zbiorkomAnswered = true;
+    }
+  } catch (error) {
+    console.error("cron: odczyt pozycji zbiorkom nie powiódł się", error);
+  }
+  // Zbiorkom pusty lub martwy → drugie źródło (ODT, organizacja 11 Wałbrzych),
+  // żeby historia rosła także podczas awarii głównego feedu.
+  if (!allPositions.length) {
+    try {
+      allPositions = await fetchOdtPositions();
+    } catch (error) {
+      console.error("cron: odczyt pozycji ODT nie powiódł się", error);
+    }
+  }
   const nowMs = Date.now();
   /*
    * Puste `positions` to nie „nic się nie dzieje”, tylko brak danych ze źródła.
@@ -1078,10 +1095,12 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
    * awaria feedu nie zamieniła się w pętlę zapisów.
    */
   if (!allPositions.length) {
-    try {
-      await rebuildRecentStopVisits(db, nowMs);
-    } catch (error) {
-      console.error("cron: odtworzenie przejazdów z D1 nie powiodło się", error);
+    if (zbiorkomAnswered) {
+      try {
+        await rebuildRecentStopVisits(db, nowMs);
+      } catch (error) {
+        console.error("cron: odtworzenie przejazdów z D1 nie powiodło się", error);
+      }
     }
     return { saved: 0, parsed: 0 };
   }
