@@ -387,6 +387,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   busStops = [],
   liveLoading: propLiveLoading,
   onRefreshLive,
+  liveSource = null,
   onSelectBus,
   onSelectStop,
   isPlanner = false,
@@ -405,6 +406,8 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   liveTraffic: LiveTrafficSummary | null;
   liveLoading?: boolean;
   onRefreshLive: () => void;
+  /** Źródło bieżącego snapshotu floty (zbiorkom / ODT) — chip w panelu. */
+  liveSource?: string | null;
   onSelectBus: (bus: LiveBusVehicle) => void;
   onSelectStop?: (stop: BusStop) => void;
   /** Czy mapa pokazuje wyłącznie ulubione autobusy (ustawia to widok Ulubionych). */
@@ -507,6 +510,16 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                 <RefreshCw className={cn("h-3.5 w-3.5", liveLoading && "animate-spin")} />
               </button>
             </div>
+
+            {liveSource && (
+              <p
+                className="px-0.5 text-mini text-mute"
+                title={`Źródło pozycji GPS: ${liveSource}`}
+                data-testid="fleet-source"
+              >
+                Źródło: {liveSource.includes("odt.org.pl") ? "ODT" : "zbiorkom"}
+              </p>
+            )}
 
             {showLiveBuses && (
               <div className="flex w-full flex-col gap-1" data-testid="fleet-operator-list">

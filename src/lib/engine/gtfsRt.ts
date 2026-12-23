@@ -9,6 +9,7 @@ import {
 } from "../core/rtEvidence";
 import { hasUsableDelay } from "../core/delayQuality";
 import { fetchWithRetry } from "@/lib/core/fetchRetry";
+import { fetchOdtPositions } from "./odtPositions";
 import {
   emitRuntimeEvent,
   onRuntimeEvent,
@@ -37,6 +38,9 @@ const ZBIORKOM_POSITIONS_URL =
   "https://api.zbiorkom.live/api6-open/walbrzych/positions/16.00,50.55,16.60,50.95";
 const ZBIORKOM_GTFS_RT_URL =
   "https://api.zbiorkom.live/api6-open/walbrzych/gtfsRealtime/default/vehiclePositions,tripUpdates";
+
+const ZBIORKOM_SOURCE = "api.zbiorkom.live (MZUK / ŚKA Wałbrzych)";
+const ODT_SOURCE = "api.odt.org.pl (MZUK / ŚKA Wałbrzych)";
 
 export type { LiveBusVehicle, LiveTrafficSummary };
 export { resolveWalbrzychOperator };
@@ -290,12 +294,35 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
       getGtfsRtTripsCached(),
     ]);
 
-    if (!posRes.ok) {
-      throw new Error(`Błąd pobierania pozycji GPS: HTTP ${posRes.status}`);
+    let rawPositions: RawZbiorkomPosition[] = [];
+    if (posRes.ok) {
+      const json = (await posRes.json()) as { positions?: RawZbiorkomPosition[] };
+      rawPositions = Array.isArray(json.positions) ? json.positions : [];
     }
 
-    const json = (await posRes.json()) as { positions?: RawZbiorkomPosition[] };
-    const rawPositions = Array.isArray(json.positions) ? json.positions : [];
+    /*
+     * Pusta odpowiedź to nie „nic się nie dzieje”, tylko brak danych ze źródła
+     * (awaria łańcucha zbiorkom od 11.12.2026 — autobusy jeżdżą, pozycji nie ma).
+     * Zanim mapa zgaśnie na cały cykl odświeżania, sięgamy po drugie źródło:
+     * API ODT dla organizacji 11 (Wałbrzych). Priorytet zostaje przy zbiorkom —
+     * ODT odpowiada tylko wtedy, gdy ten nie dostarczył żadnej pozycji.
+     */
+    let source = ZBIORKOM_SOURCE;
+    if (!rawPositions.length) {
+      try {
+        const odtPositions = await fetchOdtPositions();
+        if (odtPositions.length) {
+          rawPositions = odtPositions;
+          source = ODT_SOURCE;
+        }
+      } catch {
+        /* Drugie źródło też martwe — zostajemy przy pustej flocie. */
+      }
+    }
+
+    if (!posRes.ok && !rawPositions.length) {
+      throw new Error(`Błąd pobierania pozycji GPS: HTTP ${posRes.status}`);
+    }
 
     const overrides = loadOperatorOverrides();
     const vehicles: LiveBusVehicle[] = [];
@@ -437,7 +464,7 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
         operatorBreakdown,
         fetchedAt: Date.now(),
       },
-      source: "api.zbiorkom.live (MZUK / ŚKA Wałbrzych)",
+      source,
     };
 
     liveCache = { at: Date.now(), data: payload };

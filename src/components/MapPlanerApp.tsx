@@ -768,6 +768,7 @@ function MapPlanerWorkspace() {
     visibleLiveBuses,
     availableLiveBuses,
     hasLiveBuses,
+    liveSource,
   } = useLiveFleetState({
     isPlanner: isStaff,
     showLiveBuses,
@@ -3765,6 +3766,7 @@ function MapPlanerWorkspace() {
                   busStops={busStops}
                   liveTraffic={liveTraffic}
                   onRefreshLive={refreshLiveBuses}
+                  liveSource={liveSource}
                   onSelectBus={handleSelectBus}
                   onSelectStop={selectStopFromFinder}
                 />
