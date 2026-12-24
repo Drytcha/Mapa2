@@ -78,12 +78,20 @@ function buildMarkerLabelHtml(
   return { labelHtml: parts.join(""), hasExtra };
 }
 
-/** HTML of the Leaflet divIcon and the hover tooltip for one live bus. */
+/**
+ * HTML of the Leaflet divIcon and the hover tooltip for one live bus.
+ *
+ * Etykieta w pigułce ma układ trzyrzędowy:
+ * 1) linia | brygada | numer wozu, 2) prędkość | opóźnienie, 3) kierunek.
+ * Pola brygady, numeru wozu i prędkości respektują ustawienia widoczności
+ * (`options`); linia, opóźnienie i kierunek (gdy znany) są zawsze.
+ * `labelRows` mówi MapView, jak wysoką ikonę ustawić (2 albo 3 rzędy).
+ */
 export function buildBusMarker(
   bus: LiveBusVehicle,
   options: BusLabelOptions,
   selected: boolean,
-): { html: string; tooltip: string; templateKey: string } {
+): { html: string; tooltip: string; templateKey: string; labelRows: number } {
   const hasBearing = typeof bus.bearing === "number" && Number.isFinite(bus.bearing);
   const display = busDisplayDelay(bus);
   const departure = busScheduledDeparture(bus);
@@ -111,10 +119,16 @@ export function buildBusMarker(
   const delayText =
     departure ??
     (waiting ? `plan ${waitMinutes} min` : !display ? "—" : formatDelay(display.seconds));
-  const delayBadge = `<span class="live-bus-delay" aria-label="${escapeHtml(departure ?? `${display?.source === "legacy-unverified" ? "Niepotwierdzona wartość" : "Opóźnienie"} ${delayText}`)}"><span class="live-bus-sep">|</span>${escapeHtml(delayText)}</span>`;
+  // Drugi rząd etykiety: prędkość (gdy włączona) i opóźnienie rozdzielone „|”.
+  // Separator stoi tylko między nimi — na początku rzędu nie ma znaku „|”.
+  const delayBadge = `<span class="live-bus-delay" aria-label="${escapeHtml(departure ?? `${display?.source === "legacy-unverified" ? "Niepotwierdzona wartość" : "Opóźnienie"} ${delayText}`)}">${options.speed ? '<span class="live-bus-sep">|</span>' : ""}${escapeHtml(delayText)}</span>`;
   const speedBadge = options.speed
-    ? `<span class="live-bus-speed"><span class="live-bus-sep">|</span>${escapeHtml(speedText)}</span>`
+    ? `<span class="live-bus-speed">${escapeHtml(speedText)}</span>`
     : "";
+  const directionRow = directionLabel
+    ? `<span class="live-bus-row live-bus-row--direction" title="Kierunek: ${escapeHtml(directionLabel)}">${escapeHtml(directionLabel)}</span>`
+    : "";
+  const labelRows = directionRow ? 3 : 2;
   const delayDescription = departure
     ? `Planowy ${departure.toLowerCase()}`
     : !display
@@ -133,7 +147,7 @@ export function buildBusMarker(
   const html = [
     `<div class="live-bus-wrap${selected ? " live-bus-wrap--selected" : ""}${options.favorite ? " live-bus-wrap--favorite" : ""}" data-vehicle-id="${escapeHtml(bus.vehicleId)}" style="--delay-bg:${style.bg};--delay-fg:${style.fg};--route-color:${escapeHtml(bus.routeColor || "#0d4f3b")}">`,
     `<div class="live-bus${compact ? " live-bus--compact" : ""}${selected ? " live-bus--selected" : ""}">`,
-    `<span class="live-bus-symbol">${busIcon}${direction}</span>${favoriteBadge}<span class="live-bus-label">${labelHtml}${speedBadge}${delayBadge}</span></div></div>`,
+    `<span class="live-bus-symbol">${busIcon}${direction}</span>${favoriteBadge}<span class="live-bus-label"><span class="live-bus-row live-bus-row--main">${labelHtml}</span><span class="live-bus-row live-bus-row--status">${speedBadge}${delayBadge}</span>${directionRow}</span></div></div>`,
   ].join("");
 
   const line = normalizeBusLine(bus.routeName);
@@ -161,7 +175,9 @@ export function buildBusMarker(
   ].join("");
 
   // Ruch strzałki jest osobny, ale widoczne wartości w etykiecie muszą odświeżać ikonę.
-  const templateKey = `${selected ? 1 : 0}|${options.favorite ? 1 : 0}|${style.bg}|${style.fg}|${bus.routeColor || "#0d4f3b"}|${hasBearing ? 1 : 0}|${labelHtml}|${delayText}|${options.speed ? speedText : ""}`;
+  // Kierunek też jest jej częścią (trzeci rząd), więc zmiana kierunku — albo
+  // jego pojawienie się/zniknięcie — musi odświeżyć marker i jego wysokość.
+  const templateKey = `${selected ? 1 : 0}|${options.favorite ? 1 : 0}|${style.bg}|${style.fg}|${bus.routeColor || "#0d4f3b"}|${hasBearing ? 1 : 0}|${labelHtml}|${delayText}|${options.speed ? speedText : ""}|${directionLabel}`;
 
-  return { html, tooltip, templateKey };
+  return { html, tooltip, templateKey, labelRows };
 }

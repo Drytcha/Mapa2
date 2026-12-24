@@ -2212,7 +2212,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       )
         continue;
       activeIds.add(bus.vehicleId);
-      const { html, tooltip, templateKey } = buildBusMarker(
+      const { html, tooltip, templateKey, labelRows } = buildBusMarker(
         effectiveBus,
         {
           kursowka: busLabelKursowka,
@@ -2223,6 +2223,9 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         },
         selected,
       );
+      // Etykieta ma 2 rzędy (bez kierunku) albo 3 (z kierunkiem) — ikona musi
+      // mieć tyle wysokości, ile zajmuje pigułka, inaczej obetnie/rozjedzie środek.
+      const busIconHeight = labelRows >= 3 ? 58 : 40;
 
       const prev = existing.get(bus.vehicleId);
       if (prev) {
@@ -2239,8 +2242,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
             L.divIcon({
               className: "pin-wrap pin-wrap--passive",
               html,
-              iconSize: [160, 32],
-              iconAnchor: [80, 16],
+              iconSize: [160, busIconHeight],
+              iconAnchor: [80, busIconHeight / 2],
             }),
           );
           prev.arrowElement =
@@ -2269,8 +2272,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
         const icon = L.divIcon({
           className: "pin-wrap pin-wrap--passive",
           html,
-          iconSize: [160, 32],
-          iconAnchor: [80, 16],
+          iconSize: [160, busIconHeight],
+          iconAnchor: [80, busIconHeight / 2],
         });
         const marker = L.marker([renderLat, renderLon], {
           icon,

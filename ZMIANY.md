@@ -1,5 +1,39 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0ad. Etykieta autobusu na mapie w trzech rzędach (12/24)
+
+**Potrzeba.** Pigułka autobusu była jednolinijkowa (linia, brygada, numer
+wozu, prędkość i opóźnienie w jednym ciągu), a kierunek jazdy był widoczny
+tylko w dymku po najechaniu. Docelowy wygląd etykiety:
+
+```
+Linia | Brygada | Numer wozu
+Prędkość | Opóźnienie
+Kierunek
+```
+
+**Poprawka.**
+
+- `buildBusMarker` składa etykietę z trzech rzędów: główny (linia, brygada,
+  numer wozu), statusu (prędkość, opóźnienie — separator „|” tylko między
+  nimi) i kierunku. Kierunek bierze najpierw rozkład (`destination`,
+  w tym wariant „Plan: …”), a w braku — tablicę GPS; gdy nie jest znany,
+  trzeci rząd nie istnieje. Zwraca też `labelRows` (2 albo 3).
+- `MapView` ustawia wysokość ikony markera według liczby rzędów (40 px bez
+  kierunku, 58 px z kierunkiem), a `templateKey` obejmuje kierunek, więc jego
+  zmiana albo pojawienie się podmienia ikonę wraz z wysokością.
+- CSS: `.live-bus-label` jest kolumną rzędów, długi kierunek przycina się
+  wielokropkiem (pełna nazwa w `title` i w dymku).
+- Bez zmian: przełączniki widoczności i ich domyślne wartości (brygada
+  i prędkość domyślnie wyłączone, numer wozu włączony) — po ich włączeniu
+  etykieta pokazuje dokładnie schemat powyżej. Zaktualizowane teksty pomocy
+  w ustawieniach widoczności i w oknie „?”.
+
+**Testy.** Asercje rzędów, kolejności pól, `labelRows`, odświeżania
+`templateKey` przy zmianie kierunku i reguły CSS dopisane do
+`test-live-bus-route.ts` (zestaw `test:bus`); `test:live-delay`,
+`test:optimizations`, `typecheck`, lint i build — zielone.
+
 ## 0ac. Kursówki i brygady zawsze startują od dzisiejszej daty (12/24)
 
 **Objaw.** Wybrana w panelu data (np. jutro przygotowywane dziś) zostawała

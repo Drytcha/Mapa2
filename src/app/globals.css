@@ -908,6 +908,28 @@ path.course-stop--tappable:hover {
 .live-bus-sep {
   opacity: 0.55;
 }
+/* Etykieta autobusu w trzech rzędach: linia|brygada|numer wozu,
+   prędkość|opóźnienie, kierunek. Rzędy dziedziczą font pigułki (.live-bus). */
+.live-bus-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  line-height: 1.3;
+}
+.live-bus-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.live-bus-row--direction {
+  max-width: 124px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+  opacity: 0.85;
+}
 .live-bus-favorite {
   color: #be123c;
   font-family: sans-serif;
