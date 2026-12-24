@@ -467,25 +467,63 @@ for (const [seconds, tone] of [
       threeRows.html.indexOf("live-bus-extra") < threeRows.html.indexOf("live-bus-veh-group"),
     "kolejność pól pierwszego rzędu: linia, brygada, numer wozu",
   );
-  // Kierunek z tablicy GPS też ląduje w trzecim rzędzie, gdy brak rozkładowego.
+  // Kierunek z tablicy GPS też ląduje w dolnym rzędzie, gdy brak rozkładowego.
+  // Bez prędkości opóźnienie stoi w głównym rzędzie, więc kierunek dokłada
+  // tylko drugi rząd (a nie trzeci).
   const headsignRow = buildBusMarker(
     { ...bus, headsign: "Kozice" },
     { kursowka: false, vehicleNumber: false },
     false,
   );
-  assert.equal(headsignRow.labelRows, 3);
+  assert.equal(headsignRow.labelRows, 2, "główny rząd z opóźnieniem + rząd kierunku");
   assert.match(
     headsignRow.html,
     /live-bus-row--direction[^>]*><span class="live-bus-direction-text">Kozice<\/span>/,
   );
-  // Bez znanego kierunku są dwa rzędy i żadnego pustego trzeciego.
+  assert.doesNotMatch(headsignRow.html, /live-bus-row--status/);
+  // Bez znanego kierunku i bez prędkości jest jeden rząd: linia | opóźnienie.
   const noDirection = buildBusMarker(
     { ...bus, headsign: null },
     { kursowka: false, vehicleNumber: false },
     false,
   );
-  assert.equal(noDirection.labelRows, 2);
+  assert.equal(noDirection.labelRows, 1);
   assert.doesNotMatch(noDirection.html, /live-bus-row--direction/);
+  assert.doesNotMatch(noDirection.html, /live-bus-row--status/);
+  assert.match(
+    noDirection.html,
+    /live-bus-row--main"><span class="live-bus-line">9<\/span><span class="live-bus-delay"[^>]*><span class="live-bus-sep">\|<\/span>/,
+    "przy wyłączonych dodatkach etykieta to jeden rząd „Linia | Opóźnienie”",
+  );
+  // Włączony numer wozu dopisuje się między linią a opóźnieniem w tym samym
+  // rzędzie — nadal bez osobnego rzędu statusu.
+  const lineVehicleDelay = buildBusMarker(
+    { ...bus, routeName: "15", vehicleId: "340" },
+    { kursowka: false, vehicleNumber: true, showDirection: false },
+    false,
+  );
+  assert.equal(lineVehicleDelay.labelRows, 1);
+  assert.ok(
+    lineVehicleDelay.html.indexOf("live-bus-line") <
+      lineVehicleDelay.html.indexOf("live-bus-veh-group") &&
+      lineVehicleDelay.html.indexOf("live-bus-veh-group") <
+        lineVehicleDelay.html.indexOf("live-bus-delay") &&
+      lineVehicleDelay.html.indexOf("live-bus-row--main") <
+        lineVehicleDelay.html.indexOf("live-bus-delay"),
+    "numer wozu i opóźnienie stoją w głównym rzędzie za linią",
+  );
+  assert.doesNotMatch(lineVehicleDelay.html, /live-bus-row--status/);
+  // Wyłączony kierunek znika z pigułki (i nie dokłada rzędu), ale zostaje
+  // w dymku markera; przełączenie kierunku odświeża szablon ikony.
+  const hiddenDirection = buildBusMarker(
+    { ...bus, headsign: "Kozice" },
+    { kursowka: false, vehicleNumber: false, showDirection: false },
+    false,
+  );
+  assert.equal(hiddenDirection.labelRows, 1);
+  assert.doesNotMatch(hiddenDirection.html, /live-bus-row--direction|>Kozice</);
+  assert.match(hiddenDirection.tooltip, /Kierunek<\/span><span class="bus-tooltip-value">Kozice/);
+  assert.notEqual(hiddenDirection.templateKey, headsignRow.templateKey);
   // Bardzo długi kierunek (>25 znaków) przewija się zamiast być przycięty:
   // dwie kopie na torze marquee, druga tylko dla zapętlenia animacji.
   const longDirectionText = "Wałbrzych, Piaskowa Góra – pętla";
@@ -495,7 +533,7 @@ for (const [seconds, tone] of [
     { kursowka: false, vehicleNumber: false, destination: longDirectionText },
     false,
   );
-  assert.equal(longDirection.labelRows, 3);
+  assert.equal(longDirection.labelRows, 2, "główny rząd z opóźnieniem + przewijany kierunek");
   assert.match(longDirection.html, /live-bus-row--marquee/);
   assert.match(longDirection.html, /live-bus-marquee-track/);
   assert.equal(

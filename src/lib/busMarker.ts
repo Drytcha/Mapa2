@@ -23,6 +23,12 @@ export interface BusLabelOptions {
    * „Nowy Julianów”, choć kurs kończy na pętli Strzegomska – Kozice.
    */
   destination?: string | null;
+  /**
+   * Czy pokazywać rząd kierunku pod etykietą. Domyślnie (gdy niepodane)
+   * pokazywany, gdy znany — MapView zawsze przekazuje tu ustawienie
+   * widoczności użytkownika (`busDirection`, domyślnie wyłączone).
+   */
+  showDirection?: boolean;
   /** Autobus zapisany w ulubionych — marker dostaje serduszko. */
   favorite?: boolean;
 }
@@ -75,11 +81,15 @@ function buildMarkerLabelHtml(
 /**
  * HTML of the Leaflet divIcon and the hover tooltip for one live bus.
  *
- * Etykieta w pigułce ma układ trzyrzędowy:
- * 1) linia | brygada | numer wozu, 2) prędkość | opóźnienie, 3) kierunek.
- * Pola brygady, numeru wozu i prędkości respektują ustawienia widoczności
- * (`options`); linia, opóźnienie i kierunek (gdy znany) są zawsze.
- * `labelRows` mówi MapView, jak wysoką ikonę ustawić (2 albo 3 rzędy).
+ * Etykieta jest adaptacyjna: wyłączona funkcja nie zostawia pustego miejsca.
+ * 1) Opóźnienie stoi w głównym rzędzie za linią („Linia | Opóźnienie”, z
+ *    brygadą i numerem wozu pomiędzy, gdy włączone) — nie zajmuje własnego
+ *    rzędu. Własny drugi rząd („Prędkość | Opóźnienie”) dostaje tylko, gdy
+ *    włączona jest prędkość. 3) Kierunek jest małym osobnym rzędem tylko,
+ *    gdy włączony w widoczności i znany.
+ * Pola brygady, numeru wozu, prędkości i kierunku respektują ustawienia
+ * widoczności (`options`); linia i opóźnienie są zawsze.
+ * `labelRows` mówi MapView, jak wysoką ikonę ustawić (1, 2 albo 3 rzędy).
  */
 export function buildBusMarker(
   bus: LiveBusVehicle,
@@ -100,7 +110,10 @@ export function buildBusMarker(
         ? DELAY_STYLES[delayTone(display.seconds)]
         : { bg: "#64748b", fg: "#ffffff" };
   // Kierunek z rozkładu jest pewniejszy niż tablica kierunkowa GPS.
-  const directionLabel = options.destination || bus.headsign || "";
+  // Znany kierunek trafia zawsze do dymka; na pigułce pokazuje się tylko,
+  // gdy użytkownik włączył go w widoczności (domyślnie wyłączony).
+  const knownDirection = options.destination || bus.headsign || "";
+  const directionLabel = options.showDirection === false ? "" : knownDirection;
   const { labelHtml, hasExtra } = buildMarkerLabelHtml(bus, options);
   const compact = !hasExtra && !options.speed;
   const speedText = formatSpeed(bus.speedKmh);
@@ -113,11 +126,19 @@ export function buildBusMarker(
   const delayText =
     departure ??
     (waiting ? `plan ${waitMinutes} min` : !display ? "—" : formatDelay(display.seconds));
-  // Drugi rząd etykiety: prędkość (gdy włączona) i opóźnienie rozdzielone „|”.
-  // Separator stoi tylko między nimi — na początku rzędu nie ma znaku „|”.
-  const delayBadge = `<span class="live-bus-delay" aria-label="${escapeHtml(departure ?? `${display?.source === "legacy-unverified" ? "Niepotwierdzona wartość" : "Opóźnienie"} ${delayText}`)}">${options.speed ? '<span class="live-bus-sep">|</span>' : ""}${escapeHtml(delayText)}</span>`;
+  // Opóźnienie jest zawsze widoczne, ale nie zajmuje własnego rzędu, gdy
+  // prędkość jest wyłączona: wtedy stoi w głównym rzędzie tuż za separatorem
+  // („Linia | Opóźnienie”, z brygadą/numerem wozu pomiędzy, gdy włączone).
+  // Własny rząd statusu („Prędkość | Opóźnienie”) pojawia się tylko przy
+  // włączonej prędkości. Separator stoi tylko między polami — nigdy na
+  // początku rzędu ani po linii bez pola za nim.
+  const delayBadge = `<span class="live-bus-delay" aria-label="${escapeHtml(departure ?? `${display?.source === "legacy-unverified" ? "Niepotwierdzona wartość" : "Opóźnienie"} ${delayText}`)}"><span class="live-bus-sep">|</span>${escapeHtml(delayText)}</span>`;
   const speedBadge = options.speed
     ? `<span class="live-bus-speed">${escapeHtml(speedText)}</span>`
+    : "";
+  const mainRowHtml = options.speed ? labelHtml : `${labelHtml}${delayBadge}`;
+  const statusRow = options.speed
+    ? `<span class="live-bus-row live-bus-row--status">${speedBadge}${delayBadge}</span>`
     : "";
   // Kierunek w dolnym rzędzie ma małą czcionkę (CSS), żeby zwykle mieścił się
   // w całości. Dopiero bardzo długie nazwy (>25 znaków) przewijają się
@@ -127,7 +148,9 @@ export function buildBusMarker(
     : directionLabel.length > 25
       ? `<span class="live-bus-row live-bus-row--direction live-bus-row--marquee" title="Kierunek: ${escapeHtml(directionLabel)}"><span class="live-bus-marquee-track"><span>${escapeHtml(directionLabel)}</span><span aria-hidden="true">${escapeHtml(directionLabel)}</span></span></span>`
       : `<span class="live-bus-row live-bus-row--direction" title="Kierunek: ${escapeHtml(directionLabel)}"><span class="live-bus-direction-text">${escapeHtml(directionLabel)}</span></span>`;
-  const labelRows = directionRow ? 3 : 2;
+  // 1 rząd (linia|…|opóźnienie) + rząd prędkości, gdy włączona + rząd
+  // kierunku, gdy włączony i znany.
+  const labelRows = 1 + (statusRow ? 1 : 0) + (directionRow ? 1 : 0);
   const delayDescription = departure
     ? `Planowy ${departure.toLowerCase()}`
     : !display
@@ -146,7 +169,7 @@ export function buildBusMarker(
   const html = [
     `<div class="live-bus-wrap${selected ? " live-bus-wrap--selected" : ""}${options.favorite ? " live-bus-wrap--favorite" : ""}" data-vehicle-id="${escapeHtml(bus.vehicleId)}" style="--delay-bg:${style.bg};--delay-fg:${style.fg};--route-color:${escapeHtml(bus.routeColor || "#0d4f3b")}">`,
     `<div class="live-bus${compact ? " live-bus--compact" : ""}${selected ? " live-bus--selected" : ""}">`,
-    `<span class="live-bus-symbol">${busIcon}${direction}</span>${favoriteBadge}<span class="live-bus-label"><span class="live-bus-row live-bus-row--main">${labelHtml}</span><span class="live-bus-row live-bus-row--status">${speedBadge}${delayBadge}</span>${directionRow}</span></div></div>`,
+    `<span class="live-bus-symbol">${busIcon}${direction}</span>${favoriteBadge}<span class="live-bus-label"><span class="live-bus-row live-bus-row--main">${mainRowHtml}</span>${statusRow}${directionRow}</span></div></div>`,
   ].join("");
 
   const line = normalizeBusLine(bus.routeName);
@@ -162,7 +185,7 @@ export function buildBusMarker(
     ...(options.vehicleNumber && vehicleNumber
       ? [{ key: "Numer taborowy wozu", value: vehicleNumber }]
       : []),
-    ...(directionLabel ? [{ key: "Kierunek", value: directionLabel }] : []),
+    ...(knownDirection ? [{ key: "Kierunek", value: knownDirection }] : []),
     { key: "Prędkość | punktualność", value: `${speedText} | ${delayDescription}` },
   ];
   const tooltip = [
@@ -174,8 +197,10 @@ export function buildBusMarker(
   ].join("");
 
   // Ruch strzałki jest osobny, ale widoczne wartości w etykiecie muszą odświeżać ikonę.
-  // Kierunek też jest jej częścią (trzeci rząd), więc zmiana kierunku — albo
-  // jego pojawienie się/zniknięcie — musi odświeżyć marker i jego wysokość.
+  // Kierunek też jest jej częścią, gdy pokazywany (osobny rząd), więc jego
+  // zmiana — albo pojawienie się/zniknięcie — musi odświeżyć marker i jego
+  // wysokość; ukryty kierunek jest w kluczu pusty i sam nie odświeża ikony
+  // (dymek MapView aktualizuje osobno).
   const templateKey = `${selected ? 1 : 0}|${options.favorite ? 1 : 0}|${style.bg}|${style.fg}|${bus.routeColor || "#0d4f3b"}|${hasBearing ? 1 : 0}|${labelHtml}|${delayText}|${options.speed ? speedText : ""}|${directionLabel}`;
 
   return { html, tooltip, templateKey, labelRows };

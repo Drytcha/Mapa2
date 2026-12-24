@@ -234,6 +234,8 @@ interface MapViewProps {
   busLabelKursowka?: boolean;
   busLabelVehicleNumber?: boolean;
   busLabelSpeed?: boolean;
+  /** Kierunek jako osobny mały rząd etykiety; domyślnie wyłączony. */
+  busLabelDirection?: boolean;
   /** Identyfikatory ulubionych autobusów — ich pigułka dostaje serduszko. */
   favoriteBusIds?: ReadonlySet<string>;
   selectedLiveBusId?: string | null;
@@ -364,6 +366,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     busLabelKursowka = false,
     busLabelVehicleNumber = false,
     busLabelSpeed = false,
+    busLabelDirection = false,
     favoriteBusIds,
     selectedLiveBusId = null,
     onLiveBusClick,
@@ -2218,14 +2221,16 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
           kursowka: busLabelKursowka,
           vehicleNumber: busLabelVehicleNumber,
           speed: busLabelSpeed,
+          showDirection: busLabelDirection,
           destination: tripDestinations.get(bus.vehicleId) ?? null,
           favorite: favoriteBusIds?.has(bus.vehicleId) ?? false,
         },
         selected,
       );
-      // Etykieta ma 2 rzędy (bez kierunku) albo 3 (z kierunkiem) — ikona musi
-      // mieć tyle wysokości, ile zajmuje pigułka, inaczej obetnie/rozjedzie środek.
-      const busIconHeight = labelRows >= 3 ? 58 : 40;
+      // Etykieta ma 1 rząd (linia|…|opóźnienie), 2 (z prędkością albo
+      // kierunkiem) albo 3 (z oboma) — ikona musi mieć tyle wysokości, ile
+      // zajmuje pigułka, inaczej obetnie/rozjedzie środek.
+      const busIconHeight = labelRows >= 3 ? 58 : labelRows === 2 ? 40 : 28;
 
       const prev = existing.get(bus.vehicleId);
       if (prev) {
@@ -2317,6 +2322,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     busLabelKursowka,
     busLabelVehicleNumber,
     busLabelSpeed,
+    busLabelDirection,
     favoriteBusIds,
     tripDestinations,
     indexedLiveRoutes,

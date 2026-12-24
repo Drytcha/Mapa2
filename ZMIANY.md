@@ -1,5 +1,33 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0ag. Kierunek opcją widoczności (domyślnie wyłączony), etykieta zwija się po wyłączeniu funkcji (12/24)
+
+**Potrzeba.** Kierunek był zawsze doklejany jako trzeci rząd pigułki, a
+opóźnienie wisiało w osobnym drugim rzędzie nawet, gdy prędkość była
+wyłączona — etykieta marnowała miejsce przy częściowo włączonych opcjach.
+
+**Poprawka.**
+
+- Nowe ustawienie widoczności `busDirection` („Kierunek” w panelu
+  „Oznaczenia autobusów na mapie”), **domyślnie wyłączone**; starsze zapisy
+  `v3` bez tego pola dostają `false`. Znany kierunek zostaje w dymku
+  markera niezależnie od przełącznika.
+- Adaptacyjny układ: przy wyłączonej prędkości opóźnienie stoi w głównym
+  rzędzie tuż za linią — „Linia | Opóźnienie” (z brygadą i numerem wozu
+  pomiędzy, gdy włączone), bez osobnego rzędu statusu. Rząd
+  „Prędkość | Opóźnienie” pojawia się tylko przy włączonej prędkości,
+  a mały rząd kierunku tylko przy włączonym kierunku. `labelRows` zwraca
+  teraz 1–3, a MapView ustawia wysokość ikony 28/40/58 px odpowiednio.
+
+**Testy.** Asercje jednolinijkowego „Linia | Opóźnienie”, braku rzędu
+statusu bez prędkości, ukrytego kierunku (nadal w dymku) i liczby rzędów
+w `test-live-bus-route.ts`; domyślny `busDirection: false`, migracja zapisu
+v3 i zapis/wczyt `true` w `test-stop-visibility.ts`; liczba przełączników
+w ustawieniach autobusu (5) i patch `{ busDirection: true }` po kliknięciu
+w `test-sidebar-mobile.tsx`; strażnik wydajności markera w
+`test-stop-canvas-layer.ts` dopuszcza już tylko animację marquee długiego
+kierunku (wcześniej blanketowo odrzucał każde `animation:` i oblał CI).
+
 ## 0af. Kierunek w etykiecie autobusu cały widoczny, długie nazwy się przewijają (12/24)
 
 **Objaw.** Trzeci rząd etykiety (kierunek) miał sztywne `max-width: 124px`

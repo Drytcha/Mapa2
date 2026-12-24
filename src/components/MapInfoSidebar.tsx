@@ -1771,9 +1771,9 @@ function MapInfoSidebarInner({
               <div className="flex flex-col gap-1 border-t border-line/45 pt-3.5">
                 <h3 className="text-md font-extrabold text-ink">Oznaczenia autobusów na mapie</h3>
                 <p className="text-tiny text-mute">
-                  Etykieta w trzech rzędach: linia | brygada | numer wozu, prędkość | opóźnienie
-                  oraz kierunek. Linia, opóźnienie i kierunek są zawsze widoczne; pozostałe
-                  informacje możesz włączyć poniżej.
+                  Etykieta zwija się do zajętego miejsca: linia | opóźnienie w jednym rzędzie, a
+                  włączone brygada, numer wozu i prędkość dopisują się obok. Linia i opóźnienie są
+                  zawsze widoczne; pozostałe informacje możesz włączyć poniżej.
                 </p>
                 <SidebarSwitch
                   label="Pokaż autobusy na mapie"
@@ -1797,6 +1797,12 @@ function MapInfoSidebarInner({
                   hint="Prędkość pojazdu w km/h"
                   checked={visibility.busSpeed}
                   onChange={(next) => onVisibilityChange({ busSpeed: next })}
+                />
+                <SidebarSwitch
+                  label="Kierunek"
+                  hint="Ostatni przystanek kursu, mały rząd pod etykietą"
+                  checked={visibility.busDirection}
+                  onChange={(next) => onVisibilityChange({ busDirection: next })}
                 />
               </div>
 

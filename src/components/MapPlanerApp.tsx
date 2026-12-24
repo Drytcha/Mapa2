@@ -3344,6 +3344,7 @@ function MapPlanerWorkspace() {
               busLabelKursowka={visibility.busKursowka}
               busLabelVehicleNumber={visibility.busVehicleNumber}
               busLabelSpeed={visibility.busSpeed}
+              busLabelDirection={visibility.busDirection}
               favoriteBusIds={favoriteBusIds}
               selectedLiveBusId={selectedLiveBus?.vehicleId ?? null}
               onLiveBusClick={(bus) => {

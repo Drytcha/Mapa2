@@ -306,9 +306,11 @@ await act(async () =>
 );
 const settingsPanel = container.querySelector('[data-testid="bus-marker-settings"]')!;
 const switches = [...settingsPanel.querySelectorAll('[role="switch"]')];
-assert.equal(switches.length, 4);
+assert.equal(switches.length, 5, "autobusy, brygada, numer wozu, prędkość i kierunek");
 await act(async () => (switches[3] as HTMLButtonElement).click());
 assert.deepEqual(visibilityPatch, { busSpeed: true });
+await act(async () => (switches[4] as HTMLButtonElement).click());
+assert.deepEqual(visibilityPatch, { busDirection: true });
 
 // Desktop: one set of icons expands into labeled buttons without changing the view.
 await act(async () => root.unmount());
