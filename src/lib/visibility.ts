@@ -9,6 +9,8 @@ export interface VisibilitySettings {
   busKursowka: boolean;
   busVehicleNumber: boolean;
   busSpeed: boolean;
+  /** Destination row under the bus pill; off by default to keep the pill small. */
+  busDirection: boolean;
   trafficSignals: boolean;
   turnarounds: boolean;
 }
@@ -25,6 +27,7 @@ export const DEFAULT_VISIBILITY: VisibilitySettings = {
   busKursowka: false,
   busVehicleNumber: true,
   busSpeed: false,
+  busDirection: false,
   trafficSignals: true,
   turnarounds: true,
 };
@@ -44,6 +47,7 @@ export function restoreVisibility(value: unknown): VisibilitySettings {
     busKursowka: flag("busKursowka"),
     busVehicleNumber: flag("busVehicleNumber"),
     busSpeed: flag("busSpeed"),
+    busDirection: flag("busDirection"),
     trafficSignals: flag("trafficSignals"),
     turnarounds: flag("turnarounds"),
   };
