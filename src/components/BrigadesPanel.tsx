@@ -99,7 +99,6 @@ interface Props {
   }) => void;
   initialKursowkaId?: string | null;
   initialKursowkaCode?: string | null;
-  initialDateId?: string | null;
   canLoadToPlanner?: boolean;
   /** Pełne metryki planisty (km, godziny, zmiany, rozliczenie firm i linii). */
   showTechnicalNotes?: boolean;
@@ -109,14 +108,17 @@ interface Props {
 
 const DEFAULT_LINE = "all";
 
-function parseHash(): { lineId: string; dateId: string } | null {
+/**
+ * Linia z linku `#/walbrzych/brigades/<linia>`. Parametr `?date=` bywa jeszcze
+ * w starych zakładkach/linkach, ale celowo jest ignorowany: panel zawsze
+ * startuje od dzisiejszego dnia i nigdzie nie zapisuje wybranej daty
+ * (ani w adresie URL, ani w storage przeglądarki), żeby po ponownym otwarciu
+ * — także następnego dnia — nie wracać do stale wybranego dnia.
+ */
+function parseHashLineId(): string | null {
   if (typeof window === "undefined") return null;
-  const match = window.location.hash.match(/#\/walbrzych\/brigades\/([^?]+)(?:\?date=(\d{8}))?/);
-  if (!match) return null;
-  return {
-    lineId: decodeURIComponent(match[1]),
-    dateId: match[2] || getActiveDates()[1].id,
-  };
+  const match = window.location.hash.match(/#\/walbrzych\/brigades\/([^?]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
 }
 
 function OperatorBadge({
@@ -188,12 +190,11 @@ export default function BrigadesPanel({
   onLoadTripToPlanner,
   initialKursowkaId,
   initialKursowkaCode,
-  initialDateId,
   canLoadToPlanner = true,
   showTechnicalNotes = false,
   compact = false,
 }: Props) {
-  const initial = useMemo(() => parseHash(), []);
+  const initialLineId = useMemo(() => parseHashLineId(), []);
   const requested = useMemo(
     () => resolveBrigadeReference(initialKursowkaId, initialKursowkaCode),
     [initialKursowkaId, initialKursowkaCode],
@@ -219,7 +220,7 @@ export default function BrigadesPanel({
         .join(","),
     [routes],
   );
-  const [lineId, setLineId] = useState(requested.lineId ?? initial?.lineId ?? DEFAULT_LINE);
+  const [lineId, setLineId] = useState(requested.lineId ?? initialLineId ?? DEFAULT_LINE);
   const [operatorFilter, setOperatorFilter] = useState<"all" | "mzuk" | "ska">(() => {
     const saved = readStorageText("mapa2.dutyOperator");
     return saved === "mzuk" || saved === "ska" ? saved : "all";
@@ -228,11 +229,11 @@ export default function BrigadesPanel({
     writeStorageText("mapa2.dutyOperator", operatorFilter);
   }, [operatorFilter]);
   const clock = useSharedClock(30000, true);
-  const [dateId, setDateId] = useState(
-    initialDateId && /^\d{8}$/.test(initialDateId)
-      ? initialDateId
-      : (initial?.dateId ?? getActiveDates()[1].id),
-  );
+  // Zawsze dzisiejszy dzień przy otwarciu panelu. Wybrana w trakcie sesji data
+  // żyje tylko w tym stanie komponentu — nie zapisujemy jej ani w adresie URL
+  // (`?date=`), ani w cookies/localStorage, więc ponowne otwarcie, odświeżenie
+  // strony i kolejny dzień zaczynają od „Dziś”, a nie od ostatnio wybranego dnia.
+  const [dateId, setDateId] = useState(() => getActiveDates()[1].id);
   const [pendingBrigade, setPendingBrigade] = useState<string | null>(
     requested.brigadeNumber ?? null,
   );
@@ -361,10 +362,13 @@ export default function BrigadesPanel({
     return () => {
       const restore = originalHash.current;
       if (restore === null) return;
+      // Przywracany adres też nie niesie daty: stary link mógł mieć `?date=…`
+      // na końcu — po zamknięciu panelu nie zostawiamy go w pasku adresu.
+      const cleaned = restore.replace(/([?&])date=\d{8}$/, "");
       window.history.replaceState(
         null,
         "",
-        `${window.location.pathname}${window.location.search}${restore}`,
+        `${window.location.pathname}${window.location.search}${cleaned}`,
       );
     };
   }, []);
@@ -375,13 +379,18 @@ export default function BrigadesPanel({
     });
   }, []);
 
+  // W adresie zapisujemy tylko linię (żeby dało się linkować do brygad linii).
+  // Daty celowo tu nie ma: zapisana w URL wracałaby po odświeżeniu strony,
+  // przywróceniu sesji i następnego dnia jako „ostatnio wybrany dzień”
+  // zamiast dzisiejszego. Pierwszy przebieg efektu usuwa też ewentualne
+  // `?date=…` ze starego linku/zakładki.
   useEffect(() => {
     window.history.replaceState(
       null,
       "",
-      `${window.location.pathname}${window.location.search}#/walbrzych/brigades/${encodeURIComponent(lineId)}?date=${dateId}`,
+      `${window.location.pathname}${window.location.search}#/walbrzych/brigades/${encodeURIComponent(lineId)}`,
     );
-  }, [lineId, dateId]);
+  }, [lineId]);
 
   useEffect(() => {
     if (!routes.length || lineId === "all") return;
@@ -517,10 +526,11 @@ export default function BrigadesPanel({
       new Map(uniqueRoutes.map((route) => [route.shortName.trim().toUpperCase(), route] as const)),
     [uniqueRoutes],
   );
-  // `getActiveDates()` bierze dzisiejszą datę z zegara — `reload` niczego tu
-  // nie zmienia, więc nie może unieważniać memo (każde odświeżenie listy
-  // tworzyło nową tablicę dat i nowe `Map`/`Set` w komponentach niżej).
-  const dates = useMemo(() => getActiveDates(), []);
+  // Daty Wczoraj/Dziś/Jutro liczymy ze współdzielonego zegara (tyknięcie co
+  // 30 s), żeby przycisk „Dziś” nie wskazywał wczoraj, gdy panel zostaje
+  // otwarty przez północną granicę dnia rozkładowego. `reload` niczego tu
+  // nie zmienia, więc przeliczenie co najwyżej raz na 30 s nie szkodzi.
+  const dates = useMemo(() => getActiveDates(clock), [clock]);
 
   const vehicleFor = (item: BrigadeItem) =>
     liveVehicles.find(

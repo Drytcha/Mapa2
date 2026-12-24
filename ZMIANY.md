@@ -1,5 +1,33 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0ac. Kursówki i brygady zawsze startują od dzisiejszej daty (12/24)
+
+**Objaw.** Wybrana w panelu data (np. jutro przygotowywane dziś) zostawała
+w adresie URL jako `?date=…`. Po odświeżeniu strony, przywróceniu sesji
+przeglądarki albo następnego dnia panel otwierał się z tą starą datą zamiast
+z dzisiejszą — przez co pokazywał brygady nie tego dnia.
+
+**Poprawka.**
+
+- `BrigadesPanel` przy każdym otwarciu startuje od dzisiejszego dnia
+  rozkładowego (`getActiveDates()[1]`, granica 04:00) — niezależnie od daty
+  w starym linku/zakładce i od daty kursu, z którego wraca się do listy.
+  Wybrana w trakcie sesji data nadal działa strzałkami, przyciskami
+  Wczoraj/Dziś/Jutro i kalendarzem, ale żyje tylko w stanie komponentu.
+- Data nie jest już zapisywana w adresie URL (hash niesie tylko linię),
+  ani w cookies/localStorage. Pierwszy zapis hasha przy otwarciu usuwa też
+  ewentualne `?date=…` ze starego linku, a przycisk „Dziś” jest liczony
+  ze współdzielonego zegara, więc nie starzeje się, gdy panel zostaje
+  otwarty przez północną granicę dnia.
+- Usunięty nieużywany już mechanizm daty powrotu: prop `initialDateId`
+  (panel Kursówek, dialog i `MapPlanerApp` z polem `kursowkaReturnDateId`).
+  Linki do brygad nadal otwierają właściwą linię i brygadę — tylko data
+  początkowa jest zawsze dzisiejsza.
+
+**Testy.** Nowy `test:brigades-date` (montaż panelu pokazuje dziś
+i „Dziś” aktywne; źródła bez zapisu daty do URL/cookies/storage), podpięty
+do `test:unit`.
+
 ## 0ab. Punktualność kursów liczbowo i procentowo w analityce (12/24)
 
 **Potrzeba.** W module analityki brakowało odpowiedzi „ile kursów było
