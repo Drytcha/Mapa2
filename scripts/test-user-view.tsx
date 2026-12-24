@@ -1259,8 +1259,8 @@ assert.match(
 );
 assert.match(
   busMarkerSample.html,
-  /class="live-bus-extra">\/01</,
-  "końcówka brygady ma klasę live-bus-extra chowaną przy oddaleniu",
+  /class="live-bus-extra"><span class="live-bus-sep">\|<\/span>7\/01<\/span>/,
+  "pełna brygada jest osobnym polem za separatorem, nie sklejoną końcówką linii",
 );
 assert.match(
   busMarkerSample.html,

@@ -1,5 +1,28 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0ae. Osobne pola linii i brygady w etykiecie autobusu, rzędy wyśrodkowane (12/24)
+
+**Objaw.** Gdy brygada należała do tej samej linii co autobus, etykieta
+sklejała ją z numerem linii w jeden kod „15/01” (klasa `live-bus-primary`
++ końcówka po ukośniku) — nie było rozdzielenia linii od brygady jak
+w schemacie „Linia | Brygada | Numer wozu”. Rzędy etykiety były też
+wyrównane do lewej.
+
+**Poprawka.**
+
+- `buildMarkerLabelHtml` zawsze stawia linię i pełną brygadę jako osobne
+  pola rozdzielone „|” (`15 | 15/01 | #340`), bez względu na to, czy brygada
+  należy do wyświetlanej linii. Usunięte scalanie w `live-bus-primary`
+  i nieużywane już parsowanie pary brygady w markerze.
+- Rzędy etykiety są wyśrodkowane względem siebie (`align-items: center`
+  na kolumnie etykiety, `justify-content: center` na rzędach; pierwszy rząd
+  ma nieco większy odstęp między polami).
+
+**Testy.** Asercje osobnych pól linii/brygady, kolejności pól pierwszego
+rzędu i centrowania w CSS dopisane do `test-live-bus-route.ts` (`test:bus`
+zielony) oraz zaktualizowana stara asercja formatu brygady
+w `test-user-view.tsx`; `typecheck` i lint — zielone.
+
 ## 0ad. Etykieta autobusu na mapie w trzech rzędach (12/24)
 
 **Potrzeba.** Pigułka autobusu była jednolinijkowa (linia, brygada, numer

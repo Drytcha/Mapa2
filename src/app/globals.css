@@ -902,26 +902,29 @@ path.course-stop--tappable:hover {
   align-items: center;
   gap: 2px;
 }
-.live-bus-primary {
-  display: inline-flex;
-}
 .live-bus-sep {
   opacity: 0.55;
 }
 /* Etykieta autobusu w trzech rzędach: linia|brygada|numer wozu,
-   prędkość|opóźnienie, kierunek. Rzędy dziedziczą font pigułki (.live-bus). */
+   prędkość|opóźnienie, kierunek. Rzędy są wyśrodkowane względem siebie
+   i dziedziczą font pigułki (.live-bus). */
 .live-bus-label {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: 1px;
   line-height: 1.3;
+  text-align: center;
 }
 .live-bus-row {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 2px;
   white-space: nowrap;
+}
+.live-bus-row--main {
+  gap: 4px;
 }
 .live-bus-row--direction {
   max-width: 124px;
