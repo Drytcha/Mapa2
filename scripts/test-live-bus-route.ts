@@ -439,7 +439,10 @@ for (const [seconds, tone] of [
     false,
   );
   assert.equal(threeRows.labelRows, 3, "znany kierunek dokłada trzeci rząd etykiety");
-  assert.match(threeRows.html, /live-bus-row--direction[^>]*>Piaskowa Góra</);
+  assert.match(
+    threeRows.html,
+    /live-bus-row--direction[^>]*><span class="live-bus-direction-text">Piaskowa Góra<\/span>/,
+  );
   assert.ok(
     threeRows.html.indexOf("live-bus-row--main") < threeRows.html.indexOf("live-bus-row--status") &&
       threeRows.html.indexOf("live-bus-row--status") <
@@ -471,7 +474,10 @@ for (const [seconds, tone] of [
     false,
   );
   assert.equal(headsignRow.labelRows, 3);
-  assert.match(headsignRow.html, /live-bus-row--direction[^>]*>Kozice</);
+  assert.match(
+    headsignRow.html,
+    /live-bus-row--direction[^>]*><span class="live-bus-direction-text">Kozice<\/span>/,
+  );
   // Bez znanego kierunku są dwa rzędy i żadnego pustego trzeciego.
   const noDirection = buildBusMarker(
     { ...bus, headsign: null },
@@ -480,6 +486,24 @@ for (const [seconds, tone] of [
   );
   assert.equal(noDirection.labelRows, 2);
   assert.doesNotMatch(noDirection.html, /live-bus-row--direction/);
+  // Bardzo długi kierunek (>25 znaków) przewija się zamiast być przycięty:
+  // dwie kopie na torze marquee, druga tylko dla zapętlenia animacji.
+  const longDirectionText = "Wałbrzych, Piaskowa Góra – pętla";
+  assert.ok(longDirectionText.length > 25);
+  const longDirection = buildBusMarker(
+    { ...bus, headsign: null },
+    { kursowka: false, vehicleNumber: false, destination: longDirectionText },
+    false,
+  );
+  assert.equal(longDirection.labelRows, 3);
+  assert.match(longDirection.html, /live-bus-row--marquee/);
+  assert.match(longDirection.html, /live-bus-marquee-track/);
+  assert.equal(
+    longDirection.html.split(`>${longDirectionText}<`).length - 1,
+    2,
+    "długi kierunek występuje dwa razy jako treść spanów: widoczna kopia i kopia zapętlenia",
+  );
+  assert.doesNotMatch(longDirection.html, /live-bus-direction-text/);
   // Zmiana kierunku odświeża szablon ikony (MapView podmienia wtedy też wysokość).
   assert.notEqual(
     threeRows.templateKey,
@@ -489,7 +513,8 @@ for (const [seconds, tone] of [
       false,
     ).templateKey,
   );
-  // CSS układa etykietę w kolumnie rzędów i przycina długi kierunek.
+  // CSS układa etykietę w kolumnie rzędów, zmniejsza kierunek do całej
+  // widoczności i przewija tylko bardzo długie nazwy (marquee).
   const markerCss = readFileSync("src/app/globals.css", "utf8");
   assert.match(markerCss, /\.live-bus-label\s*\{[^}]*flex-direction:\s*column/);
   assert.match(
@@ -497,7 +522,20 @@ for (const [seconds, tone] of [
     /\.live-bus-label\s*\{[^}]*align-items:\s*center/,
     "rzędy etykiety są wyśrodkowane względem siebie",
   );
-  assert.match(markerCss, /\.live-bus-row--direction\s*\{[^}]*text-overflow:\s*ellipsis/);
+  assert.match(markerCss, /\.live-bus-row--direction\s*\{[^}]*font-size:\s*calc\(9px/);
+  assert.doesNotMatch(
+    markerCss,
+    /\.live-bus-row--direction\s*\{[^}]*text-overflow:\s*ellipsis/,
+    "kierunek nie jest przycinany wielokropkiem",
+  );
+  assert.match(
+    markerCss,
+    /\.live-bus-row--marquee\s*\{[^}]*justify-content:\s*flex-start/,
+    "tor marquee startuje od lewej krawędzi, nie jest centrujący (inaczej pętla skacze)",
+  );
+  assert.match(markerCss, /@keyframes live-bus-marquee/);
+  assert.match(markerCss, /\.live-bus-marquee-track\s*\{[^}]*animation:/);
+  assert.match(markerCss, /translateX\(-50%\)/);
   assert.match(noLine.html, /class="live-bus-line">—</);
   assert.notEqual(
     a.templateKey,

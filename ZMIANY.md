@@ -1,5 +1,30 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0af. Kierunek w etykiecie autobusu cały widoczny, długie nazwy się przewijają (12/24)
+
+**Objaw.** Trzeci rząd etykiety (kierunek) miał sztywne `max-width: 124px`
+z przycięciem wielokropkiem, więc dłuższe nazwy przystanków końcowych nie
+były widoczne w całości.
+
+**Poprawka.**
+
+- Kierunek ma wyraźnie mniejszą czcionkę niż reszta etykiety
+  (`9px × skala tekstu` zamiast szerokości przycinanej do 124 px), dzięki
+  czemu typowe nazwy mieszczą się w pigułce w całości.
+- Dopiero bardzo długie kierunki (powyżej 25 znaków) przewijają się
+  w poziomie: kontener `live-bus-row--marquee` (maks. 124 px, ukryte
+  przepełnienie) pokazuje tor `live-bus-marquee-track` z dwóch kopii tekstu
+  animowany liniowo o −50% bez szarpnięcia na pętli (7 s). Pełna nazwa
+  zostaje w atrybucie `title` i w dymku markera; druga kopia jest ukryta
+  przed czytnikami ekranu.
+- Animacja pauzuje podczas ruchu mapy (jak reszta etykiet) i jest wyłączona
+  przy `prefers-reduced-motion`.
+
+**Testy.** Asercje markup marquee dla długiego kierunku, dwóch kopii tekstu,
+małej czcionki kierunku oraz reguł CSS marquee (keyframes, −50%, start toru
+od lewej) dopisane do `test-live-bus-route.ts` (`test:bus`); `typecheck`,
+lint, `prettier` i build — zielone.
+
 ## 0ae. Osobne pola linii i brygady w etykiecie autobusu, rzędy wyśrodkowane (12/24)
 
 **Objaw.** Gdy brygada należała do tej samej linii co autobus, etykieta
