@@ -829,7 +829,7 @@ export function SettingsDialog({
             ],
             [
               "Ustawienia widoczności",
-              "Przycisk z ikoną oka na mapie. Przystanki są domyślnie ukryte. Autobus pokazuje domyślnie kierunek jazdy, linię, prędkość i opóźnienie / przyspieszenie; kursówkę (np. 15/01, 2/08) i numer taborowy (np. #340, #3) można dodać do etykiety. Ustawienia są zapamiętywane w przeglądarce.",
+              "Przycisk z ikoną oka na mapie. Przystanki są domyślnie ukryte. Etykieta autobusu ma trzy rzędy: linia | brygada (kursówka, np. 15/01) | numer wozu (np. #340), prędkość | opóźnienie/przyspieszenie oraz kierunek. Linię, opóźnienie i kierunek widać zawsze; brygadę, numer wozu (domyślnie włączony) i prędkość można osobno pokazać lub ukryć w tych ustawieniach. Ustawienia są zapamiętywane w przeglądarce.",
             ],
             [
               "GPS autobusów Wałbrzych (MZUK, ŚKA)",

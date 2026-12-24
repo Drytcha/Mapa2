@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { strToU8, zipSync } from "fflate";
 import {
   ensureGtfsSeeded,
@@ -431,6 +432,54 @@ for (const [seconds, tone] of [
   assert.ok(speedOn.html.indexOf("live-bus-line") < speedOn.html.indexOf("live-bus-veh-group"));
   assert.ok(speedOn.html.indexOf("live-bus-veh-group") < speedOn.html.indexOf("live-bus-speed"));
   assert.ok(speedOn.html.indexOf("live-bus-speed") < speedOn.html.indexOf("live-bus-delay"));
+  // Układ etykiety w trzech rzędach: linia|brygada|numer, prędkość|opóźnienie, kierunek.
+  const threeRows = buildBusMarker(
+    { ...bus, routeName: "15", kursowka: "15/01", vehicleId: "340", headsign: "Kozice" },
+    { kursowka: true, vehicleNumber: true, speed: true, destination: "Piaskowa Góra" },
+    false,
+  );
+  assert.equal(threeRows.labelRows, 3, "znany kierunek dokłada trzeci rząd etykiety");
+  assert.match(threeRows.html, /live-bus-row--direction[^>]*>Piaskowa Góra</);
+  assert.ok(
+    threeRows.html.indexOf("live-bus-row--main") < threeRows.html.indexOf("live-bus-row--status") &&
+      threeRows.html.indexOf("live-bus-row--status") <
+        threeRows.html.indexOf("live-bus-row--direction"),
+    "rzędy etykiety idą w kolejności: główny, statusu, kierunku",
+  );
+  assert.ok(
+    threeRows.html.indexOf("live-bus-veh-group") < threeRows.html.indexOf("live-bus-speed") &&
+      threeRows.html.indexOf("live-bus-speed") < threeRows.html.indexOf("live-bus-delay"),
+    "numer wozu jest w pierwszym rzędzie, prędkość i opóźnienie w drugim",
+  );
+  // Kierunek z tablicy GPS też ląduje w trzecim rzędzie, gdy brak rozkładowego.
+  const headsignRow = buildBusMarker(
+    { ...bus, headsign: "Kozice" },
+    { kursowka: false, vehicleNumber: false },
+    false,
+  );
+  assert.equal(headsignRow.labelRows, 3);
+  assert.match(headsignRow.html, /live-bus-row--direction[^>]*>Kozice</);
+  // Bez znanego kierunku są dwa rzędy i żadnego pustego trzeciego.
+  const noDirection = buildBusMarker(
+    { ...bus, headsign: null },
+    { kursowka: false, vehicleNumber: false },
+    false,
+  );
+  assert.equal(noDirection.labelRows, 2);
+  assert.doesNotMatch(noDirection.html, /live-bus-row--direction/);
+  // Zmiana kierunku odświeża szablon ikony (MapView podmienia wtedy też wysokość).
+  assert.notEqual(
+    threeRows.templateKey,
+    buildBusMarker(
+      { ...bus, routeName: "15", kursowka: "15/01", vehicleId: "340", headsign: "Kozice" },
+      { kursowka: true, vehicleNumber: true, speed: true, destination: "Kozice" },
+      false,
+    ).templateKey,
+  );
+  // CSS układa etykietę w kolumnie rzędów i przycina długi kierunek.
+  const markerCss = readFileSync("src/app/globals.css", "utf8");
+  assert.match(markerCss, /\.live-bus-label\s*\{[^}]*flex-direction:\s*column/);
+  assert.match(markerCss, /\.live-bus-row--direction\s*\{[^}]*text-overflow:\s*ellipsis/);
   assert.match(noLine.html, /class="live-bus-line">—</);
   assert.notEqual(
     a.templateKey,

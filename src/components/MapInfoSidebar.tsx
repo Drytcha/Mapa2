@@ -1771,8 +1771,9 @@ function MapInfoSidebarInner({
               <div className="flex flex-col gap-1 border-t border-line/45 pt-3.5">
                 <h3 className="text-md font-extrabold text-ink">Oznaczenia autobusów na mapie</h3>
                 <p className="text-tiny text-mute">
-                  Linia i opóźnienie są zawsze widoczne. Pozostałe informacje możesz włączyć
-                  poniżej.
+                  Etykieta w trzech rzędach: linia | brygada | numer wozu, prędkość | opóźnienie
+                  oraz kierunek. Linia, opóźnienie i kierunek są zawsze widoczne; pozostałe
+                  informacje możesz włączyć poniżej.
                 </p>
                 <SidebarSwitch
                   label="Pokaż autobusy na mapie"
