@@ -125,14 +125,18 @@ import { guardEffect, traceAction } from "@/lib/core/diagnostics";
 import { coordKey, polylineLengthMeters } from "@/lib/core/spatial";
 import { foldStopKey } from "@/lib/core/text";
 import {
+  addCustomFavoriteBus,
   describeSighting,
   favoriteBusFromLive,
   loadFavoriteBuses,
   loadFavoriteLines,
   recordFavoriteBusSightings,
+  requestBusNotificationPermission,
   saveFavoriteBuses,
   saveFavoriteLines,
+  sendBusNotification,
   SIGHTING_MIN_GAP_MS,
+  toggleFavoriteBusNotify,
   type FavoriteBusItem,
   type FavoriteLineItem,
   type FavoriteBusSighting,
@@ -824,11 +828,75 @@ function MapPlanerWorkspace() {
     [favoritesOnlyFleet, visibleLiveBuses, favoriteBusIds],
   );
 
+  const handleToggleFavoriteBusNotify = useCallback(
+    (vehicleId: string) => {
+      const target = favoriteBuses.find((item) => item.vehicleId === vehicleId);
+      const willEnable = !target?.notifyOnActive;
+      const next = toggleFavoriteBusNotify(favoriteBuses, vehicleId);
+      setFavoriteBuses(next);
+      saveFavoriteBuses(next);
+      if (willEnable) {
+        void requestBusNotificationPermission();
+        showToast(
+          `Włączono powiadomienie dla autobusu #${vehicleId} (alert po wyjeździe na trasę).`,
+        );
+      } else {
+        showToast(`Wyłączono powiadomienie dla autobusu #${vehicleId}.`);
+      }
+    },
+    [favoriteBuses, showToast],
+  );
+
+  const handleAddFavoriteBusNotify = useCallback(
+    (vehicleId: string) => {
+      const trimmed = vehicleId.trim();
+      if (!trimmed) return;
+      const live = liveVehicles.find((v) => v.vehicleId === trimmed);
+      const next = addCustomFavoriteBus(favoriteBuses, trimmed, true);
+      setFavoriteBuses(next);
+      saveFavoriteBuses(next);
+      void requestBusNotificationPermission();
+      showToast(
+        live
+          ? `Dodano autobus #${trimmed} do obserwowanych (aktualnie na linii ${live.routeName || "—"}).`
+          : `Dodano autobus #${trimmed} do obserwowanych. Otrzymasz alert, gdy wyjedzie na trasę.`,
+      );
+    },
+    [favoriteBuses, liveVehicles, showToast],
+  );
+
   // Automatyczne zapisywanie obserwacji kursów GPS do lokalnej historii (IndexedDB, max 30 dni).
   useEffect(() => {
     if (liveVehicles.length === 0) return;
     void recordLiveVehiclesToHistory(liveVehicles);
   }, [liveVehicles]);
+
+  // Powiadomienia o pojawieniu się obserwowanego autobusu na mapie (toast + Web Notification w tle bez dźwięku).
+  const knownActiveBusIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    guardEffect("Map/powiadomienia-aktywnosci-autobusow");
+    if (!liveVehicles.length) return;
+    const currentIds = new Set(liveVehicles.map((v) => v.vehicleId));
+    if (knownActiveBusIdsRef.current === null) {
+      knownActiveBusIdsRef.current = currentIds;
+      return;
+    }
+    const prevIds = knownActiveBusIdsRef.current;
+    for (const bus of liveVehicles) {
+      if (!prevIds.has(bus.vehicleId)) {
+        const fav = favoriteBuses.find((f) => f.vehicleId === bus.vehicleId);
+        if (fav?.notifyOnActive) {
+          const linePart = bus.routeName ? `linia ${bus.routeName}` : "bez linii";
+          const dutyPart = bus.dutyCode ? `, brygada ${bus.dutyCode}` : "";
+          const title = `Autobus #${bus.vehicleId} pojawił się na mapie!`;
+          const body = `${linePart}${dutyPart} · ${bus.operatorName || "GPS"}`;
+          showToast(`🔔 ${title} (${body})`);
+          sendBusNotification(title, body);
+        }
+      }
+    }
+    knownActiveBusIdsRef.current = currentIds;
+  }, [liveVehicles, favoriteBuses, showToast]);
 
   const [routeAuditOpen, setRouteAuditOpen] = useState(false);
   const [customGtfsBuilderOpen, setCustomGtfsBuilderOpen] = useState(false);
@@ -3632,6 +3700,13 @@ function MapPlanerWorkspace() {
                       bus={selectedLiveBus}
                       isFavorite={isFavoriteBus(selectedLiveBus.vehicleId)}
                       onToggleFavorite={() => toggleFavoriteBus(selectedLiveBus)}
+                      isFavoriteNotify={
+                        favoriteBuses.find((b) => b.vehicleId === selectedLiveBus.vehicleId)
+                          ?.notifyOnActive ?? false
+                      }
+                      onToggleFavoriteNotify={() =>
+                        handleToggleFavoriteBusNotify(selectedLiveBus.vehicleId)
+                      }
                       favoriteLog={
                         favoriteBuses.find((bus) => bus.vehicleId === selectedLiveBus.vehicleId)
                           ?.sightings
@@ -3838,7 +3913,8 @@ function MapPlanerWorkspace() {
                   ? "Zakończ wskazywanie punktów i przeciągnij linię, aby zmienić przebieg"
                   : undefined
               }
-              className="fixed bottom-8 left-1/2 z-[2000] max-w-[calc(100vw-2rem)] -translate-x-1/2 whitespace-normal rounded-xl bg-brand px-4 py-3 text-center text-body font-bold text-on-brand shadow-lg"
+              className="fixed bottom-8 left-1/2 max-w-[calc(100vw-2rem)] -translate-x-1/2 whitespace-normal rounded-xl bg-brand px-4 py-3 text-center text-body font-bold text-on-brand shadow-lg"
+              style={{ zIndex: LAYERS.modal }}
               onClick={() => {
                 // Via picking intentionally stays active for several clicks.
                 // Its explicit exit action also enters route editing, so the
@@ -3904,6 +3980,8 @@ function MapPlanerWorkspace() {
             onToggleFavoriteStop={toggleFavoriteStop}
             onToggleFavoriteBus={toggleFavoriteBus}
             onToggleFavoriteBusItem={toggleFavoriteBusItem}
+            onToggleFavoriteBusNotify={handleToggleFavoriteBusNotify}
+            onAddFavoriteBusNotify={handleAddFavoriteBusNotify}
             onToggleFavoriteLine={toggleFavoriteLine}
             onSelectFavoriteBus={selectFavoriteBus}
             onSelectFavoriteLine={openFavoriteLine}
@@ -4127,6 +4205,13 @@ function MapPlanerWorkspace() {
                   bus={selectedLiveBus}
                   isFavorite={isFavoriteBus(selectedLiveBus.vehicleId)}
                   onToggleFavorite={() => toggleFavoriteBus(selectedLiveBus)}
+                  isFavoriteNotify={
+                    favoriteBuses.find((b) => b.vehicleId === selectedLiveBus.vehicleId)
+                      ?.notifyOnActive ?? false
+                  }
+                  onToggleFavoriteNotify={() =>
+                    handleToggleFavoriteBusNotify(selectedLiveBus.vehicleId)
+                  }
                   favoriteLog={
                     favoriteBuses.find((bus) => bus.vehicleId === selectedLiveBus.vehicleId)
                       ?.sightings

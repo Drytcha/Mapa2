@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from "react";
 import {
+  Bell,
+  BellOff,
   Bus,
   BusFront,
   ChevronLeft,
@@ -306,6 +308,8 @@ export interface MapInfoSidebarProps {
   onToggleFavoriteStop?: (stop: BusStop) => void;
   onToggleFavoriteBus?: (bus: LiveBusVehicle) => void;
   onToggleFavoriteBusItem?: (bus: FavoriteBusItem) => void;
+  onToggleFavoriteBusNotify?: (vehicleId: string) => void;
+  onAddFavoriteBusNotify?: (vehicleId: string) => void;
   onToggleFavoriteLine?: (line: FavoriteLineItem) => void;
   onSelectFavoriteBus?: (bus: FavoriteBusItem) => void;
   onSelectFavoriteLine?: (line: FavoriteLineItem) => void;
@@ -435,6 +439,8 @@ function MapInfoSidebarInner({
   onToggleFavoriteStop,
   onToggleFavoriteBus,
   onToggleFavoriteBusItem,
+  onToggleFavoriteBusNotify,
+  onAddFavoriteBusNotify,
   onToggleFavoriteLine,
   onSelectFavoriteBus,
   onSelectFavoriteLine,
@@ -474,6 +480,7 @@ function MapInfoSidebarInner({
   const [internalView, setInternalView] = useState<SidebarView>(initialView);
   const [menuOverlayOpen, setMenuOverlayOpen] = useState(false);
   const [railExpanded, setRailExpanded] = useState(false);
+  const [newFavBusId, setNewFavBusId] = useState("");
   useEffect(() => {
     if (!open || showRail) setMenuOverlayOpen(false);
   }, [open, showRail]);
@@ -1070,7 +1077,9 @@ function MapInfoSidebarInner({
                     title={`Moja prędkość GPS: ${userLocation.speedKmh === null ? "0,0" : formatUserSpeed(userLocation.speedKmh)} km/h`}
                     className={cn(
                       "flex items-center rounded-xl transition-colors hover:bg-soft",
-                      railExpanded ? "w-full justify-start text-left" : "w-9 justify-center text-center",
+                      railExpanded
+                        ? "w-full justify-start text-left"
+                        : "w-9 justify-center text-center",
                       open && view === "location"
                         ? "bg-brand-soft text-brand-ink"
                         : "text-ink-soft",
@@ -1504,12 +1513,46 @@ function MapInfoSidebarInner({
               </section>
 
               <section aria-label="Ulubione autobusy" className="flex flex-col gap-1.5">
-                <h3 className="px-1 text-2sm font-extrabold uppercase tracking-wide text-mute">
-                  Autobusy · {favoriteBuses.length}
-                </h3>
+                <div className="flex items-center justify-between px-1">
+                  <h3 className="text-2sm font-extrabold uppercase tracking-wide text-mute">
+                    Autobusy · {favoriteBuses.length}
+                  </h3>
+                </div>
+
+                {onAddFavoriteBusNotify && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const trimmed = newFavBusId.trim();
+                      if (trimmed) {
+                        onAddFavoriteBusNotify(trimmed);
+                        setNewFavBusId("");
+                      }
+                    }}
+                    className="flex items-center gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Obserwuj wóz (np. 10, 24)…"
+                      value={newFavBusId}
+                      onChange={(e) => setNewFavBusId(e.target.value)}
+                      className="ctl-h-8 flex-1 rounded-lg border border-line bg-surface px-2.5 text-2sm font-bold text-ink placeholder:text-mute focus:border-brand focus:outline-none"
+                      aria-label="Numer autobusu do obserwacji z powiadomieniem"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!newFavBusId.trim()}
+                      className="ctl-h-8 shrink-0 rounded-lg bg-brand px-2.5 text-tiny font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-40"
+                    >
+                      + Alert
+                    </button>
+                  </form>
+                )}
+
                 {favoriteBuses.length === 0 ? (
                   <p className="rounded-xl bg-soft/65 p-3 text-sm2 text-mute">
-                    Dodaj autobus z jego karty GPS na żywo.
+                    Dodaj autobus z jego karty GPS na żywo lub wpisz numer powyżej.
                   </p>
                 ) : (
                   favoriteBuses.map((bus) => {
@@ -1536,19 +1579,61 @@ function MapInfoSidebarInner({
                             aria-label={`Pokaż autobus ${bus.vehicleId}`}
                             className="min-w-0 flex-1 rounded-l-xl px-3 py-2.5 text-left hover:bg-soft/70"
                           >
-                            <span className="block truncate text-body font-bold text-ink">
-                              Autobus {bus.vehicleId} · linia {bus.routeName || "—"}
+                            <span className="flex items-center gap-1.5 truncate text-body font-bold text-ink">
+                              <span>
+                                Autobus {bus.vehicleId} · linia {bus.routeName || "—"}
+                              </span>
+                              {bus.notifyOnActive && (
+                                <span
+                                  title="Powiadomienie aktywne"
+                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-brand-soft px-1.5 py-0.5 text-2xs font-extrabold text-brand-ink"
+                                >
+                                  <Bell className="h-2.5 w-2.5" fill="currentColor" />
+                                  Alert
+                                </span>
+                              )}
                             </span>
                             <span className="mt-0.5 block truncate text-2sm text-mute">
-                              {bus.operatorName} · ostatni sygnał{" "}
-                              {new Date(bus.lastSeen).toLocaleString("pl-PL")}
+                              {bus.operatorName ? `${bus.operatorName} · ` : ""}
+                              {bus.lastSeen
+                                ? `ostatni sygnał ${new Date(bus.lastSeen).toLocaleString("pl-PL")}`
+                                : "oczekiwanie na sygnał GPS"}
                             </span>
                           </button>
+                          {onToggleFavoriteBusNotify && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleFavoriteBusNotify(bus.vehicleId)}
+                              aria-label={
+                                bus.notifyOnActive
+                                  ? `Wyłącz powiadomienie o aktywności dla autobusu ${bus.vehicleId}`
+                                  : `Włącz powiadomienie o aktywności dla autobusu ${bus.vehicleId}`
+                              }
+                              title={
+                                bus.notifyOnActive
+                                  ? "Powiadomienie aktywne (alert przy pojawieniu się na mapie)"
+                                  : "Włącz powiadomienie, gdy ten autobus pojawi się na mapie"
+                              }
+                              data-testid="favorite-bus-notify-button"
+                              className={cn(
+                                "grid w-9 shrink-0 place-items-center transition-colors hover:bg-soft",
+                                bus.notifyOnActive
+                                  ? "text-brand-ink"
+                                  : "text-ink-soft hover:text-ink",
+                              )}
+                            >
+                              {bus.notifyOnActive ? (
+                                <Bell className="h-4 w-4" fill="currentColor" />
+                              ) : (
+                                <BellOff className="h-4 w-4" />
+                              )}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onToggleFavoriteBusItem?.(bus)}
                             aria-label={`Usuń autobus ${bus.vehicleId} z ulubionych`}
-                            className="grid w-10 shrink-0 place-items-center rounded-r-xl text-rose-600 hover:bg-rose-500/10"
+                            className="grid w-9 shrink-0 place-items-center rounded-r-xl text-rose-600 hover:bg-rose-500/10"
                           >
                             <Heart className="h-4 w-4" fill="currentColor" />
                           </button>

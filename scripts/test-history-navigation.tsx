@@ -143,4 +143,6 @@ try {
   globalThis.fetch = previousFetch;
   dom.window.close();
 }
-console.log("OK: historia zachowuje linię i dzień po ponownym otwarciu oraz obsługuje wyszukiwarkę i kursy pojazdu");
+console.log(
+  "OK: historia zachowuje linię i dzień po ponownym otwarciu oraz obsługuje wyszukiwarkę i kursy pojazdu",
+);
