@@ -1,6 +1,6 @@
 import { busDelayCaption, busDisplayDelay, busScheduledDeparture } from "./busDisplayDelay";
 import { fullDutyCode } from "./core/dutyCode";
-import { escapeHtml, formatDutyCode, isSameDutyLine, parseDutyPair } from "./core/text";
+import { escapeHtml, formatDutyCode } from "./core/text";
 import {
   DELAY_STYLES,
   DEPARTURE_STYLE,
@@ -35,7 +35,13 @@ export function normalizeBusLine(routeName: string | null | undefined): string {
   return cleaned;
 }
 
-/** Render only full duty codes; never manufacture one from a GPS suffix. */
+/**
+ * Render only full duty codes; never manufacture one from a GPS suffix.
+ *
+ * Linia i brygada to osobne pola rozdzielone „|” — także gdy brygada należy
+ * do tej samej linii. Wcześniej taki przypadek był sklejany w jedno „15/01”
+ * (linia + końcówka po ukośniku), co czytało się jako jeden kod bez rozdzielenia.
+ */
 function buildMarkerLabelHtml(
   bus: Pick<LiveBusVehicle, "kursowka" | "routeName" | "vehicleId">,
   options: BusLabelOptions,
@@ -44,28 +50,16 @@ function buildMarkerLabelHtml(
   const vehicle = formatVehicleNumber(bus.vehicleId);
   const rawDuty = options.kursowka ? bus.kursowka.trim() : "";
   const canonicalDuty = rawDuty ? (fullDutyCode(formatDutyCode(rawDuty, "/")) ?? "") : "";
-  const parsedDuty = canonicalDuty ? parseDutyPair(canonicalDuty) : null;
 
   const parts: string[] = [];
   let hasExtra = false;
 
-  if (line && canonicalDuty && isSameDutyLine(line, canonicalDuty)) {
-    if (parsedDuty) {
-      parts.push(
-        `<span class="live-bus-primary"><span class="live-bus-line">${escapeHtml(parsedDuty.line)}</span><span class="live-bus-extra">/${escapeHtml(parsedDuty.suffix)}</span></span>`,
-      );
-      hasExtra = true;
-    } else {
-      parts.push(`<span class="live-bus-line">${escapeHtml(line || "—")}</span>`);
-    }
-  } else {
-    parts.push(`<span class="live-bus-line">${escapeHtml(line || "—")}</span>`);
-    if (canonicalDuty) {
-      parts.push(
-        `<span class="live-bus-extra"><span class="live-bus-sep">|</span>${escapeHtml(canonicalDuty)}</span>`,
-      );
-      hasExtra = true;
-    }
+  parts.push(`<span class="live-bus-line">${escapeHtml(line || "—")}</span>`);
+  if (canonicalDuty) {
+    parts.push(
+      `<span class="live-bus-extra"><span class="live-bus-sep">|</span>${escapeHtml(canonicalDuty)}</span>`,
+    );
+    hasExtra = true;
   }
 
   if (options.vehicleNumber && vehicle) {

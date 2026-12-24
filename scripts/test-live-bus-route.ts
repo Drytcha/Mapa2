@@ -451,6 +451,19 @@ for (const [seconds, tone] of [
       threeRows.html.indexOf("live-bus-speed") < threeRows.html.indexOf("live-bus-delay"),
     "numer wozu jest w pierwszym rzędzie, prędkość i opóźnienie w drugim",
   );
+  // Linia i brygada są osobnymi polami z separatorem — nawet gdy brygada
+  // należy do tej samej linii (dawniej sklejone w jedno „15/01”).
+  assert.match(
+    threeRows.html,
+    /live-bus-line">15<\/span><span class="live-bus-extra"><span class="live-bus-sep">\|<\/span>15\/01<\/span>/,
+    "linia i pełna brygada stoją jako osobne pola rozdzielone „|”",
+  );
+  assert.doesNotMatch(threeRows.html, /live-bus-primary|live-bus-extra">\//);
+  assert.ok(
+    threeRows.html.indexOf("live-bus-line") < threeRows.html.indexOf("live-bus-extra") &&
+      threeRows.html.indexOf("live-bus-extra") < threeRows.html.indexOf("live-bus-veh-group"),
+    "kolejność pól pierwszego rzędu: linia, brygada, numer wozu",
+  );
   // Kierunek z tablicy GPS też ląduje w trzecim rzędzie, gdy brak rozkładowego.
   const headsignRow = buildBusMarker(
     { ...bus, headsign: "Kozice" },
@@ -479,6 +492,11 @@ for (const [seconds, tone] of [
   // CSS układa etykietę w kolumnie rzędów i przycina długi kierunek.
   const markerCss = readFileSync("src/app/globals.css", "utf8");
   assert.match(markerCss, /\.live-bus-label\s*\{[^}]*flex-direction:\s*column/);
+  assert.match(
+    markerCss,
+    /\.live-bus-label\s*\{[^}]*align-items:\s*center/,
+    "rzędy etykiety są wyśrodkowane względem siebie",
+  );
   assert.match(markerCss, /\.live-bus-row--direction\s*\{[^}]*text-overflow:\s*ellipsis/);
   assert.match(noLine.html, /class="live-bus-line">—</);
   assert.notEqual(
