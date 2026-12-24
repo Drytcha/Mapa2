@@ -1,5 +1,39 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0ab. Punktualność kursów liczbowo i procentowo w analityce (12/24)
+
+**Potrzeba.** W module analityki brakowało odpowiedzi „ile kursów było
+punktualnych, ile opóźnionych, a ile przyspieszonych” — zarówno liczbowo, jak
+i procentowo. Dotychczasowy „Rozkład opóźnień” pokazywał tylko procenty
+i pasma 4–9 / 10–14 / 15–24 / 25+ min, bez liczby kursów i bez progów powyżej
+3, 5, 10, 15 i 20 minut.
+
+**Poprawka.**
+
+- `punctualityBreakdown()` w `analyticsHistoryStore.ts` liczy z ostatniego
+  pomiaru każdego kursu: przyspieszenie powyżej 1 min (opóźnienie ≤ −2 min),
+  punktualnie (−1…3 min), opóźnienie powyżej 3 min oraz kumulatywnie powyżej
+  5, 10, 15 i 20 min. Te trzy pierwsze kategorie są rozłączne; progi powyżej
+  5/10/15/20 min zawierają się w „powyżej 3 min”, co panel wyjaśnia wprost,
+  żeby ich procentów nie sumować.
+- Nowy komponent `PunctualityBreakdown` zastępuje sekcję „Rozkład opóźnień”:
+  tabela „Kursy / Udział” przy każdym progu, pasek rozłącznych pasm
+  (4–5, 6–10, 11–15, 16–20 i powyżej 20 min) oraz jawny mianownik procentów.
+  Główna karta punktualności pokazuje dodatkowo liczby kursów przyspieszonych
+  powyżej 1 min i opóźnionych powyżej 3 min.
+- Mianownikiem procentów są wyłącznie kursy z pomiarem opóźnienia; kursy bez
+  pomiaru (np. linia 30) są pomijane i nazwane liczbowo. Przy okazji
+  `computeHistoryAnalytics` liczy `onTimePct`/`latePct`/`earlyPct` oraz średnie
+  z `measuredTrips`, a nie ze wszystkich zapisów (jak już robiły statystyki
+  według dnia i godziny) — wcześniej kursy bez pomiaru rozwalały sumę udziałów
+  poniżej 100% i zaniżały średnie. Gdy żaden kurs nie ma pomiaru, tabela nie
+  pokazuje zer, tylko komunikat o braku danych.
+
+**Testy.** Nowy `test:analytics-punctuality` (granice progów co do minuty,
+kumulatywność, mianownik tylko z kursów z pomiarem, render tabeli z parami
+liczba+procent) podpięty do `test:unit`; `test:history-insights`, `typecheck`,
+`lint` i `prettier` — zielone.
+
 ## 0aa. Test wdrożenia nie gaśnie na „element is inert” (12/21)
 
 **Objaw.** Czerwony run na `main` po scaleniu #319: krok „Test analityki”
