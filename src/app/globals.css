@@ -926,12 +926,44 @@ path.course-stop--tappable:hover {
 .live-bus-row--main {
   gap: 4px;
 }
+/* Kierunek: mała czcionka, żeby nazwa mieściła się w całości bez przycinania. */
 .live-bus-row--direction {
-  max-width: 124px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: calc(9px * var(--text-scale));
   font-weight: 700;
   opacity: 0.85;
+}
+.live-bus-direction-text {
+  white-space: nowrap;
+}
+/* Bardzo długi kierunek (>25 znaków, klasa z busMarker.ts) przewija się
+   w poziomie zamiast być przycięty: dwie kopie tekstu na torze, animacja
+   o −50% wraca bez szarpnięcia do początku. */
+.live-bus-row--marquee {
+  max-width: 124px;
+  overflow: hidden;
+  justify-content: flex-start;
+  font-size: calc(8.5px * var(--text-scale));
+}
+.live-bus-marquee-track {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: live-bus-marquee 7s linear infinite;
+}
+.live-bus-marquee-track > span {
+  padding-right: 2em;
+}
+@keyframes live-bus-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.leaflet-container.map-busy .live-bus-marquee-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-bus-marquee-track {
+    animation: none;
+  }
 }
 .live-bus-favorite {
   color: #be123c;

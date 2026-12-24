@@ -119,9 +119,14 @@ export function buildBusMarker(
   const speedBadge = options.speed
     ? `<span class="live-bus-speed">${escapeHtml(speedText)}</span>`
     : "";
-  const directionRow = directionLabel
-    ? `<span class="live-bus-row live-bus-row--direction" title="Kierunek: ${escapeHtml(directionLabel)}">${escapeHtml(directionLabel)}</span>`
-    : "";
+  // Kierunek w dolnym rzędzie ma małą czcionkę (CSS), żeby zwykle mieścił się
+  // w całości. Dopiero bardzo długie nazwy (>25 znaków) przewijają się
+  // w poziomie (marquee) — pętla z dwóch kopii tekstu, pełna nazwa w `title`.
+  const directionRow = !directionLabel
+    ? ""
+    : directionLabel.length > 25
+      ? `<span class="live-bus-row live-bus-row--direction live-bus-row--marquee" title="Kierunek: ${escapeHtml(directionLabel)}"><span class="live-bus-marquee-track"><span>${escapeHtml(directionLabel)}</span><span aria-hidden="true">${escapeHtml(directionLabel)}</span></span></span>`
+      : `<span class="live-bus-row live-bus-row--direction" title="Kierunek: ${escapeHtml(directionLabel)}"><span class="live-bus-direction-text">${escapeHtml(directionLabel)}</span></span>`;
   const labelRows = directionRow ? 3 : 2;
   const delayDescription = departure
     ? `Planowy ${departure.toLowerCase()}`
