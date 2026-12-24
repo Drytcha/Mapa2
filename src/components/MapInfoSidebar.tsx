@@ -1543,7 +1543,7 @@ function MapInfoSidebarInner({
                     <button
                       type="submit"
                       disabled={!newFavBusId.trim()}
-                      className="ctl-h-8 shrink-0 rounded-lg bg-brand px-2.5 text-tiny font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-40"
+                      className="ctl-h-8 inline-flex shrink-0 items-center justify-center rounded-lg bg-brand px-2.5 text-tiny font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-40"
                     >
                       + Alert
                     </button>
