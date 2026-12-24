@@ -6,6 +6,7 @@ import {
 } from "@/lib/analyticsPreferences";
 import { delayTone } from "@/lib/delayTone";
 import VehicleHistory from "./VehicleHistory";
+import PunctualityBreakdown from "./PunctualityBreakdown";
 import HistoryCharts from "./HistoryCharts";
 import HistoryHeatmap from "./HistoryHeatmap";
 import StopHistoryPanel from "./StopHistoryPanel";
@@ -55,61 +56,6 @@ function formatDelayBadge(delayMin: number): { text: string; tone: string } {
         ? "punktualnie"
         : `+${delayMin} min`;
   return { text, tone: delayTone(delayMin) };
-}
-
-/** Segmenty paska rozkładu opóźnień — jedno źródło dla paska i legendy. */
-function delaySegments(distribution: {
-  early: number;
-  onTime: number;
-  late4to9: number;
-  late10to14: number;
-  late15to24: number;
-  late25plus: number;
-}) {
-  return [
-    {
-      key: "early",
-      label: "Przed czasem",
-      count: distribution.early,
-      bar: "bg-green-800 dark:bg-green-400",
-      dot: "text-green-800 dark:text-green-400",
-    },
-    {
-      key: "onTime",
-      label: "Punktualnie",
-      count: distribution.onTime,
-      bar: "bg-emerald-500",
-      dot: "text-emerald-500",
-    },
-    {
-      key: "late4to9",
-      label: "4–9 min",
-      count: distribution.late4to9,
-      bar: "bg-amber-400",
-      dot: "text-amber-400",
-    },
-    {
-      key: "late10to14",
-      label: "10–14 min",
-      count: distribution.late10to14,
-      bar: "bg-orange-500",
-      dot: "text-orange-500",
-    },
-    {
-      key: "late15to24",
-      label: "15–24 min",
-      count: distribution.late15to24,
-      bar: "bg-red-500",
-      dot: "text-red-500",
-    },
-    {
-      key: "late25plus",
-      label: "25+ min",
-      count: distribution.late25plus,
-      bar: "bg-red-900 dark:bg-red-400",
-      dot: "text-red-900 dark:text-red-400",
-    },
-  ] as const;
 }
 
 function formatDayShort(dateId: string): string {
@@ -479,6 +425,9 @@ export default function AnalyticsPanel({
       }),
     [hourRecords, selectedLine],
   );
+  // Liczby i procenty przyspieszonych/opóźnionych pod główną punktualnością;
+  // pełne zestawienie progów pokazuje `PunctualityBreakdown` niżej.
+  const punctualityKpiSummary = `przyspieszenie powyżej 1 min: ${history.punctuality.earlyOver1Min.toLocaleString("pl-PL")} (${history.earlyPct}%) · opóźnienie powyżej 3 min: ${history.punctuality.lateOver3Min.toLocaleString("pl-PL")} (${history.latePct}%) · ${history.measuredTrips.toLocaleString("pl-PL")}/${history.totalTrips.toLocaleString("pl-PL")} zapisów GPS z pomiarem`;
   const historyChartRecords = useMemo(
     () => scopedRecords.filter((record) => selectedLine === "all" || record.line === selectedLine),
     [scopedRecords, selectedLine],
@@ -1092,8 +1041,7 @@ export default function AnalyticsPanel({
                     </span>
                     <span className="text-2sm font-bold text-ink">punktualnie</span>
                     <span className="text-tiny font-semibold text-ink-soft">
-                      {history.latePct}% spóźnionych · {history.earlyPct}% przed czasem ·{" "}
-                      {history.totalTrips} zapisów GPS
+                      {punctualityKpiSummary}
                     </span>
                   </div>
                   <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-brand/20 pt-2.5 sm:grid-cols-4">
@@ -1156,32 +1104,8 @@ export default function AnalyticsPanel({
                   </button>
                 )}
 
-                {/* Rozkład opóźnień */}
-                <section
-                  className="shrink-0 rounded-xl border border-line bg-surface p-2.5"
-                  data-testid="analytics-delay-distribution"
-                >
-                  <h3 className="text-2sm font-extrabold text-ink">Rozkład opóźnień</h3>
-                  <div className="mt-2 flex h-3 w-full overflow-hidden rounded-full bg-raised">
-                    {delaySegments(history.distribution).map((seg) => {
-                      const pct = (seg.count / history.totalTrips) * 100;
-                      if (pct <= 0) return null;
-                      return <div key={seg.key} style={{ width: `${pct}%` }} className={seg.bar} />;
-                    })}
-                  </div>
-                  <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-tiny text-ink-soft sm:grid-cols-3">
-                    {delaySegments(history.distribution).map((seg) => (
-                      <li key={seg.key} className="flex items-baseline justify-between gap-1">
-                        <span className="truncate">
-                          <b className={seg.dot}>●</b> {seg.label}
-                        </span>
-                        <span className="metric shrink-0 font-bold text-ink">
-                          {Math.round((seg.count / history.totalTrips) * 100)}%
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
+                {/* Punktualność kursów: liczby i procenty powyżej progów 1/3/5/10/15/20 min */}
+                <PunctualityBreakdown punctuality={history.punctuality} />
 
                 <details
                   className="shrink-0 rounded-xl border border-line bg-surface p-3 text-tiny text-mute"

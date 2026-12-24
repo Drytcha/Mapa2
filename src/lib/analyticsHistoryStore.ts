@@ -115,6 +115,77 @@ export interface DelayDistributionBuckets {
   late25plus: number; // >= 25 min
 }
 
+/**
+ * Punktualność kursów liczona z ostatniego pomiaru każdego kursu.
+ *
+ * Opóźnienia są zapisywane w zaokrąglonych minutach, więc progi „powyżej X min”
+ * oznaczają wartości większe od X. Pierwsze trzy pola są rozłączne i sumują się
+ * do `measuredTrips`; pola `lateOver5Min`…`lateOver20Min` są kumulatywne
+ * (zawierają się w `lateOver3Min`) i nie sumują się do 100%.
+ *
+ * Kursy bez wiarygodnego pomiaru (`lastDelayMin === null`, np. linia 30)
+ * nie wchodzą do żadnej kategorii — są widoczne tylko w `totalTrips` /
+ * `unmeasuredTrips`, żeby mianownik procentów był jawny.
+ */
+export interface PunctualityBreakdown {
+  /** Wszystkie kursy w zakresie, także bez pomiaru opóźnienia. */
+  totalTrips: number;
+  /** Kursy z wiarygodnym pomiarem — mianownik procentów w analityce. */
+  measuredTrips: number;
+  /** Kursy bez pomiaru (`totalTrips - measuredTrips`). */
+  unmeasuredTrips: number;
+  /** Przyspieszenie powyżej 1 min: opóźnienie ≤ -2 min. */
+  earlyOver1Min: number;
+  /** Punktualnie: opóźnienie -1…3 min. */
+  onTime: number;
+  /** Opóźnienie powyżej 3 min: opóźnienie ≥ 4 min (wszystkie spóźnione). */
+  lateOver3Min: number;
+  /** Kumulatywnie: opóźnienie ≥ 6 min. */
+  lateOver5Min: number;
+  /** Kumulatywnie: opóźnienie ≥ 11 min. */
+  lateOver10Min: number;
+  /** Kumulatywnie: opóźnienie ≥ 16 min. */
+  lateOver15Min: number;
+  /** Kumulatywnie: opóźnienie ≥ 21 min. */
+  lateOver20Min: number;
+}
+
+/** Zestawienie punktualności z ostatnich pomiarów kursów; patrz `PunctualityBreakdown`. */
+export function punctualityBreakdown(
+  records: readonly { lastDelayMin: number | null }[],
+): PunctualityBreakdown {
+  const breakdown: PunctualityBreakdown = {
+    totalTrips: records.length,
+    measuredTrips: 0,
+    unmeasuredTrips: 0,
+    earlyOver1Min: 0,
+    onTime: 0,
+    lateOver3Min: 0,
+    lateOver5Min: 0,
+    lateOver10Min: 0,
+    lateOver15Min: 0,
+    lateOver20Min: 0,
+  };
+  for (const { lastDelayMin: delay } of records) {
+    // Kurs bez pomiaru nie jest ani punktualny, ani przyspieszony/opóźniony.
+    if (typeof delay !== "number" || !Number.isFinite(delay)) {
+      breakdown.unmeasuredTrips += 1;
+      continue;
+    }
+    breakdown.measuredTrips += 1;
+    if (delay <= -2) breakdown.earlyOver1Min += 1;
+    else if (delay <= 3) breakdown.onTime += 1;
+    else {
+      breakdown.lateOver3Min += 1;
+      if (delay > 5) breakdown.lateOver5Min += 1;
+      if (delay > 10) breakdown.lateOver10Min += 1;
+      if (delay > 15) breakdown.lateOver15Min += 1;
+      if (delay > 20) breakdown.lateOver20Min += 1;
+    }
+  }
+  return breakdown;
+}
+
 export interface DayPunctualityStat {
   dateId: string;
   trips: number;
@@ -130,6 +201,8 @@ export interface HourPunctualityStat {
 
 export interface HistoryAnalyticsSummary {
   totalTrips: number;
+  /** Kursy z pomiarem opóźnienia — mianownik `onTimePct`/`latePct`/`earlyPct`/średnich. */
+  measuredTrips: number;
   onTimePct: number;
   latePct: number;
   earlyPct: number;
@@ -140,6 +213,8 @@ export interface HistoryAnalyticsSummary {
   worstHour: HourPunctualityStat | null;
   worstDay: DayPunctualityStat | null;
   distribution: DelayDistributionBuckets;
+  /** Liczbowe zestawienie punktualności (przyspieszone / punktualne / opóźnione powyżej progów). */
+  punctuality: PunctualityBreakdown;
   byDay: DayPunctualityStat[];
   byHour: HourPunctualityStat[];
 }
@@ -299,6 +374,7 @@ export function computeHistoryAnalytics(
   if (filtered.length === 0) {
     return {
       totalTrips: 0,
+      measuredTrips: 0,
       onTimePct: 0,
       latePct: 0,
       earlyPct: 0,
@@ -309,6 +385,7 @@ export function computeHistoryAnalytics(
       worstHour: null,
       worstDay: null,
       distribution: emptyDist,
+      punctuality: punctualityBreakdown(filtered),
       byDay: [],
       byHour: [],
     };
@@ -408,18 +485,26 @@ export function computeHistoryAnalytics(
       : null;
 
   const total = filtered.length;
+  // Procenty i średnie liczymy wyłącznie spośród kursów z pomiarem — jak
+  // w `byDay`/`byHour`. Wcześniej mianownikiem były wszystkie zapisy, więc
+  // kursy bez pomiaru (np. linia 30) rozwalały sumę udziałów poniżej 100%
+  // i zaniżały średnie, choć nie były ani punktualne, ani spóźnione.
+  const measured = delays.length;
+  const pct = (count: number) => (measured ? Math.round((count / measured) * 100) : 0);
   return {
     totalTrips: total,
-    onTimePct: Math.round((onTimeCount / total) * 100),
-    latePct: Math.round((lateCount / total) * 100),
-    earlyPct: Math.round((earlyCount / total) * 100),
-    averageDelayMin: Math.round((delaySum / total) * 10) / 10,
+    measuredTrips: measured,
+    onTimePct: pct(onTimeCount),
+    latePct: pct(lateCount),
+    earlyPct: pct(earlyCount),
+    averageDelayMin: measured ? Math.round((delaySum / measured) * 10) / 10 : 0,
     medianDelayMin: percentile(delays, 50),
     p90DelayMin: percentile(absDelays, 90),
-    avgDelayGainMin: Math.round((gainSum / total) * 10) / 10,
+    avgDelayGainMin: measured ? Math.round((gainSum / measured) * 10) / 10 : 0,
     worstHour,
     worstDay,
     distribution: dist,
+    punctuality: punctualityBreakdown(filtered),
     byDay,
     byHour,
   };
