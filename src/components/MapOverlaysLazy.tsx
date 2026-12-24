@@ -4,6 +4,8 @@ import {
   ArrowUp,
   ArrowUpDown,
   ArrowUpRight,
+  Bell,
+  BellOff,
   Bookmark,
   Bus,
   BusFront,
@@ -702,6 +704,8 @@ export function LiveBusCard({
   isPlanner = false,
   isFavorite = false,
   onToggleFavorite,
+  isFavoriteNotify = false,
+  onToggleFavoriteNotify,
   favoriteLog,
 }: {
   /** Widok osadzony w lewym sidebarze zamiast osobnej karty na mapie. */
@@ -715,6 +719,9 @@ export function LiveBusCard({
   onSetOperator: (vehicleId: string, key: WalbrzychOperatorKey | null) => void;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  /** Czy powiadamiać o pojawieniu się tego autobusu na mapie. */
+  isFavoriteNotify?: boolean;
+  onToggleFavoriteNotify?: () => void;
   /** Dziennik ulubionego wozu: kiedy widziany i na jakich liniach. */
   favoriteLog?: FavoriteBusSighting[];
 }) {
@@ -1334,6 +1341,39 @@ export function LiveBusCard({
             >
               <Heart className="h-4 w-4" fill={isFavorite ? "currentColor" : "none"} />
               {isFavorite ? "Usuń z ulubionych" : "Dodaj do ulubionych"}
+            </button>
+          )}
+          {isFavorite && onToggleFavoriteNotify && (
+            <button
+              type="button"
+              onClick={onToggleFavoriteNotify}
+              aria-label={
+                isFavoriteNotify
+                  ? "Wyłącz powiadomienie o pojawieniu się na mapie"
+                  : "Włącz powiadomienie o pojawieniu się na mapie"
+              }
+              aria-pressed={isFavoriteNotify}
+              title={
+                isFavoriteNotify
+                  ? "Powiadomienie aktywne: otrzymasz alert, gdy wóz pojawi się na mapie"
+                  : "Powiadom, gdy ten autobus pojawi się na mapie"
+              }
+              data-testid="favorite-bus-notify-toggle"
+              className={cn(
+                "flex ctl-h-8 w-full shrink-0 items-center gap-2 rounded-[10px] border px-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+                isFavoriteNotify
+                  ? "border-brand bg-brand-soft text-brand-ink"
+                  : "border-line bg-surface text-ink-soft hover:bg-soft hover:text-ink",
+              )}
+            >
+              {isFavoriteNotify ? (
+                <Bell className="h-4 w-4" fill="currentColor" />
+              ) : (
+                <BellOff className="h-4 w-4" />
+              )}
+              {isFavoriteNotify
+                ? "Powiadomienie aktywne (alert przy pojawieniu się)"
+                : "Powiadom, gdy pojawi się na mapie"}
             </button>
           )}
           <button
