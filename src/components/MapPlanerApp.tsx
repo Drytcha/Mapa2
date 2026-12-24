@@ -848,7 +848,6 @@ function MapPlanerWorkspace() {
     id?: string | null;
     code?: string | null;
   }>({});
-  const [kursowkaReturnDateId, setKursowkaReturnDateId] = useState<string | null>(null);
   const [kursowkaOverlay, setKursowkaOverlayState] = useState<KursowkaShapeOverlay | null>(null);
   /** Nakładka „nowej trasy” żyje obok kursówki — obie rysują się tą samą warstwą. */
   const [newRouteOverlayState, setNewRouteOverlayState] = useState<KursowkaShapeOverlay | null>(
@@ -1081,7 +1080,8 @@ function MapPlanerWorkspace() {
     void ensureGtfsSeeded().catch(() => undefined);
   }, []);
 
-  // Deep links: #/walbrzych/brigades/2?date=YYYYMMDD
+  // Deep links: #/walbrzych/brigades/2 (ew. dawne ?date=YYYYMMDD jest ignorowane
+  // — panel Kursówek zawsze startuje od dzisiejszego dnia, patrz BrigadesPanel)
   useEffect(() => {
     if (window.location.hash.includes("/walbrzych/brigades/")) {
       setKursowkiOpen(true);
@@ -1327,7 +1327,6 @@ function MapPlanerWorkspace() {
         stops: course.stops,
         course,
       });
-      setKursowkaReturnDateId(course.dateId);
     },
   });
 
@@ -2300,7 +2299,6 @@ function MapPlanerWorkspace() {
   const handleOpenKursowkaFromItem = useCallback((kursowkaId: string, kursowkaCode: string) => {
     traceAction(`otwarcie kursówki ${kursowkaCode || kursowkaId || "—"}`);
     setKursowkaDeepLink({ id: kursowkaId || null, code: kursowkaCode || null });
-    setKursowkaReturnDateId(null);
     setLinesOpen(false);
     setKursowkiOpen(true);
     sidebarActions.setView("kursowki");
@@ -2330,7 +2328,6 @@ function MapPlanerWorkspace() {
           stops: course.stops,
           course,
         });
-        setKursowkaReturnDateId(course.dateId);
         setBusOverlay(false);
         setSelectedStop(null);
         setSelectedLiveBus(null);
@@ -2978,7 +2975,6 @@ function MapPlanerWorkspace() {
   const openKursowkiFromSidebar = useCallback(() => {
     setLinesOpen(false);
     setKursowkaDeepLink({});
-    setKursowkaReturnDateId(null);
     setKursowkiOpen(true);
     sidebarActions.setView("kursowki");
     sidebarActions.setOpen(true);
@@ -3195,7 +3191,6 @@ function MapPlanerWorkspace() {
           embedded
           initialKursowkaId={kursowkaDeepLink.id}
           initialKursowkaCode={kursowkaDeepLink.code}
-          initialDateId={kursowkaReturnDateId}
           onClose={() => {
             setKursowkiOpen(false);
             sidebarActions.setView("home");
@@ -3238,7 +3233,6 @@ function MapPlanerWorkspace() {
       simulateDuty,
       kursowkaDeepLink.id,
       kursowkaDeepLink.code,
-      kursowkaReturnDateId,
       isPlanner,
       isStaff,
       openScheduleDiff,
@@ -4163,7 +4157,6 @@ function MapPlanerWorkspace() {
                     onFit={() => mapRef.current?.fitOverlay()}
                     onBack={() => {
                       setKursowkaDeepLink({ code: kursowkaOverlay.course?.dutyCode || null });
-                      setKursowkaReturnDateId(kursowkaOverlay.course?.dateId ?? null);
                       setKursowkiOpen(true);
                       sidebarActions.setView("kursowki");
                     }}
@@ -4199,7 +4192,6 @@ function MapPlanerWorkspace() {
                 onFit={() => mapRef.current?.fitOverlay()}
                 onBack={() => {
                   setKursowkaDeepLink({ code: kursowkaOverlay.course?.dutyCode || null });
-                  setKursowkaReturnDateId(kursowkaOverlay.course?.dateId ?? null);
                   setKursowkiOpen(true);
                   sidebarActions.setView("kursowki");
                   sidebarActions.setOpen(true);

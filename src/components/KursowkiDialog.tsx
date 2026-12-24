@@ -14,7 +14,6 @@ interface Props {
   embedded?: boolean;
   initialKursowkaId?: string | null;
   initialKursowkaCode?: string | null;
-  initialDateId?: string | null;
   liveVehicles: LiveBusVehicle[];
   onSelectBus: (bus: LiveBusVehicle) => void;
   /** Uwagi techniczne, rozliczenie km/godzin i podział wg firm widzi planista. */
@@ -39,7 +38,6 @@ export default function KursowkiDialog({
   embedded = false,
   initialKursowkaId,
   initialKursowkaCode,
-  initialDateId,
   liveVehicles,
   onSelectBus,
   onClose,
@@ -168,7 +166,6 @@ export default function KursowkiDialog({
               onLoadTripToPlanner={onLoadTripToPlanner}
               initialKursowkaId={initialKursowkaId}
               initialKursowkaCode={initialKursowkaCode}
-              initialDateId={initialDateId}
               canLoadToPlanner={canLoadToPlanner}
               showTechnicalNotes={isPlanner}
               compact
@@ -286,7 +283,6 @@ export default function KursowkiDialog({
             onLoadTripToPlanner={onLoadTripToPlanner}
             initialKursowkaId={initialKursowkaId}
             initialKursowkaCode={initialKursowkaCode}
-            initialDateId={initialDateId}
             canLoadToPlanner={canLoadToPlanner}
             showTechnicalNotes={isPlanner}
           />
