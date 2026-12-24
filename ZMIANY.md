@@ -1,5 +1,31 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0ah. Sidebar: wyrównanie paska do lewej; Historia: wyszukiwarka pojazdu i pełne kursy (12/24)
+
+**Potrzeba.** Rozszerzony pasek menu na komputerze centrował wiersze, a moduł
+„Historia kursów” nie pozwalał na wyszukanie konkretnego pojazdu i obejrzenie
+wszystkich wykonanych przez niego kursów w historii.
+
+**Poprawka.**
+
+- Rozwinięty pasek ikon (`showRail`) ma wyrównanie elementów do lewej krawędzi
+  (`items-start`, `justify-start`, `text-left`), a dolny wskaźnik prędkości GPS
+  również zaczyna się od lewej krawędzi.
+- Moduł przemianowany na **Historia** (w menu, szynie nawigacji i nagłówkach).
+- Tryb „Wg pojazdu” zyskał **wyszukiwarkę numeru taborowego** z dynamicznym
+  filtrowaniem siatki wozów i czyszczeniem zapytania.
+- Po wybraniu pojazdu panel pokazuje **wszystkie kursy wykonane przez ten pojazd
+  w całej 30-dniowej historii**, pogrupowane dniami od najnowszych dat.
+- Dodano podsumowanie aktywności pojazdu (łączna liczba kursów, dni z kursami,
+  lista obsłużonych linii) oraz filtr linii dla wybranego wozu.
+- Zachowano pełną zgodność z dotychczasową historią linii (wybór dnia, filtr
+  brygad, zestawienie brygada → wozy, podgląd szczegółów i nawigacja między kursami).
+
+**Testy.** `scripts/test-history-navigation.tsx` sprawdza przełączenie na tryb pojazdu,
+dostępność wyszukiwarki, wybór wozu, widok grup dat i parametry URL;
+`scripts/test-sidebar-mobile.tsx` oraz `scripts/test-accessibility.ts` sprawdzają
+dostępność i formatowanie paska.
+
 ## 0ag. Kierunek opcją widoczności (domyślnie wyłączony), etykieta zwija się po wyłączeniu funkcji (12/24)
 
 **Potrzeba.** Kierunek był zawsze doklejany jako trzeci rząd pigułki, a

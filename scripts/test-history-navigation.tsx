@@ -100,6 +100,42 @@ try {
     "odświeżenie przywraca szczegóły kursu",
   );
   assert.equal(new URL(dom.window.location.href).searchParams.get("historyTrip"), "trip-30");
+
+  // Test trybu pojazdu: wyszukiwanie pojazdu i widok wszystkich kursów pojazdu pogrupowanych datami
+  const backButton = [...element.querySelectorAll("button")].find((b) =>
+    b.textContent?.includes("Historia"),
+  );
+  assert.ok(backButton);
+  await act(async () => backButton.click());
+
+  const listButton = [...element.querySelectorAll("button")].find((b) =>
+    b.textContent?.includes("Lista"),
+  );
+  assert.ok(listButton);
+  await act(async () => listButton.click());
+
+  const vehicleModeButton = [...element.querySelectorAll("button")].find((b) =>
+    b.textContent?.includes("Wg pojazdu"),
+  );
+  assert.ok(vehicleModeButton);
+  await act(async () => vehicleModeButton.click());
+
+  const searchInput = element.querySelector(
+    '[data-testid="history-vehicle-search"]',
+  ) as HTMLInputElement;
+  assert.ok(searchInput, "wyszukiwarka pojazdu jest dostępna");
+
+  const vehicleBtn21 = [...element.querySelectorAll("button")].find((b) =>
+    b.textContent?.includes("#21"),
+  );
+  assert.ok(vehicleBtn21, "przycisk pojazdu #21 jest na liście");
+  await act(async () => vehicleBtn21.click());
+
+  assert.ok(element.textContent?.includes("Pojazd #21"));
+  assert.ok(element.querySelector('[data-testid="history-vehicle-date-groups"]'));
+  assert.equal(new URL(dom.window.location.href).searchParams.get("historyMode"), "vehicle");
+  assert.equal(new URL(dom.window.location.href).searchParams.get("historyKey"), "21");
+
   await act(async () => {
     root.unmount();
   });
@@ -107,4 +143,4 @@ try {
   globalThis.fetch = previousFetch;
   dom.window.close();
 }
-console.log("OK: historia zachowuje linię i dzień po ponownym otwarciu");
+console.log("OK: historia zachowuje linię i dzień po ponownym otwarciu oraz obsługuje wyszukiwarkę i kursy pojazdu");

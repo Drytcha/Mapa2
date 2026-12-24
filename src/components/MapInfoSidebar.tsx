@@ -100,7 +100,7 @@ const VIEW_TITLES: Record<Exclude<SidebarView, "home">, string> = {
   lines: "Linie autobusowe",
   kursowki: "Kursówki i brygady",
   analytics: "Analityka",
-  history: "Historia kursów",
+  history: "Historia",
   newRoutes: "Nowe trasy (nieautoryzowane)",
   stop: "Przystanek",
   bus: "Autobus na żywo",
@@ -225,7 +225,7 @@ function RailButton({
       disabled={disabled}
       className={cn(
         "relative flex ctl-h-9 shrink-0 items-center rounded-[10px] text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-ink-soft",
-        expanded ? "w-full" : "w-9",
+        expanded ? "w-full justify-start text-left" : "w-9 justify-center",
         active ? "bg-brand-soft text-brand-ink" : "text-ink-soft hover:bg-soft hover:text-ink",
       )}
     >
@@ -695,7 +695,7 @@ function MapInfoSidebarInner({
             <SidebarNavItem
               testId="sidebar-nav-history"
               icon={<History className="h-4 w-4" />}
-              title="Historia kursów"
+              title="Historia"
               onClick={() => setView("history")}
             />
           )}
@@ -888,11 +888,16 @@ function MapInfoSidebarInner({
             data-testid="map-icon-rail"
             style={layerStyle("sidebarRail")}
             className={cn(
-              "pointer-events-auto absolute inset-y-0 left-0 flex flex-col items-center gap-1.5 border-r border-line/55 bg-soft py-2.5 transition-[width]",
-              railExpanded ? "w-64 shadow-xl" : "w-12",
+              "pointer-events-auto absolute inset-y-0 left-0 flex flex-col gap-1.5 border-r border-line/55 bg-soft py-2.5 transition-[width]",
+              railExpanded ? "w-64 items-start shadow-xl" : "w-12 items-center",
             )}
           >
-            <div className="no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto px-1.5">
+            <div
+              className={cn(
+                "no-scrollbar flex min-h-0 w-full flex-1 flex-col gap-1.5 overflow-y-auto px-1.5",
+                railExpanded ? "items-start" : "items-center",
+              )}
+            >
               <RailButton
                 testId="map-sidebar-toggle"
                 label={railExpanded ? "Zwiń menu" : "Otwórz menu"}
@@ -901,7 +906,10 @@ function MapInfoSidebarInner({
                 icon={<Menu className="h-4.5 w-4.5" strokeWidth={2.1} />}
               />
 
-              <span className="my-0.5 h-px w-6 bg-line/55" aria-hidden="true" />
+              <span
+                className={cn("my-0.5 h-px bg-line/55", railExpanded ? "w-full" : "w-6")}
+                aria-hidden="true"
+              />
 
               {onOpenTripPlanner && (
                 <RailButton
@@ -945,7 +953,7 @@ function MapInfoSidebarInner({
               {isStaff && (
                 <RailButton
                   testId="rail-history"
-                  label="Panel: Historia kursów (do 30 dni)"
+                  label="Panel: Historia (kursy i pojazdy, do 30 dni)"
                   active={open && view === "history"}
                   onClick={() => handleRailSelect("history")}
                   icon={<History className="h-4.5 w-4.5" strokeWidth={2} />}
@@ -1050,8 +1058,8 @@ function MapInfoSidebarInner({
 
               <div
                 className={cn(
-                  "mt-auto flex flex-col items-center gap-1.5",
-                  railExpanded && "w-full",
+                  "mt-auto flex flex-col gap-1.5",
+                  railExpanded ? "w-full items-start" : "items-center",
                 )}
               >
                 {userLocation && (
@@ -1061,8 +1069,8 @@ function MapInfoSidebarInner({
                     aria-label="Panel: Moja lokalizacja GPS"
                     title={`Moja prędkość GPS: ${userLocation.speedKmh === null ? "0,0" : formatUserSpeed(userLocation.speedKmh)} km/h`}
                     className={cn(
-                      "flex items-center rounded-xl text-center transition-colors hover:bg-soft",
-                      railExpanded ? "w-full" : "w-9",
+                      "flex items-center rounded-xl transition-colors hover:bg-soft",
+                      railExpanded ? "w-full justify-start text-left" : "w-9 justify-center text-center",
                       open && view === "location"
                         ? "bg-brand-soft text-brand-ink"
                         : "text-ink-soft",
@@ -1082,7 +1090,9 @@ function MapInfoSidebarInner({
                       </span>
                     </span>
                     {railExpanded && (
-                      <span className="text-sm2 font-semibold">Moja lokalizacja GPS</span>
+                      <span className="min-w-0 flex-1 truncate pr-2 text-left text-sm2 font-semibold">
+                        Moja lokalizacja GPS
+                      </span>
                     )}
                   </button>
                 )}

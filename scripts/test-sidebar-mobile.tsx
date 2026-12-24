@@ -334,7 +334,7 @@ const railToggle = container.querySelector(
 const historyButton = container.querySelector('[data-testid="rail-history"]') as HTMLButtonElement;
 assert.equal(historyButton.textContent, "");
 await act(async () => railToggle.click());
-assert.match(historyButton.textContent ?? "", /Historia kursów/);
+assert.match(historyButton.textContent ?? "", /Historia/);
 assert.equal(container.querySelectorAll('[data-testid="rail-history"]').length, 1);
 assert.match(container.textContent ?? "", /Widok historii/);
 assert.equal(changes, 0);

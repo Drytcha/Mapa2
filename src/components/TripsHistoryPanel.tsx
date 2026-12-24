@@ -3,7 +3,16 @@ import { delayTone } from "@/lib/delayTone";
 import { fullDutyCode } from "@/lib/core/dutyCode";
 import HistoricalTripDetail from "./HistoricalTripDetail";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BusFront, Calendar, ChevronLeft, ChevronRight, History } from "lucide-react";
+import {
+  ArrowLeft,
+  BusFront,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  History,
+  Search,
+  X,
+} from "lucide-react";
 import {
   MAX_HISTORY_DAYS,
   formatLocalDateId,
@@ -41,6 +50,20 @@ function formatDayChip(dateId: string, todayId: string): { title: string; sub: s
   if (dateId === shiftDateIdDays(todayId, -1)) return { title: "Wczoraj", sub };
   const title = dt.toLocaleDateString("pl-PL", { weekday: "short" });
   return { title: title.charAt(0).toUpperCase() + title.slice(1), sub };
+}
+
+function formatDateGroupTitle(dateId: string, todayId: string): string {
+  const [y, m, d] = dateId.split("-").map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  const formatted = dt.toLocaleDateString("pl-PL", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+  const capitalized = formatted.charAt(0).toUpperCase() + formatted.slice(1);
+  if (dateId === todayId) return `Dziś · ${capitalized}`;
+  if (dateId === shiftDateIdDays(todayId, -1)) return `Wczoraj · ${capitalized}`;
+  return capitalized;
 }
 
 export default function TripsHistoryPanel({
@@ -83,6 +106,7 @@ export default function TripsHistoryPanel({
   const [selectedKey, setSelectedKey] = useState<string | null>(initialHistory.key);
   const [selectedDate, setSelectedDate] = useState<string>(initialHistory.date);
   const [selectedBrigade, setSelectedBrigade] = useState<string>(initialHistory.brigade);
+  const [vehicleSearch, setVehicleSearch] = useState<string>("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const [selectedTrip, setSelectedTrip] = useState<HistoricalTripRecord | null>(null);
   const pendingTripId = useRef(initialHistory.tripId);
@@ -139,37 +163,81 @@ export default function TripsHistoryPanel({
     return Array.from(set).sort((a, b) => a.localeCompare(b, "pl", { numeric: true }));
   }, [visibleRecords]);
 
+  const filteredVehicles = useMemo(() => {
+    const query = vehicleSearch.trim().toLowerCase();
+    if (!query) return vehicles;
+    return vehicles.filter((v) => v.toLowerCase().includes(query));
+  }, [vehicles, vehicleSearch]);
+
   const quickDays = useMemo(
     () => [0, -1, -2, -3].map((delta) => shiftDateIdDays(todayId, delta)),
     [todayId],
   );
 
-  const tripsForSelection = useMemo(() => {
-    if (!selectedKey) return [];
+  // Kursy dla trybu liniowego (filtrowane po linii i wybranej dacie)
+  const lineTrips = useMemo(() => {
+    if (!selectedKey || mode !== "line") return [];
     return visibleRecords
-      .filter((r) => {
-        if (r.dateId !== selectedDate) return false;
-        if (mode === "line" && r.line !== selectedKey) return false;
-        if (mode === "vehicle" && r.vehicleId !== selectedKey) return false;
-        return true;
-      })
+      .filter((r) => r.line === selectedKey && r.dateId === selectedDate)
       .sort((a, b) => a.firstSeenMs - b.firstSeenMs);
   }, [visibleRecords, selectedKey, selectedDate, mode]);
 
-  const brigades = useMemo(() => {
+  const lineBrigades = useMemo(() => {
     const set = new Set<string>();
-    for (const t of tripsForSelection) {
+    for (const t of lineTrips) {
       if (t.brigade && t.brigade !== "—") set.add(t.brigade);
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b, "pl", { numeric: true }));
-  }, [tripsForSelection]);
+  }, [lineTrips]);
+
+  const visibleLineTrips = useMemo(() => {
+    if (selectedBrigade === "all") return lineTrips;
+    return lineTrips.filter((t) => t.brigade === selectedBrigade);
+  }, [lineTrips, selectedBrigade]);
+
+  // Kursy dla trybu pojazdu: pełna historia z 30 dni od najnowszych
+  const allVehicleTrips = useMemo(() => {
+    if (!selectedKey || mode !== "vehicle") return [];
+    return visibleRecords
+      .filter((r) => r.vehicleId === selectedKey)
+      .sort((a, b) => {
+        if (a.dateId !== b.dateId) return b.dateId.localeCompare(a.dateId);
+        return a.firstSeenMs - b.firstSeenMs;
+      });
+  }, [visibleRecords, selectedKey, mode]);
+
+  const vehicleLines = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of allVehicleTrips) if (t.line) set.add(t.line);
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "pl", { numeric: true }));
+  }, [allVehicleTrips]);
+
+  const visibleVehicleTrips = useMemo(() => {
+    if (selectedBrigade === "all") return allVehicleTrips;
+    return allVehicleTrips.filter((t) => t.line === selectedBrigade);
+  }, [allVehicleTrips, selectedBrigade]);
+
+  const vehicleTripsByDate = useMemo(() => {
+    if (mode !== "vehicle" || !selectedKey) return [];
+    const map = new Map<string, HistoricalTripRecord[]>();
+    for (const trip of visibleVehicleTrips) {
+      if (!map.has(trip.dateId)) map.set(trip.dateId, []);
+      map.get(trip.dateId)!.push(trip);
+    }
+    const sortedDates = [...map.keys()].sort((a, b) => b.localeCompare(a));
+    return sortedDates.map((dateId) => ({
+      dateId,
+      trips: map.get(dateId)!.sort((a, b) => a.firstSeenMs - b.firstSeenMs),
+    }));
+  }, [mode, selectedKey, visibleVehicleTrips]);
 
   const visibleTrips = useMemo(() => {
-    if (selectedBrigade === "all") return tripsForSelection;
-    return tripsForSelection.filter((t) => t.brigade === selectedBrigade);
-  }, [tripsForSelection, selectedBrigade]);
+    if (mode === "line") return visibleLineTrips;
+    return visibleVehicleTrips;
+  }, [mode, visibleLineTrips, visibleVehicleTrips]);
 
   const brigadeVehicles = useMemo(() => {
+    if (mode !== "line") return [];
     const groups = new Map<string, Set<string>>();
     for (const trip of visibleTrips) {
       const duty = fullDutyCode(trip.brigade);
@@ -181,24 +249,24 @@ export default function TripsHistoryPanel({
     const compare = (a: string, b: string) => a.localeCompare(b, "pl", { numeric: true });
     return [...groups]
       .sort(([a], [b]) => compare(a, b))
-      .map(([duty, vehicles]) => ({
+      .map(([duty, vehiclesList]) => ({
         duty,
-        vehicles: [...vehicles].sort(compare),
+        vehicles: [...vehiclesList].sort(compare),
       }));
-  }, [visibleTrips]);
+  }, [mode, visibleTrips]);
 
   // Resolve a saved detail only after records have loaded. Missing or filtered
   // records fall back to the list without inventing a trip.
   useEffect(() => {
     const id = pendingTripId.current;
     if (!id || loading) return;
-    const match = visibleTrips.find((trip) => trip.id === id);
+    const match = visibleRecords.find((trip) => trip.id === id);
     if (match && selectedTrip?.id !== id) {
       setSelectedTrip(match);
       return;
     }
     pendingTripId.current = null;
-  }, [loading, visibleTrips, selectedTrip]);
+  }, [loading, visibleRecords, selectedTrip]);
 
   useEffect(() => {
     if (pendingTripId.current) return;
@@ -206,7 +274,8 @@ export default function TripsHistoryPanel({
     if (selectedKey) {
       url.searchParams.set("historyMode", mode);
       url.searchParams.set("historyKey", selectedKey);
-      url.searchParams.set("historyDate", selectedDate);
+      if (mode === "line") url.searchParams.set("historyDate", selectedDate);
+      else url.searchParams.delete("historyDate");
       if (selectedBrigade !== "all") url.searchParams.set("historyBrigade", selectedBrigade);
       else url.searchParams.delete("historyBrigade");
       if (selectedTrip) url.searchParams.set("historyTrip", selectedTrip.id);
@@ -227,7 +296,7 @@ export default function TripsHistoryPanel({
   if (loading) {
     return (
       <div className="flex flex-1 items-center justify-center bg-canvas p-6 text-2sm text-mute">
-        Ładowanie historii kursów…
+        Ładowanie historii…
       </div>
     );
   }
@@ -251,7 +320,7 @@ export default function TripsHistoryPanel({
                 aria-label="Lista kursów"
                 className="flex ctl-h-9 items-center gap-1 text-2sm font-bold text-brand-ink"
               >
-                <ArrowLeft className="h-4 w-4" /> Historia kursów
+                <ArrowLeft className="h-4 w-4" /> Historia
               </button>
               <div className="flex gap-1">
                 <button
@@ -309,7 +378,10 @@ export default function TripsHistoryPanel({
           <div className="flex shrink-0 items-center justify-center gap-1 rounded-xl border border-line bg-surface p-1">
             <button
               type="button"
-              onClick={() => setMode("line")}
+              onClick={() => {
+                setMode("line");
+                setSelectedBrigade("all");
+              }}
               aria-pressed={mode === "line"}
               className={cn(
                 "ctl-h-8 items-center flex-1 rounded-lg px-3 py-1 text-2sm font-extrabold leading-tight transition-colors",
@@ -322,7 +394,10 @@ export default function TripsHistoryPanel({
             </button>
             <button
               type="button"
-              onClick={() => setMode("vehicle")}
+              onClick={() => {
+                setMode("vehicle");
+                setSelectedBrigade("all");
+              }}
               aria-pressed={mode === "vehicle"}
               className={cn(
                 "ctl-h-8 items-center flex-1 rounded-lg px-3 py-1 text-2sm font-extrabold leading-tight transition-colors",
@@ -395,31 +470,93 @@ export default function TripsHistoryPanel({
             </div>
           ) : (
             <div className="shrink-0 rounded-xl border border-line bg-surface p-3">
-              <div className="flex items-center justify-center gap-1.5 text-2sm font-extrabold text-ink">
-                <BusFront className="h-4 w-4 text-brand-ink" />
-                Pojazdy ({vehicles.length})
+              <div className="flex items-center justify-between gap-1.5 text-2sm font-extrabold text-ink">
+                <span className="flex items-center gap-1.5">
+                  <BusFront className="h-4 w-4 text-brand-ink" />
+                  Pojazdy ({filteredVehicles.length}
+                  {filteredVehicles.length !== vehicles.length ? ` z ${vehicles.length}` : ""})
+                </span>
               </div>
-              <div className="mt-3 grid grid-cols-3 gap-1.5 sm:grid-cols-4">
-                {vehicles.map((veh) => (
-                  <button
-                    key={veh}
-                    type="button"
-                    onClick={() => {
-                      setSelectedKey(veh);
-                      setSelectedBrigade("all");
-                    }}
-                    className="metric ctl-h-9 items-center rounded-lg border border-line bg-raised px-2 py-1.5 text-2sm font-extrabold leading-tight text-ink transition-colors hover:border-brand hover:bg-brand-soft/60 hover:text-brand-ink"
-                  >
-                    #{veh}
-                  </button>
-                ))}
-              </div>
+
+              {/* Wyszukiwarka pojazdu */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const trimmed = vehicleSearch.trim();
+                  if (filteredVehicles.length === 1) {
+                    setSelectedKey(filteredVehicles[0]);
+                    setSelectedBrigade("all");
+                  } else if (vehicles.includes(trimmed)) {
+                    setSelectedKey(trimmed);
+                    setSelectedBrigade("all");
+                  }
+                }}
+                className="mt-2.5"
+              >
+                <div className="relative flex items-center">
+                  <Search className="pointer-events-none absolute left-3 h-4 w-4 text-mute" />
+                  <input
+                    type="search"
+                    data-testid="history-vehicle-search"
+                    inputMode="numeric"
+                    placeholder="Wyszukaj numer pojazdu (np. 10, 24)…"
+                    value={vehicleSearch}
+                    onChange={(e) => setVehicleSearch(e.target.value)}
+                    className="ctl-h-9 w-full rounded-xl border border-line bg-surface pl-9 pr-8 text-2sm font-bold text-ink placeholder:text-mute focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
+                    aria-label="Wyszukaj numer pojazdu"
+                  />
+                  {vehicleSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setVehicleSearch("")}
+                      aria-label="Wyczyść wyszukiwanie"
+                      className="absolute right-2.5 grid h-6 w-6 place-items-center rounded-md text-mute hover:bg-soft hover:text-ink"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </form>
+
+              {filteredVehicles.length === 0 ? (
+                <div className="mt-3 rounded-lg bg-soft p-4 text-center text-tiny text-mute">
+                  Brak pojazdów pasujących do „{vehicleSearch}”.
+                  <div className="mt-2">
+                    <button
+                      type="button"
+                      onClick={() => setVehicleSearch("")}
+                      className="rounded-md border border-line bg-surface px-2.5 py-1 font-bold text-brand-ink hover:bg-soft"
+                    >
+                      Pokaż wszystkie pojazdy
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className="mt-3 grid grid-cols-3 gap-1.5 sm:grid-cols-4"
+                  data-testid="history-vehicles-grid"
+                >
+                  {filteredVehicles.map((veh) => (
+                    <button
+                      key={veh}
+                      type="button"
+                      onClick={() => {
+                        setSelectedKey(veh);
+                        setSelectedBrigade("all");
+                      }}
+                      className="metric ctl-h-9 items-center rounded-lg border border-line bg-raised px-2 py-1.5 text-2sm font-extrabold leading-tight text-ink transition-colors hover:border-brand hover:bg-brand-soft/60 hover:text-brand-ink"
+                    >
+                      #{veh}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </>
-      ) : (
+      ) : mode === "line" ? (
         <>
-          {/* Nagłówek wybranej linii / pojazdu */}
+          {/* Nagłówek wybranej linii */}
           <div className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-line bg-surface p-2.5">
             <button
               type="button"
@@ -434,13 +571,13 @@ export default function TripsHistoryPanel({
             </button>
             <div className="min-w-0 flex-1 text-center">
               <span className="metric inline-flex ctl-h-6 items-center rounded-md bg-brand px-2 py-0.5 text-2sm font-extrabold text-on-brand">
-                {mode === "line" ? `Linia ${selectedKey}` : `Pojazd #${selectedKey}`}
+                Linia {selectedKey}
               </span>
             </div>
             {onOpenAnalytics && (
               <button
                 type="button"
-                onClick={() => onOpenAnalytics(mode === "line" ? selectedKey : undefined)}
+                onClick={() => onOpenAnalytics(selectedKey)}
                 className="ctl-h-8 items-center rounded-lg border border-line px-2.5 py-1 text-tiny font-extrabold text-brand-ink hover:bg-brand-soft/50"
               >
                 Analityka
@@ -496,7 +633,7 @@ export default function TripsHistoryPanel({
           </div>
 
           {/* Filtr brygad */}
-          {brigades.length > 0 && (
+          {lineBrigades.length > 0 && (
             <div className="no-scrollbar flex shrink-0 gap-1 overflow-x-auto">
               <button
                 type="button"
@@ -511,7 +648,7 @@ export default function TripsHistoryPanel({
               >
                 Wszystkie brygady
               </button>
-              {brigades.map((b) => (
+              {lineBrigades.map((b) => (
                 <button
                   key={b}
                   type="button"
@@ -530,16 +667,19 @@ export default function TripsHistoryPanel({
             </div>
           )}
 
-          {tripsForSelection.length > 0 && (
+          {lineTrips.length > 0 && (
             <div
               className="rounded-xl border border-line bg-surface p-3 text-2sm text-mute"
               data-testid="history-selection-summary"
             >
-              {visibleTrips.length} zapisów ·{" "}
-              {new Set(visibleTrips.map((trip) => trip.vehicleId).filter(Boolean)).size} pojazdów ·{" "}
+              {visibleLineTrips.length} zapisów ·{" "}
+              {new Set(visibleLineTrips.map((trip) => trip.vehicleId).filter(Boolean)).size}{" "}
+              pojazdów ·{" "}
               {
                 new Set(
-                  visibleTrips.map((trip) => trip.brigade).filter((duty) => duty && duty !== "—"),
+                  visibleLineTrips
+                    .map((trip) => trip.brigade)
+                    .filter((duty) => duty && duty !== "—"),
                 ).size
               }{" "}
               zgłoszonych brygad
@@ -548,14 +688,14 @@ export default function TripsHistoryPanel({
                   className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2"
                   data-testid="history-brigade-vehicles"
                 >
-                  {brigadeVehicles.map(({ duty, vehicles }) => (
+                  {brigadeVehicles.map(({ duty, vehicles: vehList }) => (
                     <div
                       key={duty}
                       className="flex min-w-0 flex-wrap items-center gap-1.5"
                       data-testid="history-brigade-vehicle-group"
                     >
                       <span className="metric text-body font-bold text-ink-soft">{duty}</span>
-                      {vehicles.map((vehicle) => (
+                      {vehList.map((vehicle) => (
                         <span
                           key={vehicle}
                           className="metric inline-flex items-center gap-1 rounded-full bg-raised px-2 py-1 text-sm2 font-bold text-ink"
@@ -572,14 +712,14 @@ export default function TripsHistoryPanel({
             </div>
           )}
 
-          {/* Lista kursów */}
-          {visibleTrips.length === 0 ? (
+          {/* Lista kursów dla linii */}
+          {visibleLineTrips.length === 0 ? (
             <div className="rounded-xl border border-line bg-surface p-5 text-center text-2sm text-mute">
               Brak kursów z danymi o trasie dla wybranego dnia ({selectedDate}).
             </div>
           ) : (
             <div className="flex shrink-0 flex-col gap-2">
-              {visibleTrips.map((trip) => (
+              {visibleLineTrips.map((trip) => (
                 <button
                   type="button"
                   key={trip.id}
@@ -640,7 +780,6 @@ export default function TripsHistoryPanel({
                   <p className="mt-2 text-tiny text-mute">
                     Ostatni odczyt:{" "}
                     {trip.lastDelayMin == null ? (
-                      // Linia 30 nie podaje opóźnienia w źródle — kurs jest, pomiaru nie ma.
                       <span className="font-bold text-mute">brak danych o opóźnieniu</span>
                     ) : (
                       <span className={cn("font-bold", delayTone(trip.lastDelayMin))}>
@@ -650,6 +789,214 @@ export default function TripsHistoryPanel({
                     )}
                   </p>
                 </button>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {/* Nagłówek wybranego pojazdu */}
+          <div className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-line bg-surface p-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedKey(null);
+                setSelectedBrigade("all");
+              }}
+              className="inline-flex ctl-h-8 items-center gap-1 rounded-lg bg-raised px-2.5 py-1 text-2sm font-bold text-ink hover:bg-soft"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Lista
+            </button>
+            <div className="min-w-0 flex-1 text-center">
+              <span className="metric inline-flex ctl-h-6 items-center gap-1 rounded-md bg-brand px-2 py-0.5 text-2sm font-extrabold text-on-brand">
+                <BusFront className="h-3.5 w-3.5" /> Pojazd #{selectedKey}
+              </span>
+            </div>
+            {onOpenAnalytics && (
+              <button
+                type="button"
+                onClick={() => onOpenAnalytics(undefined)}
+                className="ctl-h-8 items-center rounded-lg border border-line px-2.5 py-1 text-tiny font-extrabold text-brand-ink hover:bg-brand-soft/50"
+              >
+                Analityka
+              </button>
+            )}
+          </div>
+
+          {/* Podsumowanie historii pojazdu */}
+          <div
+            className="rounded-xl border border-line bg-surface p-3 text-2sm text-mute"
+            data-testid="history-selection-summary"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-1 text-ink">
+              <span className="text-body font-extrabold">
+                {allVehicleTrips.length}{" "}
+                {allVehicleTrips.length === 1
+                  ? "kurs"
+                  : allVehicleTrips.length < 5
+                    ? "kursy"
+                    : "kursów"}{" "}
+                w historii (do 30 dni)
+              </span>
+              <span className="text-tiny font-bold text-mute">
+                {vehicleTripsByDate.length}{" "}
+                {vehicleTripsByDate.length === 1 ? "dzień aktywności" : "dni aktywności"}
+              </span>
+            </div>
+            {vehicleLines.length > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-tiny">
+                <span className="font-semibold text-ink-soft">Obsłużone linie:</span>
+                {vehicleLines.map((line) => (
+                  <span
+                    key={line}
+                    className="metric rounded-md bg-brand px-1.5 py-0.5 text-2xs font-extrabold text-on-brand"
+                  >
+                    {line}
+                  </span>
+                ))}
+              </div>
+            )}
+            <p className="mt-2 text-tiny">Godziny to odczyty GPS, nie potwierdzenie odjazdów.</p>
+          </div>
+
+          {/* Filtr linii dla wybranego pojazdu */}
+          {vehicleLines.length > 1 && (
+            <div className="no-scrollbar flex shrink-0 gap-1 overflow-x-auto">
+              <button
+                type="button"
+                onClick={() => setSelectedBrigade("all")}
+                aria-pressed={selectedBrigade === "all"}
+                className={cn(
+                  "ctl-h-7 items-center shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
+                  selectedBrigade === "all"
+                    ? "bg-brand text-on-brand"
+                    : "border border-line bg-surface text-ink-soft hover:bg-raised",
+                )}
+              >
+                Wszystkie linie ({allVehicleTrips.length})
+              </button>
+              {vehicleLines.map((line) => {
+                const count = allVehicleTrips.filter((t) => t.line === line).length;
+                return (
+                  <button
+                    key={line}
+                    type="button"
+                    onClick={() => setSelectedBrigade(line)}
+                    aria-pressed={selectedBrigade === line}
+                    className={cn(
+                      "metric ctl-h-7 items-center shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
+                      selectedBrigade === line
+                        ? "bg-brand text-on-brand"
+                        : "border border-line bg-surface text-ink-soft hover:bg-raised",
+                    )}
+                  >
+                    Linia {line} ({count})
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Wszystkie kursy pojazdu pogrupowane dniami */}
+          {vehicleTripsByDate.length === 0 ? (
+            <div className="rounded-xl border border-line bg-surface p-5 text-center text-2sm text-mute">
+              Brak zapisanych kursów dla pojazdu #{selectedKey}.
+            </div>
+          ) : (
+            <div className="flex shrink-0 flex-col gap-4" data-testid="history-vehicle-date-groups">
+              {vehicleTripsByDate.map(({ dateId, trips }) => (
+                <section key={dateId} className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between border-b border-line/45 pb-1 text-2sm font-extrabold text-ink">
+                    <span className="flex items-center gap-1.5">
+                      <Calendar className="h-4 w-4 text-brand-ink" />
+                      {formatDateGroupTitle(dateId, todayId)}
+                    </span>
+                    <span className="metric text-tiny font-bold text-mute">
+                      {trips.length}{" "}
+                      {trips.length === 1 ? "kurs" : trips.length < 5 ? "kursy" : "kursów"}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {trips.map((trip) => (
+                      <button
+                        type="button"
+                        key={trip.id}
+                        onClick={() => setSelectedTrip(trip)}
+                        className="w-full rounded-xl border border-line bg-surface p-3 text-left hover:bg-soft"
+                        data-testid="history-trip-card"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand">
+                            <BusFront className="h-4 w-4" />
+                          </span>
+                          <span className="metric shrink-0 rounded-md bg-brand px-2 py-1 text-tiny font-extrabold text-on-brand">
+                            {trip.line}
+                            {trip.brigade && trip.brigade !== "—" ? ` · ${trip.brigade}` : ""}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-2sm font-extrabold text-ink">
+                            {hasHistoryTripText(trip.destination) ? trip.destination : "—"}
+                          </span>
+                          <span className="metric shrink-0 rounded-full bg-raised px-2 py-1 text-tiny font-bold text-ink-soft">
+                            #{trip.vehicleId}
+                          </span>
+                        </div>
+                        {(hasHistoryTripText(trip.firstStop) ||
+                          hasHistoryTripText(trip.lastStop)) && (
+                          <div
+                            className="relative ml-2 mt-2 text-sm2 text-ink-soft"
+                            data-testid="history-trip-route"
+                          >
+                            {[
+                              { name: trip.firstStop, time: trip.firstSeenMs, key: "first" },
+                              { name: trip.lastStop, time: trip.lastSeenMs, key: "last" },
+                            ]
+                              .filter((stop) => hasHistoryTripText(stop.name))
+                              .map((stop) => (
+                                <div
+                                  key={stop.key}
+                                  className="relative flex ctl-h-6 items-center gap-2"
+                                >
+                                  {hasHistoryTripText(trip.firstStop) &&
+                                    hasHistoryTripText(trip.lastStop) && (
+                                      <span
+                                        aria-hidden="true"
+                                        data-testid="history-trip-connector"
+                                        className={cn(
+                                          "absolute left-[5px] w-0.5 bg-brand",
+                                          stop.key === "first"
+                                            ? "top-1/2 bottom-0"
+                                            : "top-0 bottom-1/2",
+                                        )}
+                                      />
+                                    )}
+                                  <span
+                                    aria-hidden="true"
+                                    className="relative z-10 h-3 w-3 shrink-0 rounded-full border-2 border-brand bg-surface"
+                                  />
+                                  <span className="metric shrink-0 font-bold">
+                                    {formatClock(stop.time)}
+                                  </span>
+                                  <span className="min-w-0">{stop.name}</span>
+                                </div>
+                              ))}
+                          </div>
+                        )}
+                        <p className="mt-2 text-tiny text-mute">
+                          Ostatni odczyt:{" "}
+                          {trip.lastDelayMin == null ? (
+                            <span className="font-bold text-mute">brak danych o opóźnieniu</span>
+                          ) : (
+                            <span className={cn("font-bold", delayTone(trip.lastDelayMin))}>
+                              {trip.lastDelayMin > 0 ? "+" : ""}
+                              {trip.lastDelayMin} min
+                            </span>
+                          )}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </section>
               ))}
             </div>
           )}
