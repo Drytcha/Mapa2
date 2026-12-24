@@ -16,5 +16,17 @@ assert.match(map, /map\.on\("moveend zoomend", scheduleSync\)/);
 assert.match(css, /\[data-zoom-tier="city"\] \.leaflet-stops-pane,[\s\S]*?visibility: hidden/);
 assert.match(css, /input\[data-search-field\]/);
 const markerCss = css.slice(css.indexOf(".live-bus-wrap {"), css.indexOf("/* Numer przystanku"));
-assert.doesNotMatch(markerCss, /box-shadow|drop-shadow|animation:/);
+assert.doesNotMatch(markerCss, /box-shadow|drop-shadow/);
+// Jedyna dopuszczalna animacja markera autobusu to przewijanie bardzo
+// długiego kierunku (marquee, tylko gdy kierunek jest włączony i znany)
+// oraz jej wyłączenie przy prefers-reduced-motion. Inne animacje rysowałyby
+// się na każdym markerze floty i zjadały wydajność mapy.
+const markerAnimations = markerCss.match(/animation:\s*[^;]+;/g) ?? [];
+assert.ok(
+  markerAnimations.every(
+    (declaration) =>
+      declaration.includes("live-bus-marquee") || /animation:\s*none/.test(declaration),
+  ),
+  `nieoczekiwane animacje markera autobusu: ${markerAnimations.join(" ")}`,
+);
 console.log("OK: przystanki znikają przy oddaleniu i wracają od zoom 14.5, bez kropek canvasu");

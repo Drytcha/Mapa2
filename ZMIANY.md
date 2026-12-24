@@ -24,7 +24,9 @@ statusu bez prędkości, ukrytego kierunku (nadal w dymku) i liczby rzędów
 w `test-live-bus-route.ts`; domyślny `busDirection: false`, migracja zapisu
 v3 i zapis/wczyt `true` w `test-stop-visibility.ts`; liczba przełączników
 w ustawieniach autobusu (5) i patch `{ busDirection: true }` po kliknięciu
-w `test-sidebar-mobile.tsx`.
+w `test-sidebar-mobile.tsx`; strażnik wydajności markera w
+`test-stop-canvas-layer.ts` dopuszcza już tylko animację marquee długiego
+kierunku (wcześniej blanketowo odrzucał każde `animation:` i oblał CI).
 
 ## 0af. Kierunek w etykiecie autobusu cały widoczny, długie nazwy się przewijają (12/24)
 
