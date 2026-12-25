@@ -126,7 +126,8 @@ CREATE TABLE IF NOT EXISTS staff_users (
   display_name TEXT,
   active INTEGER NOT NULL DEFAULT 1,
   created_at_ms INTEGER NOT NULL,
-  last_login_ms INTEGER
+  last_login_ms INTEGER,
+  settings_json TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_staff_users_username ON staff_users (username);
 CREATE INDEX IF NOT EXISTS idx_staff_users_email ON staff_users (email);

@@ -44,6 +44,8 @@ import {
   createStaffUser,
   updateStaffUser,
   deleteStaffUser,
+  getUserSettings,
+  saveUserSettings,
   normalizeStaffRole,
   type StaffRole,
 } from "./auth";
@@ -2132,7 +2134,8 @@ async function ensureStaffTables(db: D1Database): Promise<void> {
         display_name TEXT,
         active INTEGER NOT NULL DEFAULT 1,
         created_at_ms INTEGER NOT NULL,
-        last_login_ms INTEGER
+        last_login_ms INTEGER,
+        settings_json TEXT
       )`),
       db.prepare(`CREATE INDEX IF NOT EXISTS idx_staff_users_username ON staff_users (username)`),
       db.prepare(`CREATE INDEX IF NOT EXISTS idx_staff_users_email ON staff_users (email)`),
@@ -2153,6 +2156,11 @@ async function ensureStaffTables(db: D1Database): Promise<void> {
     ]);
   } catch (error) {
     console.warn("ensureStaffTables skipped or failed", error);
+  }
+  try {
+    await db.prepare(`ALTER TABLE staff_users ADD COLUMN settings_json TEXT`).run();
+  } catch {
+    // Kolumna już istnieje
   }
 }
 
@@ -2257,6 +2265,43 @@ async function handleAuthRequest(request: Request, env: Env, url: URL): Promise<
     });
   }
 
+  // ── Ustawienia i ulubione użytkownika (synchronizacja z kontem w D1) ──
+  if (url.pathname === "/api/auth/settings") {
+    const authHeader = request.headers.get("Authorization") ?? "";
+    const token = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7)
+      : (request.headers.get("x-staff-token") ?? "");
+    const session = await verifyStaffSession(db, token);
+    if (!session) {
+      return Response.json(
+        { ok: false, error: "Wymagane logowanie do synchronizacji ustawień." },
+        { status: 401, headers: authHeaders },
+      );
+    }
+
+    if (request.method === "GET") {
+      const settings = (await getUserSettings(db, session.userId)) || session.settings || {};
+      return Response.json({ ok: true, settings }, { headers: authHeaders });
+    }
+
+    if (request.method === "PUT" || request.method === "POST" || request.method === "PATCH") {
+      const body = ((await request.json().catch(() => ({}))) || {}) as {
+        settings?: Record<string, unknown>;
+        [key: string]: unknown;
+      };
+      const incoming =
+        body.settings && typeof body.settings === "object" ? body.settings : { ...body };
+      delete incoming.settings;
+
+      const current = (await getUserSettings(db, session.userId)) || {};
+      const merged = { ...current, ...incoming };
+      const saved = await saveUserSettings(db, session.userId, merged);
+      return Response.json(
+        { ok: saved, settings: merged },
+        { status: saved ? 200 : 500, headers: authHeaders },
+      );
+    }
+  }
   // ── Zarządzanie kontami użytkowników (tylko administrator) ──
   if (url.pathname === "/api/auth/users" || url.pathname.startsWith("/api/auth/users/")) {
     const authHeader = request.headers.get("Authorization") ?? "";

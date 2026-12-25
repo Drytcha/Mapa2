@@ -141,6 +141,7 @@ import {
   type FavoriteLineItem,
   type FavoriteBusSighting,
 } from "@/lib/favorites";
+import { getStoredStaffSession, onUserSettingsSynced, queueUserSettingsSync } from "@/lib/auth";
 import PerfHud from "@/components/PerfHud";
 import {
   formatWarsawClock,
@@ -514,6 +515,35 @@ function MapPlanerWorkspace() {
   const [plannerLoginOpen, setPlannerLoginOpen] = useState(false);
   const [userAccountsOpen, setUserAccountsOpen] = useState(false);
 
+  // Synchronizacja ustawień i ulubionych z kontem użytkownika w chmurze D1
+  useEffect(() => {
+    return onUserSettingsSynced((settings) => {
+      if (Array.isArray(settings.favoriteBuses)) {
+        setFavoriteBuses(settings.favoriteBuses);
+        saveFavoriteBuses(settings.favoriteBuses);
+      }
+      if (Array.isArray(settings.favoriteLines)) {
+        setFavoriteLines(settings.favoriteLines);
+        saveFavoriteLines(settings.favoriteLines);
+      }
+      if (Array.isArray(settings.favoriteStops)) {
+        setFavoriteStops(settings.favoriteStops);
+        writeStorageJson(FAVORITE_STOPS_STORAGE_KEY, settings.favoriteStops);
+      }
+      if (settings.visibility && typeof settings.visibility === "object") {
+        rolePreferenceActions.updateVisibility(settings.visibility);
+      }
+      if (settings.theme === "light" || settings.theme === "dark") {
+        if (theme !== settings.theme) {
+          rolePreferenceActions.toggleTheme();
+        }
+      }
+      if (settings.mapStyle) {
+        setMapStyle(settings.mapStyle);
+      }
+    });
+  }, [theme, setMapStyle]);
+
   // Keep self-contained panels in the URL, including reload and browser back/forward.
   useEffect(() => {
     const base = import.meta.env.BASE_URL;
@@ -637,11 +667,12 @@ function MapPlanerWorkspace() {
         : [...favoriteStops, { ...stop, lines: [...stop.lines] }].slice(-100);
       setFavoriteStops(next);
       const saved = writeStorageJson(FAVORITE_STOPS_STORAGE_KEY, next);
+      queueUserSettingsSync({ favoriteStops: next });
       showToast(
         wasFavorite
           ? "Usunięto przystanek z ulubionych."
           : saved
-            ? "Dodano przystanek do ulubionych. Zapisano go na tym urządzeniu."
+            ? "Dodano przystanek do ulubionych. Zapisano w chmurze i na tym urządzeniu."
             : "Dodano do ulubionych na czas tej sesji; zapis lokalny jest niedostępny.",
       );
     },
@@ -672,11 +703,12 @@ function MapPlanerWorkspace() {
           ].slice(-100);
       setFavoriteBuses(next);
       const saved = saveFavoriteBuses(next);
+      queueUserSettingsSync({ favoriteBuses: next });
       showToast(
         wasFavorite
           ? "Usunięto autobus z ulubionych."
           : saved
-            ? "Dodano autobus do ulubionych — ma serduszko na mapie."
+            ? "Dodano autobus do ulubionych — zsynchronizowano z kontem."
             : "Nie udało się zapisać ulubionego autobusu lokalnie.",
       );
     },
@@ -687,6 +719,7 @@ function MapPlanerWorkspace() {
       const next = favoriteBuses.filter((item) => item.vehicleId !== bus.vehicleId);
       setFavoriteBuses(next);
       saveFavoriteBuses(next);
+      queueUserSettingsSync({ favoriteBuses: next });
       showToast(`Usunięto autobus ${bus.vehicleId} z ulubionych.`);
     },
     [favoriteBuses, showToast],
@@ -699,11 +732,12 @@ function MapPlanerWorkspace() {
         : [...favoriteLines, line].slice(-100);
       setFavoriteLines(next);
       const saved = saveFavoriteLines(next);
+      queueUserSettingsSync({ favoriteLines: next });
       showToast(
         wasFavorite
           ? `Usunięto linię ${line.shortName} z ulubionych.`
           : saved
-            ? `Dodano linię ${line.shortName} do ulubionych.`
+            ? `Dodano linię ${line.shortName} do ulubionych — zsynchronizowano z kontem.`
             : `Nie udało się zapisać ulubionej linii ${line.shortName}.`,
       );
     },
@@ -836,6 +870,7 @@ function MapPlanerWorkspace() {
       const next = toggleFavoriteBusNotify(favoriteBuses, vehicleId);
       setFavoriteBuses(next);
       saveFavoriteBuses(next);
+      queueUserSettingsSync({ favoriteBuses: next });
       if (willEnable) {
         void requestBusNotificationPermission();
         showToast(
@@ -856,6 +891,7 @@ function MapPlanerWorkspace() {
       const next = addCustomFavoriteBus(favoriteBuses, trimmed, true);
       setFavoriteBuses(next);
       saveFavoriteBuses(next);
+      queueUserSettingsSync({ favoriteBuses: next });
       void requestBusNotificationPermission();
       showToast(
         live
@@ -3116,6 +3152,7 @@ function MapPlanerWorkspace() {
         return;
       }
       rolePreferenceActions.updateVisibility(patch);
+      queueUserSettingsSync({ visibility: patch });
     },
     [activeRoute, showToast],
   );
@@ -4363,6 +4400,18 @@ function MapPlanerWorkspace() {
             onSuccessPlannerLogin={(matchedRole) => {
               setPlannerLoginOpen(false);
               handleRoleChange(matchedRole);
+              const session = getStoredStaffSession();
+              if (
+                session?.token &&
+                (!session.settings || Object.keys(session.settings).length === 0)
+              ) {
+                queueUserSettingsSync({
+                  favoriteBuses,
+                  favoriteLines,
+                  favoriteStops,
+                  visibility: sidebarVisibility,
+                });
+              }
             }}
             userAccountsOpen={userAccountsOpen}
             onCloseUserAccounts={() => setUserAccountsOpen(false)}

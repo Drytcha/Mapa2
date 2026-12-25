@@ -71,6 +71,7 @@ assert.equal(
 interface UserRow {
   id: string;
   username: string;
+  email?: string | null;
   password_hash: string;
   salt: string;
   role: string;
@@ -78,6 +79,7 @@ interface UserRow {
   active: number;
   created_at_ms: number;
   last_login_ms: number | null;
+  settings_json?: string | null;
 }
 
 interface SessionRow {
@@ -106,6 +108,11 @@ function createMockD1() {
           if (/SELECT COUNT\(\*\)/i.test(query)) {
             return { count: users.length } as T;
           }
+          if (/SELECT settings_json FROM staff_users WHERE id = \?/i.test(query)) {
+            const id = String(boundParams[0]);
+            const u = users.find((x) => x.id === id);
+            return (u ? { settings_json: u.settings_json ?? null } : null) as T;
+          }
           if (/SELECT id, username, password_hash, salt, role/i.test(query)) {
             if (/WHERE lower\(username\) = \?/i.test(query)) {
               const u = String(boundParams[0]).toLowerCase();
@@ -125,11 +132,26 @@ function createMockD1() {
             if (!s) return null;
             const u = users.find((x) => x.id === s.user_id && x.active === 1);
             if (!u) return null;
-            return { ...s } as T;
+            return { ...s, settings_json: u.settings_json ?? null } as T;
           }
           return null;
         },
+        async all<T>(): Promise<{ results: T[] }> {
+          if (/FROM staff_users/i.test(query)) {
+            return { results: users.map((u) => ({ ...u })) as unknown as T[] };
+          }
+          return { results: [] };
+        },
         async run() {
+          if (/ALTER TABLE staff_users/i.test(query)) {
+            return { meta: { changes: 0 } };
+          }
+          if (/UPDATE staff_users SET settings_json = \? WHERE id = \?/i.test(query)) {
+            const [jsonStr, id] = boundParams as [string, string];
+            const u = users.find((x) => x.id === id);
+            if (u) u.settings_json = jsonStr;
+            return { meta: { changes: 1 } };
+          }
           if (
             /INSERT OR IGNORE INTO staff_users/i.test(query) ||
             /INSERT INTO staff_users/i.test(query)
@@ -147,6 +169,7 @@ function createMockD1() {
                 active: active ?? 1,
                 created_at_ms,
                 last_login_ms: null,
+                settings_json: null,
               });
             }
             return { meta: { changes: 1 } };
@@ -425,4 +448,105 @@ const offlineLogin = await loginStaff("admin", "mapa2admin");
 assert.equal(offlineLogin.ok, true);
 assert.equal(offlineLogin.role, "administrator");
 
-console.log("Wszystkie testy modułu uwierzytelniania przeszły pomyślnie!");
+// ── 5. Testy synchronizacji ulubionych i ustawień użytkownika w chmurze ───────
+
+const loginForSet = await worker.fetch(
+  new Request("https://mapa2.xdrytcha.workers.dev/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "admin", password: "mapa2admin" }),
+  }),
+  env,
+);
+const adminTokenForSet = ((await loginForSet.json()) as { token: string }).token;
+
+// PUT /api/auth/settings — zapisz ulubione autobusy, linie i motyw
+const putSettingsRes = await worker.fetch(
+  new Request("https://mapa2.xdrytcha.workers.dev/api/auth/settings", {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${adminTokenForSet}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      favoriteBuses: [
+        {
+          vehicleId: "123",
+          routeName: "C",
+          operatorName: "MZUK",
+          lat: 50.7,
+          lon: 16.2,
+          lastSeen: Date.now(),
+        },
+      ],
+      favoriteLines: [{ shortName: "C", longName: "Podzamcze - Sobięcin", color: "#e11d48" }],
+      favoriteStops: [
+        {
+          id: "stop-1",
+          name: "Plac Grunwaldzki",
+          lat: 50.76,
+          lon: 16.28,
+          lines: ["C", "2"],
+        },
+      ],
+      theme: "dark",
+    }),
+  }),
+  env,
+);
+assert.equal(putSettingsRes.status, 200);
+const putSettingsJson = (await putSettingsRes.json()) as {
+  ok: boolean;
+  settings: {
+    favoriteBuses: unknown[];
+    favoriteLines: { shortName: string }[];
+    favoriteStops: { id: string }[];
+    theme: string;
+  };
+};
+assert.equal(putSettingsJson.ok, true);
+assert.equal(putSettingsJson.settings.theme, "dark");
+assert.equal(putSettingsJson.settings.favoriteBuses.length, 1);
+assert.equal(putSettingsJson.settings.favoriteLines[0].shortName, "C");
+assert.equal(putSettingsJson.settings.favoriteStops[0].id, "stop-1");
+
+// GET /api/auth/settings — pobierz zapisane ustawienia
+const getSettingsRes = await worker.fetch(
+  new Request("https://mapa2.xdrytcha.workers.dev/api/auth/settings", {
+    method: "GET",
+    headers: { Authorization: `Bearer ${adminTokenForSet}` },
+  }),
+  env,
+);
+assert.equal(getSettingsRes.status, 200);
+const getSettingsJson = (await getSettingsRes.json()) as {
+  ok: boolean;
+  settings: {
+    theme: string;
+    favoriteLines: { shortName: string }[];
+    favoriteStops: { id: string }[];
+  };
+};
+assert.equal(getSettingsJson.ok, true);
+assert.equal(getSettingsJson.settings.theme, "dark");
+assert.equal(getSettingsJson.settings.favoriteLines[0].shortName, "C");
+assert.equal(getSettingsJson.settings.favoriteStops[0].id, "stop-1");
+
+// Weryfikacja sesji również zawiera zaktualizowane ustawienia
+const verifyWithSettingsRes = await worker.fetch(
+  new Request("https://mapa2.xdrytcha.workers.dev/api/auth/verify", {
+    method: "GET",
+    headers: { Authorization: `Bearer ${adminTokenForSet}` },
+  }),
+  env,
+);
+assert.equal(verifyWithSettingsRes.status, 200);
+const verifyWithSettingsJson = (await verifyWithSettingsRes.json()) as {
+  ok: boolean;
+  session?: { settings?: { theme: string; favoriteLines: { shortName: string }[] } };
+};
+assert.equal(verifyWithSettingsJson.ok, true);
+assert.equal(verifyWithSettingsJson.session?.settings?.theme, "dark");
+assert.equal(verifyWithSettingsJson.session?.settings?.favoriteLines[0].shortName, "C");
+
+console.log("Wszystkie testy modułu uwierzytelniania i synchronizacji przeszły pomyślnie!");
