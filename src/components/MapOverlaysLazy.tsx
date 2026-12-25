@@ -393,10 +393,13 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   onSelectBus,
   onSelectStop,
   isPlanner = false,
+  isAdministrator = false,
   hideSearch = false,
 }: {
   /** Planista widzi szczegóły dopasowania brygad; podróżny tylko wynik. */
   isPlanner?: boolean;
+  /** Tylko administrator widzi, skąd pochodzą pozycje GPS (chip „Źródło”). */
+  isAdministrator?: boolean;
   /** Ukryj duplikat wyszukiwarki, gdy MapQuickBar jest już widoczny powyżej. */
   hideSearch?: boolean;
   showLiveBuses: boolean;
@@ -408,7 +411,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   liveTraffic: LiveTrafficSummary | null;
   liveLoading?: boolean;
   onRefreshLive: () => void;
-  /** Źródło bieżącego snapshotu floty (zbiorkom / ODT) — chip w panelu. */
+  /** Źródło bieżącego snapshotu floty (zbiorkom / ODT) — chip w panelu, tylko dla administratora. */
   liveSource?: string | null;
   onSelectBus: (bus: LiveBusVehicle) => void;
   onSelectStop?: (stop: BusStop) => void;
@@ -513,7 +516,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
               </button>
             </div>
 
-            {liveSource && (
+            {isAdministrator && liveSource && (
               <p
                 className="px-0.5 text-mini text-mute"
                 title={`Źródło pozycji GPS: ${liveSource}`}
