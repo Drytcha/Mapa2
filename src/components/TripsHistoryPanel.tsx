@@ -375,7 +375,7 @@ export default function TripsHistoryPanel({
       ) : !selectedKey ? (
         <>
           {/* Przełącznik Wg linii / Wg pojazdu */}
-          <div className="flex shrink-0 items-center justify-center gap-1 rounded-xl border border-line bg-surface p-1">
+          <div className="flex shrink-0 items-center justify-center gap-1 rounded-2xl border border-line/70 bg-surface p-1">
             <button
               type="button"
               onClick={() => {
@@ -384,7 +384,7 @@ export default function TripsHistoryPanel({
               }}
               aria-pressed={mode === "line"}
               className={cn(
-                "ctl-h-8 items-center flex-1 rounded-lg px-3 py-1 text-2sm font-extrabold leading-tight transition-colors",
+                "ctl-h-8 flex-1 items-center justify-center rounded-full px-3 py-1 text-2sm font-extrabold leading-tight transition-colors",
                 mode === "line"
                   ? "bg-brand text-on-brand shadow-xs"
                   : "text-mute hover:bg-soft hover:text-ink",
@@ -400,7 +400,7 @@ export default function TripsHistoryPanel({
               }}
               aria-pressed={mode === "vehicle"}
               className={cn(
-                "ctl-h-8 items-center flex-1 rounded-lg px-3 py-1 text-2sm font-extrabold leading-tight transition-colors",
+                "ctl-h-8 flex-1 items-center justify-center rounded-full px-3 py-1 text-2sm font-extrabold leading-tight transition-colors",
                 mode === "vehicle"
                   ? "bg-brand text-on-brand shadow-xs"
                   : "text-mute hover:bg-soft hover:text-ink",
@@ -434,13 +434,13 @@ export default function TripsHistoryPanel({
             </div>
           )}
           {visibleRecords.length === 0 ? (
-            <div className="rounded-xl border border-line bg-surface p-5 text-center">
+            <div className="rounded-2xl border border-line/70 bg-surface p-5 text-center">
               <History className="mx-auto h-7 w-7 text-mute/60" />
               <p className="mt-2 text-2sm font-bold text-ink">Brak danych.</p>
             </div>
           ) : mode === "line" ? (
-            <div className="shrink-0 rounded-xl border border-line bg-surface p-3">
-              <div className="flex items-center justify-center gap-1.5 text-2sm font-extrabold text-ink">
+            <div className="shrink-0 rounded-2xl border border-line/70 bg-surface p-3">
+              <div className="flex items-center justify-center gap-1.5 text-lg2 font-extrabold text-ink">
                 <BusFront className="h-4 w-4 text-brand-ink" />
                 Autobusy ({lines.length} linii)
               </div>
@@ -461,8 +461,8 @@ export default function TripsHistoryPanel({
               </div>
             </div>
           ) : (
-            <div className="shrink-0 rounded-xl border border-line bg-surface p-3">
-              <div className="flex items-center justify-between gap-1.5 text-2sm font-extrabold text-ink">
+            <div className="shrink-0 rounded-2xl border border-line/70 bg-surface p-3">
+              <div className="flex items-center justify-between gap-1.5 text-lg2 font-extrabold text-ink">
                 <span className="flex items-center gap-1.5">
                   <BusFront className="h-4 w-4 text-brand-ink" />
                   Pojazdy ({filteredVehicles.length}
@@ -494,7 +494,7 @@ export default function TripsHistoryPanel({
                     placeholder="Wyszukaj numer pojazdu (np. 10, 24)…"
                     value={vehicleSearch}
                     onChange={(e) => setVehicleSearch(e.target.value)}
-                    className="ctl-h-9 w-full rounded-xl border border-line bg-surface pl-9 pr-8 text-2sm font-bold text-ink placeholder:text-mute focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
+                    className="ctl-h-9 w-full rounded-2xl border border-line/70 bg-surface pl-9 pr-8 text-2sm font-bold text-ink placeholder:text-mute focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
                     aria-label="Wyszukaj numer pojazdu"
                   />
                   {vehicleSearch && (
@@ -549,7 +549,7 @@ export default function TripsHistoryPanel({
       ) : mode === "line" ? (
         <>
           {/* Nagłówek wybranej linii */}
-          <div className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-line bg-surface p-2.5">
+          <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border border-line/70 bg-surface p-2.5">
             <button
               type="button"
               onClick={() => {
@@ -594,8 +594,8 @@ export default function TripsHistoryPanel({
                   className={cn(
                     "flex ctl-h-10 flex-1 flex-col items-center justify-center rounded-xl border px-2 py-1 text-center leading-tight transition-colors",
                     active
-                      ? "border-brand bg-brand text-on-brand"
-                      : "border-line bg-surface text-ink hover:bg-raised",
+                      ? "border-brand bg-brand text-on-brand shadow-sm"
+                      : "border-line/70 bg-raised/60 text-ink hover:bg-soft",
                   )}
                 >
                   <span className="text-tiny font-extrabold">{chip.title}</span>
@@ -605,7 +605,7 @@ export default function TripsHistoryPanel({
                 </button>
               );
             })}
-            <label className="flex ctl-h-10 items-center gap-1 rounded-xl border border-line bg-surface px-2 py-1 text-tiny font-bold text-ink">
+            <label className="flex ctl-h-10 items-center gap-1 rounded-2xl border border-line/70 bg-surface px-2 py-1 text-tiny font-bold text-ink">
               <Calendar className="h-3.5 w-3.5 shrink-0 text-mute" />
               <input
                 type="date"
@@ -661,7 +661,7 @@ export default function TripsHistoryPanel({
 
           {lineTrips.length > 0 && (
             <div
-              className="rounded-xl border border-line bg-surface p-3 text-2sm text-mute"
+              className="rounded-2xl border border-line/70 bg-surface p-3 text-2sm text-mute"
               data-testid="history-selection-summary"
             >
               {visibleLineTrips.length} zapisów ·{" "}
@@ -706,7 +706,7 @@ export default function TripsHistoryPanel({
 
           {/* Lista kursów dla linii */}
           {visibleLineTrips.length === 0 ? (
-            <div className="rounded-xl border border-line bg-surface p-5 text-center text-2sm text-mute">
+            <div className="rounded-2xl border border-line/70 bg-surface p-5 text-center text-2sm text-mute">
               Brak kursów · {selectedDate}.
             </div>
           ) : (
@@ -716,7 +716,7 @@ export default function TripsHistoryPanel({
                   type="button"
                   key={trip.id}
                   onClick={() => setSelectedTrip(trip)}
-                  className="w-full rounded-xl border border-line bg-surface p-3 text-left hover:bg-soft"
+                  className="w-full rounded-2xl border border-line/70 bg-surface p-3 text-left hover:bg-soft"
                   data-testid="history-trip-card"
                 >
                   <div className="flex items-center gap-2">
@@ -788,7 +788,7 @@ export default function TripsHistoryPanel({
       ) : (
         <>
           {/* Nagłówek wybranego pojazdu */}
-          <div className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-line bg-surface p-2.5">
+          <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border border-line/70 bg-surface p-2.5">
             <button
               type="button"
               onClick={() => {
@@ -818,7 +818,7 @@ export default function TripsHistoryPanel({
 
           {/* Podsumowanie historii pojazdu */}
           <div
-            className="rounded-xl border border-line bg-surface p-3 text-2sm text-mute"
+            className="rounded-2xl border border-line/70 bg-surface p-3 text-2sm text-mute"
             data-testid="history-selection-summary"
           >
             <div className="flex flex-wrap items-center justify-between gap-1 text-ink">
@@ -892,7 +892,7 @@ export default function TripsHistoryPanel({
 
           {/* Wszystkie kursy pojazdu pogrupowane dniami */}
           {vehicleTripsByDate.length === 0 ? (
-            <div className="rounded-xl border border-line bg-surface p-5 text-center text-2sm text-mute">
+            <div className="rounded-2xl border border-line/70 bg-surface p-5 text-center text-2sm text-mute">
               Brak kursów pojazdu #{selectedKey}.
             </div>
           ) : (
@@ -915,7 +915,7 @@ export default function TripsHistoryPanel({
                         type="button"
                         key={trip.id}
                         onClick={() => setSelectedTrip(trip)}
-                        className="w-full rounded-xl border border-line bg-surface p-3 text-left hover:bg-soft"
+                        className="w-full rounded-2xl border border-line/70 bg-surface p-3 text-left hover:bg-soft"
                         data-testid="history-trip-card"
                       >
                         <div className="flex items-center gap-2">

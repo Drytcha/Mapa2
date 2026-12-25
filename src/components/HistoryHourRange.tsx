@@ -10,6 +10,14 @@ interface Props {
   onChange: (from: number, to: number) => void;
 }
 
+/**
+ * „Pora dnia”: histogram obserwacji + dwuuchwytowy suwak godzin.
+ *
+ * Wygląd (2026-12): słupki są wyższe i zaokrąglone, aktywny zakres świeci
+ * firmowym akcentem, a uchwyty to białe kółka z obwódką — czyli dokładnie ten
+ * wzorzec, po którym od razu widać, że przesuwa się zakres, a nie pojedynczą
+ * godzinę. Zachowanie (pointer capture, klawiatura, `role="slider"`) bez zmian.
+ */
 export default function HistoryHourRange({ from, to, counts, onChange }: Props) {
   const track = useRef<HTMLDivElement>(null);
   const max = Math.max(1, ...counts);
@@ -46,35 +54,38 @@ export default function HistoryHourRange({ from, to, counts, onChange }: Props) 
     }
   };
   return (
-    <div className="space-y-3" data-testid="history-hour-range">
-      <div className="flex justify-between gap-2 text-2sm font-bold text-ink">
-        <span>Pora dnia</span>
-        <span>
+    <div className="space-y-2.5" data-testid="history-hour-range">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-2sm font-extrabold text-ink">Pora dnia</span>
+        <span className="metric text-2sm font-bold text-brand-ink">
           {from === 0 && to === 24
             ? "Cały dzień"
             : `${String(from).padStart(2, "0")}:00 – ${String(to).padStart(2, "0")}:00`}
         </span>
       </div>
-      <div className="px-3">
+      <div className="rounded-xl bg-raised/60 px-2 pb-2 pt-3 ring-1 ring-line/50 ring-inset">
         <div
-          className="flex h-16 items-end gap-px"
+          className="flex h-20 items-end gap-[2px] px-1"
           aria-label="Liczba obserwacji w poszczególnych godzinach"
         >
           {Array.from({ length: 24 }, (_, hour) => (
             <div
               key={hour}
               title={`${String(hour).padStart(2, "0")}:00: ${counts[hour] || 0} obserwacji`}
-              className={cn("flex-1 rounded-t-sm", selected(hour) ? "bg-brand" : "bg-mute/40")}
+              className={cn(
+                "flex-1 rounded-t-[3px] transition-colors",
+                selected(hour) ? "bg-brand" : "bg-mute/30",
+              )}
               style={{
-                height: counts[hour] ? `${Math.max(5, (counts[hour] / max) * 100)}%` : "2px",
-                opacity: counts[hour] ? 1 : 0.35,
+                height: counts[hour] ? `${Math.max(6, (counts[hour] / max) * 100)}%` : "2px",
+                opacity: counts[hour] ? 1 : 0.4,
               }}
             />
           ))}
         </div>
         <div
           ref={track}
-          className="relative mt-2 h-8 touch-none"
+          className="relative mt-1 h-9 touch-none"
           onPointerDown={(e) => {
             if (e.target !== e.currentTarget) return;
             const rect = e.currentTarget.getBoundingClientRect();
@@ -99,7 +110,7 @@ export default function HistoryHourRange({ from, to, counts, onChange }: Props) 
             delete e.currentTarget.dataset.drag;
           }}
         >
-          <div className="pointer-events-none absolute inset-x-0 top-3.5 h-1 rounded bg-mute/40" />
+          <div className="pointer-events-none absolute inset-x-0 top-4 h-1 rounded-full bg-mute/30" />
           {(from < to
             ? [[from, to]]
             : [
@@ -109,7 +120,7 @@ export default function HistoryHourRange({ from, to, counts, onChange }: Props) 
           ).map(([start, end]) => (
             <div
               key={start}
-              className="pointer-events-none absolute top-3.5 h-1 rounded bg-brand"
+              className="pointer-events-none absolute top-4 h-1 rounded-full bg-brand"
               style={{ left: `${(start / 24) * 100}%`, width: `${((end - start) / 24) * 100}%` }}
             />
           ))}
@@ -135,45 +146,48 @@ export default function HistoryHourRange({ from, to, counts, onChange }: Props) 
                     update(which, ((e.clientX - rect.left) / rect.width) * 24);
                 }
               }}
-              className="absolute top-0 h-8 w-8 -translate-x-1/2 rounded-full border-2 border-brand bg-surface shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+              className="absolute top-0 h-9 w-9 -translate-x-1/2 rounded-full border-[3px] border-brand bg-surface shadow-md transition-transform focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand active:scale-95"
               style={{ left: `${((which === "from" ? from : to) / 24) * 100}%` }}
             />
           ))}
         </div>
-        <div className="flex justify-between text-tiny font-bold text-mute">
+        <div className="flex justify-between px-1 text-2xs font-bold text-mute">
           {["00", "06", "12", "18", "24"].map((h) => (
             <span key={h}>{h}</span>
           ))}
         </div>
       </div>
-      <div className="flex flex-wrap justify-center gap-1">
-        {Object.entries(HISTORY_HOUR_PRESETS).map(([id, preset]) => (
-          <button
-            key={id}
-            title={preset.label}
-            type="button"
-            aria-pressed={from === preset.fromHour && to === preset.toHour}
-            onClick={() => onChange(preset.fromHour, preset.toHour)}
-            className={cn(
-              "rounded-lg px-2 py-1.5 text-tiny font-bold",
-              from === preset.fromHour && to === preset.toHour
-                ? "bg-brand text-on-brand"
-                : "bg-raised text-ink hover:bg-soft",
-            )}
-          >
-            {
-              (
-                {
-                  all: "Cały dzień",
-                  morning: "Szczyt poranny",
-                  daytime: "Dzień",
-                  afternoon: "Szczyt popołudniowy",
-                  evening: "Wieczór",
-                } as Record<string, string>
-              )[id]
-            }
-          </button>
-        ))}
+      <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1">
+        {Object.entries(HISTORY_HOUR_PRESETS).map(([id, preset]) => {
+          const isActive = from === preset.fromHour && to === preset.toHour;
+          return (
+            <button
+              key={id}
+              title={preset.label}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() => onChange(preset.fromHour, preset.toHour)}
+              className={cn(
+                "ctl-h-8 shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-tiny font-bold transition-colors",
+                isActive
+                  ? "bg-brand text-on-brand"
+                  : "bg-raised text-ink-soft hover:bg-soft hover:text-ink",
+              )}
+            >
+              {
+                (
+                  {
+                    all: "Cały dzień",
+                    morning: "Szczyt poranny",
+                    daytime: "Dzień",
+                    afternoon: "Szczyt popołudniowy",
+                    evening: "Wieczór",
+                  } as Record<string, string>
+                )[id]
+              }
+            </button>
+          );
+        })}
       </div>
       <p className="text-tiny text-mute">Obserwacje, nie kursy.</p>
     </div>

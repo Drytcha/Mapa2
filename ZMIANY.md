@@ -1,5 +1,25 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0ak. Wygląd paneli statystyk: Analityka i Historia w jednym języku wizualnym (12/25)
+
+**Potrzeba.** Panel „Analityka” (zakładki Na żywo / Historia) oraz panel „Historia” (kursy i pojazdy) miały kilkanaście własnych wariantów kart: `rounded-xl` obok `rounded-lg`, nagłówki 12 px obok 16 px, wykresy w kolorach (niebieski, żółty) niepowiązanych z firmowym akcentem, a mierniki wciśnięte w jedną ramkę `dl`. Efekt: ekran wyglądał jak zlepka trzech aplikacji, a na telefonie nie było widać, co jest najważniejsze. Cel: układ jak w mobilnych statystykach komunikacji miejskiej (karta-bohater z dużym procentem, siatka kafelków, pasek rozkładu opóźnień z legendą), ale w firmowej, limonkowo-zielonej kolorystyce Mapa2.
+
+**Zmiany:**
+
+- **`src/components/StatsKit.tsx` (nowy):** wspólne klocki wyglądu — `StatCard` (karta 2xl z nagłówkiem i podtytułem), `StatTile` + `StatTiles` (kafelki liczb w dwóch kolumnach), `StatsLegend` + `LegendDot` (legenda wykresów z kropkami kolorów). Jedno miejsce na promień, obramowanie, padding i typografię nagłówka.
+- **`AnalyticsPanel`:**
+  - przełącznik Na żywo / Historia to teraz zakładki z firmowym podkreśleniem (nie pigułki w ramce), wyższe (`ctl-h-11`) i czytelniejsze na telefonie,
+  - karta punktualności w Historii to karta-bohater: duży procent (`text-4xl2`), zdanie podsumowania i ciemniejsza wnęka z „Najgorszą godziną” i „Najgorszym dniem”,
+  - cztery mierniki (średnia, mediana, 90%, zmiana w obserwacji) plus „Kursy” i „Punktualnie” zeszły do siatki kafelków z podpisami,
+  - karta „Zakres i filtry” dostała nagłówek 16 px, pigułki zakresu dni i select linii w jednym języku; „Na żywo” używa tej samej karty i kafelków co Historia.
+- **`PunctualityBreakdown`:** pasek rozkładu opóźnień jest cieńszy i zaokrąglony, pod nim legenda z udziałami procentowymi (jak w aplikacjach komunikacji), a tabela progów 1/3/5/10/15/20 min została pod spodem jako dokładne źródło liczb (bez zmian w logice progów kumulatywnych).
+- **`HistoryCharts`:** wykres godzinowy rysuje średnią firmowym akcentem (`--color-brand`) z delikatnym wypełnieniem pola, 90 percentyl bursztynem; legendy pasm opóźnień są w dwóch kolumnach, tabela linii ma nagłówki uppercase i wyrównane liczby. Identyfikatory testów i teksty dostępności bez zmian.
+- **`HistoryHeatmap`:** siatka dnia i godziny z przyklejoną kolumną dat, zaokrąglonymi komórkami i legendą pasm; komunikat „Dotknij pola.” i opisy `aria-label` bez zmian.
+- **`HistoryHourRange`:** „Pora dnia” to wyższy histogram z aktywnym zakresem w akcencie i dwoma białymi uchwytami; presety („Cały dzień”, „Szczyt poranny”…) są przewijalnymi pigułkami.
+- **`TripsHistoryPanel`, `VehicleHistory`, `StopHistoryPanel`:** karty `rounded-2xl` z delikatniejszym obramowaniem, nagłówki 16 px, przełącznik „Wg linii / Wg pojazdu” na tle podniesionym, kafelki dni z akcentem dla wybranego dnia.
+
+**Zakres:** wyłącznie wygląd — żadne dane, filtry ani zapisane preferencje się nie zmieniły; testy `test:history-insights`, `test:analytics-punctuality`, `test:analytics-navigation`, `test:a11y`, `test:mobile-legibility`, `test:type-scale` i `test:text-controls` przechodzą bez modyfikacji.
+
 ## 0aj. Pełna hierarchia 5 ról: administrator, planista, dyspozytor, kierowca, użytkownik (12/24)
 
 **Potrzeba.** Precyzyjne rozdzielenie uprawnień i widoków w aplikacji pomiędzy 5 ról: Administrator, Planista, Dyspozytor, Kierowca i Użytkownik (pasażer).
