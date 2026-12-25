@@ -2402,19 +2402,13 @@ async function handleAuthRequest(request: Request, env: Env, url: URL): Promise<
 export const WEEKLY_STAFF_LOGOUT_CRON = "0 3 * * 1";
 
 export default {
-  async scheduled(
-    event: { cron?: string; scheduledTime?: number },
-    env: Env,
-  ): Promise<void> {
+  async scheduled(event: { cron?: string; scheduledTime?: number }, env: Env): Promise<void> {
     const authDb = getAuthDb(env);
     if (authDb && event.cron === WEEKLY_STAFF_LOGOUT_CRON) {
       try {
         await ensureStaffTables(authDb);
         // Cutoff chroni nowe logowania przed powtórzeniem tego samego zdarzenia.
-        const removed = await logoutStaffSessionsBefore(
-          authDb,
-          event.scheduledTime ?? Date.now(),
-        );
+        const removed = await logoutStaffSessionsBefore(authDb, event.scheduledTime ?? Date.now());
         console.log(`cron: cotygodniowe wylogowanie, usuniętych sesji ${removed}`);
       } catch (error) {
         // Nie wolno cicho zostawić aktywnych sesji po nieudanym cotygodniowym jobie.
