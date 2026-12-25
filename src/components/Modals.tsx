@@ -814,7 +814,7 @@ export function SettingsDialog({
             ],
             [
               "Profile użytkowników",
-              "Planista ma dostęp do pełnego planera (trasy A→B, PDF, raporty, flota, brygady). Użytkownik dostaje mapę, przystanki z rozkładem, GPS autobusów i katalog kursówek — bez wyznaczania i pobierania tras. Wybór profilu jest zapamiętywany w przeglądarce.",
+              "Planista ma dostęp do pełnego planera (trasy A→B, PDF, raporty, flota, brygady). Użytkownik dostaje mapę, przystanki z rozkładem, GPS autobusów i katalog kursówek — bez wyznaczania i pobierania tras. Profil służbowy jest przywracany po weryfikacji konta D1; logowanie i wylogowanie znajdują się w Ustawieniach.",
             ],
             [
               "Planer podróży (pasażer)",
@@ -1238,26 +1238,6 @@ export { Toast };
 /* -------------------------------------------------------------------------- */
 /*  Planista / Dyspozytor login                                               */
 /* -------------------------------------------------------------------------- */
-
-const PLANIST_LOGIN = "admin";
-const PLANIST_PASSWORD = "mzk007#";
-
-const DISPATCHER_LOGIN = "dyspo";
-const DISPATCHER_PASSWORD = "mzkdysp20";
-
-export function authenticateStaffCredentials(
-  login: string,
-  password: string,
-): "planner" | "dispatcher" | null {
-  const normalizedLogin = login.trim();
-  if (normalizedLogin === PLANIST_LOGIN && password === PLANIST_PASSWORD) {
-    return "planner";
-  }
-  if (normalizedLogin === DISPATCHER_LOGIN && password === DISPATCHER_PASSWORD) {
-    return "dispatcher";
-  }
-  return null;
-}
 
 export function PlanistLoginDialog({
   open,

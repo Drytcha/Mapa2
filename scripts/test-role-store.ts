@@ -48,16 +48,18 @@ class MemoryStorage {
 
 const storage = new MemoryStorage();
 Object.defineProperty(globalThis, "localStorage", { value: storage, configurable: true });
+storage.setItem("mapplaner.role", "planner");
 
 // `document` nie istnieje w Node — store sprawdza to przed użyciem.
-const { useRolePreferences, rolePreferenceActions, THEME_STORAGE_KEY, ROLE_STORAGE_KEY } =
+const { useRolePreferences, rolePreferenceActions, loadRole, THEME_STORAGE_KEY, ROLE_STORAGE_KEY } =
   await import("../src/lib/stores/rolePreferences.ts");
 const { useSidebarNavigation, sidebarActions } =
   await import("../src/lib/stores/sidebarNavigation.ts");
 
-// ── 1. Klucze zgodne z wcześniejszymi (migracja bez utraty danych) ───────
+// ── 1. Motyw zostaje, a stary klucz roli jest usuwany ─────────────────────
 assert.equal(THEME_STORAGE_KEY, "mapplaner.theme", "klucz motywu bez zmian");
-assert.equal(ROLE_STORAGE_KEY, "mapplaner.role", "klucz roli bez zmian");
+assert.equal(ROLE_STORAGE_KEY, "mapplaner.role", "stary klucz roli do migracji");
+assert.equal(storage.getItem(ROLE_STORAGE_KEY), null, "stara rola nie jest przywracana");
 
 // ── 2. themeBoot i store czytają ten sam klucz ───────────────────────────
 const themeBoot = await read("src/app/themeBoot.ts");
@@ -72,11 +74,11 @@ assert.match(
   "themeBoot.ts ustawia ciemny motyw przed pierwszym renderem",
 );
 
-// ── 3. Odczyt początkowy z localStorage ─────────────────────────────────
+// ── 3. Stara lokalna rola nie daje uprawnień ─────────────────────────────
 storage.setItem("mapplaner.role", "planner");
-storage.setItem("mapplaner.theme", "light");
-// Store jest tworzony leniwie (przy imporcie), więc stan początkowy bierzemy
-// z akcji — nie zmieniamy go tutaj, żeby nie zależeć od kolejności importów.
+assert.equal(loadRole(), "uzytkownik", "loadRole nie czyta zapisanej roli");
+assert.equal(useRolePreferences.getState().role, "uzytkownik");
+storage.removeItem("mapplaner.role");
 
 // ── 4. Motyw: zapis + brak nadpisania satelity ───────────────────────────
 const before = useRolePreferences.getState();
@@ -96,18 +98,18 @@ assert.equal(
   "satelita nie jest nadpisywany przez zmianę motywu",
 );
 
-// ── 5. Rola: zapis i idempotencja ────────────────────────────────────────
+// ── 5. Rola po weryfikacji jest w pamięci, nie w localStorage ─────────────
 useRolePreferences.setState({ role: "traveler" });
 rolePreferenceActions.setRole("planner");
-assert.equal(useRolePreferences.getState().role, "planner", "setRole ustawia rolę");
-assert.equal(storage.getItem("mapplaner.role"), "planner", "rola zapisana od razu");
+assert.equal(useRolePreferences.getState().role, "planner", "setRole ustawia zweryfikowaną rolę");
+assert.equal(loadRole(), "planner");
+assert.equal(storage.getItem("mapplaner.role"), null, "rola nie jest zapisywana lokalnie");
 
-storage.removeItem("mapplaner.role");
 rolePreferenceActions.setRole("planner");
 assert.equal(
   storage.getItem("mapplaner.role"),
   null,
-  "setRole nie zapisuje ponownie, gdy rola się nie zmienia",
+  "idempotentna zmiana roli nie tworzy lokalnego klucza",
 );
 
 // ── 6. Widoczność warstw: zapis natychmiastowy ──────────────────────────

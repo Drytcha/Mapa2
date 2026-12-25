@@ -73,6 +73,33 @@ export interface AuthLoginResponse {
   error?: string;
 }
 
+/**
+ * Worker historycznie zwracał polskie nazwy ról, a część interfejsu korzysta z
+ * aliases `planner` / `dispatcher`. Kanonizujemy je dopiero po walidacji odpowiedzi;
+ * nieznana rola nigdy nie jest akceptowana jako sesja służbowa.
+ */
+function verifiedStaffRole(role: unknown): StaffRole | null {
+  const value = typeof role === "string" ? role.toLowerCase().trim() : "";
+  if (value === "administrator" || value === "admin") return "administrator";
+  if (value === "planista" || value === "planner") return "planner";
+  if (value === "dyspozytor" || value === "dispatcher") return "dispatcher";
+  if (value === "kierowca" || value === "driver") return "kierowca";
+  return null;
+}
+
+/**
+ * Sesja zatwierdzona przez Worker/D1 w bieżącej karcie. Sam zapis w
+ * localStorage nie wystarcza do nadania roli — służy tylko do ponownej
+ * weryfikacji tokenu po odświeżeniu strony.
+ */
+let verifiedStaffSession: StoredStaffSession | null = null;
+let staffSessionVerification: Promise<StoredStaffSession | null> | null = null;
+let staffSessionGeneration = 0;
+
+export function getVerifiedStaffSession(): StoredStaffSession | null {
+  return verifiedStaffSession;
+}
+
 type SettingsListener = (settings: UserSettingsData) => void;
 const settingsListeners = new Set<SettingsListener>();
 
@@ -144,14 +171,28 @@ export function saveStoredStaffSession(session: StoredStaffSession): void {
   writeStorageJson(STAFF_SESSION_KEY, session);
 }
 
-/** Czyści zapisaną sesję w localStorage. */
+/** Czyści zapisaną sesję i odbiera uprawnienia w bieżącej karcie. */
 export function clearStoredStaffSession(): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.removeItem(STAFF_SESSION_KEY);
-  } catch {
-    // Ignoruj błąd storage
+  staffSessionGeneration += 1;
+  staffSessionVerification = null;
+  verifiedStaffSession = null;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.removeItem(STAFF_SESSION_KEY);
+    } catch {
+      // Ignoruj błąd storage.
+    }
   }
+  rolePreferenceActions.setRole("uzytkownik");
+}
+
+function acceptVerifiedStaffSession(session: StoredStaffSession): void {
+  // Nowa potwierdzona sesja unieważnia starsze żądania weryfikacji.
+  staffSessionGeneration += 1;
+  staffSessionVerification = null;
+  verifiedStaffSession = session;
+  saveStoredStaffSession(session);
+  rolePreferenceActions.setRole(session.role);
 }
 
 /**
@@ -168,103 +209,78 @@ export async function loginStaff(
   }
 
   const base = authApiBase();
-  if (base) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 10_000);
-      const res = await fetch(`${base}/login`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({ username, password }),
-        signal: controller.signal,
-      }).finally(() => clearTimeout(timer));
+  if (!base) {
+    return { ok: false, error: "Logowanie wymaga połączenia z bazą D1." };
+  }
 
-      const data = await res.json().catch(() => null);
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
+    const res = await fetch(`${base}/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ username, password }),
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timer));
 
-      if (res.ok && data?.ok && data.token && data.role) {
-        const session: StoredStaffSession = {
-          token: data.token,
-          role: data.role as StaffRole,
-          username: data.username || username,
-          displayName: data.displayName || data.username || username,
-          expiresAtMs: data.expiresAtMs || Date.now() + 7 * 24 * 60 * 60 * 1000,
-          settings: data.settings || null,
-        };
-        saveStoredStaffSession(session);
-        rolePreferenceActions.setRole(session.role);
-        if (data.settings && typeof data.settings === "object") {
-          notifyUserSettingsSynced(data.settings);
-        }
-        return {
-          ok: true,
-          role: session.role,
-          username: session.username,
-          displayName: session.displayName,
-          token: session.token,
-          settings: data.settings || null,
-        };
+    const data = await res.json().catch(() => null);
+    const role = verifiedStaffRole(data?.role);
+    if (res.ok && data?.ok && data.token && role) {
+      const session: StoredStaffSession = {
+        token: data.token,
+        role,
+        username: data.username || username,
+        displayName: data.displayName || data.username || username,
+        expiresAtMs: data.expiresAtMs || Date.now() + 7 * 24 * 60 * 60 * 1000,
+        settings: data.settings || null,
+      };
+      // Rola jest nadawana dopiero po potwierdzeniu konta przez Worker/D1.
+      acceptVerifiedStaffSession(session);
+      if (data.settings && typeof data.settings === "object") {
+        notifyUserSettingsSynced(data.settings);
       }
-
-      if (data?.error) {
-        return { ok: false, error: data.error };
-      }
-    } catch {
-      // W przypadku problemu z połączeniem, sprawdź awaryjnie fallback poniżej
+      return {
+        ok: true,
+        role: session.role,
+        username: session.username,
+        displayName: session.displayName,
+        token: session.token,
+        settings: data.settings || null,
+      };
     }
-  }
 
-  // Awaryjne logowanie lokalne (gdy backend D1 nie jest podłączony lub brak sieci):
-  // Zachowuje zgodność w środowiskach deweloperskich / off-line.
-  const lowerUser = username.toLowerCase();
-  if (
-    lowerUser === "admin" &&
-    (password === "mzk007#" || password === "mapa2admin" || password === "admin")
-  ) {
-    rolePreferenceActions.setRole("administrator");
     return {
-      ok: true,
-      role: "administrator",
-      username: "admin",
-      displayName: "Główny Administrator",
+      ok: false,
+      error: data?.error || "Nieprawidłowy login lub hasło.",
     };
+  } catch {
+    // Nie ma lokalnego fallbacku: bez odpowiedzi D1 nie nadajemy uprawnień.
+    return { ok: false, error: "Nie udało się połączyć z bazą D1. Spróbuj ponownie." };
   }
-  if (lowerUser === "planista" && (password === "planista123" || password === "planista")) {
-    rolePreferenceActions.setRole("planista");
-    return { ok: true, role: "planista", username: "planista", displayName: "Planista Rozkładów" };
-  }
-  if (
-    (lowerUser === "dyspo" || lowerUser === "dyspozytor") &&
-    (password === "mzkdysp20" || password === "dyspozytor")
-  ) {
-    rolePreferenceActions.setRole("dyspozytor");
-    return {
-      ok: true,
-      role: "dyspozytor",
-      username: "dyspozytor",
-      displayName: "Dyspozytor Ruchu",
-    };
-  }
-  if (lowerUser === "kierowca" && (password === "kierowca123" || password === "kierowca")) {
-    rolePreferenceActions.setRole("kierowca");
-    return { ok: true, role: "kierowca", username: "kierowca", displayName: "Kierowca Linii" };
-  }
-
-  return { ok: false, error: "Nieprawidłowy login lub hasło." };
 }
 
 /**
  * Weryfikuje aktywną sesję w tle i odświeża uprawnienia.
  */
-export async function verifyStaffSession(): Promise<StoredStaffSession | null> {
+async function verifyStaffSessionRequest(): Promise<StoredStaffSession | null> {
   const session = getStoredStaffSession();
-  if (!session) return null;
+  if (!session) {
+    clearStoredStaffSession();
+    return null;
+  }
+  const generation = staffSessionGeneration;
 
   const base = authApiBase();
-  if (!base) return session;
+  if (!base) {
+    clearStoredStaffSession();
+    return null;
+  }
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
   try {
     const res = await fetch(`${base}/verify`, {
       method: "GET",
@@ -272,48 +288,56 @@ export async function verifyStaffSession(): Promise<StoredStaffSession | null> {
         Authorization: `Bearer ${session.token}`,
         Accept: "application/json",
       },
+      signal: controller.signal,
     });
-
-    if (res.ok) {
-      const data = await res.json().catch(() => null);
-      if (data?.ok && data?.session) {
-        const updated: StoredStaffSession = {
-          token: data.session.token || session.token,
-          role: data.session.role as StaffRole,
-          username: data.session.username || session.username,
-          displayName: data.session.displayName || session.displayName,
-          expiresAtMs: data.session.expiresAtMs || session.expiresAtMs,
-          settings: data.session.settings || null,
-        };
-        saveStoredStaffSession(updated);
-        rolePreferenceActions.setRole(updated.role);
-        if (data.session.settings && typeof data.session.settings === "object") {
-          notifyUserSettingsSynced(data.session.settings);
-        }
-        return updated;
+    const data = await res.json().catch(() => null);
+    if (generation !== staffSessionGeneration) return null;
+    const role = verifiedStaffRole(data?.session?.role);
+    if (res.ok && data?.ok && role) {
+      const updated: StoredStaffSession = {
+        token: data.session.token || session.token,
+        role,
+        username: data.session.username || session.username,
+        displayName: data.session.displayName || session.displayName,
+        expiresAtMs: data.session.expiresAtMs || session.expiresAtMs,
+        settings: data.session.settings || null,
+      };
+      acceptVerifiedStaffSession(updated);
+      if (data.session.settings && typeof data.session.settings === "object") {
+        notifyUserSettingsSynced(data.session.settings);
       }
-    }
-
-    // Jeśli serwer odrzucił token (401), wyczyść sesję
-    if (res.status === 401) {
-      clearStoredStaffSession();
-      rolePreferenceActions.setRole("uzytkownik");
-      return null;
+      return updated;
     }
   } catch {
-    // Przy błędzie sieci zachowaj istniejącą lokalną sesję
+    // Błąd sieci nie może pozostawić aktywnych uprawnień bez weryfikacji.
+  } finally {
+    clearTimeout(timer);
   }
 
-  return session;
+  if (generation === staffSessionGeneration) clearStoredStaffSession();
+  return null;
+}
+
+/**
+ * Współdzieli równoległe weryfikacje, np. dwa efekty React StrictMode.
+ * Dzięki temu jedna nieudana odpowiedź nie może nadpisać późniejszej ważnej.
+ */
+export function verifyStaffSession(): Promise<StoredStaffSession | null> {
+  if (!staffSessionVerification) {
+    const shared = verifyStaffSessionRequest().finally(() => {
+      if (staffSessionVerification === shared) staffSessionVerification = null;
+    });
+    staffSessionVerification = shared;
+  }
+  return staffSessionVerification;
 }
 
 /**
  * Wylogowuje użytkownika i usuwa token sesji.
  */
 export async function logoutStaff(): Promise<void> {
-  const session = getStoredStaffSession();
+  const session = verifiedStaffSession ?? getStoredStaffSession();
   clearStoredStaffSession();
-  rolePreferenceActions.setRole("uzytkownik");
 
   if (session?.token) {
     const base = authApiBase();
@@ -337,40 +361,15 @@ export async function logoutStaff(): Promise<void> {
  * Pobiera listę kont służbowych (wymaga uprawnień Planisty / administratora).
  */
 export async function fetchStaffUsers(
-  providedToken?: string,
+  _providedToken?: string,
 ): Promise<{ ok: boolean; users?: StaffUserRecord[]; error?: string }> {
-  const token = providedToken || getStoredStaffSession()?.token;
+  // Parametr pozostawiony dla zgodności API; token z localStorage nigdy nie
+  // zastępuje sesji potwierdzonej przez Worker w bieżącej karcie.
+  const token = verifiedStaffSession?.token;
   if (!token) return { ok: false, error: "Wymagane zalogowanie jako administrator." };
 
   const base = authApiBase();
-  if (!base) {
-    // Tryb lokalny bez backendu D1: zwróć domyślne konta
-    return {
-      ok: true,
-      users: [
-        {
-          id: "usr_admin",
-          username: "admin",
-          email: "admin@mapa2.pl",
-          role: "planner",
-          displayName: "Główny Planista",
-          active: true,
-          createdAtMs: Date.now() - 86400000,
-          lastLoginMs: Date.now(),
-        },
-        {
-          id: "usr_dyspo",
-          username: "dyspo",
-          email: "dyspozytor@mapa2.pl",
-          role: "dispatcher",
-          displayName: "Dyspozytor Ruchu",
-          active: true,
-          createdAtMs: Date.now() - 86400000,
-          lastLoginMs: null,
-        },
-      ],
-    };
-  }
+  if (!base) return { ok: false, error: "Baza danych D1 nie jest podłączona." };
 
   try {
     const res = await fetch(`${base}/users`, {
@@ -395,27 +394,13 @@ export async function fetchStaffUsers(
  */
 export async function createStaffUserApi(
   payload: CreateStaffUserPayload,
-  providedToken?: string,
+  _providedToken?: string,
 ): Promise<{ ok: boolean; user?: StaffUserRecord; error?: string }> {
-  const token = providedToken || getStoredStaffSession()?.token;
+  const token = verifiedStaffSession?.token;
   if (!token) return { ok: false, error: "Wymagane zalogowanie jako administrator." };
 
   const base = authApiBase();
-  if (!base) {
-    return {
-      ok: true,
-      user: {
-        id: `usr_${Date.now()}`,
-        username: payload.username,
-        email: payload.email || null,
-        role: payload.role,
-        displayName: payload.displayName || payload.username,
-        active: true,
-        createdAtMs: Date.now(),
-        lastLoginMs: null,
-      },
-    };
-  }
+  if (!base) return { ok: false, error: "Baza danych D1 nie jest podłączona." };
 
   try {
     const res = await fetch(`${base}/users`, {
@@ -443,13 +428,13 @@ export async function createStaffUserApi(
 export async function updateStaffUserApi(
   userId: string,
   payload: UpdateStaffUserPayload,
-  providedToken?: string,
+  _providedToken?: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  const token = providedToken || getStoredStaffSession()?.token;
+  const token = verifiedStaffSession?.token;
   if (!token) return { ok: false, error: "Wymagane zalogowanie jako administrator." };
 
   const base = authApiBase();
-  if (!base) return { ok: true };
+  if (!base) return { ok: false, error: "Baza danych D1 nie jest podłączona." };
 
   try {
     const res = await fetch(`${base}/users`, {
@@ -476,13 +461,13 @@ export async function updateStaffUserApi(
  */
 export async function deleteStaffUserApi(
   userId: string,
-  providedToken?: string,
+  _providedToken?: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  const token = providedToken || getStoredStaffSession()?.token;
+  const token = verifiedStaffSession?.token;
   if (!token) return { ok: false, error: "Wymagane zalogowanie jako administrator." };
 
   const base = authApiBase();
-  if (!base) return { ok: true };
+  if (!base) return { ok: false, error: "Baza danych D1 nie jest podłączona." };
 
   try {
     const res = await fetch(`${base}/users?userId=${encodeURIComponent(userId)}`, {
@@ -506,9 +491,9 @@ export async function deleteStaffUserApi(
  * Pobiera zapisane w D1 ustawienia użytkownika (ulubione, motyw itp.).
  */
 export async function fetchUserSettingsApi(
-  providedToken?: string,
+  _providedToken?: string,
 ): Promise<{ ok: boolean; settings?: UserSettingsData; error?: string }> {
-  const token = providedToken ?? getStoredStaffSession()?.token;
+  const token = verifiedStaffSession?.token;
   if (!token) return { ok: false, error: "Brak aktywnej sesji." };
   const base = authApiBase();
   if (!base) return { ok: false, error: "Brak połączenia z API." };
@@ -539,9 +524,9 @@ export async function fetchUserSettingsApi(
  */
 export async function saveUserSettingsApi(
   settings: Partial<UserSettingsData>,
-  providedToken?: string,
+  _providedToken?: string,
 ): Promise<{ ok: boolean; settings?: UserSettingsData; error?: string }> {
-  const token = providedToken ?? getStoredStaffSession()?.token;
+  const token = verifiedStaffSession?.token;
   if (!token) return { ok: false, error: "Brak aktywnej sesji." };
   const base = authApiBase();
   if (!base) return { ok: false, error: "Brak połączenia z API." };
@@ -574,8 +559,7 @@ let pendingSettingsPatch: Partial<UserSettingsData> = {};
  * jeśli użytkownik jest zalogowany na konto służbowe.
  */
 export function queueUserSettingsSync(patch: Partial<UserSettingsData>): void {
-  const session = getStoredStaffSession();
-  if (!session?.token) return;
+  if (!verifiedStaffSession?.token) return;
 
   pendingSettingsPatch = { ...pendingSettingsPatch, ...patch };
 

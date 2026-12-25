@@ -40,13 +40,14 @@ import {
   logoutStaffSession,
   changeStaffPassword,
   purgeExpiredStaffSessions,
+  logoutStaffSessionsBefore,
   listStaffUsers,
   createStaffUser,
   updateStaffUser,
   deleteStaffUser,
   getUserSettings,
   saveUserSettings,
-  normalizeStaffRole,
+  isAdministratorStaffRole,
   type StaffRole,
 } from "./auth";
 export * from "./auth";
@@ -2302,14 +2303,14 @@ async function handleAuthRequest(request: Request, env: Env, url: URL): Promise<
       );
     }
   }
-  // ── Zarządzanie kontami użytkowników (tylko administrator) ──
+  // ── Zarządzanie kontami użytkowników (administrator / planista) ──
   if (url.pathname === "/api/auth/users" || url.pathname.startsWith("/api/auth/users/")) {
     const authHeader = request.headers.get("Authorization") ?? "";
     const token = authHeader.startsWith("Bearer ")
       ? authHeader.slice(7)
       : (request.headers.get("x-staff-token") ?? "");
     const session = await verifyStaffSession(db, token);
-    if (!session || (session.role !== "administrator" && session.role !== "planner")) {
+    if (!session || !isAdministratorStaffRole(session.role)) {
       return Response.json(
         { ok: false, error: "Dostęp tylko dla administratora." },
         { status: 403, headers: authHeaders },
@@ -2335,7 +2336,7 @@ async function handleAuthRequest(request: Request, env: Env, url: URL): Promise<
         username: body.username ?? "",
         email: body.email ?? null,
         password: body.password ?? "",
-        role: body.role ? normalizeStaffRole(body.role) : "dyspozytor",
+        role: body.role ?? "dyspozytor",
         displayName: body.displayName ?? null,
       });
       return Response.json(result, {
@@ -2363,7 +2364,7 @@ async function handleAuthRequest(request: Request, env: Env, url: URL): Promise<
       }
       const result = await updateStaffUser(db, targetId, {
         active: body.active,
-        role: body.role ? normalizeStaffRole(body.role) : undefined,
+        role: body.role,
         displayName: body.displayName,
         email: body.email,
         newPassword: body.newPassword,
@@ -2398,13 +2399,32 @@ async function handleAuthRequest(request: Request, env: Env, url: URL): Promise<
   );
 }
 
+export const WEEKLY_STAFF_LOGOUT_CRON = "0 3 * * 1";
+
 export default {
-  async scheduled(_event: unknown, env: Env): Promise<void> {
+  async scheduled(
+    event: { cron?: string; scheduledTime?: number },
+    env: Env,
+  ): Promise<void> {
+    const authDb = getAuthDb(env);
+    if (authDb && event.cron === WEEKLY_STAFF_LOGOUT_CRON) {
+      try {
+        await ensureStaffTables(authDb);
+        // Cutoff chroni nowe logowania przed powtórzeniem tego samego zdarzenia.
+        const removed = await logoutStaffSessionsBefore(
+          authDb,
+          event.scheduledTime ?? Date.now(),
+        );
+        console.log(`cron: cotygodniowe wylogowanie, usuniętych sesji ${removed}`);
+      } catch (error) {
+        // Nie wolno cicho zostawić aktywnych sesji po nieudanym cotygodniowym jobie.
+        console.error("cron: cotygodniowe wylogowanie nie powiodło się", error);
+      }
+    }
     try {
       const { saved, parsed } = await pollAndStore(env);
-      const authDb = getAuthDb(env);
       if (authDb && saved > 0) {
-        void purgeExpiredStaffSessions(authDb);
+        await purgeExpiredStaffSessions(authDb);
       }
       // Logi w panelu Cloudflare (Workers & Pages → mapa2 → Logs → Cron).
       console.log(`cron: pozycji ${parsed}, zapisanych kursów ${saved}`);

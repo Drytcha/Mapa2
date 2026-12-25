@@ -2,10 +2,11 @@ name = "mapa2"
 main = "worker/index.ts"
 compatibility_date = "2026-01-01"
 
-# Co minutę = 1440 uruchomień dziennie; jeden harmonogram Cron Trigger.
+# Co minutę zbiera GPS; dodatkowo co poniedziałek o 03:00 UTC globalnie
+# unieważnia sesje służbowe (konta D1 pozostają bez zmian).
 # Przy aktywnych pojazdach także zapisy pozycji obciążają D1: monitoruj limity.
 [triggers]
-crons = ["* * * * *"]
+crons = ["* * * * *", "0 3 * * 1"]
 
 # Logi crona i API w panelu: Workers & Pages -> mapa2 -> Logs.
 [observability]
