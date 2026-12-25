@@ -172,10 +172,10 @@ export default function VehicleHistory({
   const duties = [...new Set(trips.map((t) => t.brigade).filter((b) => b && b !== "—"))];
   return (
     <section
-      className="shrink-0 rounded-xl border border-line bg-surface p-3"
+      className="shrink-0 overflow-hidden rounded-2xl border border-line/70 bg-surface px-3.5 py-3"
       data-testid="vehicle-history"
     >
-      <h3 className="text-2sm font-extrabold text-ink">Historia pojazdu</h3>
+      <h3 className="text-lg2 font-extrabold leading-tight text-ink">Historia pojazdu</h3>
       <label className="mt-2 flex items-center gap-2 text-2sm font-bold text-mute">
         Pojazd
         <select
@@ -287,7 +287,7 @@ export default function VehicleHistory({
           >
             <ArrowLeft className="h-4 w-4" /> Wróć do kursów
           </button>
-          <h4 className="mt-2 text-2sm font-extrabold">
+          <h4 className="mt-2 text-body font-extrabold">
             Linia {selectedTrip.line} · {selectedTrip.destination}
           </h4>
           <p className="mt-1 text-tiny text-mute">

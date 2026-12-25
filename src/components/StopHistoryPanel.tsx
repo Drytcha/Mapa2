@@ -137,10 +137,12 @@ export default function StopHistoryPanel({
   );
   return (
     <section
-      className="shrink-0 rounded-xl border border-line bg-surface p-3"
+      className="shrink-0 overflow-hidden rounded-2xl border border-line/70 bg-surface px-3.5 py-3"
       data-testid="history-stop-observations"
     >
-      <h3 className="text-2sm font-extrabold text-ink">Obserwacje przed przystankami</h3>
+      <h3 className="text-lg2 font-extrabold leading-tight text-ink">
+        Obserwacje przed przystankami
+      </h3>
 
       {!enabled ? (
         <p className="mt-2 text-tiny text-mute">Nieprawidłowy zakres.</p>

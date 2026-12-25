@@ -11,6 +11,7 @@ import HistoryCharts from "./HistoryCharts";
 import HistoryHeatmap from "./HistoryHeatmap";
 import StopHistoryPanel from "./StopHistoryPanel";
 import HistoryHourRange from "./HistoryHourRange";
+import { StatCard, StatTile, StatTiles } from "./StatsKit";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, BarChart3, Clock, History, Radio, Search, Trash2 } from "lucide-react";
 import {
@@ -481,38 +482,48 @@ export default function AnalyticsPanel({
         tab === "history" && "analytics-history text-ink",
       )}
     >
-      {/* Przełącznik Na żywo / Historia */}
-      <div className="shrink-0 border-b border-line bg-canvas p-2" data-testid="analytics-tabs">
-        <div
-          role="group"
-          aria-label="Tryb analityki"
-          className="flex gap-1 rounded-xl bg-raised p-1"
-        >
+      {/*
+        Przełącznik Na żywo / Historia — zakładki z podkreśleniem, nie pigułki
+        w ramce: pasek jest szerszy, a aktywna pozycja ma firmową linię pod
+        spodem, więc na telefonie od razu widać, która część jest otwarta.
+      */}
+      <div className="shrink-0 border-b border-line bg-canvas" data-testid="analytics-tabs">
+        <div role="group" aria-label="Tryb analityki" className="flex">
           <button
             type="button"
             aria-pressed={tab === "live"}
             onClick={() => setTab("live")}
             className={cn(
-              "flex ctl-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 text-2sm font-extrabold leading-tight transition-colors",
-              tab === "live" ? "bg-surface text-brand-ink shadow-sm" : "text-mute hover:text-ink",
+              "relative flex ctl-h-11 flex-1 items-center justify-center gap-1.5 px-2 text-2sm font-extrabold leading-tight transition-colors",
+              tab === "live" ? "text-brand-ink" : "text-mute hover:text-ink",
             )}
           >
             <Radio className="h-3.5 w-3.5 shrink-0" />
             Na żywo ({live.totalVehicles})
+            {tab === "live" && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-3 -bottom-px h-[3px] rounded-full bg-brand"
+              />
+            )}
           </button>
           <button
             type="button"
             aria-pressed={tab === "history"}
             onClick={() => setTab("history")}
             className={cn(
-              "flex ctl-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 text-2sm font-extrabold leading-tight transition-colors",
-              tab === "history"
-                ? "bg-surface text-brand-ink shadow-sm"
-                : "text-mute hover:text-ink",
+              "relative flex ctl-h-11 flex-1 items-center justify-center gap-1.5 px-2 text-2sm font-extrabold leading-tight transition-colors",
+              tab === "history" ? "text-brand-ink" : "text-mute hover:text-ink",
             )}
           >
             <History className="h-3.5 w-3.5 shrink-0" />
             Historia (do {MAX_HISTORY_DAYS} dni)
+            {tab === "history" && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-3 -bottom-px h-[3px] rounded-full bg-brand"
+              />
+            )}
           </button>
         </div>
       </div>
@@ -524,64 +535,54 @@ export default function AnalyticsPanel({
       >
         {tab === "live" ? (
           <>
-            {/* KPI na żywo — jedna karta, liczby obok siebie zamiast sześciu ramek */}
-            <section className="shrink-0 rounded-xl border border-line bg-surface p-3">
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="text-2sm font-extrabold text-ink">Opóźnienia na żywo</h2>
-                <span className="text-tiny text-mute">
-                  {live.measuredVehicles} z {live.totalVehicles} pojazdów z pomiarem
-                  {live.rows.some((row) => !row.delayKnown && row.scheduleHint)
-                    ? `, ${live.rows.filter((row) => !row.delayKnown && row.scheduleHint).length} z rozkładu`
-                    : ""}
-                </span>
-              </div>
-              <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
-                <div className="min-w-0">
-                  <dt className="text-tiny font-bold uppercase tracking-wider text-mute">
-                    Największe
-                  </dt>
-                  <dd
-                    className={cn(
-                      "metric text-lg2 font-extrabold",
-                      live.highestDelay ? delayTone(live.highestDelay.delayMin) : "text-mute",
-                    )}
-                  >
-                    {live.highestDelay
+            {/*
+              KPI na żywo — dwa „skrajne” kafelki i cztery percentyle w siatce.
+              Wcześniej wszystko było wciśnięte w jedną ramkę z `dl`, przez co
+              liczby miały różne rozmiary w zależności od szerokości ekranu.
+            */}
+            <StatCard
+              title="Opóźnienia na żywo"
+              subtitle={`${live.measuredVehicles} z ${live.totalVehicles} pojazdów z pomiarem${
+                live.rows.some((row) => !row.delayKnown && row.scheduleHint)
+                  ? `, ${live.rows.filter((row) => !row.delayKnown && row.scheduleHint).length} z rozkładu`
+                  : ""
+              }`}
+            >
+              <div className="grid grid-cols-2 gap-2">
+                <StatTile
+                  label="Największe"
+                  value={
+                    live.highestDelay
                       ? live.highestDelay.delayMin > 0
                         ? `+${live.highestDelay.delayMin} min`
                         : `${live.highestDelay.delayMin} min`
-                      : "—"}
-                  </dd>
-                  <dd className="truncate text-tiny text-mute">
-                    {live.highestDelay
+                      : "—"
+                  }
+                  caption={
+                    live.highestDelay
                       ? `linia ${live.highestDelay.line} · #${live.highestDelay.vehicleId}`
-                      : "brak danych GPS"}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-tiny font-bold uppercase tracking-wider text-mute">
-                    Najbardziej przed czasem
-                  </dt>
-                  <dd
-                    className={cn(
-                      "metric text-lg2 font-extrabold",
-                      live.lowestDelay ? delayTone(live.lowestDelay.delayMin) : "text-mute",
-                    )}
-                  >
-                    {live.lowestDelay
+                      : "brak danych GPS"
+                  }
+                  tone={live.highestDelay ? delayTone(live.highestDelay.delayMin) : "text-mute"}
+                />
+                <StatTile
+                  label="Najbardziej przed czasem"
+                  value={
+                    live.lowestDelay
                       ? live.lowestDelay.delayMin < 0
                         ? `${Math.abs(live.lowestDelay.delayMin)} min przed`
                         : `${live.lowestDelay.delayMin} min`
-                      : "—"}
-                  </dd>
-                  <dd className="truncate text-tiny text-mute">
-                    {live.lowestDelay
+                      : "—"
+                  }
+                  caption={
+                    live.lowestDelay
                       ? `linia ${live.lowestDelay.line} · #${live.lowestDelay.vehicleId}`
-                      : "brak danych GPS"}
-                  </dd>
-                </div>
-              </dl>
-              <div className="mt-2.5 grid grid-cols-4 gap-1.5 border-t border-line pt-2.5 text-center">
+                      : "brak danych GPS"
+                  }
+                  tone={live.lowestDelay ? delayTone(live.lowestDelay.delayMin) : "text-mute"}
+                />
+              </div>
+              <StatTiles className="mt-2">
                 {(
                   [
                     ["Średnia", live.averageDelayMin],
@@ -590,26 +591,24 @@ export default function AnalyticsPanel({
                     ["90%", live.p90DelayMin],
                   ] as const
                 ).map(([label, value]) => (
-                  <div key={label} className="min-w-0">
-                    <div className="text-tiny font-bold text-mute">{label}</div>
-                    <div
-                      className={cn(
-                        "metric text-2sm font-extrabold",
-                        live.measuredVehicles ? delayTone(value) : "text-mute",
-                      )}
-                    >
-                      {live.measuredVehicles ? `${value} min` : "—"}
-                    </div>
-                  </div>
+                  <StatTile
+                    key={label}
+                    label={label}
+                    value={live.measuredVehicles ? `${value} min` : "—"}
+                    tone={live.measuredVehicles ? delayTone(value) : "text-mute"}
+                    caption={live.measuredVehicles ? undefined : "brak pomiaru"}
+                  />
                 ))}
-              </div>
-            </section>
+              </StatTiles>
+            </StatCard>
 
             {/* Tabela pojazdów */}
-            <div className="shrink-0 overflow-hidden rounded-xl border border-line bg-surface">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-2.5">
+            <div className="shrink-0 overflow-hidden rounded-2xl border border-line/70 bg-surface">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 px-3.5 py-2.5">
                 <div className="min-w-0">
-                  <h3 className="text-2sm font-extrabold text-ink">Pojazdy na trasie</h3>
+                  <h3 className="text-lg2 font-extrabold leading-tight text-ink">
+                    Pojazdy na trasie
+                  </h3>
                 </div>
                 <label className="flex ctl-h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-2 py-1">
                   <Search className="h-3.5 w-3.5 shrink-0 text-mute" aria-hidden="true" />
@@ -742,13 +741,18 @@ export default function AnalyticsPanel({
           /* ZAKŁADKA HISTORIA (DO 30 DNI) */
           <>
             <section
-              className="shrink-0 rounded-xl border border-line bg-surface p-2.5"
+              className="shrink-0 rounded-2xl border border-line/70 bg-surface px-3.5 py-3"
               data-testid="analytics-history-filters"
             >
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h2 className="text-2sm font-extrabold text-ink">Zakres i filtry</h2>
-                  <p className="text-tiny text-mute" data-testid="analytics-range-summary">
+                  <h2 className="text-lg2 font-extrabold leading-tight tracking-[-0.01em] text-ink">
+                    Zakres i filtry
+                  </h2>
+                  <p
+                    className="mt-0.5 text-2sm leading-snug text-mute"
+                    data-testid="analytics-range-summary"
+                  >
                     {fromDate === toDate ? fromDate : `${fromDate} – ${toDate}`} ·{" "}
                     {fromHour === 0 && toHour === 24
                       ? "cały dzień"
@@ -765,7 +769,7 @@ export default function AnalyticsPanel({
                       setHistoryRecords([]);
                     }}
                     title="Wyczyść lokalną historię GPS"
-                    className="inline-flex ctl-h-7 items-center gap-1 rounded-lg border border-line px-2 py-1 text-tiny font-bold text-mute hover:text-danger"
+                    className="inline-flex ctl-h-8 items-center gap-1 rounded-full border border-line/70 px-2.5 py-1 text-tiny font-bold text-mute hover:text-danger"
                   >
                     <Trash2 className="h-3 w-3" />
                     Wyczyść
@@ -773,7 +777,7 @@ export default function AnalyticsPanel({
                 )}
               </div>
               {/* Najczęściej używane: zakres dni i linia — od razu widoczne */}
-              <div className="mt-2 flex flex-wrap items-center gap-1">
+              <div className="mt-2.5 flex flex-wrap items-center gap-1">
                 {HISTORY_DAY_PRESETS.map((d) => (
                   <button
                     key={d}
@@ -786,10 +790,10 @@ export default function AnalyticsPanel({
                     }}
                     aria-pressed={daysRange === d}
                     className={cn(
-                      "ctl-h-7 items-center rounded-lg px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
+                      "ctl-h-8 items-center rounded-full px-3 py-1 text-2sm font-extrabold leading-tight transition-colors",
                       daysRange === d
-                        ? "bg-brand text-on-brand"
-                        : "bg-raised text-ink-soft hover:bg-soft hover:text-ink",
+                        ? "bg-brand text-on-brand shadow-sm"
+                        : "bg-raised text-ink-soft ring-1 ring-line/60 ring-inset hover:bg-soft hover:text-ink",
                     )}
                   >
                     {`${d} dni`}
@@ -803,17 +807,17 @@ export default function AnalyticsPanel({
                   }}
                   aria-pressed={daysRange === null}
                   className={cn(
-                    "ctl-h-7 items-center rounded-lg px-2.5 py-1 text-tiny font-extrabold leading-tight transition-colors",
+                    "ctl-h-8 items-center rounded-full px-3 py-1 text-2sm font-extrabold leading-tight transition-colors",
                     daysRange === null
-                      ? "bg-brand text-on-brand"
-                      : "bg-raised text-ink-soft hover:bg-soft hover:text-ink",
+                      ? "bg-brand text-on-brand shadow-sm"
+                      : "bg-raised text-ink-soft ring-1 ring-line/60 ring-inset hover:bg-soft hover:text-ink",
                   )}
                 >
                   Własny zakres
                 </button>
               </div>
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <label htmlFor="analytics-line-filter" className="text-tiny font-bold text-mute">
+              <div className="mt-2.5 flex items-center justify-between gap-2">
+                <label htmlFor="analytics-line-filter" className="text-2sm font-bold text-mute">
                   Linia
                 </label>
                 <select
@@ -824,7 +828,7 @@ export default function AnalyticsPanel({
                     setSelectedLine(e.target.value);
                     setSelectedHour(null);
                   }}
-                  className="ctl-h-8 min-w-0 flex-1 rounded-lg border border-line bg-raised px-2 py-1 text-2sm font-bold text-ink outline-none focus:border-brand"
+                  className="ctl-h-9 min-w-0 flex-1 rounded-xl border border-line/70 bg-raised px-3 py-1 text-2sm font-bold text-ink outline-none focus:border-brand"
                 >
                   <option value="all">Wszystkie linie</option>
                   {availableLines.map((line) => (
@@ -966,7 +970,7 @@ export default function AnalyticsPanel({
                 <button
                   type="button"
                   onClick={() => onOpenHistory(selectedLine)}
-                  className="mt-2 ctl-h-9 items-center w-full rounded-lg border border-line bg-raised px-3 text-2sm font-bold text-brand-ink hover:bg-soft"
+                  className="mt-2.5 ctl-h-9 w-full items-center justify-center rounded-xl border border-brand/35 bg-brand-soft/60 px-3 text-2sm font-extrabold text-brand-ink hover:bg-brand-soft"
                   data-testid="analytics-open-line-history"
                 >
                   Historia kursów linii {selectedLine}
@@ -978,7 +982,7 @@ export default function AnalyticsPanel({
               (historyRemoteAvailable === false || hourlyRemoteAvailable === false) && (
                 <div
                   role="alert"
-                  className="rounded-lg border border-amber-500 bg-surface p-3 text-tiny text-ink"
+                  className="rounded-2xl border border-amber-500/70 bg-surface p-3 text-tiny text-ink"
                 >
                   Błąd historii · dane niepełne.
                   <button
@@ -991,13 +995,13 @@ export default function AnalyticsPanel({
                 </div>
               )}
             {historyLoading ? (
-              <div className="rounded-xl border border-line bg-surface p-6 text-center text-2sm text-mute">
+              <div className="rounded-2xl border border-line/70 bg-surface p-6 text-center text-2sm text-mute">
                 Ładowanie historii…
               </div>
             ) : history.totalTrips === 0 ? (
               <>
                 <div
-                  className="rounded-xl border border-line bg-surface p-5 text-center"
+                  className="rounded-2xl border border-line/70 bg-surface p-5 text-center"
                   data-testid="analytics-history-empty"
                   data-hourly-observations={historyHeatmapSamples.length}
                 >
@@ -1013,45 +1017,31 @@ export default function AnalyticsPanel({
               </>
             ) : (
               <>
-                {/* Punktualność — jedna karta: główna liczba + 4 mierniki + najgorsze przypadki */}
+                {/*
+                  Punktualność — karta-bohater: duży procent, jedno zdanie
+                  podsumowania i dwa „najgorsze” przypadki w ciemniejszej
+                  wnęce; mierniki schodzą do siatki kafelków pod kartą.
+                */}
                 <section
-                  className="shrink-0 rounded-xl border border-brand/30 bg-brand-soft/45 p-3"
+                  className="shrink-0 overflow-hidden rounded-2xl border border-brand/30 bg-linear-to-br from-brand-soft via-brand-soft/35 to-surface p-3.5"
                   data-testid="analytics-history-kpi"
                 >
-                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span className="metric text-3xl2 font-extrabold text-brand-ink">
+                  <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span className="metric text-4xl2 font-extrabold leading-none text-brand-ink">
                       {history.onTimePct}%
                     </span>
-                    <span className="text-2sm font-bold text-ink">punktualnie</span>
-                    <span className="text-tiny font-semibold text-ink-soft">
-                      {punctualityKpiSummary}
-                    </span>
+                    <span className="text-lg2 font-bold text-ink">punktualnie</span>
                   </div>
-                  <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-brand/20 pt-2.5 sm:grid-cols-4">
-                    {(
-                      [
-                        ["Średnie opóźnienie", history.averageDelayMin],
-                        ["Mediana", history.medianDelayMin],
-                        ["90% w granicach", history.p90DelayMin],
-                        ["Zmiana w obserwacji", history.avgDelayGainMin],
-                      ] as const
-                    ).map(([label, value]) => (
-                      <div key={label} className="min-w-0">
-                        <dt className="text-tiny font-bold leading-tight text-mute">{label}</dt>
-                        <dd className={cn("metric text-lg2 font-extrabold", delayTone(value))}>
-                          {value > 0 && label === "Zmiana w obserwacji" ? "+" : ""}
-                          {value} min
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                  <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-brand/20 pt-2.5 text-tiny">
+                  <p className="mt-1.5 text-mini leading-relaxed text-ink-soft">
+                    {punctualityKpiSummary}
+                  </p>
+                  <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-canvas/60 p-2.5 ring-1 ring-brand/20 ring-inset dark:bg-black/25">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1 font-bold text-mute">
+                      <div className="flex items-center gap-1 text-tiny font-bold text-mute">
                         <Clock className="h-3 w-3 shrink-0" />
                         Najgorsza godzina
                       </div>
-                      <div className="metric text-2sm font-extrabold text-ink">
+                      <div className="metric mt-0.5 text-xl2 font-extrabold text-ink">
                         {history.worstHour
                           ? `${String(history.worstHour.hour).padStart(2, "0")}:00–${String((history.worstHour.hour + 1) % 24).padStart(2, "0")}:00`
                           : "—"}
@@ -1063,8 +1053,8 @@ export default function AnalyticsPanel({
                       </div>
                     </div>
                     <div className="min-w-0">
-                      <div className="font-bold text-mute">Najgorszy dzień</div>
-                      <div className="text-2sm font-extrabold text-ink">
+                      <div className="text-tiny font-bold text-mute">Najgorszy dzień</div>
+                      <div className="mt-0.5 text-xl2 font-extrabold leading-tight text-ink">
                         {history.worstDay ? formatDayShort(history.worstDay.dateId) : "—"}
                       </div>
                       <div className="text-tiny text-mute">
@@ -1076,11 +1066,50 @@ export default function AnalyticsPanel({
                   </div>
                 </section>
 
+                {/* Mierniki opóźnień — kafelki w dwóch kolumnach, jak w karcie punktualności */}
+                <StatTiles>
+                  <StatTile
+                    label="Średnie opóźnienie"
+                    value={`${history.averageDelayMin} min`}
+                    tone={delayTone(history.averageDelayMin)}
+                    caption="Średnia z zapisanych pomiarów"
+                  />
+                  <StatTile
+                    label="Mediana"
+                    value={`${history.medianDelayMin} min`}
+                    tone={delayTone(history.medianDelayMin)}
+                    caption="Połowa kursów nie przekracza"
+                  />
+                  <StatTile
+                    label="90% w granicach"
+                    value={`${history.p90DelayMin} min`}
+                    tone={delayTone(history.p90DelayMin)}
+                    caption="Dziewięć na dziesięć kursów"
+                  />
+                  <StatTile
+                    label="Zmiana w obserwacji"
+                    value={`${history.avgDelayGainMin > 0 ? "+" : ""}${history.avgDelayGainMin} min`}
+                    tone={delayTone(history.avgDelayGainMin)}
+                    caption="Opóźnienie na ostatnim przystanku minus na pierwszym"
+                  />
+                  <StatTile
+                    label="Kursy"
+                    value={history.totalTrips.toLocaleString("pl-PL")}
+                    caption={`${history.measuredTrips.toLocaleString("pl-PL")} z pomiarem`}
+                  />
+                  <StatTile
+                    label="Punktualnie"
+                    value={`${history.onTimePct}%`}
+                    tone="text-brand-ink"
+                    caption={`${history.punctuality.onTime.toLocaleString("pl-PL")} z ${history.measuredTrips.toLocaleString("pl-PL")} pomiarów`}
+                  />
+                </StatTiles>
+
                 {selectedHour !== null && (
                   <button
                     type="button"
                     onClick={() => setSelectedHour(null)}
-                    className="ctl-h-9 items-center shrink-0 rounded-lg border border-brand/40 bg-brand-soft px-3 text-2sm font-bold text-brand-ink"
+                    className="ctl-h-9 shrink-0 items-center rounded-full border border-brand/40 bg-brand-soft px-3 text-2sm font-bold text-brand-ink"
                   >
                     Pierwsza obserwacja {String(selectedHour).padStart(2, "0")}:00 · pokaż wszystkie
                     godziny
@@ -1091,10 +1120,10 @@ export default function AnalyticsPanel({
                 <PunctualityBreakdown punctuality={history.punctuality} />
 
                 <details
-                  className="shrink-0 rounded-xl border border-line bg-surface p-3 text-tiny text-mute"
+                  className="shrink-0 rounded-2xl border border-line/70 bg-surface px-3.5 py-3 text-tiny text-mute"
                   data-testid="history-data-quality"
                 >
-                  <summary className="cursor-pointer font-bold text-ink">
+                  <summary className="ctl-h-7 cursor-pointer text-2sm font-extrabold text-ink">
                     Dostępność danych
                     <span className="ml-1 font-normal text-mute">
                       (
