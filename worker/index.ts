@@ -34,6 +34,14 @@ import {
   delayColumnsNeedMigration,
   nullableDelayMigrationSql,
 } from "./migrations";
+import {
+  authenticateStaffUser,
+  verifyStaffSession,
+  logoutStaffSession,
+  changeStaffPassword,
+  purgeExpiredStaffSessions,
+} from "./auth";
+export * from "./auth";
 
 /**
  * Cloudflare Worker: wspólna historia kursów (D1, retencja 30 dni) + serwowanie aplikacji.
@@ -2095,10 +2103,156 @@ async function releaseClaim(request: Request, env: Env, url: URL) {
   }
 }
 
+async function ensureStaffTables(db: D1Database): Promise<void> {
+  try {
+    await db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS staff_users (
+        id TEXT PRIMARY KEY,
+        username TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        salt TEXT NOT NULL,
+        role TEXT NOT NULL,
+        display_name TEXT,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at_ms INTEGER NOT NULL,
+        last_login_ms INTEGER
+      )`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_staff_users_username ON staff_users (username)`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS staff_sessions (
+        token TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        username TEXT NOT NULL,
+        display_name TEXT,
+        created_at_ms INTEGER NOT NULL,
+        expires_at_ms INTEGER NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES staff_users(id) ON DELETE CASCADE
+      )`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_staff_sessions_user ON staff_sessions (user_id)`),
+      db.prepare(
+        `CREATE INDEX IF NOT EXISTS idx_staff_sessions_expires ON staff_sessions (expires_at_ms)`,
+      ),
+    ]);
+  } catch (error) {
+    console.warn("ensureStaffTables skipped or failed", error);
+  }
+}
+
+async function handleAuthRequest(request: Request, env: Env, url: URL): Promise<Response> {
+  const db = getDb(env);
+  if (!db) {
+    return Response.json(
+      { ok: false, error: "Baza danych D1 nie jest podłączona." },
+      { status: 503, headers: CORS_HEADERS },
+    );
+  }
+
+  const authHeaders = {
+    ...CORS_HEADERS,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, x-staff-token",
+    "Cache-Control": "no-store",
+  };
+
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: authHeaders });
+  }
+
+  await ensureStaffTables(db);
+
+  // POST /api/auth/login
+  if (url.pathname === "/api/auth/login" && request.method === "POST") {
+    try {
+      const body = ((await request.json().catch(() => ({}))) || {}) as {
+        username?: string;
+        password?: string;
+      };
+      const result = await authenticateStaffUser(db, body.username ?? "", body.password ?? "");
+      return Response.json(result, {
+        status: result.ok ? 200 : 401,
+        headers: authHeaders,
+      });
+    } catch (error) {
+      console.error("auth login error", error);
+      return Response.json(
+        { ok: false, error: "Błąd serwera podczas logowania." },
+        { status: 500, headers: authHeaders },
+      );
+    }
+  }
+
+  // GET /api/auth/verify (lub /api/auth/me)
+  if (
+    (url.pathname === "/api/auth/verify" || url.pathname === "/api/auth/me") &&
+    request.method === "GET"
+  ) {
+    const authHeader = request.headers.get("Authorization") ?? "";
+    const token = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7)
+      : (request.headers.get("x-staff-token") ?? url.searchParams.get("token") ?? "");
+    const session = await verifyStaffSession(db, token);
+    if (!session) {
+      return Response.json(
+        { ok: false, error: "Sesja wygasła lub jest nieprawidłowa." },
+        { status: 401, headers: authHeaders },
+      );
+    }
+    return Response.json({ ok: true, session }, { status: 200, headers: authHeaders });
+  }
+
+  // POST /api/auth/logout
+  if (url.pathname === "/api/auth/logout" && request.method === "POST") {
+    const authHeader = request.headers.get("Authorization") ?? "";
+    const token = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7)
+      : (request.headers.get("x-staff-token") ?? "");
+    await logoutStaffSession(db, token);
+    return Response.json({ ok: true }, { status: 200, headers: authHeaders });
+  }
+
+  // POST /api/auth/change-password
+  if (url.pathname === "/api/auth/change-password" && request.method === "POST") {
+    const authHeader = request.headers.get("Authorization") ?? "";
+    const token = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7)
+      : (request.headers.get("x-staff-token") ?? "");
+    const session = await verifyStaffSession(db, token);
+    if (!session) {
+      return Response.json(
+        { ok: false, error: "Brak autoryzacji do zmiany hasła." },
+        { status: 401, headers: authHeaders },
+      );
+    }
+    const body = ((await request.json().catch(() => ({}))) || {}) as {
+      oldPassword?: string;
+      newPassword?: string;
+    };
+    const result = await changeStaffPassword(
+      db,
+      session.userId,
+      body.oldPassword ?? "",
+      body.newPassword ?? "",
+    );
+    return Response.json(result, {
+      status: result.ok ? 200 : 400,
+      headers: authHeaders,
+    });
+  }
+
+  return Response.json(
+    { ok: false, error: "Nieznany endpoint autoryzacji." },
+    { status: 404, headers: authHeaders },
+  );
+}
+
 export default {
   async scheduled(_event: unknown, env: Env): Promise<void> {
     try {
       const { saved, parsed } = await pollAndStore(env);
+      const db = getDb(env);
+      if (db && saved > 0) {
+        void purgeExpiredStaffSessions(db);
+      }
       // Logi w panelu Cloudflare (Workers & Pages → mapa2 → Logs → Cron).
       console.log(`cron: pozycji ${parsed}, zapisanych kursów ${saved}`);
     } catch (error) {
@@ -2109,6 +2263,9 @@ export default {
 
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/auth/")) {
+      return handleAuthRequest(request, env, url);
+    }
     if (request.method === "GET" && url.pathname.startsWith("/api/history/gtfs/"))
       return archiveResponse(url, env).catch(() => jsonError(503, "Archiwum niedostępne"));
     if (url.pathname.startsWith("/api/history/release/")) return releaseClaim(request, env, url);

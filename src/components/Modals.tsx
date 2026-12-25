@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { loginStaff } from "@/lib/auth";
 import { APP_NAME, routeFilename } from "../config/branding";
 import {
   ArrowUp,
@@ -1281,20 +1282,23 @@ export function PlanistLoginDialog({
     }
   }, [open]);
 
-  const submit = (event: React.FormEvent) => {
+  const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (checking) return;
     setChecking(true);
     setError("");
-    window.setTimeout(() => {
-      const matchedRole = authenticateStaffCredentials(login, password);
-      if (matchedRole) {
-        onSuccess(matchedRole);
+    try {
+      const result = await loginStaff(login, password);
+      if (result.ok && result.role) {
+        onSuccess(result.role);
       } else {
-        setError("Nieprawidłowe dane logowania. Spróbuj ponownie.");
+        setError(result.error || "Nieprawidłowe dane logowania. Spróbuj ponownie.");
         setChecking(false);
       }
-    }, 250);
+    } catch {
+      setError("Nie udało się nawiązać połączenia z serwerem.");
+      setChecking(false);
+    }
   };
 
   return (
