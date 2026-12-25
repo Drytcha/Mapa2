@@ -2302,7 +2302,6 @@ async function handleAuthRequest(request: Request, env: Env, url: URL): Promise<
       );
     }
   }
-
   // ── Zarządzanie kontami użytkowników (tylko administrator) ──
   if (url.pathname === "/api/auth/users" || url.pathname.startsWith("/api/auth/users/")) {
     const authHeader = request.headers.get("Authorization") ?? "";
