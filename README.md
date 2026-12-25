@@ -109,9 +109,11 @@ Wszystkie panele nad mapą biorą numer z `LAYERS`. Wartości są rozdzielone o 
 
 ### Stan: lokalny vs. Zustand
 
-Stan, który jest **preferencją użytkownika** (rola, motyw, styl mapy,
-widoczność warstw, rozmiar tekstu) albo steruje **jednym panelem** (otwarcie,
-aktywny widok), żyje w Zustandzie (`src/lib/stores/`). Reszta — mapa, trasa, kursówki — zostaje
+Stan, który jest **preferencją użytkownika** (motyw, styl mapy, widoczność
+warstw, rozmiar tekstu) albo steruje **jednym panelem** (otwarcie, aktywny
+widok), żyje w Zustandzie (`src/lib/stores/`). Rola służbowa jest stanem
+uwierzytelnionej sesji D1 i nie jest zapisywana jako lokalna preferencja.
+Reszta — mapa, trasa, kursówki — zostaje
 w `MapPlanerApp`: jest zbyt sprzężona z efektami Leafleta, żeby przenosić ją
 hurtem. Akcje store są stałymi referencjami (`rolePreferenceActions`,
 `sidebarActions`), więc można ich używać w `useEffect` bez wpisywania do
@@ -383,6 +385,20 @@ Albo w CI: dodaj sekrety repozytorium `CLOUDFLARE_API_TOKEN` i
 Workera przy każdym pushu na `main`. Bez sekretów pipeline tylko testuje.
 Sprawdź, czy krok Deploy faktycznie się wykonał, a następnie sprawdź
 `/api/history/health`: `dbConfigured: true` i rosnący `count`.
+
+### Konta służbowe i cotygodniowe wylogowanie
+
+Worker nie tworzy wbudowanych kont startowych ani nie ma lokalnego fallbacku
+logowania. Konta tworzy się przez `scripts/create-staff-user.ts` albo panel
+zarządzania kontami; logowanie i wylogowanie są w **Ustawieniach**. Po odświeżeniu
+rola jest pobierana z `/api/auth/verify` na podstawie aktualnego rekordu
+`staff_users` i sesji D1 — stary lokalny klucz `mapplaner.role` jest usuwany i nie
+nadaje uprawnień.
+
+Dodatkowy cron `0 3 * * 1` (poniedziałek, 03:00 UTC) unieważnia sesje istniejące
+na ten moment. Nie zmienia on kont w `staff_users`; `active = 0` nadal blokuje
+logowanie i używanie tokenu. Sesje utworzone po cutoffie pozostają ważne, także
+przy powtórzeniu tego samego zdarzenia crona.
 
 ### Frontend na GitHub Pages
 

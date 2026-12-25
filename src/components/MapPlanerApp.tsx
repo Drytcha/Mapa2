@@ -59,9 +59,9 @@ import {
 } from "./MapOverlays";
 import { Toast } from "./Toast";
 import {
+  isStaffRole,
   loadRole,
   rolePreferenceActions,
-  ROLE_STORAGE_KEY,
   useRoleFlags,
   useRolePreferences,
 } from "@/lib/stores/rolePreferences";
@@ -141,7 +141,13 @@ import {
   type FavoriteLineItem,
   type FavoriteBusSighting,
 } from "@/lib/favorites";
-import { getStoredStaffSession, onUserSettingsSynced, queueUserSettingsSync } from "@/lib/auth";
+import {
+  getVerifiedStaffSession,
+  logoutStaff,
+  onUserSettingsSynced,
+  queueUserSettingsSync,
+  verifyStaffSession,
+} from "@/lib/auth";
 import PerfHud from "@/components/PerfHud";
 import {
   formatWarsawClock,
@@ -514,6 +520,9 @@ function MapPlanerWorkspace() {
   }, [isPlanner, sidebarView, mapSidebarOpen, newRoutePick, newRouteViaPick]);
   const [plannerLoginOpen, setPlannerLoginOpen] = useState(false);
   const [userAccountsOpen, setUserAccountsOpen] = useState(false);
+  // Nie przywracamy deep linków na podstawie roli „uzytkownik”, zanim Worker
+  // nie potwierdzi (albo odrzuci) zapisanej sesji.
+  const [authReady, setAuthReady] = useState(false);
 
   // Synchronizacja ustawień i ulubionych z kontem użytkownika w chmurze D1
   useEffect(() => {
@@ -546,6 +555,7 @@ function MapPlanerWorkspace() {
 
   // Keep self-contained panels in the URL, including reload and browser back/forward.
   useEffect(() => {
+    if (!authReady) return;
     const base = import.meta.env.BASE_URL;
     const viewKey = `mapa2.lastView.${role}`;
     let restoring = false;
@@ -630,9 +640,10 @@ function MapPlanerWorkspace() {
       unsubscribe();
       window.removeEventListener("popstate", onPopState);
     };
-  }, [isPlanner, isStaff, role]);
+  }, [authReady, isPlanner, isStaff, role]);
 
-  // Bezpośredni link ?planista=1 lub ?dyspozytor=1 / ?dyspo=1 otwiera logowanie służbowe bez eksponowania go w UI pasażera.
+  // Stare linki ?planista=1 / ?dyspozytor=1 prowadzą do Ustawień, a nie
+  // otwierają logowania poza nim. Przycisk logowania pozostaje tylko tam.
   useEffect(() => {
     const url = new URL(window.location.href);
     const wantPlanner = url.searchParams.get("planista") === "1";
@@ -643,12 +654,8 @@ function MapPlanerWorkspace() {
     url.searchParams.delete("dyspozytor");
     url.searchParams.delete("dyspo");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    if (wantPlanner && role !== "planner") {
-      setPlannerLoginOpen(true);
-    } else if (wantDispatcher && role !== "dispatcher") {
-      setPlannerLoginOpen(true);
-    }
-  }, [role]);
+    sidebarActions.openView("settings");
+  }, []);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const showToast = useCallback((message: string) => setToastMessage(message), []);
@@ -1349,8 +1356,8 @@ function MapPlanerWorkspace() {
   }, [textScale]);
 
   useEffect(() => {
-    writeStorageText(ROLE_STORAGE_KEY, role);
     // Planer podróży jest widżetem pasażera — planista ma własne narzędzia.
+    // Rola nie jest zapisywana lokalnie; odtwarza ją weryfikacja sesji D1.
     if (role === "planner") {
       setTripOpen(false);
       setTripPick(null);
@@ -1436,8 +1443,7 @@ function MapPlanerWorkspace() {
   });
 
   const handleRoleChange = useCallback(
-    (next: AppRole) => {
-      if (next === role) return;
+    (next: AppRole, announce = true) => {
       overlayEpochRef.current += 1;
       stopNavigation();
       setAddMode(false);
@@ -1456,40 +1462,42 @@ function MapPlanerWorkspace() {
       // Szuflada planera ma stan zwinięcia z poprzedniej sesji — startuj zwinięta,
       // inaczej na telefonie od razu przykrywa mapę.
       rolePreferenceActions.setRole(next);
+      const notify = (message: string) => {
+        if (announce) showToast(message);
+      };
       if (next === "administrator") {
         sidebarActions.setView("planner");
         sidebarActions.setOpen(true);
-        showToast(
+        notify(
           "Zalogowano jako Administrator: pełny dostęp do systemu, zarządzania kontami D1, planera i dyspozytorni.",
         );
       } else if (next === "planista" || next === "planner") {
         sidebarActions.setView("planner");
         sidebarActions.setOpen(true);
-        showToast(
+        notify(
           "Zalogowano jako Planista: edycja linii, rozkłady, audyt geometrii, GTFS builder, PDF i analityka.",
         );
       } else if (next === "dyspozytor" || next === "dispatcher") {
         sidebarActions.setView("kursowki");
         sidebarActions.setOpen(true);
-        showToast(
+        notify(
           "Zalogowano jako Dyspozytor: kursówki, brygady, kalkulator kilometrów i nadzór floty GPS.",
         );
       } else if (next === "kierowca") {
         sidebarActions.setView("kursowki");
         sidebarActions.setOpen(true);
-        showToast(
+        notify(
           "Zalogowano jako Kierowca: asystent kursu na żywo, nawigacja HUD, rozkład brygady i punktualność.",
         );
       } else {
         sidebarActions.setView("home");
         sidebarActions.setOpen(false);
-        showToast(
+        notify(
           "Wylogowano. Widok użytkownika: mapa, GPS, rozkłady, tablice odjazdów i planer podróży.",
         );
       }
     },
     [
-      role,
       stopNavigation,
       cancelDuty,
       stopCourseNavigation,
@@ -1498,6 +1506,100 @@ function MapPlanerWorkspace() {
       setSelectedLiveBus,
     ],
   );
+
+  const handleRoleChangeRef = useRef(handleRoleChange);
+  handleRoleChangeRef.current = handleRoleChange;
+
+  // Stara wartość `mapplaner.role` nie jest już czytana. Przy starcie nadajemy
+  // rolę dopiero po potwierdzeniu tokenu przez Worker/D1; przy braku sesji lub
+  // błędzie weryfikacji aplikacja pozostaje w widoku użytkownika.
+  useEffect(() => {
+    let active = true;
+    void verifyStaffSession()
+      .then((session) => {
+        if (!active || !session) return;
+        const currentSession = getVerifiedStaffSession();
+        if (
+          !currentSession ||
+          currentSession.token !== session.token ||
+          currentSession.role !== session.role
+        )
+          return;
+        if (useSidebarNavigation.getState().view === "settings") {
+          // Stary link do logowania prowadzi do Ustawień — nie zamykamy go.
+          rolePreferenceActions.setRole(session.role);
+        } else {
+          handleRoleChangeRef.current(session.role, false);
+        }
+      })
+      .catch(() => {
+        if (active && !getVerifiedStaffSession()) rolePreferenceActions.setRole("uzytkownik");
+      })
+      .finally(() => {
+        if (active) setAuthReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Cotygodniowy cron unieważnia tokeny także w innych otwartych kartach.
+  // Karta nie może jednak pozostać zalogowana w UI do odświeżenia strony.
+  useEffect(() => {
+    if (!authReady) return;
+    const revalidate = () => {
+      const previousRole = useRolePreferences.getState().role;
+      const hadVerifiedSession = Boolean(getVerifiedStaffSession());
+      if (!hadVerifiedSession && !isStaffRole(previousRole)) return;
+      void verifyStaffSession().then((session) => {
+        const currentSession = getVerifiedStaffSession();
+        if (!session) {
+          // Nowe logowanie w międzyczasie ma pierwszeństwo przed starym żądaniem.
+          if (currentSession) return;
+          if (hadVerifiedSession || isStaffRole(previousRole)) {
+            handleRoleChangeRef.current("uzytkownik", false);
+          }
+          return;
+        }
+        if (
+          !currentSession ||
+          currentSession.token !== session.token ||
+          currentSession.role !== session.role
+        )
+          return;
+        if (previousRole === session.role) return;
+        if (useSidebarNavigation.getState().view === "settings") {
+          rolePreferenceActions.setRole(session.role);
+        } else {
+          handleRoleChangeRef.current(session.role, false);
+        }
+      })
+      .catch(() => {
+        if (getVerifiedStaffSession()) return;
+        if (hadVerifiedSession || isStaffRole(previousRole)) {
+          handleRoleChangeRef.current("uzytkownik", false);
+        }
+      });
+    };
+    const onVisibilityChange = () => {
+      if (!document.hidden) revalidate();
+    };
+    const interval = window.setInterval(revalidate, 5 * 60 * 1000);
+    window.addEventListener("focus", revalidate);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", revalidate);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [authReady]);
+
+  const handleStaffLogout = useCallback(async () => {
+    await logoutStaff();
+    handleRoleChange("uzytkownik");
+    setPlannerLoginOpen(false);
+    setUserAccountsOpen(false);
+  }, [handleRoleChange]);
 
   const loadBusStops = useCallback(
     async (bounds: Bounds, scope: string, force = false, preserveOutside = false) => {
@@ -3112,9 +3214,9 @@ function MapPlanerWorkspace() {
   }, []);
 
   const openStaffLogin = useCallback(() => {
-    // Menu zamyka się, żeby okno logowania nie walczyło z panelem
-    // o miejsce na wąskim ekranie telefonu.
-    sidebarActions.setOpen(false);
+    // Logowanie otwieramy z Ustawień i zostawiamy je pod oknem dialogowym,
+    // żeby po anulowaniu użytkownik wrócił do tego samego widoku.
+    sidebarActions.setView("settings");
     setPlannerLoginOpen(true);
   }, []);
 
@@ -4001,7 +4103,6 @@ function MapPlanerWorkspace() {
             onViewChange={handleSidebarViewChange}
             showRail={isRailViewport}
             role={role}
-            onRoleChange={handleRoleChange}
             isPlanner={isPlanner}
             isDispatcher={isDispatcher}
             theme={theme}
@@ -4014,6 +4115,7 @@ function MapPlanerWorkspace() {
             onOpenLines={openLinesFromSidebar}
             onOpenPlanner={openPlannerFromSidebar}
             onOpenStaffLogin={openStaffLogin}
+            onLogoutStaff={handleStaffLogout}
             onOpenMileage={openMileageFromSidebar}
             onOpenSteps={openStepsDialog}
             onOpenFleet={openFleetDialog}
@@ -4401,7 +4503,7 @@ function MapPlanerWorkspace() {
             onSuccessPlannerLogin={(matchedRole) => {
               setPlannerLoginOpen(false);
               handleRoleChange(matchedRole);
-              const session = getStoredStaffSession();
+              const session = getVerifiedStaffSession();
               if (
                 session?.token &&
                 (!session.settings || Object.keys(session.settings).length === 0)

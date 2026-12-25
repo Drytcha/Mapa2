@@ -27,6 +27,10 @@ Przykłady:
 
 const [username, password, roleRaw, displayNameRaw, emailRaw] = args;
 const role = normalizeStaffRole(roleRaw);
+if (!role) {
+  console.error(`Nieprawidłowa rola: ${roleRaw}. Dozwolone: administrator, planista, dyspozytor, kierowca.`);
+  process.exit(1);
+}
 const displayName = displayNameRaw || username;
 const email = emailRaw || null;
 

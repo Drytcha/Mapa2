@@ -21,7 +21,7 @@ import {
   createStaffUserApi,
   deleteStaffUserApi,
   fetchStaffUsers,
-  getStoredStaffSession,
+  getVerifiedStaffSession,
   updateStaffUserApi,
   type CreateStaffUserPayload,
   type StaffUserRecord,
@@ -229,7 +229,7 @@ export function UserAccountsDialog({ open, onClose, onShowToast }: UserAccountsD
     }
   };
 
-  const currentSession = getStoredStaffSession();
+  const currentSession = getVerifiedStaffSession();
 
   return (
     <Dialog

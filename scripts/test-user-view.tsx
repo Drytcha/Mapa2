@@ -39,7 +39,8 @@ const baseSidebarProps = {
   onOpenSettings: noop,
   onOpenPdf: noop,
   pdfDisabled: true,
-  onRoleChange: noop,
+  onOpenStaffLogin: noop,
+  onLogoutStaff: noop,
   showLiveBuses: true,
   onToggleLiveBuses: noop,
   operatorFilter: "all" as const,
@@ -70,9 +71,7 @@ const user = renderToStaticMarkup(
   <MapInfoSidebar {...baseSidebarProps} role="traveler" isPlanner={false} />,
 );
 // Pasażer nie widzi MODUŁÓW planisty (Planer, Dyspozytor, Kalkulator km).
-// Widzi natomiast samo wejście do logowania służbowego: bez niego, w PWA bez
-// paska adresu, planista nie miał żadnej drogi do panelu (`?planista=1` było
-// jedyną i niedostępną). Wejście jest ikoną z etykietą dla czytnika ekranu.
+// Logowanie jest dostępne dopiero po otwarciu Ustawień, nie w nawigacji.
 assert.doesNotMatch(user, /Planista|Planer|Dyspozytor|Podróżny/i);
 assert.doesNotMatch(user, /Kalkulator km/);
 assert.match(user, /Kursówki/);
@@ -80,8 +79,9 @@ assert.match(user, /Linie/);
 const planner = renderToStaticMarkup(
   <MapInfoSidebar {...baseSidebarProps} role="planner" isPlanner={true} />,
 );
-assert.match(planner, /Planista/);
+assert.match(planner, /data-testid="sidebar-nav-planner"|data-testid="rail-planner"/);
 assert.match(planner, /Planer/);
+assert.doesNotMatch(planner, /role-logout-button/);
 
 const course = {
   tripId: "t",
@@ -786,17 +786,16 @@ assert.equal(
 );
 assert.doesNotMatch(desktopClosedWithRailHtml, /Planista|Planer|Dyspozytor|Podróżny/i);
 assert.doesNotMatch(desktopClosedWithRailHtml, /Kalkulator km/);
-// Wejście do logowania jest w szynie również przy zwiniętym panelu — inaczej
-// na telefonie (gdzie szyna jest domyślnym widokiem) planista nie ma wejścia.
 assert.match(
   desktopClosedWithRailHtml,
   /data-testid="rail-trip"/,
-  "szyna jest w tym widoku renderowana (inaczej asercja niżej nic nie wnosi)",
+  "szyna jest w tym widoku renderowana",
 );
+assert.doesNotMatch(desktopClosedWithRailHtml, /rail-staff-login|sidebar-open-staff-login/);
 assert.match(
   await readFile(new URL("../src/components/MapInfoSidebar.tsx", import.meta.url), "utf8"),
-  /testId="rail-staff-login"/,
-  "wejście do logowania służbowego istnieje w szynie — także przy zwiniętym panelu",
+  /data-testid="settings-staff-login"/,
+  "wejście do logowania służbowego istnieje tylko w Ustawieniach",
 );
 
 // Otwarty widok przystanku, autobusu i kursu wewnątrz tego samego lewego sidebara

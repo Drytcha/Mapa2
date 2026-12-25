@@ -101,8 +101,7 @@ export function rememberFocus(fallbackSelector = "[data-testid='map-sidebar-togg
   const usable = previous && previous !== document.body ? previous : null;
   return () => {
     // 1) Tam, gdzie fokus był — o ile element nadal istnieje. Przycisk
-    //    „Logowanie służbowe” siedzi w panelu, który przy otwieraniu okna się
-    //    zamyka, więc w tym momencie jest już odłączony od DOM.
+    //    otwierający okno może zniknąć, gdy dialog zastępuje panel.
     if (usable?.isConnected) {
       usable.focus({ preventScroll: true });
       if (document.activeElement === usable) return;

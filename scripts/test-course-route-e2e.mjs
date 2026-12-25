@@ -82,7 +82,6 @@ try {
           return NativeDate.now() + offset;
         }
       };
-      localStorage.setItem("mapplaner.role", "traveler");
       localStorage.setItem(
         "mapplaner.visibility.v2",
         JSON.stringify({ stops: "all", liveBuses: false }),

@@ -23,18 +23,22 @@ export interface D1Database {
 export type StaffRole =
   "administrator" | "planista" | "dyspozytor" | "kierowca" | "planner" | "dispatcher";
 
-export function normalizeStaffRole(role: string): StaffRole {
+export function normalizeStaffRole(role: string): StaffRole | null {
   const r = (role || "").toLowerCase().trim();
   if (r === "administrator" || r === "admin") return "administrator";
   if (r === "planista" || r === "planner") return "planista";
   if (r === "dyspozytor" || r === "dispatcher") return "dyspozytor";
   if (r === "kierowca" || r === "driver") return "kierowca";
-  return "dyspozytor";
+  // Nie zastępujemy nieznanej roli dyspozytorem: fail-closed jest ważniejsze
+  // niż wygodne domyślne uprawnienie dla uszkodzonego rekordu.
+  return null;
 }
 
 export function isAdministratorStaffRole(role: string): boolean {
-  const r = (role || "").toLowerCase().trim();
-  return r === "administrator" || r === "admin" || r === "planner";
+  const normalized = normalizeStaffRole(role);
+  // Planista ma dostęp do zarządzania kontami, więc musi być chroniony tak jak
+  // administrator przy blokowaniu/usuwaniu ostatniego konta uprzywilejowanego.
+  return normalized === "administrator" || normalized === "planista";
 }
 
 export interface StaffUser {
@@ -99,7 +103,7 @@ export interface AuthLoginSuccess {
 export interface AuthError {
   ok: false;
   error: string;
-  code?: "INVALID_CREDENTIALS" | "ACCOUNT_DISABLED" | "UNAUTHORIZED" | "SERVER_ERROR";
+  code?: "INVALID_CREDENTIALS" | "ACCOUNT_DISABLED" | "INVALID_ROLE" | "UNAUTHORIZED" | "SERVER_ERROR";
 }
 
 export type AuthLoginResult = AuthLoginSuccess | AuthError;
@@ -189,90 +193,6 @@ export async function verifyPassword(
 }
 
 /**
- * Automatyczna inicjalizacja domyślnych kont służbowych, jeśli tabela użytkowników jest pusta.
- * Tworzy bezpiecznie zahashowane konta startowe:
- * - admin / mzk007# (Planista)
- * - dyspo / mzkdysp20 (Dyspozytor)
- */
-export async function seedDefaultStaffUsers(db: D1Database): Promise<void> {
-  try {
-    const existingCount = await db
-      .prepare("SELECT COUNT(*) as count FROM staff_users")
-      .first<{ count: number }>();
-    if (existingCount && existingCount.count > 0) return;
-
-    const now = Date.now();
-    const adminSalt = generateSalt();
-    const adminHash = await hashPassword("mapa2admin", adminSalt);
-
-    const planistaSalt = generateSalt();
-    const planistaHash = await hashPassword("planista123", planistaSalt);
-
-    const dyspoSalt = generateSalt();
-    const dyspoHash = await hashPassword("mzkdysp20", dyspoSalt);
-
-    const driverSalt = generateSalt();
-    const driverHash = await hashPassword("kierowca123", driverSalt);
-
-    await db.batch([
-      db
-        .prepare(
-          `INSERT OR IGNORE INTO staff_users (id, username, password_hash, salt, role, display_name, active, created_at_ms)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(
-          "usr_admin",
-          "admin",
-          adminHash,
-          adminSalt,
-          "administrator",
-          "Główny Administrator",
-          1,
-          now,
-        ),
-      db
-        .prepare(
-          `INSERT OR IGNORE INTO staff_users (id, username, password_hash, salt, role, display_name, active, created_at_ms)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(
-          "usr_planista",
-          "planista",
-          planistaHash,
-          planistaSalt,
-          "planista",
-          "Planista Rozkładów",
-          1,
-          now,
-        ),
-      db
-        .prepare(
-          `INSERT OR IGNORE INTO staff_users (id, username, password_hash, salt, role, display_name, active, created_at_ms)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .bind("usr_dyspo", "dyspo", dyspoHash, dyspoSalt, "dyspozytor", "Dyspozytor Ruchu", 1, now),
-      db
-        .prepare(
-          `INSERT OR IGNORE INTO staff_users (id, username, password_hash, salt, role, display_name, active, created_at_ms)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(
-          "usr_kierowca",
-          "kierowca",
-          driverHash,
-          driverSalt,
-          "kierowca",
-          "Kierowca Linii",
-          1,
-          now,
-        ),
-    ]);
-  } catch (error) {
-    console.warn("staff_users seeding skipped or failed", error);
-  }
-}
-
-/**
  * Logowanie użytkownika w bazie D1.
  */
 export async function authenticateStaffUser(
@@ -284,9 +204,6 @@ export async function authenticateStaffUser(
   if (!normalizedUsername || !passwordInput) {
     return { ok: false, error: "Wpisz login i hasło.", code: "INVALID_CREDENTIALS" };
   }
-
-  // Upewnij się, że tabela ma dane startowe przy pierwszym uruchomieniu
-  await seedDefaultStaffUsers(db);
 
   const user = await db
     .prepare(
@@ -334,6 +251,9 @@ export async function authenticateStaffUser(
   }
 
   const role = normalizeStaffRole(user.role);
+  if (!role) {
+    return { ok: false, error: "Konto ma nieprawidłową rolę.", code: "INVALID_ROLE" };
+  }
   const now = Date.now();
   const token = generateSessionToken();
   const expiresAtMs = now + SESSION_EXPIRY_MS;
@@ -381,7 +301,7 @@ export async function verifyStaffSession(
 
   const session = await db
     .prepare(
-      `SELECT s.token, s.user_id, s.role, s.username, s.display_name, s.created_at_ms, s.expires_at_ms, u.settings_json
+      `SELECT s.token, s.user_id, u.role, u.username, u.display_name, s.created_at_ms, s.expires_at_ms, u.settings_json
        FROM staff_sessions s
        JOIN staff_users u ON u.id = s.user_id
        WHERE s.token = ? AND s.expires_at_ms > ? AND u.active = 1`,
@@ -399,6 +319,8 @@ export async function verifyStaffSession(
     }>();
 
   if (!session) return null;
+  const role = normalizeStaffRole(session.role);
+  if (!role) return null;
 
   let settings: Record<string, unknown> | null = null;
   if (session.settings_json) {
@@ -412,7 +334,7 @@ export async function verifyStaffSession(
   return {
     token: session.token,
     userId: session.user_id,
-    role: normalizeStaffRole(session.role),
+    role,
     username: session.username,
     displayName: session.display_name || session.username,
     createdAtMs: session.created_at_ms,
@@ -517,6 +439,7 @@ export async function changeStaffPassword(
   const token = generateSessionToken();
   const expiresAtMs = now + SESSION_EXPIRY_MS;
   const role = normalizeStaffRole(user.role);
+  if (!role) return { ok: false, error: "Konto ma nieprawidłową rolę." };
   const displayName = user.display_name || user.username;
 
   // Usuń stare sesje i utwórz nową
@@ -559,6 +482,22 @@ export async function purgeExpiredStaffSessions(db: D1Database): Promise<number>
 }
 
 /**
+ * Cotygodniowe, globalne wylogowanie: usuwa sesje istniejące na wskazany
+ * moment. Sesje utworzone później nie znikają przy powtórzeniu tego samego
+ * zdarzenia crona. Konta w staff_users pozostają nietknięte.
+ */
+export async function logoutStaffSessionsBefore(
+  db: D1Database,
+  beforeMs: number,
+): Promise<number> {
+  const res = (await db
+    .prepare(`DELETE FROM staff_sessions WHERE created_at_ms <= ?`)
+    .bind(beforeMs)
+    .run()) as { meta?: { changes?: number } } | undefined;
+  return res?.meta?.changes ?? 0;
+}
+
+/**
  * Pobiera listę wszystkich kont służbowych (dla administratora / planisty).
  */
 export async function listStaffUsers(db: D1Database): Promise<StaffUserSummary[]> {
@@ -580,16 +519,23 @@ export async function listStaffUsers(db: D1Database): Promise<StaffUserSummary[]
         last_login_ms: number | null;
       }>();
 
-    return (rows.results ?? []).map((u) => ({
-      id: u.id,
-      username: u.username,
-      email: u.email ?? null,
-      role: normalizeStaffRole(u.role),
-      displayName: u.display_name || u.username,
-      active: u.active === 1,
-      createdAtMs: u.created_at_ms,
-      lastLoginMs: u.last_login_ms,
-    }));
+    return (rows.results ?? []).flatMap((u) => {
+      const role = normalizeStaffRole(u.role);
+      // Nie pokazujemy uszkodzonego rekordu jako konta z uprawnieniami.
+      if (!role) return [];
+      return [
+        {
+          id: u.id,
+          username: u.username,
+          email: u.email ?? null,
+          role,
+          displayName: u.display_name || u.username,
+          active: u.active === 1,
+          createdAtMs: u.created_at_ms,
+          lastLoginMs: u.last_login_ms,
+        },
+      ];
+    });
   } catch {
     return [];
   }
@@ -606,6 +552,7 @@ export async function createStaffUser(
   const password = input.password;
   const email = (input.email ?? "").trim().toLowerCase() || null;
   const role = normalizeStaffRole(input.role || "dyspozytor");
+  if (!role) return { ok: false, error: "Nieprawidłowa rola konta." };
   const displayName = (input.displayName ?? "").trim() || username;
 
   if (!username || username.length < 3) {
@@ -695,7 +642,7 @@ export async function updateStaffUser(
     if (!input.active && isAdministratorStaffRole(user.role)) {
       const activeAdmins = await db
         .prepare(
-          `SELECT COUNT(*) as count FROM staff_users WHERE (role = 'administrator' OR role = 'planner') AND active = 1 AND id != ?`,
+          `SELECT COUNT(*) as count FROM staff_users WHERE (LOWER(role) IN ('administrator', 'admin', 'planner', 'planista')) AND active = 1 AND id != ?`,
         )
         .bind(userId)
         .first<{ count: number }>();
@@ -718,6 +665,7 @@ export async function updateStaffUser(
 
   if (input.role) {
     const nextRole = normalizeStaffRole(input.role);
+    if (!nextRole) return { ok: false, error: "Nieprawidłowa rola konta." };
     stmts.push(db.prepare(`UPDATE staff_users SET role = ? WHERE id = ?`).bind(nextRole, userId));
     stmts.push(
       db.prepare(`UPDATE staff_sessions SET role = ? WHERE user_id = ?`).bind(nextRole, userId),
@@ -792,7 +740,7 @@ export async function deleteStaffUser(
   if (isAdministratorStaffRole(user.role)) {
     const activeAdmins = await db
       .prepare(
-        `SELECT COUNT(*) as count FROM staff_users WHERE (role = 'administrator' OR role = 'planner') AND active = 1 AND id != ?`,
+        `SELECT COUNT(*) as count FROM staff_users WHERE (LOWER(role) IN ('administrator', 'admin', 'planner', 'planista')) AND active = 1 AND id != ?`,
       )
       .bind(userId)
       .first<{ count: number }>();

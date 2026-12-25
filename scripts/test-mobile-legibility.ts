@@ -119,34 +119,28 @@ const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 
   );
 }
 
-// ── 4. Logowanie służbowe ma wejście w UI (nie tylko `?planista=1`) ──────
+// ── 4. Logowanie służbowe jest dostępne tylko w Ustawieniach ────────────
 {
   const sidebar = await read("src/components/MapInfoSidebar.tsx");
-  assert.match(sidebar, /onOpenStaffLogin\?:/, "panel pasażera przyjmuje akcję otwarcia logowania");
+  assert.match(sidebar, /onOpenStaffLogin\?:/, "panel przyjmuje akcję otwarcia logowania");
   assert.match(
     sidebar,
-    /testId="rail-staff-login"/,
-    "wejście logowania jest w szynie (PWA nie ma paska adresu, więc `?planista=1` nie wystarcza)",
+    /data-testid="settings-staff-login"/,
+    "wejście logowania znajduje się w Ustawieniach",
+  );
+  assert.doesNotMatch(
+    sidebar,
+    /testId="rail-staff-login"|testId="sidebar-open-staff-login"|testId="role-logout-button"/,
+    "nie ma dodatkowych wejść w railu, sidebarze ani dolnym pasku",
   );
   const app = await read("src/components/MapPlanerApp.tsx");
-  // Handler jest wyodrębniony do `useCallback` (stabilna tożsamość dla
-  // `memo` sidebara), więc sprawdzamy i podłączenie, i ciało funkcji.
+  assert.ok(app.includes("onOpenStaffLogin={openStaffLogin}"));
+  assert.ok(app.includes("onLogoutStaff={handleStaffLogout}"));
   assert.match(
     app,
-    /onOpenStaffLogin=\{openStaffLogin\}/,
-    "MapPlanerApp podłącza wiersz menu do okna logowania",
-  );
-  assert.match(
-    app,
-    /const openStaffLogin = useCallback\(\(\) => \{[\s\S]{0,300}setPlannerLoginOpen\(true\)/,
+    /const openStaffLogin[\s\S]{0,300}setPlannerLoginOpen\(true\)/,
     "handler otwiera okno logowania planisty",
-  );
-  // W PWA panel boczny i modal nie mogą walczyć o miejsce na wąskim ekranie.
-  assert.match(
-    app,
-    /const openStaffLogin[\s\S]{0,200}sidebarActions\.setOpen\(false\)/,
-    "menu zamyka się przed otwarciem okna logowania",
   );
 }
 
-console.log("OK: telefon — bez font boostingu, siatka godzin w `em`, logowanie dostępne z menu");
+console.log("OK: telefon — bez font boostingu, siatka godzin w `em`, logowanie dostępne tylko w Ustawieniach");

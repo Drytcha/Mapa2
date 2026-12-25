@@ -1,20 +1,22 @@
 import { useEffect, useRef } from "react";
 import { majorUpdate } from "../config/majorUpdate";
 import { historyApiBase } from "../lib/analyticsHistoryStore";
-import { loadRole } from "../lib/stores/rolePreferences";
+import { verifyStaffSession } from "../lib/auth";
+import { isStaffRole, loadRole, useRole } from "../lib/stores/rolePreferences";
 
 // StrictMode may mount twice. Share the claim for the lifetime of this page.
 let claim: Promise<boolean> | undefined;
 export function WhatsNew() {
   const dialog = useRef<HTMLDialogElement>(null);
+  const role = useRole();
+
+  useEffect(() => {
+    if (isStaffRole(role)) dialog.current?.close();
+  }, [role]);
+
   useEffect(() => {
     const base = historyApiBase();
-    if (
-      !base ||
-      loadRole() !== "traveler" ||
-      location.search.match(/[?&](planista|dyspozytor|dyspo)=1/)
-    )
-      return;
+    if (!base || location.search.match(/[?&](planista|dyspozytor|dyspo)=1/)) return;
     let active = true;
     function check() {
       if (document.hidden) return;
@@ -28,11 +30,19 @@ export function WhatsNew() {
         .then(async (r) => r.ok && (await r.json()).show === true)
         .catch(() => false);
       void claim.then((show) => {
-        if (show && active && loadRole() === "traveler") dialog.current?.showModal();
+        if (show && active && !isStaffRole(loadRole()) && dialog.current && !dialog.current.open) {
+          dialog.current.showModal();
+        }
       });
     }
-    document.addEventListener("visibilitychange", check);
-    check();
+    const start = () => {
+      if (!active || isStaffRole(loadRole())) return;
+      document.addEventListener("visibilitychange", check);
+      check();
+    };
+    // Nie pokazujemy informacji dla pasażera przed rozstrzygnięciem sesji;
+    // weryfikacja jest współdzielona z MapPlanerApp.
+    void verifyStaffSession().then(start).catch(start);
     return () => {
       active = false;
       document.removeEventListener("visibilitychange", check);

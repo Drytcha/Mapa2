@@ -2,7 +2,7 @@
  * Testy modułu uwierzytelniania w Cloudflare Worker + D1 i frontendu.
  */
 import assert from "node:assert/strict";
-import worker from "../worker/index";
+import worker, { WEEKLY_STAFF_LOGOUT_CRON } from "../worker/index";
 import {
   generateSalt,
   generateSessionToken,
@@ -14,10 +14,12 @@ import {
   logoutStaffSession,
   changeStaffPassword,
   purgeExpiredStaffSessions,
-  seedDefaultStaffUsers,
 } from "../worker/auth";
 import {
   loginStaff,
+  fetchStaffUsers,
+  getVerifiedStaffSession,
+  verifyStaffSession as verifyClientStaffSession,
   getStoredStaffSession,
   saveStoredStaffSession,
   clearStoredStaffSession,
@@ -25,6 +27,10 @@ import {
 } from "../src/lib/auth";
 
 console.log("Rozpoczynam testy modułu uwierzytelniania...");
+
+const TEST_ADMIN_PASSWORD = "test-only-admin-password";
+const TEST_DISPATCHER_PASSWORD = "test-only-dispatcher-password";
+const TEST_NEW_DISPATCHER_PASSWORD = "test-only-new-dispatcher-password";
 
 // ── 1. Bezpieczeństwo kryptograficzne (PBKDF2, sól, stały czas) ──────────────
 
@@ -132,7 +138,15 @@ function createMockD1() {
             if (!s) return null;
             const u = users.find((x) => x.id === s.user_id && x.active === 1);
             if (!u) return null;
-            return { ...s, settings_json: u.settings_json ?? null } as T;
+            // Real query selects role/username/display_name from staff_users,
+            // not the stale copies stored on staff_sessions.
+            return {
+              ...s,
+              role: u.role,
+              username: u.username,
+              display_name: u.display_name,
+              settings_json: u.settings_json ?? null,
+            } as T;
           }
           return null;
         },
@@ -203,6 +217,14 @@ function createMockD1() {
             }
             return { meta: { changes: 1 } };
           }
+          if (/DELETE FROM staff_sessions WHERE created_at_ms <= \?/i.test(query)) {
+            const beforeMs = Number(boundParams[0]);
+            const initLen = sessions.length;
+            for (let i = sessions.length - 1; i >= 0; i--) {
+              if (sessions[i].created_at_ms <= beforeMs) sessions.splice(i, 1);
+            }
+            return { meta: { changes: initLen - sessions.length } };
+          }
           if (/DELETE FROM staff_sessions WHERE token = \?/i.test(query)) {
             const token = String(boundParams[0]);
             const initLen = sessions.length;
@@ -243,11 +265,32 @@ function createMockD1() {
   return { mockDb, users, sessions };
 }
 
+async function insertTestUser(
+  db: D1Database,
+  id: string,
+  username: string,
+  password: string,
+  role: string,
+): Promise<void> {
+  const salt = generateSalt();
+  const passwordHash = await hashPassword(password, salt);
+  await db
+    .prepare(
+      `INSERT INTO staff_users (id, username, password_hash, salt, role, display_name, active, created_at_ms)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(id, username, passwordHash, salt, role, username, 1, Date.now())
+    .run();
+}
+
 const { mockDb, users, sessions } = createMockD1();
 
-// Inicjalizacja domyślnych kont
-await seedDefaultStaffUsers(mockDb);
-assert.equal(users.length, 4, "Utworzono domyślne konta");
+// Konta testowe istnieją wyłącznie jako rekordy mocka D1.
+await insertTestUser(mockDb, "usr_admin", "admin", TEST_ADMIN_PASSWORD, "administrator");
+await insertTestUser(mockDb, "usr_planista", "planista", TEST_ADMIN_PASSWORD, "planista");
+await insertTestUser(mockDb, "usr_dyspo", "dyspo", TEST_DISPATCHER_PASSWORD, "dyspozytor");
+await insertTestUser(mockDb, "usr_kierowca", "kierowca", TEST_ADMIN_PASSWORD, "kierowca");
+assert.equal(users.length, 4, "Utworzono testowe konta w D1");
 assert.equal(users[0].username, "admin");
 assert.equal(users[0].role, "administrator");
 assert.equal(users[1].username, "planista");
@@ -258,7 +301,7 @@ assert.equal(users[3].username, "kierowca");
 assert.equal(users[3].role, "kierowca");
 
 // Logowanie poprawne (admin)
-const loginAdminRes = await authenticateStaffUser(mockDb, "admin", "mapa2admin");
+const loginAdminRes = await authenticateStaffUser(mockDb, "admin", TEST_ADMIN_PASSWORD);
 assert.equal(loginAdminRes.ok, true);
 if (loginAdminRes.ok) {
   assert.equal(loginAdminRes.role, "administrator");
@@ -267,7 +310,7 @@ if (loginAdminRes.ok) {
 }
 
 // Logowanie poprawne (dyspo z różną wielkością liter)
-const loginDyspoRes = await authenticateStaffUser(mockDb, "DySpO", "mzkdysp20");
+const loginDyspoRes = await authenticateStaffUser(mockDb, "DySpO", TEST_DISPATCHER_PASSWORD);
 assert.equal(loginDyspoRes.ok, true);
 if (loginDyspoRes.ok) {
   assert.equal(loginDyspoRes.role, "dyspozytor");
@@ -299,22 +342,48 @@ if (loginAdminRes.ok) {
   assert.equal(afterLogout, null, "Po wylogowaniu sesja jest nieważna");
 }
 
+// Rola i aktywność konta są czytane z aktualnego staff_users przy każdej
+// weryfikacji, a nie z kopii roli w staff_sessions.
+const loginPlanistaRes = await authenticateStaffUser(
+  mockDb,
+  "planista",
+  TEST_ADMIN_PASSWORD,
+);
+assert.equal(loginPlanistaRes.ok, true);
+if (loginPlanistaRes.ok) {
+  const beforeRoleChange = await verifyStaffSession(mockDb, loginPlanistaRes.token);
+  assert.equal(beforeRoleChange?.role, "planista");
+  const planista = users.find((user) => user.id === "usr_planista");
+  assert.ok(planista);
+  planista.role = "dyspozytor";
+  const afterRoleChange = await verifyStaffSession(mockDb, loginPlanistaRes.token);
+  assert.equal(afterRoleChange?.role, "dyspozytor", "nowa rola D1 zastępuje starą sesję");
+  planista.active = 0;
+  assert.equal(
+    await verifyStaffSession(mockDb, loginPlanistaRes.token),
+    null,
+    "zablokowane konto traci dostęp mimo ważnego tokenu",
+  );
+  planista.active = 1;
+  planista.role = "planista";
+}
+
 // Zmiana hasła
 if (loginDyspoRes.ok) {
   const changeRes = await changeStaffPassword(
     mockDb,
     "usr_dyspo",
-    "mzkdysp20",
-    "NoweBezpieczneHaslo2026!",
+    TEST_DISPATCHER_PASSWORD,
+    TEST_NEW_DISPATCHER_PASSWORD,
   );
   assert.equal(changeRes.ok, true);
 
   // Stare hasło już nie działa
-  const oldLogin = await authenticateStaffUser(mockDb, "dyspo", "mzkdysp20");
+  const oldLogin = await authenticateStaffUser(mockDb, "dyspo", TEST_DISPATCHER_PASSWORD);
   assert.equal(oldLogin.ok, false);
 
   // Nowe hasło działa
-  const newLogin = await authenticateStaffUser(mockDb, "dyspo", "NoweBezpieczneHaslo2026!");
+  const newLogin = await authenticateStaffUser(mockDb, "dyspo", TEST_NEW_DISPATCHER_PASSWORD);
   assert.equal(newLogin.ok, true);
 }
 
@@ -348,7 +417,7 @@ const postLoginRes = await worker.fetch(
   new Request("https://mapa2.xdrytcha.workers.dev/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "admin", password: "mapa2admin" }),
+    body: JSON.stringify({ username: "admin", password: TEST_ADMIN_PASSWORD }),
   }),
   env,
 );
@@ -383,12 +452,19 @@ assert.equal(logoutHttpRes.status, 200);
 
 // Test dedykowanej bazy AUTH_DB
 const { mockDb: separateAuthDb } = createMockD1();
+await insertTestUser(
+  separateAuthDb,
+  "usr_admin",
+  "admin",
+  TEST_ADMIN_PASSWORD,
+  "administrator",
+);
 const separateEnv = { DB: mockDb, AUTH_DB: separateAuthDb };
 const separateLoginRes = await worker.fetch(
   new Request("https://mapa2.xdrytcha.workers.dev/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "admin", password: "mapa2admin" }),
+    body: JSON.stringify({ username: "admin", password: TEST_ADMIN_PASSWORD }),
   }),
   separateEnv,
 );
@@ -443,10 +519,111 @@ assert.equal(loadedSession?.role, "administrator");
 clearStoredStaffSession();
 assert.equal(getStoredStaffSession(), null);
 
-// Test fallbacku logowania w trybie offline / mock
-const offlineLogin = await loginStaff("admin", "mapa2admin");
-assert.equal(offlineLogin.ok, true);
-assert.equal(offlineLogin.role, "administrator");
+// Brak fallbacku: awaria sieci nie loguje nawet poprawnymi danymi.
+const originalFetch = globalThis.fetch;
+try {
+  globalThis.fetch = (async () => {
+    throw new Error("offline");
+  }) as typeof fetch;
+  const offlineLogin = await loginStaff("admin", TEST_ADMIN_PASSWORD);
+  assert.equal(offlineLogin.ok, false, "offline nie może logować lokalnie");
+  assert.equal(getVerifiedStaffSession(), null);
+
+  let unverifiedApiCalls = 0;
+  globalThis.fetch = (async () => {
+    unverifiedApiCalls += 1;
+    return new Response(JSON.stringify({ ok: true, users: [] }), { status: 200 });
+  }) as typeof fetch;
+  const deniedUsers = await fetchStaffUsers("forged-local-token");
+  assert.equal(deniedUsers.ok, false, "token z localStorage nie wystarcza do API kont");
+  assert.equal(unverifiedApiCalls, 0, "nie wysyłamy nawet żądania z niezweryfikowanym tokenem");
+
+  // Logowanie przez mock D1 nadal działa i nadaje rolę dopiero po odpowiedzi.
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    assert.match(String(input), /\/login$/);
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        token: "d1-client-token",
+        role: "administrator",
+        username: "admin",
+        displayName: "Test administratora",
+        expiresAtMs: Date.now() + 100000,
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  }) as typeof fetch;
+  const d1Login = await loginStaff("admin", TEST_ADMIN_PASSWORD);
+  assert.equal(d1Login.ok, true);
+  assert.equal(getVerifiedStaffSession()?.token, "d1-client-token");
+  clearStoredStaffSession();
+
+  // Polskie nazwy z istniejących kont D1 są kanonizowane do aliasów UI.
+  saveStoredStaffSession({
+    token: "d1-planner-token",
+    role: "administrator",
+    username: "planista",
+    displayName: "Planista D1",
+    expiresAtMs: Date.now() + 100000,
+  });
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    assert.match(String(input), /\/verify$/);
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        session: {
+          token: "d1-planner-token",
+          role: "planista",
+          username: "planista",
+          displayName: "Planista D1",
+          expiresAtMs: Date.now() + 100000,
+        },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  }) as typeof fetch;
+  const verifiedPlanner = await verifyClientStaffSession();
+  assert.equal(verifiedPlanner?.role, "planner");
+  assert.equal(getVerifiedStaffSession()?.role, "planner");
+  clearStoredStaffSession();
+
+  // Nieznana rola w odpowiedzi serwera nie tworzy uprawnień.
+  saveStoredStaffSession({
+    token: "invalid-role-token",
+    role: "administrator",
+    username: "invalid",
+    displayName: "Invalid role",
+    expiresAtMs: Date.now() + 100000,
+  });
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({ ok: true, session: { role: "superuser", token: "invalid-role-token" } }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    )) as typeof fetch;
+  assert.equal(await verifyClientStaffSession(), null);
+  assert.equal(getVerifiedStaffSession(), null);
+  assert.equal(getStoredStaffSession(), null);
+
+  // Stara lokalna rola/token nie przywraca uprawnień po odrzuceniu przez D1.
+  saveStoredStaffSession({
+    token: "stale-local-token",
+    role: "administrator",
+    username: "admin",
+    displayName: "Stara lokalna sesja",
+    expiresAtMs: Date.now() + 100000,
+  });
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ ok: false }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    })) as typeof fetch;
+  assert.equal(await verifyClientStaffSession(), null);
+  assert.equal(getVerifiedStaffSession(), null);
+  assert.equal(getStoredStaffSession(), null);
+} finally {
+  globalThis.fetch = originalFetch;
+  clearStoredStaffSession();
+}
 
 // ── 5. Testy synchronizacji ulubionych i ustawień użytkownika w chmurze ───────
 
@@ -454,7 +631,7 @@ const loginForSet = await worker.fetch(
   new Request("https://mapa2.xdrytcha.workers.dev/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "admin", password: "mapa2admin" }),
+    body: JSON.stringify({ username: "admin", password: TEST_ADMIN_PASSWORD }),
   }),
   env,
 );
@@ -548,5 +725,115 @@ const verifyWithSettingsJson = (await verifyWithSettingsRes.json()) as {
 assert.equal(verifyWithSettingsJson.ok, true);
 assert.equal(verifyWithSettingsJson.session?.settings?.theme, "dark");
 assert.equal(verifyWithSettingsJson.session?.settings?.favoriteLines[0].shortName, "C");
+
+// ── 6. Nieznana rola w D1 jest odrzucana, nie domyślnie awansowana ─────────
+const { mockDb: invalidRoleDb, sessions: invalidRoleSessions } = createMockD1();
+await insertTestUser(
+  invalidRoleDb,
+  "invalid-role-user",
+  "invalid-role-user",
+  TEST_ADMIN_PASSWORD,
+  "superuser",
+);
+const invalidRoleLogin = await authenticateStaffUser(
+  invalidRoleDb,
+  "invalid-role-user",
+  TEST_ADMIN_PASSWORD,
+);
+assert.equal(invalidRoleLogin.ok, false);
+if (!invalidRoleLogin.ok) assert.equal(invalidRoleLogin.code, "INVALID_ROLE");
+invalidRoleSessions.push({
+  token: "invalid-role-session",
+  user_id: "invalid-role-user",
+  role: "superuser",
+  username: "invalid-role-user",
+  display_name: null,
+  created_at_ms: Date.now(),
+  expires_at_ms: Date.now() + 100000,
+});
+assert.equal(
+  await verifyStaffSession(invalidRoleDb, "invalid-role-session"),
+  null,
+  "nieznana rola nie może uzyskać sesji",
+);
+
+// ── 7. Cotygodniowe globalne wylogowanie ───────────────────────────────────
+const {
+  mockDb: weeklyDb,
+  users: weeklyUsers,
+  sessions: weeklySessions,
+} = createMockD1();
+await insertTestUser(
+  weeklyDb,
+  "weekly-active",
+  "weekly-active",
+  TEST_ADMIN_PASSWORD,
+  "planista",
+);
+await insertTestUser(
+  weeklyDb,
+  "weekly-blocked",
+  "weekly-blocked",
+  TEST_ADMIN_PASSWORD,
+  "dyspozytor",
+);
+const weeklyActiveLogin = await authenticateStaffUser(
+  weeklyDb,
+  "weekly-active",
+  TEST_ADMIN_PASSWORD,
+);
+const weeklyBlockedLogin = await authenticateStaffUser(
+  weeklyDb,
+  "weekly-blocked",
+  TEST_ADMIN_PASSWORD,
+);
+assert.equal(weeklyActiveLogin.ok, true);
+assert.equal(weeklyBlockedLogin.ok, true);
+if (weeklyActiveLogin.ok && weeklyBlockedLogin.ok) {
+  for (const session of weeklySessions) session.created_at_ms = 1000;
+  const blockedUser = weeklyUsers.find((user) => user.id === "weekly-blocked");
+  assert.ok(blockedUser);
+  blockedUser.active = 0;
+  const usersBeforeWeeklyLogout = JSON.stringify(weeklyUsers);
+  const scheduledAt = Date.now();
+
+  // Brak DB w env celowo pomija kolektor GPS; cron autoryzacji musi działać niezależnie.
+  await worker.scheduled(
+    { cron: WEEKLY_STAFF_LOGOUT_CRON, scheduledTime: scheduledAt } as never,
+    { AUTH_DB: weeklyDb } as never,
+  );
+  assert.equal(weeklySessions.length, 0, "cotygodniowy cron usuwa wszystkie stare sesje");
+  assert.equal(JSON.stringify(weeklyUsers), usersBeforeWeeklyLogout, "konta i active nie zmieniają się");
+  assert.equal(
+    await verifyStaffSession(weeklyDb, weeklyActiveLogin.token),
+    null,
+    "stary token aktywnego konta jest nieważny",
+  );
+  assert.equal(
+    await verifyStaffSession(weeklyDb, weeklyBlockedLogin.token),
+    null,
+    "zablokowane konto nie odzyskuje dostępu",
+  );
+  assert.equal(
+    (await authenticateStaffUser(weeklyDb, "weekly-blocked", TEST_ADMIN_PASSWORD)).ok,
+    false,
+    "active = 0 nadal blokuje logowanie",
+  );
+
+  // Nowe logowanie po cutoffie przeżywa powtórne zdarzenie tego samego crona.
+  const newLogin = await authenticateStaffUser(weeklyDb, "weekly-active", TEST_ADMIN_PASSWORD);
+  assert.equal(newLogin.ok, true);
+  if (newLogin.ok) {
+    const newSession = weeklySessions.find((session) => session.token === newLogin.token);
+    assert.ok(newSession);
+    newSession.created_at_ms = scheduledAt + 1;
+    await worker.scheduled(
+      { cron: WEEKLY_STAFF_LOGOUT_CRON, scheduledTime: scheduledAt } as never,
+      { AUTH_DB: weeklyDb } as never,
+    );
+    assert.equal(weeklySessions.length, 1, "powtórny cron nie wylogowuje nowej sesji");
+    assert.notEqual(await verifyStaffSession(weeklyDb, newLogin.token), null);
+  }
+}
 
 console.log("Wszystkie testy modułu uwierzytelniania i synchronizacji przeszły pomyślnie!");

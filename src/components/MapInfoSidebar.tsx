@@ -154,6 +154,78 @@ function SidebarSwitch({
   );
 }
 
+function StaffAccountSettings({
+  isStaff,
+  roleName,
+  onOpenStaffLogin,
+  onLogoutStaff,
+}: {
+  isStaff: boolean;
+  roleName: string;
+  onOpenStaffLogin?: () => void;
+  onLogoutStaff?: () => void | Promise<void>;
+}) {
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const logout = async () => {
+    if (loggingOut || !onLogoutStaff) return;
+    setLoggingOut(true);
+    try {
+      await onLogoutStaff();
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
+  return (
+    <section
+      aria-label="Konto służbowe"
+      data-testid="staff-account-settings"
+      className="flex flex-col gap-1 border-b border-line/45 pb-3.5"
+    >
+      <div className="flex items-start gap-3 px-1">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-soft text-brand-ink">
+          <UserRound className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-md font-extrabold text-ink">Konto służbowe</h3>
+          <p className="mt-0.5 text-sm2 leading-snug text-mute">
+            {isStaff
+              ? `Zalogowano jako ${roleName}. Sesja jest weryfikowana w bazie D1.`
+              : "Logowanie wyłącznie kontem zapisanym w bazie D1."}
+          </p>
+        </div>
+      </div>
+      {isStaff ? (
+        onLogoutStaff && (
+          <button
+            type="button"
+            data-testid="settings-staff-logout"
+            onClick={() => void logout()}
+            disabled={loggingOut}
+            className="mt-2 flex ctl-h-10 w-full items-center justify-center gap-2 rounded-xl bg-soft px-3 text-body font-bold text-ink transition-colors hover:bg-soft/70 disabled:opacity-50"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            {loggingOut ? "Wylogowywanie…" : "Wyloguj"}
+          </button>
+        )
+      ) : (
+        onOpenStaffLogin && (
+          <button
+            type="button"
+            data-testid="settings-staff-login"
+            onClick={onOpenStaffLogin}
+            className="mt-2 flex ctl-h-10 w-full items-center justify-center gap-2 rounded-xl bg-brand px-3 text-body font-bold text-on-brand transition-opacity hover:opacity-95"
+          >
+            <UserRound className="h-4 w-4" aria-hidden="true" />
+            Zaloguj się
+          </button>
+        )
+      )}
+    </section>
+  );
+}
+
 function SidebarNavItem({
   icon,
   title,
@@ -275,7 +347,6 @@ export interface MapInfoSidebarProps {
   /** Czy wyświetlać stały wąski pasek ikon po lewej (desktop md+). */
   showRail?: boolean;
   role?: AppRole;
-  onRoleChange?: (role: AppRole) => void;
   isPlanner: boolean;
   isDispatcher?: boolean;
   theme?: ThemeMode;
@@ -292,8 +363,10 @@ export interface MapInfoSidebarProps {
   onOpenMileage?: () => void;
   /** Otwiera okno zarządzania kontami służbowymi (D1). */
   onOpenUserAccounts?: () => void;
-  /** Otwiera okno logowania służbowego (Planista / Dyspozytor). */
+  /** Logowanie jest dostępne wyłącznie w widoku Ustawień. */
   onOpenStaffLogin?: () => void;
+  /** Wylogowanie i usunięcie lokalnej sesji; również tylko w Ustawieniach. */
+  onLogoutStaff?: () => void | Promise<void>;
   onOpenSteps?: () => void;
   onOpenFleet?: () => void;
   onOpenReport?: () => void;
@@ -415,7 +488,6 @@ function MapInfoSidebarInner({
   initialView = "home",
   showRail = false,
   role = "traveler",
-  onRoleChange,
   isPlanner,
   isDispatcher = role === "dispatcher",
   theme = "light",
@@ -427,6 +499,7 @@ function MapInfoSidebarInner({
   onOpenPlanner,
   onOpenUserAccounts,
   onOpenStaffLogin,
+  onLogoutStaff,
   onOpenMileage,
   onOpenSteps,
   onOpenFleet,
@@ -804,17 +877,6 @@ function MapInfoSidebarInner({
               }}
             />
           )}
-          {isStaff && onRoleChange && (
-            <SidebarNavItem
-              testId="role-logout-button"
-              icon={<LogOut className="h-4 w-4" />}
-              title={`${roleName} · Wyloguj`}
-              onClick={() => {
-                onClose();
-                onRoleChange("uzytkownik");
-              }}
-            />
-          )}
         </nav>
       </div>
       {!showRail && (
@@ -833,18 +895,6 @@ function MapInfoSidebarInner({
           >
             <Settings className="h-5 w-5" />
           </button>
-          {!isStaff && onOpenStaffLogin && (
-            <button
-              type="button"
-              data-testid="sidebar-open-staff-login"
-              onClick={onOpenStaffLogin}
-              aria-label="Logowanie służbowe (Planista / Dyspozytor)"
-              title="Logowanie służbowe"
-              className="grid h-11 w-11 place-items-center rounded-xl text-ink-soft hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-            >
-              <UserRound className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-            </button>
-          )}
         </div>
       )}
     </>
@@ -1052,18 +1102,6 @@ function MapInfoSidebarInner({
                   }}
                 />
               )}
-              {isStaff && onRoleChange && (
-                <RailButton
-                  testId="role-logout-button"
-                  label={`${roleName} · Wyloguj`}
-                  icon={<LogOut className="h-4.5 w-4.5" />}
-                  onClick={() => {
-                    setRailExpanded(false);
-                    onClose();
-                    onRoleChange("uzytkownik");
-                  }}
-                />
-              )}
 
               <div
                 className={cn(
@@ -1118,16 +1156,6 @@ function MapInfoSidebarInner({
                 icon={<Settings className="h-5 w-5" />}
               />
             </div>
-            {!isStaff && onOpenStaffLogin && (
-              <div className="w-full px-1.5">
-                <RailButton
-                  testId="rail-staff-login"
-                  label="Logowanie służbowe (Planista / Dyspozytor)"
-                  onClick={onOpenStaffLogin}
-                  icon={<UserRound className="h-5 w-5" strokeWidth={2} />}
-                />
-              </div>
-            )}
           </nav>
         </RailExpandedContext.Provider>
       )}
@@ -1788,6 +1816,12 @@ function MapInfoSidebarInner({
               data-testid="bus-marker-settings"
               className="scroll-area flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3.5"
             >
+              <StaffAccountSettings
+                isStaff={isStaff}
+                roleName={roleName}
+                onOpenStaffLogin={onOpenStaffLogin}
+                onLogoutStaff={onLogoutStaff}
+              />
               {(onStepTextScale || onToggleTheme) && (
                 <div className="flex flex-col gap-1 border-b border-line/45 pb-3.5">
                   <h3 className="px-1 text-md font-extrabold text-ink">Wygląd i czytelność</h3>
