@@ -18,6 +18,8 @@
 - **`HistoryHourRange`:** „Pora dnia” to wyższy histogram z aktywnym zakresem w akcencie i dwoma białymi uchwytami; presety („Cały dzień”, „Szczyt poranny”…) są przewijalnymi pigułkami.
 - **`TripsHistoryPanel`, `VehicleHistory`, `StopHistoryPanel`:** karty `rounded-2xl` z delikatniejszym obramowaniem, nagłówki 16 px, przełącznik „Wg linii / Wg pojazdu” na tle podniesionym, kafelki dni z akcentem dla wybranego dnia.
 
+**Dev (osobno od wyglądu):** w świeżym klonie brakuje `src/assets/walbrzych-gtfs.zip` (plik jest w `.gitignore`, dowozi go CI), a dev-serwer nie ma proxy `/api/transit/gtfs` — bez paczki mapa jest pusta, bez przystanków i bez autobusów. Doszły: skrypt `npm run dev:gtfs` (opakowanie `scripts/fetch-gtfs.sh --local` z tym samym pobieraniem, walidacją ZIP-a i kontrolą brygad 30/01–30/02 co w CI, ale bez adnotacji GitHuba i z podpowiedzią o restarcie dev-serwera) oraz sekcja README „GTFS w trybie dev”, która mówi wprost, że pusta mapa to brak danych, a nie awaria kodu.
+
 **Zakres:** wyłącznie wygląd — żadne dane, filtry ani zapisane preferencje się nie zmieniły; testy `test:history-insights`, `test:analytics-punctuality`, `test:analytics-navigation`, `test:a11y`, `test:mobile-legibility`, `test:type-scale` i `test:text-controls` przechodzą bez modyfikacji.
 
 ## 0aj. Pełna hierarchia 5 ról: administrator, planista, dyspozytor, kierowca, użytkownik (12/24)

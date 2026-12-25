@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:gtfs": "bash scripts/fetch-gtfs.sh --local",
     "build": "vite build",
     "build:worker": "NEXT_PUBLIC_BASE_PATH= BASE_PATH= VITE_HISTORY_API_URL=self vite build",
     "preview": "vite preview",
