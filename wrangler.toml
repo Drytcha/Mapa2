@@ -30,6 +30,13 @@ binding = "DB"
 database_name = "mapa2-history"
 database_id = "56275702-ef0b-4bbf-b6c5-eea96557a945"
 
+# Opcjonalna, dedykowana baza kont użytkowników (AUTH_DB):
+# Po utworzeniu bazy (`npx wrangler d1 create mapa2-users`) wklej jej database_id poniżej:
+# [[d1_databases]]
+# binding = "AUTH_DB"
+# database_name = "mapa2-users"
+# database_id = "TUTAJ_WKLEJ_ID_NOWEJ_BAZY"
+
 # Podglądy PR używają osobnej bazy — nigdy historii produkcyjnej.
 [[previews.d1_databases]]
 binding = "DB"

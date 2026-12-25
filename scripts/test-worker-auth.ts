@@ -354,6 +354,19 @@ const logoutHttpRes = await worker.fetch(
 );
 assert.equal(logoutHttpRes.status, 200);
 
+// Test dedykowanej bazy AUTH_DB
+const { mockDb: separateAuthDb } = createMockD1();
+const separateEnv = { DB: mockDb, AUTH_DB: separateAuthDb };
+const separateLoginRes = await worker.fetch(
+  new Request("https://mapa2.xdrytcha.workers.dev/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "admin", password: "mzk007#" }),
+  }),
+  separateEnv,
+);
+assert.equal(separateLoginRes.status, 200, "AUTH_DB poprawnie przejmuje logowanie");
+
 // Ponowna weryfikacja (powinna zwrócić 401)
 const verifyAfterLogoutRes = await worker.fetch(
   new Request("https://mapa2.xdrytcha.workers.dev/api/auth/verify", {

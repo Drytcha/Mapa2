@@ -123,6 +123,11 @@ interface D1Database {
 
 interface Env {
   DB?: D1Database;
+  /**
+   * Opcjonalna dedykowana baza kont użytkowników (AUTH_DB).
+   * Gdy nie jest ustawiona, Worker używa głównej bazy DB.
+   */
+  AUTH_DB?: D1Database;
   ASSETS?: { fetch(request: Request): Promise<Response> };
   /**
    * Klucz do zapisu tras w planerze nowych tras (sekret Workera:
@@ -184,6 +189,11 @@ const CORS_HEADERS: Record<string, string> = {
  */
 function getDb(env: Env): D1Database | null {
   return env.DB ?? null;
+}
+
+/** Dedykowana baza kont lub główna baza D1. */
+function getAuthDb(env: Env): D1Database | null {
+  return env.AUTH_DB ?? env.DB ?? null;
 }
 
 function formatWarsawDateId(ms: number): { dateId: string; hour: number } {
@@ -2139,7 +2149,7 @@ async function ensureStaffTables(db: D1Database): Promise<void> {
 }
 
 async function handleAuthRequest(request: Request, env: Env, url: URL): Promise<Response> {
-  const db = getDb(env);
+  const db = getAuthDb(env);
   if (!db) {
     return Response.json(
       { ok: false, error: "Baza danych D1 nie jest podłączona." },
@@ -2249,9 +2259,9 @@ export default {
   async scheduled(_event: unknown, env: Env): Promise<void> {
     try {
       const { saved, parsed } = await pollAndStore(env);
-      const db = getDb(env);
-      if (db && saved > 0) {
-        void purgeExpiredStaffSessions(db);
+      const authDb = getAuthDb(env);
+      if (authDb && saved > 0) {
+        void purgeExpiredStaffSessions(authDb);
       }
       // Logi w panelu Cloudflare (Workers & Pages → mapa2 → Logs → Cron).
       console.log(`cron: pozycji ${parsed}, zapisanych kursów ${saved}`);
