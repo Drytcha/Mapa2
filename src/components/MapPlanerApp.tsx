@@ -426,7 +426,7 @@ function MapPlanerWorkspace() {
   // w `useRolePreferences` (Zustand). Subskrybujemy po selektorze, więc np.
   // zmiana motywu nie przerenderowuje listy przystanków, a zmiana roli nie
   // rusza mapy.
-  const { role, isPlanner, isDispatcher, isStaff } = useRoleFlags();
+  const { role, isPlanner, isDispatcher, isStaff, isAdministrator } = useRoleFlags();
   const theme = useRolePreferences((state) => state.theme);
   const mapStyle = useRolePreferences((state) => state.mapStyle);
   const setMapStyle = useRolePreferences((state) => state.setMapStyle);
@@ -3877,6 +3877,7 @@ function MapPlanerWorkspace() {
               {!courseNavRoute && (
                 <LiveFleetControl
                   isPlanner={isStaff}
+                  isAdministrator={isAdministrator}
                   hideSearch
                   showLiveBuses={showLiveBuses}
                   onToggleLiveBuses={toggleLiveBusesVisibility}

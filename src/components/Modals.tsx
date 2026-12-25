@@ -1365,7 +1365,7 @@ export function PlanistLoginDialog({
           <button
             type="button"
             onClick={onClose}
-            className="ctl-h-9 items-center flex-1 rounded-lg border border-line bg-surface text-sm2 font-bold text-ink-soft transition-colors hover:bg-raised"
+            className="flex ctl-h-9 flex-1 items-center justify-center rounded-lg border border-line bg-surface text-sm2 font-bold text-ink-soft transition-colors hover:bg-raised"
           >
             Anuluj
           </button>
