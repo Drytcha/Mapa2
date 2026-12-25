@@ -23,8 +23,6 @@ import {
   Loader2,
   LocateFixed,
   LocateOff,
-  UserRound,
-  LogOut,
   Menu,
   Moon,
   Navigation,
@@ -36,7 +34,7 @@ import {
   History,
   Settings,
 } from "lucide-react";
-import { getRoleDisplayName, isAdministratorRole, isStaffRole } from "@/lib/stores/rolePreferences";
+import { isAdministratorRole, isStaffRole } from "@/lib/stores/rolePreferences";
 import { useSharedClock } from "@/lib/core/runtimeHub";
 import { formatDistanceCompact } from "@/lib/geo";
 import type {
@@ -156,12 +154,10 @@ function SidebarSwitch({
 
 function StaffAccountSettings({
   isStaff,
-  roleName,
   onOpenStaffLogin,
   onLogoutStaff,
 }: {
   isStaff: boolean;
-  roleName: string;
   onOpenStaffLogin?: () => void;
   onLogoutStaff?: () => void | Promise<void>;
 }) {
@@ -179,23 +175,10 @@ function StaffAccountSettings({
 
   return (
     <section
-      aria-label="Konto służbowe"
+      aria-label="Logowanie"
       data-testid="staff-account-settings"
-      className="flex flex-col gap-1 border-b border-line/45 pb-3.5"
+      className="border-b border-line/45 pb-3.5"
     >
-      <div className="flex items-start gap-3 px-1">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-soft text-brand-ink">
-          <UserRound className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h3 className="text-md font-extrabold text-ink">Konto służbowe</h3>
-          <p className="mt-0.5 text-sm2 leading-snug text-mute">
-            {isStaff
-              ? `Zalogowano jako ${roleName}. Sesja jest weryfikowana w bazie D1.`
-              : "Logowanie wyłącznie kontem zapisanym w bazie D1."}
-          </p>
-        </div>
-      </div>
       {isStaff
         ? onLogoutStaff && (
             <button
@@ -203,9 +186,8 @@ function StaffAccountSettings({
               data-testid="settings-staff-logout"
               onClick={() => void logout()}
               disabled={loggingOut}
-              className="mt-2 flex ctl-h-10 w-full items-center justify-center gap-2 rounded-xl bg-soft px-3 text-body font-bold text-ink transition-colors hover:bg-soft/70 disabled:opacity-50"
+              className="flex ctl-h-10 w-full items-center justify-center rounded-xl bg-soft px-3 text-body font-bold text-ink transition-colors hover:bg-soft/70 disabled:opacity-50"
             >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
               {loggingOut ? "Wylogowywanie…" : "Wyloguj"}
             </button>
           )
@@ -214,10 +196,9 @@ function StaffAccountSettings({
               type="button"
               data-testid="settings-staff-login"
               onClick={onOpenStaffLogin}
-              className="mt-2 flex ctl-h-10 w-full items-center justify-center gap-2 rounded-xl bg-brand px-3 text-body font-bold text-on-brand transition-opacity hover:opacity-95"
+              className="flex ctl-h-10 w-full items-center justify-center rounded-xl bg-brand px-3 text-body font-bold text-on-brand transition-opacity hover:opacity-95"
             >
-              <UserRound className="h-4 w-4" aria-hidden="true" />
-              Zaloguj się
+              Logowanie
             </button>
           )}
     </section>
@@ -554,7 +535,6 @@ function MapInfoSidebarInner({
 }: MapInfoSidebarProps) {
   const isStaff = isStaffRole(role);
   const isAdministrator = isAdministratorRole(role);
-  const roleName = getRoleDisplayName(role);
   const [internalView, setInternalView] = useState<SidebarView>(initialView);
   const [menuOverlayOpen, setMenuOverlayOpen] = useState(false);
   const [railExpanded, setRailExpanded] = useState(false);
@@ -1816,7 +1796,6 @@ function MapInfoSidebarInner({
             >
               <StaffAccountSettings
                 isStaff={isStaff}
-                roleName={roleName}
                 onOpenStaffLogin={onOpenStaffLogin}
                 onLogoutStaff={onLogoutStaff}
               />
