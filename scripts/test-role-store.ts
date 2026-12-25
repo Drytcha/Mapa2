@@ -150,8 +150,13 @@ assert.equal(useSidebarNavigation.getState().open, false, "toggleOpen zamyka pan
 
 // ── 8. MapPlanerApp używa store, nie własnego useState ──────────────────
 const app = await read("src/components/MapPlanerApp.tsx");
+const roleFlagsDeclaration = app.match(/const\s*\{([^}]+)\}\s*=\s*useRoleFlags\(\)/);
+assert.ok(roleFlagsDeclaration, "MapPlanerApp czyta flagi roli przez useRoleFlags");
+const roleFlags = roleFlagsDeclaration[1].split(",").map((flag) => flag.trim());
+for (const flag of ["role", "isPlanner", "isDispatcher", "isStaff"]) {
+  assert.ok(roleFlags.includes(flag), `MapPlanerApp czyta ${flag} przez useRoleFlags`);
+}
 for (const [name, pattern] of [
-  ["rola", /const \{ role, isPlanner, isDispatcher, isStaff \} = useRoleFlags\(\)/],
   ["motyw", /useRolePreferences\(\(state\) => state\.theme\)/],
   ["styl mapy", /useRolePreferences\(\(state\) => state\.mapStyle\)/],
   ["widoczność", /useRolePreferences\(\(state\) => state\.visibility\)/],
