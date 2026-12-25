@@ -68,9 +68,9 @@ import {
 } from "@/lib/favorites";
 import { Logo } from "./UI";
 import { SidebarViewBoundary } from "./SidebarViewBoundary";
-import { TextSizeGlyph, TextSizeStepButton, textSizeStepLabel } from "./TextSizeControls";
+import { TextSizeControl } from "./TextSizeControls";
 import type { TextSizeStepDirection } from "./TextSizeControls";
-import { TEXT_SCALE_LABELS, canStepTextScale, type TextScaleLevel } from "@/lib/textScale";
+import type { TextScaleLevel } from "@/lib/textScale";
 
 export type SidebarView =
   | "home"
@@ -822,32 +822,6 @@ function MapInfoSidebarInner({
           className="flex shrink-0 items-center gap-1 border-t border-line/60 bg-surface px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
           data-testid="sidebar-bottom-actions"
         >
-          {onStepTextScale && (
-            <>
-              <TextSizeStepButton
-                direction={-1}
-                textScale={textScale}
-                onStep={onStepTextScale}
-                testId="sidebar-text-size-down"
-              />
-              <TextSizeStepButton
-                direction={1}
-                textScale={textScale}
-                onStep={onStepTextScale}
-                testId="sidebar-text-size-up"
-              />
-            </>
-          )}
-          {onToggleTheme && (
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={theme === "light" ? "Włącz ciemny motyw" : "Włącz jasny motyw"}
-              className={PANEL_ICON_BUTTON}
-            >
-              {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-            </button>
-          )}
           <span className="flex-1" />
           <button
             type="button"
@@ -1132,40 +1106,6 @@ function MapInfoSidebarInner({
                       </span>
                     )}
                   </button>
-                )}
-                {/* Rozmiar tekstu zawsze pod ręką (szyna jest widoczna nawet przy
-                zwiniętym panelu) — osoby starsze nie będą szukać go w menu. */}
-                {onStepTextScale && (
-                  <>
-                    <RailButton
-                      testId="rail-text-size-down"
-                      label={textSizeStepLabel(-1, TEXT_SCALE_LABELS[textScale])}
-                      disabled={!canStepTextScale(textScale, -1)}
-                      onClick={() => onStepTextScale(-1)}
-                      icon={<TextSizeGlyph direction={-1} />}
-                    />
-                    <RailButton
-                      testId="rail-text-size-up"
-                      label={textSizeStepLabel(1, TEXT_SCALE_LABELS[textScale])}
-                      disabled={!canStepTextScale(textScale, 1)}
-                      onClick={() => onStepTextScale(1)}
-                      icon={<TextSizeGlyph direction={1} />}
-                    />
-                  </>
-                )}
-                {onToggleTheme && (
-                  <RailButton
-                    testId="rail-theme"
-                    label={theme === "light" ? "Włącz ciemny motyw" : "Włącz jasny motyw"}
-                    onClick={onToggleTheme}
-                    icon={
-                      theme === "light" ? (
-                        <Moon className="h-4 w-4" strokeWidth={2} />
-                      ) : (
-                        <Sun className="h-4 w-4" strokeWidth={2} />
-                      )
-                    }
-                  />
                 )}
               </div>
             </div>
@@ -1848,6 +1788,70 @@ function MapInfoSidebarInner({
               data-testid="bus-marker-settings"
               className="scroll-area flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3.5"
             >
+              {(onStepTextScale || onToggleTheme) && (
+                <div className="flex flex-col gap-1 border-b border-line/45 pb-3.5">
+                  <h3 className="px-1 text-md font-extrabold text-ink">Wygląd i czytelność</h3>
+                  {onStepTextScale && (
+                    <TextSizeControl textScale={textScale} onStep={onStepTextScale} />
+                  )}
+                  {onToggleTheme && (
+                    <div
+                      role="group"
+                      aria-label="Motyw wyglądu"
+                      data-testid="theme-control"
+                      className="rounded-[10px] px-2.5 py-2.5"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-soft text-brand-ink">
+                          {theme === "light" ? (
+                            <Sun className="h-4.5 w-4.5" strokeWidth={2} />
+                          ) : (
+                            <Moon className="h-4.5 w-4.5" strokeWidth={2} />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-md font-bold text-ink">Motyw wyglądu</span>
+                          <span className="mt-0.5 block text-sm2 text-mute">
+                            {theme === "light" ? "Biały" : "Czarny"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-soft p-1">
+                        {(
+                          [
+                            { id: "light", label: "Jasny", icon: Sun },
+                            { id: "dark", label: "Ciemny", icon: Moon },
+                          ] as const
+                        ).map((option) => {
+                          const Icon = option.icon;
+                          const active = theme === option.id;
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              data-testid={`theme-${option.id}`}
+                              aria-pressed={active}
+                              aria-label={`${option.label} motyw (${option.id === "light" ? "biały" : "czarny"})`}
+                              onClick={() => {
+                                if (!active) onToggleTheme?.();
+                              }}
+                              className={cn(
+                                "flex ctl-h-9 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-body font-bold leading-tight transition-colors",
+                                active
+                                  ? "bg-surface text-brand-ink shadow-xs"
+                                  : "text-mute hover:text-ink",
+                              )}
+                            >
+                              <Icon className="h-4 w-4" strokeWidth={2} />
+                              {option.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               <h3 className="text-md font-extrabold text-ink">Widoczność na mapie</h3>
               <div>
                 <span className="px-1 text-sm2 font-semibold text-mute">Przystanki autobusowe</span>

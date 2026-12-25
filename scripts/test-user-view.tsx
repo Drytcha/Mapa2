@@ -506,6 +506,8 @@ const settingsSidebarHtml = renderToStaticMarkup(
     onVisibilityChange={noop}
     signalCount={3}
     turnaroundCount={2}
+    textScale="default"
+    onStepTextScale={noop}
     liveVehicles={sampleVehicles}
     mapStopCount={sampleStops.length}
     locationStatus="active"
@@ -514,6 +516,11 @@ const settingsSidebarHtml = renderToStaticMarkup(
 );
 assert.match(settingsSidebarHtml, /Widoczność na mapie/);
 assert.match(settingsSidebarHtml, /przystanki w kadrze \(2\)/i);
+assert.match(settingsSidebarHtml, /Wygląd i czytelność/);
+assert.match(settingsSidebarHtml, /data-testid="text-size-control"/);
+assert.match(settingsSidebarHtml, /data-testid="theme-control"/);
+assert.match(settingsSidebarHtml, /data-testid="theme-light"/);
+assert.match(settingsSidebarHtml, /data-testid="theme-dark"/);
 
 // Pasek Autobusy GPS na mapie (LiveFleetControl) jest widoczny cały czas, ma wyłącznik i nie zawiera kategorii „Inni”
 const liveFleetHtml = renderToStaticMarkup(
@@ -750,7 +757,6 @@ for (const railId of [
   "rail-lines",
   "rail-kursowki",
   "rail-settings",
-  "rail-theme",
 ]) {
   assert.match(
     desktopClosedWithRailHtml,
@@ -758,6 +764,11 @@ for (const railId of [
     `ikona na pasku bocznym: ${railId}`,
   );
 }
+assert.doesNotMatch(
+  desktopClosedWithRailHtml,
+  /data-testid="rail-theme"/,
+  "przełącznik motywu nie jest już na pasku ikon",
+);
 assert.equal(
   (desktopClosedWithRailHtml.match(/data-testid="map-sidebar-toggle"/g) ?? []).length,
   1,
