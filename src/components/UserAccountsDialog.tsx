@@ -6,7 +6,9 @@ import {
   KeyRound,
   Lock,
   Mail,
+  Navigation,
   RefreshCw,
+  Route,
   Shield,
   Trash2,
   UserCheck,
@@ -24,6 +26,7 @@ import {
   type CreateStaffUserPayload,
   type StaffUserRecord,
 } from "@/lib/auth";
+import type { StaffRole } from "@/lib/types";
 import { Dialog } from "./Modals";
 
 export interface UserAccountsDialogProps {
@@ -41,6 +44,38 @@ function generateRandomPassword(): string {
   return pass;
 }
 
+function getRoleBadge(role: StaffRole) {
+  switch (role) {
+    case "administrator":
+      return {
+        label: "Administrator",
+        className: "bg-red-500/15 text-red-600 dark:text-red-400",
+        icon: <Shield className="h-4 w-4" />,
+      };
+    case "planista":
+    case "planner":
+      return {
+        label: "Planista",
+        className: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+        icon: <Route className="h-4 w-4" />,
+      };
+    case "kierowca":
+      return {
+        label: "Kierowca",
+        className: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+        icon: <Navigation className="h-4 w-4" />,
+      };
+    case "dyspozytor":
+    case "dispatcher":
+    default:
+      return {
+        label: "Dyspozytor",
+        className: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
+        icon: <KeyRound className="h-4 w-4" />,
+      };
+  }
+}
+
 export function UserAccountsDialog({ open, onClose, onShowToast }: UserAccountsDialogProps) {
   const [users, setUsers] = useState<StaffUserRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -52,7 +87,7 @@ export function UserAccountsDialog({ open, onClose, onShowToast }: UserAccountsD
   const [newEmail, setNewEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [showNewPassword, setShowNewPassword] = useState(false);
-  const [newRole, setNewRole] = useState<"planner" | "dispatcher">("dispatcher");
+  const [newRole, setNewRole] = useState<StaffRole>("dyspozytor");
   const [newDisplayName, setNewDisplayName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -326,11 +361,21 @@ export function UserAccountsDialog({ open, onClose, onShowToast }: UserAccountsD
                   </label>
                   <select
                     value={newRole}
-                    onChange={(e) => setNewRole(e.target.value as "planner" | "dispatcher")}
+                    onChange={(e) => setNewRole(e.target.value as StaffRole)}
                     className="ctl-h-9 mt-1 w-full rounded-xl border border-line bg-surface px-3 text-body font-bold text-ink focus:border-brand focus:outline-none"
                   >
-                    <option value="dispatcher">Dyspozytor (kursówki, brygady, GPS)</option>
-                    <option value="planner">Planista / Administrator (pełny dostęp)</option>
+                    <option value="administrator">
+                      Administrator (pełny dostęp, zarządzanie kontami)
+                    </option>
+                    <option value="planista">
+                      Planista (edycja linii, rozkłady, audyt, analityka)
+                    </option>
+                    <option value="dyspozytor">
+                      Dyspozytor (kursówki, brygady, nadzór GPS, km)
+                    </option>
+                    <option value="kierowca">
+                      Kierowca (nawigacja kursu HUD, rozkład brygady)
+                    </option>
                   </select>
                 </div>
 
@@ -417,6 +462,7 @@ export function UserAccountsDialog({ open, onClose, onShowToast }: UserAccountsD
               {users.map((u) => {
                 const isCurrent = currentSession?.username === u.username;
                 const isResetting = resetUserId === u.id;
+                const roleBadge = getRoleBadge(u.role);
                 return (
                   <div
                     key={u.id}
@@ -425,17 +471,9 @@ export function UserAccountsDialog({ open, onClose, onShowToast }: UserAccountsD
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
-                          className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${
-                            u.role === "planner"
-                              ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                              : "bg-blue-500/15 text-blue-600 dark:text-blue-400"
-                          }`}
+                          className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${roleBadge.className}`}
                         >
-                          {u.role === "planner" ? (
-                            <Shield className="h-4 w-4" />
-                          ) : (
-                            <KeyRound className="h-4 w-4" />
-                          )}
+                          {roleBadge.icon}
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
@@ -450,9 +488,7 @@ export function UserAccountsDialog({ open, onClose, onShowToast }: UserAccountsD
                             )}
                           </div>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-2xs text-mute">
-                            <span className="font-bold">
-                              {u.role === "planner" ? "Planista / Admin" : "Dyspozytor"}
-                            </span>
+                            <span className="font-bold">{roleBadge.label}</span>
                             {u.email && (
                               <span className="inline-flex items-center gap-1 text-ink-soft">
                                 <Mail className="h-2.5 w-2.5" />

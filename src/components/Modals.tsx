@@ -32,7 +32,7 @@ import {
   X,
 } from "lucide-react";
 import type {
-  AppRole,
+  StaffRole,
   BrigadeInfo,
   ProfileMetrics,
   RouteData,
@@ -1266,7 +1266,7 @@ export function PlanistLoginDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  onSuccess: (role: Extract<AppRole, "planner" | "dispatcher">) => void;
+  onSuccess: (role: StaffRole) => void;
 }) {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
@@ -1305,7 +1305,7 @@ export function PlanistLoginDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      label="Logowanie służbowe (Planista / Dyspozytor)"
+      label="Logowanie służbowe (Administrator / Planista / Dyspozytor / Kierowca)"
       className="max-w-[400px]"
     >
       <form onSubmit={submit} className="p-5">
@@ -1318,8 +1318,7 @@ export function PlanistLoginDialog({
               Logowanie służbowe
             </h2>
             <p className="mt-0.5 text-2sm leading-snug text-mute">
-              Wpisz login i hasło, aby uruchomić panel Planisty lub widok Dyspozytora (kursówki,
-              kalkulator km, GPS).
+              Dostęp dla Administratora, Planisty, Dyspozytora i Kierowcy.
             </p>
           </div>
         </div>

@@ -36,6 +36,7 @@ import {
   History,
   Settings,
 } from "lucide-react";
+import { getRoleDisplayName, isAdministratorRole, isStaffRole } from "@/lib/stores/rolePreferences";
 import { useSharedClock } from "@/lib/core/runtimeHub";
 import { formatDistanceCompact } from "@/lib/geo";
 import type {
@@ -480,7 +481,9 @@ function MapInfoSidebarInner({
   busContent,
   courseContent,
 }: MapInfoSidebarProps) {
-  const isStaff = isPlanner || isDispatcher;
+  const isStaff = isStaffRole(role);
+  const isAdministrator = isAdministratorRole(role);
+  const roleName = getRoleDisplayName(role);
   const [internalView, setInternalView] = useState<SidebarView>(initialView);
   const [menuOverlayOpen, setMenuOverlayOpen] = useState(false);
   const [railExpanded, setRailExpanded] = useState(false);
@@ -790,7 +793,7 @@ function MapInfoSidebarInner({
               }}
             />
           )}
-          {isPlanner && onOpenUserAccounts && (
+          {(isAdministrator || isPlanner) && onOpenUserAccounts && (
             <SidebarNavItem
               testId="sidebar-nav-user-accounts"
               icon={<Users className="h-4 w-4" />}
@@ -805,10 +808,10 @@ function MapInfoSidebarInner({
             <SidebarNavItem
               testId="role-logout-button"
               icon={<LogOut className="h-4 w-4" />}
-              title={isDispatcher ? "Dyspozytor · Wyloguj" : "Planista (Administrator) · Wyloguj"}
+              title={`${roleName} · Wyloguj`}
               onClick={() => {
                 onClose();
-                onRoleChange("traveler");
+                onRoleChange("uzytkownik");
               }}
             />
           )}
@@ -1063,7 +1066,7 @@ function MapInfoSidebarInner({
                   }}
                 />
               )}
-              {isPlanner && onOpenUserAccounts && (
+              {(isAdministrator || isPlanner) && onOpenUserAccounts && (
                 <RailButton
                   testId="rail-user-accounts"
                   label="Konta służbowe"
@@ -1078,14 +1081,12 @@ function MapInfoSidebarInner({
               {isStaff && onRoleChange && (
                 <RailButton
                   testId="role-logout-button"
-                  label={
-                    isDispatcher ? "Dyspozytor · Wyloguj" : "Planista (Administrator) · Wyloguj"
-                  }
+                  label={`${roleName} · Wyloguj`}
                   icon={<LogOut className="h-4.5 w-4.5" />}
                   onClick={() => {
                     setRailExpanded(false);
                     onClose();
-                    onRoleChange("traveler");
+                    onRoleChange("uzytkownik");
                   }}
                 />
               )}

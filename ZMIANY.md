@@ -1,5 +1,31 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0aj. Pełna hierarchia 5 ról: administrator, planista, dyspozytor, kierowca, użytkownik (12/24)
+
+**Potrzeba.** Precyzyjne rozdzielenie uprawnień i widoków w aplikacji pomiędzy 5 ról: Administrator, Planista, Dyspozytor, Kierowca i Użytkownik (pasażer).
+
+**Struktura ról i uprawnień:**
+
+- **`administrator` (Administrator):**
+  - Pełny dostęp do wszystkich funkcji systemu.
+  - Wyłączne uprawnienie do zarządzania kontami użytkowników w Cloudflare D1 (`UserAccountsDialog`, API `/api/auth/users`).
+  - Dostęp do edytora tras, kreatora GTFS, audytów tras, raportów, analityki, floty, kursówek, brygad i nawigacji.
+- **`planista` (Planista):**
+  - Narzędzia planistyczne: edytor tras i wariantów (`planner`, `newRoutes`), porównywarka rozkładów (Schedule Diff, NS vs NH), audyt jakości geometrii GTFS, kreator Custom GTFS, eksport PDF, raporty wzkm, analityka punktualności (`analytics`).
+- **`dyspozytor` (Dyspozytor):**
+  - Narzędzia operacyjne i nadzór ruchu: kursówki i brygady na żywo (`kursowki`), podgląd floty GPS, prędkości i opóźnień, dopasowanie GPS-brygada, licznik kilometrów (`mileage`), historia kursów (`history`).
+- **`kierowca` (Kierowca):**
+  - Dedykowany tryb pracy kierowcy: asystent aktywnego kursu (nawigacja HUD / krok po kroku), podgląd rozkładu jazdy własnej brygady, informacja o punktualności na żywo (opóźnienie/przyspieszenie względem rozkładu w czasie rzeczywistym), kalkulator km.
+- **`uzytkownik` (Użytkownik / Pasażer):**
+  - Widok publiczny: mapa, śledzenie autobusów na żywo, wyszukiwarka przystanków i tablice odjazdów w czasie rzeczywistym, ulubione linie i przystanki, planer podróży, logowanie do kont służbowych.
+
+**Zmiany w kodzie:**
+
+- Aktualizacja typów `StaffRole` oraz `AppRole` w `src/lib/types.ts`.
+- Dodanie dedykowanych selektorów i hooków uprawnień w `src/lib/stores/rolePreferences.ts`: `useIsAdministrator()`, `useIsPlanner()`, `useIsDispatcher()`, `useIsDriver()`, `useIsStaff()`, `getRoleDisplayName()`.
+- Wzbogacenie okna `UserAccountsDialog` o wybór wszystkich 4 ról służbowych z dedykowanymi ikonami i kolorami odznak.
+- Obsługa wszystkich ról w backendzie Workera (`worker/auth.ts`, `worker/index.ts`, `src/lib/auth.ts`, `scripts/create-staff-user.ts`).
+
 ## 0ai. Bezpieczne konta służbowe (D1): e-mail, binding AUTH_DB, panel zarządzania użytkownikami (12/24)
 
 **Potrzeba.** Uwierzytelnianie planistów i dyspozytorów wymagało możliwości powiązania kont z adresem e-mail, opcji wydzielenia bazy autoryzacji do osobnego bindingu D1 oraz wygodnego interfejsu w aplikacji do zarządzania kontami, resetowania haseł i blokowania dostępu przez administratora.

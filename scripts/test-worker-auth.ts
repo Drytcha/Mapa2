@@ -224,17 +224,21 @@ const { mockDb, users, sessions } = createMockD1();
 
 // Inicjalizacja domyślnych kont
 await seedDefaultStaffUsers(mockDb);
-assert.equal(users.length, 2, "Utworzono 2 domyślne konta (admin, dyspo)");
+assert.equal(users.length, 4, "Utworzono domyślne konta");
 assert.equal(users[0].username, "admin");
-assert.equal(users[0].role, "planner");
-assert.equal(users[1].username, "dyspo");
-assert.equal(users[1].role, "dispatcher");
+assert.equal(users[0].role, "administrator");
+assert.equal(users[1].username, "planista");
+assert.equal(users[1].role, "planista");
+assert.equal(users[2].username, "dyspo");
+assert.equal(users[2].role, "dyspozytor");
+assert.equal(users[3].username, "kierowca");
+assert.equal(users[3].role, "kierowca");
 
 // Logowanie poprawne (admin)
-const loginAdminRes = await authenticateStaffUser(mockDb, "admin", "mzk007#");
+const loginAdminRes = await authenticateStaffUser(mockDb, "admin", "mapa2admin");
 assert.equal(loginAdminRes.ok, true);
 if (loginAdminRes.ok) {
-  assert.equal(loginAdminRes.role, "planner");
+  assert.equal(loginAdminRes.role, "administrator");
   assert.equal(loginAdminRes.username, "admin");
   assert.ok(loginAdminRes.token.length > 20);
 }
@@ -243,7 +247,7 @@ if (loginAdminRes.ok) {
 const loginDyspoRes = await authenticateStaffUser(mockDb, "DySpO", "mzkdysp20");
 assert.equal(loginDyspoRes.ok, true);
 if (loginDyspoRes.ok) {
-  assert.equal(loginDyspoRes.role, "dispatcher");
+  assert.equal(loginDyspoRes.role, "dyspozytor");
   assert.equal(loginDyspoRes.username, "dyspo");
 }
 
@@ -262,7 +266,7 @@ assert.equal(noUserRes.ok, false);
 if (loginAdminRes.ok) {
   const verified = await verifyStaffSession(mockDb, loginAdminRes.token);
   assert.ok(verified !== null);
-  assert.equal(verified?.role, "planner");
+  assert.equal(verified?.role, "administrator");
   assert.equal(verified?.username, "admin");
 
   // Wylogowanie sesji
@@ -295,9 +299,9 @@ if (loginDyspoRes.ok) {
 sessions.push({
   token: "wygasly_token",
   user_id: "usr_admin",
-  role: "planner",
+  role: "administrator",
   username: "admin",
-  display_name: "Główny Planista",
+  display_name: "Główny Administrator",
   created_at_ms: Date.now() - 100000,
   expires_at_ms: Date.now() - 1000,
 });
@@ -321,14 +325,14 @@ const postLoginRes = await worker.fetch(
   new Request("https://mapa2.xdrytcha.workers.dev/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "admin", password: "mzk007#" }),
+    body: JSON.stringify({ username: "admin", password: "mapa2admin" }),
   }),
   env,
 );
 assert.equal(postLoginRes.status, 200);
 const loginJson = (await postLoginRes.json()) as { ok: boolean; token: string; role: string };
 assert.equal(loginJson.ok, true);
-assert.equal(loginJson.role, "planner");
+assert.equal(loginJson.role, "administrator");
 assert.ok(loginJson.token);
 
 // GET /api/auth/verify (sukces)
@@ -342,7 +346,7 @@ const verifyHttpRes = await worker.fetch(
 assert.equal(verifyHttpRes.status, 200);
 const verifyJson = (await verifyHttpRes.json()) as { ok: boolean; session: { role: string } };
 assert.equal(verifyJson.ok, true);
-assert.equal(verifyJson.session.role, "planner");
+assert.equal(verifyJson.session.role, "administrator");
 
 // POST /api/auth/logout
 const logoutHttpRes = await worker.fetch(
@@ -361,7 +365,7 @@ const separateLoginRes = await worker.fetch(
   new Request("https://mapa2.xdrytcha.workers.dev/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "admin", password: "mzk007#" }),
+    body: JSON.stringify({ username: "admin", password: "mapa2admin" }),
   }),
   separateEnv,
 );
@@ -404,21 +408,21 @@ const mockStorage = {
 
 saveStoredStaffSession({
   token: "abc123token",
-  role: "planner",
+  role: "administrator",
   username: "admin",
-  displayName: "Główny Planista",
+  displayName: "Główny Administrator",
   expiresAtMs: Date.now() + 100000,
 });
 const loadedSession = getStoredStaffSession();
 assert.equal(loadedSession?.username, "admin");
-assert.equal(loadedSession?.role, "planner");
+assert.equal(loadedSession?.role, "administrator");
 
 clearStoredStaffSession();
 assert.equal(getStoredStaffSession(), null);
 
 // Test fallbacku logowania w trybie offline / mock
-const offlineLogin = await loginStaff("admin", "mzk007#");
+const offlineLogin = await loginStaff("admin", "mapa2admin");
 assert.equal(offlineLogin.ok, true);
-assert.equal(offlineLogin.role, "planner");
+assert.equal(offlineLogin.role, "administrator");
 
 console.log("Wszystkie testy modułu uwierzytelniania przeszły pomyślnie!");

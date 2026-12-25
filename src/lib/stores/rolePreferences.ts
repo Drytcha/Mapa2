@@ -46,11 +46,41 @@ export const THEME_STORAGE_KEY = "mapplaner.theme";
 /** Styl mapy historycznie dzielił klucz z motywem — zostaje dla zgodności. */
 export const MAP_STYLE_STORAGE_KEY = THEME_STORAGE_KEY;
 
+export function normalizeAppRole(role: string): AppRole {
+  const r = role.toLowerCase().trim();
+  if (r === "administrator" || r === "admin") return "administrator";
+  if (r === "planista" || r === "planner") return "planista";
+  if (r === "dyspozytor" || r === "dispatcher") return "dyspozytor";
+  if (r === "kierowca" || r === "driver") return "kierowca";
+  return "uzytkownik";
+}
+
 export function loadRole(): AppRole {
   const stored = readStorageText(ROLE_STORAGE_KEY);
+  if (!stored) return "uzytkownik";
   if (stored === "planner") return "planner";
   if (stored === "dispatcher") return "dispatcher";
-  return "traveler";
+  if (stored === "traveler") return "traveler";
+  return normalizeAppRole(stored);
+}
+
+export function getRoleDisplayName(role: AppRole): string {
+  switch (role) {
+    case "administrator":
+      return "Administrator";
+    case "planista":
+    case "planner":
+      return "Planista";
+    case "dyspozytor":
+    case "dispatcher":
+      return "Dyspozytor";
+    case "kierowca":
+      return "Kierowca";
+    case "uzytkownik":
+    case "traveler":
+    default:
+      return "Użytkownik";
+  }
 }
 
 export function loadTheme(): ThemeMode {
@@ -62,8 +92,29 @@ export function loadTheme(): ThemeMode {
     : "dark";
 }
 
-/** Czy rola ma dostęp do narzędzi służbowych (planista albo dyspozytor). */
-export const isStaffRole = (role: AppRole): boolean => role === "planner" || role === "dispatcher";
+/** Czy rola ma dostęp do narzędzi służbowych (administrator, planista, dyspozytor, kierowca). */
+export const isStaffRole = (role: AppRole): boolean =>
+  role === "administrator" ||
+  role === "planista" ||
+  role === "dyspozytor" ||
+  role === "kierowca" ||
+  role === "planner" ||
+  role === "dispatcher";
+
+export const isAdministratorRole = (role: AppRole): boolean => role === "administrator";
+
+export const isPlannerRole = (role: AppRole): boolean =>
+  role === "administrator" || role === "planista" || role === "planner";
+
+export const isDispatcherRole = (role: AppRole): boolean =>
+  role === "administrator" ||
+  role === "planista" ||
+  role === "dyspozytor" ||
+  role === "planner" ||
+  role === "dispatcher";
+
+export const isDriverRole = (role: AppRole): boolean =>
+  role === "administrator" || role === "kierowca";
 
 interface RolePreferencesState {
   role: AppRole;
@@ -183,20 +234,39 @@ export const rolePreferenceActions = {
  * zmienia tożsamość tylko wtedy, gdy naprawdę zmienia się rola.
  */
 export const useRole = (): AppRole => useRolePreferences((state) => state.role);
-export const useIsPlanner = (): boolean => useRolePreferences((state) => state.role === "planner");
+export const useIsAdministrator = (): boolean =>
+  useRolePreferences((state) => isAdministratorRole(state.role));
+export const useIsPlanner = (): boolean =>
+  useRolePreferences(
+    (state) =>
+      state.role === "planner" || state.role === "planista" || state.role === "administrator",
+  );
 export const useIsDispatcher = (): boolean =>
-  useRolePreferences((state) => state.role === "dispatcher");
+  useRolePreferences(
+    (state) =>
+      state.role === "dispatcher" ||
+      state.role === "dyspozytor" ||
+      state.role === "planner" ||
+      state.role === "planista" ||
+      state.role === "administrator",
+  );
+export const useIsDriver = (): boolean =>
+  useRolePreferences((state) => state.role === "kierowca" || state.role === "administrator");
 export const useIsStaff = (): boolean => useRolePreferences((state) => isStaffRole(state.role));
 
 export function useRoleFlags(): {
   role: AppRole;
+  isAdministrator: boolean;
   isPlanner: boolean;
   isDispatcher: boolean;
+  isDriver: boolean;
   isStaff: boolean;
 } {
   const role = useRole();
+  const isAdministrator = useIsAdministrator();
   const isPlanner = useIsPlanner();
   const isDispatcher = useIsDispatcher();
+  const isDriver = useIsDriver();
   const isStaff = useIsStaff();
-  return { role, isPlanner, isDispatcher, isStaff };
+  return { role, isAdministrator, isPlanner, isDispatcher, isDriver, isStaff };
 }
