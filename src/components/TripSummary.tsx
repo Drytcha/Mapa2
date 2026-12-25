@@ -236,10 +236,8 @@ export function TripSummary({
           </div>
           {metrics.customSpeed !== undefined && (
             <p className="mt-1 text-mini font-semibold text-brand-ink">
-              Własna średnia {metrics.customSpeed.toLocaleString("pl-PL")} km/h.{" "}
-              {timing?.trafficEnabled
-                ? "Dodana korekta godzin szczytu (symulacja)."
-                : "Czas bez korków."}
+              Własna: {metrics.customSpeed.toLocaleString("pl-PL")} km/h ·{" "}
+              {timing?.trafficEnabled ? "korki" : "bez korków"}.
             </p>
           )}
 
@@ -479,7 +477,7 @@ export function VehicleComparison({
             </div>
             <div className="mt-0.5 flex items-center justify-between gap-2">
               <span className="text-tiny leading-tight text-mute">
-                Wspólny przebieg trasy · gabaryty niezweryfikowane
+                Trasa · gabaryty niezweryfikowane.
               </span>
               <button
                 type="button"

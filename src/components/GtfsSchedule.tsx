@@ -204,11 +204,7 @@ export function NextDeparturesBoard({
   const [selected, setSelected] = useState<string | null>(null);
   const rows = nextDepartures(groups, { nowMs: now });
   if (!rows.length) {
-    return (
-      <p className="py-3 text-2sm text-mute">
-        Brak najbliższych odjazdów — sprawdź pełny rozkład dnia.
-      </p>
-    );
+    return <p className="py-3 text-2sm text-mute">Brak odjazdów · pełny rozkład dnia.</p>;
   }
   return (
     <ul className="divide-y divide-line/50" aria-label="Najbliższe odjazdy">
@@ -323,9 +319,7 @@ export function StopBoardLegend({ groups }: { groups: readonly DepartureLineGrou
           </li>
         </ul>
       </div>
-      <p className="text-mute">
-        Kurs bez litery = kurs podstawowy. Litery wg oficjalnej legendy linii. Czas polski.
-      </p>
+      <p className="text-mute">Kurs bez litery = kurs podstawowy. Czas polski.</p>
     </div>
   );
 }
@@ -544,13 +538,12 @@ export default function GtfsSchedule({
       </div>
       {source === "fallback" && shownMatched && (
         <p role="status" className="mt-1 text-mini leading-snug text-mute">
-          Rozkład awaryjny: zbiorkom.live. Podgląd przebiegu kursu jest niedostępny.
+          Rozkład awaryjny: zbiorkom.live.
         </p>
       )}
       {source === "gtfs-partial" && shownMatched && (
         <p role="status" className="mt-1 text-mini leading-snug text-warning">
-          Rozkład GTFS nie obejmuje całego dnia. Pokazano tylko znane kursy z poprzedniego dnia
-          obsługi; rozkład awaryjny jest niedostępny.
+          Rozkład GTFS nie obejmuje całego dnia.
         </p>
       )}
       <div className="mt-1 flex items-center justify-between gap-1">
@@ -669,13 +662,11 @@ export default function GtfsSchedule({
         </div>
       )}
       {!shownLoading && !shownError && !shownMatched && (
-        <p className="py-3 text-2sm text-mute">
-          Nie udało się jednoznacznie dopasować tego przystanku do rozkładu.
-        </p>
+        <p className="py-3 text-2sm text-mute">Nie dopasowano przystanku.</p>
       )}
       {!shownLoading && !shownError && shownMatched && !shown.length && (
         <p className="py-3 text-2sm text-mute">
-          Brak odjazdów{activeFilter ? ` linii ${activeFilter}` : ""} tego dnia.
+          Brak odjazdów{activeFilter ? ` · linia ${activeFilter}` : ""}.
         </p>
       )}
       {!shownError && shown.length > 0 && (
@@ -717,11 +708,7 @@ export default function GtfsSchedule({
             />
           </button>
           {legendOpen && <StopBoardLegend groups={shown} />}
-          <p className="mt-0.5 text-2xs leading-snug text-mute">
-            Kliknij godzinę po szczegóły
-            {onPreviewCourse && source !== "fallback" ? " i przebieg kursu na mapie" : ""}. Czas
-            polski.
-          </p>
+          <p className="mt-0.5 text-2xs text-mute">Godzina po szczegóły. Czas polski.</p>
         </div>
       )}
     </section>

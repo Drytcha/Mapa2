@@ -151,12 +151,7 @@ function CourseObservations({
   records: HistoricalTripRecord[];
   ready: boolean;
 }) {
-  if (!ready)
-    return (
-      <span className="text-tiny text-mute">
-        Wczytywanie obserwacji GPS lub brak dostępu do danych
-      </span>
-    );
+  if (!ready) return <span className="text-tiny text-mute">Ładowanie GPS.</span>;
   if (!records.length)
     return <span className="text-tiny text-mute">Brak dopasowanej obserwacji GPS</span>;
   return (
@@ -900,8 +895,6 @@ export default function BrigadesPanel({
         ? "grid-cols-[3.5em_9em_1fr_8.5em] sm:grid-cols-[3.5em_9em_minmax(0,1fr)_6em_8.5em]"
         : "grid-cols-[3.5em_9em_1fr] sm:grid-cols-[3.5em_9em_minmax(0,1fr)_6em]";
 
-  const feedRange = (value: number) => String(value).replace(/^(\d{4})(\d{2})(\d{2})$/, "$3.$2.$1");
-
   return (
     <div
       className={cn(
@@ -1279,30 +1272,7 @@ export default function BrigadesPanel({
               {pdfBusy ? "Przygotowuję PDF…" : "Pobierz PDF"}
             </button>
           </div>
-          {compact ? (
-            <details className="text-2sm leading-snug text-mute">
-              <summary className="cursor-pointer font-semibold text-ink-soft hover:text-brand-ink">
-                Zasady eksportu rozkładu PDF (1 kursówka na stronę, legenda wariantów)
-              </summary>
-              <p className="mt-1 leading-relaxed">
-                PDF obejmuje wybraną datę i obowiązujące dla niej warianty GTFS. 1 kursówka na
-                stronę; do 4 przystanków pośrednich. Litery przy numerze linii są zgodne z oficjalną
-                legendą wariantów (np. 2b, 8s, 18q) i są opisane w stopce strony. Zjazd jest zawsze
-                osobnym wierszem ZJ — nie dopisujemy go do numeru linii. WY/PRZ/ZJ oznaczone ~
-                wynikają z reguł i nie mają potwierdzonych godzin ani zajezdni. Firma wg katalogu;
-                wyszukiwarka i filtr firmy nie ograniczają PDF.
-              </p>
-            </details>
-          ) : (
-            <span className="text-mini leading-snug text-mute">
-              PDF obejmuje wybraną datę i obowiązujące dla niej warianty GTFS. 1 kursówka na stronę;
-              do 4 przystanków pośrednich. Litery przy numerze linii są zgodne z oficjalną legendą
-              wariantów (np. 2b, 8s, 18q) i są opisane w stopce strony. Zjazd jest zawsze osobnym
-              wierszem ZJ — nie dopisujemy go do numeru linii. WY/PRZ/ZJ oznaczone ~ wynikają z
-              reguł i nie mają potwierdzonych godzin ani zajezdni. Firma wg katalogu; wyszukiwarka i
-              filtr firmy nie ograniczają PDF.
-            </span>
-          )}
+          {!compact && <span className="text-mini text-mute">PDF: 1 kursówka / stronę.</span>}
           {pdfError && (
             <span role="alert" className="w-full text-2sm font-semibold text-warning">
               {pdfError}
@@ -1409,8 +1379,7 @@ export default function BrigadesPanel({
             >
               <Info className="h-3 w-3 shrink-0" />
               <span className="min-w-0 flex-1">
-                Brygada {missingBrigade} nie kursuje w dniu {formatBrigadeDate(dateId)}. Wybierz
-                inną datę (np. 1 XII dla linii 30) lub inną brygadę z listy.
+                Brygada {missingBrigade} · {formatBrigadeDate(dateId)}.
               </span>
               <button
                 type="button"
@@ -1492,17 +1461,9 @@ export default function BrigadesPanel({
                 </summary>
                 <div className="absolute right-0 top-6 z-20 w-[min(300px,calc(100vw-48px))] rounded-lg border border-line bg-surface p-2.5 text-2sm leading-snug text-ink-soft shadow-[0_12px_32px_rgba(9,35,23,0.22)]">
                   <p>
-                    <b className="text-ink">Oficjalny rozkład gtfs.walbrzych.eu</b> na{" "}
-                    {formatBrigadeDate(dateId)} ({feedRange(result.feedFrom)}–
-                    {feedRange(result.feedTo)}
-                    {result.feedVersion ? `, wyd. ${result.feedVersion}` : ""}).
+                    <b className="text-ink">GTFS</b> · {formatBrigadeDate(dateId)}
                   </p>
-                  <p className="mt-1">
-                    Przypisanie brygad do firm <b>MZUK</b> i <b>ŚKA</b> pochodzi bezpośrednio z
-                    paczek operatorów <span className="metric">1 - SKA/GTFS (full).zip</span> oraz{" "}
-                    <span className="metric">2 - MZUK/GTFS (full).zip</span> (ta sama brygada może
-                    być obsługiwana przez inną firmę w dni robocze niż w weekendy).
-                  </p>
+                  <p className="mt-1">MZUK · ŚKA</p>
                 </div>
               </details>
             )}
@@ -1540,12 +1501,12 @@ export default function BrigadesPanel({
                 <BusFront className="mx-auto mb-1.5 h-5 w-5 text-mute" />
                 <p className="text-2sm leading-relaxed text-mute">
                   {query || operatorFilter !== "all"
-                    ? "Brak brygad spełniających wybrane filtry."
+                    ? "Brak wyników."
                     : lineId === "30" && Number(dateId) < 20261201
-                      ? "Linia 30 (Wałbrzych – Świebodzice) kursuje od 1 grudnia 2026 r. Przełącz datę na grudzień."
+                      ? "Linia 30: od 1 XII 2026."
                       : result?.error
-                        ? "Brak obowiązującego rozkładu dla tej daty."
-                        : "Brak brygad dla tej linii w wybranym dniu."}
+                        ? "Brak rozkładu."
+                        : "Brak brygad."}
                 </p>
                 {(query || operatorFilter !== "all") && (
                   <button
@@ -1729,8 +1690,7 @@ export default function BrigadesPanel({
             <div className="grid flex-1 place-items-center px-4 py-10 text-center text-2sm leading-relaxed text-mute">
               <span>
                 <BusFront className="mx-auto mb-1.5 h-5 w-5" />
-                Wybierz brygadę z listy, aby zobaczyć jej kursy i firmę.
-                {showTechnicalNotes && " Dostępne jest też rozliczenie kilometrów i godzin."}
+                Wybierz brygadę.
               </span>
             </div>
           ) : (
@@ -1999,10 +1959,7 @@ export default function BrigadesPanel({
               )}
 
               <p className="mx-2.5 mt-2 text-tiny text-mute">
-                GPS: tylko obserwacje dopasowane po identyfikatorze kursu do brygady w dostępnym
-                GTFS. Czas zapisu i ostatnia wartość nie potwierdzają ukończenia kursu ani
-                punktualności na każdym przystanku. Starsze źródło mogło zapisać brak opóźnienia
-                jako zero. Brak wpisu nie oznacza niewykonania.
+                GPS: obserwacje, nie potwierdzenie kursu.
               </p>
               {/* Tabela kursów */}
               {!compact && (
@@ -2349,7 +2306,7 @@ export default function BrigadesPanel({
                 })}
                 {detail.length > shownDetail.length && (
                   <p className="px-3 py-2 text-center text-mini leading-relaxed text-mute">
-                    Pokazano {shownDetail.length} z {detail.length} kursów.
+                    {shownDetail.length} z {detail.length} kursów.
                   </p>
                 )}
               </div>

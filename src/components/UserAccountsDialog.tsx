@@ -249,9 +249,6 @@ export function UserAccountsDialog({ open, onClose, onShowToast }: UserAccountsD
               <h2 className="text-lg2 font-extrabold tracking-[-0.02em] text-ink">
                 Konta służbowe
               </h2>
-              <p className="text-2sm text-mute">
-                Zarządzanie kontami dyspozytorów i planistów powiązanymi z e-mailem (Cloudflare D1).
-              </p>
             </div>
           </div>
           <button
@@ -301,9 +298,7 @@ export function UserAccountsDialog({ open, onClose, onShowToast }: UserAccountsD
                 <UserPlus className="h-4.5 w-4.5 text-brand" />
                 Utwórz nowe konto użytkownika
               </h3>
-              <p className="mt-0.5 text-2sm text-mute">
-                Konto zostanie bezpiecznie zapisane w bazie D1 z hashem PBKDF2.
-              </p>
+              <p className="mt-0.5 text-2sm text-mute">Konto zostanie zapisane.</p>
 
               {formError && (
                 <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-2.5 text-2sm font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
@@ -364,18 +359,10 @@ export function UserAccountsDialog({ open, onClose, onShowToast }: UserAccountsD
                     onChange={(e) => setNewRole(e.target.value as StaffRole)}
                     className="ctl-h-9 mt-1 w-full rounded-xl border border-line bg-surface px-3 text-body font-bold text-ink focus:border-brand focus:outline-none"
                   >
-                    <option value="administrator">
-                      Administrator (pełny dostęp, zarządzanie kontami)
-                    </option>
-                    <option value="planista">
-                      Planista (edycja linii, rozkłady, audyt, analityka)
-                    </option>
-                    <option value="dyspozytor">
-                      Dyspozytor (kursówki, brygady, nadzór GPS, km)
-                    </option>
-                    <option value="kierowca">
-                      Kierowca (nawigacja kursu HUD, rozkład brygady)
-                    </option>
+                    <option value="administrator">Administrator</option>
+                    <option value="planista">Planista</option>
+                    <option value="dyspozytor">Dyspozytor</option>
+                    <option value="kierowca">Kierowca</option>
                   </select>
                 </div>
 
@@ -428,7 +415,7 @@ export function UserAccountsDialog({ open, onClose, onShowToast }: UserAccountsD
                   disabled={submitting || !newUsername.trim() || !newPassword}
                   className="ctl-h-9 inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 text-2sm font-extrabold text-on-brand shadow-xs transition-opacity hover:opacity-90 disabled:opacity-40"
                 >
-                  {submitting ? "Zapisywanie..." : "Zapisz konto w D1"}
+                  {submitting ? "Zapisywanie..." : "Zapisz konto"}
                 </button>
               </div>
             </form>
@@ -438,7 +425,7 @@ export function UserAccountsDialog({ open, onClose, onShowToast }: UserAccountsD
           {loading ? (
             <div className="flex flex-col items-center justify-center py-12 text-mute">
               <RefreshCw className="h-6 w-6 animate-spin text-brand" />
-              <span className="mt-2 text-2sm font-semibold">Wczytywanie kont z D1...</span>
+              <span className="mt-2 text-2sm font-semibold">Wczytywanie kont…</span>
             </div>
           ) : error ? (
             <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-center text-2sm font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
@@ -454,8 +441,7 @@ export function UserAccountsDialog({ open, onClose, onShowToast }: UserAccountsD
           ) : users.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-line p-8 text-center text-mute">
               <Users className="mx-auto h-8 w-8 opacity-40" />
-              <p className="mt-2 text-body font-semibold">Brak kont w bazie.</p>
-              <p className="text-2sm">Użyj przycisku powyżej, aby utworzyć pierwsze konto.</p>
+              <p className="mt-2 text-body font-semibold">Brak kont.</p>
             </div>
           ) : (
             <div className="space-y-2.5">

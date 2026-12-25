@@ -359,7 +359,7 @@ assert.doesNotMatch(travelerHomeHtml, /data-testid="rail-planner"/);
 const loginDialogHtml = renderToStaticMarkup(
   <PlanistLoginDialog open={true} onClose={noop} onSuccess={noop} />,
 );
-assert.match(loginDialogHtml, /Logowanie służbowe/);
+assert.match(loginDialogHtml, /Logowanie/);
 
 console.log("dispatcher & duty window mileage tests passed");
 

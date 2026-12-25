@@ -169,8 +169,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <div className="min-w-0">
               <h1 className="text-xl2 font-semibold leading-snug">Aplikacja napotkała błąd</h1>
               <p className="mt-1 text-body leading-relaxed text-ink-soft">
-                Coś poszło nie tak przy rysowaniu mapy. Twoje dane w chmurze są nietknięte — to błąd
-                po stronie przeglądarki.
+                Błąd mapy · dane nietknięte.
               </p>
             </div>
           </div>
@@ -226,8 +225,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
           {copyStatus === "failed" && (
             <p role="status" className="mt-2 text-sm2 leading-relaxed text-warning">
-              Przeglądarka zablokowała schowek. Zaznacz komunikat powyżej i skopiuj go ręcznie
-              (Ctrl/Cmd + C).
+              Schowek zablokowany.
             </p>
           )}
 
@@ -255,11 +253,6 @@ export class ErrorBoundary extends Component<Props, State> {
               Wyczyść dane lokalne
             </button>
           </div>
-
-          <p className="mt-3 text-sm2 leading-relaxed text-mute">
-            Jeśli błąd wraca po wyczyszczeniu danych, zgłoś go wraz z powyższym opisem — trafia on
-            też do diagnostyki aplikacji.
-          </p>
         </div>
       </div>
     );

@@ -24,9 +24,7 @@ export default function HistoryHeatmap({ samples }: { samples: readonly HourlyOb
       data-testid="history-observation-heatmap"
     >
       <h3 className="text-2sm font-extrabold text-ink">Opóźnienia według dnia i godziny</h3>
-      <p className="mt-1 text-tiny text-mute">
-        Średnie z zapisanych obserwacji GPS. Puste pola oznaczają brak danych, nie brak kursów.
-      </p>
+
       <div className="mt-2 max-h-80 overflow-auto">
         <table className="w-full min-w-[650px] border-separate border-spacing-1 text-center text-tiny">
           <thead>
@@ -89,11 +87,10 @@ export default function HistoryHeatmap({ samples }: { samples: readonly HourlyOb
         </table>
       </div>
       <p className="mt-2 text-tiny font-bold text-ink" role="status">
-        {active || "Dotknij pola, aby zobaczyć szczegóły."}
+        {active || "Dotknij pola."}
       </p>
       <p className="mt-2 text-tiny text-mute">
-        Ciemna zieleń: przed czasem · zielony: punktualnie · żółty: 1–3 min · pomarańczowy: 4–9 min
-        · czerwony: 10+ min.
+        Przed czasem · punktualnie · 1–3 min · 4–9 min · 10+ min.
       </p>
     </section>
   );

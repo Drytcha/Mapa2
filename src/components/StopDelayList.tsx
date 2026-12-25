@@ -28,14 +28,7 @@ export default function StopDelayList({
   return (
     <section className="mt-4 border-t border-line pt-3" data-testid="history-stop-delay-list">
       <h4 className="text-2sm font-extrabold text-ink">Opóźnienie według przystanków</h4>
-      <p className="mt-1 text-tiny leading-relaxed text-mute">
-        Średnie opóźnienie z obserwacji, gdy przystanek był wskazany jako następny, a nie w chwili
-        odjazdu. Paski porównują wartości bezwzględne. Lista obejmuje wszystkie warianty aktualnego
-        GTFS; kolejność jest orientacyjna, a puste pola oznaczają brak obserwacji. Wcięto przystanki
-        występujące w mniej niż połowie rozkładowych kursów każdego kierunku. To orientacyjny
-        podział, nie schemat rzeczywistych rozgałęzień.
-        {subtitle ? ` ${subtitle}` : ""}
-      </p>
+      {subtitle && <p className="mt-1 text-tiny text-mute">{subtitle}</p>}
       <ol className="mt-3 space-y-3 border-l-2 border-line pl-3">
         {items.map((item) => {
           const value = Math.round(item.average * 10) / 10;

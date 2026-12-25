@@ -284,7 +284,7 @@ assert.match(withTarget, /Pośredni/, "wybrany przystanek jest nazwany");
 assert.match(withTarget, /Tu wysiadasz/, "wybrany przystanek jest wyróżniony na osi kursu");
 assert.match(withTarget, /course-target-clear/, "jest powrót do całej trasy kursu");
 // Węższy panel musi pomieścić podsumowanie dojazdu bez skracania treści.
-assert.match(withTarget, /Na mapie widać dojazd do tego przystanku/);
+assert.match(withTarget, /Dojazd do przystanku/);
 assert.match(withTarget, /Dopasuj/);
 assert.match(withTarget, /10 min jazdy/, "czas jazdy do przystanku liczony od startu kursu");
 assert.match(

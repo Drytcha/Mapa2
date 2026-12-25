@@ -194,7 +194,7 @@ export function ModalHeader({
   onClose,
   icon,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   subtitle?: string;
   onClose: () => void;
@@ -209,7 +209,7 @@ export function ModalHeader({
           </div>
         )}
         <div>
-          <FieldLabel>{eyebrow}</FieldLabel>
+          {eyebrow && <FieldLabel>{eyebrow}</FieldLabel>}
           <h2 className="mt-0.5 text-3xl2 font-extrabold leading-tight tracking-[-0.035em] text-ink">
             {title}
           </h2>
@@ -399,9 +399,6 @@ export function StepsDrawer({
         {!route.steps.length && (
           <div className="grid place-items-center gap-2 py-16 text-center">
             <Loader2 className="h-5 w-5 animate-spin text-mute" />
-            <p className="text-sm2 font-semibold text-mute">
-              Instrukcje zostaną wygenerowane po przeliczeniu trasy.
-            </p>
           </div>
         )}
       </div>
@@ -410,7 +407,7 @@ export function StepsDrawer({
         <div className="mb-2 flex items-center justify-between rounded-lg bg-raised px-2.5 py-2">
           <span className="flex items-center gap-1.5 text-mini font-semibold text-mute">
             <Sparkles className="h-3 w-3 text-brand-ink" />
-            Wskazówka: kliknij manewr, aby przybliżyć go na mapie.
+            Manewr na mapie.
           </span>
           <span className="metric shrink-0 text-mini font-bold text-ink">
             {formatDuration(metrics.duration)}
@@ -664,7 +661,7 @@ export function FleetDialog({
           <div className="mt-4">
             <div className="mb-2 flex items-center justify-between">
               <FieldLabel>Twoje autobusy ({fleet.length})</FieldLabel>
-              <span className="text-tiny text-mute">Kliknij „Użyj”, aby wybrać do trasy</span>
+              <span className="text-tiny text-mute">Użyj do trasy.</span>
             </div>
             <div className="flex flex-col gap-2">
               {fleet.map((profile) => {
@@ -733,14 +730,11 @@ export function FleetDialog({
           </div>
           <div className="mt-3 flex items-start gap-2 rounded-lg bg-warning-soft px-2.5 py-2 text-mini leading-relaxed text-warning">
             <ShieldAlert className="mt-0.5 h-3 w-3 shrink-0" />
-            Publiczny OSRM nie sprawdza długości, masy ani zakazów wjazdu dla konkretnego autobusu.
-            Parametry służą do identyfikacji pojazdu i planowania czasu.
+            OSRM: brak weryfikacji gabarytów.
           </div>
         </div>
         <div className="flex items-center justify-between border-t border-line bg-raised px-5 py-3">
-          <span className="text-tiny text-mute">
-            Flota i ustawienia zapisują się automatycznie.
-          </span>
+          <span className="text-tiny text-mute">Zapis automatyczny.</span>
           <Button onClick={onClose} variant="secondary" className="ctl-h-9">
             Gotowe
           </Button>
@@ -764,106 +758,37 @@ export function SettingsDialog({
   engine: string;
 }) {
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      className="max-w-[560px]"
-      label="Darmowe źródła i informacje"
-    >
+    <Dialog open={open} onClose={onClose} className="max-w-[560px]" label="Źródła">
       <div className="scroll-area max-h-[90vh] overflow-y-auto">
-        <ModalHeader
-          eyebrow="Bez konta, abonamentu i kluczy"
-          title="Wszystko bez opłat za API"
-          subtitle="Mapy, wyznaczanie tras, własne czasy i eksport PDF. Żaden klucz ani serwer nie są wymagane."
-          onClose={onClose}
-          icon={<BadgeCheck className="h-4 w-4" />}
-        />
+        <ModalHeader title="Źródła" onClose={onClose} icon={<BadgeCheck className="h-4 w-4" />} />
         <div className="px-5 py-4">
           {[
-            [
-              "OSRM",
-              "Publiczny routing samochodowy. Do 50 punktów, sekwencyjne zapytania z maksymalnie 20 punktami.",
-            ],
-            [
-              "Nominatim / OSM",
-              "Wyszukiwanie po kliknięciu, bez automatycznych zapytań podczas pisania. Wspólna kolejka: maks. 1 zapytanie na 1,1 s w tej karcie.",
-            ],
-            [
-              "Overpass API / OSM",
-              "Uzupełnianie informacji o wiatach przystankowych dla aktywnych przystanków z rozkładu Wałbrzych oraz wykrywanie sygnalizacji świetlnej. Nieobsługiwane przystanki OSM bez kursów nie są dodawane.",
-            ],
-            [
-              "OSM Standard",
-              "Domyślny, szczegółowy podkład z ulicami i zatokami przystanków - dzięki niemu widać, że znacznik stoi w realnym miejscu. Pobierany tylko dla oglądanego widoku.",
-            ],
-            [
-              "Esri / dane OSM",
-              "Podkłady jasny, ciemny i satelitarny bez klucza. Jasny Esri jest używany w PDF, żeby nie pobierać kafelków OSM poza widokiem.",
-            ],
-            [
-              "jsPDF",
-              "Darmowa biblioteka open source. PDF powstaje lokalnie, z osadzoną czcionką obsługującą polskie znaki.",
-            ],
-            [
-              "Wałbrzych GTFS i Kursówki (100% po stronie przeglądarki)",
-              "Rozkład jazdy oraz kursówki pobierane bezpośrednio w TypeScript z otwartych danych Wałbrzych GTFS (api.zbiorkom.live + wbudowana kopia zapasowa) i zapisywane lokalnie w przeglądarce (IndexedDB) bez serwera i bazy PostgreSQL.",
-            ],
-            [
-              "Miejsca na zawrotkę (wozy ≥ 12 m)",
-              "Dla wybranych pojazdów o długości 12 m i więcej aplikacja oznacza na trasie miejsca, gdzie autobus może zawrócić — wyłącznie ronda i duże (4-kierunkowe lub większe) skrzyżowania dróg głównych. Skrzyżowania w kształcie litery T i drogi manewrowe, na które zawrócić może tylko osobówka, są pomijane. Dane: OpenStreetMap — dla Wałbrzycha wbudowana kopia, poza nim zapytania Overpass z 7-dniowym buforem w przeglądarce.",
-            ],
-            [
-              "Profile użytkowników",
-              "Planista ma dostęp do pełnego planera (trasy A→B, PDF, raporty, flota, brygady). Użytkownik dostaje mapę, przystanki z rozkładem, GPS autobusów i katalog kursówek — bez wyznaczania i pobierania tras. Profil służbowy jest przywracany po weryfikacji konta D1; logowanie i wylogowanie znajdują się w Ustawieniach.",
-            ],
-            [
-              "Planer podróży (pasażer)",
-              "Przycisk w lewym dolnym rogu mapy. Planer korzysta z rozkładu GTFS i potwierdza dojścia po drogach i ścieżkach OpenStreetMap za pomocą profilu pieszego OSRM. Czas przejścia wpływa na wybór autobusu i przesiadki; doliczamy 30 s na pierwsze wejście i 1,5 min na przesiadkę. Do 2 przesiadek, dojście do przystanku do 1,6 km, przejście między przystankami do 320 m po sieci pieszej. Bez potwierdzonego dojścia nie pokazujemy skrótu w linii prostej. Planer potwierdza pieszo kilka najbliższych przystanków i domyślnie stawia pierwsze połączenie z rzeczywiście najbliższego; szybsze warianty z dalszych przystanków są dalej, z własną odległością dojścia. Można przełączyć priorytet na najszybsze. Czas marszu jest szacunkowy. Cel można przeciągnąć lub kliknąć i wskazać nowe miejsce; Esc anuluje wskazywanie. Współrzędne dojść są wysyłane do usługi trasowania. Lista połączeń odświeża się co 30 s.",
-            ],
-            [
-              "Czas służby i kilometry kursówki",
-              "Katalog kursówek (dla wszystkich) pokazuje przy każdej brygadzie czas od pierwszego do ostatniego kursu. Planista widzi dodatkowo kilometraż: wozokilometry, kursy liniowe, techniczne oraz podział technicznych na dojazdowe (WY/ZJ — wyjazd i zjazd z bazy) i przejazdy (PRZ, serwis, test). Kilometry liczymy z kształtów GTFS (shapes.txt), a gdy brak kształtu — z kolejnych przystanków. Jeśli źródło ma wyłącznie kursy pasażerskie, nie ma jak rozdzielić kilometrów dojazdowych — aplikacja mówi to wprost i nie dopisuje danych. Kursy bez długości są liczone osobno, a nie jako 0 km.",
-            ],
-            [
-              "Wiadukty i ograniczenia na linii (planista)",
-              "W szczegółach kursówki (profil Planista) sekcja „Wiadukty i ograniczenia” pokazuje obiekty inżynieryjne w pasie 55 m od wszystkich wariantów trasy linii: wiadukty drogowe i kolejowe, kładki, tunele oraz znaki ograniczenia wysokości i masy z OpenStreetMap. Dla każdego obiektu widać, czy autobus jedzie po nim, przejeżdża pod nim, czy obiekt jest tylko obok, limit maxheight (m) i maxweight (t), najbliższy przystanek, a także stopień ryzyka: wysokość poniżej ~3,5 m lub bardzo niski limit masy jest krytyczny. Dane są zapisywane na 30 dni; w razie awarii OSM pokazujemy ostatnią kopię z oznaczeniem „nieaktualne”. To wsparcie planowania, a nie zastępstwo oznakowania w terenie — przed przejazdem sprawdź prześwit.",
-            ],
-            [
-              "Ustawienia widoczności",
-              "Przycisk z ikoną oka na mapie. Przystanki są domyślnie ukryte. Etykieta autobusu ma trzy rzędy: linia | brygada (kursówka, np. 15/01) | numer wozu (np. #340), prędkość | opóźnienie/przyspieszenie oraz kierunek. Linię, opóźnienie i kierunek widać zawsze; brygadę, numer wozu (domyślnie włączony) i prędkość można osobno pokazać lub ukryć w tych ustawieniach. Ustawienia są zapamiętywane w przeglądarce.",
-            ],
-            [
-              "GPS autobusów Wałbrzych (MZUK, ŚKA)",
-              "Pozycje GPS, numery taborowe, kursówki i opóźnienia na żywo z zbiorkom.live. Przewoźnik wynika z numeru taborowego: MZUK 01–20 (wodorowe) i 201–204, ŚKA 3xx–5xx. Błędne przypisanie można poprawić ręcznie na karcie autobusu (zapisywane w localStorage). Prędkość jest liczona z kolejnych pozycji GPS. Kolor pojazdu oznacza punktualność: minus oznacza opóźnienie (czerwony > 3 min, jasnoczerwony do 3 min), plus przyspieszenie (jasnozielony do 1 min, ciemnozielony > 1 min).",
-            ],
-            [
-              "Kursówki i brygady według daty",
-              "Numery brygad pochodzą z rozkładu pracy kierowców operatora — tych samych otwartych danych, na których opiera się livetransport.eu. Dzięki temu brygady są przypisane poprawnie (np. 2-01 … 2-08, a brygady wieloliniowe jak 8-02 widoczne są pod każdą obsługiwaną linią) i nie powstają numery fikcyjne. Wybrana data jest zawsze weryfikowana z okresem ważności feedu GTFS (feed_info.txt) i dokładnym kalendarzem (calendar_dates.txt). Rozkład brygad jest cache'owany w IndexedDB, więc wczytany dzień działa także offline; dla dat spoza okna źródła aplikacja pokazuje kursy GTFS bez wymyślania numerów.",
-            ],
-            [
-              "Przystanki — rozkład Wałbrzych",
-              "Wyłącznie czynne przystanki z aktualnego rozkładu GTFS. Po kliknięciu przystanku godziny są pogrupowane według linii. Litery przy godzinach są zgodne z oficjalną legendą wariantów linii (np. 2: b – kurs przedłużony do Starego Leśieńca, k – do Kuźnic, v – przez Galerię Victoria; 5: * – do Głuszycy Górnej, ^ – przez Jedlinę-Zdrój (Uzdrowisko); 8: s – do Strugi; 18: q – do ul. Ratuszowej /Aqua Zdroju/). Kurs bez litery jest kursem podstawowym. Wariant jest rozpoznawany po kierunku i trasie kursu, a nie po pierwszej literze nazwy celu. Legenda użytych liter jest pod każdą linią, także na wydruku kursówki. Wybierz dzień lub tryb Od teraz. Kliknięcie godziny pokazuje kierunek, czas z GPS, wóz i kursówkę, jeśli są dostępne.",
-            ],
-            [
-              "Sygnalizacja świetlna i korki",
-              "Skrzyżowania ze światłami (OSM highway=traffic_signals) wykrywane wzdłuż trasy i grupowane w promieniu 55 m. Czas przejazdu łączy postoje na światłach, profil godzinowy oraz rzeczywiste opóźnienia GPS w Wałbrzychu.",
-            ],
-          ].map(([name, detail]) => (
+            "OSRM",
+            "Nominatim / OSM",
+            "Overpass API / OSM",
+            "OSM Standard",
+            "Esri / dane OSM",
+            "jsPDF",
+            "Wałbrzych GTFS i Kursówki (100% po stronie przeglądarki)",
+            "Miejsca na zawrotkę (wozy ≥ 12 m)",
+            "Profile użytkowników",
+            "Planer podróży (pasażer)",
+            "Czas służby i kilometry kursówki",
+            "Wiadukty i ograniczenia na linii (planista)",
+            "Ustawienia widoczności",
+            "GPS autobusów Wałbrzych (MZUK, ŚKA)",
+            "Kursówki i brygady według daty",
+            "Przystanki — rozkład Wałbrzych",
+            "Sygnalizacja świetlna i korki",
+          ].map((name) => (
             <div key={name} className="border-b border-line py-3 first:pt-0 last:border-0">
               <h3 className="text-sm2 font-extrabold text-ink">{name}</h3>
-              <p className="mt-1 text-2sm leading-relaxed text-mute">{detail}</p>
             </div>
           ))}
           <div className="mt-2 rounded-lg bg-warning-soft p-3 text-2sm leading-relaxed text-warning">
-            Publiczne serwery są bezpłatne, ale mają limity i nie gwarantują dostępności. Publiczny
-            OSRM nie weryfikuje gabarytów floty ani zakazów wjazdu. Aplikacja działa statycznie na
-            GitHub Pages w całości po stronie przeglądarki.
+            Publiczne limity · OSRM bez weryfikacji gabarytów.
           </div>
-          <p className="mt-3 text-mini leading-relaxed text-mute">
-            Współrzędne trasy trafiają do OSRM, a wyszukiwane adresy do Nominatim. Nie wysyłaj
-            poufnych danych. Przy większej liczbie użytkowników możesz wskazać własne instancje open
-            source w zmiennych środowiskowych Vite (VITE_*).
-          </p>
+
           <a
             href="https://operations.osmfoundation.org/policies/nominatim/"
             target="_blank"
@@ -872,11 +797,11 @@ export function SettingsDialog({
           >
             Zasady korzystania z Nominatim
           </a>
-          <p className="mt-3 text-2sm font-semibold text-ink-soft">Aktywny silnik: {engine}</p>
+          <p className="mt-3 text-2sm font-semibold text-ink-soft">Silnik: {engine}</p>
         </div>
         <div className="flex justify-end border-t border-line bg-raised px-5 py-3">
           <Button onClick={onClose} className="ctl-h-9">
-            Rozumiem
+            Zamknij
           </Button>
         </div>
       </div>
@@ -1075,7 +1000,7 @@ export function ReportDialog({
           {active.journey && <ScheduleReadout timing={active.journey} compact />}
           {pdfDisabled && (
             <p role="status" className="mt-3 text-2sm text-warning">
-              Eksport wymaga aktualnej trasy i poprawnej daty oraz godziny.
+              Sprawdź trasę i datę.
             </p>
           )}
 
@@ -1156,24 +1081,11 @@ export function ReportDialog({
               <div className="flex items-center gap-1.5 text-2sm font-extrabold text-ink">
                 <Timer className="h-3 w-3 text-brand-ink" /> Model czasu
               </div>
-              <p className="mt-1 text-tiny leading-relaxed text-mute">
-                W trybie Auto używamy bazowego czasu OSRM. W trybie Własna: czas [s] = dystans [km]
-                / średnia [km/h] × 3600. To czas bazowy bez postojów. Opcjonalna symulacja godzin
-                szczytu koryguje czas w kolejnych 15-minutowych przedziałach przejazdu. W trybie
-                „Przyjazd na” plan liczymy wstecz od terminu, uwzględniając wybrany zapas.
-                Ustawienia prędkości są osobne dla każdego pojazdu.
-              </p>
             </div>
             <div className="rounded-xl border border-line p-3">
               <div className="flex items-center gap-1.5 text-2sm font-extrabold text-ink">
                 <Scale className="h-3 w-3 text-brand-ink" /> Ograniczenia floty
               </div>
-              <p className="mt-1 text-tiny leading-relaxed text-mute">
-                Wszystkie autobusy z floty porównują ten sam rzeczywisty dystans i geometrię trasy
-                OSRM. Nie dodajemy fikcyjnych kilometrów objazdu. Publiczny OSRM nie sprawdza
-                długości, masy ani zakazów wjazdu dla danego pojazdu. Dokładność zapisu do metra i
-                sekundy nie oznacza gwarancji przejazdu.
-              </p>
             </div>
           </div>
 
@@ -1282,24 +1194,14 @@ export function PlanistLoginDialog({
   };
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      label="Logowanie służbowe (Administrator / Planista / Dyspozytor / Kierowca)"
-      className="max-w-[400px]"
-    >
+    <Dialog open={open} onClose={onClose} label="Logowanie" className="max-w-[400px]">
       <form onSubmit={submit} className="p-5">
         <div className="flex items-center gap-2.5">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand text-on-brand">
             <KeyRound className="h-4.5 w-4.5" strokeWidth={2} />
           </span>
           <div className="min-w-0">
-            <h2 className="text-lg2 font-extrabold tracking-[-0.02em] text-ink">
-              Logowanie służbowe
-            </h2>
-            <p className="mt-0.5 text-2sm leading-snug text-mute">
-              Dostęp dla Administratora, Planisty, Dyspozytora i Kierowcy.
-            </p>
+            <h2 className="text-lg2 font-extrabold tracking-[-0.02em] text-ink">Logowanie</h2>
           </div>
         </div>
 
@@ -1362,9 +1264,6 @@ export function PlanistLoginDialog({
             Zaloguj się
           </button>
         </div>
-        <p className="mt-3 text-center text-tiny leading-relaxed text-mute">
-          Bez logowania dostępny jest widok użytkownika: mapa, przystanki, GPS i rozkład.
-        </p>
       </form>
     </Dialog>
   );

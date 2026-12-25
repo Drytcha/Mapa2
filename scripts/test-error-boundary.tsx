@@ -163,7 +163,7 @@ console.log("OK: ErrorBoundary chroni całą aplikację i daje wyjście z awarii
     const error = el.querySelector('[data-testid="sidebar-view-error"]');
     assert.ok(error);
     assert.match(error.textContent ?? "", /połączenie|aktualizacja/);
-    assert.match(error.textContent ?? "", /niezapisane zmiany/);
+    assert.match(error.textContent ?? "", /Sprawdź połączenie · odśwież/);
     const close = [...error.querySelectorAll("button")].find((button) =>
       button.textContent?.includes("Zamknij"),
     )!;

@@ -435,7 +435,7 @@ function UserLocationFreshnessWarning({
   if (!stale && !weak) return null;
   return (
     <p className="rounded-xl bg-warning-soft/75 px-3 py-2.5 text-sm2 font-semibold text-warning">
-      {stale ? `Ostatni odczyt GPS ${ageS} s temu.` : "Słaby sygnał GPS — pozycja przybliżona."}
+      {stale ? `Ostatni odczyt GPS ${ageS} s temu.` : "Słaby GPS — pozycja przybliżona."}
     </p>
   );
 }
@@ -1372,7 +1372,7 @@ function MapInfoSidebarInner({
                   </button>
                   {favoriteBuses.length === 0 && (
                     <p className="mt-1 px-1 text-2sm leading-snug text-mute">
-                      Nie masz jeszcze ulubionych autobusów — dodaj je sercem w karcie GPS na żywo.
+                      Brak ulubionych autobusów.
                     </p>
                   )}
                 </section>
@@ -1447,9 +1447,7 @@ function MapInfoSidebarInner({
                   Przystanki · {favoriteStops.length}
                 </h3>
                 {favoriteStops.length === 0 ? (
-                  <p className="rounded-xl bg-soft/65 p-3 text-sm2 text-mute">
-                    Dodaj sercem z karty przystanku.
-                  </p>
+                  <p className="rounded-xl bg-soft/65 p-3 text-sm2 text-mute">Dodaj sercem.</p>
                 ) : (
                   favoriteStops.map((stop, index) => (
                     <div
@@ -1525,9 +1523,7 @@ function MapInfoSidebarInner({
                 )}
 
                 {favoriteBuses.length === 0 ? (
-                  <p className="rounded-xl bg-soft/65 p-3 text-sm2 text-mute">
-                    Dodaj autobus z jego karty GPS na żywo lub wpisz numer powyżej.
-                  </p>
+                  <p className="rounded-xl bg-soft/65 p-3 text-sm2 text-mute">Dodaj autobus.</p>
                 ) : (
                   favoriteBuses.map((bus) => {
                     const sights = bus.sightings ?? [];
@@ -1633,7 +1629,7 @@ function MapInfoSidebarInner({
                               className="mt-0.5 text-2sm font-semibold text-brand-ink"
                               data-testid="favorite-bus-line-change"
                             >
-                              Linia zmieniła się w ciągu dnia — widać to w okresach powyżej.
+                              Linia zmieniła się.
                             </p>
                           )}
                           {sights.length > 1 && (
@@ -1672,7 +1668,7 @@ function MapInfoSidebarInner({
                 </h3>
                 {favoriteLines.length === 0 ? (
                   <p className="rounded-xl bg-soft/65 p-3 text-sm2 text-mute">
-                    Dodaj linię sercem na liście linii.
+                    Dodaj linię sercem.
                   </p>
                 ) : (
                   favoriteLines.map((line) => (
@@ -1908,11 +1904,7 @@ function MapInfoSidebarInner({
 
               <div className="flex flex-col gap-1 border-t border-line/45 pt-3.5">
                 <h3 className="text-md font-extrabold text-ink">Oznaczenia autobusów na mapie</h3>
-                <p className="text-tiny text-mute">
-                  Etykieta zwija się do zajętego miejsca: linia | opóźnienie w jednym rzędzie, a
-                  włączone brygada, numer wozu i prędkość dopisują się obok. Linia i opóźnienie są
-                  zawsze widoczne; pozostałe informacje możesz włączyć poniżej.
-                </p>
+
                 <SidebarSwitch
                   label="Pokaż autobusy na mapie"
                   checked={visibility.liveBuses}
@@ -2099,12 +2091,7 @@ function MapInfoSidebarInner({
 
                   <UserLocationFreshnessWarning userLocation={userLocation} weak={weak} />
                 </div>
-              ) : (
-                <p className="rounded-xl bg-soft/65 p-4 text-body leading-relaxed text-mute">
-                  Kliknij przycisk powyżej, aby sprawdzić prędkość, kierunek i dokładność GPS
-                  urządzenia.
-                </p>
-              )}
+              ) : null}
             </div>
           )}
         </aside>
