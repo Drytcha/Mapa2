@@ -122,6 +122,14 @@ const PARTIAL_UTILITIES = new Set(["border", "flex"]);
 const DEFAULT_TEXT_SIZES = new Set(["xs", "sm", "base", "lg", "xl", "2xl", "3xl", "4xl", "5xl"]);
 
 /**
+ * `text-*` nie oznacza wyłącznie koloru. Klasy wyrównania są osobną
+ * własnością CSS i muszą przeżyć scalanie razem z `text-ink`, `text-mute`
+ * itd. — inaczej `cn()` usuwa `text-left`, a etykieta dziedziczy domyślne
+ * wyśrodkowanie przycisku.
+ */
+const TEXT_ALIGNMENT_CLASS_NAMES = new Set(["left", "center", "right", "justify", "start", "end"]);
+
+/**
  * Klucz grupy konfliktów dla jednej klasy.
  *
  * `text-tiny` → `text:size`, `text-mute` → `text:color`, `md:text-body` →
@@ -158,8 +166,14 @@ export function classGroupKey(token: string): string | null {
   if (property === "text") {
     // `text-*` jest w Tailwindzie przeciążone — bez tego rozróżnienia
     // `text-tiny` i `text-ink` wpadłyby do jednej grupy i pierwszy zniknął.
+    // Wyrównanie (`text-left`, `text-center`, …) to trzecia, niezależna
+    // własność: kolor nie może go wypierać.
     const value = utility.slice("text-".length).split("/")[0] ?? "";
-    group = isTextSizeValue(value) ? "text:size" : "text:color";
+    group = TEXT_ALIGNMENT_CLASS_NAMES.has(value)
+      ? "text:align"
+      : isTextSizeValue(value)
+        ? "text:size"
+        : "text:color";
   }
   return variants ? `${variants}::${group}` : group;
 }
