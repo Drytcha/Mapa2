@@ -9,7 +9,7 @@
 import { HISTORY_API_URL, STATIC_PAGES } from "@/config/env";
 import { readStorageJson, writeStorageJson } from "@/lib/core/time";
 import { rolePreferenceActions } from "@/lib/stores/rolePreferences";
-import type { AppRole } from "@/lib/types";
+import type { StaffRole } from "@/lib/types";
 
 export const STAFF_SESSION_KEY = "mapplaner.auth.session";
 
@@ -17,7 +17,7 @@ export interface StaffUserRecord {
   id: string;
   username: string;
   email: string | null;
-  role: "planner" | "dispatcher";
+  role: StaffRole;
   displayName: string;
   active: boolean;
   createdAtMs: number;
@@ -28,13 +28,13 @@ export interface CreateStaffUserPayload {
   username: string;
   email?: string | null;
   password: string;
-  role: "planner" | "dispatcher";
+  role: StaffRole;
   displayName?: string | null;
 }
 
 export interface UpdateStaffUserPayload {
   active?: boolean;
-  role?: "planner" | "dispatcher";
+  role?: StaffRole;
   displayName?: string | null;
   email?: string | null;
   newPassword?: string;
@@ -42,7 +42,7 @@ export interface UpdateStaffUserPayload {
 
 export interface StoredStaffSession {
   token: string;
-  role: Extract<AppRole, "planner" | "dispatcher">;
+  role: StaffRole;
   username: string;
   displayName: string;
   expiresAtMs: number;
@@ -50,7 +50,7 @@ export interface StoredStaffSession {
 
 export interface AuthLoginResponse {
   ok: boolean;
-  role?: Extract<AppRole, "planner" | "dispatcher">;
+  role?: StaffRole;
   username?: string;
   displayName?: string;
   token?: string;
@@ -153,7 +153,7 @@ export async function loginStaff(
       if (res.ok && data?.ok && data.token && data.role) {
         const session: StoredStaffSession = {
           token: data.token,
-          role: data.role === "dispatcher" ? "dispatcher" : "planner",
+          role: data.role as StaffRole,
           username: data.username || username,
           displayName: data.displayName || data.username || username,
           expiresAtMs: data.expiresAtMs || Date.now() + 7 * 24 * 60 * 60 * 1000,
@@ -179,13 +179,38 @@ export async function loginStaff(
 
   // Awaryjne logowanie lokalne (gdy backend D1 nie jest podłączony lub brak sieci):
   // Zachowuje zgodność w środowiskach deweloperskich / off-line.
-  if (username.toLowerCase() === "admin" && password === "mzk007#") {
-    rolePreferenceActions.setRole("planner");
-    return { ok: true, role: "planner", username: "admin", displayName: "Główny Planista" };
+  const lowerUser = username.toLowerCase();
+  if (
+    lowerUser === "admin" &&
+    (password === "mzk007#" || password === "mapa2admin" || password === "admin")
+  ) {
+    rolePreferenceActions.setRole("administrator");
+    return {
+      ok: true,
+      role: "administrator",
+      username: "admin",
+      displayName: "Główny Administrator",
+    };
   }
-  if (username.toLowerCase() === "dyspo" && password === "mzkdysp20") {
-    rolePreferenceActions.setRole("dispatcher");
-    return { ok: true, role: "dispatcher", username: "dyspo", displayName: "Dyspozytor Ruchu" };
+  if (lowerUser === "planista" && (password === "planista123" || password === "planista")) {
+    rolePreferenceActions.setRole("planista");
+    return { ok: true, role: "planista", username: "planista", displayName: "Planista Rozkładów" };
+  }
+  if (
+    (lowerUser === "dyspo" || lowerUser === "dyspozytor") &&
+    (password === "mzkdysp20" || password === "dyspozytor")
+  ) {
+    rolePreferenceActions.setRole("dyspozytor");
+    return {
+      ok: true,
+      role: "dyspozytor",
+      username: "dyspozytor",
+      displayName: "Dyspozytor Ruchu",
+    };
+  }
+  if (lowerUser === "kierowca" && (password === "kierowca123" || password === "kierowca")) {
+    rolePreferenceActions.setRole("kierowca");
+    return { ok: true, role: "kierowca", username: "kierowca", displayName: "Kierowca Linii" };
   }
 
   return { ok: false, error: "Nieprawidłowy login lub hasło." };
@@ -215,7 +240,7 @@ export async function verifyStaffSession(): Promise<StoredStaffSession | null> {
       if (data?.ok && data?.session) {
         const updated: StoredStaffSession = {
           token: data.session.token || session.token,
-          role: data.session.role === "dispatcher" ? "dispatcher" : "planner",
+          role: data.session.role as StaffRole,
           username: data.session.username || session.username,
           displayName: data.session.displayName || session.displayName,
           expiresAtMs: data.session.expiresAtMs || session.expiresAtMs,
@@ -229,7 +254,7 @@ export async function verifyStaffSession(): Promise<StoredStaffSession | null> {
     // Jeśli serwer odrzucił token (401), wyczyść sesję
     if (res.status === 401) {
       clearStoredStaffSession();
-      rolePreferenceActions.setRole("traveler");
+      rolePreferenceActions.setRole("uzytkownik");
       return null;
     }
   } catch {
@@ -245,7 +270,7 @@ export async function verifyStaffSession(): Promise<StoredStaffSession | null> {
 export async function logoutStaff(): Promise<void> {
   const session = getStoredStaffSession();
   clearStoredStaffSession();
-  rolePreferenceActions.setRole("traveler");
+  rolePreferenceActions.setRole("uzytkownik");
 
   if (session?.token) {
     const base = authApiBase();

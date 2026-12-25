@@ -20,11 +20,28 @@ export interface D1Database {
   batch(statements: D1PreparedStatement[]): Promise<unknown[]>;
 }
 
+export type StaffRole =
+  "administrator" | "planista" | "dyspozytor" | "kierowca" | "planner" | "dispatcher";
+
+export function normalizeStaffRole(role: string): StaffRole {
+  const r = (role || "").toLowerCase().trim();
+  if (r === "administrator" || r === "admin") return "administrator";
+  if (r === "planista" || r === "planner") return "planista";
+  if (r === "dyspozytor" || r === "dispatcher") return "dyspozytor";
+  if (r === "kierowca" || r === "driver") return "kierowca";
+  return "dyspozytor";
+}
+
+export function isAdministratorStaffRole(role: string): boolean {
+  const r = (role || "").toLowerCase().trim();
+  return r === "administrator" || r === "admin" || r === "planner";
+}
+
 export interface StaffUser {
   id: string;
   username: string;
   email?: string | null;
-  role: "planner" | "dispatcher";
+  role: StaffRole;
   displayName: string;
   active: boolean;
   createdAtMs: number;
@@ -35,7 +52,7 @@ export interface StaffUserSummary {
   id: string;
   username: string;
   email: string | null;
-  role: "planner" | "dispatcher";
+  role: StaffRole;
   displayName: string;
   active: boolean;
   createdAtMs: number;
@@ -46,14 +63,14 @@ export interface CreateStaffUserInput {
   username: string;
   email?: string | null;
   password: string;
-  role: "planner" | "dispatcher";
+  role: StaffRole;
   displayName?: string | null;
 }
 
 export interface UpdateStaffUserInput {
   displayName?: string | null;
   email?: string | null;
-  role?: "planner" | "dispatcher";
+  role?: StaffRole;
   active?: boolean;
   newPassword?: string;
 }
@@ -61,7 +78,7 @@ export interface UpdateStaffUserInput {
 export interface StaffSession {
   token: string;
   userId: string;
-  role: "planner" | "dispatcher";
+  role: StaffRole;
   username: string;
   displayName: string;
   createdAtMs: number;
@@ -71,7 +88,7 @@ export interface StaffSession {
 export interface AuthLoginSuccess {
   ok: true;
   token: string;
-  role: "planner" | "dispatcher";
+  role: StaffRole;
   username: string;
   displayName: string;
   expiresAtMs: number;
@@ -184,10 +201,16 @@ export async function seedDefaultStaffUsers(db: D1Database): Promise<void> {
 
     const now = Date.now();
     const adminSalt = generateSalt();
-    const adminHash = await hashPassword("mzk007#", adminSalt);
+    const adminHash = await hashPassword("mapa2admin", adminSalt);
+
+    const planistaSalt = generateSalt();
+    const planistaHash = await hashPassword("planista123", planistaSalt);
 
     const dyspoSalt = generateSalt();
     const dyspoHash = await hashPassword("mzkdysp20", dyspoSalt);
+
+    const driverSalt = generateSalt();
+    const driverHash = await hashPassword("kierowca123", driverSalt);
 
     await db.batch([
       db
@@ -195,13 +218,52 @@ export async function seedDefaultStaffUsers(db: D1Database): Promise<void> {
           `INSERT OR IGNORE INTO staff_users (id, username, password_hash, salt, role, display_name, active, created_at_ms)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind("usr_admin", "admin", adminHash, adminSalt, "planner", "Główny Planista", 1, now),
+        .bind(
+          "usr_admin",
+          "admin",
+          adminHash,
+          adminSalt,
+          "administrator",
+          "Główny Administrator",
+          1,
+          now,
+        ),
       db
         .prepare(
           `INSERT OR IGNORE INTO staff_users (id, username, password_hash, salt, role, display_name, active, created_at_ms)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind("usr_dyspo", "dyspo", dyspoHash, dyspoSalt, "dispatcher", "Dyspozytor Ruchu", 1, now),
+        .bind(
+          "usr_planista",
+          "planista",
+          planistaHash,
+          planistaSalt,
+          "planista",
+          "Planista Rozkładów",
+          1,
+          now,
+        ),
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO staff_users (id, username, password_hash, salt, role, display_name, active, created_at_ms)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind("usr_dyspo", "dyspo", dyspoHash, dyspoSalt, "dyspozytor", "Dyspozytor Ruchu", 1, now),
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO staff_users (id, username, password_hash, salt, role, display_name, active, created_at_ms)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(
+          "usr_kierowca",
+          "kierowca",
+          driverHash,
+          driverSalt,
+          "kierowca",
+          "Kierowca Linii",
+          1,
+          now,
+        ),
     ]);
   } catch (error) {
     console.warn("staff_users seeding skipped or failed", error);
@@ -268,7 +330,7 @@ export async function authenticateStaffUser(
     };
   }
 
-  const role = user.role === "dispatcher" ? "dispatcher" : "planner";
+  const role = normalizeStaffRole(user.role);
   const now = Date.now();
   const token = generateSessionToken();
   const expiresAtMs = now + SESSION_EXPIRY_MS;
@@ -327,7 +389,7 @@ export async function verifyStaffSession(
   return {
     token: session.token,
     userId: session.user_id,
-    role: session.role === "dispatcher" ? "dispatcher" : "planner",
+    role: normalizeStaffRole(session.role),
     username: session.username,
     displayName: session.display_name || session.username,
     createdAtMs: session.created_at_ms,
@@ -390,7 +452,7 @@ export async function changeStaffPassword(
   const now = Date.now();
   const token = generateSessionToken();
   const expiresAtMs = now + SESSION_EXPIRY_MS;
-  const role = user.role === "dispatcher" ? "dispatcher" : "planner";
+  const role = normalizeStaffRole(user.role);
   const displayName = user.display_name || user.username;
 
   // Usuń stare sesje i utwórz nową
@@ -458,7 +520,7 @@ export async function listStaffUsers(db: D1Database): Promise<StaffUserSummary[]
       id: u.id,
       username: u.username,
       email: u.email ?? null,
-      role: u.role === "dispatcher" ? "dispatcher" : "planner",
+      role: normalizeStaffRole(u.role),
       displayName: u.display_name || u.username,
       active: u.active === 1,
       createdAtMs: u.created_at_ms,
@@ -479,7 +541,7 @@ export async function createStaffUser(
   const username = input.username.trim().toLowerCase();
   const password = input.password;
   const email = (input.email ?? "").trim().toLowerCase() || null;
-  const role = input.role === "dispatcher" ? "dispatcher" : "planner";
+  const role = normalizeStaffRole(input.role || "dyspozytor");
   const displayName = (input.displayName ?? "").trim() || username;
 
   if (!username || username.length < 3) {
@@ -565,18 +627,18 @@ export async function updateStaffUser(
   const stmts: D1PreparedStatement[] = [];
 
   if (typeof input.active === "boolean") {
-    // Nie pozwól zablokować ostatniego aktywnego planisty
-    if (!input.active && user.role === "planner") {
-      const activePlanners = await db
+    // Nie pozwól zablokować ostatniego aktywnego administratora
+    if (!input.active && isAdministratorStaffRole(user.role)) {
+      const activeAdmins = await db
         .prepare(
-          `SELECT COUNT(*) as count FROM staff_users WHERE role = 'planner' AND active = 1 AND id != ?`,
+          `SELECT COUNT(*) as count FROM staff_users WHERE (role = 'administrator' OR role = 'planner') AND active = 1 AND id != ?`,
         )
         .bind(userId)
         .first<{ count: number }>();
-      if (!activePlanners || activePlanners.count === 0) {
+      if (!activeAdmins || activeAdmins.count === 0) {
         return {
           ok: false,
-          error: "Nie można zablokować jedynego aktywnego administratora/planisty.",
+          error: "Nie można zablokować jedynego aktywnego administratora systemu.",
         };
       }
     }
@@ -591,7 +653,7 @@ export async function updateStaffUser(
   }
 
   if (input.role) {
-    const nextRole = input.role === "dispatcher" ? "dispatcher" : "planner";
+    const nextRole = normalizeStaffRole(input.role);
     stmts.push(db.prepare(`UPDATE staff_users SET role = ? WHERE id = ?`).bind(nextRole, userId));
     stmts.push(
       db.prepare(`UPDATE staff_sessions SET role = ? WHERE user_id = ?`).bind(nextRole, userId),
@@ -663,15 +725,15 @@ export async function deleteStaffUser(
 
   if (!user) return { ok: false, error: "Użytkownik nie istnieje." };
 
-  if (user.role === "planner") {
-    const activePlanners = await db
+  if (isAdministratorStaffRole(user.role)) {
+    const activeAdmins = await db
       .prepare(
-        `SELECT COUNT(*) as count FROM staff_users WHERE role = 'planner' AND active = 1 AND id != ?`,
+        `SELECT COUNT(*) as count FROM staff_users WHERE (role = 'administrator' OR role = 'planner') AND active = 1 AND id != ?`,
       )
       .bind(userId)
       .first<{ count: number }>();
-    if (!activePlanners || activePlanners.count === 0) {
-      return { ok: false, error: "Nie można usunąć jedynego aktywnego administratora/planisty." };
+    if (!activeAdmins || activeAdmins.count === 0) {
+      return { ok: false, error: "Nie można usunąć jedynego aktywnego administratora." };
     }
   }
 

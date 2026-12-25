@@ -1420,26 +1420,37 @@ function MapPlanerWorkspace() {
       // Szuflada planera ma stan zwinięcia z poprzedniej sesji — startuj zwinięta,
       // inaczej na telefonie od razu przykrywa mapę.
       rolePreferenceActions.setRole(next);
-      if (next === "planner") {
-        // Planer żyje wyłącznie w panelu bocznym — także na telefonie. Wcześniej
-        // na wąskim ekranie trafiał do dolnej szuflady, a sidebar był dla niego
-        // zablokowany, więc to samo planowanie miało dwa różne UI.
+      if (next === "administrator") {
         sidebarActions.setView("planner");
         sidebarActions.setOpen(true);
-      } else if (next === "dispatcher") {
-        sidebarActions.setView("mileage");
+        showToast(
+          "Zalogowano jako Administrator: pełny dostęp do systemu, zarządzania kontami D1, planera i dyspozytorni.",
+        );
+      } else if (next === "planista" || next === "planner") {
+        sidebarActions.setView("planner");
         sidebarActions.setOpen(true);
+        showToast(
+          "Zalogowano jako Planista: edycja linii, rozkłady, audyt geometrii, GTFS builder, PDF i analityka.",
+        );
+      } else if (next === "dyspozytor" || next === "dispatcher") {
+        sidebarActions.setView("kursowki");
+        sidebarActions.setOpen(true);
+        showToast(
+          "Zalogowano jako Dyspozytor: kursówki, brygady, kalkulator kilometrów i nadzór floty GPS.",
+        );
+      } else if (next === "kierowca") {
+        sidebarActions.setView("kursowki");
+        sidebarActions.setOpen(true);
+        showToast(
+          "Zalogowano jako Kierowca: asystent kursu na żywo, nawigacja HUD, rozkład brygady i punktualność.",
+        );
       } else {
         sidebarActions.setView("home");
         sidebarActions.setOpen(false);
+        showToast(
+          "Wylogowano. Widok użytkownika: mapa, GPS, rozkłady, tablice odjazdów i planer podróży.",
+        );
       }
-      showToast(
-        next === "planner"
-          ? "Zalogowano jako Planista (Administrator): pełny planer tras, kalkulator km kursówek, PDF, raporty i flota."
-          : next === "dispatcher"
-            ? "Zalogowano jako Dyspozytor: kursówki, kalkulator kilometrów w przedziale godzin i nadzór GPS."
-            : "Wylogowano. Widok użytkownika: mapa, GPS, rozkład oraz wybór startu i celu prawym na mapie.",
-      );
     },
     [
       role,

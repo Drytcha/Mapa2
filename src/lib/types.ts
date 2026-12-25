@@ -3,8 +3,26 @@ import type { VariantBranchPath } from "./sometimesRouteSegments";
 export type VehicleId = string;
 export type MapStyle = "light" | "dark" | "satellite";
 export type ThemeMode = "light" | "dark";
-/** Planista = pełny planer; Dyspozytor = kursówki, brygady, rozliczenie km w czasie i flota na żywo; Podróżny = mapa, przystanki, GPS i rozkład bez planowania tras. */
-export type AppRole = "planner" | "dispatcher" | "traveler";
+/**
+ * Role w systemie:
+ * - administrator: pełny dostęp (zarządzanie kontami D1, planer, dyspozytornia, analityka, flota)
+ * - planista: planowanie tras, audyt geometrii, rozkłady, GTFS builder, eksport PDF, analityka
+ * - dyspozytor: nadzór floty GPS na żywo, kursówki i brygady, rozliczanie km, historia
+ * - kierowca: asystent kursu na żywo, nawigacja HUD, rozkład jazdy brygady, punktualność
+ * - uzytkownik: widok pasażerski (rozkłady, wyszukiwarka, tablice przystankowe, planer podróży)
+ */
+export type StaffRole =
+  "administrator" | "planista" | "dyspozytor" | "kierowca" | "planner" | "dispatcher";
+
+export type AppRole =
+  | "administrator"
+  | "planista"
+  | "dyspozytor"
+  | "kierowca"
+  | "uzytkownik"
+  | "planner"
+  | "dispatcher"
+  | "traveler";
 export type SpeedOverrides = Partial<Record<VehicleId, number>>;
 
 export interface TrafficSignalIntersection {

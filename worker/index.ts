@@ -44,6 +44,8 @@ import {
   createStaffUser,
   updateStaffUser,
   deleteStaffUser,
+  normalizeStaffRole,
+  type StaffRole,
 } from "./auth";
 export * from "./auth";
 
@@ -2255,16 +2257,16 @@ async function handleAuthRequest(request: Request, env: Env, url: URL): Promise<
     });
   }
 
-  // ── Zarządzanie kontami użytkowników (tylko administrator / rola planner) ──
+  // ── Zarządzanie kontami użytkowników (tylko administrator) ──
   if (url.pathname === "/api/auth/users" || url.pathname.startsWith("/api/auth/users/")) {
     const authHeader = request.headers.get("Authorization") ?? "";
     const token = authHeader.startsWith("Bearer ")
       ? authHeader.slice(7)
       : (request.headers.get("x-staff-token") ?? "");
     const session = await verifyStaffSession(db, token);
-    if (!session || session.role !== "planner") {
+    if (!session || (session.role !== "administrator" && session.role !== "planner")) {
       return Response.json(
-        { ok: false, error: "Dostęp tylko dla administratora (Planisty)." },
+        { ok: false, error: "Dostęp tylko dla administratora." },
         { status: 403, headers: authHeaders },
       );
     }
@@ -2281,14 +2283,14 @@ async function handleAuthRequest(request: Request, env: Env, url: URL): Promise<
         username?: string;
         email?: string;
         password?: string;
-        role?: "planner" | "dispatcher";
+        role?: StaffRole;
         displayName?: string;
       };
       const result = await createStaffUser(db, {
         username: body.username ?? "",
         email: body.email ?? null,
         password: body.password ?? "",
-        role: body.role === "dispatcher" ? "dispatcher" : "planner",
+        role: body.role ? normalizeStaffRole(body.role) : "dyspozytor",
         displayName: body.displayName ?? null,
       });
       return Response.json(result, {
@@ -2302,7 +2304,7 @@ async function handleAuthRequest(request: Request, env: Env, url: URL): Promise<
       const body = ((await request.json().catch(() => ({}))) || {}) as {
         userId?: string;
         active?: boolean;
-        role?: "planner" | "dispatcher";
+        role?: StaffRole;
         displayName?: string;
         email?: string;
         newPassword?: string;
@@ -2316,7 +2318,7 @@ async function handleAuthRequest(request: Request, env: Env, url: URL): Promise<
       }
       const result = await updateStaffUser(db, targetId, {
         active: body.active,
-        role: body.role,
+        role: body.role ? normalizeStaffRole(body.role) : undefined,
         displayName: body.displayName,
         email: body.email,
         newPassword: body.newPassword,
