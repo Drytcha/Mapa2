@@ -90,8 +90,8 @@ const ui = renderToStaticMarkup(
 assert.match(ui, /data-testid="manual-duty-drop-zone"/);
 assert.match(ui, /draggable="true"/);
 assert.match(ui, /Przypisz →/);
-assert.match(ui, /tylko w tej przeglądarce/);
-assert.match(ui, /nie zmienia oficjalnego GTFS/i);
+assert.match(ui, /Tylko lokalnie/);
+assert.doesNotMatch(ui, /oficjalnego GTFS/i);
 console.log("OK: ręczne przypisania, sortowanie, konflikt, trwałość i interfejs");
 
 const candidate = {

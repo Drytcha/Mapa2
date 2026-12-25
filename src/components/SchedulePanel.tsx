@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { ArrowRight, CalendarClock, Clock3, Info, Radio, Timer, TrafficCone } from "lucide-react";
+import { ArrowRight, CalendarClock, Clock3, Radio, Timer, TrafficCone } from "lucide-react";
 import { formatDuration } from "@/lib/geo";
 import {
   journeyClock,
@@ -106,7 +106,7 @@ export function ScheduleReadout({
 
       {timing.targetArrival !== undefined && (
         <p className="mt-2 rounded-[10px] bg-brand-soft/60 px-2.5 py-1.5 text-mini font-semibold text-brand-ink">
-          Zapas przed terminem: {Math.round(timing.bufferSeconds / 60)} min · cel na mecie:{" "}
+          Zapas: {Math.round(timing.bufferSeconds / 60)} min · cel:{" "}
           {journeyClock(timing.targetArrival, false)}
         </p>
       )}
@@ -204,14 +204,6 @@ export default function SchedulePanel({
               </button>
             ))}
           </div>
-
-          <p className="mt-2 text-2sm leading-relaxed text-mute">
-            {settings.mode === "arrival"
-              ? "Podaj termin na mecie B. Wyliczymy godzinę wyjazdu z A z uwzględnieniem świateł i korków."
-              : settings.mode === "departure"
-                ? "Wybierz godzinę wyjazdu, aby sprawdzić czas dojazdu do B ze światłami i korkami."
-                : "Plan dla wyjazdu teraz, uwzględniający sygnalizację świetlną oraz aktualne korki."}
-          </p>
 
           {settings.mode !== "now" && (
             <div className="mt-3 grid grid-cols-[1.3fr_1fr] gap-2 animate-rise-in">
@@ -358,8 +350,7 @@ export default function SchedulePanel({
                   className="my-1.5 h-1 w-full cursor-pointer"
                 />
                 <p className="text-tiny text-mute">
-                  Lokalizacja świateł z OpenStreetMap (zgrupowane skrzyżowania w promieniu 55 m).
-                  Łączny czas świateł:{" "}
+                  Światła:{" "}
                   <strong className="metric text-ink">
                     +{formatDuration(signalCount * settings.secondsPerSignal)}
                   </strong>
@@ -474,13 +465,6 @@ export default function SchedulePanel({
                   <span>18</span>
                   <span>24</span>
                 </div>
-                <p className="mt-1.5 flex items-start gap-1 text-tiny leading-relaxed text-mute">
-                  <Info className="mt-0.5 h-2.5 w-2.5 shrink-0" />
-                  <span>
-                    {profile.weekend ? "Profil weekendowy" : "Profil dnia roboczego"} połączony z
-                    bieżącymi opóźnieniami autobusów w Wałbrzychu.
-                  </span>
-                </p>
               </div>
             )}
           </div>
@@ -494,7 +478,7 @@ export default function SchedulePanel({
             </p>
           ) : !routeReady ? (
             <p role="status" className="mt-3 border-t border-line pt-3 text-2sm text-mute">
-              Wybierz i wyznacz trasę, aby wyliczyć godziny przejazdu ze światłami i korkami.
+              Wyznacz trasę.
             </p>
           ) : (
             evaluation.timing && <ScheduleReadout timing={evaluation.timing} now={now} />

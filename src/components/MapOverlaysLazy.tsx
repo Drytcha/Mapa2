@@ -577,10 +577,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                   <strong className="font-extrabold text-ink">
                     Brygady: {dutyStats.assigned}/{dutyStats.eligible} wozów
                     {dutyStats.inferred > 0 ? ` (+${dutyStats.inferred} dobranych)` : ""}
-                  </strong>{" "}
-                  dopasowanych po kursie do rozkładu brygad. Prefiks to linia brygady, nie aktualna
-                  linia (np. linia 19 → 9/01). Brygada z „~” jest dobrana po linii, operatorze i
-                  godzinie, a nie potwierdzona kursem.
+                  </strong>
                 </span>
               </div>
             )}
@@ -672,7 +669,7 @@ export function ShapeOverlayControl({
       )}
       {progress && progressStatus === "stops" && (
         <span className="text-tiny font-bold text-mute" data-testid="route-progress-status">
-          Szacunkowo do ostatniego przystanku (GPS poza trasą)
+          Szacunkowo · GPS poza trasą.
         </span>
       )}
       {progress && progressStatus === "unknown" && (
@@ -1127,7 +1124,7 @@ export function LiveBusCard({
         {/* myBus 3.0: kierunek, stan pojazdu, zadanie i zakładki Odjazdy/Szczegóły */}
         <div className="shrink-0 border-b border-line/70 px-3 pb-1.5 pt-1.5">
           <p className="flex min-w-0 flex-col items-start gap-1 text-sm2 font-extrabold leading-snug text-ink">
-            <span className="min-w-0 break-words">{destination || "Brak danych o kierunku"}</span>
+            <span className="min-w-0 break-words">{destination || "Brak kierunku."}</span>
             {variant.code && (
               <span className="metric shrink-0 rounded bg-brand-soft px-1 text-tiny font-extrabold text-brand-ink ring-1 ring-brand/25">
                 {variant.code}
@@ -1136,8 +1133,7 @@ export function LiveBusCard({
           </p>
           {bus.gpsDutyEstimate && (
             <p className="mt-1 text-tiny text-mute">
-              Brygada {bus.gpsDutyEstimate.code} · dopasowanie GPS i rozkładu (
-              {bus.gpsDutyEstimate.matchedStops} punktów przy przystankach).
+              Brygada {bus.gpsDutyEstimate.code} · GPS + rozkład.
             </p>
           )}
           {variant.text && (
@@ -1986,7 +1982,7 @@ export function QuickComparison({
           >
             <span className="flex items-center gap-1 text-tiny font-semibold text-mute">
               <Timer className="h-2.5 w-2.5" />
-              {metrics.length} autobusów · pełna tabela w raporcie
+              {metrics.length} autobusów · pełna tabela.
             </span>
             <span className="text-tiny font-extrabold text-brand-ink group-hover:underline">
               Otwórz →
@@ -2152,11 +2148,7 @@ export function BusStopCard({
                   </span>
                 )}
               </div>
-            ) : (
-              <p className="text-mini text-mute">
-                Współrzędne przystanku dokładne. Kursówki i linie w tabeli GTFS poniżej.
-              </p>
-            )}
+            ) : null}
 
             <div
               className="mt-1.5 flex items-center justify-between gap-2 text-tiny text-mute"
@@ -2171,7 +2163,7 @@ export function BusStopCard({
             {!isPlanner ? null : alreadyInRoute ? (
               <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-brand-soft px-2.5 py-2 text-2sm font-bold text-brand-ink">
                 <Check className="h-3 w-3" strokeWidth={2.6} />
-                Ten przystanek jest już punktem trasy.
+                Przystanek w trasie.
               </p>
             ) : (
               <div className="mt-2 flex flex-col gap-1.5">

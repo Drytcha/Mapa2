@@ -610,9 +610,6 @@ export default function AnalyticsPanel({
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-2.5">
                 <div className="min-w-0">
                   <h3 className="text-2sm font-extrabold text-ink">Pojazdy na trasie</h3>
-                  <p className="text-tiny text-mute" data-testid="live-table-hint">
-                    Dotknij wozu, aby otworzyć go na mapie.
-                  </p>
                 </div>
                 <label className="flex ctl-h-8 items-center gap-1.5 rounded-lg border border-line bg-raised px-2 py-1">
                   <Search className="h-3.5 w-3.5 shrink-0 text-mute" aria-hidden="true" />
@@ -837,10 +834,6 @@ export default function AnalyticsPanel({
                   ))}
                 </select>
               </div>
-              <p className="mt-1.5 text-tiny text-mute" data-testid="analytics-vehicle-hint">
-                Autobus (pojazd) wybierzesz w sekcji „Historia pojazdu” niżej — ten wybór zawęża też
-                statystyki i wykresy powyżej.
-              </p>
 
               {/* Rzadziej potrzebne: dokładne daty i godziny schowane, ale dostępne */}
               <details
@@ -963,15 +956,10 @@ export default function AnalyticsPanel({
                     </select>
                   </label>
                 </div>
-                <p className="mt-2 text-mini text-mute">
-                  Zakres dat jest włącznie, godzina końcowa wyłączna. Zakres przez północ obejmuje
-                  wybrane godziny każdego dnia.
-                </p>
               </details>
               {!rangeValid && (
                 <p role="alert" className="text-tiny font-bold text-danger">
-                  Wybierz poprawne daty z ostatnich {MAX_HISTORY_DAYS} dni i różne godziny początku
-                  i końca.
+                  Nieprawidłowy zakres dat lub godzin.
                 </p>
               )}
               {selectedLine !== "all" && onOpenHistory && (
@@ -992,7 +980,7 @@ export default function AnalyticsPanel({
                   role="alert"
                   className="rounded-lg border border-amber-500 bg-surface p-3 text-tiny text-ink"
                 >
-                  Nie udało się pobrać pełnej historii z serwera. Widoczne dane mogą być niepełne.
+                  Błąd historii · dane niepełne.
                   <button
                     type="button"
                     className="ml-2 underline"
@@ -1014,15 +1002,10 @@ export default function AnalyticsPanel({
                   data-hourly-observations={historyHeatmapSamples.length}
                 >
                   <BarChart3 className="mx-auto h-7 w-7 text-mute/60" />
-                  <p className="mt-2 text-2sm font-bold text-ink">
-                    Brak zapisów kursów dla wybranych filtrów
-                  </p>
-                  <p className="mt-1 text-mini text-mute">
-                    Aplikacja automatycznie zapisuje obserwacje GPS z mapy (retencja do{" "}
-                    {MAX_HISTORY_DAYS} dni) podczas korzystania z podglądu na żywo.
-                  </p>
+                  <p className="mt-2 text-2sm font-bold text-ink">Brak danych.</p>
+                  <p className="mt-1 text-mini text-mute">Zapis GPS: {MAX_HISTORY_DAYS} dni.</p>
                   <p className="mt-1 text-mini text-mute" data-testid="history-empty-hourly-count">
-                    Dostępne obserwacje godzinowe: {historyHeatmapSamples.length}
+                    Obserwacje godzinowe: {historyHeatmapSamples.length}
                   </p>
                 </div>
                 {historyCharts}
@@ -1123,20 +1106,7 @@ export default function AnalyticsPanel({
                       obserwacji godzinowych)
                     </span>
                   </summary>
-                  <p className="mt-1">
-                    Dane obejmują{" "}
-                    {
-                      new Set(
-                        scopedHours
-                          .filter(
-                            (sample) => selectedLine === "all" || sample.line === selectedLine,
-                          )
-                          .map((sample) => `${sample.dateId}|${sample.hour}`),
-                      ).size
-                    }{" "}
-                    przedziałów dnia i godziny. Brak pomiaru nie oznacza braku kursów — starsze
-                    zapisy mogą zawierać tylko pierwszą i ostatnią obserwację.
-                  </p>
+                  <p className="mt-1">Dane GPS mogą być niepełne.</p>
                 </details>
                 {historyCharts}
                 {historyHeatmap}

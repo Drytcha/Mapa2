@@ -116,10 +116,10 @@ export default function BrigadePanel({
             <p className="min-w-0 flex-1 break-words text-2sm font-semibold leading-snug text-mute">
               {filled ? (
                 <span>
-                  Oznaczenie wydruków: <strong className="text-brand-ink">{title}</strong>
+                  Wydruki: <strong className="text-brand-ink">{title}</strong>
                 </span>
               ) : (
-                "Wpisz linię i służbę — pojawią się w raporcie, CSV i PDF."
+                "Wpisz linię i służbę."
               )}
             </p>
             <button

@@ -16,7 +16,7 @@ export default function PunctualityBreakdown({
 }: {
   punctuality: PunctualityBreakdown;
 }) {
-  const { measuredTrips, unmeasuredTrips } = punctuality;
+  const { measuredTrips, unmeasuredTrips, totalTrips } = punctuality;
   const pct = (count: number) => (measuredTrips ? Math.round((count / measuredTrips) * 100) : 0);
   const formatCount = (count: number) => count.toLocaleString("pl-PL");
 
@@ -126,15 +126,19 @@ export default function PunctualityBreakdown({
       <h3 className="text-2sm font-extrabold text-ink">Punktualność kursów</h3>
       {measuredTrips === 0 ? (
         <p className="mt-1 text-tiny text-mute">
-          Brak kursów z pomiarem opóźnienia w wybranym zakresie
-          {unmeasuredTrips > 0 ? ` (${formatCount(unmeasuredTrips)} zapisano bez pomiaru)` : ""}.
+          Brak pomiarów
+          {unmeasuredTrips > 0 ? ` (${formatCount(unmeasuredTrips)} bez pomiaru)` : ""}.
         </p>
       ) : (
         <>
           <p className="mt-1 text-tiny text-mute">
-            Kursy z pomiarem opóźnienia: {formatCount(measuredTrips)}
-            {unmeasuredTrips > 0 ? ` (${formatCount(unmeasuredTrips)} bez pomiaru pominięto)` : ""}.
-            Punktualnie: od 1 min przed czasem do 3 min opóźnienia.
+            Pomiar: {formatCount(measuredTrips)}
+            {unmeasuredTrips > 0 ? ` · pominięto ${formatCount(unmeasuredTrips)}` : ""}.
+          </p>
+          <p className="mt-1 text-tiny leading-relaxed text-mute">
+            Ocena: ostatni zapisany pomiar opóźnienia kursu (nie tylko ostatni przystanek).
+            Przyspieszenie: od 2 min przed czasem. Punktualnie: od 1 min przed do 3 min opóźnienia.
+            Opóźnienie: od 4 min.
           </p>
           <div
             role="img"
@@ -192,11 +196,16 @@ export default function PunctualityBreakdown({
                   <td className="metric py-1 text-right font-bold text-ink">{pct(row.count)}%</td>
                 </tr>
               ))}
+              <tr data-testid="analytics-punctuality-total" className="font-bold">
+                <td className="py-1 pr-2 text-ink">Wszystkie kursy</td>
+                <td className="metric py-1 pr-2 text-right text-ink">{formatCount(totalTrips)}</td>
+                <td className="metric py-1 text-right text-ink">100%</td>
+              </tr>
             </tbody>
           </table>
           <p className="mt-1.5 text-mini leading-relaxed text-mute">
-            Wiersze „w tym powyżej…” są kumulatywne: kurs powyżej 10 min liczy się też powyżej 3 i 5
-            min, więc ich procentów nie sumujemy. Udział liczony spośród kursów z pomiarem.
+            Kumulatywne · procentów nie sumujemy. Udziały kategorii: kursy z pomiarem; „Wszystkie
+            kursy” obejmuje też zapisy bez pomiaru.
           </p>
         </>
       )}

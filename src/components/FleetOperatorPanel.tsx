@@ -128,8 +128,7 @@ export default function FleetOperatorPanel({
 
           {buses.length === 0 ? (
             <p className="mt-1.5 rounded-lg border border-dashed border-line bg-raised/60 px-2.5 py-2 text-tiny leading-snug text-mute">
-              Brak wozów z GPS. Przypisanie przewoźnika zapisuje się per numer taborowy, więc
-              zadziała także wtedy, gdy autobus pojawi się na mapie później.
+              Brak wozów z GPS.
             </p>
           ) : (
             <>

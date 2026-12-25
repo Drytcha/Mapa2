@@ -422,11 +422,8 @@ export default function TripsHistoryPanel({
               data-testid="history-remote-unavailable"
               className="rounded-xl border border-amber-500/70 bg-amber-50 p-3 text-tiny text-ink dark:bg-amber-950/40"
             >
-              <p className="font-bold">Nie udało się pobrać wspólnej historii z serwera.</p>
-              <p className="mt-1">
-                Widzisz tylko zapisy z tej przeglądarki, więc kursy mogą brakować nawet wtedy, gdy
-                zostały zapisane na serwerze.
-              </p>
+              <p className="font-bold">Błąd historii serwera.</p>
+              <p className="mt-1">Tylko dane z tej przeglądarki.</p>
               <button
                 type="button"
                 onClick={() => setHistoryReload((value) => value + 1)}
@@ -439,12 +436,7 @@ export default function TripsHistoryPanel({
           {visibleRecords.length === 0 ? (
             <div className="rounded-xl border border-line bg-surface p-5 text-center">
               <History className="mx-auto h-7 w-7 text-mute/60" />
-              <p className="mt-2 text-2sm font-bold text-ink">Brak kursów z danymi o trasie</p>
-              <p className="mt-1 text-tiny text-mute">
-                {remoteAvailable === false
-                  ? "Serwer historii nie odpowiedział, a ta przeglądarka nie ma własnych zapisów z tego dnia."
-                  : "Nie pokazujemy pustych obserwacji GPS bez kierunku i nazw przystanków."}
-              </p>
+              <p className="mt-2 text-2sm font-bold text-ink">Brak danych.</p>
             </div>
           ) : mode === "line" ? (
             <div className="shrink-0 rounded-xl border border-line bg-surface p-3">
@@ -708,14 +700,14 @@ export default function TripsHistoryPanel({
                   ))}
                 </div>
               )}
-              <p className="mt-2 text-tiny">Godziny to odczyty GPS, nie potwierdzenie odjazdów.</p>
+              <p className="mt-2 text-tiny">Godziny GPS.</p>
             </div>
           )}
 
           {/* Lista kursów dla linii */}
           {visibleLineTrips.length === 0 ? (
             <div className="rounded-xl border border-line bg-surface p-5 text-center text-2sm text-mute">
-              Brak kursów z danymi o trasie dla wybranego dnia ({selectedDate}).
+              Brak kursów · {selectedDate}.
             </div>
           ) : (
             <div className="flex shrink-0 flex-col gap-2">
@@ -780,7 +772,7 @@ export default function TripsHistoryPanel({
                   <p className="mt-2 text-tiny text-mute">
                     Ostatni odczyt:{" "}
                     {trip.lastDelayMin == null ? (
-                      <span className="font-bold text-mute">brak danych o opóźnieniu</span>
+                      <span className="font-bold text-mute">brak danych.</span>
                     ) : (
                       <span className={cn("font-bold", delayTone(trip.lastDelayMin))}>
                         {trip.lastDelayMin > 0 ? "+" : ""}
@@ -857,7 +849,7 @@ export default function TripsHistoryPanel({
                 ))}
               </div>
             )}
-            <p className="mt-2 text-tiny">Godziny to odczyty GPS, nie potwierdzenie odjazdów.</p>
+            <p className="mt-2 text-tiny">Godziny GPS.</p>
           </div>
 
           {/* Filtr linii dla wybranego pojazdu */}
@@ -901,7 +893,7 @@ export default function TripsHistoryPanel({
           {/* Wszystkie kursy pojazdu pogrupowane dniami */}
           {vehicleTripsByDate.length === 0 ? (
             <div className="rounded-xl border border-line bg-surface p-5 text-center text-2sm text-mute">
-              Brak zapisanych kursów dla pojazdu #{selectedKey}.
+              Brak kursów pojazdu #{selectedKey}.
             </div>
           ) : (
             <div className="flex shrink-0 flex-col gap-4" data-testid="history-vehicle-date-groups">
@@ -985,7 +977,7 @@ export default function TripsHistoryPanel({
                         <p className="mt-2 text-tiny text-mute">
                           Ostatni odczyt:{" "}
                           {trip.lastDelayMin == null ? (
-                            <span className="font-bold text-mute">brak danych o opóźnieniu</span>
+                            <span className="font-bold text-mute">brak danych.</span>
                           ) : (
                             <span className={cn("font-bold", delayTone(trip.lastDelayMin))}>
                               {trip.lastDelayMin > 0 ? "+" : ""}

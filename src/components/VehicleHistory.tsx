@@ -176,9 +176,6 @@ export default function VehicleHistory({
       data-testid="vehicle-history"
     >
       <h3 className="text-2sm font-extrabold text-ink">Historia pojazdu</h3>
-      <p className="mt-1 text-tiny text-mute">
-        Wybór autobusu zawęża też statystyki i wykresy w całej zakładce „Historia”.
-      </p>
       <label className="mt-2 flex items-center gap-2 text-2sm font-bold text-mute">
         Pojazd
         <select
@@ -230,13 +227,9 @@ export default function VehicleHistory({
       {selectedVehicle && !selectedTrip && (
         <div className="mt-3" data-testid="vehicle-history-trips">
           <p className="text-tiny text-mute">
-            Wybrany okres i filtry analityki · linie: {lines.join(", ") || "—"} · zgłoszone brygady:{" "}
-            {duties.join(", ") || "brak danych"}
+            Filtry · linie: {lines.join(", ") || "—"} · brygady: {duties.join(", ") || "—"}
           </p>
-          <p className="mt-1 text-tiny text-mute">
-            Numery brygad i nazwy przystanków pochodzą z obserwacji. Nie potwierdzają miejsca ani
-            czasu rozpoczęcia i zakończenia kursu.
-          </p>
+
           {trips.length ? (
             <div className="mt-2 flex flex-col gap-2">
               {trips.map((t) => (
@@ -275,15 +268,13 @@ export default function VehicleHistory({
                     </p>
                   </div>
                   <p className="mt-1 text-tiny text-mute">
-                    Obserwacje GPS: {dateTime(t.firstSeenMs)} – {dateTime(t.lastSeenMs)}
+                    GPS: {dateTime(t.firstSeenMs)} – {dateTime(t.lastSeenMs)}
                   </p>
                 </button>
               ))}
             </div>
           ) : (
-            <p className="mt-3 text-2sm text-mute">
-              Brak obserwacji tego pojazdu dla wybranych filtrów.
-            </p>
+            <p className="mt-3 text-2sm text-mute">Brak obserwacji.</p>
           )}
         </div>
       )}
@@ -300,7 +291,7 @@ export default function VehicleHistory({
             Linia {selectedTrip.line} · {selectedTrip.destination}
           </h4>
           <p className="mt-1 text-tiny text-mute">
-            Obserwacja: {dateTime(selectedTrip.firstSeenMs)} – {dateTime(selectedTrip.lastSeenMs)} ·
+            GPS: {dateTime(selectedTrip.firstSeenMs)} – {dateTime(selectedTrip.lastSeenMs)} ·
             brygada {selectedTrip.brigade || "—"}
           </p>
           {loading ? (
@@ -308,21 +299,14 @@ export default function VehicleHistory({
           ) : stops ? (
             <>
               <p className="mt-2 text-tiny text-mute">
-                {scheduleEstimated
-                  ? "Szacunkowo dopasowany kurs rozkładowy na podstawie co najmniej trzech zgodnych obserwacji. "
-                  : "Kurs dopasowany według identyfikatora. "}
-                Godziny są planowane według aktualnego GTFS, nie są potwierdzonymi odjazdami.
+                {scheduleEstimated ? "Kurs szacunkowy · GTFS." : "Kurs z identyfikatora · GTFS."}
               </p>
             </>
           ) : (
             <div className="mt-2 text-2sm text-mute">
-              <p>
-                Nie udało się jednoznacznie dopasować kursu do dostępnego rozkładu. Pełna lista
-                przystanków jest niedostępna.
-              </p>
+              <p>Nie dopasowano kursu.</p>
               <p className="mt-1">
-                Zapisane nazwy przystanków z obserwacji: {selectedTrip.firstStop || "—"} →{" "}
-                {selectedTrip.lastStop || "—"}.
+                {selectedTrip.firstStop || "—"} → {selectedTrip.lastStop || "—"}
               </p>
             </div>
           )}
@@ -341,9 +325,7 @@ export default function VehicleHistory({
           />
         </div>
       )}
-      <p className="mt-3 text-tiny text-mute">
-        Dostępne są wyłącznie zapisane obserwacje; mogą być niepełne lub podzielone.
-      </p>
+      <p className="mt-3 text-tiny text-mute">Dane mogą być niepełne.</p>
     </section>
   );
 }

@@ -113,9 +113,6 @@ export default function HistoryCharts({
         data-testid="history-daily-chart"
       >
         <h3 className="text-2sm font-extrabold">Punktualność według dni</h3>
-        <p className="mt-1 text-mini text-mute">
-          Udział obserwacji w każdej grupie opóźnień. Dotknij słupka, aby wybrać dzień.
-        </p>
         <div className="mt-3 flex h-36 items-end gap-1 overflow-x-auto border-b border-line">
           {data.day.map((d) => (
             <button
@@ -160,19 +157,6 @@ export default function HistoryCharts({
         data-testid="history-hourly-chart"
       >
         <h3 className="text-2sm font-extrabold">Opóźnienia według godziny</h3>
-        <p className="mt-1 text-mini text-mute">
-          Średnie opóźnienie w każdej godzinie. Dotknij wykresu, aby zobaczyć szczegóły.
-        </p>
-        <details className="mt-1 text-tiny text-mute">
-          <summary className="cursor-pointer font-bold text-brand-ink">
-            Jak czytać ten wykres
-          </summary>
-          <p className="mt-1">
-            Ostatni zapis opóźnienia każdego pojazdu w danej godzinie. Starsze dane zawierają tylko
-            pierwszą i ostatnią obserwację kursu, brakujące godziny nie są interpolowane. Wartości
-            przed czasem pokazano na poziomie 0.
-          </p>
-        </details>
         <details className="mt-2" open={selectedHour !== null}>
           <summary className="cursor-pointer text-tiny font-bold text-brand-ink">
             Filtr pojedynczej godziny
@@ -349,9 +333,7 @@ export default function HistoryCharts({
         data-testid="history-lines-table"
       >
         <h3 className="text-2sm font-extrabold">Linie</h3>
-        <p className="mt-1 text-mini text-mute">
-          Wybierz linię, aby zawęzić dane. Paski pokazują rozkład ostatnich zapisanych opóźnień.
-        </p>
+
         <details className="mt-1 text-tiny text-mute">
           <summary className="cursor-pointer font-bold text-brand-ink">Legenda kolorów</summary>
           <ul className="mt-1 grid grid-cols-1 gap-x-3 gap-y-0.5 sm:grid-cols-2">
@@ -420,10 +402,7 @@ export default function HistoryCharts({
           </table>
         </div>
       </section>
-      <p className="text-mini leading-relaxed text-mute">
-        Statystyki opisują zapisane obserwacje GPS, nie pełny rozkład. Punktualnie: od 1 min przed
-        czasem do 3 min opóźnienia. Brak danych nie oznacza braku kursów.
-      </p>
+      <p className="text-mini text-mute">Dane z obserwacji GPS.</p>
     </>
   );
 }

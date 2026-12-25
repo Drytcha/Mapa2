@@ -175,9 +175,7 @@ export default function HistoryHourRange({ from, to, counts, onChange }: Props) 
           </button>
         ))}
       </div>
-      <p className="text-tiny text-mute">
-        Słupki pokazują liczbę zapisanych obserwacji, nie liczbę kursów.
-      </p>
+      <p className="text-tiny text-mute">Obserwacje, nie kursy.</p>
     </div>
   );
 }
