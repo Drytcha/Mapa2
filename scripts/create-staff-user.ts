@@ -43,9 +43,14 @@ console.log("=======================================================\n");
 
 const sql = `INSERT INTO staff_users (id, username, password_hash, salt, role, display_name, active, created_at_ms) VALUES ('${userId}', '${username.replace(/'/g, "''")}', '${hash}', '${salt}', '${role}', '${displayName.replace(/'/g, "''")}', 1, ${now});`;
 
-console.log("Polecenie SQL do wykonania w Cloudflare D1:");
+console.log("-------------------------------------------------------");
+console.log("OPCJA 1: W konsoli WWW w panelu Cloudflare (zakładka Console):");
+console.log("Wklej wyłącznie poniższy kod SQL:");
+console.log("-------------------------------------------------------");
 console.log(sql);
-console.log("\nAby dodać konto bezpośrednio przez Wrangler:");
+console.log("\n-------------------------------------------------------");
+console.log("OPCJA 2: W terminalu (PowerShell / Linux / Mac):");
+console.log("-------------------------------------------------------");
 console.log(
-  `npx wrangler d1 execute mapa2-history --remote --command="${sql.replace(/"/g, '\\"')}"\n`,
+  `npx wrangler d1 execute mapa2-users --remote --command="${sql.replace(/"/g, '\\"')}"\n`,
 );

@@ -31,6 +31,7 @@ import {
   Route as RouteIcon,
   Sun,
   Truck,
+  Users,
   BarChart3,
   History,
   Settings,
@@ -288,6 +289,8 @@ export interface MapInfoSidebarProps {
   onOpenLines?: () => void;
   onOpenPlanner?: () => void;
   onOpenMileage?: () => void;
+  /** Otwiera okno zarządzania kontami służbowymi (D1). */
+  onOpenUserAccounts?: () => void;
   /** Otwiera okno logowania służbowego (Planista / Dyspozytor). */
   onOpenStaffLogin?: () => void;
   onOpenSteps?: () => void;
@@ -421,6 +424,7 @@ function MapInfoSidebarInner({
   onOpenKursowki,
   onOpenLines,
   onOpenPlanner,
+  onOpenUserAccounts,
   onOpenStaffLogin,
   onOpenMileage,
   onOpenSteps,
@@ -786,6 +790,17 @@ function MapInfoSidebarInner({
               }}
             />
           )}
+          {isPlanner && onOpenUserAccounts && (
+            <SidebarNavItem
+              testId="sidebar-nav-user-accounts"
+              icon={<Users className="h-4 w-4" />}
+              title="Konta służbowe"
+              onClick={() => {
+                onClose();
+                onOpenUserAccounts();
+              }}
+            />
+          )}
           {isStaff && onRoleChange && (
             <SidebarNavItem
               testId="role-logout-button"
@@ -1045,6 +1060,18 @@ function MapInfoSidebarInner({
                     setRailExpanded(false);
                     onClose();
                     onOpenPdf();
+                  }}
+                />
+              )}
+              {isPlanner && onOpenUserAccounts && (
+                <RailButton
+                  testId="rail-user-accounts"
+                  label="Konta służbowe"
+                  icon={<Users className="h-4.5 w-4.5" />}
+                  onClick={() => {
+                    setRailExpanded(false);
+                    onClose();
+                    onOpenUserAccounts();
                   }}
                 />
               )}

@@ -119,6 +119,7 @@ CREATE TABLE IF NOT EXISTS estimated_trip_plans (
 CREATE TABLE IF NOT EXISTS staff_users (
   id TEXT PRIMARY KEY,
   username TEXT UNIQUE NOT NULL,
+  email TEXT,
   password_hash TEXT NOT NULL,
   salt TEXT NOT NULL,
   role TEXT NOT NULL,
@@ -128,6 +129,7 @@ CREATE TABLE IF NOT EXISTS staff_users (
   last_login_ms INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_staff_users_username ON staff_users (username);
+CREATE INDEX IF NOT EXISTS idx_staff_users_email ON staff_users (email);
 
 -- Tabela aktywnych sesji logowania
 CREATE TABLE IF NOT EXISTS staff_sessions (

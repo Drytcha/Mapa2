@@ -13,6 +13,33 @@ import type { AppRole } from "@/lib/types";
 
 export const STAFF_SESSION_KEY = "mapplaner.auth.session";
 
+export interface StaffUserRecord {
+  id: string;
+  username: string;
+  email: string | null;
+  role: "planner" | "dispatcher";
+  displayName: string;
+  active: boolean;
+  createdAtMs: number;
+  lastLoginMs: number | null;
+}
+
+export interface CreateStaffUserPayload {
+  username: string;
+  email?: string | null;
+  password: string;
+  role: "planner" | "dispatcher";
+  displayName?: string | null;
+}
+
+export interface UpdateStaffUserPayload {
+  active?: boolean;
+  role?: "planner" | "dispatcher";
+  displayName?: string | null;
+  email?: string | null;
+  newPassword?: string;
+}
+
 export interface StoredStaffSession {
   token: string;
   role: Extract<AppRole, "planner" | "dispatcher">;
@@ -235,5 +262,174 @@ export async function logoutStaff(): Promise<void> {
         // Ignoruj błąd wylogowania po stronie sieci
       }
     }
+  }
+}
+
+/**
+ * Pobiera listę kont służbowych (wymaga uprawnień Planisty / administratora).
+ */
+export async function fetchStaffUsers(
+  providedToken?: string,
+): Promise<{ ok: boolean; users?: StaffUserRecord[]; error?: string }> {
+  const token = providedToken || getStoredStaffSession()?.token;
+  if (!token) return { ok: false, error: "Wymagane zalogowanie jako administrator." };
+
+  const base = authApiBase();
+  if (!base) {
+    // Tryb lokalny bez backendu D1: zwróć domyślne konta
+    return {
+      ok: true,
+      users: [
+        {
+          id: "usr_admin",
+          username: "admin",
+          email: "admin@mapa2.pl",
+          role: "planner",
+          displayName: "Główny Planista",
+          active: true,
+          createdAtMs: Date.now() - 86400000,
+          lastLoginMs: Date.now(),
+        },
+        {
+          id: "usr_dyspo",
+          username: "dyspo",
+          email: "dyspozytor@mapa2.pl",
+          role: "dispatcher",
+          displayName: "Dyspozytor Ruchu",
+          active: true,
+          createdAtMs: Date.now() - 86400000,
+          lastLoginMs: null,
+        },
+      ],
+    };
+  }
+
+  try {
+    const res = await fetch(`${base}/users`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.ok) {
+      return { ok: true, users: data.users || [] };
+    }
+    return { ok: false, error: data?.error || "Nie udało się pobrać listy kont." };
+  } catch {
+    return { ok: false, error: "Błąd połączenia z serwerem." };
+  }
+}
+
+/**
+ * Tworzy nowe konto służbowe przez API administratora.
+ */
+export async function createStaffUserApi(
+  payload: CreateStaffUserPayload,
+  providedToken?: string,
+): Promise<{ ok: boolean; user?: StaffUserRecord; error?: string }> {
+  const token = providedToken || getStoredStaffSession()?.token;
+  if (!token) return { ok: false, error: "Wymagane zalogowanie jako administrator." };
+
+  const base = authApiBase();
+  if (!base) {
+    return {
+      ok: true,
+      user: {
+        id: `usr_${Date.now()}`,
+        username: payload.username,
+        email: payload.email || null,
+        role: payload.role,
+        displayName: payload.displayName || payload.username,
+        active: true,
+        createdAtMs: Date.now(),
+        lastLoginMs: null,
+      },
+    };
+  }
+
+  try {
+    const res = await fetch(`${base}/users`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.ok) {
+      return { ok: true, user: data.user };
+    }
+    return { ok: false, error: data?.error || "Nie udało się utworzyć konta." };
+  } catch {
+    return { ok: false, error: "Błąd połączenia z serwerem." };
+  }
+}
+
+/**
+ * Aktualizuje dane konta służbowego (aktywność, rola, e-mail, reset hasła).
+ */
+export async function updateStaffUserApi(
+  userId: string,
+  payload: UpdateStaffUserPayload,
+  providedToken?: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const token = providedToken || getStoredStaffSession()?.token;
+  if (!token) return { ok: false, error: "Wymagane zalogowanie jako administrator." };
+
+  const base = authApiBase();
+  if (!base) return { ok: true };
+
+  try {
+    const res = await fetch(`${base}/users`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ userId, ...payload }),
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.ok) {
+      return { ok: true };
+    }
+    return { ok: false, error: data?.error || "Nie udało się zaktualizować konta." };
+  } catch {
+    return { ok: false, error: "Błąd połączenia z serwerem." };
+  }
+}
+
+/**
+ * Usuwa konto użytkownika.
+ */
+export async function deleteStaffUserApi(
+  userId: string,
+  providedToken?: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const token = providedToken || getStoredStaffSession()?.token;
+  if (!token) return { ok: false, error: "Wymagane zalogowanie jako administrator." };
+
+  const base = authApiBase();
+  if (!base) return { ok: true };
+
+  try {
+    const res = await fetch(`${base}/users?userId=${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.ok) {
+      return { ok: true };
+    }
+    return { ok: false, error: data?.error || "Nie udało się usunąć konta." };
+  } catch {
+    return { ok: false, error: "Błąd połączenia z serwerem." };
   }
 }

@@ -23,11 +23,39 @@ export interface D1Database {
 export interface StaffUser {
   id: string;
   username: string;
+  email?: string | null;
   role: "planner" | "dispatcher";
   displayName: string;
   active: boolean;
   createdAtMs: number;
   lastLoginMs: number | null;
+}
+
+export interface StaffUserSummary {
+  id: string;
+  username: string;
+  email: string | null;
+  role: "planner" | "dispatcher";
+  displayName: string;
+  active: boolean;
+  createdAtMs: number;
+  lastLoginMs: number | null;
+}
+
+export interface CreateStaffUserInput {
+  username: string;
+  email?: string | null;
+  password: string;
+  role: "planner" | "dispatcher";
+  displayName?: string | null;
+}
+
+export interface UpdateStaffUserInput {
+  displayName?: string | null;
+  email?: string | null;
+  role?: "planner" | "dispatcher";
+  active?: boolean;
+  newPassword?: string;
 }
 
 export interface StaffSession {
@@ -402,4 +430,255 @@ export async function purgeExpiredStaffSessions(db: D1Database): Promise<number>
   } catch {
     return 0;
   }
+}
+
+/**
+ * Pobiera listę wszystkich kont służbowych (dla administratora / planisty).
+ */
+export async function listStaffUsers(db: D1Database): Promise<StaffUserSummary[]> {
+  try {
+    const rows = await db
+      .prepare(
+        `SELECT id, username, email, role, display_name, active, created_at_ms, last_login_ms
+         FROM staff_users
+         ORDER BY created_at_ms ASC`,
+      )
+      .all<{
+        id: string;
+        username: string;
+        email: string | null;
+        role: string;
+        display_name: string | null;
+        active: number;
+        created_at_ms: number;
+        last_login_ms: number | null;
+      }>();
+
+    return (rows.results ?? []).map((u) => ({
+      id: u.id,
+      username: u.username,
+      email: u.email ?? null,
+      role: u.role === "dispatcher" ? "dispatcher" : "planner",
+      displayName: u.display_name || u.username,
+      active: u.active === 1,
+      createdAtMs: u.created_at_ms,
+      lastLoginMs: u.last_login_ms,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Tworzy nowe konto służbowe (dostępne tylko dla administratora).
+ */
+export async function createStaffUser(
+  db: D1Database,
+  input: CreateStaffUserInput,
+): Promise<{ ok: true; user: StaffUserSummary } | { ok: false; error: string }> {
+  const username = input.username.trim().toLowerCase();
+  const password = input.password;
+  const email = (input.email ?? "").trim().toLowerCase() || null;
+  const role = input.role === "dispatcher" ? "dispatcher" : "planner";
+  const displayName = (input.displayName ?? "").trim() || username;
+
+  if (!username || username.length < 3) {
+    return { ok: false, error: "Login musi mieć co najmniej 3 znaki." };
+  }
+  if (!password || password.length < 6) {
+    return { ok: false, error: "Hasło musi mieć co najmniej 6 znaków." };
+  }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { ok: false, error: "Nieprawidłowy adres e-mail." };
+  }
+
+  // Sprawdź czy login już istnieje
+  const existing = await db
+    .prepare(`SELECT id FROM staff_users WHERE lower(username) = ?`)
+    .bind(username)
+    .first<{ id: string }>();
+  if (existing) {
+    return { ok: false, error: "Użytkownik o podanym loginie już istnieje." };
+  }
+
+  // Sprawdź czy e-mail już istnieje
+  if (email) {
+    const existingEmail = await db
+      .prepare(`SELECT id FROM staff_users WHERE lower(email) = ?`)
+      .bind(email)
+      .first<{ id: string }>();
+    if (existingEmail) {
+      return { ok: false, error: "Użytkownik o podanym adresie e-mail już istnieje." };
+    }
+  }
+
+  const salt = generateSalt();
+  const passwordHash = await hashPassword(password, salt);
+  const userId = `usr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const now = Date.now();
+
+  await db
+    .prepare(
+      `INSERT INTO staff_users (id, username, email, password_hash, salt, role, display_name, active, created_at_ms)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+    )
+    .bind(userId, username, email, passwordHash, salt, role, displayName, now)
+    .run();
+
+  return {
+    ok: true,
+    user: {
+      id: userId,
+      username,
+      email,
+      role,
+      displayName,
+      active: true,
+      createdAtMs: now,
+      lastLoginMs: null,
+    },
+  };
+}
+
+/**
+ * Aktualizuje konto użytkownika (aktywność, rola, dane, zmiana hasła).
+ */
+export async function updateStaffUser(
+  db: D1Database,
+  userId: string,
+  input: UpdateStaffUserInput,
+): Promise<{ ok: boolean; error?: string }> {
+  const user = await db
+    .prepare(`SELECT id, username, email, role, display_name, active FROM staff_users WHERE id = ?`)
+    .bind(userId)
+    .first<{
+      id: string;
+      username: string;
+      email: string | null;
+      role: string;
+      display_name: string | null;
+      active: number;
+    }>();
+
+  if (!user) return { ok: false, error: "Użytkownik nie istnieje." };
+
+  const stmts: D1PreparedStatement[] = [];
+
+  if (typeof input.active === "boolean") {
+    // Nie pozwól zablokować ostatniego aktywnego planisty
+    if (!input.active && user.role === "planner") {
+      const activePlanners = await db
+        .prepare(
+          `SELECT COUNT(*) as count FROM staff_users WHERE role = 'planner' AND active = 1 AND id != ?`,
+        )
+        .bind(userId)
+        .first<{ count: number }>();
+      if (!activePlanners || activePlanners.count === 0) {
+        return {
+          ok: false,
+          error: "Nie można zablokować jedynego aktywnego administratora/planisty.",
+        };
+      }
+    }
+    stmts.push(
+      db
+        .prepare(`UPDATE staff_users SET active = ? WHERE id = ?`)
+        .bind(input.active ? 1 : 0, userId),
+    );
+    if (!input.active) {
+      stmts.push(db.prepare(`DELETE FROM staff_sessions WHERE user_id = ?`).bind(userId));
+    }
+  }
+
+  if (input.role) {
+    const nextRole = input.role === "dispatcher" ? "dispatcher" : "planner";
+    stmts.push(db.prepare(`UPDATE staff_users SET role = ? WHERE id = ?`).bind(nextRole, userId));
+    stmts.push(
+      db.prepare(`UPDATE staff_sessions SET role = ? WHERE user_id = ?`).bind(nextRole, userId),
+    );
+  }
+
+  if (typeof input.displayName === "string") {
+    const nextName = input.displayName.trim() || user.username;
+    stmts.push(
+      db.prepare(`UPDATE staff_users SET display_name = ? WHERE id = ?`).bind(nextName, userId),
+    );
+    stmts.push(
+      db
+        .prepare(`UPDATE staff_sessions SET display_name = ? WHERE user_id = ?`)
+        .bind(nextName, userId),
+    );
+  }
+
+  if (input.email !== undefined) {
+    const nextEmail = (input.email ?? "").trim().toLowerCase() || null;
+    if (nextEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+      return { ok: false, error: "Nieprawidłowy adres e-mail." };
+    }
+    if (nextEmail && nextEmail !== user.email) {
+      const existing = await db
+        .prepare(`SELECT id FROM staff_users WHERE lower(email) = ? AND id != ?`)
+        .bind(nextEmail, userId)
+        .first<{ id: string }>();
+      if (existing) {
+        return { ok: false, error: "Użytkownik o podanym adresie e-mail już istnieje." };
+      }
+    }
+    stmts.push(db.prepare(`UPDATE staff_users SET email = ? WHERE id = ?`).bind(nextEmail, userId));
+  }
+
+  if (input.newPassword) {
+    if (input.newPassword.length < 6) {
+      return { ok: false, error: "Nowe hasło musi mieć co najmniej 6 znaków." };
+    }
+    const salt = generateSalt();
+    const hash = await hashPassword(input.newPassword, salt);
+    stmts.push(
+      db
+        .prepare(`UPDATE staff_users SET password_hash = ?, salt = ? WHERE id = ?`)
+        .bind(hash, salt, userId),
+    );
+    // Unieważnij istniejące sesje
+    stmts.push(db.prepare(`DELETE FROM staff_sessions WHERE user_id = ?`).bind(userId));
+  }
+
+  if (stmts.length > 0) {
+    await db.batch(stmts);
+  }
+
+  return { ok: true };
+}
+
+/**
+ * Usuwa konto użytkownika.
+ */
+export async function deleteStaffUser(
+  db: D1Database,
+  userId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const user = await db
+    .prepare(`SELECT id, role FROM staff_users WHERE id = ?`)
+    .bind(userId)
+    .first<{ id: string; role: string }>();
+
+  if (!user) return { ok: false, error: "Użytkownik nie istnieje." };
+
+  if (user.role === "planner") {
+    const activePlanners = await db
+      .prepare(
+        `SELECT COUNT(*) as count FROM staff_users WHERE role = 'planner' AND active = 1 AND id != ?`,
+      )
+      .bind(userId)
+      .first<{ count: number }>();
+    if (!activePlanners || activePlanners.count === 0) {
+      return { ok: false, error: "Nie można usunąć jedynego aktywnego administratora/planisty." };
+    }
+  }
+
+  await db.batch([
+    db.prepare(`DELETE FROM staff_sessions WHERE user_id = ?`).bind(userId),
+    db.prepare(`DELETE FROM staff_users WHERE id = ?`).bind(userId),
+  ]);
+
+  return { ok: true };
 }

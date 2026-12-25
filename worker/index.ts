@@ -40,6 +40,10 @@ import {
   logoutStaffSession,
   changeStaffPassword,
   purgeExpiredStaffSessions,
+  listStaffUsers,
+  createStaffUser,
+  updateStaffUser,
+  deleteStaffUser,
 } from "./auth";
 export * from "./auth";
 
@@ -2119,6 +2123,7 @@ async function ensureStaffTables(db: D1Database): Promise<void> {
       db.prepare(`CREATE TABLE IF NOT EXISTS staff_users (
         id TEXT PRIMARY KEY,
         username TEXT UNIQUE NOT NULL,
+        email TEXT,
         password_hash TEXT NOT NULL,
         salt TEXT NOT NULL,
         role TEXT NOT NULL,
@@ -2128,6 +2133,7 @@ async function ensureStaffTables(db: D1Database): Promise<void> {
         last_login_ms INTEGER
       )`),
       db.prepare(`CREATE INDEX IF NOT EXISTS idx_staff_users_username ON staff_users (username)`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_staff_users_email ON staff_users (email)`),
       db.prepare(`CREATE TABLE IF NOT EXISTS staff_sessions (
         token TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -2247,6 +2253,96 @@ async function handleAuthRequest(request: Request, env: Env, url: URL): Promise<
       status: result.ok ? 200 : 400,
       headers: authHeaders,
     });
+  }
+
+  // ── Zarządzanie kontami użytkowników (tylko administrator / rola planner) ──
+  if (url.pathname === "/api/auth/users" || url.pathname.startsWith("/api/auth/users/")) {
+    const authHeader = request.headers.get("Authorization") ?? "";
+    const token = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7)
+      : (request.headers.get("x-staff-token") ?? "");
+    const session = await verifyStaffSession(db, token);
+    if (!session || session.role !== "planner") {
+      return Response.json(
+        { ok: false, error: "Dostęp tylko dla administratora (Planisty)." },
+        { status: 403, headers: authHeaders },
+      );
+    }
+
+    // GET /api/auth/users — lista kont
+    if (request.method === "GET") {
+      const users = await listStaffUsers(db);
+      return Response.json({ ok: true, users }, { status: 200, headers: authHeaders });
+    }
+
+    // POST /api/auth/users — tworzenie nowego konta
+    if (request.method === "POST") {
+      const body = ((await request.json().catch(() => ({}))) || {}) as {
+        username?: string;
+        email?: string;
+        password?: string;
+        role?: "planner" | "dispatcher";
+        displayName?: string;
+      };
+      const result = await createStaffUser(db, {
+        username: body.username ?? "",
+        email: body.email ?? null,
+        password: body.password ?? "",
+        role: body.role === "dispatcher" ? "dispatcher" : "planner",
+        displayName: body.displayName ?? null,
+      });
+      return Response.json(result, {
+        status: result.ok ? 201 : 400,
+        headers: authHeaders,
+      });
+    }
+
+    // PATCH /api/auth/users — aktualizacja (rola, aktywność, dane, reset hasła)
+    if (request.method === "PATCH") {
+      const body = ((await request.json().catch(() => ({}))) || {}) as {
+        userId?: string;
+        active?: boolean;
+        role?: "planner" | "dispatcher";
+        displayName?: string;
+        email?: string;
+        newPassword?: string;
+      };
+      const targetId = body.userId || url.pathname.split("/").pop() || "";
+      if (!targetId || targetId === "users") {
+        return Response.json(
+          { ok: false, error: "Brak identyfikatora użytkownika." },
+          { status: 400, headers: authHeaders },
+        );
+      }
+      const result = await updateStaffUser(db, targetId, {
+        active: body.active,
+        role: body.role,
+        displayName: body.displayName,
+        email: body.email,
+        newPassword: body.newPassword,
+      });
+      return Response.json(result, {
+        status: result.ok ? 200 : 400,
+        headers: authHeaders,
+      });
+    }
+
+    // DELETE /api/auth/users — usunięcie konta
+    if (request.method === "DELETE") {
+      const targetId =
+        (url.searchParams.get("userId") ?? "").trim() || (url.pathname.split("/").pop() ?? "");
+      if (!targetId || targetId === "users") {
+        return Response.json(
+          { ok: false, error: "Brak identyfikatora użytkownika." },
+          { status: 400, headers: authHeaders },
+        );
+      }
+      const result = await deleteStaffUser(db, targetId);
+      return Response.json(result, {
+        status: result.ok ? 200 : 400,
+        headers: authHeaders,
+      });
+    }
   }
 
   return Response.json(
