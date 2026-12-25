@@ -345,11 +345,7 @@ for (const cron of crons) {
   );
 }
 assert.equal(crons[0], "* * * * *", "GPS sprawdzany co minutę (1440 uruchomień dziennie)");
-assert.equal(
-  crons[1],
-  "0 3 * * 1",
-  "cotygodniowe globalne wylogowanie w poniedziałek o 03:00 UTC",
-);
+assert.equal(crons[1], "0 3 * * 1", "cotygodniowe globalne wylogowanie w poniedziałek o 03:00 UTC");
 
 /* 8. wrangler.toml: wejście, assets, SPA i binding D1. */
 const main = wrangler.match(/^main = "([^"]+)"/m)?.[1];

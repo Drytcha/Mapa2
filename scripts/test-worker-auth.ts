@@ -344,11 +344,7 @@ if (loginAdminRes.ok) {
 
 // Rola i aktywność konta są czytane z aktualnego staff_users przy każdej
 // weryfikacji, a nie z kopii roli w staff_sessions.
-const loginPlanistaRes = await authenticateStaffUser(
-  mockDb,
-  "planista",
-  TEST_ADMIN_PASSWORD,
-);
+const loginPlanistaRes = await authenticateStaffUser(mockDb, "planista", TEST_ADMIN_PASSWORD);
 assert.equal(loginPlanistaRes.ok, true);
 if (loginPlanistaRes.ok) {
   const beforeRoleChange = await verifyStaffSession(mockDb, loginPlanistaRes.token);
@@ -452,13 +448,7 @@ assert.equal(logoutHttpRes.status, 200);
 
 // Test dedykowanej bazy AUTH_DB
 const { mockDb: separateAuthDb } = createMockD1();
-await insertTestUser(
-  separateAuthDb,
-  "usr_admin",
-  "admin",
-  TEST_ADMIN_PASSWORD,
-  "administrator",
-);
+await insertTestUser(separateAuthDb, "usr_admin", "admin", TEST_ADMIN_PASSWORD, "administrator");
 const separateEnv = { DB: mockDb, AUTH_DB: separateAuthDb };
 const separateLoginRes = await worker.fetch(
   new Request("https://mapa2.xdrytcha.workers.dev/api/auth/login", {
@@ -758,18 +748,8 @@ assert.equal(
 );
 
 // ── 7. Cotygodniowe globalne wylogowanie ───────────────────────────────────
-const {
-  mockDb: weeklyDb,
-  users: weeklyUsers,
-  sessions: weeklySessions,
-} = createMockD1();
-await insertTestUser(
-  weeklyDb,
-  "weekly-active",
-  "weekly-active",
-  TEST_ADMIN_PASSWORD,
-  "planista",
-);
+const { mockDb: weeklyDb, users: weeklyUsers, sessions: weeklySessions } = createMockD1();
+await insertTestUser(weeklyDb, "weekly-active", "weekly-active", TEST_ADMIN_PASSWORD, "planista");
 await insertTestUser(
   weeklyDb,
   "weekly-blocked",
@@ -803,7 +783,11 @@ if (weeklyActiveLogin.ok && weeklyBlockedLogin.ok) {
     { AUTH_DB: weeklyDb } as never,
   );
   assert.equal(weeklySessions.length, 0, "cotygodniowy cron usuwa wszystkie stare sesje");
-  assert.equal(JSON.stringify(weeklyUsers), usersBeforeWeeklyLogout, "konta i active nie zmieniają się");
+  assert.equal(
+    JSON.stringify(weeklyUsers),
+    usersBeforeWeeklyLogout,
+    "konta i active nie zmieniają się",
+  );
   assert.equal(
     await verifyStaffSession(weeklyDb, weeklyActiveLogin.token),
     null,

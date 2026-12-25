@@ -196,32 +196,30 @@ function StaffAccountSettings({
           </p>
         </div>
       </div>
-      {isStaff ? (
-        onLogoutStaff && (
-          <button
-            type="button"
-            data-testid="settings-staff-logout"
-            onClick={() => void logout()}
-            disabled={loggingOut}
-            className="mt-2 flex ctl-h-10 w-full items-center justify-center gap-2 rounded-xl bg-soft px-3 text-body font-bold text-ink transition-colors hover:bg-soft/70 disabled:opacity-50"
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            {loggingOut ? "Wylogowywanie…" : "Wyloguj"}
-          </button>
-        )
-      ) : (
-        onOpenStaffLogin && (
-          <button
-            type="button"
-            data-testid="settings-staff-login"
-            onClick={onOpenStaffLogin}
-            className="mt-2 flex ctl-h-10 w-full items-center justify-center gap-2 rounded-xl bg-brand px-3 text-body font-bold text-on-brand transition-opacity hover:opacity-95"
-          >
-            <UserRound className="h-4 w-4" aria-hidden="true" />
-            Zaloguj się
-          </button>
-        )
-      )}
+      {isStaff
+        ? onLogoutStaff && (
+            <button
+              type="button"
+              data-testid="settings-staff-logout"
+              onClick={() => void logout()}
+              disabled={loggingOut}
+              className="mt-2 flex ctl-h-10 w-full items-center justify-center gap-2 rounded-xl bg-soft px-3 text-body font-bold text-ink transition-colors hover:bg-soft/70 disabled:opacity-50"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              {loggingOut ? "Wylogowywanie…" : "Wyloguj"}
+            </button>
+          )
+        : onOpenStaffLogin && (
+            <button
+              type="button"
+              data-testid="settings-staff-login"
+              onClick={onOpenStaffLogin}
+              className="mt-2 flex ctl-h-10 w-full items-center justify-center gap-2 rounded-xl bg-brand px-3 text-body font-bold text-on-brand transition-opacity hover:opacity-95"
+            >
+              <UserRound className="h-4 w-4" aria-hidden="true" />
+              Zaloguj się
+            </button>
+          )}
     </section>
   );
 }

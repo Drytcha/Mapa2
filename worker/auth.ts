@@ -103,7 +103,8 @@ export interface AuthLoginSuccess {
 export interface AuthError {
   ok: false;
   error: string;
-  code?: "INVALID_CREDENTIALS" | "ACCOUNT_DISABLED" | "INVALID_ROLE" | "UNAUTHORIZED" | "SERVER_ERROR";
+  code?:
+    "INVALID_CREDENTIALS" | "ACCOUNT_DISABLED" | "INVALID_ROLE" | "UNAUTHORIZED" | "SERVER_ERROR";
 }
 
 export type AuthLoginResult = AuthLoginSuccess | AuthError;
@@ -486,10 +487,7 @@ export async function purgeExpiredStaffSessions(db: D1Database): Promise<number>
  * moment. Sesje utworzone później nie znikają przy powtórzeniu tego samego
  * zdarzenia crona. Konta w staff_users pozostają nietknięte.
  */
-export async function logoutStaffSessionsBefore(
-  db: D1Database,
-  beforeMs: number,
-): Promise<number> {
+export async function logoutStaffSessionsBefore(db: D1Database, beforeMs: number): Promise<number> {
   const res = (await db
     .prepare(`DELETE FROM staff_sessions WHERE created_at_ms <= ?`)
     .bind(beforeMs)

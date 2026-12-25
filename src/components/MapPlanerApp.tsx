@@ -1551,35 +1551,36 @@ function MapPlanerWorkspace() {
       const previousRole = useRolePreferences.getState().role;
       const hadVerifiedSession = Boolean(getVerifiedStaffSession());
       if (!hadVerifiedSession && !isStaffRole(previousRole)) return;
-      void verifyStaffSession().then((session) => {
-        const currentSession = getVerifiedStaffSession();
-        if (!session) {
-          // Nowe logowanie w międzyczasie ma pierwszeństwo przed starym żądaniem.
-          if (currentSession) return;
+      void verifyStaffSession()
+        .then((session) => {
+          const currentSession = getVerifiedStaffSession();
+          if (!session) {
+            // Nowe logowanie w międzyczasie ma pierwszeństwo przed starym żądaniem.
+            if (currentSession) return;
+            if (hadVerifiedSession || isStaffRole(previousRole)) {
+              handleRoleChangeRef.current("uzytkownik", false);
+            }
+            return;
+          }
+          if (
+            !currentSession ||
+            currentSession.token !== session.token ||
+            currentSession.role !== session.role
+          )
+            return;
+          if (previousRole === session.role) return;
+          if (useSidebarNavigation.getState().view === "settings") {
+            rolePreferenceActions.setRole(session.role);
+          } else {
+            handleRoleChangeRef.current(session.role, false);
+          }
+        })
+        .catch(() => {
+          if (getVerifiedStaffSession()) return;
           if (hadVerifiedSession || isStaffRole(previousRole)) {
             handleRoleChangeRef.current("uzytkownik", false);
           }
-          return;
-        }
-        if (
-          !currentSession ||
-          currentSession.token !== session.token ||
-          currentSession.role !== session.role
-        )
-          return;
-        if (previousRole === session.role) return;
-        if (useSidebarNavigation.getState().view === "settings") {
-          rolePreferenceActions.setRole(session.role);
-        } else {
-          handleRoleChangeRef.current(session.role, false);
-        }
-      })
-      .catch(() => {
-        if (getVerifiedStaffSession()) return;
-        if (hadVerifiedSession || isStaffRole(previousRole)) {
-          handleRoleChangeRef.current("uzytkownik", false);
-        }
-      });
+        });
     };
     const onVisibilityChange = () => {
       if (!document.hidden) revalidate();

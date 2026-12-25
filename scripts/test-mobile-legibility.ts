@@ -143,4 +143,6 @@ const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 
   );
 }
 
-console.log("OK: telefon — bez font boostingu, siatka godzin w `em`, logowanie dostępne tylko w Ustawieniach");
+console.log(
+  "OK: telefon — bez font boostingu, siatka godzin w `em`, logowanie dostępne tylko w Ustawieniach",
+);
