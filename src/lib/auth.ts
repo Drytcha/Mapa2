@@ -9,9 +9,23 @@
 import { HISTORY_API_URL, STATIC_PAGES } from "@/config/env";
 import { readStorageJson, writeStorageJson } from "@/lib/core/time";
 import { rolePreferenceActions } from "@/lib/stores/rolePreferences";
-import type { StaffRole } from "@/lib/types";
+import type { BusStop, MapStyle, StaffRole, ThemeMode } from "@/lib/types";
+import type { VisibilitySettings } from "@/lib/visibility";
+import type { FavoriteBusItem, FavoriteLineItem } from "@/lib/favorites";
+import type { TextScaleLevel } from "@/lib/textScale";
 
 export const STAFF_SESSION_KEY = "mapplaner.auth.session";
+
+export interface UserSettingsData {
+  favoriteBuses?: FavoriteBusItem[];
+  favoriteLines?: FavoriteLineItem[];
+  favoriteStops?: BusStop[];
+  visibility?: Partial<VisibilitySettings>;
+  theme?: ThemeMode;
+  mapStyle?: MapStyle;
+  textScale?: TextScaleLevel;
+  [key: string]: unknown;
+}
 
 export interface StaffUserRecord {
   id: string;
@@ -46,6 +60,7 @@ export interface StoredStaffSession {
   username: string;
   displayName: string;
   expiresAtMs: number;
+  settings?: UserSettingsData | null;
 }
 
 export interface AuthLoginResponse {
@@ -54,7 +69,26 @@ export interface AuthLoginResponse {
   username?: string;
   displayName?: string;
   token?: string;
+  settings?: UserSettingsData | null;
   error?: string;
+}
+
+type SettingsListener = (settings: UserSettingsData) => void;
+const settingsListeners = new Set<SettingsListener>();
+
+export function onUserSettingsSynced(listener: SettingsListener): () => void {
+  settingsListeners.add(listener);
+  return () => settingsListeners.delete(listener);
+}
+
+export function notifyUserSettingsSynced(settings: UserSettingsData): void {
+  for (const listener of settingsListeners) {
+    try {
+      listener(settings);
+    } catch (e) {
+      console.warn("Error in user settings sync listener", e);
+    }
+  }
 }
 
 /** Rozwiązuje bazowy URL endpointu autoryzacji (/api/auth). */
@@ -157,15 +191,20 @@ export async function loginStaff(
           username: data.username || username,
           displayName: data.displayName || data.username || username,
           expiresAtMs: data.expiresAtMs || Date.now() + 7 * 24 * 60 * 60 * 1000,
+          settings: data.settings || null,
         };
         saveStoredStaffSession(session);
         rolePreferenceActions.setRole(session.role);
+        if (data.settings && typeof data.settings === "object") {
+          notifyUserSettingsSynced(data.settings);
+        }
         return {
           ok: true,
           role: session.role,
           username: session.username,
           displayName: session.displayName,
           token: session.token,
+          settings: data.settings || null,
         };
       }
 
@@ -244,9 +283,13 @@ export async function verifyStaffSession(): Promise<StoredStaffSession | null> {
           username: data.session.username || session.username,
           displayName: data.session.displayName || session.displayName,
           expiresAtMs: data.session.expiresAtMs || session.expiresAtMs,
+          settings: data.session.settings || null,
         };
         saveStoredStaffSession(updated);
         rolePreferenceActions.setRole(updated.role);
+        if (data.session.settings && typeof data.session.settings === "object") {
+          notifyUserSettingsSynced(data.session.settings);
+        }
         return updated;
       }
     }
@@ -457,4 +500,90 @@ export async function deleteStaffUserApi(
   } catch {
     return { ok: false, error: "Błąd połączenia z serwerem." };
   }
+}
+
+/**
+ * Pobiera zapisane w D1 ustawienia użytkownika (ulubione, motyw itp.).
+ */
+export async function fetchUserSettingsApi(
+  providedToken?: string,
+): Promise<{ ok: boolean; settings?: UserSettingsData; error?: string }> {
+  const token = providedToken ?? getStoredStaffSession()?.token;
+  if (!token) return { ok: false, error: "Brak aktywnej sesji." };
+  const base = authApiBase();
+  if (!base) return { ok: false, error: "Brak połączenia z API." };
+
+  try {
+    const res = await fetch(`${base}/settings`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.ok) {
+      if (data.settings && typeof data.settings === "object") {
+        notifyUserSettingsSynced(data.settings);
+      }
+      return { ok: true, settings: data.settings };
+    }
+    return { ok: false, error: data?.error || "Nie udało się pobrać ustawień." };
+  } catch {
+    return { ok: false, error: "Błąd połączenia z serwerem." };
+  }
+}
+
+/**
+ * Zapisuje ustawienia użytkownika w bazie D1.
+ */
+export async function saveUserSettingsApi(
+  settings: Partial<UserSettingsData>,
+  providedToken?: string,
+): Promise<{ ok: boolean; settings?: UserSettingsData; error?: string }> {
+  const token = providedToken ?? getStoredStaffSession()?.token;
+  if (!token) return { ok: false, error: "Brak aktywnej sesji." };
+  const base = authApiBase();
+  if (!base) return { ok: false, error: "Brak połączenia z API." };
+
+  try {
+    const res = await fetch(`${base}/settings`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(settings),
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.ok) {
+      return { ok: true, settings: data.settings };
+    }
+    return { ok: false, error: data?.error || "Nie udało się zapisać ustawień." };
+  } catch {
+    return { ok: false, error: "Błąd połączenia z serwerem." };
+  }
+}
+
+let syncTimeout: ReturnType<typeof setTimeout> | null = null;
+let pendingSettingsPatch: Partial<UserSettingsData> = {};
+
+/**
+ * Zapisuje zmienione ustawienia w chmurze D1 z opóźnieniem (debounce),
+ * jeśli użytkownik jest zalogowany na konto służbowe.
+ */
+export function queueUserSettingsSync(patch: Partial<UserSettingsData>): void {
+  const session = getStoredStaffSession();
+  if (!session?.token) return;
+
+  pendingSettingsPatch = { ...pendingSettingsPatch, ...patch };
+
+  if (syncTimeout) clearTimeout(syncTimeout);
+  syncTimeout = setTimeout(() => {
+    const payload = { ...pendingSettingsPatch };
+    pendingSettingsPatch = {};
+    syncTimeout = null;
+    void saveUserSettingsApi(payload);
+  }, 1000);
 }

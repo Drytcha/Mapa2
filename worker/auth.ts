@@ -83,6 +83,7 @@ export interface StaffSession {
   displayName: string;
   createdAtMs: number;
   expiresAtMs: number;
+  settings?: Record<string, unknown> | null;
 }
 
 export interface AuthLoginSuccess {
@@ -92,6 +93,7 @@ export interface AuthLoginSuccess {
   username: string;
   displayName: string;
   expiresAtMs: number;
+  settings?: Record<string, unknown> | null;
 }
 
 export interface AuthError {
@@ -288,7 +290,7 @@ export async function authenticateStaffUser(
 
   const user = await db
     .prepare(
-      `SELECT id, username, password_hash, salt, role, display_name, active, created_at_ms, last_login_ms
+      `SELECT id, username, password_hash, salt, role, display_name, active, created_at_ms, last_login_ms, settings_json
        FROM staff_users
        WHERE lower(username) = ?`,
     )
@@ -303,6 +305,7 @@ export async function authenticateStaffUser(
       active: number;
       created_at_ms: number;
       last_login_ms: number | null;
+      settings_json: string | null;
     }>();
 
   if (!user) {
@@ -336,6 +339,15 @@ export async function authenticateStaffUser(
   const expiresAtMs = now + SESSION_EXPIRY_MS;
   const displayName = user.display_name || user.username;
 
+  let settings: Record<string, unknown> | null = null;
+  if (user.settings_json) {
+    try {
+      settings = JSON.parse(user.settings_json);
+    } catch {
+      settings = null;
+    }
+  }
+
   await db.batch([
     db
       .prepare(
@@ -353,6 +365,7 @@ export async function authenticateStaffUser(
     username: user.username,
     displayName,
     expiresAtMs,
+    settings,
   };
 }
 
@@ -368,7 +381,7 @@ export async function verifyStaffSession(
 
   const session = await db
     .prepare(
-      `SELECT s.token, s.user_id, s.role, s.username, s.display_name, s.created_at_ms, s.expires_at_ms
+      `SELECT s.token, s.user_id, s.role, s.username, s.display_name, s.created_at_ms, s.expires_at_ms, u.settings_json
        FROM staff_sessions s
        JOIN staff_users u ON u.id = s.user_id
        WHERE s.token = ? AND s.expires_at_ms > ? AND u.active = 1`,
@@ -382,9 +395,19 @@ export async function verifyStaffSession(
       display_name: string | null;
       created_at_ms: number;
       expires_at_ms: number;
+      settings_json: string | null;
     }>();
 
   if (!session) return null;
+
+  let settings: Record<string, unknown> | null = null;
+  if (session.settings_json) {
+    try {
+      settings = JSON.parse(session.settings_json);
+    } catch {
+      settings = null;
+    }
+  }
 
   return {
     token: session.token,
@@ -394,7 +417,48 @@ export async function verifyStaffSession(
     displayName: session.display_name || session.username,
     createdAtMs: session.created_at_ms,
     expiresAtMs: session.expires_at_ms,
+    settings,
   };
+}
+
+/**
+ * Pobiera zapisane ustawienia użytkownika (ulubione autobusy, linie, przystanki, motyw itp.).
+ */
+export async function getUserSettings(
+  db: D1Database,
+  userId: string,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const row = await db
+      .prepare(`SELECT settings_json FROM staff_users WHERE id = ?`)
+      .bind(userId)
+      .first<{ settings_json: string | null }>();
+    if (!row || !row.settings_json) return null;
+    return JSON.parse(row.settings_json) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Zapisuje ustawienia użytkownika w bazie D1.
+ */
+export async function saveUserSettings(
+  db: D1Database,
+  userId: string,
+  settings: Record<string, unknown>,
+): Promise<boolean> {
+  try {
+    const jsonStr = JSON.stringify(settings);
+    await db
+      .prepare(`UPDATE staff_users SET settings_json = ? WHERE id = ?`)
+      .bind(jsonStr, userId)
+      .run();
+    return true;
+  } catch (error) {
+    console.warn("Failed to save user settings in D1", error);
+    return false;
+  }
 }
 
 /**
