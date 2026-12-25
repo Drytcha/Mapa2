@@ -131,9 +131,18 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: npx --yes wrangler@4 deploy
 
+      # Test wdrożenia wymaga prawdziwej sesji D1; bez sekretu nie zgadujemy
+      # tokenu ani nie zastępujemy go lokalną rolą. Wdrożenie nie zależy od tego
+      # opcjonalnego testu, ale konfigurację można dodać jednym sekret Action.
       - name: Sprawdź historię w przeglądarce po wdrożeniu
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        env:
+          STAFF_SESSION_TOKEN: ${{ secrets.STAFF_SESSION_TOKEN }}
         run: |
+          if [ -z "$STAFF_SESSION_TOKEN" ]; then
+            echo "::notice title=Historia::Brak sekretu STAFF_SESSION_TOKEN — pomijam test przeglądarkowy po wdrożeniu. Dodaj go, aby weryfikować historię z prawdziwą sesją Planisty."
+            exit 0
+          fi
           npm install --no-save playwright
           npx playwright install --with-deps chromium
           node scripts/verify-deployed-history.mjs
