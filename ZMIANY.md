@@ -1,5 +1,23 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0ai. Bezpieczne konta służbowe (D1): e-mail, binding AUTH_DB, panel zarządzania użytkownikami (12/24)
+
+**Potrzeba.** Uwierzytelnianie planistów i dyspozytorów wymagało możliwości powiązania kont z adresem e-mail, opcji wydzielenia bazy autoryzacji do osobnego bindingu D1 oraz wygodnego interfejsu w aplikacji do zarządzania kontami, resetowania haseł i blokowania dostępu przez administratora.
+
+**Poprawka.**
+
+- **Osobna baza lub wspólna (Cloudflare D1):** Dodano obsługę opcjonalnego bindingu `AUTH_DB` z automatycznym fallbackiem do `DB` (`getAuthDb(env)`), co pozwala użytkownikowi podpiąć dedykowaną bazę autoryzacji lub współdzielić bazę z historią kursów.
+- **Model użytkownika z e-mailem:** Tabela `staff_users` wzbogacona o kolumnę `email TEXT` oraz indeks `idx_staff_users_email` w schemacie `worker/schema.sql`, migracji `worker/migrations/002-staff-users.sql` i dynamicznym `ensureStaffTables`.
+- **API zarządzania kontami:** Endpoints `/api/auth/users` w Cloudflare Worker (`GET`, `POST`, `PATCH`, `DELETE`) zabezpieczone weryfikacją roli planisty/administratora.
+- **Interfejs zarządzania kontami (`UserAccountsDialog`):**
+  - Dostępny w menu bocznym i na pasku szyny nawigacyjnej dla planisty (`Konta służbowe`).
+  - Podgląd zarejestrowanych kont z ich rolami, powiązanym e-mailem i czasem ostatniego logowania.
+  - Formularz tworzenia nowego konta (login, e-mail, rola: Planista / Dyspozytor, generator bezpiecznych losowych haseł).
+  - Narzędzia administratora: reset hasła użytkownika, blokowanie/odblokowywanie konta, usuwanie konta.
+- **Narzędzie CLI i instrukcja D1 Console:** Skrypt `scripts/create-staff-user.ts` generujący gotowe zapytania SQL `INSERT INTO staff_users` z bezpiecznym hashem PBKDF2-SHA256 (100k iteracji) do bezpośredniego wklejenia w konsoli Cloudflare D1.
+
+**Testy.** `scripts/test-worker-auth.ts` testuje hashing haseł, sesje z tokenem, endpointy logowania, sesji, tworzenia, edycji, zmiany hasła i usuwania kont, a także fallback bazy `AUTH_DB` / `DB`.
+
 ## 0ah. Sidebar: wyrównanie paska do lewej; Historia: wyszukiwarka pojazdu i pełne kursy (12/24)
 
 **Potrzeba.** Rozszerzony pasek menu na komputerze centrował wiersze, a moduł

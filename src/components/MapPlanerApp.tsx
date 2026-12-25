@@ -512,6 +512,7 @@ function MapPlanerWorkspace() {
     }
   }, [isPlanner, sidebarView, mapSidebarOpen, newRoutePick, newRouteViaPick]);
   const [plannerLoginOpen, setPlannerLoginOpen] = useState(false);
+  const [userAccountsOpen, setUserAccountsOpen] = useState(false);
 
   // Keep self-contained panels in the URL, including reload and browser back/forward.
   useEffect(() => {
@@ -2903,6 +2904,7 @@ function MapPlanerWorkspace() {
 
   const anyDialogOpen =
     plannerLoginOpen ||
+    userAccountsOpen ||
     scheduleDiffOpen ||
     routeAuditOpen ||
     customGtfsBuilderOpen ||
@@ -3079,6 +3081,7 @@ function MapPlanerWorkspace() {
   const openStepsDialog = useCallback(() => setStepsOpen(true), []);
   const openFleetDialog = useCallback(() => setFleetOpen(true), []);
   const openReportDialog = useCallback(() => setReportOpen(true), []);
+  const openUserAccountsDialog = useCallback(() => setUserAccountsOpen(true), []);
 
   const openTripPlannerFromSidebar = useCallback(() => {
     setTripPick(null);
@@ -3966,6 +3969,7 @@ function MapPlanerWorkspace() {
             onOpenSteps={openStepsDialog}
             onOpenFleet={openFleetDialog}
             onOpenReport={openReportDialog}
+            onOpenUserAccounts={openUserAccountsDialog}
             onOpenPdf={openPdf}
             pdfDisabled={!exportReady}
             isRouting={isRouting}
@@ -4349,6 +4353,8 @@ function MapPlanerWorkspace() {
               setPlannerLoginOpen(false);
               handleRoleChange(matchedRole);
             }}
+            userAccountsOpen={userAccountsOpen}
+            onCloseUserAccounts={() => setUserAccountsOpen(false)}
             scheduleDiffOpen={scheduleDiffOpen}
             scheduleDiffPreset={scheduleDiffPreset}
             onCloseScheduleDiff={() => setScheduleDiffOpen(false)}
