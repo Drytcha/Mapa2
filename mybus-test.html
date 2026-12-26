@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Test pozycji MYBUS — Wałbrzych</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 900px; padding: 0 1rem; color: #111; }
+  h1 { font-size: 1.4rem; }
+  code, pre { background: #f0f0f0; padding: .15rem .35rem; border-radius: .25rem; }
+  pre { padding: .8rem; overflow-x: auto; }
+  button { font-size: 1rem; padding: .55rem 1rem; margin: .25rem .25rem .25rem 0; cursor: pointer; }
+  table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+  th, td { border: 1px solid #ccc; padding: .35rem .5rem; text-align: left; font-size: .9rem; }
+  th { background: #f5f5f5; }
+  .ok { color: #067d06; font-weight: 700; }
+  .fail { color: #b00020; font-weight: 700; }
+  .hint { background: #fff8e1; border: 1px solid #e6c200; padding: .8rem; border-radius: .4rem; }
+  #log { white-space: pre-wrap; font-family: monospace; font-size: .85rem; background: #fafafa;
+         border: 1px solid #ddd; padding: .6rem; margin-top: 1rem; min-height: 3rem; }
+</style>
+</head>
+<body>
+<h1>Test: pozycje autobusów z MYBUS (Wałbrzych)</h1>
+
+<div class="hint">
+  <strong>Jak uruchomić (na swoim komputerze, w folderze z tymi plikami):</strong>
+  <pre>node mybus-test-proxy.mjs</pre>
+  i otwórz w przeglądarce <strong>http://localhost:8787</strong>.
+  Serwer proxy pobiera dane z serwisu MYBUS z Twojego komputera (polskie IP),
+  a strona je wyświetla. Bez proxy przycisk 1 pokaże błąd połączenia — to też jest wynik testu.
+</div>
+
+<p>
+  <button id="btnProxy">1. Pobierz pozycje przez lokalny serwer proxy</button>
+  <button id="btnDirect">2. Test bezpośredniego połączenia z serwisem MYBUS</button>
+</p>
+
+<p id="status">Nic jeszcze nie pobrano.</p>
+<div id="log"></div>
+<table id="table" hidden>
+  <thead>
+    <tr><th>Numer boczny</th><th>Linia</th><th>Szer. (lat)</th><th>Dług. (lon)</th><th>Kierunek</th><th>Status</th><th>Odchylenie [s]</th></tr>
+  </thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<script>
+const MYBUS = "http://rozklad.walbrzych.eu/myBusServices/SchedulesService.svc";
+const statusEl = document.getElementById("status");
+const logEl = document.getElementById("log");
+const rowsEl = document.getElementById("rows");
+const tableEl = document.getElementById("table");
+
+function log(line) {
+  logEl.textContent += line + "\n";
+}
+
+function showVehicles(vehicles) {
+  rowsEl.innerHTML = "";
+  for (const v of vehicles.slice(0, 100)) {
+    const tr = document.createElement("tr");
+    const cells = [
+      v.numerBoczny, v.linia,
+      v.lat?.toFixed(5), v.lon?.toFixed(5),
+      v.kierunek, v.status,
+      v.odchylenieSek === null || v.odchylenieSek === undefined ? "" : v.odchylenieSek,
+    ];
+    for (const c of cells) {
+      const td = document.createElement("td");
+      td.textContent = c ?? "";
+      tr.appendChild(td);
+    }
+    rowsEl.appendChild(tr);
+  }
+  tableEl.hidden = vehicles.length === 0;
+  statusEl.innerHTML =
+    '<span class="ok">DZIAŁA</span> — pobrano pojazdów: <strong>' + vehicles.length + "</strong>" +
+    (vehicles.length > 100 ? " (wyświetlono pierwsze 100)" : "");
+}
+
+// Przycisk 1: przez lokalny proxy (node mybus-test-proxy.mjs).
+document.getElementById("btnProxy").addEventListener("click", async () => {
+  statusEl.textContent = "Pobieram przez lokalny serwer proxy…";
+  logEl.textContent = "";
+  try {
+    const res = await fetch("http://localhost:8787/api/vehicles", { cache: "no-store" });
+    const data = await res.json();
+    log("Odpowiedź proxy: HTTP " + res.status);
+    if (!data.ok) {
+      statusEl.innerHTML = '<span class="fail">NIE DZIAŁA</span> — proxy: ' + (data.error || "nieznany błąd");
+      log("Szczegóły: " + JSON.stringify(data));
+      return;
+    }
+    log("Pobrano o: " + data.fetchedAt + ", pojazdów: " + data.count);
+    showVehicles(data.vehicles);
+  } catch (error) {
+    statusEl.innerHTML =
+      '<span class="fail">BRAK POŁĄCZENIA Z PROXY</span> — czy działa <code>node mybus-test-proxy.mjs</code>?';
+    log("Błąd fetch: " + error.message);
+  }
+});
+
+// Przycisk 2: bezpośrednio z przeglądarki do serwisu MYBUS.
+// Uwaga: przeglądarka może zablokować odczyt (CORS/preflight na nagłówek Age),
+// dlatego wynik ujemny tutaj nie znaczy, że serwer jest martwy — decyduje przycisk 1.
+document.getElementById("btnDirect").addEventListener("click", async () => {
+  statusEl.textContent = "Testuję bezpośrednie połączenie z serwisem MYBUS…";
+  logEl.textContent = "";
+  try {
+    const res = await fetch(MYBUS + "/PingService", {
+      headers: { Age: "436" },
+      cache: "no-store",
+    });
+    const text = await res.text();
+    log("PingService HTTP " + res.status + ": " + text.slice(0, 200));
+    statusEl.innerHTML =
+      '<span class="ok">SERWER ODPOWIADA</span> — PingService zwrócił HTTP ' + res.status +
+      ". Przeglądarka może odczytać odpowiedź, więc CORS jest w porządku.";
+  } catch (error) {
+    statusEl.innerHTML =
+      '<span class="fail">BRAK ODPOWIEDZI Z PRZEGLĄDARKI</span> — zwykle CORS/preflight ' +
+      "(serwis nie ma CORS). To nie przesądza o dostępności — sprawdź przycisk 1 z proxy.";
+    log("Błąd fetch: " + error.message);
+    log("Szczegóły błędu CORS zobaczysz w konsoli deweloperskiej przeglądarki (F12).");
+  }
+});
+</script>
+</body>
+</html>
