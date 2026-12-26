@@ -39,36 +39,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      # PROBE TYMCZASOWY (do usunięcia): żywa próba pobrania pozycji z MYBUS
-      # z runnera GitHub; wyniki jako adnotacje (logi stepów są niedostępne
-      # z sandboxa agenta).
-      - name: Probe MYBUS (PingService + GetVehicles)
-        if: github.event_name == 'workflow_dispatch'
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -uo pipefail
-          ann() { echo "::warning title=MYBUS $1::$2"; }
-          probe() {
-            name="$1"; url="$2"; shift 2
-            code=$(curl -sS -m 45 "$@" -o "/tmp/$name.out" -w "%{http_code}" "$url" 2>"/tmp/$name.err") || true
-            err=$(head -1 "/tmp/$name.err" 2>/dev/null || true)
-            body=$(head -c 100 "/tmp/$name.out" 2>/dev/null | tr '\n' ' ' || true)
-            ann "$name" "HTTP $code err=$err body=$body"
-          }
-          base="http://rozklad.walbrzych.eu/myBusServices/SchedulesService.svc"
-          probe "portal" "https://rozklad.walbrzych.eu/Home/GetTimetableInformation" || true
-          probe "ping" "$base/PingService" -A "myBusOnline" -H "Age: 436" || true
-          probe "root" "https://rozklad.walbrzych.eu/" || true
-          token=$(sed -n 's/.*<int>\([0-9]*\)<\/int>.*/\1/p' /tmp/ping.out 2>/dev/null | head -1 || true)
-          age=$(( ${token:-60} + 376 ))
-          ann "token" "token=$token Age=$age"
-          probe "vehicles" "$base/GetVehicles?cNbLst=&cIdLst=&cRouteLst=&cTrackLst=&cDirLst=&cKrsLst=" -A "myBusOnline" -H "Age: $age" || true
-          count=$(grep -o '<V ' /tmp/vehicles.out 2>/dev/null | wc -l | tr -d ' ' || true)
-          ann "vehicles-count" "wozow=$count"
-          first=$(grep -o '<V [^>]*>' /tmp/vehicles.out 2>/dev/null | head -1 || true)
-          ann "sample1" "$first"
-          true
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
