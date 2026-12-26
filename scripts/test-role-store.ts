@@ -138,6 +138,9 @@ assert.equal(
 );
 
 // ── 7. Sidebar: widok i otwarcie w jednej akcji ─────────────────────────
+// Start: każda rola zaczyna na mapie — panel zamknięty, widok „home”.
+assert.equal(useSidebarNavigation.getState().open, false, "panel startuje zamknięty");
+assert.equal(useSidebarNavigation.getState().view, "home", "widok startowy to home (mapa)");
 useSidebarNavigation.setState({ open: false, view: "home" });
 sidebarActions.setView("planner");
 assert.equal(useSidebarNavigation.getState().view, "planner", "setView zmienia widok");
@@ -188,6 +191,30 @@ assert.doesNotMatch(
   app,
   /useSidebarNavigation\(\(state\) => state\.(setOpen|setView|toggleOpen)\)/,
   "akcje panelu są stałymi referencjami (`sidebarActions`), nie selektorami",
+);
+
+// ── 10. Logowanie/przywrócenie sesji nie otwiera widoku służbowego ─────────
+// Każda rola (też administrator) ma po zalogowaniu zostać na mapie:
+// handleRoleChange ustawia wyłącznie „home” przy zamkniętym panelu.
+const roleChangeStart = app.indexOf("const handleRoleChange");
+const roleChangeEnd = app.indexOf("const handleRoleChangeRef");
+assert.ok(roleChangeStart >= 0 && roleChangeEnd > roleChangeStart, "znaleziono handleRoleChange");
+const roleChangeBlock = app.slice(roleChangeStart, roleChangeEnd);
+assert.match(roleChangeBlock, /sidebarActions\.setView\("home"\);/, "rola startuje na home");
+assert.match(
+  roleChangeBlock,
+  /sidebarActions\.setOpen\(false\);/,
+  "rola startuje z zamkniętym panelem",
+);
+assert.doesNotMatch(
+  roleChangeBlock,
+  /sidebarActions\.setView\("(planner|kursowki|mileage)"\)/,
+  "logowanie nie otwiera planera/kursówek",
+);
+assert.doesNotMatch(
+  roleChangeBlock,
+  /sidebarActions\.setOpen\(true\)/,
+  "logowanie nie otwiera panelu",
 );
 
 console.log("OK: store per rola — klucze zgodne, zapis natychmiastowy, sidebar w jednej akcji");

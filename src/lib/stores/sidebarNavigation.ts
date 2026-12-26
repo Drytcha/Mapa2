@@ -12,23 +12,13 @@
  */
 import { create } from "zustand";
 import type { SidebarView } from "@/components/MapInfoSidebar";
-import { isStaffRole, loadRole } from "./rolePreferences";
 
-/** Czy panel ma być otwarty na starcie: tylko służby, tylko na desktopie. */
-function initialSidebarOpen(): boolean {
-  if (typeof window === "undefined") return false;
-  const role = loadRole();
-  if (!isStaffRole(role)) return false;
-  return window.matchMedia?.("(min-width: 1024px)").matches ?? false;
-}
-
-/** Widok startowy zależy od roli — pasażer zaczyna na „home”. */
-function initialSidebarView(): SidebarView {
-  const role = loadRole();
-  if (role === "planner") return "planner";
-  if (role === "dispatcher") return "mileage";
-  return "home";
-}
+/**
+ * Panel startuje zawsze zamknięty, a widokiem startowym jest zawsze „home”:
+ * każda rola — także służbowa — zaczyna na mapie. Wcześniej służby miały
+ * tu panel otwarty z widokiem zależnym od roli, co po zalogowaniu zasłaniało
+ * mapę służbowym planerem/kursówkami.
+ */
 
 interface SidebarNavigationState {
   /** Desktop: panel wpięty na stałe obok mapy. */
@@ -47,8 +37,8 @@ interface SidebarNavigationState {
 }
 
 export const useSidebarNavigation = create<SidebarNavigationState>()((set) => ({
-  open: initialSidebarOpen(),
-  view: initialSidebarView(),
+  open: false,
+  view: "home",
   setOpen: (open) => set({ open }),
   toggleOpen: () => set((state) => ({ open: !state.open })),
   setView: (view) => set({ view }),

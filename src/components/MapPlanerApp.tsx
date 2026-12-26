@@ -1469,33 +1469,29 @@ function MapPlanerWorkspace() {
       const notify = (message: string) => {
         if (announce) showToast(message);
       };
+      // Każda rola — także służbowa — po zalogowaniu i po przywróceniu sesji
+      // zaczyna na mapie z zamkniętym panelem, tak jak zwykły użytkownik.
+      // Widoki służbowe (planer, kursówki) otwiera dopiero jawna akcja
+      // użytkownika, a nie samo nadanie roli.
+      sidebarActions.setView("home");
+      sidebarActions.setOpen(false);
       if (next === "administrator") {
-        sidebarActions.setView("planner");
-        sidebarActions.setOpen(true);
         notify(
           "Zalogowano jako Administrator: pełny dostęp do systemu, zarządzania kontami D1, planera i dyspozytorni.",
         );
       } else if (next === "planista" || next === "planner") {
-        sidebarActions.setView("planner");
-        sidebarActions.setOpen(true);
         notify(
           "Zalogowano jako Planista: edycja linii, rozkłady, audyt geometrii, GTFS builder, PDF i analityka.",
         );
       } else if (next === "dyspozytor" || next === "dispatcher") {
-        sidebarActions.setView("kursowki");
-        sidebarActions.setOpen(true);
         notify(
           "Zalogowano jako Dyspozytor: kursówki, brygady, kalkulator kilometrów i nadzór floty GPS.",
         );
       } else if (next === "kierowca") {
-        sidebarActions.setView("kursowki");
-        sidebarActions.setOpen(true);
         notify(
           "Zalogowano jako Kierowca: asystent kursu na żywo, nawigacja HUD, rozkład brygady i punktualność.",
         );
       } else {
-        sidebarActions.setView("home");
-        sidebarActions.setOpen(false);
         notify(
           "Wylogowano. Widok użytkownika: mapa, GPS, rozkłady, tablice odjazdów i planer podróży.",
         );
