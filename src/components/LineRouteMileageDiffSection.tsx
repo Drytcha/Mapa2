@@ -190,7 +190,9 @@ export default function LineRouteMileageDiffSection({
               Wczytywanie katalogu linii GTFS…
             </div>
           ) : report.modifiedVariantCount === 0 && allOverridesCount === 0 ? (
-            <p className="py-2 text-center text-2sm text-mute">Brak zapisanych korekt.</p>
+            <p className="py-2 text-center text-2sm text-mute">
+              Brak zapisanych korekt tras. Edytuj dowolną linię w edytorze tras i zapisz zmianę.
+            </p>
           ) : (
             <>
               {report.modifiedVariantCount > 0 && (
@@ -244,7 +246,8 @@ export default function LineRouteMileageDiffSection({
                     )}
                     {report.approximateCount > 0 && (
                       <p className="text-mini leading-snug text-amber-700 dark:text-amber-300">
-                        Uwaga: {report.approximateCount} wierszy bez kształtu GTFS.
+                        Uwaga: {report.approximateCount} war. nie miało kształtu w GTFS
+                        (`shapes.txt`), więc „przed” jest łamaną po przystankach.
                       </p>
                     )}
                     <div className="grid grid-cols-2 gap-1 pt-0.5">

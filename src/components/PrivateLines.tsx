@@ -316,7 +316,7 @@ export default function PrivateLines({
         {!draft ? (
           list && (
             <>
-              <p>Projekty: klucz planisty.</p>
+              <p>Projekty są dostępne tylko z kluczem planisty. Zapis nie publikuje trasy.</p>
               {list.map((p) => (
                 <button key={p.id} onClick={() => run(async () => openProject(p.id))}>
                   Linia {p.line} · {p.variant}
@@ -392,6 +392,7 @@ export default function PrivateLines({
                 + {s.name} · {s.id}
               </button>
             ))}
+            <p>Przeciągnij numer przystanku lub chwyć linię, aby poprawić przebieg na mapie.</p>
             <button type="button" onClick={onMap}>
               Edytuj na mapie
             </button>
@@ -478,7 +479,10 @@ export default function PrivateLines({
             <button disabled={!validLine(draft)} onClick={() => run(async () => printLine(draft))}>
               Drukuj / Zapisz jako PDF
             </button>
-            <p>{SOMETIMES_STOP_LABEL} · godziny.</p>
+            <p>
+              Zaznacz „{SOMETIMES_STOP_LABEL}”, aby oznaczyć obsługę przystanku tylko na wybranych
+              kursach. Po zmianie kolejności sprawdź godziny.
+            </p>
             <StopTiles items={draft.stops} onChange={edit}>
               {(s, i) => (
                 <>

@@ -21,8 +21,6 @@ export interface FavoriteBusItem {
   lat: number;
   lon: number;
   lastSeen: number;
-  /** Czy powiadamiać (toast + powiadomienie przeglądarki), gdy ten autobus pojawi się na mapie. */
-  notifyOnActive?: boolean;
   /** Ostatnie zapisy GPS wozu — najnowsze na końcu, maksymalnie `MAX_SIGHTINGS`. */
   sightings?: FavoriteBusSighting[];
 }
@@ -95,94 +93,15 @@ export function loadFavoriteBuses(): FavoriteBusItem[] {
         Number.isFinite(item.lastSeen)
       );
     })
-    .map((item) => ({
-      ...item,
-      notifyOnActive: Boolean(item.notifyOnActive),
-      sightings: normalizeSightings(item.sightings),
-    }))
+    .map((item) => ({ ...item, sightings: normalizeSightings(item.sightings) }))
     .slice(0, 100);
 }
 
 export function saveFavoriteBuses(items: FavoriteBusItem[]): boolean {
   return writeStorageJson(
     FAVORITE_BUSES_KEY,
-    items.slice(-100).map((item) => ({
-      ...item,
-      notifyOnActive: item.notifyOnActive ? true : undefined,
-      sightings: normalizeSightings(item.sightings),
-    })),
+    items.slice(-100).map((item) => ({ ...item, sightings: normalizeSightings(item.sightings) })),
   );
-}
-
-/** Włącza lub wyłącza powiadomienie o pojawieniu się autobusu na mapie. */
-export function toggleFavoriteBusNotify(
-  favorites: FavoriteBusItem[],
-  vehicleId: string,
-  notify?: boolean,
-): FavoriteBusItem[] {
-  return favorites.map((item) => {
-    if (item.vehicleId !== vehicleId) return item;
-    const nextNotify = typeof notify === "boolean" ? notify : !item.notifyOnActive;
-    return { ...item, notifyOnActive: nextNotify ? true : undefined };
-  });
-}
-
-/** Dodaje ręcznie wpisany numer taborowy do obserwowanych z włączonym powiadomieniem. */
-export function addCustomFavoriteBus(
-  favorites: FavoriteBusItem[],
-  vehicleId: string,
-  notifyOnActive = true,
-): FavoriteBusItem[] {
-  const trimmed = vehicleId.trim();
-  if (!trimmed) return favorites;
-  const existing = favorites.find((b) => b.vehicleId === trimmed);
-  if (existing) {
-    return favorites.map((b) => (b.vehicleId === trimmed ? { ...b, notifyOnActive: true } : b));
-  }
-  return [
-    ...favorites,
-    {
-      vehicleId: trimmed,
-      routeName: "",
-      operatorName: "",
-      lat: 0,
-      lon: 0,
-      lastSeen: 0,
-      notifyOnActive,
-      sightings: [],
-    },
-  ].slice(-100);
-}
-
-/** Prosi o zgodę na powiadomienia w przeglądarce (Web Notifications API). */
-export async function requestBusNotificationPermission(): Promise<
-  NotificationPermission | "unsupported"
-> {
-  if (typeof window === "undefined" || !("Notification" in window)) return "unsupported";
-  if (Notification.permission === "default") {
-    try {
-      return await Notification.requestPermission();
-    } catch {
-      return Notification.permission;
-    }
-  }
-  return Notification.permission;
-}
-
-/** Wysyła powiadomienie w tle (bez dźwięku — silent: true). */
-export function sendBusNotification(title: string, body: string): boolean {
-  if (typeof window === "undefined" || !("Notification" in window)) return false;
-  if (Notification.permission !== "granted") return false;
-  try {
-    new Notification(title, {
-      body,
-      icon: "/icons/icon-192.png",
-      silent: true,
-    });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /**

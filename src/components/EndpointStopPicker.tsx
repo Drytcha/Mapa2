@@ -114,10 +114,15 @@ export default function EndpointStopPicker({
               )}
             </button>
           </div>
-          <p className="mb-1 mt-1.5 text-mini text-mute">{isEnd ? "Meta B." : "Start A."}</p>
+          <p className="mb-1 mt-1.5 text-mini leading-relaxed text-mute">
+            {isEnd
+              ? "Kliknięcie zastępuje metę B, nie dodaje przystanku pośredniego."
+              : "Kliknięcie zastępuje start A."}{" "}
+            Filtr dotyczy tylko tej listy.
+          </p>
           {loading && (
             <p role="status" className="py-2 text-2sm text-brand-ink">
-              Pobieranie przystanków…
+              Pobieranie przystanków OSM. Dostępne pozycje możesz już wybrać.
             </p>
           )}
           {error && (
@@ -135,7 +140,7 @@ export default function EndpointStopPicker({
           )}
           {!loading && !error && !stops.length && (
             <p role="status" className="py-2 text-2sm text-mute">
-              Brak przystanków.
+              Brak pobranych przystanków. Odśwież listę lub ustaw punkt myszką.
             </p>
           )}
           {stops.length > 0 && (
@@ -180,7 +185,7 @@ export default function EndpointStopPicker({
               })}
               {!filtered.length && (
                 <p role="status" className="py-4 text-center text-2sm text-mute">
-                  Brak wyników.
+                  Brak pasujących przystanków. Spróbuj fragmentu nazwy.
                 </p>
               )}
               {filtered.length > limit && (

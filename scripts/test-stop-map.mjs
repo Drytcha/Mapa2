@@ -139,20 +139,8 @@ try {
             return NativeDate.now() + offset;
           }
         };
-        if (role) {
-          // Rola testowa pochodzi wyłącznie z potwierdzonej sesji, nie z
-          // lokalnego klucza uprawnień (ten klucz celowo nie istnieje).
-          localStorage.setItem(
-            "mapplaner.auth.session",
-            JSON.stringify({
-              token: "e2e-verified-token",
-              role,
-              username: "e2e-staff",
-              displayName: "E2E staff",
-              expiresAtMs: 4102444800000,
-            }),
-          );
-        }
+        if (role && !localStorage.getItem("mapplaner.role"))
+          localStorage.setItem("mapplaner.role", role);
         if (stops && !localStorage.getItem("mapplaner.visibility.v2")) {
           localStorage.setItem(
             "mapplaner.visibility.v2",
@@ -189,23 +177,6 @@ try {
       const requestUrl = new URL(route.request().url());
       requests.push(requestUrl.href);
       if (requestUrl.origin === baseUrl) {
-        if (role && requestUrl.pathname === "/api/auth/verify") {
-          return route.fulfill({
-            status: 200,
-            contentType: "application/json",
-            body: JSON.stringify({
-              ok: true,
-              session: {
-                token: "e2e-verified-token",
-                role,
-                username: "e2e-staff",
-                displayName: "E2E staff",
-                expiresAtMs: 4102444800000,
-                settings: null,
-              },
-            }),
-          });
-        }
         // Vite imports an embedded archive through a JS module first; only
         // intercept the subsequent bytes request, not ?import&url itself.
         if (

@@ -82,6 +82,7 @@ export default tseslint.config(
           // ich do osobnych plików zmieniłoby ścieżki importów w testach
           // bez wartości dla HMR — dlatego są to jawnie dozwolone nazwy.
           allowExportNames: [
+            "authenticateStaffCredentials",
             "printComparison",
             "pairTripVisits",
             "visitDelayMinutes",

@@ -214,6 +214,10 @@ export default function RouteAuditDialog({
           <h2 className="text-lg2 font-extrabold tracking-[-0.02em] text-ink">
             Audyt jakości tras GTFS („Mapa błędów”)
           </h2>
+          <p className="hidden text-tiny text-mute sm:block">
+            Automatyczne skanowanie wszystkich linii: przystanki &gt; 60 m od trasy, skoki &gt; 120
+            m, zygzaki, brak shapes.txt i rozbieżność długości.
+          </p>
         </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
@@ -264,7 +268,7 @@ export default function RouteAuditDialog({
           className="flex flex-1 items-center justify-center gap-2 p-8 text-sm2 text-mute"
         >
           <Loader2 className="h-4 w-4 animate-spin" />
-          Skanowanie GTFS…
+          Skanowanie geometrii wszystkich linii i przystanków GTFS…
         </div>
       ) : error && !report ? (
         <div
@@ -568,6 +572,9 @@ export default function RouteAuditDialog({
                 <div className="text-body font-extrabold text-ink">
                   Brak błędów dla wybranych filtrów!
                 </div>
+                <p className="max-w-[420px] text-2sm text-mute">
+                  Wszystkie pasujące warianty przeszły sprawdzenie geometrii bez zastrzeżeń.
+                </p>
                 {severityFilter !== "all" && (
                   <button
                     type="button"

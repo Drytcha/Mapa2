@@ -311,7 +311,9 @@ export default function CoursePreviewCard({
               <span className="metric shrink-0 rounded bg-[#d97706] px-1 py-0.5 font-mono text-2xs font-extrabold text-white">
                 {ON_REQUEST_STOP_SHORT_LABEL}
               </span>
-              <span>{ON_REQUEST_STOP_LABEL}</span>
+              <span>
+                {ON_REQUEST_STOP_LABEL} — przystanek obsługiwany po wcześniejszym zgłoszeniu.
+              </span>
             </p>
           )}
           {onSelectRouteTarget && target && targetStop && (
@@ -340,7 +342,7 @@ export default function CoursePreviewCard({
                 <span>{formatDistanceCompact(target.meters)}</span>
               </div>
               <p className="mt-1 text-tiny font-semibold leading-snug text-mute">
-                Dojazd do przystanku.
+                Na mapie widać dojazd do tego przystanku — reszta kursu jest wygaszona.
               </p>
             </div>
           )}
@@ -349,15 +351,23 @@ export default function CoursePreviewCard({
               data-testid="course-target-missing"
               className="mt-2 rounded-lg border border-warning/40 bg-warning-soft/70 px-2 py-1.5 text-tiny font-semibold leading-snug text-warning"
             >
-              Nie przycięto trasy.
+              Nie udało się przyciąć trasy do tego przystanku — pokazuję cały przebieg kursu.
+            </p>
+          )}
+          {!target && onSelectRouteTarget && (
+            <p className="mt-2 rounded-lg border border-dashed border-line bg-raised/60 px-2 py-1.5 text-tiny font-semibold leading-snug text-mute">
+              Chcesz wysiąść wcześniej? Kliknij przystanek na liście, aby zobaczyć trasę do niego.
             </p>
           )}
           {course.approximate && (
-            <p className="mt-1 text-tiny leading-snug text-warning">Trasa orientacyjna.</p>
+            <p className="mt-1 text-tiny leading-snug text-warning">
+              Przebieg orientacyjny wyznaczony według kolejnych przystanków — brak geometrii GTFS.
+            </p>
           )}
           {course.unresolvedGaps > 0 && (
             <p className="mt-1 text-tiny leading-snug text-warning">
-              {course.unresolvedGaps} odcinków w linii prostej.
+              {course.unresolvedGaps} odcinków poprowadzono w linii prostej — nie udało się
+              wyznaczyć ich po drogach. Trasa jest kompletna.
             </p>
           )}
         </div>
@@ -366,7 +376,9 @@ export default function CoursePreviewCard({
           <span className="inline-flex items-center gap-1 text-tiny font-extrabold uppercase tracking-[0.12em] text-mute">
             <ListOrdered className="h-3 w-3" /> Przystanki po kolei
           </span>
-          <span className="text-tiny font-semibold text-mute">Wybierz przystanek.</span>
+          <span className="text-tiny font-semibold text-mute">
+            Kliknij przystanek, aby zobaczyć trasę do niego
+          </span>
         </div>
 
         <ol

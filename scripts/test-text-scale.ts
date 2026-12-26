@@ -211,23 +211,19 @@ assert.equal(isTextScaleLevel("__proto__"), false);
   assert.equal(htmlStub.dataset.textScale, "xlarge", "setTextScale ustawia atrybut");
 }
 
-// ── 7. UI: rozmiar tekstu i motyw są w jednym panelu Ustawienia ────────────
+// ── 7. UI: przyciski są w szynie, w pasku telefonu i w panelu głównym ──────
 {
   const sidebar = await read("src/components/MapInfoSidebar.tsx");
+  assert.match(sidebar, /testId="rail-text-size-down"/, "szyna: „A−”");
+  assert.match(sidebar, /testId="rail-text-size-up"/, "szyna: „A+”");
+  assert.match(sidebar, /testId="sidebar-text-size-down"/, "pasek telefonu: „A−”");
+  assert.match(sidebar, /testId="sidebar-text-size-up"/, "pasek telefonu: „A+”");
+  assert.doesNotMatch(sidebar, /<TextSizeControl textScale=/, "bez zdublowanej kontroli w menu");
   assert.match(
     sidebar,
-    /<TextSizeControl textScale=\{textScale\} onStep=\{onStepTextScale\} \/>/,
-    "panel Ustawienia zawiera pełną kontrolę rozmiaru tekstu",
+    /disabled=\{!canStepTextScale\(textScale, -1\)\}/,
+    "przyciski w szynie wyłączają się na końcu zakresu",
   );
-  assert.match(sidebar, /data-testid="theme-control"/, "panel zawiera wybór motywu");
-  assert.match(sidebar, /aria-label="Motyw wyglądu"/, "motyw ma dostępny opis grupy");
-  assert.doesNotMatch(sidebar, /testId="rail-text-size-/, "bez przycisków rozmiaru na szynie");
-  assert.doesNotMatch(
-    sidebar,
-    /testId="sidebar-text-size-/,
-    "bez przycisków rozmiaru w dolnym pasku",
-  );
-  assert.doesNotMatch(sidebar, /testId="rail-theme"/, "bez przycisku motywu na szynie");
 
   const controls = await read("src/components/TextSizeControls.tsx");
   assert.match(controls, /Powiększ rozmiar tekstu/, "„A+” ma polski aria-label");
@@ -288,58 +284,36 @@ assert.equal(isTextScaleLevel("__proto__"), false);
   };
   const isDisabled = (tag: string) => /\sdisabled=""/.test(tag);
 
-  const settingsMax = render({
-    showRail: true,
-    view: "settings",
-    textScale: "xxlarge",
-    onStepTextScale: noop,
-  });
+  const railMax = render({ showRail: true, textScale: "xxlarge", onStepTextScale: noop });
   assert.ok(
-    isDisabled(buttonTag(settingsMax, "text-size-up")),
+    isDisabled(buttonTag(railMax, "rail-text-size-up")),
     "na „Największy” A+ jest wyłączony",
   );
-  assert.ok(!isDisabled(buttonTag(settingsMax, "text-size-down")), "na „Największy” A− działa");
+  assert.ok(!isDisabled(buttonTag(railMax, "rail-text-size-down")), "na „Największy” A− działa");
   assert.match(
-    buttonTag(settingsMax, "text-size-up"),
+    buttonTag(railMax, "rail-text-size-up"),
     // Widoczny glif („A+”) musi być częścią nazwy dostępnej — WCAG 2.5.3,
     // inaczej sterowanie głosem „A plus” nie trafi w przycisk.
     /aria-label="Powiększ rozmiar tekstu, A\+ \(teraz: Największy\)"/,
     "etykieta nazywa bieżący stopień",
   );
-  const mobileMax = render({
-    showRail: false,
-    view: "settings",
-    textScale: "xxlarge",
-    onStepTextScale: noop,
-  });
-  assert.ok(isDisabled(buttonTag(mobileMax, "text-size-up")));
-  assert.ok(!isDisabled(buttonTag(mobileMax, "text-size-down")));
+  const mobileMax = render({ showRail: false, textScale: "xxlarge", onStepTextScale: noop });
+  assert.ok(isDisabled(buttonTag(mobileMax, "sidebar-text-size-up")));
+  assert.ok(!isDisabled(buttonTag(mobileMax, "sidebar-text-size-down")));
 
-  const mobileMin = render({
-    showRail: false,
-    view: "settings",
-    textScale: "compact",
-    onStepTextScale: noop,
-  });
+  const mobileMin = render({ showRail: false, textScale: "compact", onStepTextScale: noop });
   assert.ok(
-    isDisabled(buttonTag(mobileMin, "text-size-down")),
+    isDisabled(buttonTag(mobileMin, "sidebar-text-size-down")),
     "telefon, „Mniejszy”: A− wyłączony",
   );
-  assert.ok(!isDisabled(buttonTag(mobileMin, "text-size-up")), "telefon: A+ działa");
+  assert.ok(!isDisabled(buttonTag(mobileMin, "sidebar-text-size-up")), "telefon: A+ działa");
   assert.doesNotMatch(mobileMin, /rail-text-size/, "bez szyny nie ma przycisków szyny");
-
-  const settingsLight = render({ showRail: true, view: "settings", theme: "light" });
-  assert.match(buttonTag(settingsLight, "theme-light"), /aria-pressed="true"/);
-  assert.match(buttonTag(settingsLight, "theme-dark"), /aria-pressed="false"/);
-  const settingsDark = render({ showRail: true, view: "settings", theme: "dark" });
-  assert.match(buttonTag(settingsDark, "theme-light"), /aria-pressed="false"/);
-  assert.match(buttonTag(settingsDark, "theme-dark"), /aria-pressed="true"/);
 
   const plain = render({ showRail: true });
   assert.doesNotMatch(
     plain,
-    /text-size-control|rail-text-size|sidebar-text-size|theme-control/,
-    "bez widoku Ustawień i akcji nie ma zdublowanych przycisków",
+    /text-size-control|rail-text-size|sidebar-text-size/,
+    "bez akcji nie ma przycisków (kompatybilność z istniejącymi wywołaniami)",
   );
 }
 

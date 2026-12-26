@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { buildSyntheticGtfs } from "./lib/syntheticGtfs";
 import {
   BusMotionInterpolator,
@@ -316,63 +315,4 @@ main().catch((err) => {
   assert.equal(computeFleetPollDelay(20_000, 3), 60_000, "wolny rytm też nie przekracza 60 s");
   assert.equal(computeFleetPollDelay(2500, -1), 2500, "ujemna liczba awarii jest bezpieczna");
   console.log("OK: backoff pollingu floty rośnie wykładniczo do 60 s");
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Rytm floty: pozycje schodzą raz na 10 s w każdym trybie                   */
-/* -------------------------------------------------------------------------- */
-{
-  const { FLEET_POLL_INTERVAL_MS, computeFleetPollDelay, desiredPollIntervalMs } =
-    await import("../src/lib/core/runtimeHub");
-  const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
-
-  assert.equal(FLEET_POLL_INTERVAL_MS, 10_000, "jedyny rytm pobierania pozycji to 10 s");
-  assert.equal(
-    desiredPollIntervalMs(),
-    null,
-    "bez zapotrzebowania ze strony UI nie ma harmonogramu (a nie „wolny tryb”)",
-  );
-  assert.equal(
-    computeFleetPollDelay(FLEET_POLL_INTERVAL_MS, 0),
-    10_000,
-    "bez awarii harmonogram trzyma 10 s",
-  );
-
-  const hub = await read("src/lib/core/runtimeHub.ts");
-  assert.match(hub, /FLEET_POLL_INTERVAL_MS = 10_000/, "stała rytmu musi zostać w runtimeHub");
-  assert.doesNotMatch(
-    hub,
-    /anyFast|anyActive/,
-    "harmonogram floty nie może znów rozgałęziać się po trybie UI",
-  );
-  assert.doesNotMatch(
-    hub,
-    /\b(2_500|4_000|20_000)\b/,
-    "stare rytmy 2,5 s / 4 s / 20 s nie mogą wrócić do harmonogramu",
-  );
-  assert.match(
-    hub,
-    /computeFleetPollDelay\(delay, fleetFailureCount\)/,
-    "harmonogram ma łączyć jedną stałą rytmu z backoffem awarii",
-  );
-
-  const rt = await read("src/lib/engine/gtfsRt.ts");
-  assert.match(
-    rt,
-    /LIVE_CACHE_TTL_MS = FLEET_POLL_INTERVAL_MS/,
-    "cache pozycji nie może pozwalać na dwa pobrania w jednym cyklu",
-  );
-  assert.match(
-    rt,
-    /RT_CACHE_TTL_MS = FLEET_POLL_INTERVAL_MS/,
-    "trip updates (GTFS-RT) też najwyżej raz na cykl",
-  );
-
-  const { MAX_GLIDE_DURATION_MS } = await import("../src/lib/busInterpolation");
-  assert.ok(
-    MAX_GLIDE_DURATION_MS >= FLEET_POLL_INTERVAL_MS - 1_000,
-    "płynne przejście markera musi pokrywać cykl pobierania (inaczej autobusy skaczą)",
-  );
-
-  console.log("OK: pozycje autobusów pobierane raz na 10 s w każdym trybie");
 }

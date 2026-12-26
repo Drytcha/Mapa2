@@ -13,21 +13,10 @@ export const TELEPORT_CUTOFF_METERS = 650;
 export const DERIVED_BEARING_MIN_METERS = 6;
 /** Maksymalna odległość od geometrii kursu GTFS, przy której autobus podąża po łuku ulicy. */
 export const ROUTE_SNAP_MAX_METERS = 45;
-/** Domyślny czas płynnego przejścia między pakietami GPS (awaryjnie, bez znanego odstępu). */
+/** Domyślny czas płynnego przejścia między pakietami GPS (ok. 2,5–4 s w Wałbrzychu). */
 export const DEFAULT_GLIDE_DURATION_MS = 3_100;
 const MIN_GLIDE_DURATION_MS = 1_750;
-/**
- * Górna granica przejścia musi pokrywać rytm pobierania pozycji.
- *
- * Od 2026-12 flota schodzi z zewnętrznych API raz na 10 s
- * (`FLEET_POLL_INTERVAL_MS` w `runtimeHub`). Przy starym limicie 4,9 s marker
- * jechałby 5 s i stał 5 s — autobusy skakałyby co cykl. Dlatego cap jest
- * o pół sekundy krótszy od cyklu, a „normalny krok jazdy” przyjmujemy dla
- * odstępów do 12 s (cykl + zapas na jitter sieci). Dłuższa przerwa (ukryta
- * karta, zanik zasięgu) nadal kończy się szybkim dojazdem do pozycji.
- */
-export const MAX_GLIDE_DURATION_MS = 9_500;
-const MAX_PACKET_GAP_MS = 12_000;
+const MAX_GLIDE_DURATION_MS = 4_900;
 const STALE_PACKET_GAP_MS = 25_000;
 
 export interface IndexedRoutePolyline {
@@ -448,7 +437,7 @@ export class BusMotionInterpolator {
 
       // Normalny krok jazdy między pakietami GPS (0,8 m .. 650 m): płynna interpolacja!
       const durationMs =
-        packetGapMs >= 900 && packetGapMs <= MAX_PACKET_GAP_MS
+        packetGapMs >= 900 && packetGapMs <= 8_000
           ? clamp(Math.round(packetGapMs * 0.96), MIN_GLIDE_DURATION_MS, MAX_GLIDE_DURATION_MS)
           : DEFAULT_GLIDE_DURATION_MS;
 

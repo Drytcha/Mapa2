@@ -425,12 +425,19 @@ export default function LineRestrictions({ lines, className }: Props) {
               {data.map((item) => (
                 <LineSection key={item.signature} data={item} />
               ))}
-              <p className="text-2xs text-mute">Limity OSM; sprawdź w terenie.</p>
+              <p className="text-2xs leading-snug text-mute">
+                Limity z tagów OSM (maxheight/maxweight). Wysokość autobusu ~3,5 m; ostateczne
+                oznaczenie i prześwit sprawdź w terenie. Dane zapisywane na 30 dni.
+              </p>
               <p
                 className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-1 text-tiny leading-snug text-ink-soft"
                 data-testid="transit-exempt-legend"
               >
-                <b className="text-ink">Dopisek</b> · sprawdź prześwit w terenie.
+                <b className="text-ink">Znaki z dopiskiem „{TRANSIT_EXEMPT_LABEL}”</b> są oznaczone
+                zielonym znacznikiem „Dopisek” i nie liczą się jako ograniczenie dla autobusów.
+                Dopisek zwalnia z limitu masy lub wysokości z oznakowania, ale nie zmienia
+                fizycznego prześwitu wiaduktu. OSM rzadko zapisuje tabliczki dodatkowe — brak
+                oznaczenia nie dowodzi braku dopisku, więc sprawdź znak w terenie.
               </p>
             </div>
           )}

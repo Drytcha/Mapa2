@@ -4,8 +4,6 @@ import {
   ArrowUp,
   ArrowUpDown,
   ArrowUpRight,
-  Bell,
-  BellOff,
   Bookmark,
   Bus,
   BusFront,
@@ -393,13 +391,10 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   onSelectBus,
   onSelectStop,
   isPlanner = false,
-  isAdministrator = false,
   hideSearch = false,
 }: {
   /** Planista widzi szczegóły dopasowania brygad; podróżny tylko wynik. */
   isPlanner?: boolean;
-  /** Tylko administrator widzi, skąd pochodzą pozycje GPS (chip „Źródło”). */
-  isAdministrator?: boolean;
   /** Ukryj duplikat wyszukiwarki, gdy MapQuickBar jest już widoczny powyżej. */
   hideSearch?: boolean;
   showLiveBuses: boolean;
@@ -411,7 +406,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
   liveTraffic: LiveTrafficSummary | null;
   liveLoading?: boolean;
   onRefreshLive: () => void;
-  /** Źródło bieżącego snapshotu floty (zbiorkom / ODT) — chip w panelu, tylko dla administratora. */
+  /** Źródło bieżącego snapshotu floty (zbiorkom / ODT) — chip w panelu. */
   liveSource?: string | null;
   onSelectBus: (bus: LiveBusVehicle) => void;
   onSelectStop?: (stop: BusStop) => void;
@@ -516,7 +511,7 @@ export const LiveFleetControl = memo(function LiveFleetControl({
               </button>
             </div>
 
-            {isAdministrator && liveSource && (
+            {liveSource && (
               <p
                 className="px-0.5 text-mini text-mute"
                 title={`Źródło pozycji GPS: ${liveSource}`}
@@ -577,7 +572,10 @@ export const LiveFleetControl = memo(function LiveFleetControl({
                   <strong className="font-extrabold text-ink">
                     Brygady: {dutyStats.assigned}/{dutyStats.eligible} wozów
                     {dutyStats.inferred > 0 ? ` (+${dutyStats.inferred} dobranych)` : ""}
-                  </strong>
+                  </strong>{" "}
+                  dopasowanych po kursie do rozkładu brygad. Prefiks to linia brygady, nie aktualna
+                  linia (np. linia 19 → 9/01). Brygada z „~” jest dobrana po linii, operatorze i
+                  godzinie, a nie potwierdzona kursem.
                 </span>
               </div>
             )}
@@ -669,7 +667,7 @@ export function ShapeOverlayControl({
       )}
       {progress && progressStatus === "stops" && (
         <span className="text-tiny font-bold text-mute" data-testid="route-progress-status">
-          Szacunkowo · GPS poza trasą.
+          Szacunkowo do ostatniego przystanku (GPS poza trasą)
         </span>
       )}
       {progress && progressStatus === "unknown" && (
@@ -704,8 +702,6 @@ export function LiveBusCard({
   isPlanner = false,
   isFavorite = false,
   onToggleFavorite,
-  isFavoriteNotify = false,
-  onToggleFavoriteNotify,
   favoriteLog,
 }: {
   /** Widok osadzony w lewym sidebarze zamiast osobnej karty na mapie. */
@@ -719,9 +715,6 @@ export function LiveBusCard({
   onSetOperator: (vehicleId: string, key: WalbrzychOperatorKey | null) => void;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
-  /** Czy powiadamiać o pojawieniu się tego autobusu na mapie. */
-  isFavoriteNotify?: boolean;
-  onToggleFavoriteNotify?: () => void;
   /** Dziennik ulubionego wozu: kiedy widziany i na jakich liniach. */
   favoriteLog?: FavoriteBusSighting[];
 }) {
@@ -1124,7 +1117,7 @@ export function LiveBusCard({
         {/* myBus 3.0: kierunek, stan pojazdu, zadanie i zakładki Odjazdy/Szczegóły */}
         <div className="shrink-0 border-b border-line/70 px-3 pb-1.5 pt-1.5">
           <p className="flex min-w-0 flex-col items-start gap-1 text-sm2 font-extrabold leading-snug text-ink">
-            <span className="min-w-0 break-words">{destination || "Brak kierunku."}</span>
+            <span className="min-w-0 break-words">{destination || "Brak danych o kierunku"}</span>
             {variant.code && (
               <span className="metric shrink-0 rounded bg-brand-soft px-1 text-tiny font-extrabold text-brand-ink ring-1 ring-brand/25">
                 {variant.code}
@@ -1133,7 +1126,8 @@ export function LiveBusCard({
           </p>
           {bus.gpsDutyEstimate && (
             <p className="mt-1 text-tiny text-mute">
-              Brygada {bus.gpsDutyEstimate.code} · GPS + rozkład.
+              Brygada {bus.gpsDutyEstimate.code} · dopasowanie GPS i rozkładu (
+              {bus.gpsDutyEstimate.matchedStops} punktów przy przystankach).
             </p>
           )}
           {variant.text && (
@@ -1340,39 +1334,6 @@ export function LiveBusCard({
             >
               <Heart className="h-4 w-4" fill={isFavorite ? "currentColor" : "none"} />
               {isFavorite ? "Usuń z ulubionych" : "Dodaj do ulubionych"}
-            </button>
-          )}
-          {isFavorite && onToggleFavoriteNotify && (
-            <button
-              type="button"
-              onClick={onToggleFavoriteNotify}
-              aria-label={
-                isFavoriteNotify
-                  ? "Wyłącz powiadomienie o pojawieniu się na mapie"
-                  : "Włącz powiadomienie o pojawieniu się na mapie"
-              }
-              aria-pressed={isFavoriteNotify}
-              title={
-                isFavoriteNotify
-                  ? "Powiadomienie aktywne: otrzymasz alert, gdy wóz pojawi się na mapie"
-                  : "Powiadom, gdy ten autobus pojawi się na mapie"
-              }
-              data-testid="favorite-bus-notify-toggle"
-              className={cn(
-                "flex ctl-h-8 w-full shrink-0 items-center gap-2 rounded-[10px] border px-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
-                isFavoriteNotify
-                  ? "border-brand bg-brand-soft text-brand-ink"
-                  : "border-line bg-surface text-ink-soft hover:bg-soft hover:text-ink",
-              )}
-            >
-              {isFavoriteNotify ? (
-                <Bell className="h-4 w-4" fill="currentColor" />
-              ) : (
-                <BellOff className="h-4 w-4" />
-              )}
-              {isFavoriteNotify
-                ? "Powiadomienie aktywne (alert przy pojawieniu się)"
-                : "Powiadom, gdy pojawi się na mapie"}
             </button>
           )}
           <button
@@ -1982,7 +1943,7 @@ export function QuickComparison({
           >
             <span className="flex items-center gap-1 text-tiny font-semibold text-mute">
               <Timer className="h-2.5 w-2.5" />
-              {metrics.length} autobusów · pełna tabela.
+              {metrics.length} autobusów · pełna tabela w raporcie
             </span>
             <span className="text-tiny font-extrabold text-brand-ink group-hover:underline">
               Otwórz →
@@ -2148,7 +2109,11 @@ export function BusStopCard({
                   </span>
                 )}
               </div>
-            ) : null}
+            ) : (
+              <p className="text-mini text-mute">
+                Współrzędne przystanku dokładne. Kursówki i linie w tabeli GTFS poniżej.
+              </p>
+            )}
 
             <div
               className="mt-1.5 flex items-center justify-between gap-2 text-tiny text-mute"
@@ -2163,7 +2128,7 @@ export function BusStopCard({
             {!isPlanner ? null : alreadyInRoute ? (
               <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-brand-soft px-2.5 py-2 text-2sm font-bold text-brand-ink">
                 <Check className="h-3 w-3" strokeWidth={2.6} />
-                Przystanek w trasie.
+                Ten przystanek jest już punktem trasy.
               </p>
             ) : (
               <div className="mt-2 flex flex-col gap-1.5">

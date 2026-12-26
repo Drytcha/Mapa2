@@ -158,7 +158,7 @@ assert.match(list, /data-stop-kind="variant"/);
 assert.match(list, /ml-6 border-l-2/);
 assert.match(list, /data-stop-kind="main"/);
 assert.match(list, /Brak obserwacji/);
-assert.match(list, /data-testid="history-stop-delay-list"/);
+assert.match(list, /nie w chwili odjazdu/);
 assert.match(list, /bg-green-800/);
 assert.match(list, /bg-amber-400/);
 assert.equal(renderToStaticMarkup(<StopDelayList rows={[]} />), "");
@@ -285,7 +285,7 @@ assert.match(
   renderToStaticMarkup(<TripStopTimeline stops={plan} observations={null} />),
   /Planowo/,
 );
-assert.match(vehicleHistorySource, /Kurs szacunkowy · GTFS/);
+assert.match(vehicleHistorySource, /Szacunkowo dopasowany kurs rozkładowy/);
 const analyticsSource = readFileSync("src/components/AnalyticsPanel.tsx", "utf8");
 assert.match(analyticsSource, /hasHistoryChartData\(historyChartRecords, historyHeatmapSamples\)/);
 assert.match(analyticsSource, /data-testid="analytics-history-empty"/);
@@ -333,7 +333,7 @@ assert.match(tripSource, /Spróbuj ponownie/, "ostrzeżenie daje ponowienie bez 
 assert.match(tripSource, /history-selection-summary/);
 assert.match(tripSource, /history-trip-card/);
 assert.match(tripSource, /Poprzedni kurs/);
-assert.match(tripSource, /Godziny GPS/);
+assert.match(tripSource, /potwierdzenie\s+odjazdów/);
 assert.match(tripSource, /<HistoricalTripDetail record=\{selectedTrip\}/);
 assert.match(tripSource, /history-trip-header/);
 assert.match(tripSource, /sticky -top-3/);

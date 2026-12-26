@@ -146,6 +146,11 @@ function Placement({
           ))}
         </select>
       </label>
+      {(value === "start" || value === "end") && (
+        <p className="text-mini text-brand-ink">
+          Wyszukaj nowy przystanek lub wybierz go na mapie. Pozostałe przystanki zostaną na liście.
+        </p>
+      )}
     </div>
   );
 }

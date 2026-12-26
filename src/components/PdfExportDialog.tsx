@@ -315,8 +315,20 @@ export default function PdfExportDialog({
                 </span>
               </div>
             </div>
-            <p className="text-center text-mini text-mute">
-              {isStopList ? "Mapa + lista A4." : "Dopasowanie automatyczne."}
+            <p className="text-center text-mini leading-relaxed text-mute">
+              {isStopList ? (
+                <>
+                  Strona mapy: wybrany format i orientacja.
+                  <br />
+                  Lista przystanków: osobna strona A4, pionowo.
+                </>
+              ) : (
+                <>
+                  Automatyczne dopasowanie do kartki.
+                  <br />
+                  Aktualny zoom mapy nie wpływa na PDF.
+                </>
+              )}
             </p>
             {metrics.customSpeed !== undefined && (
               <p className="text-center text-2sm font-semibold text-ink-soft">
@@ -336,7 +348,8 @@ export default function PdfExportDialog({
                 className="mt-1.5 ctl-h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-sm2 font-bold text-ink outline-none placeholder:font-medium placeholder:text-mute focus:border-brand"
               />
               <span className="mt-1 block text-tiny leading-snug text-mute">
-                Nazwa w PDF i metadanych.
+                Zastępuje placeholder „{APP_NAME}” w nagłówku każdej strony PDF, metadanych i nazwie
+                pliku.
               </span>
             </label>
             <label className="block">
@@ -407,14 +420,17 @@ export default function PdfExportDialog({
               ))}
             </div>
             <p className="text-mini leading-relaxed text-mute">
-              Marginesy: <strong className="text-ink">20 mm</strong> · skala 100%.
+              Margines: <strong className="text-ink">20 mm z każdej strony</strong>. Przy drukowaniu
+              wybierz skalę 100%, bez dodatkowego dopasowania.
             </p>
           </fieldset>
         </div>
         <div className="border-t border-line bg-raised px-5 py-3">
           {!routeReady && (
             <p role="alert" className="mb-2 text-2sm text-warning">
-              {isStopList ? "Brak gotowej trasy." : "Sprawdź trasę i datę."}
+              {isStopList
+                ? "Przebieg trasy nie jest jeszcze gotowy do eksportu."
+                : "Sprawdź aktualność trasy oraz poprawność daty i godziny przed eksportem."}
             </p>
           )}
           {error && (
@@ -455,6 +471,9 @@ export default function PdfExportDialog({
               {busy ? "Tworzę PDF..." : "Pobierz PDF"}
             </Button>
           </div>
+          <p className="mt-2 text-center text-tiny text-mute">
+            Plik generowany w przeglądarce. Bez konta, kluczy API i płatnych usług.
+          </p>
         </div>
       </div>
     </Dialog>

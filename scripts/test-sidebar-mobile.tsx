@@ -17,7 +17,7 @@ const base: MapInfoSidebarProps = {
   signalCount: 0,
   turnaroundCount: 0,
   onOpenStaffLogin: noop,
-  onLogoutStaff: noop,
+  onRoleChange: noop,
   locationStatus: "idle",
   userLocation: null,
   followingUser: false,
@@ -111,27 +111,16 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
     assert.doesNotMatch(mobile, /Kalkulator km/);
     assert.match(mobile, /data-mobile-menu="true"/);
     assert.match(mobile, /data-testid="sidebar-bottom-actions"/);
+    assert.match(mobile, /lucide-user-round/);
     assert.ok(
       mobile.indexOf('data-testid="sidebar-bottom-actions"') >
         mobile.indexOf('data-testid="sidebar-sections"'),
     );
-    assert.doesNotMatch(desktop, /data-testid="rail-staff-login"/);
+    assert.match(desktop, /data-testid="rail-staff-login"/);
   } else {
     assert.doesNotMatch(mobile, /data-testid="sidebar-open-staff-login"/);
-    assert.doesNotMatch(mobile, /data-testid="role-logout-button"/);
+    assert.match(mobile, /data-testid="role-logout-button"/);
   }
-  const accountSettings = renderToStaticMarkup(
-    <MapInfoSidebar {...props} showRail={false} view="settings" />,
-  );
-  if (role === "traveler") {
-    assert.match(accountSettings, /data-testid="settings-staff-login"/);
-  } else {
-    assert.match(accountSettings, /data-testid="settings-staff-logout"/);
-  }
-  assert.doesNotMatch(
-    accountSettings,
-    /rail-staff-login|sidebar-open-staff-login|role-logout-button/,
-  );
   for (const [view, label] of [
     ["analytics", "Widok analityki"],
     ["history", "Widok historii"],
@@ -280,25 +269,28 @@ assert.equal(toggle.getAttribute("aria-expanded"), "true");
 await act(async () => toggle.click());
 assert.equal(closed, true);
 let loginClicks = 0;
-await act(async () =>
-  root.render(
-    <MapInfoSidebar
-      {...base}
-      open
-      showRail={false}
-      view="settings"
-      onOpenStaffLogin={() => {
-        loginClicks++;
-      }}
-    />,
-  ),
-);
-const login = container.querySelector('[data-testid="settings-staff-login"]') as HTMLButtonElement;
-assert.ok(login);
-assert.ok(login.closest('[data-testid="staff-account-settings"]'));
-assert.doesNotMatch(container.innerHTML, /rail-staff-login|sidebar-open-staff-login/);
-await act(async () => login.click());
-assert.equal(loginClicks, 1);
+for (const showRail of [false, true]) {
+  await act(async () =>
+    root.render(
+      <MapInfoSidebar
+        {...base}
+        open
+        showRail={showRail}
+        onOpenStaffLogin={() => {
+          loginClicks++;
+        }}
+      />,
+    ),
+  );
+  const login = container.querySelector(
+    `[data-testid="${showRail ? "rail-staff-login" : "sidebar-open-staff-login"}"]`,
+  ) as HTMLButtonElement;
+  assert.ok(login);
+  assert.match(login.getAttribute("aria-label") ?? "", /Logowanie służbowe/);
+  if (!showRail) assert.ok(login.closest('[data-testid="sidebar-bottom-actions"]'));
+  await act(async () => login.click());
+}
+assert.equal(loginClicks, 2);
 let visibilityPatch: Partial<typeof DEFAULT_VISIBILITY> | null = null;
 await act(async () =>
   root.render(
@@ -342,7 +334,7 @@ const railToggle = container.querySelector(
 const historyButton = container.querySelector('[data-testid="rail-history"]') as HTMLButtonElement;
 assert.equal(historyButton.textContent, "");
 await act(async () => railToggle.click());
-assert.match(historyButton.textContent ?? "", /Historia/);
+assert.match(historyButton.textContent ?? "", /Historia kursów/);
 assert.equal(container.querySelectorAll('[data-testid="rail-history"]').length, 1);
 assert.match(container.textContent ?? "", /Widok historii/);
 assert.equal(changes, 0);

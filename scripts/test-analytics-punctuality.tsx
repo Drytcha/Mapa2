@@ -153,14 +153,7 @@ const markup = renderToStaticMarkup(<PunctualityBreakdown punctuality={breakdown
 assert.match(markup, /data-testid="analytics-delay-distribution"/);
 assert.match(markup, /data-testid="analytics-punctuality-breakdown"/);
 assert.match(markup, /Punktualność kursów/);
-assert.match(markup, /Pomiar: 15 · pominięto 2\./);
-assert.match(markup, /Ocena: ostatni zapisany pomiar opóźnienia kursu/);
-assert.match(markup, /nie tylko ostatni przystanek/);
-assert.match(markup, /Przyspieszenie: od 2 min przed czasem/);
-assert.match(markup, /Punktualnie: od 1 min przed do 3 min opóźnienia/);
-assert.match(markup, /Opóźnienie: od 4 min/);
-assert.match(markup, /data-testid="analytics-punctuality-total"/);
-assert.match(markup, /Wszystkie kursy<\/td><td[^>]*>17<\/td><td[^>]*>100%<\/td>/);
+assert.match(markup, /bez pomiaru pominięto\)\. Punktualnie:/);
 for (const [label, count, pct] of [
   ["Przyspieszenie powyżej 1 min", 2, 13],
   ["Punktualnie", 3, 20],
@@ -183,13 +176,13 @@ assert.match(markup, /Opóźnienie 11–15 min: 2 \(13%\)/);
 assert.match(markup, /Opóźnienie 16–20 min: 2 \(13%\)/);
 assert.match(markup, /procentów nie sumujemy/);
 // Mianownik procentów jest nazwany wprost, wraz z kursami bez pomiaru.
-assert.match(markup, /Pomiar: 15 · pominięto 2/);
+assert.match(markup, /Kursy z pomiarem opóźnienia: 15 \(2 bez pomiaru pominięto\)/);
 
 // Duże liczby — komórki tabeli i zdanie nad nią (grupowanie separatorem
 // zależy od ICU środowiska, więc dopuszczamy zarówno „1234”, jak i „1 234”).
 const manyOnTime = punctualityBreakdown(Array.from({ length: 1234 }, () => ({ lastDelayMin: 0 })));
 const manyMarkup = renderToStaticMarkup(<PunctualityBreakdown punctuality={manyOnTime} />);
-assert.match(manyMarkup, /Pomiar: 1\s?234/);
+assert.match(manyMarkup, /Kursy z pomiarem opóźnienia: 1\s?234/);
 assert.match(manyMarkup, /Punktualnie<\/td><td[^>]*>1\s?234<\/td><td[^>]*>100%<\/td>/);
 
 // Bez żadnego pomiaru nie ma tabeli z zerami — jest komunikat o braku danych.
@@ -198,8 +191,8 @@ const noMeasurement = renderToStaticMarkup(
     punctuality={punctualityBreakdown([{ lastDelayMin: null }, { lastDelayMin: null }])}
   />,
 );
-assert.match(noMeasurement, /Brak pomiarów/);
-assert.match(noMeasurement, /2 bez pomiaru/);
+assert.match(noMeasurement, /Brak kursów z pomiarem opóźnienia/);
+assert.match(noMeasurement, /2 zapisano bez pomiaru/);
 assert.doesNotMatch(noMeasurement, /analytics-punctuality-breakdown/);
 
 // Panel analityki pokazuje to zestawienie w zakładce Historia oraz liczby

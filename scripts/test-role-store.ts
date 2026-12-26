@@ -48,18 +48,16 @@ class MemoryStorage {
 
 const storage = new MemoryStorage();
 Object.defineProperty(globalThis, "localStorage", { value: storage, configurable: true });
-storage.setItem("mapplaner.role", "planner");
 
 // `document` nie istnieje w Node — store sprawdza to przed użyciem.
-const { useRolePreferences, rolePreferenceActions, loadRole, THEME_STORAGE_KEY, ROLE_STORAGE_KEY } =
+const { useRolePreferences, rolePreferenceActions, THEME_STORAGE_KEY, ROLE_STORAGE_KEY } =
   await import("../src/lib/stores/rolePreferences.ts");
 const { useSidebarNavigation, sidebarActions } =
   await import("../src/lib/stores/sidebarNavigation.ts");
 
-// ── 1. Motyw zostaje, a stary klucz roli jest usuwany ─────────────────────
+// ── 1. Klucze zgodne z wcześniejszymi (migracja bez utraty danych) ───────
 assert.equal(THEME_STORAGE_KEY, "mapplaner.theme", "klucz motywu bez zmian");
-assert.equal(ROLE_STORAGE_KEY, "mapplaner.role", "stary klucz roli do migracji");
-assert.equal(storage.getItem(ROLE_STORAGE_KEY), null, "stara rola nie jest przywracana");
+assert.equal(ROLE_STORAGE_KEY, "mapplaner.role", "klucz roli bez zmian");
 
 // ── 2. themeBoot i store czytają ten sam klucz ───────────────────────────
 const themeBoot = await read("src/app/themeBoot.ts");
@@ -74,11 +72,11 @@ assert.match(
   "themeBoot.ts ustawia ciemny motyw przed pierwszym renderem",
 );
 
-// ── 3. Stara lokalna rola nie daje uprawnień ─────────────────────────────
+// ── 3. Odczyt początkowy z localStorage ─────────────────────────────────
 storage.setItem("mapplaner.role", "planner");
-assert.equal(loadRole(), "uzytkownik", "loadRole nie czyta zapisanej roli");
-assert.equal(useRolePreferences.getState().role, "uzytkownik");
-storage.removeItem("mapplaner.role");
+storage.setItem("mapplaner.theme", "light");
+// Store jest tworzony leniwie (przy imporcie), więc stan początkowy bierzemy
+// z akcji — nie zmieniamy go tutaj, żeby nie zależeć od kolejności importów.
 
 // ── 4. Motyw: zapis + brak nadpisania satelity ───────────────────────────
 const before = useRolePreferences.getState();
@@ -98,18 +96,18 @@ assert.equal(
   "satelita nie jest nadpisywany przez zmianę motywu",
 );
 
-// ── 5. Rola po weryfikacji jest w pamięci, nie w localStorage ─────────────
+// ── 5. Rola: zapis i idempotencja ────────────────────────────────────────
 useRolePreferences.setState({ role: "traveler" });
 rolePreferenceActions.setRole("planner");
-assert.equal(useRolePreferences.getState().role, "planner", "setRole ustawia zweryfikowaną rolę");
-assert.equal(loadRole(), "planner");
-assert.equal(storage.getItem("mapplaner.role"), null, "rola nie jest zapisywana lokalnie");
+assert.equal(useRolePreferences.getState().role, "planner", "setRole ustawia rolę");
+assert.equal(storage.getItem("mapplaner.role"), "planner", "rola zapisana od razu");
 
+storage.removeItem("mapplaner.role");
 rolePreferenceActions.setRole("planner");
 assert.equal(
   storage.getItem("mapplaner.role"),
   null,
-  "idempotentna zmiana roli nie tworzy lokalnego klucza",
+  "setRole nie zapisuje ponownie, gdy rola się nie zmienia",
 );
 
 // ── 6. Widoczność warstw: zapis natychmiastowy ──────────────────────────
@@ -152,13 +150,8 @@ assert.equal(useSidebarNavigation.getState().open, false, "toggleOpen zamyka pan
 
 // ── 8. MapPlanerApp używa store, nie własnego useState ──────────────────
 const app = await read("src/components/MapPlanerApp.tsx");
-const roleFlagsDeclaration = app.match(/const\s*\{([^}]+)\}\s*=\s*useRoleFlags\(\)/);
-assert.ok(roleFlagsDeclaration, "MapPlanerApp czyta flagi roli przez useRoleFlags");
-const roleFlags = roleFlagsDeclaration[1].split(",").map((flag) => flag.trim());
-for (const flag of ["role", "isPlanner", "isDispatcher", "isStaff"]) {
-  assert.ok(roleFlags.includes(flag), `MapPlanerApp czyta ${flag} przez useRoleFlags`);
-}
 for (const [name, pattern] of [
+  ["rola", /const \{ role, isPlanner, isDispatcher, isStaff \} = useRoleFlags\(\)/],
   ["motyw", /useRolePreferences\(\(state\) => state\.theme\)/],
   ["styl mapy", /useRolePreferences\(\(state\) => state\.mapStyle\)/],
   ["widoczność", /useRolePreferences\(\(state\) => state\.visibility\)/],

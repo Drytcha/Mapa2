@@ -223,14 +223,18 @@ function CourseNavigationHudInner({
                   <div className="text-body font-extrabold leading-tight">
                     Poza trasą linii ({formatNavDistance(state.offRouteMeters)})
                   </div>
-                  <div className="mt-0.5 text-2sm opacity-90">Wróć na trasę kursu na mapie</div>
+                  <div className="mt-0.5 text-2sm opacity-90">
+                    Wróć na oznaczoną trasę kursu na mapie
+                  </div>
                 </div>
               </div>
             ) : state.finished ? (
               <div className="flex items-center gap-2.5 rounded-xl bg-emerald-500/15 px-3 py-2.5 text-emerald-900 dark:text-emerald-200">
                 <Flag className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-body font-extrabold">Koniec kursu · pętla końcowa.</div>
+                  <div className="text-body font-extrabold">
+                    Koniec kursu — osiągnięto pętlę końcową
+                  </div>
                   {nextStop && <div className="text-sm2 opacity-85">{nextStop.name}</div>}
                 </div>
               </div>

@@ -137,33 +137,39 @@ export default function StopHistoryPanel({
   );
   return (
     <section
-      className="shrink-0 overflow-hidden rounded-2xl border border-line/70 bg-surface px-3.5 py-3"
+      className="shrink-0 rounded-xl border border-line bg-surface p-3"
       data-testid="history-stop-observations"
     >
-      <h3 className="text-lg2 font-extrabold leading-tight text-ink">
-        Obserwacje przed przystankami
-      </h3>
-
+      <h3 className="text-2sm font-extrabold text-ink">Obserwacje przed przystankami</h3>
+      <p className="mt-1 text-tiny text-mute">
+        Opóźnienie GPS, gdy źródło wskazało ten przystanek jako następny. To nie jest potwierdzony
+        przyjazd. Przystanki i ich numery pochodzą z aktualnego GTFS, obserwacje zbierane są od
+        włączenia tej funkcji.
+      </p>
       {!enabled ? (
-        <p className="mt-2 text-tiny text-mute">Nieprawidłowy zakres.</p>
+        <p className="mt-2 text-tiny text-mute">Wybierz poprawny zakres dat.</p>
       ) : line === "all" && !vehicle ? (
-        <p className="mt-2 text-tiny text-mute">Wybierz linię lub autobus.</p>
+        <p className="mt-2 text-tiny text-mute">
+          Wybierz linię lub autobus, aby zobaczyć obserwacje.
+        </p>
       ) : status === "loading" ? (
-        <p className="mt-2 text-tiny text-mute">Pobieranie obserwacji…</p>
+        <p className="mt-2 text-tiny text-mute">Pobieranie obserwacji przystanków…</p>
       ) : status === "error" ? (
         <p role="alert" className="mt-2 text-tiny text-danger">
-          Nie udało się pobrać obserwacji.
+          Nie udało się pobrać obserwacji przystanków. Spróbuj ponownie później.
         </p>
       ) : gtfsStatus === "loading" ? (
-        <p className="mt-2 text-tiny text-mute">Pobieranie listy GTFS…</p>
+        <p className="mt-2 text-tiny text-mute">Pobieranie listy przystanków GTFS…</p>
       ) : gtfsStatus === "error" ? (
         <p role="alert" className="mt-2 text-tiny text-danger">
-          Błąd listy GTFS.
+          Nie udało się pobrać listy przystanków GTFS.
         </p>
       ) : !selectedLine ? (
-        <p className="mt-2 text-tiny text-mute">Brak obserwacji.</p>
+        <p className="mt-2 text-tiny text-mute">
+          Brak obserwacji linii dla tego autobusu w wybranym okresie.
+        </p>
       ) : !rows.length ? (
-        <p className="mt-2 text-tiny text-mute">Brak wariantów.</p>
+        <p className="mt-2 text-tiny text-mute">Brak wariantów linii w dostępnym GTFS.</p>
       ) : (
         <>
           {line === "all" && (
@@ -230,9 +236,14 @@ export default function StopHistoryPanel({
           )}
           <p className="mt-1 text-tiny text-mute">
             {selectedRouteInfo
-              ? `${selectedRouteInfo.origin} → ${selectedRouteInfo.terminus} · ${selectedRouteInfo.trips} kursów`
-              : "Wszystkie kierunki."}
-            {unassigned > 0 ? ` · nieprzypisane: ${unassigned}` : ""}
+              ? `Trasa ${selectedRouteInfo.origin} → ${selectedRouteInfo.terminus}, ${selectedRouteInfo.trips} kursów w rozkładzie. Lista zawiera przystanki tylko tej trasy.`
+              : "Wszystkie przystanki linii z aktualnego GTFS, ze wszystkich kierunków i wariantów. Kolejność jest orientacyjna, a rozkład może różnić się od historycznego."}{" "}
+            Przystanki bez jednoznacznego dopasowania pozostają puste.
+            {unassigned > 0
+              ? ` Nie przypisano ${unassigned} obserwacji${
+                  selectedRouteInfo ? " tej linii (mogą należeć do drugiego kierunku)" : ""
+                }.`
+              : ""}
           </p>
           <div className="mt-2 overflow-x-auto" data-testid="stop-observations-table-scroll">
             <table className="w-full min-w-[720px] border-separate border-spacing-1 text-center text-tiny">
@@ -292,13 +303,12 @@ export default function StopHistoryPanel({
               </tbody>
             </table>
           </div>
-          {active && (
-            <p role="status" className="mt-2 text-tiny text-ink">
-              {active}
-            </p>
-          )}
+          <p role="status" className="mt-2 text-tiny text-ink">
+            {active || "Dotknij pola, aby zobaczyć liczbę obserwacji i średnie opóźnienie."}
+          </p>
           <p className="mt-1 text-tiny text-mute">
-            Przed czasem · 1–3 min · 4–9 min · 10+ min · brak danych.
+            Zieleń: przed czasem / punktualnie · żółty: 1–3 min · pomarańczowy: 4–9 min · czerwony:
+            10+ min. Puste pole: brak danych.
           </p>
           <StopDelayList
             rows={rows}
@@ -312,7 +322,11 @@ export default function StopHistoryPanel({
             <summary className="cursor-pointer text-2sm font-extrabold text-ink">
               Poszczególne obserwacje kursów ({selectedSamples.length})
             </summary>
-
+            <p className="mt-1 text-tiny text-mute">
+              Identyfikator z GTFS-RT jest podawany przez źródło, nie potwierdza odjazdu.
+              Dopasowanie rozkładowe bywa niejednoznaczne; gdy pasuje kilka kursów, nie wybieramy
+              jednego. Czas to moment obserwacji GPS, nie odjazdu. Pokazano 200 najnowszych.
+            </p>
             <div className="mt-2 max-h-96 overflow-auto divide-y divide-line">
               {selectedSamples.slice(0, 200).map((sample, index) => {
                 const match = matches[index];
