@@ -2,7 +2,7 @@ import { cleanBrigade, loadBrigade } from "./brigade";
 import { createInitialWaypoints, DEFAULT_BUS_SPEED, isWaypointSet } from "./data";
 import { DEFAULT_FLEET, DEFAULT_VEHICLE_ID, FLEET_STORAGE_KEY, restoreFleet } from "./fleet";
 import { isValidSpeed } from "./geo";
-import { restoreSchedule, SCHEDULE_STORAGE_KEY } from "./schedule";
+import { restoreSchedule, SCHEDULE_STORAGE_KEY } from "./scheduleSettings";
 import type {
   AvoidOptions,
   BrigadeInfo,

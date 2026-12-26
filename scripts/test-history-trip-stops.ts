@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { DateTime } from "luxon";
+import { parseWarsawDateId } from "../src/lib/core/time";
 import { buildSyntheticGtfs } from "./lib/syntheticGtfs";
 import { parseArchiveBytesDirect } from "../src/lib/engine/gtfsArchiveParser";
 import {
@@ -23,11 +23,7 @@ const base = await parseArchiveBytesDirect(
 const date = 20261202;
 const trip = base.rawTrips.find((t) => base.serviceIdsByDate.get(date)?.has(t.serviceId))!;
 assert.ok(trip);
-const start =
-  DateTime.fromFormat(String(date), "yyyyLLdd", { zone: "Europe/Warsaw" })
-    .startOf("day")
-    .toMillis() +
-  trip.startMinutes * 60_000;
+const start = parseWarsawDateId(String(date)) + trip.startMinutes * 60_000;
 const row: HistoricalTripRecord = {
   id: `2026-12-02|404|${trip.rawTripId}`,
   dateId: "2026-12-02",

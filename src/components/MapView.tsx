@@ -6,6 +6,7 @@ import { stopsVisibleAtZoom } from "@/lib/stopVisibilityZoom";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { coordKey } from "@/lib/core/spatial";
+import { subscribeSharedClock } from "@/lib/core/runtimeHub";
 import { getStopNumberBadgeOffsets } from "@/lib/stopNumberBadges";
 import {
   MAIN_ROUTE_COLOR,
@@ -61,11 +62,16 @@ import type {
   Waypoint,
 } from "@/lib/types";
 import type { TurnaroundSpot } from "@/lib/engine/turnarounds";
-// `gtfsStore` jest duży (parsowanie, indeksy, PDF-owe pomocnicze) i nie może
-// trafić do chunku startowego tylko po to, żeby po 400 ms dopytać o kierunki
-// autobusów. Statyczny import zamieniamy na leniwy, wywoływany w tle.
-const importGtfsStore = () => import("@/lib/engine/gtfsStore");
-import type { CoursePreview, CoursePreviewStop } from "@/lib/engine/gtfsStore";
+// `gtfsStore` jest już w grafie startowym (przez `MapPlanerApp`), więc
+// dynamiczny import nie dawał splitu — tylko odraczał wywołanie. Importujemy
+// statycznie, a wywołania nadal odkładamy (timeout/void), żeby nie blokować
+// rysowania mapy seedowaniem bazy.
+import {
+  ensureGtfsSeeded,
+  getVehicleDestinations,
+  type CoursePreview,
+  type CoursePreviewStop,
+} from "@/lib/engine/gtfsStore";
 import { formatWarsawClock } from "@/lib/core/time";
 import { LAYERS } from "@/config/ui";
 
@@ -2010,8 +2016,8 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
   const [tripDestinations, setTripDestinations] = useState<Map<string, string>>(new Map());
   const [destinationTick, setDestinationTick] = useState(0);
   useEffect(() => {
-    const timer = window.setInterval(() => setDestinationTick((tick) => tick + 1), 30_000);
-    return () => window.clearInterval(timer);
+    // Wspólny zegar: w tle ticki są pomijane (jak reszta zegarów aplikacji).
+    return subscribeSharedClock(30_000, () => setDestinationTick((tick) => tick + 1));
   }, []);
   useEffect(() => {
     if (!showLiveBuses || !liveBuses.length) {
@@ -2020,8 +2026,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     }
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      void importGtfsStore()
-        .then(({ getVehicleDestinations }) => getVehicleDestinations(liveBuses))
+      void getVehicleDestinations(liveBuses)
         .then((next) => {
           if (!cancelled) setTripDestinations(next);
         })
@@ -2533,8 +2538,7 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
     // Geometria kierunku to tylko orientacyjny wektor do następnego przystanku GTFS.
     // Gdy linie odjeżdżają w różne strony lub nie można bezpiecznie dopasować ID,
     // nie pokazujemy strzałki zamiast zgadywać.
-    void import("@/lib/engine/gtfsStore")
-      .then(({ ensureGtfsSeeded }) => ensureGtfsSeeded())
+    void ensureGtfsSeeded()
       .then(({ base }) => {
         if (cancelled) return;
         const index = cachedStopDirectionIndex(base);

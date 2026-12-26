@@ -1,4 +1,4 @@
-import { DateTime } from "luxon";
+import { formatWarsawDateId, parseWarsawDateId, shiftWarsawDayStart } from "./core/time";
 import { foldStopKey, parseDutyPair } from "./core/text";
 import type { StopObservation } from "./analyticsHistoryStore";
 import type { ParsedArchiveBase } from "./engine/gtfsArchiveParser";
@@ -28,11 +28,11 @@ export function matchObservedTrip(base: Base, samples: readonly StopObservation[
   const reportedBrigades = new Set(samples.map((sample) => sample.brigade?.trim()).filter(Boolean));
   if (reportedBrigades.size > 1) return null;
   const reportedBrigade = [...reportedBrigades][0];
-  const day = DateTime.fromISO(first.dateId, { zone: "Europe/Warsaw" }).startOf("day");
-  if (!day.isValid) return null;
+  const dayStartMs = parseWarsawDateId(first.dateId.replace(/-/g, ""));
+  if (!Number.isFinite(dayStartMs)) return null;
   const found = new Set<string>();
-  for (const serviceDay of [day, day.minus({ days: 1 })]) {
-    const active = base.serviceIdsByDate.get(Number(serviceDay.toFormat("yyyyLLdd")));
+  for (const serviceDayMs of [dayStartMs, shiftWarsawDayStart(dayStartMs, -1)]) {
+    const active = base.serviceIdsByDate.get(Number(formatWarsawDateId(serviceDayMs)));
     if (!active) continue;
     for (const trip of base.rawTrips) {
       if (
@@ -52,8 +52,7 @@ export function matchObservedTrip(base: Base, samples: readonly StopObservation[
         const name = stop && base.stopsById.get(stop.stopId)?.name;
         if (!stop || !name || !Number.isFinite(stop.departureMinutes)) continue;
         if (foldStopKey(name) !== foldStopKey(sample.stopName)) continue;
-        if (serviceDay.plus({ minutes: stop.departureMinutes }).toMillis() !== sample.scheduledMs)
-          continue;
+        if (serviceDayMs + stop.departureMinutes * 60_000 !== sample.scheduledMs) continue;
         matched.add(sample.sequence);
       }
       if (matched.size >= 3) found.add(trip.rawTripId);

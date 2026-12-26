@@ -25,7 +25,6 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { DateTime } from "luxon";
 import { loadAllHistoryRecords, type HistoricalTripRecord } from "@/lib/analyticsHistoryStore";
 import { observationsForBrigadeTrip } from "@/lib/brigadeObservations";
 import { delayTone } from "@/lib/delayTone";
@@ -38,12 +37,18 @@ import {
   summariseBrigade,
   summariseFleetByOperator,
 } from "@/lib/brigadeMetrics";
-import { readStorageText, writeStorageText } from "@/lib/core/time";
-import { onRuntimeEvent, useSharedClock } from "@/lib/core/runtimeHub";
+import {
+  formatWarsawClock,
+  parseWarsawDateId,
+  readStorageText,
+  shiftWarsawDayStart,
+  warsawDayKey,
+  writeStorageText,
+} from "@/lib/core/time";
+import { onRuntimeEvent, subscribeSharedClock, useSharedClock } from "@/lib/core/runtimeHub";
 import { dedupeLines, isPlannerOnlyLine } from "@/lib/core/text";
 import {
   brigadeMatchesVehicle,
-  BRIGADE_ZONE,
   buildBrigadesCsv,
   computeWorkSpans,
   describeServiceIds,
@@ -102,6 +107,12 @@ interface Props {
   canLoadToPlanner?: boolean;
   /** Pełne metryki planisty (km, godziny, zmiany, rozliczenie firm i linii). */
   showTechnicalNotes?: boolean;
+  /**
+   * Katalog brygad policzony w tle przez preload kursówek (`loadBrigades`
+   * dla linii `all` i bieżącego dnia). Użyty raz, tylko gdy bieżący widok
+   * startowy jest dokładnie tym katalogiem — inaczej panel ładuje sam.
+   */
+  preloadedResult?: { dateId: string; result: BrigadesResult } | null;
   /** Wąski widok osadzony w lewym sidebarze — wymusza układy jednowierszowe/dwukolumnowe bez łamania po szerokości okna. */
   compact?: boolean;
 }
@@ -187,6 +198,7 @@ export default function BrigadesPanel({
   initialKursowkaCode,
   canLoadToPlanner = true,
   showTechnicalNotes = false,
+  preloadedResult = null,
   compact = false,
 }: Props) {
   const initialLineId = useMemo(() => parseHashLineId(), []);
@@ -240,7 +252,25 @@ export default function BrigadesPanel({
   const pendingBrigadeRef = useRef(pendingBrigade);
   pendingBrigadeRef.current = pendingBrigade;
   const [missingBrigade, setMissingBrigade] = useState<string | null>(null);
-  const [result, setResult] = useState<BrigadesResult | null>(null);
+  // Katalog z preloadu kursówek pasuje do widoku startowego tylko dla
+  // listy „wszystkie linie” (planista zawsze ładuje `all`, pasażer — gdy nie
+  // przyszedł z konkretną linią) i dzisiejszego dnia. Wtedy lista jest od
+  // pierwszej klatki i efekt ładujący nie musi nic pobierać.
+  const preloadedForStart =
+    preloadedResult &&
+    preloadedResult.dateId === dateId &&
+    (showTechnicalNotes || lineId.trim().toUpperCase() === "ALL")
+      ? preloadedResult.result
+      : null;
+  const preloadedConsumedRef = useRef(false);
+  // Wartości „na teraz” dla efektu ładującego: efekt zużywa preload tylko raz
+  // przy pierwszym przebiegu i nie może od nich zależeć (zmiana daty/wyniku
+  // odświeża się normalną ścieżką `loadBrigades`).
+  const preloadedSnapRef = useRef(preloadedResult);
+  preloadedSnapRef.current = preloadedResult;
+  const preloadedForStartRef = useRef(preloadedForStart);
+  preloadedForStartRef.current = preloadedForStart;
+  const [result, setResult] = useState<BrigadesResult | null>(() => preloadedForStart);
   const [manualEditorOpen, setManualEditorOpen] = useState(false);
   const [manualByDate, setManualByDate] = useState<Record<string, ManualDutyAssignment[]>>({});
   const manualAssignments = useMemo(
@@ -263,7 +293,11 @@ export default function BrigadesPanel({
         )
       : items;
   }, [result, manualAssignments, lineId, showTechnicalNotes]);
-  const [resultKey, setResultKey] = useState("");
+  const [resultKey, setResultKey] = useState(() =>
+    preloadedForStart ? `${lineId}|${dateId}` : "",
+  );
+  const resultKeyRef = useRef(resultKey);
+  resultKeyRef.current = resultKey;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -292,14 +326,14 @@ export default function BrigadesPanel({
   } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    const day = DateTime.fromFormat(dateId, "yyyyLLdd", { zone: BRIGADE_ZONE });
+    const dayMs = parseWarsawDateId(dateId);
     setHistoryData(null);
-    if (!day.isValid) return;
+    if (!Number.isFinite(dayMs)) return;
     const refresh = () => {
       void Promise.all([
         loadAllHistoryRecords({
-          fromDate: day.toFormat("yyyy-LL-dd"),
-          toDate: day.plus({ days: 1 }).toFormat("yyyy-LL-dd"),
+          fromDate: warsawDayKey(dayMs),
+          toDate: warsawDayKey(shiftWarsawDayStart(dayMs, 1)),
         }),
         ensureGtfsSeeded(),
       ])
@@ -311,10 +345,11 @@ export default function BrigadesPanel({
         });
     };
     refresh();
-    const timer = window.setInterval(refresh, 120_000);
+    // Wspólny zegar: pomija ticki w tle i współdzieli jeden timer z innymi panelami.
+    const unsubscribe = subscribeSharedClock(120_000, refresh);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      unsubscribe();
     };
   }, [dateId, reload]);
 
@@ -419,6 +454,47 @@ export default function BrigadesPanel({
     const routes = routesRef.current;
     if (!routes.length) return;
     let cancelled = false;
+    const applyResult = (data: BrigadesResult) => {
+      setResult(data);
+      setResultKey(`${lineId}|${dateId}`);
+      const firstVisible = showTechnicalNotes
+        ? data.items.find(
+            (item) =>
+              (canLoadToPlanner || !item.unassigned) &&
+              (lineId === "all" ||
+                item.unassigned ||
+                item.lineIds.includes(lineId.toUpperCase()) ||
+                item.primaryLine === lineId.toUpperCase()),
+          )
+        : data.items.find(
+            (item) =>
+              !item.unassigned &&
+              (!isPlannerOnlyLine(item.primaryLine) ||
+                item.lineIds.some((line) => !isPlannerOnlyLine(line))),
+          );
+      if (firstVisible && !pendingBrigadeRef.current) {
+        setSelectedBlockId(firstVisible.blockId);
+      }
+    };
+    // Preload kursówek policzył już katalog dla widoku startowego
+    // (initializer powyżej). Zużywamy go raz i synchronicznie — bez
+    // spinnera i bez ponownego liczenia `loadBrigades`.
+    const preloadedSnap = preloadedSnapRef.current;
+    const preloadedStart = preloadedForStartRef.current;
+    if (
+      !preloadedConsumedRef.current &&
+      preloadedSnap &&
+      preloadedStart &&
+      preloadedSnap.dateId === dateId &&
+      (showTechnicalNotes || lineId.trim().toUpperCase() === "ALL") &&
+      resultKeyRef.current === `${lineId}|${dateId}`
+    ) {
+      preloadedConsumedRef.current = true;
+      applyResult(preloadedStart);
+      return () => {
+        cancelled = true;
+      };
+    }
     setLoading(true);
     setError("");
     setMissingBrigade(null);
@@ -430,28 +506,7 @@ export default function BrigadesPanel({
     setListLimit(100);
     loadBrigades(routes, showTechnicalNotes ? "all" : lineId, dateId)
       .then((data) => {
-        if (!cancelled) {
-          setResult(data);
-          setResultKey(`${lineId}|${dateId}`);
-          const firstVisible = showTechnicalNotes
-            ? data.items.find(
-                (item) =>
-                  (canLoadToPlanner || !item.unassigned) &&
-                  (lineId === "all" ||
-                    item.unassigned ||
-                    item.lineIds.includes(lineId.toUpperCase()) ||
-                    item.primaryLine === lineId.toUpperCase()),
-              )
-            : data.items.find(
-                (item) =>
-                  !item.unassigned &&
-                  (!isPlannerOnlyLine(item.primaryLine) ||
-                    item.lineIds.some((line) => !isPlannerOnlyLine(line))),
-              );
-          if (firstVisible && !pendingBrigadeRef.current) {
-            setSelectedBlockId(firstVisible.blockId);
-          }
-        }
+        if (!cancelled) applyResult(data);
       })
       .catch((cause) => {
         if (!cancelled) {
@@ -709,9 +764,7 @@ export default function BrigadesPanel({
       setDetailError("Brak współrzędnych przystanków dla tej brygady.");
       return;
     }
-    const firstClock = DateTime.fromMillis(detail[0].startMs, {
-      zone: BRIGADE_ZONE,
-    }).toFormat("HH:mm");
+    const firstClock = formatWarsawClock(detail[0].startMs);
     onLoadTripToPlanner({
       line: item.primaryLine || item.lineIds[0] || "2",
       duty: item.unassigned ? "" : displayDuty(item.number),
@@ -952,22 +1005,16 @@ export default function BrigadesPanel({
             aria-label="Wybierz datę rozkładu"
             min={
               result?.feedFrom
-                ? DateTime.fromFormat(String(result.feedFrom), "yyyyLLdd").toFormat("yyyy-MM-dd")
+                ? warsawDayKey(parseWarsawDateId(String(result.feedFrom)))
                 : undefined
             }
             max={
-              result?.feedTo
-                ? DateTime.fromFormat(String(result.feedTo), "yyyyLLdd").toFormat("yyyy-MM-dd")
-                : undefined
+              result?.feedTo ? warsawDayKey(parseWarsawDateId(String(result.feedTo))) : undefined
             }
-            value={DateTime.fromFormat(dateId, "yyyyLLdd")
-              .setZone(BRIGADE_ZONE)
-              .toFormat("yyyy-MM-dd")}
+            value={warsawDayKey(parseWarsawDateId(dateId))}
             onChange={(event) => {
-              const parsed = DateTime.fromISO(event.target.value, {
-                zone: BRIGADE_ZONE,
-              });
-              if (parsed.isValid) setDateId(parsed.toFormat("yyyyLLdd"));
+              const parsedMs = parseWarsawDateId(event.target.value.replace(/-/g, ""));
+              if (Number.isFinite(parsedMs)) setDateId(event.target.value.replace(/-/g, ""));
             }}
             /*
              * Szerokość w `em`, nie w `px`: data `12/09/2026` przy „A+”

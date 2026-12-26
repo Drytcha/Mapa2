@@ -1,4 +1,9 @@
-import { DateTime } from "luxon";
+import {
+  formatWarsawDateId,
+  parseWarsawDateId,
+  shiftWarsawDayStart,
+  warsawDayStartMs,
+} from "./core/time";
 import { matchObservedTrips, observationTripKey } from "./observedTripMatch";
 import { foldStopKey } from "./core/text";
 import type { ParsedArchiveBase } from "./engine/gtfsArchiveParser";
@@ -23,15 +28,15 @@ export function matchStopSchedules(
   const dates = new Set<string>();
   for (const sample of samples) {
     if (!Number.isFinite(sample.scheduledMs)) continue;
-    const day = DateTime.fromMillis(sample.scheduledMs, { zone: "Europe/Warsaw" }).startOf("day");
-    if (!day.isValid) continue;
-    dates.add(day.toISODate()!);
-    dates.add(day.minus({ days: 1 }).toISODate()!);
+    const dayStartMs = warsawDayStartMs(sample.scheduledMs);
+    if (!Number.isFinite(dayStartMs)) continue;
+    dates.add(formatWarsawDateId(dayStartMs));
+    dates.add(formatWarsawDateId(shiftWarsawDayStart(dayStartMs, -1)));
   }
   const lines = new Set(samples.map((s) => s.line.trim().toUpperCase()));
   for (const date of dates) {
-    const day = DateTime.fromISO(date, { zone: "Europe/Warsaw" }).startOf("day");
-    const active = base.serviceIdsByDate.get(Number(day.toFormat("yyyyLLdd")));
+    const dayStartMs = warsawDayStartMs(parseWarsawDateId(date));
+    const active = base.serviceIdsByDate.get(Number(formatWarsawDateId(dayStartMs)));
     if (!active) continue;
     for (const trip of base.rawTrips) {
       const line = trip.routeShort.trim().toUpperCase();
@@ -39,7 +44,7 @@ export function matchStopSchedules(
       for (const stop of base.rawStopTimesByTrip.get(trip.rawTripId) ?? []) {
         const name = base.stopsById.get(stop.stopId)?.name;
         if (!name || !Number.isFinite(stop.departureMinutes)) continue;
-        const scheduled = day.plus({ minutes: stop.departureMinutes }).toMillis();
+        const scheduled = dayStartMs + stop.departureMinutes * 60_000;
         const key = JSON.stringify([line, foldStopKey(name), scheduled]);
         const list = index.get(key) ?? [];
         list.push({ stopId: stop.stopId, tripId: trip.rawTripId });

@@ -16,6 +16,7 @@ import {
 } from "@/lib/historyTripStops";
 import { matchStopProximity, type StopProximity } from "@/lib/stopProximity";
 import TripStopTimeline from "./TripStopTimeline";
+import { ensureGtfsSeeded } from "@/lib/engine/gtfsStore";
 
 /**
  * Miejsce pierwszej obserwacji kursu — potrzebne, żeby wybrać kierunek kursu
@@ -56,7 +57,7 @@ export default function HistoricalTripDetail({ record }: { record: HistoricalTri
     const prefix = `${record.dateId}|${record.vehicleId}|`;
     const sourceTripId = record.id.startsWith(prefix) ? record.id.slice(prefix.length) : "";
     void Promise.allSettled([
-      import("@/lib/engine/gtfsStore").then(({ ensureGtfsSeeded }) => ensureGtfsSeeded()),
+      ensureGtfsSeeded(),
       // Linia zawęża zapytanie: wóz zmienia linię w ciągu dnia, a kurs ma jedną.
       loadVehiclePositions(record.vehicleId, record.dateId, record.line),
       loadStopObservations({

@@ -22,15 +22,22 @@ import {
   Zap,
 } from "lucide-react";
 import type { SavedTravelerPlace } from "@/lib/travelerPlaces";
-import { DateTime } from "luxon";
 import { subscribeSharedClock, useSharedClock } from "@/lib/core/runtimeHub";
-import { formatWarsawClock } from "@/lib/core/time";
+import {
+  formatWarsawClock,
+  formatWarsawDayMonth,
+  parseWarsawDateId,
+  shiftWarsawDayStart,
+  warsawDayKey,
+  warsawDayStartMs,
+  warsawHourMinuteWeekday,
+  warsawMinutesToMs,
+} from "@/lib/core/time";
 import type { LiveBusVehicle } from "@/lib/types";
 import { cn } from "@/utils/cn";
 import { formatDelay, formatVehicleNumber } from "@/lib/delay";
 import { formatDistanceCompact } from "@/lib/geo";
 import {
-  JOURNEY_ZONE,
   planJourneys,
   type Journey,
   type JourneyBusLeg,
@@ -631,36 +638,37 @@ export default function TripPlannerPanel({
     const hasDate = /^\d{4}-\d{2}-\d{2}$/.test(travelDate);
     if (!hasTime && !hasDate) return undefined;
 
-    let base = DateTime.now().setZone(JOURNEY_ZONE);
+    const nowMs = Date.now();
+    const { hour: nowHour, minute: nowMinute } = warsawHourMinuteWeekday(nowMs);
+    let baseMs = warsawDayStartMs(nowMs);
     if (hasDate) {
-      const parsed = DateTime.fromISO(travelDate, { zone: JOURNEY_ZONE });
-      if (parsed.isValid) {
-        base = parsed.startOf("day");
+      const parsedMs = parseWarsawDateId(travelDate.replace(/-/g, ""));
+      if (Number.isFinite(parsedMs)) {
         // Dzień bez godziny = ta sama godzina zegara co teraz, ale w wybranym
         // dniu. Inaczej „sobota” pokazywałaby kursy od 00:00, które już pojechały
         // (albo te, które są dopiero wieczorem, gdy ktoś sprawdza o 8:00).
-        const nowParts = DateTime.now().setZone(JOURNEY_ZONE);
-        base = base.set({ hour: nowParts.hour, minute: nowParts.minute });
+        baseMs = warsawMinutesToMs(travelDate, nowHour * 60 + nowMinute);
       }
     }
     if (hasTime) {
       const [hour, minute] = departInput.split(":").map(Number);
-      base = base.set({ hour, minute, second: 0, millisecond: 0 });
+      baseMs = warsawMinutesToMs(warsawDayKey(baseMs), hour * 60 + minute);
     }
-    return base.toMillis();
+    return baseMs;
   };
 
   /** Czy wybrano dzień inny niż dziś — do etykiety i podpowiedzi. */
   const travelDateLabel = (() => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(travelDate)) return null;
-    const parsed = DateTime.fromISO(travelDate, { zone: JOURNEY_ZONE });
-    if (!parsed.isValid) return null;
-    const today = DateTime.now().setZone(JOURNEY_ZONE).startOf("day");
-    const dayDiff = Math.round(parsed.startOf("day").diff(today, "days").days);
+    const parsedMs = parseWarsawDateId(travelDate.replace(/-/g, ""));
+    if (!Number.isFinite(parsedMs)) return null;
+    const todayMs = warsawDayStartMs(Date.now());
+    const dayDiff = Math.round((parsedMs - todayMs) / 86_400_000);
+    if (Math.abs(parsedMs - shiftWarsawDayStart(todayMs, dayDiff)) > 3_600_000) return null;
     if (dayDiff === 0) return "dziś";
     if (dayDiff === 1) return "jutro";
     if (dayDiff === -1) return "wczoraj";
-    return parsed.setLocale("pl").toFormat("d MMMM");
+    return formatWarsawDayMonth(parsedMs);
   })();
 
   const originCoordKey = origin
@@ -1250,8 +1258,8 @@ export default function TripPlannerPanel({
             // `min` blokuje daty wstecz: rozkład na przeszłe dni mógłby
             // istnieć w GTFS, ale planowanie „wczoraj” jest mylące (trasa
             // i tak by się nie odbyła). Zostawiamy dzisiejszy dzień jako granicę.
-            min={DateTime.now().setZone(JOURNEY_ZONE).toFormat("yyyy-LL-dd")}
-            max={DateTime.now().setZone(JOURNEY_ZONE).plus({ days: 60 }).toFormat("yyyy-LL-dd")}
+            min={warsawDayKey(Date.now())}
+            max={warsawDayKey(shiftWarsawDayStart(warsawDayStartMs(Date.now()), 60))}
             className="ctl-h-6 rounded-md border border-line bg-surface px-1.5 font-mono text-tiny font-bold text-ink outline-none focus:border-brand/60"
           />
           <input

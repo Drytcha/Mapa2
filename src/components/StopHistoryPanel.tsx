@@ -3,6 +3,9 @@ import { loadStopObservations, type StopObservation } from "@/lib/analyticsHisto
 import { matchesHistoryRange, type HistoryRange } from "@/lib/historyRange";
 import { isPlannerOnlyLine } from "@/lib/core/text";
 import StopDelayList from "./StopDelayList";
+import { subscribeSharedClock } from "@/lib/core/runtimeHub";
+import { ensureGtfsSeeded } from "@/lib/engine/gtfsStore";
+import type { ParsedArchiveBase } from "@/lib/engine/gtfsArchiveParser";
 import { matchStopSchedules } from "@/lib/stopScheduleMatch";
 import {
   buildAllStopRouteRows,
@@ -26,9 +29,7 @@ export default function StopHistoryPanel({
 }) {
   const [records, setRecords] = useState<StopObservation[]>([]);
   const [status, setStatus] = useState<"loading" | "ok" | "error">("loading");
-  const [gtfs, setGtfs] = useState<
-    import("@/lib/engine/gtfsArchiveParser").ParsedArchiveBase | null
-  >(null);
+  const [gtfs, setGtfs] = useState<ParsedArchiveBase | null>(null);
   const [gtfsStatus, setGtfsStatus] = useState<"loading" | "ok" | "error">("loading");
   const [chosenLine, setChosenLine] = useState("");
   const [chosenRoute, setChosenRoute] = useState("all");
@@ -55,18 +56,18 @@ export default function StopHistoryPanel({
         }
       });
     refresh();
-    const interval = window.setInterval(refresh, 60_000);
+    // Wspólny zegar: pomija ticki w tle i współdzieli jeden timer z innymi panelami.
+    const unsubscribe = subscribeSharedClock(60_000, refresh);
     return () => {
       cancelled = true;
-      window.clearInterval(interval);
+      unsubscribe();
     };
   }, [enabled, line, vehicle, fromDate, toDate]);
   useEffect(() => {
     if (!enabled || (line === "all" && !vehicle)) return;
     let cancelled = false;
     setGtfsStatus("loading");
-    void import("@/lib/engine/gtfsStore")
-      .then(({ ensureGtfsSeeded }) => ensureGtfsSeeded())
+    void ensureGtfsSeeded()
       .then((store) => {
         if (!cancelled) {
           setGtfs(store.base);

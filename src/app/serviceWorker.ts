@@ -11,6 +11,17 @@
  * - w buildzie jednoplikowym — nie ma `/assets/*` do cache'owania,
  * - gdy przeglądarka nie wspiera Service Workerów.
  */
+/** Słabe łącze / tryb oszczędzania danych: nie grzejemy ~3 MB chunków w tle. */
+function weakConnection(): boolean {
+  const connection = (
+    navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }
+  ).connection;
+  if (connection?.saveData) return true;
+  return connection?.effectiveType === "2g" || connection?.effectiveType === "slow-2g";
+}
+
 export function registerServiceWorker(): void {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
   if (import.meta.env.DEV) return;
@@ -28,6 +39,11 @@ export function registerServiceWorker(): void {
           // stoi i nie konkuruje o pasmo z pierwszym rysowaniem. Przy pierwszej
           // wizycie aktywacja trwa chwilę, więc czekamy na `activated`.
           const nudgeRestPrecache = () => {
+            // Na Save-Data / 2g nie pobieramy reszty chunków w tle — każdy
+            // z nich i tak wyląduje w cache przy pierwszym użyciu (cache-first
+            // dla `/assets/*`), a oszczędzanie pasma jest ważniejsze niż
+            // gotowość offline wszystkich widoków od razu.
+            if (weakConnection()) return;
             const post = () => registration.active?.postMessage({ type: "PRECACHE_REST" });
             const scheduleIdle = (callback: () => void): void => {
               if (typeof window.requestIdleCallback === "function") {

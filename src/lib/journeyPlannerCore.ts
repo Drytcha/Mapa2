@@ -1,7 +1,11 @@
-import { DateTime } from "luxon";
 import { distanceCoords } from "./core/spatial";
 import { isPlannerOnlyLine } from "./core/text";
-import { WARSAW_ZONE } from "./core/time";
+import {
+  formatWarsawDateId,
+  shiftWarsawDayStart,
+  warsawDayStartMs,
+  WARSAW_ZONE,
+} from "./core/time";
 import type { GtfsStopRecord, ParsedArchiveBase } from "./engine/gtfsArchiveParser";
 import { findLineRouteOverride, listDirectionOverridesForLine } from "./engine/lineRouteOverrides";
 import type { LiveBusVehicle } from "./types";
@@ -242,9 +246,9 @@ let timetableCache: {
   tt: Timetable;
 } | null = null;
 
-function buildTimetable(base: ParsedArchiveBase, graph: StopGraph, dayStart: DateTime): Timetable {
-  const dateKey = Number(dayStart.toFormat("yyyyMMdd"));
-  const prevKey = Number(dayStart.minus({ days: 1 }).toFormat("yyyyMMdd"));
+function buildTimetable(base: ParsedArchiveBase, graph: StopGraph, dayStartMs: number): Timetable {
+  const dateKey = Number(formatWarsawDateId(dayStartMs));
+  const prevKey = Number(formatWarsawDateId(shiftWarsawDayStart(dayStartMs, -1)));
   const todaySvc = base.serviceIdsByDate.get(dateKey) ?? new Set<string>();
   const prevSvc = base.serviceIdsByDate.get(prevKey) ?? new Set<string>();
 
@@ -333,7 +337,7 @@ function buildTimetable(base: ParsedArchiveBase, graph: StopGraph, dayStart: Dat
 
   return {
     dateKey,
-    dayStartMs: dayStart.toMillis(),
+    dayStartMs,
     patterns,
     patternsByStop,
     runsByTripId,
@@ -341,12 +345,12 @@ function buildTimetable(base: ParsedArchiveBase, graph: StopGraph, dayStart: Dat
   };
 }
 
-function getTimetable(base: ParsedArchiveBase, graph: StopGraph, dayStart: DateTime): Timetable {
-  const dateKey = Number(dayStart.toFormat("yyyyMMdd"));
+function getTimetable(base: ParsedArchiveBase, graph: StopGraph, dayStartMs: number): Timetable {
+  const dateKey = Number(formatWarsawDateId(dayStartMs));
   if (timetableCache && timetableCache.base === base && timetableCache.dateKey === dateKey) {
     return timetableCache.tt;
   }
-  const tt = buildTimetable(base, graph, dayStart);
+  const tt = buildTimetable(base, graph, dayStartMs);
   timetableCache = { base, dateKey, tt };
   return tt;
 }
@@ -861,10 +865,8 @@ export async function planJourneysFromBase(
 
   const graph = getStopGraph(base);
   const departMs = options.departMs ?? nowMs;
-  const dayStart = DateTime.fromMillis(departMs, {
-    zone: JOURNEY_ZONE,
-  }).startOf("day");
-  const tt = getTimetable(base, graph, dayStart);
+  const dayStartMs = warsawDayStartMs(departMs);
+  const tt = getTimetable(base, graph, dayStartMs);
   const departSec = Math.round((departMs - tt.dayStartMs) / 1000);
   const nowSec = Math.round((nowMs - tt.dayStartMs) / 1000);
 
@@ -916,7 +918,7 @@ export async function planJourneysFromBase(
   // więc GPS z dziś „przykleiłby” dzisiejsze opóźnienie (i pozycję w kursie)
   // do soboty. Dlatego opóźnienia GPS wchodzą wyłącznie do dzisiejszego
   // rozkładu; plan na inny dzień to czysty GTFS.
-  const todayStartMs = DateTime.fromMillis(nowMs, { zone: JOURNEY_ZONE }).startOf("day").toMillis();
+  const todayStartMs = warsawDayStartMs(nowMs);
   const sameDay = tt.dayStartMs === todayStartMs;
   const live = buildLiveAdjust(tt, graph, options.liveBuses, nowSec, sameDay);
   const egressMeters = new Map(egress);

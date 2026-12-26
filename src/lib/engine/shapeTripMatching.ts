@@ -1,4 +1,4 @@
-import { DateTime } from "luxon";
+import { formatWarsawDateId, shiftWarsawDayStart, warsawDayStartMs } from "../core/time";
 import { parseDutyPair } from "../core/text";
 import { forecastNextStop } from "../routeForecast";
 import type { LiveBusVehicle } from "../types";
@@ -44,12 +44,11 @@ export function inferTripFromShape(
     indexes.set(base, index);
   }
   const candidates = index.get(key) ?? [];
-  const ref = DateTime.fromMillis(bus.timestamp, { zone: "Europe/Warsaw" });
+  const refDayStartMs = warsawDayStartMs(bus.timestamp);
   let found: { tripId: string; dayStartMs: number } | null = null;
-  for (const day of [ref.startOf("day"), ref.minus({ days: 1 }).startOf("day")]) {
-    const active = base.serviceIdsByDate.get(Number(day.toFormat("yyyyMMdd")));
+  for (const start of [refDayStartMs, shiftWarsawDayStart(refDayStartMs, -1)]) {
+    const active = base.serviceIdsByDate.get(Number(formatWarsawDateId(start)));
     if (!active?.size) continue;
-    const start = day.toMillis();
     for (const trip of candidates) {
       if (
         !active.has(trip.serviceId) ||

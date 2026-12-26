@@ -1,4 +1,4 @@
-import { DateTime } from "luxon";
+import { warsawDayKey } from "../core/time";
 import { historyApiBase } from "../analyticsHistoryStore";
 import {
   estimateDutyFromPositions,
@@ -8,7 +8,7 @@ import {
 import type { LiveBusVehicle } from "../types";
 
 const signature = (bus: LiveBusVehicle) =>
-  `${bus.routeName.trim().toUpperCase()}|${(bus.rawBrigade ?? bus.brigade).trim()}|${DateTime.fromMillis(bus.timestamp, { zone: "Europe/Warsaw" }).toISODate()}`;
+  `${bus.routeName.trim().toUpperCase()}|${(bus.rawBrigade ?? bus.brigade).trim()}|${warsawDayKey(bus.timestamp)}`;
 
 /**
  * Którym wozom przebieg GPS rozstrzyga brygadę.
@@ -177,7 +177,7 @@ const update = createGpsDutyUpdater(
   async (bus, now) => {
     const base = historyApiBase();
     if (!base) return null;
-    const date = DateTime.fromMillis(bus.timestamp, { zone: "Europe/Warsaw" }).toISODate();
+    const date = warsawDayKey(bus.timestamp);
     if (!date) return null;
     const query = new URLSearchParams({
       vehicle: bus.vehicleId,

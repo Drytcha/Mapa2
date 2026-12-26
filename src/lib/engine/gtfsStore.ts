@@ -1,5 +1,4 @@
 import { inferTripFromShape } from "./shapeTripMatching";
-import { DateTime } from "luxon";
 import {
   emitRuntimeEvent,
   getLatestFleetSnapshot,
@@ -9,7 +8,15 @@ import {
 import { distanceCoords, polylineLengthMeters } from "../core/spatial";
 import { foldStopKey, isPlannerOnlyLine } from "../core/text";
 import { isOnRequestStop } from "../courseStops";
-import { formatWarsawShortDate, minutesToClock, WARSAW_ZONE } from "../core/time";
+import {
+  formatWarsawDateId,
+  formatWarsawShortDate,
+  minutesToClock,
+  parseWarsawDateId,
+  shiftWarsawDayStart,
+  warsawDayStartMs,
+  warsawWeekday,
+} from "../core/time";
 import { formatVehicleNumber } from "../delay";
 import { legendCodeForTrip, legendText, lineLegendNeedsStops } from "../lineLegend";
 import { OFFICIAL_GTFS_PROXY_ENDPOINT, STATIC_PAGES } from "../../config/env";
@@ -91,7 +98,6 @@ const ARCHIVE_KV_KEY = "gtfs_archive_walbrzych_eu_v2";
  */
 const PARSED_KV_KEY = "gtfs_parsed_walbrzych_eu_v1";
 const ARCHIVE_MAX_AGE_MS = 12 * 3600 * 1000;
-const ZONE = WARSAW_ZONE;
 
 /** Oficjalna paleta barw linii komunikacji miejskiej Wałbrzycha. */
 export const WALBRZYCH_ROUTE_COLORS: Readonly<Record<string, string>> = {
@@ -355,14 +361,14 @@ function registerMissingLineSevenDuty(
     }
     if (!dutyTrips.length) continue;
     const dateId = String(dateKey);
-    const midnight = DateTime.fromFormat(dateId, "yyyyLLdd", { zone: ZONE }).startOf("day");
-    if (!midnight.isValid) continue;
+    const midnightMs = parseWarsawDateId(dateId);
+    if (!Number.isFinite(midnightMs)) continue;
     rosters.set(
       dateId,
       dutyTrips.map((trip) => ({
         id: trip.id,
-        startMs: midnight.plus({ minutes: trip.startMinutes }).toMillis(),
-        endMs: midnight.plus({ minutes: trip.endMinutes }).toMillis(),
+        startMs: midnightMs + trip.startMinutes * 60_000,
+        endMs: midnightMs + trip.endMinutes * 60_000,
       })),
     );
   }
@@ -1438,15 +1444,15 @@ let gtfsLinesCache: {
 
 export async function getGtfsLines(): Promise<GtfsLinesPayload> {
   const store = await ensureGtfsSeeded();
-  const now = DateTime.now().setZone(ZONE);
-  const todayKey = Number(now.toFormat("yyyyMMdd"));
+  const nowMs = Date.now();
+  const todayKey = Number(formatWarsawDateId(nowMs));
   // Panel Kursówek woła tę funkcję przy każdym otwarciu; zestawienie liczy
   // filtrację kursów dla każdej linii × typu dnia. Liczymy je raz na daną bazę
   // i datę — nowy rozkład (nowa tożsamość store) albo północ kasują cache.
   if (gtfsLinesCache && gtfsLinesCache.store === store && gtfsLinesCache.todayKey === todayKey) {
     return gtfsLinesCache.payload;
   }
-  const defaultServiceId = serviceForDate(store.base.services, todayKey, now.weekday);
+  const defaultServiceId = serviceForDate(store.base.services, todayKey, warsawWeekday(nowMs));
   const order: Record<string, number> = { weekday: 1, saturday: 2, sunday: 3 };
   const sortedServices = [...store.base.services].sort(
     (a, b) => (order[a.serviceId] ?? 9) - (order[b.serviceId] ?? 9),
@@ -1654,11 +1660,11 @@ export async function getDutyDetail(options: {
   const requestedService = rawService === "all" ? "" : rawService;
   const catalog = await getDutyCatalog({ serviceId: "all" });
 
-  const now = DateTime.now().setZone(ZONE);
+  const nowMs = Date.now();
   const todayService = serviceForDate(
     catalog.services,
-    Number(now.toFormat("yyyyMMdd")),
-    now.weekday,
+    Number(formatWarsawDateId(nowMs)),
+    warsawWeekday(nowMs),
   );
 
   let selected: DutySummary | undefined;
@@ -1910,7 +1916,7 @@ export async function getStopDepartures(options: {
   const fromTime = Number.isFinite(options.fromMs) ? options.fromMs! : Date.now();
   const toTime = boundedWindow ? options.toMs! : Infinity;
   const fromDate = new Date(fromTime);
-  const requestedDate = Number(DateTime.fromJSDate(fromDate, { zone: ZONE }).toFormat("yyyyLLdd"));
+  const requestedDate = Number(formatWarsawDateId(fromDate.getTime()));
   const outsideFeedValidity =
     (store.base.feedStartDate > 0 && requestedDate < store.base.feedStartDate) ||
     (store.base.feedEndDate > 0 && requestedDate > store.base.feedEndDate);
@@ -2004,11 +2010,11 @@ export async function getStopDepartures(options: {
   }
 
   const results: StopDepartureItem[] = [];
-  const baseDt = DateTime.fromJSDate(fromDate, { zone: ZONE });
+  const baseDayStartMs = warsawDayStartMs(fromDate.getTime());
 
   for (const dayOffset of [-1, 0, 1]) {
-    const serviceDay = baseDt.plus({ days: dayOffset }).startOf("day");
-    const dateStr = serviceDay.toFormat("yyyyLLdd");
+    const dayStartMsOffset = shiftWarsawDayStart(baseDayStartMs, dayOffset);
+    const dateStr = formatWarsawDateId(dayStartMsOffset);
     const dateKey = Number(dateStr);
     if (
       (store.base.feedStartDate > 0 && dateKey < store.base.feedStartDate) ||
@@ -2018,7 +2024,7 @@ export async function getStopDepartures(options: {
     const activeServices = store.base.serviceIdsByDate.get(dateKey);
     if (!activeServices?.size) continue;
 
-    const dayStartMs = serviceDay.toMillis();
+    const dayStartMs = dayStartMsOffset;
     const sameDayDateLabel = formatWarsawShortDate(dayStartMs + 12 * 3600_000);
     const nextDayDateLabel = formatWarsawShortDate(dayStartMs + 36 * 3600_000);
     // Official GTFS provides a real block_id for every course. Only reconstruct
@@ -2383,7 +2389,7 @@ export async function getLineRouteGeometry(routeShort: string): Promise<LineRout
   // Paczka zawiera kilka okresów rozkładowych. Geometria linii ma pokazywać
   // trasę z aktualnego rozkładu, a nie sumę kształtów z całej paczki — inaczej
   // linia jechała do przystanku, którego już nie obsługuje (linia 11 → Julianów).
-  const today = Number(DateTime.now().setZone(ZONE).toFormat("yyyyLLdd"));
+  const today = Number(formatWarsawDateId(Date.now()));
   const refDateKey = [...base.serviceIdsByDate.keys()].sort(
     (a, b) => Math.abs(a - today) - Math.abs(b - today) || a - b,
   )[0];
@@ -2525,27 +2531,26 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
     }
   }
   const refMs = firstLive?.scheduledDeparture || bus.timestamp || Date.now();
-  const refDt = DateTime.fromMillis(refMs, { zone: ZONE });
+  const refDayStartMs = warsawDayStartMs(refMs);
   // Handle late-night GTFS trips (>24:00) by checking both current day and previous service day
-  const candidateDays = [refDt.startOf("day"), refDt.minus({ days: 1 }).startOf("day")];
+  const candidateDays = [refDayStartMs, shiftWarsawDayStart(refDayStartMs, -1)];
 
   let matchedTripId: string | null =
     bus.tripId && store.base.rawStopTimesByTrip.has(bus.tripId) ? bus.tripId : null;
-  let matchedDayStartMs = refDt.startOf("day").toMillis();
+  let matchedDayStartMs = refDayStartMs;
   if (matchedTripId && bus.tripServiceDate && /^\d{8}$/.test(bus.tripServiceDate)) {
-    const serviceDay = DateTime.fromFormat(bus.tripServiceDate, "yyyyMMdd", { zone: ZONE });
-    if (serviceDay.isValid) matchedDayStartMs = serviceDay.startOf("day").toMillis();
+    const serviceDayMs = parseWarsawDateId(bus.tripServiceDate);
+    if (Number.isFinite(serviceDayMs)) matchedDayStartMs = serviceDayMs;
   }
 
   let serviceDayResolved = Boolean(bus.tripServiceDate);
   if (matchedTripId && !bus.tripServiceDate && !firstLive) {
     const trip = store.base.rawTripsById.get(matchedTripId);
     const days = trip
-      ? candidateDays.filter((day) => {
-          const start = day.toMillis();
+      ? candidateDays.filter((start) => {
           return (
             store.base.serviceIdsByDate
-              .get(Number(day.toFormat("yyyyMMdd")))
+              .get(Number(formatWarsawDateId(start)))
               ?.has(trip.serviceId) &&
             bus.timestamp >= start + trip.startMinutes * 60_000 - 30 * 60_000 &&
             bus.timestamp <= start + trip.endMinutes * 60_000 + 30 * 60_000
@@ -2553,7 +2558,7 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
         })
       : [];
     if (days.length === 1) {
-      matchedDayStartMs = days[0].toMillis();
+      matchedDayStartMs = days[0];
       serviceDayResolved = true;
     }
   }
@@ -2562,10 +2567,10 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
     const sts = store.base.rawStopTimesByTrip.get(matchedTripId);
     const matchSt = sts?.find((s) => s.stopSequence === firstLive.sequence);
     if (matchSt) {
-      for (const day of candidateDays) {
-        const at = day.toMillis() + matchSt.departureMinutes * 60_000;
+      for (const dayStartMs of candidateDays) {
+        const at = dayStartMs + matchSt.departureMinutes * 60_000;
         if (Math.abs(at - firstLive.scheduledDeparture) <= 120_000) {
-          matchedDayStartMs = day.toMillis();
+          matchedDayStartMs = dayStartMs;
           break;
         }
       }
@@ -2597,11 +2602,10 @@ async function resolveVehicleTrip(bus: LiveBusVehicle): Promise<VehicleTripMatch
 
     let bestScore = -1;
     let ambiguous = false;
-    for (const day of candidateDays) {
+    for (const dayStartMs of candidateDays) {
       if (cachedMatch) break;
-      const dateKey = Number(day.toFormat("yyyyMMdd"));
+      const dateKey = Number(formatWarsawDateId(dayStartMs));
       const activeServices = store.base.serviceIdsByDate.get(dateKey);
-      const dayStartMs = day.toMillis();
       const targetMin = Math.round((firstLive.scheduledDeparture - dayStartMs) / 60_000);
       if (targetMin < 0 || targetMin > 30 * 60) continue;
 
@@ -2824,9 +2828,7 @@ export async function getVehicleTripDuty(bus: LiveBusVehicle): Promise<VehicleTr
   const store = await ensureGtfsSeeded();
   const trip = store.base.rawTripsById.get(match.tripId);
   if (!trip) return null;
-  const dateKey = Number(
-    DateTime.fromMillis(match.dayStartMs, { zone: ZONE }).toFormat("yyyyMMdd"),
-  );
+  const dateKey = Number(formatWarsawDateId(match.dayStartMs));
   if (!store.base.serviceIdsByDate.get(dateKey)?.has(trip.serviceId)) return null;
   return {
     estimated: Boolean(match.estimated),
@@ -2868,16 +2870,15 @@ function inferScheduledTrip(
     scheduleDutyIndex.set(base, index);
   }
   const candidates = index.get(`${duty}|${line}`) ?? [];
-  const ref = DateTime.fromMillis(bus.timestamp, { zone: ZONE });
+  const refDayStartMs = warsawDayStartMs(bus.timestamp);
   const delay = Number.isFinite(bus.delaySeconds)
     ? Math.max(-1200, Math.min(1200, bus.delaySeconds))
     : 0;
   const plannedMs = bus.timestamp - delay * 1000;
   const matches = new Map<string, { tripId: string; dayStartMs: number; destination: string }>();
-  for (const day of [ref.startOf("day"), ref.minus({ days: 1 }).startOf("day")]) {
-    const services = base.serviceIdsByDate.get(Number(day.toFormat("yyyyMMdd")));
+  for (const start of [refDayStartMs, shiftWarsawDayStart(refDayStartMs, -1)]) {
+    const services = base.serviceIdsByDate.get(Number(formatWarsawDateId(start)));
     if (!services?.size) continue;
-    const start = day.toMillis();
     for (const trip of candidates) {
       if (!services.has(trip.serviceId)) continue;
       // Niewielki margines obejmuje dojazd i odjazd z pętli, nie cały postój.
@@ -2935,10 +2936,14 @@ export function inferScheduledLayover(
   )
     return null;
   const duty = normalizeDutyCode(bus.dutyCode).toUpperCase();
-  const ref = DateTime.fromMillis(nowMs, { zone: ZONE }).startOf("day");
+  const refDayStartMs = warsawDayStartMs(nowMs);
   const trips: Array<{ trip: RawTripDetail; start: number; end: number }> = [];
-  for (const day of [ref.minus({ days: 1 }), ref, ref.plus({ days: 1 })]) {
-    const active = base.serviceIdsByDate.get(Number(day.toFormat("yyyyMMdd")));
+  for (const dayStartMs of [
+    shiftWarsawDayStart(refDayStartMs, -1),
+    refDayStartMs,
+    shiftWarsawDayStart(refDayStartMs, 1),
+  ]) {
+    const active = base.serviceIdsByDate.get(Number(formatWarsawDateId(dayStartMs)));
     if (!active?.size) continue;
     for (const trip of base.rawTrips) {
       if (
@@ -2947,8 +2952,8 @@ export function inferScheduledLayover(
         !active.has(trip.serviceId)
       )
         continue;
-      const start = day.toMillis() + trip.startMinutes * 60_000;
-      const end = day.toMillis() + trip.endMinutes * 60_000;
+      const start = dayStartMs + trip.startMinutes * 60_000;
+      const end = dayStartMs + trip.endMinutes * 60_000;
       if (start <= nowMs + 120 * 60_000 && end >= nowMs - 120 * 60_000)
         trips.push({ trip, start, end });
     }
@@ -3028,8 +3033,9 @@ export function findTerminalDeparture(
       normalizeDutyCode(bus.dutyCode).toUpperCase()
   )
     return null;
-  const serviceDate = DateTime.fromMillis(current.dayStartMs, { zone: ZONE });
-  if (!base.serviceIdsByDate.get(Number(serviceDate.toFormat("yyyyMMdd")))?.has(trip.serviceId))
+  if (
+    !base.serviceIdsByDate.get(Number(formatWarsawDateId(current.dayStartMs)))?.has(trip.serviceId)
+  )
     return null;
   const terminal = stopPointFor(base, trip.lastStopId);
   if (
@@ -3038,10 +3044,14 @@ export function findTerminalDeparture(
     nowMs < current.dayStartMs + trip.endMinutes * 60_000 - 120_000
   )
     return null;
-  const ref = DateTime.fromMillis(nowMs, { zone: ZONE }).startOf("day");
+  const refDayStartMs = warsawDayStartMs(nowMs);
   const candidates: Array<{ atMs: number; line: string; tripId: string; stopId: string }> = [];
-  for (const day of [ref.minus({ days: 1 }), ref, ref.plus({ days: 1 })]) {
-    const services = base.serviceIdsByDate.get(Number(day.toFormat("yyyyMMdd")));
+  for (const dayStartMs of [
+    shiftWarsawDayStart(refDayStartMs, -1),
+    refDayStartMs,
+    shiftWarsawDayStart(refDayStartMs, 1),
+  ]) {
+    const services = base.serviceIdsByDate.get(Number(formatWarsawDateId(dayStartMs)));
     if (!services?.size) continue;
     for (const next of base.rawTrips) {
       if (
@@ -3051,7 +3061,7 @@ export function findTerminalDeparture(
           normalizeDutyCode(bus.dutyCode).toUpperCase()
       )
         continue;
-      const atMs = day.toMillis() + next.startMinutes * 60_000;
+      const atMs = dayStartMs + next.startMinutes * 60_000;
       if (atMs <= nowMs || atMs > nowMs + 120 * 60_000) continue;
       candidates.push({
         atMs,
@@ -3178,9 +3188,7 @@ export async function getVehicleTripStops(bus: LiveBusVehicle): Promise<{
   const trip = store.base.rawTripsById.get(match.tripId);
   const coords = match.stops.map((st) => stopPointFor(store.base, st.stopId));
   const rawShape = trip?.shapeId ? store.base.shapesById.get(trip.shapeId) : undefined;
-  const serviceDate = Number(
-    DateTime.fromMillis(match.dayStartMs, { zone: ZONE }).toFormat("yyyyMMdd"),
-  );
+  const serviceDate = Number(formatWarsawDateId(match.dayStartMs));
   const activeService = trip && store.base.serviceIdsByDate.get(serviceDate)?.has(trip.serviceId);
   const hasServiceDayEvidence = match.estimated || match.serviceDayResolved || Boolean(fallback[0]);
   const forecastGeometry =
@@ -3354,8 +3362,8 @@ export async function getCoursePreview(
   dateId: string,
 ): Promise<CoursePreview | null> {
   if (!/^\d{8}$/.test(dateId)) return null;
-  const serviceDay = DateTime.fromFormat(dateId, "yyyyLLdd", { zone: ZONE });
-  if (!serviceDay.isValid) return null;
+  const serviceDayMs = parseWarsawDateId(dateId);
+  if (!Number.isFinite(serviceDayMs)) return null;
 
   const store = await seededWithShapes();
   const trip = store.base.rawTripsById.get(tripId);
@@ -3363,7 +3371,7 @@ export async function getCoursePreview(
     return null;
   }
 
-  const dayStartMs = serviceDay.startOf("day").toMillis();
+  const dayStartMs = serviceDayMs;
   const stops: CoursePreviewStop[] = [];
   for (const st of store.base.rawStopTimesByTrip.get(tripId) ?? []) {
     const stop = stopPointFor(store.base, st.stopId);
@@ -3459,9 +3467,9 @@ export async function getTripsProgressProfiles(
 ): Promise<Map<string, TripProgressProfile>> {
   const out = new Map<string, TripProgressProfile>();
   if (!tripIds.length || !/^\d{8}$/.test(dateId)) return out;
-  const serviceDay = DateTime.fromFormat(dateId, "yyyyLLdd", { zone: ZONE });
-  if (!serviceDay.isValid) return out;
-  const dayStartMs = serviceDay.startOf("day").toMillis();
+  const serviceDayMs = parseWarsawDateId(dateId);
+  if (!Number.isFinite(serviceDayMs)) return out;
+  const dayStartMs = serviceDayMs;
 
   const store = await seededWithShapes();
   const lengths = geometry === "active" ? await getTripLengthMap() : null;

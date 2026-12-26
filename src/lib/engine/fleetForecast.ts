@@ -327,6 +327,7 @@ const update = createFleetForecastUpdater(
   async (bus) => {
     const { getVehicleTripStops, getTerminalDeparture, getScheduledLayovers } =
       await import("./gtfsStore");
+
     const sourceStart =
       bus.upcomingStops[0]?.sequence === 0
         ? (await import("./officialStops"))

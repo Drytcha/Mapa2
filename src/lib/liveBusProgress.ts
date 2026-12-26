@@ -10,8 +10,7 @@ import {
 } from "./delay";
 import type { VehicleTripStop } from "./engine/gtfsStore";
 import { legendCodeForTrip, legendText } from "./lineLegend";
-import { DateTime } from "luxon";
-import { formatWarsawClock, WARSAW_ZONE } from "./core/time";
+import { formatWarsawClock, formatWarsawDateId } from "./core/time";
 
 /**
  * Przebieg kursu wybranego autobusu (wzór: myBus 3.0, ekran „Pojazdy na żywo”
@@ -195,7 +194,7 @@ export const TRIP_LEGEND: Array<{ label: string; style: DelayStyle }> = [
 
 /** Dzień obsługi kursu (YYYYMMDD) dla znacznika czasu GPS lub startu kursu. */
 export function serviceDateId(ms: number): string {
-  return DateTime.fromMillis(ms, { zone: WARSAW_ZONE }).toFormat("yyyyMMdd");
+  return formatWarsawDateId(ms);
 }
 
 /**

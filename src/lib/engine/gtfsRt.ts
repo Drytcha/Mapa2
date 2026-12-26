@@ -18,10 +18,9 @@ import {
   registerFleetFetcher,
 } from "@/lib/core/runtimeHub";
 import type { LiveBusVehicle, LiveTrafficSummary } from "@/lib/types";
-import { DateTime } from "luxon";
+import { parseWarsawDateId } from "../core/time";
 import { reportDiagnostic } from "../core/diagnostics";
 import {
-  DUTY_VERIFICATION_ZONE,
   assignTripFallbackDuties,
   ensureDutyRosters,
   getDutyRosterRevision,
@@ -209,10 +208,10 @@ function rtTripStartMs(trip: RtVehicleTrip | undefined): number | null {
   if (!trip || !/^\d{8}$/.test(trip.startDate)) return null;
   const match = trip.startTime.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
   if (!match) return null;
-  const day = DateTime.fromFormat(trip.startDate, "yyyyLLdd", { zone: DUTY_VERIFICATION_ZONE });
-  if (!day.isValid) return null;
+  const dayStartMs = parseWarsawDateId(trip.startDate);
+  if (!Number.isFinite(dayStartMs)) return null;
   const seconds = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3] ?? 0);
-  return day.startOf("day").toMillis() + seconds * 1000;
+  return dayStartMs + seconds * 1000;
 }
 
 interface RawZbiorkomPosition {

@@ -98,7 +98,8 @@
     "test:brigade-inference": "tsx scripts/test-brigade-inference.ts",
     "test:utils-config": "tsx scripts/test-utils-class-merge.ts",
     "test:startup-prefetch": "tsx scripts/test-startup-prefetch.ts",
-    "test:lazy-overlays": "tsx scripts/test-lazy-overlays.ts"
+    "test:lazy-overlays": "tsx scripts/test-lazy-overlays.ts",
+    "check:bundle": "node scripts/check-bundle-budget.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -111,7 +112,6 @@
     "jspdf": "^4.2.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.75.0",
-    "luxon": "^3.7.2",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "zustand": "^5.1.0"
@@ -120,7 +120,6 @@
     "@eslint/js": "^9.39.5",
     "@tailwindcss/vite": "4.1.17",
     "@types/leaflet": "^1.9.22",
-    "@types/luxon": "^3.7.6",
     "@types/node": "22.19.17",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",

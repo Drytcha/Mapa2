@@ -58,7 +58,7 @@ import { formatDistance, formatDuration, formatDurationShort } from "@/lib/geo";
 import { dedupeLines, filterLinesForRole, formatDutyCode, isSameDutyLine } from "@/lib/core/text";
 import { cn } from "@/utils/cn";
 import { OPERATOR_STYLES } from "@/lib/transit";
-import { onRuntimeEvent } from "@/lib/core/runtimeHub";
+import { onRuntimeEvent, subscribeSharedClock } from "@/lib/core/runtimeHub";
 import BusSearch from "./BusSearch";
 import {
   type DelayTone,
@@ -839,10 +839,11 @@ export function LiveBusCard({
     };
     setTerminalDeparture(null);
     refresh();
-    const timer = window.setInterval(refresh, 10_000);
+    // Wspólny zegar: pomija ticki w tle i współdzieli jeden timer z innymi panelami.
+    const unsubscribe = subscribeSharedClock(10_000, refresh);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      unsubscribe();
     };
   }, [bus]);
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, BusFront } from "lucide-react";
 import TripStopTimeline from "./TripStopTimeline";
+import { ensureGtfsSeeded } from "@/lib/engine/gtfsStore";
 import VehiclePositionReplay from "./VehiclePositionReplay";
 import {
   loadStopObservations,
@@ -115,7 +116,7 @@ export default function VehicleHistory({
       vehicle: selectedTrip.vehicleId,
     });
     void Promise.allSettled([
-      import("@/lib/engine/gtfsStore").then(({ ensureGtfsSeeded }) => ensureGtfsSeeded()),
+      ensureGtfsSeeded(),
       observationRequest,
       loadVehiclePositions(selectedTrip.vehicleId, selectedTrip.dateId),
       visitRequest,

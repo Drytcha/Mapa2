@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import React from "react";
-import { DateTime } from "luxon";
+import { parseWarsawDateId } from "../src/lib/core/time";
 import { renderToStaticMarkup } from "react-dom/server";
 import DutyMileageCalculator from "../src/components/DutyMileageCalculator";
 import MapInfoSidebar from "../src/components/MapInfoSidebar";
 import { PlanistLoginDialog } from "../src/components/Modals";
 import { summariseBrigade } from "../src/lib/brigadeMetrics";
-import { WARSAW_ZONE } from "../src/lib/core/time";
 import {
   calculateDutyWindowMileage,
   parseDutyWindowClock,
@@ -26,11 +25,7 @@ assert.equal(parseDutyWindowClock("99:00"), null);
 assert.equal(parseDutyWindowClock("12:60"), null);
 
 const DATE_ID = "20261201";
-const dayStartMs = DateTime.fromFormat(DATE_ID, "yyyyLLdd", {
-  zone: WARSAW_ZONE,
-})
-  .startOf("day")
-  .toMillis();
+const dayStartMs = parseWarsawDateId(DATE_ID);
 
 const minToMs = (minutes: number) => dayStartMs + minutes * 60_000;
 

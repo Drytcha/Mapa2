@@ -322,7 +322,7 @@ export default defineConfig({
   optimizeDeps: {
     // jsPDF jest ładowany dopiero przy eksporcie PDF; niech esbuild przygotuje
     // go z wyprzedzeniem, żeby pierwszy eksport nie czekał na analizę paczki.
-    include: ["jspdf", "leaflet", "luxon", "fflate"],
+    include: ["jspdf", "leaflet", "fflate"],
   },
   build: useSingleFile
     ? undefined
@@ -394,11 +394,14 @@ export default defineConfig({
               if (id.includes("/leaflet/")) {
                 return "vendor-leaflet";
               }
+              // fflate współdzielą parsowanie GTFS (wątek główny + Worker)
+              // i leniwe moduły archiwum; bez osobnego chunku Rollup trzymał
+              // jego kopie w kilku chunkach naraz.
+              if (id.includes("/fflate/")) {
+                return "vendor-zip";
+              }
               if (id.includes("/jspdf/")) {
                 return "vendor-pdf";
-              }
-              if (id.includes("/luxon/")) {
-                return "vendor-luxon";
               }
               return undefined;
             },
