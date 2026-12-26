@@ -10,6 +10,7 @@ import {
 import { hasUsableDelay } from "../core/delayQuality";
 import { fetchWithRetry } from "@/lib/core/fetchRetry";
 import { fetchOdtPositions } from "./odtPositions";
+import { fetchMybusPositionsViaWorker } from "./mybusWorkerClient";
 import {
   FLEET_POLL_INTERVAL_MS,
   emitRuntimeEvent,
@@ -41,6 +42,7 @@ const ZBIORKOM_GTFS_RT_URL =
 
 const ZBIORKOM_SOURCE = "api.zbiorkom.live (MZUK / ŚKA Wałbrzych)";
 const ODT_SOURCE = "api.odt.org.pl (MZUK / ŚKA Wałbrzych)";
+const MYBUS_SOURCE = "MYBUS (rozklad.walbrzych.eu przez Worker API)";
 
 export type { LiveBusVehicle, LiveTrafficSummary };
 export { resolveWalbrzychOperator };
@@ -324,7 +326,24 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
           source = ODT_SOURCE;
         }
       } catch {
-        /* Drugie źródło też martwe — zostajemy przy pustej flocie. */
+        /* Drugie źródło też martwe — próbujemy trzecie źródło poniżej. */
+      }
+    }
+    /*
+     * Trzecie źródło: MYBUS (aplikacja myBus online, serwis operatora
+     * Wałbrzycha). Przeglądarka nie może go pytać wprost (HTTP bez CORS),
+     * więc pozycje pobiera Worker (`/api/mybus/vehicles`). Sięgamy po nie
+     * tylko, gdy zbiorkom i ODT milczą — to źródło awaryjne, nie konkurent.
+     */
+    if (!rawPositions.length) {
+      try {
+        const mybusPositions = await fetchMybusPositionsViaWorker();
+        if (mybusPositions.length) {
+          rawPositions = mybusPositions;
+          source = MYBUS_SOURCE;
+        }
+      } catch {
+        /* Trzecie źródło też martwe — zostajemy przy pustej flocie. */
       }
     }
 

@@ -1,5 +1,6 @@
 import { validPath } from "../src/lib/routeDrag";
 import { fetchOdtPositions } from "../src/lib/engine/odtPositions";
+import { fetchMybusPositions } from "../src/lib/engine/mybusPositions";
 import { sanitizeVariantPaths, type VariantBranchPath } from "../src/lib/sometimesRouteSegments";
 import { validLine, type PrivateLine } from "../src/lib/privateLine";
 import { majorUpdate } from "../src/config/majorUpdate";
@@ -1111,6 +1112,16 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
       allPositions = await fetchOdtPositions();
     } catch (error) {
       console.error("cron: odczyt pozycji ODT nie powiódł się", error);
+    }
+  }
+  // ODT też pusty/martwy → trzecie źródło: MYBUS (serwis operatora Wałbrzycha
+  // używany przez aplikację myBus online; protokół w `mybusPositions.ts`).
+  if (!allPositions.length) {
+    try {
+      allPositions = await fetchMybusPositions();
+      if (allPositions.length) console.log(`cron: pozycji z MYBUS ${allPositions.length}`);
+    } catch (error) {
+      console.error("cron: odczyt pozycji MYBUS nie powiódł się", error);
     }
   }
   const nowMs = Date.now();
@@ -2439,6 +2450,34 @@ export default {
 
     if (request.method === "OPTIONS" && url.pathname.startsWith("/api/history")) {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+    /*
+     * Pozycje pojazdów z MYBUS (aplikacja myBus online) pobierane po stronie
+     * serwera: serwis operatora jest HTTP i bez CORS, więc przeglądarka
+     * (GitHub Pages) nie może pytać go wprost. Frontend woła ten endpoint
+     * tylko jako trzecie źródło awaryjne, gdy zbiorkom i ODT milczą;
+     * kolektor historii używa tego samego pobrania wprost, bez HTTP.
+     */
+    if (url.pathname === "/api/mybus/vehicles") {
+      if (request.method === "OPTIONS") {
+        return new Response(null, { status: 204, headers: CORS_HEADERS });
+      }
+      if (request.method !== "GET") return jsonError(405, "Method not allowed");
+      try {
+        const vehicles = await fetchMybusPositions();
+        return Response.json(
+          {
+            ok: true,
+            fetchedAt: Date.now(),
+            source: "MYBUS (rozklad.walbrzych.eu)",
+            vehicles,
+          },
+          { headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } },
+        );
+      } catch (error) {
+        console.error("mybus: pobranie pozycji nie powiodło się", error);
+        return jsonError(503, "Pozycje MYBUS są niedostępne");
+      }
     }
 
     if (url.pathname === "/api/new-routes/private")
