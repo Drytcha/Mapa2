@@ -40,28 +40,30 @@ jobs:
         uses: actions/checkout@v5
 
       # PROBE TYMCZASOWY (do usunięcia): żywa próba pobrania pozycji z MYBUS
-      # z runnera GitHub (sandbox agenta nie ma wyjścia do hosta operatora).
+      # z runnera GitHub; wyniki jako adnotacje (logi stepów są niedostępne
+      # z sandboxa agenta).
       - name: Probe MYBUS (PingService + GetVehicles)
         if: github.event_name == 'workflow_dispatch'
         continue-on-error: true
         shell: bash
         run: |
           set -uo pipefail
+          ann() { echo "::warning title=MYBUS $1::$2"; }
           base="http://rozklad.walbrzych.eu/myBusServices/SchedulesService.svc"
-          echo "== PingService (Age: 436)"
-          curl -sS -m 20 -A "myBusOnline" -H "Age: 436" -w "\nHTTP %{http_code} bajtow %{size_download}\n" "$base/PingService" -o /tmp/ping.xml || echo "curl ping rc=$?"
-          cat /tmp/ping.xml 2>/dev/null || true
-          echo
+          ping_code=$(curl -sS -m 20 -A "myBusOnline" -H "Age: 436" -o /tmp/ping.xml -w "%{http_code}" "$base/PingService" 2>/tmp/ping.err) || ann "ping" "curl rc=$? blad: $(cat /tmp/ping.err)"
+          ann "ping" "HTTP $ping_code body: $(head -c 120 /tmp/ping.xml 2>/dev/null)"
           token=$(sed -n 's/.*<int>\([0-9]*\)<\/int>.*/\1/p' /tmp/ping.xml 2>/dev/null | head -1)
-          echo "token=$token"
           age=$(( ${token:-60} + 376 ))
-          echo "== GetVehicles (Age: $age)"
-          curl -sS -m 30 -A "myBusOnline" -H "Age: $age" -w "\nHTTP %{http_code} bajtow %{size_download}\n" "$base/GetVehicles?cNbLst=&cIdLst=&cRouteLst=&cTrackLst=&cDirLst=&cKrsLst=" -o /tmp/vehicles.xml || echo "curl vehicles rc=$?"
-          echo "liczba wozow: $(grep -o '<V ' /tmp/vehicles.xml 2>/dev/null | wc -l)"
-          echo "== poczatek odpowiedzi"
-          head -c 1500 /tmp/vehicles.xml 2>/dev/null || true
-          echo
-
+          ann "token" "token=$token Age=$age"
+          veh_code=$(curl -sS -m 30 -A "myBusOnline" -H "Age: $age" -o /tmp/vehicles.xml -w "%{http_code}" "$base/GetVehicles?cNbLst=&cIdLst=&cRouteLst=&cTrackLst=&cDirLst=&cKrsLst=" 2>/tmp/veh.err) || ann "vehicles" "curl rc=$? blad: $(cat /tmp/veh.err)"
+          count=$(grep -o '<V ' /tmp/vehicles.xml 2>/dev/null | wc -l | tr -d ' ')
+          size=$(wc -c < /tmp/vehicles.xml 2>/dev/null || echo 0)
+          ann "vehicles" "HTTP $veh_code bajtow $size wozow $count"
+          first=$(grep -o '<V [^>]*>' /tmp/vehicles.xml 2>/dev/null | head -1)
+          ann "sample1" "$first"
+          second=$(grep -o '<V [^>]*>' /tmp/vehicles.xml 2>/dev/null | sed -n '2p')
+          ann "sample2" "$second"
+          true
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
