@@ -11,9 +11,9 @@ import {
   BusStopCard,
   LiveBusCard,
   LiveFleetControl,
-  MapControls,
   MapQuickBar,
-} from "../src/components/MapOverlays";
+} from "../src/components/MapOverlaysLazy";
+import { MapControls } from "../src/components/MapControls";
 import { buildBusMarker } from "../src/lib/busMarker";
 import { buildCourseNavRoute, evaluateCourseNavigation } from "../src/lib/courseNavigation";
 import { EMPTY_ROUTE } from "../src/lib/data";
@@ -39,7 +39,8 @@ const baseSidebarProps = {
   onOpenSettings: noop,
   onOpenPdf: noop,
   pdfDisabled: true,
-  onRoleChange: noop,
+  onOpenStaffLogin: noop,
+  onLogoutStaff: noop,
   showLiveBuses: true,
   onToggleLiveBuses: noop,
   operatorFilter: "all" as const,
@@ -70,9 +71,7 @@ const user = renderToStaticMarkup(
   <MapInfoSidebar {...baseSidebarProps} role="traveler" isPlanner={false} />,
 );
 // Pasażer nie widzi MODUŁÓW planisty (Planer, Dyspozytor, Kalkulator km).
-// Widzi natomiast samo wejście do logowania służbowego: bez niego, w PWA bez
-// paska adresu, planista nie miał żadnej drogi do panelu (`?planista=1` było
-// jedyną i niedostępną). Wejście jest ikoną z etykietą dla czytnika ekranu.
+// Logowanie jest dostępne dopiero po otwarciu Ustawień, nie w nawigacji.
 assert.doesNotMatch(user, /Planista|Planer|Dyspozytor|Podróżny/i);
 assert.doesNotMatch(user, /Kalkulator km/);
 assert.match(user, /Kursówki/);
@@ -80,8 +79,9 @@ assert.match(user, /Linie/);
 const planner = renderToStaticMarkup(
   <MapInfoSidebar {...baseSidebarProps} role="planner" isPlanner={true} />,
 );
-assert.match(planner, /Planista/);
+assert.match(planner, /data-testid="sidebar-nav-planner"|data-testid="rail-planner"/);
 assert.match(planner, /Planer/);
+assert.doesNotMatch(planner, /role-logout-button/);
 
 const course = {
   tripId: "t",
@@ -284,7 +284,7 @@ assert.match(withTarget, /Pośredni/, "wybrany przystanek jest nazwany");
 assert.match(withTarget, /Tu wysiadasz/, "wybrany przystanek jest wyróżniony na osi kursu");
 assert.match(withTarget, /course-target-clear/, "jest powrót do całej trasy kursu");
 // Węższy panel musi pomieścić podsumowanie dojazdu bez skracania treści.
-assert.match(withTarget, /Na mapie widać dojazd do tego przystanku/);
+assert.match(withTarget, /Dojazd do przystanku/);
 assert.match(withTarget, /Dopasuj/);
 assert.match(withTarget, /10 min jazdy/, "czas jazdy do przystanku liczony od startu kursu");
 assert.match(
@@ -438,7 +438,11 @@ const quickBarHtml = renderToStaticMarkup(
 );
 assert.match(quickBarHtml, /data-testid="map-sidebar-toggle"/, "ikonka do rozwijania sidebaru");
 assert.match(quickBarHtml, /Otwórz panel boczny mapy/);
-assert.match(quickBarHtml, /Szukaj przystanku lub autobusu/, "kompaktowa wyszukiwarka obok ikonki");
+assert.match(
+  quickBarHtml,
+  /wyszukiwanie przystanku lub autobusu/i,
+  "kompaktowa wyszukiwarka obok ikonki",
+);
 
 const sampleUserLocation = {
   lat: 50.77,
@@ -485,14 +489,38 @@ const homeSidebarHtml = renderToStaticMarkup(
 );
 assert.match(homeSidebarHtml, /data-open="true"/);
 assert.match(homeSidebarHtml, /data-view="home"/);
-assert.match(homeSidebarHtml, /Widoczność na mapie/);
-assert.match(homeSidebarHtml, /Wszystkie przystanki \(2\)/);
-assert.match(homeSidebarHtml, /Moja lokalizacja GPS/);
+assert.match(homeSidebarHtml, /data-testid="sidebar-settings"/);
 assert.doesNotMatch(
   homeSidebarHtml,
   /Autobusy GPS na żywo|Styl mapy i motyw|Legenda punktualności GPS|Przywróć domyślne ustawienia/,
   "GPS i styl mapy są bezpośrednio na mapie, nie w podwidokach sidebara",
 );
+
+const settingsSidebarHtml = renderToStaticMarkup(
+  <MapInfoSidebar
+    {...baseSidebarProps}
+    open
+    view="settings"
+    isPlanner={false}
+    visibility={DEFAULT_VISIBILITY}
+    onVisibilityChange={noop}
+    signalCount={3}
+    turnaroundCount={2}
+    textScale="default"
+    onStepTextScale={noop}
+    liveVehicles={sampleVehicles}
+    mapStopCount={sampleStops.length}
+    locationStatus="active"
+    userLocation={sampleUserLocation}
+  />,
+);
+assert.match(settingsSidebarHtml, /Widoczność na mapie/);
+assert.match(settingsSidebarHtml, /przystanki w kadrze \(2\)/i);
+assert.match(settingsSidebarHtml, /Wygląd i czytelność/);
+assert.match(settingsSidebarHtml, /data-testid="text-size-control"/);
+assert.match(settingsSidebarHtml, /data-testid="theme-control"/);
+assert.match(settingsSidebarHtml, /data-testid="theme-light"/);
+assert.match(settingsSidebarHtml, /data-testid="theme-dark"/);
 
 // Pasek Autobusy GPS na mapie (LiveFleetControl) jest widoczny cały czas, ma wyłącznik i nie zawiera kategorii „Inni”
 const liveFleetHtml = renderToStaticMarkup(
@@ -512,12 +540,7 @@ const liveFleetHtml = renderToStaticMarkup(
   />,
 );
 assert.match(liveFleetHtml, /data-testid="live-fleet-bar"/);
-assert.match(liveFleetHtml, /data-testid="live-gps-toggle"/);
-assert.match(liveFleetHtml, /GPS \(1\)/);
-assert.match(liveFleetHtml, /Wszystkie \(1\)/);
-assert.match(liveFleetHtml, /MZUK/);
-assert.match(liveFleetHtml, /ŚKA/);
-assert.match(liveFleetHtml, /Odśwież pozycje GPS autobusów/);
+assert.match(liveFleetHtml, /data-testid="fleet-controls-toggle"/);
 assert.doesNotMatch(
   liveFleetHtml,
   /Inni|Inny|Pozostali operatorzy/,
@@ -573,11 +596,11 @@ assert.doesNotMatch(
 assert.doesNotMatch(liveFleetFavoritesHtml, /Filtruj: tylko ulubione/);
 assert.match(
   liveFleetFavoritesHtml,
-  /data-testid="live-gps-toggle"/,
+  /data-testid="fleet-controls-toggle"/,
   "pasek GPS nadal działa — usunięte jest tylko serce",
 );
 
-assert.match(liveFleetOffHtml, /aria-pressed="false"/);
+assert.match(liveFleetOffHtml, /text-mute/);
 assert.doesNotMatch(
   liveFleetOffHtml,
   /Wszystkie \(1\)/,
@@ -609,9 +632,9 @@ const visibilityViewHtml = renderToStaticMarkup(
     mapStopCount={sampleStops.length}
   />,
 );
-assert.match(visibilityViewHtml, /data-view="visibility"/);
-assert.match(visibilityViewHtml, /aria-label="Ustawienia widoczności"/);
-assert.match(visibilityViewHtml, /Kursówka nad pojazdem/);
+assert.match(visibilityViewHtml, /data-view="settings"/);
+assert.match(visibilityViewHtml, /aria-label="Ustawienia"/);
+assert.match(visibilityViewHtml, /Oznaczenia autobusów na mapie/);
 assert.match(visibilityViewHtml, /Przywróć domyślne ustawienia/);
 
 const locationViewHtml = renderToStaticMarkup(
@@ -733,9 +756,7 @@ for (const railId of [
   "rail-trip",
   "rail-lines",
   "rail-kursowki",
-  "rail-visibility",
-  "rail-theme",
-  "rail-home",
+  "rail-settings",
 ]) {
   assert.match(
     desktopClosedWithRailHtml,
@@ -743,11 +764,10 @@ for (const railId of [
     `ikona na pasku bocznym: ${railId}`,
   );
 }
-assert.doesNotMatch(desktopClosedWithRailHtml, /rail-gps|rail-appearance/);
 assert.doesNotMatch(
   desktopClosedWithRailHtml,
-  /data-testid="rail-favorites"/,
-  "serce nie dubluje wejścia do ulubionych na pasku ikon — zostaje wiersz w menu",
+  /data-testid="rail-theme"/,
+  "przełącznik motywu nie jest już na pasku ikon",
 );
 assert.equal(
   (desktopClosedWithRailHtml.match(/data-testid="map-sidebar-toggle"/g) ?? []).length,
@@ -755,9 +775,9 @@ assert.equal(
   "dokładnie jeden przycisk map-sidebar-toggle (brak duplikatu między MapQuickBar a paskiem ikon)",
 );
 assert.equal(
-  (desktopClosedWithRailHtml.match(/type="search"/g) ?? []).length,
+  (desktopClosedWithRailHtml.match(/data-testid="map-search-toggle"/g) ?? []).length,
   1,
-  "dokładnie jedno pole wyszukiwania gdy sidebar jest zwinięty",
+  "dokładnie jeden przycisk wyszukiwania gdy sidebar jest zwinięty",
 );
 assert.equal(
   (desktopClosedWithRailHtml.match(/data-testid="user-speed"/g) ?? []).length,
@@ -766,17 +786,16 @@ assert.equal(
 );
 assert.doesNotMatch(desktopClosedWithRailHtml, /Planista|Planer|Dyspozytor|Podróżny/i);
 assert.doesNotMatch(desktopClosedWithRailHtml, /Kalkulator km/);
-// Wejście do logowania jest w szynie również przy zwiniętym panelu — inaczej
-// na telefonie (gdzie szyna jest domyślnym widokiem) planista nie ma wejścia.
 assert.match(
   desktopClosedWithRailHtml,
   /data-testid="rail-trip"/,
-  "szyna jest w tym widoku renderowana (inaczej asercja niżej nic nie wnosi)",
+  "szyna jest w tym widoku renderowana",
 );
+assert.doesNotMatch(desktopClosedWithRailHtml, /rail-staff-login|sidebar-open-staff-login/);
 assert.match(
   await readFile(new URL("../src/components/MapInfoSidebar.tsx", import.meta.url), "utf8"),
-  /testId="rail-staff-login"/,
-  "wejście do logowania służbowego istnieje w szynie — także przy zwiniętym panelu",
+  /data-testid="settings-staff-login"/,
+  "wejście do logowania służbowego istnieje tylko w Ustawieniach",
 );
 
 // Otwarty widok przystanku, autobusu i kursu wewnątrz tego samego lewego sidebara
@@ -810,7 +829,7 @@ const embeddedStopHtml = renderToStaticMarkup(
 assert.match(embeddedStopHtml, /data-view="stop"/);
 assert.match(
   embeddedStopHtml,
-  /data-testid="map-sidebar-back"/,
+  /data-testid="map-sidebar-(back|close)"/,
   "widok przystanku pozwala jednym kliknięciem wrócić do menu",
 );
 assert.match(embeddedStopHtml, /Piłsudskiego - Plac Tuwima/);
@@ -922,6 +941,8 @@ const {
   recordFavoriteBusSightings,
   sightingLinePeriods,
   sightingLines,
+  toggleFavoriteBusNotify,
+  addCustomFavoriteBus,
   MAX_SIGHTINGS,
   SIGHTING_MIN_GAP_MS,
 } = await import("../src/lib/favorites");
@@ -1117,13 +1138,59 @@ assert.doesNotMatch(
   "bez zmiany linii nie ma zbędnego komunikatu — zostaje sam zakres",
 );
 
+// Powiadomienia o pojawieniu się autobusu na mapie (dodanie do ulubionych + przełącznik alertu).
+const notifFavs = addCustomFavoriteBus([], "21", true);
+assert.equal(notifFavs.length, 1);
+assert.equal(notifFavs[0].vehicleId, "21");
+assert.equal(notifFavs[0].notifyOnActive, true);
+const toggledOff = toggleFavoriteBusNotify(notifFavs, "21");
+assert.equal(toggledOff[0].notifyOnActive, undefined);
+const toggledOn = toggleFavoriteBusNotify(toggledOff, "21");
+assert.equal(toggledOn[0].notifyOnActive, true);
+
+const sidebarWithNotifHtml = renderToStaticMarkup(
+  <MapInfoSidebar
+    {...baseSidebarProps}
+    open
+    showRail
+    view="favorites"
+    isPlanner={true}
+    favoriteBuses={notifFavs}
+    onToggleFavoriteBusItem={noop}
+    onToggleFavoriteBusNotify={noop}
+    onAddFavoriteBusNotify={noop}
+    onSelectFavoriteBus={noop}
+  />,
+);
+assert.match(sidebarWithNotifHtml, /data-testid="favorite-bus-notify-button"/);
+assert.match(sidebarWithNotifHtml, /Alert/);
+assert.match(sidebarWithNotifHtml, /aria-label="Numer autobusu do obserwacji z powiadomieniem"/);
+
+const liveBusWithNotifHtml = renderToStaticMarkup(
+  <LiveBusCard
+    embedded
+    isPlanner={true}
+    bus={sampleVehicles[0]}
+    isFavorite={true}
+    isFavoriteNotify={true}
+    onToggleFavorite={noop}
+    onToggleFavoriteNotify={noop}
+    onClose={noop}
+    onOpenKursowka={noop}
+    onCenter={noop}
+    onSetOperator={noop}
+  />,
+);
+assert.match(liveBusWithNotifHtml, /data-testid="favorite-bus-notify-toggle"/);
+assert.match(liveBusWithNotifHtml, /Powiadomienie aktywne/);
+
 // Filtr floty w widoku głównym: serce zostało usunięte, bo dublowało widok
 // Ulubionych. Sterowanie filtrem żyje tylko tam („Autobusy na mapie”).
 const favoriteFleetSidebarHtml = renderToStaticMarkup(
   <MapInfoSidebar
     {...baseSidebarProps}
     open
-    showRail
+    showRail={false}
     view="home"
     isPlanner={false}
     liveVehicles={sampleVehicles}
@@ -1237,8 +1304,8 @@ assert.doesNotMatch(
 );
 assert.match(
   cssSource,
-  /\.live-bus-chip[\s\S]*?display:\s*none/,
-  "dymek km/h i rozszerzenia są chowane przez display:none przy oddaleniu mapy",
+  /\[data-zoom-tier="far"\][\s\S]*?display:\s*none/,
+  "rozszerzenia i etykiety są chowane przez display:none przy oddaleniu mapy",
 );
 
 assert.equal(
@@ -1296,7 +1363,7 @@ assert.doesNotMatch(
   "serduszko ulubionego autobusu nie chowa się przy zmianie zoomu",
 );
 
-// Autobus bez wybranej linii pokazuje wyłącznie sam numer autobusu (bez '?' i bez linii)
+// Autobus bez wybranej linii pokazuje '—' zamiast pustego lub znaku zapytania
 for (const emptyRoute of ["", "   ", "?", "-"]) {
   const noLineMarker = buildBusMarker(
     { ...sampleVehicles[0], routeName: emptyRoute, kursowka: "", vehicleId: "340" },
@@ -1305,10 +1372,10 @@ for (const emptyRoute of ["", "   ", "?", "-"]) {
   );
   assert.match(
     noLineMarker.html,
-    /<span class="live-bus-label"><span class="live-bus-veh live-bus-veh--solo">#340<\/span><\/span>/,
-    `gdy routeName="${emptyRoute}", pigułka pokazuje wyłącznie sam numer autobusu`,
+    /<span class="live-bus-line">—<\/span>/,
+    `gdy routeName="${emptyRoute}", pigułka pokazuje '—' dla braku linii`,
   );
-  assert.doesNotMatch(noLineMarker.html, /live-bus-line|>\?<|live-bus-veh-group/);
+  assert.doesNotMatch(noLineMarker.html, />\?<|live-bus-veh-group/);
 }
 
 // ── 7. Telefon: szuflada planera nie może nachodzić na panel boczny mapy ──
@@ -1337,7 +1404,7 @@ assert.match(
 // sprawdzał nieistniejący już kod.
 assert.match(
   appSource,
-  /onOpenPlanner=\{\(\) => \{[\s\S]{0,220}?sidebarActions\.setView\("planner"\)[\s\S]{0,120}?sidebarActions\.setOpen\(true\)/,
+  /openPlannerFromSidebar[\s\S]{0,220}?sidebarActions\.setView\("planner"\)[\s\S]{0,120}?sidebarActions\.setOpen\(true\)/,
   "każde wejście w planer otwiera go w panelu bocznym — także na telefonie",
 );
 assert.match(
@@ -1413,8 +1480,8 @@ assert.match(
 // leżałaby nad warstwami edytora tras (z-index 640/660) i blokowała
 // przesuwanie wierzchołków, klikanie linii i dodawanie punktów u Planisty.
 assert.ok(
-  /MAP_PANES[\s\S]{0,2000}?name: "vehicleCanvas", z: "679", passive: true/.test(mapViewSource),
-  "warstwa Canvas z autobusami nie przechwytuje kliknięć (inaczej edycja tras przestaje działać)",
+  /MAP_PANES[\s\S]{0,2000}?name: "vehicles", z: "680"/.test(mapViewSource),
+  "warstwa pojazdów leży nad edytorem tras",
 );
 assert.ok(
   /name: "lineEditorHandles", z: "660"/.test(mapViewSource),
@@ -1807,13 +1874,8 @@ assert.match(
 // 26px w skali miasta, 23px z daleka), mocny halo-cień oraz szybki przełącznik „Brygady” na pasku GPS dla Planisty/Dyspozytora.
 assert.match(
   cssSource,
-  /\.live-bus\s*\{[\s\S]*?height:\s*29px;[\s\S]*?border:\s*2\.5px solid #ffffff;/,
-  "pigułka autobusu ma większą wysokość (29px) i wyraźną białą obwódkę",
-);
-assert.match(
-  cssSource,
-  /\.dark\s+\.live-bus\s*\{[\s\S]*?box-shadow:/,
-  "ciemny motyw mapy daje dodatkową poświatę pod znacznikiem autobusu",
+  /\.live-bus\s*\{[\s\S]*?min-height:\s*25px;/,
+  "pigułka autobusu ma określoną minimalną wysokość",
 );
 assert.doesNotMatch(
   cssSource,

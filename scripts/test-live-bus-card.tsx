@@ -78,7 +78,7 @@ const partial = renderToStaticMarkup(
     isRealtime={false}
   />,
 );
-assert.match(partial, /pokazano tylko znane przystanki GPS/);
+assert.match(partial, /Niepełny kurs GPS/);
 assert.doesNotMatch(partial, /data-status="final"/);
 assert.ok(!partial.includes('data-status="passed"'));
 
@@ -100,7 +100,7 @@ assert.doesNotMatch(estimate, /Szac\. wg GPS:/);
 const empty = renderToStaticMarkup(
   <LiveBusRunPanel stops={[]} complete={false} loading delaySeconds={0} isRealtime={false} />,
 );
-assert.match(empty, /Wczytywanie przebiegu kursu/);
+assert.match(empty, /Wczytywanie kursu/);
 
 // 8. Cała karta pojazdu: kierunek, chipsy stanu, zakładki Odjazdy/Szczegóły.
 const bus = {
@@ -241,8 +241,8 @@ const emptyOperatorPanel = renderToStaticMarkup(
 );
 assert.match(
   emptyOperatorPanel,
-  /zadziała także wtedy, gdy autobus pojawi się na mapie później/,
-  "przy pustej liście GPS panel tłumaczy, że przypisanie per numer nadal działa",
+  /Brak wozów z GPS\./,
+  "przy pustej liście GPS panel pokazuje krótki komunikat",
 );
 
 // Edytor przewoźnika w karcie planisty jest pionowy.
@@ -282,7 +282,7 @@ const unknownCard = renderToStaticMarkup(
     onSetOperator={() => undefined}
   />,
 );
-assert.match(unknownCard, /Brak danych o kierunku/);
+assert.match(unknownCard, /Brak kierunku/);
 assert.match(unknownCard, /Brak danych o opóźnieniu/);
 assert.doesNotMatch(unknownCard, /Kurs techniczny|Planowo \(na czas\)/);
 
@@ -298,4 +298,4 @@ const modelHtml = renderToStaticMarkup(
 );
 assert.match(modelHtml, /GPS:/);
 assert.match(modelHtml, /2 min opóźnienia/);
-assert.match(modelHtml, /Czasy przyjazdu pochodzą z trasy GTFS/);
+assert.doesNotMatch(modelHtml, /Czasy przyjazdu pochodzą z trasy GTFS/);

@@ -350,11 +350,9 @@ export default function CustomGtfsMapDrawToolbar({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1 text-2sm font-extrabold text-ink">
             <MapPin className="h-3.5 w-3.5 text-brand-ink" />
-            Kliknij na mapie lokalizację nowego przystanku
+            Nowy przystanek
           </div>
-          <div className="text-tiny text-mute">
-            Współrzędne GPS zostaną automatycznie wstawione do formularza przystanku.
-          </div>
+          <div className="text-tiny text-mute">Współrzędne GPS.</div>
         </div>
         <button
           type="button"
@@ -551,25 +549,20 @@ export default function CustomGtfsMapDrawToolbar({
           </span>
         ) : mode === "draw" ? (
           <span>
-            <b>Klikaj na mapie</b> kolejne punkty trasy (
-            {snapToRoad
-              ? "trasa automatycznie dopasuje się do ulic"
-              : "odcinki proste bez przyciągania do ulic"}
-            ). <kbd className="rounded border border-line px-1">Ctrl+Z</kbd> cofa ostatni odcinek.
+            <b>Klikaj punkty</b> · <kbd className="rounded border border-line px-1">Ctrl+Z</kbd>{" "}
+            cofa.
           </span>
         ) : mode === "vertices" ? (
           <span>
-            <b>Przeciągaj</b> kółka wierzchołków, <b>kliknij linię</b> aby dodać punkt pośredni,
-            prawy przycisk myszy usuwa punkt.
+            <b>Przeciągaj</b> punkty · klik linii dodaje · PPM usuwa.
           </span>
         ) : mode === "delete" ? (
           <span>
-            <b>Kliknij</b> dowolny punkt na trasie, aby go usunąć.
+            <b>Kliknij punkt</b> · usuwa.
           </span>
         ) : (
           <span>
-            <b>Przeciągnij ramkę</b> na mapie, aby zaznaczyć fragment punktów do usunięcia (klawisz{" "}
-            <kbd className="rounded border border-line px-1">Delete</kbd>).
+            <b>Ramka</b> · <kbd className="rounded border border-line px-1">Delete</kbd> usuwa.
           </span>
         )}
       </div>

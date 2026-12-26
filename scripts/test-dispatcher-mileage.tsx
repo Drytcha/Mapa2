@@ -4,7 +4,7 @@ import { DateTime } from "luxon";
 import { renderToStaticMarkup } from "react-dom/server";
 import DutyMileageCalculator from "../src/components/DutyMileageCalculator";
 import MapInfoSidebar from "../src/components/MapInfoSidebar";
-import { authenticateStaffCredentials, PlanistLoginDialog } from "../src/components/Modals";
+import { PlanistLoginDialog } from "../src/components/Modals";
 import { summariseBrigade } from "../src/lib/brigadeMetrics";
 import { WARSAW_ZONE } from "../src/lib/core/time";
 import {
@@ -16,28 +16,7 @@ import type { BrigadeItem, BrigadeTripView } from "../src/lib/engine/brigades";
 import type { TripProgressProfile } from "../src/lib/engine/gtfsStore";
 import { DEFAULT_VISIBILITY } from "../src/lib/visibility";
 
-// 1. Uwierzytelnianie ról: Planista (admin / mzk007#) oraz Dyspozytor (dyspo / mzkdysp20)
-assert.equal(
-  authenticateStaffCredentials("admin", "mzk007#"),
-  "planner",
-  "konto admin loguje jako Planista",
-);
-assert.equal(
-  authenticateStaffCredentials(" dyspo ", "mzkdysp20"),
-  "dispatcher",
-  "konto dyspo loguje jako Dyspozytor",
-);
-assert.equal(
-  authenticateStaffCredentials("dyspo", "mzk007#"),
-  null,
-  "błędne hasło dyspozytora jest odrzucane",
-);
-assert.equal(
-  authenticateStaffCredentials("admin", "mzkdysp20"),
-  null,
-  "krzyżowe hasła nie przechodzą",
-);
-assert.equal(authenticateStaffCredentials("traveler", ""), null, "puste dane są odrzucane");
+// Uwierzytelnianie jest testowane w test-worker-auth.ts. Ten test sprawdza UI.
 
 // 2. Parsowanie godzin i doba komunikacyjna (w tym kursy po północy)
 assert.equal(parseDutyWindowClock("06:30"), 390);
@@ -254,7 +233,7 @@ const baseSidebarProps = {
   onOpenPlanner: noop,
   onOpenMileage: noop,
   onOpenStaffLogin: noop,
-  onRoleChange: noop,
+  onLogoutStaff: noop,
   mapStopCount: 120,
   busLoading: false,
   onRefreshBusStops: noop,
@@ -271,7 +250,7 @@ const baseSidebarProps = {
   onOpenTripPlanner: noop,
 };
 
-// Widok Dyspozytora: posiada odznakę Dyspozytor, Kalkulator km kursówki, Kursówki, przycisk wylogowania, ale NIE posiada Planera tras
+// Widok Dyspozytora ma narzędzia służbowe, ale nie przycisk wylogowania w nawigacji.
 const dispatcherHomeHtml = renderToStaticMarkup(
   <MapInfoSidebar
     {...baseSidebarProps}
@@ -283,35 +262,54 @@ const dispatcherHomeHtml = renderToStaticMarkup(
 );
 assert.match(dispatcherHomeHtml, /data-testid="rail-mileage"/);
 assert.match(dispatcherHomeHtml, /Kalkulator kilometrów kursówki/);
-assert.match(dispatcherHomeHtml, /Dyspozytor · Wyloguj/);
+assert.doesNotMatch(dispatcherHomeHtml, /role-logout-button|Dyspozytor · Wyloguj/);
 assert.doesNotMatch(dispatcherHomeHtml, /data-testid="rail-planner"/);
 
-// Widok pasażera: wiersz logowania służbowego MUSI być — w zainstalowanej
-// aplikacji (PWA) nie ma paska adresu, więc `?planista=1` to ślepa uliczka.
+// Pasażer nie ma wejścia logowania w railu, sidebarze ani dolnym pasku.
 const passengerHomeHtml = renderToStaticMarkup(
   <MapInfoSidebar
     {...baseSidebarProps}
-    role="passenger"
+    role="traveler"
     isPlanner={false}
     isDispatcher={false}
     view="home"
   />,
 );
-assert.match(
-  passengerHomeHtml,
-  /data-testid="rail-staff-login"/,
-  "pasażer widzi wejście do logowania służbowego",
-);
-assert.match(
-  passengerHomeHtml,
-  /aria-label="Logowanie służbowe \(Planista \/ Dyspozytor\)"/,
-  "wejście ma nazwę dostępną (sama ikona bez etykiety byłaby nieczytelna)",
-);
 assert.doesNotMatch(
   passengerHomeHtml,
-  /hasło|admin|mzk007/i,
-  "wejście nie zdradza danych logowania",
+  /rail-staff-login|sidebar-open-staff-login|Logowanie służbowe/,
+  "logowanie nie jest dodatkowym wejściem w nawigacji",
 );
+assert.doesNotMatch(passengerHomeHtml, /hasło|admin|mzk007/i);
+
+// Jedyny wejście logowania i wylogowania znajduje się w Ustawieniach.
+const passengerSettingsHtml = renderToStaticMarkup(
+  <MapInfoSidebar
+    {...baseSidebarProps}
+    role="traveler"
+    isPlanner={false}
+    isDispatcher={false}
+    view="settings"
+  />,
+);
+assert.match(passengerSettingsHtml, /data-testid="settings-staff-login"/);
+assert.doesNotMatch(
+  passengerSettingsHtml,
+  /rail-staff-login|sidebar-open-staff-login|role-logout-button/,
+);
+
+const dispatcherSettingsHtml = renderToStaticMarkup(
+  <MapInfoSidebar
+    {...baseSidebarProps}
+    role="dispatcher"
+    isPlanner={false}
+    isDispatcher={true}
+    view="settings"
+  />,
+);
+assert.match(dispatcherSettingsHtml, /data-testid="settings-staff-logout"/);
+assert.match(dispatcherSettingsHtml, /Wyloguj/);
+assert.doesNotMatch(dispatcherSettingsHtml, /data-testid="settings-staff-login"/);
 
 // Otwarty widok kalkulatora w roli Dyspozytora
 const dispatcherMileageHtml = renderToStaticMarkup(
@@ -343,7 +341,7 @@ assert.match(plannerHomeHtml, /data-testid="rail-planner"/);
 assert.match(plannerHomeHtml, /data-testid="rail-mileage"/);
 assert.match(plannerHomeHtml, /Kalkulator kilometrów/);
 
-// Widok Pasażera (Traveler): pełna izolacja — brak jakichkolwiek wzmianek o Planiście, Dyspozytorze, Kalkulatorze km czy logowaniu
+// Widok Pasażera (Traveler): bez uprawnionych modułów i bez wejścia logowania.
 const travelerHomeHtml = renderToStaticMarkup(
   <MapInfoSidebar
     {...baseSidebarProps}
@@ -353,27 +351,15 @@ const travelerHomeHtml = renderToStaticMarkup(
     view="home"
   />,
 );
-// Pasażer nie widzi MODUŁÓW planisty. Samo wejście do logowania służbowego
-// jest wyjątkiem: w PWA nie ma paska adresu, więc bez niego planista nie może
-// się zalogować (decyzja z 2026-12-01, zgłoszenie użytkownika). Etykietę
-// wejścia usuwamy przed sprawdzeniem, żeby nie myliła się z treścią panelu.
-assert.match(travelerHomeHtml, /data-testid="rail-staff-login"/);
-const travelerWithoutLoginLabel = travelerHomeHtml.replace(
-  /(aria-label|title)="Logowanie służbowe[^"]*"/g,
-  "",
-);
-assert.doesNotMatch(
-  travelerWithoutLoginLabel,
-  /Planista|Planer|Dyspozytor|Kalkulator km|Podróżny/i,
-  "poza etykietą logowania pasażer nie widzi nic o planiście",
-);
+assert.doesNotMatch(travelerHomeHtml, /data-testid="rail-staff-login"/);
 assert.doesNotMatch(travelerHomeHtml, /data-testid="rail-mileage"/);
+assert.doesNotMatch(travelerHomeHtml, /data-testid="rail-planner"/);
 
 // Okno logowania służbowego renderuje się poprawnie
 const loginDialogHtml = renderToStaticMarkup(
   <PlanistLoginDialog open={true} onClose={noop} onSuccess={noop} />,
 );
-assert.match(loginDialogHtml, /Logowanie służbowe/);
+assert.match(loginDialogHtml, /Logowanie/);
 
 console.log("dispatcher & duty window mileage tests passed");
 

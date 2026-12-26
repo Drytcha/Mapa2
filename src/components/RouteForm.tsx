@@ -362,9 +362,7 @@ function WaypointField({
               </button>
             ))}
             {!results.length && !searching && (
-              <div className="px-3 py-4 text-center text-2sm text-mute">
-                Brak wyników. Spróbuj wpisać miejscowość albo wskaż punkt na mapie.
-              </div>
+              <div className="px-3 py-4 text-center text-2sm text-mute">Brak wyników.</div>
             )}
           </div>
         </div>
@@ -558,9 +556,7 @@ export default function RouteForm({
               aria-label="Punkty geometrii trasy — nie są przystankami"
               data-testid="route-geometry-points"
             >
-              <p className="text-mini font-bold text-mute">
-                Punkty geometrii — tylko kształt trasy, bez numeracji przystanków.
-              </p>
+              <p className="text-mini font-bold text-mute">Geometria.</p>
               {viaEntries.map(({ point, sourceIndex }, index) => (
                 <div key={point.id} data-testid="route-geometry-point">
                   <WaypointField
@@ -599,9 +595,7 @@ export default function RouteForm({
             <MapPinned className="h-3.5 w-3.5" />
             {addMode ? "Zakończ zaznaczanie punktów" : "Zaznacz wiele punktów na mapie"}
           </button>
-          <p className="mt-1 text-center text-tiny text-mute">
-            Do 50 punktów. Kolejne kliknięcia ustawiają start, metę i przystanki po drodze.
-          </p>
+          <p className="mt-1 text-center text-tiny text-mute">Maks. 50 punktów.</p>
 
           <button
             type="button"
@@ -662,7 +656,7 @@ export default function RouteForm({
           </Button>
           <div className="mt-1 flex items-center justify-center gap-1.5 text-tiny font-semibold text-mute">
             <span className="h-1 w-1 rounded-full bg-emerald-500" />
-            Bez konta i kluczy API · flotę i godziny ustawisz poniżej
+            Bez konta i kluczy API.
           </div>
         </div>
       )}

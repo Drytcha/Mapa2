@@ -18,11 +18,10 @@
  * bardziej sprzężone z efektami mapy i przenoszenie ich hurtem bez testów
  * wizualnych to proszenie się o regresje.
  *
- * Klucze w localStorage zostają bez zmian (`mapplaner.role`,
- * `mapplaner.theme`, `mapplaner.theme` dla stylu mapy; rozmiar tekstu dokłada
- * `mapplaner.textScale`) — istniejące instalacje nic nie tracą. Motyw i rozmiar
- * tekstu są dodatkowo czytane przez `themeBoot.ts` przed pierwszym renderem,
- * więc store musi używać **tych samych** kluczy.
+ * Motyw i rozmiar tekstu pozostają w localStorage (`mapplaner.theme`,
+ * `mapplaner.textScale`), bo `themeBoot.ts` czyta je przed pierwszym renderem.
+ * Rola nie jest preferencją: stary klucz `mapplaner.role` jest usuwany, a rola
+ * w pamięci jest nadawana dopiero po zalogowaniu lub weryfikacji sesji D1.
  */
 import { create } from "zustand";
 import { readStorageText, writeStorageText } from "@/lib/core/time";
@@ -41,16 +40,59 @@ import {
 } from "@/lib/visibility";
 import type { AppRole, MapStyle, ThemeMode } from "@/lib/types";
 
+/** Stary klucz zostaje tylko do usunięcia lokalnych, niezweryfikowanych ról. */
 export const ROLE_STORAGE_KEY = "mapplaner.role";
 export const THEME_STORAGE_KEY = "mapplaner.theme";
+
+/** Rola w pamięci nie jest źródłem uprawnień po odświeżeniu strony. */
+let currentRole: AppRole = "uzytkownik";
+
+function removeLegacyRoleStorage(): void {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.removeItem(ROLE_STORAGE_KEY);
+  } catch {
+    // localStorage może być zablokowany przez przeglądarkę.
+  }
+}
+
+// Migracja starych instalacji: sama wartość `mapplaner.role` nie może już
+// przywracać Planisty, Dyspozytora ani innego profilu służbowego.
+removeLegacyRoleStorage();
 /** Styl mapy historycznie dzielił klucz z motywem — zostaje dla zgodności. */
 export const MAP_STYLE_STORAGE_KEY = THEME_STORAGE_KEY;
 
+export function normalizeAppRole(role: string): AppRole {
+  const r = role.toLowerCase().trim();
+  if (r === "administrator" || r === "admin") return "administrator";
+  if (r === "planista" || r === "planner") return "planista";
+  if (r === "dyspozytor" || r === "dispatcher") return "dyspozytor";
+  if (r === "kierowca" || r === "driver") return "kierowca";
+  return "uzytkownik";
+}
+
 export function loadRole(): AppRole {
-  const stored = readStorageText(ROLE_STORAGE_KEY);
-  if (stored === "planner") return "planner";
-  if (stored === "dispatcher") return "dispatcher";
-  return "traveler";
+  // Nie czytamy już `mapplaner.role`. Rola jest przywracana wyłącznie przez
+  // `verifyStaffSession()` po potwierdzeniu tokenu przez D1.
+  return currentRole;
+}
+
+export function getRoleDisplayName(role: AppRole): string {
+  switch (role) {
+    case "administrator":
+      return "Administrator";
+    case "planista":
+    case "planner":
+      return "Planista";
+    case "dyspozytor":
+    case "dispatcher":
+      return "Dyspozytor";
+    case "kierowca":
+      return "Kierowca";
+    case "uzytkownik":
+    case "traveler":
+    default:
+      return "Użytkownik";
+  }
 }
 
 export function loadTheme(): ThemeMode {
@@ -62,8 +104,29 @@ export function loadTheme(): ThemeMode {
     : "dark";
 }
 
-/** Czy rola ma dostęp do narzędzi służbowych (planista albo dyspozytor). */
-export const isStaffRole = (role: AppRole): boolean => role === "planner" || role === "dispatcher";
+/** Czy rola ma dostęp do narzędzi służbowych (administrator, planista, dyspozytor, kierowca). */
+export const isStaffRole = (role: AppRole): boolean =>
+  role === "administrator" ||
+  role === "planista" ||
+  role === "dyspozytor" ||
+  role === "kierowca" ||
+  role === "planner" ||
+  role === "dispatcher";
+
+export const isAdministratorRole = (role: AppRole): boolean => role === "administrator";
+
+export const isPlannerRole = (role: AppRole): boolean =>
+  role === "administrator" || role === "planista" || role === "planner";
+
+export const isDispatcherRole = (role: AppRole): boolean =>
+  role === "administrator" ||
+  role === "planista" ||
+  role === "dyspozytor" ||
+  role === "planner" ||
+  role === "dispatcher";
+
+export const isDriverRole = (role: AppRole): boolean =>
+  role === "administrator" || role === "kierowca";
 
 interface RolePreferencesState {
   role: AppRole;
@@ -72,7 +135,7 @@ interface RolePreferencesState {
   visibility: VisibilitySettings;
   /** Rozmiar tekstu („A−” / „A+”) — wspólny dla wszystkich ról. */
   textScale: TextScaleLevel;
-  /** Zmiana roli — zapisuje wybór, żeby przetrwał odświeżenie. */
+  /** Zmiana roli po uwierzytelnieniu; nie zapisuje uprawnień w localStorage. */
   setRole: (role: AppRole) => void;
   /** Przełączenie jasny/ciemny; `satellite` zostaje bez zmian (nie ma wariantu). */
   toggleTheme: () => void;
@@ -88,7 +151,7 @@ interface RolePreferencesState {
 const initialTheme = loadTheme();
 
 export const useRolePreferences = create<RolePreferencesState>()((set, get) => ({
-  role: loadRole(),
+  role: "uzytkownik",
   theme: initialTheme,
   // Styl mapy startuje z motywu: ciemny motyw = ciemna mapa.
   mapStyle: initialTheme === "dark" ? "dark" : "light",
@@ -96,8 +159,9 @@ export const useRolePreferences = create<RolePreferencesState>()((set, get) => (
   textScale: loadTextScale(),
 
   setRole: (role) => {
+    currentRole = role;
+    removeLegacyRoleStorage();
     if (get().role === role) return;
-    writeStorageText(ROLE_STORAGE_KEY, role);
     set({ role });
   },
 
@@ -183,20 +247,39 @@ export const rolePreferenceActions = {
  * zmienia tożsamość tylko wtedy, gdy naprawdę zmienia się rola.
  */
 export const useRole = (): AppRole => useRolePreferences((state) => state.role);
-export const useIsPlanner = (): boolean => useRolePreferences((state) => state.role === "planner");
+export const useIsAdministrator = (): boolean =>
+  useRolePreferences((state) => isAdministratorRole(state.role));
+export const useIsPlanner = (): boolean =>
+  useRolePreferences(
+    (state) =>
+      state.role === "planner" || state.role === "planista" || state.role === "administrator",
+  );
 export const useIsDispatcher = (): boolean =>
-  useRolePreferences((state) => state.role === "dispatcher");
+  useRolePreferences(
+    (state) =>
+      state.role === "dispatcher" ||
+      state.role === "dyspozytor" ||
+      state.role === "planner" ||
+      state.role === "planista" ||
+      state.role === "administrator",
+  );
+export const useIsDriver = (): boolean =>
+  useRolePreferences((state) => state.role === "kierowca" || state.role === "administrator");
 export const useIsStaff = (): boolean => useRolePreferences((state) => isStaffRole(state.role));
 
 export function useRoleFlags(): {
   role: AppRole;
+  isAdministrator: boolean;
   isPlanner: boolean;
   isDispatcher: boolean;
+  isDriver: boolean;
   isStaff: boolean;
 } {
   const role = useRole();
+  const isAdministrator = useIsAdministrator();
   const isPlanner = useIsPlanner();
   const isDispatcher = useIsDispatcher();
+  const isDriver = useIsDriver();
   const isStaff = useIsStaff();
-  return { role, isPlanner, isDispatcher, isStaff };
+  return { role, isAdministrator, isPlanner, isDispatcher, isDriver, isStaff };
 }

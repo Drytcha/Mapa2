@@ -127,9 +127,6 @@ export default function StopTiles<
   }, [items]);
   return (
     <div className="min-w-0">
-      <p className="mb-2 text-mini text-mute">
-        Chwyć nazwę przystanku i przeciągnij kafelek na nowe miejsce.
-      </p>
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}

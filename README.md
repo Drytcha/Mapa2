@@ -22,6 +22,7 @@ i `import.meta.glob` w wersjach dostępnych od Node 20.3+/22).
 | Komenda                 | Co robi                                                                |
 | ----------------------- | ---------------------------------------------------------------------- |
 | `npm run dev`           | Serwer developerski Vite z HMR                                         |
+| `npm run dev:gtfs`      | Pobiera paczkę GTFS do `src/assets/` (bez niej dev pokaże pustą mapę)  |
 | `npm run build`         | Build produkcyjny do `dist/`                                           |
 | `npm run preview`       | Podgląd builda lokalnie                                                |
 | `npm run typecheck`     | `tsc --noEmit` (strict + `noUnusedLocals`)                             |
@@ -50,6 +51,34 @@ Pojedyncze zestawy uruchamia się przez `npm run test:<nazwa>`, np.
 `npm run test:journey-planner`, `npm run test:bus`, `npm run test:route-editor`.
 
 ---
+
+## GTFS w trybie dev
+
+`src/assets/walbrzych-gtfs.zip` jest w `.gitignore` — paczkę rozkładu dowozi CI
+(`scripts/fetch-gtfs.sh` w `.github/workflows/deploy*.yml`), więc w świeżym
+klonie **jej nie ma**. Dev-serwer nie ma też proxy `/api/transit/gtfs`
+(zapytanie wraca jako `index.html`, nie jako zip), a zapasowy feed
+`api.zbiorkom.live` wymaga dostępu do internetu z przeglądarki. Skutek: bez
+paczki aplikacja nie zna przystanków ani tras i mapa zostaje pusta — bez
+przystanków i bez autobusów. To nie awaria kodu, tylko brak danych.
+
+```bash
+npm run dev:gtfs     # to samo, co robi CI: pełna paczka + walidacja linii 30
+npm run dev          # restart po pobraniu — glob wczytuje paczkę przy starcie
+```
+
+Skrypt korzysta z `scripts/fetch-gtfs.sh --local`: pobiera `GTFS (full).zip`
+z gtfs.walbrzych.eu (z `-k`, bo certyfikat tej domeny nie pasuje do nazwy),
+sprawdza archiwum (`stops.txt`, `routes.txt`), kontroluje, czy paczka
+obejmująca grudzień ma brygady 30/01 i 30/02, i przepuszcza ją przez
+`scripts/validate-deployed-gtfs.ts`. Gdy sieci nie ma, próbuje jeszcze
+snapshotu z `data/fallback/walbrzych-gtfs.zip`. Po pobraniu zrestartuj
+`npm run dev` — `import.meta.glob` czyta listę plików przy starcie, więc
+podgrzany serwer nowej paczki nie zauważy.
+
+Jeśli mapa jest pusta, a paczka na miejscu, sprawdź w DevTools → Network
+`api.zbiorkom.live/.../positions/...`: pozycje autobusów pobiera przeglądarka,
+więc blokada CORS albo brak internetu wygląda dokładnie jak „brak autobusów”.
 
 ## Architektura
 
@@ -87,7 +116,11 @@ scripts/                  # testy i narzędzia (uruchamiane przez tsx)
 3. **Dane na żywo** (`lib/engine/gtfsRt.ts`, `liveBrigades.ts`) są odpytywane
    cyklicznie. Każde żądanie ma limit czasu i ponawianie z backoffem
    (`lib/core/fetchRetry.ts`); pollowanie floty zwalnia przy niepowodzeniach
-   i zatrzymuje się, gdy karta jest w tle.
+   i zatrzymuje się, gdy karta jest w tle. **Rytm pozycji autobusów jest jeden:
+   10 s** (`FLEET_POLL_INTERVAL_MS` w `lib/core/runtimeHub.ts`) — otwarta karta
+   jednego wozu, widoczne warstwy „na żywo” i tryb tła nie zmieniają interwału,
+   a cache w źródle (`LIVE_CACHE_TTL_MS`, `RT_CACHE_TTL_MS`) nie pozwala pobrać
+   tych samych danych dwa razy w jednym oknie.
 4. **Geokodowanie i marszruty piesze** (Nominatim, OSRM) mają dwupoziomowy
    cache: pamięć + IndexedDB (`lib/core/persistentCache.ts`), żeby po
    odświeżeniu strony nie płacić limitów publicznych API.
@@ -109,9 +142,11 @@ Wszystkie panele nad mapą biorą numer z `LAYERS`. Wartości są rozdzielone o 
 
 ### Stan: lokalny vs. Zustand
 
-Stan, który jest **preferencją użytkownika** (rola, motyw, styl mapy,
-widoczność warstw, rozmiar tekstu) albo steruje **jednym panelem** (otwarcie,
-aktywny widok), żyje w Zustandzie (`src/lib/stores/`). Reszta — mapa, trasa, kursówki — zostaje
+Stan, który jest **preferencją użytkownika** (motyw, styl mapy, widoczność
+warstw, rozmiar tekstu) albo steruje **jednym panelem** (otwarcie, aktywny
+widok), żyje w Zustandzie (`src/lib/stores/`). Rola służbowa jest stanem
+uwierzytelnionej sesji D1 i nie jest zapisywana jako lokalna preferencja.
+Reszta — mapa, trasa, kursówki — zostaje
 w `MapPlanerApp`: jest zbyt sprzężona z efektami Leafleta, żeby przenosić ją
 hurtem. Akcje store są stałymi referencjami (`rolePreferenceActions`,
 `sidebarActions`), więc można ich używać w `useEffect` bez wpisywania do
@@ -383,6 +418,20 @@ Albo w CI: dodaj sekrety repozytorium `CLOUDFLARE_API_TOKEN` i
 Workera przy każdym pushu na `main`. Bez sekretów pipeline tylko testuje.
 Sprawdź, czy krok Deploy faktycznie się wykonał, a następnie sprawdź
 `/api/history/health`: `dbConfigured: true` i rosnący `count`.
+
+### Konta służbowe i cotygodniowe wylogowanie
+
+Worker nie tworzy wbudowanych kont startowych ani nie ma lokalnego fallbacku
+logowania. Konta tworzy się przez `scripts/create-staff-user.ts` albo panel
+zarządzania kontami; logowanie i wylogowanie są w **Ustawieniach**. Po odświeżeniu
+rola jest pobierana z `/api/auth/verify` na podstawie aktualnego rekordu
+`staff_users` i sesji D1 — stary lokalny klucz `mapplaner.role` jest usuwany i nie
+nadaje uprawnień.
+
+Dodatkowy cron `0 3 * * 1` (poniedziałek, 03:00 UTC) unieważnia sesje istniejące
+na ten moment. Nie zmienia on kont w `staff_users`; `active = 0` nadal blokuje
+logowanie i używanie tokenu. Sesje utworzone po cutoffie pozostają ważne, także
+przy powtórzeniu tego samego zdarzenia crona.
 
 ### Frontend na GitHub Pages
 

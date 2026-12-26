@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from "react";
 import {
+  Bell,
+  BellOff,
   Bus,
   BusFront,
   ChevronLeft,
@@ -21,18 +23,18 @@ import {
   Loader2,
   LocateFixed,
   LocateOff,
-  UserRound,
-  LogOut,
   Menu,
   Moon,
   Navigation,
   Route as RouteIcon,
   Sun,
   Truck,
+  Users,
   BarChart3,
   History,
   Settings,
 } from "lucide-react";
+import { isAdministratorRole, isStaffRole } from "@/lib/stores/rolePreferences";
 import { useSharedClock } from "@/lib/core/runtimeHub";
 import { formatDistanceCompact } from "@/lib/geo";
 import type {
@@ -64,9 +66,9 @@ import {
 } from "@/lib/favorites";
 import { Logo } from "./UI";
 import { SidebarViewBoundary } from "./SidebarViewBoundary";
-import { TextSizeGlyph, TextSizeStepButton, textSizeStepLabel } from "./TextSizeControls";
+import { TextSizeControl } from "./TextSizeControls";
 import type { TextSizeStepDirection } from "./TextSizeControls";
-import { TEXT_SCALE_LABELS, canStepTextScale, type TextScaleLevel } from "@/lib/textScale";
+import type { TextScaleLevel } from "@/lib/textScale";
 
 export type SidebarView =
   | "home"
@@ -100,7 +102,7 @@ const VIEW_TITLES: Record<Exclude<SidebarView, "home">, string> = {
   lines: "Linie autobusowe",
   kursowki: "Kursówki i brygady",
   analytics: "Analityka",
-  history: "Historia kursów",
+  history: "Historia",
   newRoutes: "Nowe trasy (nieautoryzowane)",
   stop: "Przystanek",
   bus: "Autobus na żywo",
@@ -147,6 +149,59 @@ function SidebarSwitch({
         />
       </span>
     </button>
+  );
+}
+
+function StaffAccountSettings({
+  isStaff,
+  onOpenStaffLogin,
+  onLogoutStaff,
+}: {
+  isStaff: boolean;
+  onOpenStaffLogin?: () => void;
+  onLogoutStaff?: () => void | Promise<void>;
+}) {
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const logout = async () => {
+    if (loggingOut || !onLogoutStaff) return;
+    setLoggingOut(true);
+    try {
+      await onLogoutStaff();
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
+  return (
+    <section
+      aria-label="Logowanie"
+      data-testid="staff-account-settings"
+      className="border-b border-line/45 pb-3.5"
+    >
+      {isStaff
+        ? onLogoutStaff && (
+            <button
+              type="button"
+              data-testid="settings-staff-logout"
+              onClick={() => void logout()}
+              disabled={loggingOut}
+              className="flex ctl-h-10 w-full items-center justify-center rounded-xl bg-soft px-3 text-body font-bold text-ink transition-colors hover:bg-soft/70 disabled:opacity-50"
+            >
+              {loggingOut ? "Wylogowywanie…" : "Wyloguj"}
+            </button>
+          )
+        : onOpenStaffLogin && (
+            <button
+              type="button"
+              data-testid="settings-staff-login"
+              onClick={onOpenStaffLogin}
+              className="flex ctl-h-10 w-full items-center justify-center rounded-xl bg-brand px-3 text-body font-bold text-on-brand transition-opacity hover:opacity-95"
+            >
+              Logowanie
+            </button>
+          )}
+    </section>
   );
 }
 
@@ -225,7 +280,7 @@ function RailButton({
       disabled={disabled}
       className={cn(
         "relative flex ctl-h-9 shrink-0 items-center rounded-[10px] text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-ink-soft",
-        expanded ? "w-full" : "w-9",
+        expanded ? "w-full justify-start text-left" : "w-9 justify-center",
         active ? "bg-brand-soft text-brand-ink" : "text-ink-soft hover:bg-soft hover:text-ink",
       )}
     >
@@ -271,7 +326,6 @@ export interface MapInfoSidebarProps {
   /** Czy wyświetlać stały wąski pasek ikon po lewej (desktop md+). */
   showRail?: boolean;
   role?: AppRole;
-  onRoleChange?: (role: AppRole) => void;
   isPlanner: boolean;
   isDispatcher?: boolean;
   theme?: ThemeMode;
@@ -286,8 +340,12 @@ export interface MapInfoSidebarProps {
   onOpenLines?: () => void;
   onOpenPlanner?: () => void;
   onOpenMileage?: () => void;
-  /** Otwiera okno logowania służbowego (Planista / Dyspozytor). */
+  /** Otwiera okno zarządzania kontami służbowymi (D1). */
+  onOpenUserAccounts?: () => void;
+  /** Logowanie jest dostępne wyłącznie w widoku Ustawień. */
   onOpenStaffLogin?: () => void;
+  /** Wylogowanie i usunięcie lokalnej sesji; również tylko w Ustawieniach. */
+  onLogoutStaff?: () => void | Promise<void>;
   onOpenSteps?: () => void;
   onOpenFleet?: () => void;
   onOpenReport?: () => void;
@@ -306,6 +364,8 @@ export interface MapInfoSidebarProps {
   onToggleFavoriteStop?: (stop: BusStop) => void;
   onToggleFavoriteBus?: (bus: LiveBusVehicle) => void;
   onToggleFavoriteBusItem?: (bus: FavoriteBusItem) => void;
+  onToggleFavoriteBusNotify?: (vehicleId: string) => void;
+  onAddFavoriteBusNotify?: (vehicleId: string) => void;
   onToggleFavoriteLine?: (line: FavoriteLineItem) => void;
   onSelectFavoriteBus?: (bus: FavoriteBusItem) => void;
   onSelectFavoriteLine?: (line: FavoriteLineItem) => void;
@@ -375,7 +435,7 @@ function UserLocationFreshnessWarning({
   if (!stale && !weak) return null;
   return (
     <p className="rounded-xl bg-warning-soft/75 px-3 py-2.5 text-sm2 font-semibold text-warning">
-      {stale ? `Ostatni odczyt GPS ${ageS} s temu.` : "Słaby sygnał GPS — pozycja przybliżona."}
+      {stale ? `Ostatni odczyt GPS ${ageS} s temu.` : "Słaby GPS — pozycja przybliżona."}
     </p>
   );
 }
@@ -407,7 +467,6 @@ function MapInfoSidebarInner({
   initialView = "home",
   showRail = false,
   role = "traveler",
-  onRoleChange,
   isPlanner,
   isDispatcher = role === "dispatcher",
   theme = "light",
@@ -417,7 +476,9 @@ function MapInfoSidebarInner({
   onOpenKursowki,
   onOpenLines,
   onOpenPlanner,
+  onOpenUserAccounts,
   onOpenStaffLogin,
+  onLogoutStaff,
   onOpenMileage,
   onOpenSteps,
   onOpenFleet,
@@ -435,6 +496,8 @@ function MapInfoSidebarInner({
   onToggleFavoriteStop,
   onToggleFavoriteBus,
   onToggleFavoriteBusItem,
+  onToggleFavoriteBusNotify,
+  onAddFavoriteBusNotify,
   onToggleFavoriteLine,
   onSelectFavoriteBus,
   onSelectFavoriteLine,
@@ -470,10 +533,12 @@ function MapInfoSidebarInner({
   busContent,
   courseContent,
 }: MapInfoSidebarProps) {
-  const isStaff = isPlanner || isDispatcher;
+  const isStaff = isStaffRole(role);
+  const isAdministrator = isAdministratorRole(role);
   const [internalView, setInternalView] = useState<SidebarView>(initialView);
   const [menuOverlayOpen, setMenuOverlayOpen] = useState(false);
   const [railExpanded, setRailExpanded] = useState(false);
+  const [newFavBusId, setNewFavBusId] = useState("");
   useEffect(() => {
     if (!open || showRail) setMenuOverlayOpen(false);
   }, [open, showRail]);
@@ -695,7 +760,7 @@ function MapInfoSidebarInner({
             <SidebarNavItem
               testId="sidebar-nav-history"
               icon={<History className="h-4 w-4" />}
-              title="Historia kursów"
+              title="Historia"
               onClick={() => setView("history")}
             />
           )}
@@ -779,14 +844,14 @@ function MapInfoSidebarInner({
               }}
             />
           )}
-          {isStaff && onRoleChange && (
+          {(isAdministrator || isPlanner) && onOpenUserAccounts && (
             <SidebarNavItem
-              testId="role-logout-button"
-              icon={<LogOut className="h-4 w-4" />}
-              title={isDispatcher ? "Dyspozytor · Wyloguj" : "Planista (Administrator) · Wyloguj"}
+              testId="sidebar-nav-user-accounts"
+              icon={<Users className="h-4 w-4" />}
+              title="Konta służbowe"
               onClick={() => {
                 onClose();
-                onRoleChange("traveler");
+                onOpenUserAccounts();
               }}
             />
           )}
@@ -797,32 +862,6 @@ function MapInfoSidebarInner({
           className="flex shrink-0 items-center gap-1 border-t border-line/60 bg-surface px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
           data-testid="sidebar-bottom-actions"
         >
-          {onStepTextScale && (
-            <>
-              <TextSizeStepButton
-                direction={-1}
-                textScale={textScale}
-                onStep={onStepTextScale}
-                testId="sidebar-text-size-down"
-              />
-              <TextSizeStepButton
-                direction={1}
-                textScale={textScale}
-                onStep={onStepTextScale}
-                testId="sidebar-text-size-up"
-              />
-            </>
-          )}
-          {onToggleTheme && (
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={theme === "light" ? "Włącz ciemny motyw" : "Włącz jasny motyw"}
-              className={PANEL_ICON_BUTTON}
-            >
-              {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-            </button>
-          )}
           <span className="flex-1" />
           <button
             type="button"
@@ -834,18 +873,6 @@ function MapInfoSidebarInner({
           >
             <Settings className="h-5 w-5" />
           </button>
-          {!isStaff && onOpenStaffLogin && (
-            <button
-              type="button"
-              data-testid="sidebar-open-staff-login"
-              onClick={onOpenStaffLogin}
-              aria-label="Logowanie służbowe (Planista / Dyspozytor)"
-              title="Logowanie służbowe"
-              className="grid h-11 w-11 place-items-center rounded-xl text-ink-soft hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-            >
-              <UserRound className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-            </button>
-          )}
         </div>
       )}
     </>
@@ -888,11 +915,16 @@ function MapInfoSidebarInner({
             data-testid="map-icon-rail"
             style={layerStyle("sidebarRail")}
             className={cn(
-              "pointer-events-auto absolute inset-y-0 left-0 flex flex-col items-center gap-1.5 border-r border-line/55 bg-soft py-2.5 transition-[width]",
-              railExpanded ? "w-64 shadow-xl" : "w-12",
+              "pointer-events-auto absolute inset-y-0 left-0 flex flex-col gap-1.5 border-r border-line/55 bg-soft py-2.5 transition-[width]",
+              railExpanded ? "w-64 items-start shadow-xl" : "w-12 items-center",
             )}
           >
-            <div className="no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto px-1.5">
+            <div
+              className={cn(
+                "no-scrollbar flex min-h-0 w-full flex-1 flex-col gap-1.5 overflow-y-auto px-1.5",
+                railExpanded ? "items-start" : "items-center",
+              )}
+            >
               <RailButton
                 testId="map-sidebar-toggle"
                 label={railExpanded ? "Zwiń menu" : "Otwórz menu"}
@@ -901,7 +933,10 @@ function MapInfoSidebarInner({
                 icon={<Menu className="h-4.5 w-4.5" strokeWidth={2.1} />}
               />
 
-              <span className="my-0.5 h-px w-6 bg-line/55" aria-hidden="true" />
+              <span
+                className={cn("my-0.5 h-px bg-line/55", railExpanded ? "w-full" : "w-6")}
+                aria-hidden="true"
+              />
 
               {onOpenTripPlanner && (
                 <RailButton
@@ -945,7 +980,7 @@ function MapInfoSidebarInner({
               {isStaff && (
                 <RailButton
                   testId="rail-history"
-                  label="Panel: Historia kursów (do 30 dni)"
+                  label="Panel: Historia (kursy i pojazdy, do 30 dni)"
                   active={open && view === "history"}
                   onClick={() => handleRailSelect("history")}
                   icon={<History className="h-4.5 w-4.5" strokeWidth={2} />}
@@ -1033,25 +1068,23 @@ function MapInfoSidebarInner({
                   }}
                 />
               )}
-              {isStaff && onRoleChange && (
+              {(isAdministrator || isPlanner) && onOpenUserAccounts && (
                 <RailButton
-                  testId="role-logout-button"
-                  label={
-                    isDispatcher ? "Dyspozytor · Wyloguj" : "Planista (Administrator) · Wyloguj"
-                  }
-                  icon={<LogOut className="h-4.5 w-4.5" />}
+                  testId="rail-user-accounts"
+                  label="Konta służbowe"
+                  icon={<Users className="h-4.5 w-4.5" />}
                   onClick={() => {
                     setRailExpanded(false);
                     onClose();
-                    onRoleChange("traveler");
+                    onOpenUserAccounts();
                   }}
                 />
               )}
 
               <div
                 className={cn(
-                  "mt-auto flex flex-col items-center gap-1.5",
-                  railExpanded && "w-full",
+                  "mt-auto flex flex-col gap-1.5",
+                  railExpanded ? "w-full items-start" : "items-center",
                 )}
               >
                 {userLocation && (
@@ -1061,8 +1094,10 @@ function MapInfoSidebarInner({
                     aria-label="Panel: Moja lokalizacja GPS"
                     title={`Moja prędkość GPS: ${userLocation.speedKmh === null ? "0,0" : formatUserSpeed(userLocation.speedKmh)} km/h`}
                     className={cn(
-                      "flex items-center rounded-xl text-center transition-colors hover:bg-soft",
-                      railExpanded ? "w-full" : "w-9",
+                      "flex items-center rounded-xl transition-colors hover:bg-soft",
+                      railExpanded
+                        ? "w-full justify-start text-left"
+                        : "w-9 justify-center text-center",
                       open && view === "location"
                         ? "bg-brand-soft text-brand-ink"
                         : "text-ink-soft",
@@ -1082,43 +1117,11 @@ function MapInfoSidebarInner({
                       </span>
                     </span>
                     {railExpanded && (
-                      <span className="text-sm2 font-semibold">Moja lokalizacja GPS</span>
+                      <span className="min-w-0 flex-1 truncate pr-2 text-left text-sm2 font-semibold">
+                        Moja lokalizacja GPS
+                      </span>
                     )}
                   </button>
-                )}
-                {/* Rozmiar tekstu zawsze pod ręką (szyna jest widoczna nawet przy
-                zwiniętym panelu) — osoby starsze nie będą szukać go w menu. */}
-                {onStepTextScale && (
-                  <>
-                    <RailButton
-                      testId="rail-text-size-down"
-                      label={textSizeStepLabel(-1, TEXT_SCALE_LABELS[textScale])}
-                      disabled={!canStepTextScale(textScale, -1)}
-                      onClick={() => onStepTextScale(-1)}
-                      icon={<TextSizeGlyph direction={-1} />}
-                    />
-                    <RailButton
-                      testId="rail-text-size-up"
-                      label={textSizeStepLabel(1, TEXT_SCALE_LABELS[textScale])}
-                      disabled={!canStepTextScale(textScale, 1)}
-                      onClick={() => onStepTextScale(1)}
-                      icon={<TextSizeGlyph direction={1} />}
-                    />
-                  </>
-                )}
-                {onToggleTheme && (
-                  <RailButton
-                    testId="rail-theme"
-                    label={theme === "light" ? "Włącz ciemny motyw" : "Włącz jasny motyw"}
-                    onClick={onToggleTheme}
-                    icon={
-                      theme === "light" ? (
-                        <Moon className="h-4 w-4" strokeWidth={2} />
-                      ) : (
-                        <Sun className="h-4 w-4" strokeWidth={2} />
-                      )
-                    }
-                  />
                 )}
               </div>
             </div>
@@ -1131,16 +1134,6 @@ function MapInfoSidebarInner({
                 icon={<Settings className="h-5 w-5" />}
               />
             </div>
-            {!isStaff && onOpenStaffLogin && (
-              <div className="w-full px-1.5">
-                <RailButton
-                  testId="rail-staff-login"
-                  label="Logowanie służbowe (Planista / Dyspozytor)"
-                  onClick={onOpenStaffLogin}
-                  icon={<UserRound className="h-5 w-5" strokeWidth={2} />}
-                />
-              </div>
-            )}
           </nav>
         </RailExpandedContext.Provider>
       )}
@@ -1379,7 +1372,7 @@ function MapInfoSidebarInner({
                   </button>
                   {favoriteBuses.length === 0 && (
                     <p className="mt-1 px-1 text-2sm leading-snug text-mute">
-                      Nie masz jeszcze ulubionych autobusów — dodaj je sercem w karcie GPS na żywo.
+                      Brak ulubionych autobusów.
                     </p>
                   )}
                 </section>
@@ -1454,9 +1447,7 @@ function MapInfoSidebarInner({
                   Przystanki · {favoriteStops.length}
                 </h3>
                 {favoriteStops.length === 0 ? (
-                  <p className="rounded-xl bg-soft/65 p-3 text-sm2 text-mute">
-                    Dodaj sercem z karty przystanku.
-                  </p>
+                  <p className="rounded-xl bg-soft/65 p-3 text-sm2 text-mute">Dodaj sercem.</p>
                 ) : (
                   favoriteStops.map((stop, index) => (
                     <div
@@ -1494,13 +1485,45 @@ function MapInfoSidebarInner({
               </section>
 
               <section aria-label="Ulubione autobusy" className="flex flex-col gap-1.5">
-                <h3 className="px-1 text-2sm font-extrabold uppercase tracking-wide text-mute">
-                  Autobusy · {favoriteBuses.length}
-                </h3>
+                <div className="flex items-center justify-between px-1">
+                  <h3 className="text-2sm font-extrabold uppercase tracking-wide text-mute">
+                    Autobusy · {favoriteBuses.length}
+                  </h3>
+                </div>
+
+                {onAddFavoriteBusNotify && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const trimmed = newFavBusId.trim();
+                      if (trimmed) {
+                        onAddFavoriteBusNotify(trimmed);
+                        setNewFavBusId("");
+                      }
+                    }}
+                    className="flex items-center gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Obserwuj wóz (np. 10, 24)…"
+                      value={newFavBusId}
+                      onChange={(e) => setNewFavBusId(e.target.value)}
+                      className="ctl-h-8 flex-1 rounded-lg border border-line bg-surface px-2.5 text-2sm font-bold text-ink placeholder:text-mute focus:border-brand focus:outline-none"
+                      aria-label="Numer autobusu do obserwacji z powiadomieniem"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!newFavBusId.trim()}
+                      className="ctl-h-8 inline-flex shrink-0 items-center justify-center rounded-lg bg-brand px-2.5 text-tiny font-extrabold text-on-brand transition-opacity hover:opacity-90 disabled:opacity-40"
+                    >
+                      + Alert
+                    </button>
+                  </form>
+                )}
+
                 {favoriteBuses.length === 0 ? (
-                  <p className="rounded-xl bg-soft/65 p-3 text-sm2 text-mute">
-                    Dodaj autobus z jego karty GPS na żywo.
-                  </p>
+                  <p className="rounded-xl bg-soft/65 p-3 text-sm2 text-mute">Dodaj autobus.</p>
                 ) : (
                   favoriteBuses.map((bus) => {
                     const sights = bus.sightings ?? [];
@@ -1526,19 +1549,61 @@ function MapInfoSidebarInner({
                             aria-label={`Pokaż autobus ${bus.vehicleId}`}
                             className="min-w-0 flex-1 rounded-l-xl px-3 py-2.5 text-left hover:bg-soft/70"
                           >
-                            <span className="block truncate text-body font-bold text-ink">
-                              Autobus {bus.vehicleId} · linia {bus.routeName || "—"}
+                            <span className="flex items-center gap-1.5 truncate text-body font-bold text-ink">
+                              <span>
+                                Autobus {bus.vehicleId} · linia {bus.routeName || "—"}
+                              </span>
+                              {bus.notifyOnActive && (
+                                <span
+                                  title="Powiadomienie aktywne"
+                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-brand-soft px-1.5 py-0.5 text-2xs font-extrabold text-brand-ink"
+                                >
+                                  <Bell className="h-2.5 w-2.5" fill="currentColor" />
+                                  Alert
+                                </span>
+                              )}
                             </span>
                             <span className="mt-0.5 block truncate text-2sm text-mute">
-                              {bus.operatorName} · ostatni sygnał{" "}
-                              {new Date(bus.lastSeen).toLocaleString("pl-PL")}
+                              {bus.operatorName ? `${bus.operatorName} · ` : ""}
+                              {bus.lastSeen
+                                ? `ostatni sygnał ${new Date(bus.lastSeen).toLocaleString("pl-PL")}`
+                                : "oczekiwanie na sygnał GPS"}
                             </span>
                           </button>
+                          {onToggleFavoriteBusNotify && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleFavoriteBusNotify(bus.vehicleId)}
+                              aria-label={
+                                bus.notifyOnActive
+                                  ? `Wyłącz powiadomienie o aktywności dla autobusu ${bus.vehicleId}`
+                                  : `Włącz powiadomienie o aktywności dla autobusu ${bus.vehicleId}`
+                              }
+                              title={
+                                bus.notifyOnActive
+                                  ? "Powiadomienie aktywne (alert przy pojawieniu się na mapie)"
+                                  : "Włącz powiadomienie, gdy ten autobus pojawi się na mapie"
+                              }
+                              data-testid="favorite-bus-notify-button"
+                              className={cn(
+                                "grid w-9 shrink-0 place-items-center transition-colors hover:bg-soft",
+                                bus.notifyOnActive
+                                  ? "text-brand-ink"
+                                  : "text-ink-soft hover:text-ink",
+                              )}
+                            >
+                              {bus.notifyOnActive ? (
+                                <Bell className="h-4 w-4" fill="currentColor" />
+                              ) : (
+                                <BellOff className="h-4 w-4" />
+                              )}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onToggleFavoriteBusItem?.(bus)}
                             aria-label={`Usuń autobus ${bus.vehicleId} z ulubionych`}
-                            className="grid w-10 shrink-0 place-items-center rounded-r-xl text-rose-600 hover:bg-rose-500/10"
+                            className="grid w-9 shrink-0 place-items-center rounded-r-xl text-rose-600 hover:bg-rose-500/10"
                           >
                             <Heart className="h-4 w-4" fill="currentColor" />
                           </button>
@@ -1564,7 +1629,7 @@ function MapInfoSidebarInner({
                               className="mt-0.5 text-2sm font-semibold text-brand-ink"
                               data-testid="favorite-bus-line-change"
                             >
-                              Linia zmieniła się w ciągu dnia — widać to w okresach powyżej.
+                              Linia zmieniła się.
                             </p>
                           )}
                           {sights.length > 1 && (
@@ -1603,7 +1668,7 @@ function MapInfoSidebarInner({
                 </h3>
                 {favoriteLines.length === 0 ? (
                   <p className="rounded-xl bg-soft/65 p-3 text-sm2 text-mute">
-                    Dodaj linię sercem na liście linii.
+                    Dodaj linię sercem.
                   </p>
                 ) : (
                   favoriteLines.map((line) => (
@@ -1725,6 +1790,75 @@ function MapInfoSidebarInner({
               data-testid="bus-marker-settings"
               className="scroll-area flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3.5"
             >
+              <StaffAccountSettings
+                isStaff={isStaff}
+                onOpenStaffLogin={onOpenStaffLogin}
+                onLogoutStaff={onLogoutStaff}
+              />
+              {(onStepTextScale || onToggleTheme) && (
+                <div className="flex flex-col gap-1 border-b border-line/45 pb-3.5">
+                  <h3 className="px-1 text-md font-extrabold text-ink">Wygląd i czytelność</h3>
+                  {onStepTextScale && (
+                    <TextSizeControl textScale={textScale} onStep={onStepTextScale} />
+                  )}
+                  {onToggleTheme && (
+                    <div
+                      role="group"
+                      aria-label="Motyw wyglądu"
+                      data-testid="theme-control"
+                      className="rounded-[10px] px-2.5 py-2.5"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-soft text-brand-ink">
+                          {theme === "light" ? (
+                            <Sun className="h-4.5 w-4.5" strokeWidth={2} />
+                          ) : (
+                            <Moon className="h-4.5 w-4.5" strokeWidth={2} />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-md font-bold text-ink">Motyw wyglądu</span>
+                          <span className="mt-0.5 block text-sm2 text-mute">
+                            {theme === "light" ? "Biały" : "Czarny"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-soft p-1">
+                        {(
+                          [
+                            { id: "light", label: "Jasny", icon: Sun },
+                            { id: "dark", label: "Ciemny", icon: Moon },
+                          ] as const
+                        ).map((option) => {
+                          const Icon = option.icon;
+                          const active = theme === option.id;
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              data-testid={`theme-${option.id}`}
+                              aria-pressed={active}
+                              aria-label={`${option.label} motyw (${option.id === "light" ? "biały" : "czarny"})`}
+                              onClick={() => {
+                                if (!active) onToggleTheme?.();
+                              }}
+                              className={cn(
+                                "flex ctl-h-9 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-body font-bold leading-tight transition-colors",
+                                active
+                                  ? "bg-surface text-brand-ink shadow-xs"
+                                  : "text-mute hover:text-ink",
+                              )}
+                            >
+                              <Icon className="h-4 w-4" strokeWidth={2} />
+                              {option.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               <h3 className="text-md font-extrabold text-ink">Widoczność na mapie</h3>
               <div>
                 <span className="px-1 text-sm2 font-semibold text-mute">Przystanki autobusowe</span>
@@ -1770,11 +1904,7 @@ function MapInfoSidebarInner({
 
               <div className="flex flex-col gap-1 border-t border-line/45 pt-3.5">
                 <h3 className="text-md font-extrabold text-ink">Oznaczenia autobusów na mapie</h3>
-                <p className="text-tiny text-mute">
-                  Etykieta zwija się do zajętego miejsca: linia | opóźnienie w jednym rzędzie, a
-                  włączone brygada, numer wozu i prędkość dopisują się obok. Linia i opóźnienie są
-                  zawsze widoczne; pozostałe informacje możesz włączyć poniżej.
-                </p>
+
                 <SidebarSwitch
                   label="Pokaż autobusy na mapie"
                   checked={visibility.liveBuses}
@@ -1961,12 +2091,7 @@ function MapInfoSidebarInner({
 
                   <UserLocationFreshnessWarning userLocation={userLocation} weak={weak} />
                 </div>
-              ) : (
-                <p className="rounded-xl bg-soft/65 p-4 text-body leading-relaxed text-mute">
-                  Kliknij przycisk powyżej, aby sprawdzić prędkość, kierunek i dokładność GPS
-                  urządzenia.
-                </p>
-              )}
+              ) : null}
             </div>
           )}
         </aside>

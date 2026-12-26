@@ -961,13 +961,7 @@ export default function CustomGtfsBuilderDialog({
           <FileArchive className="h-4 w-4" />
         </span>
         <div className="min-w-0">
-          <h2 className="text-lg2 font-extrabold tracking-[-0.02em] text-ink">
-            Kreator nowych linii i eksport paczki GTFS (.zip)
-          </h2>
-          <p className="hidden text-tiny text-mute sm:block">
-            Twórz własne linie (przystanki, czasy przejazdu, trasa po ulicach, odjazdy), wybierz
-            które dodać do źródłowego GTFS i wyeksportuj gotową paczkę `.zip`.
-          </p>
+          <h2 className="text-lg2 font-extrabold tracking-[-0.02em] text-ink">Kreator GTFS</h2>
         </div>
 
         <div className="ml-auto flex items-center gap-1.5">
@@ -1022,7 +1016,7 @@ export default function CustomGtfsBuilderDialog({
           className="flex flex-1 items-center justify-center gap-2 p-8 text-sm2 text-mute"
         >
           <Loader2 className="h-4 w-4 animate-spin" />
-          Wczytywanie bazy przystanków i źródłowego archiwum GTFS…
+          Wczytywanie GTFS…
         </div>
       ) : (
         <div
@@ -1050,10 +1044,6 @@ export default function CustomGtfsBuilderDialog({
               {lines.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-line bg-surface p-4 text-center">
                   <p className="text-2sm font-bold text-ink">Brak własnych linii</p>
-                  <p className="mt-1 text-tiny text-mute">
-                    Kliknij „Nowa linia”, aby utworzyć pierwszą linię i dodać ją do pliku źródłowego
-                    GTFS.
-                  </p>
                 </div>
               ) : (
                 lines.map((line) => {
@@ -1201,14 +1191,8 @@ export default function CustomGtfsBuilderDialog({
               {!activeLine && activeTab !== "export" ? (
                 <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-raised/30 p-10 text-center">
                   <RouteIcon className="h-8 w-8 text-brand-ink" />
-                  <h3 className="text-md font-extrabold text-ink">
-                    Stwórz pierwszą dodatkową linię do GTFS
-                  </h3>
-                  <p className="max-w-[440px] text-2sm text-mute">
-                    Zdefiniuj numer, przystanki (z bazy GTFS lub własne GPS), czasy przejazdu,
-                    przebieg po drogach i odjazdy. Następnie zaznacz, które linie dopisać do
-                    źródłowego pliku GTFS i pobierz gotową paczkę `.zip`.
-                  </p>
+                  <h3 className="text-md font-extrabold text-ink">Nowa linia</h3>
+
                   <button
                     type="button"
                     onClick={() => void handleCreateNewLine()}
@@ -1379,10 +1363,6 @@ export default function CustomGtfsBuilderDialog({
                         <h3 className="text-2sm font-extrabold text-ink">
                           Warianty i kierunki jazdy ({activeLine.variants.length})
                         </h3>
-                        <p className="text-tiny text-mute">
-                          Dodaj kierunek „Tam” i jednym kliknięciem wygeneruj odwrócony kierunek
-                          „Powrót”.
-                        </p>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {activeVariant && activeVariant.stops.length >= 2 && (
@@ -1577,7 +1557,7 @@ export default function CustomGtfsBuilderDialog({
                         <div className="mt-2 space-y-1.5 rounded-lg border border-brand/30 bg-brand/6 p-2">
                           <div className="flex items-center justify-between gap-1">
                             <span className="text-tiny font-extrabold text-brand-ink">
-                              Nowy przystanek (dopisany do stops.txt)
+                              Nowy przystanek
                             </span>
                             {onStartMapSession && (
                               <button
@@ -1684,12 +1664,10 @@ export default function CustomGtfsBuilderDialog({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <h3 className="text-2sm font-extrabold text-ink">
-                              Kolejność przystanków i czasy przejazdu ({activeVariant.stops.length})
+                              Przystanki i czasy ({activeVariant.stops.length})
                             </h3>
                             <p className="text-tiny text-mute">
-                              Podaj minuty od odjazdu (np. 0, 3, 6, 10…) — każdy kurs wyliczy
-                              automatycznie godziny `stop_times.txt`. Łączny czas przejazdu:{" "}
-                              <b>{variantDurationMin} min</b>.
+                              Odstępy w minutach · <b>{variantDurationMin} min</b>
                             </p>
                           </div>
                         </div>
@@ -1770,8 +1748,7 @@ export default function CustomGtfsBuilderDialog({
 
                         {activeVariant.stops.length === 0 ? (
                           <div className="mt-2.5 rounded-lg border border-dashed border-line bg-raised/30 p-6 text-center text-2sm text-mute">
-                            Klikaj przystanki po lewej (albo dodaj nowy GPS), aby zbudować ciąg
-                            przystanków wariantu.
+                            Dodaj przystanki.
                           </div>
                         ) : (
                           <div className="mt-2.5 space-y-1">
@@ -1881,7 +1858,7 @@ export default function CustomGtfsBuilderDialog({
                             <p className="metric text-tiny text-mute">
                               {activeVariant.path.length >= 2
                                 ? `Zapisano ${activeVariant.path.length} punktów (${formatKm(polylineLengthMeters(activeVariant.path))})`
-                                : "Kliknij „Zaznacz trasę na mapie”, aby wyklikać punkty którędy ma jechać linia, albo wyznacz przez przystanki."}
+                                : "Brak geometrii."}
                             </p>
                           </div>
                           <button
@@ -2137,9 +2114,7 @@ export default function CustomGtfsBuilderDialog({
 
                     {/* Wklej listę godzin + pojedynczy kurs */}
                     <section className="rounded-xl border border-line bg-surface p-3">
-                      <h4 className="text-2sm font-extrabold text-ink">
-                        Wklej godziny odjazdów (lub dodaj pojedynczo)
-                      </h4>
+                      <h4 className="text-2sm font-extrabold text-ink">Godziny odjazdów</h4>
                       <textarea
                         rows={2}
                         value={pasteTimesText}
@@ -2213,10 +2188,7 @@ export default function CustomGtfsBuilderDialog({
                     </div>
 
                     {activeVariantTrips.length === 0 ? (
-                      <p className="py-5 text-center text-2sm text-mute">
-                        Brak odjazdów dla tego wariantu i kalendarza. Użyj generatora taktu lub
-                        wklej listę godzin powyżej.
-                      </p>
+                      <p className="py-5 text-center text-2sm text-mute">Brak odjazdów.</p>
                     ) : (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {activeVariantTrips.map((trip) => (
@@ -2259,9 +2231,7 @@ export default function CustomGtfsBuilderDialog({
                 <div className="space-y-3">
                   {/* Krok A: Wybór pliku źródłowego GTFS */}
                   <section className="rounded-xl border border-line bg-surface p-3">
-                    <h3 className="text-2sm font-extrabold text-ink">
-                      1. Plik źródłowy GTFS (baza do połączenia)
-                    </h3>
+                    <h3 className="text-2sm font-extrabold text-ink">1. Źródło GTFS</h3>
                     <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-3">
                       <button
                         type="button"
@@ -2329,12 +2299,7 @@ export default function CustomGtfsBuilderDialog({
                             : "border-line bg-raised/40 hover:border-line-strong",
                         )}
                       >
-                        <div className="text-2sm font-extrabold text-ink">
-                          Samodzielny GTFS (tylko nowe linie)
-                        </div>
-                        <div className="mt-0.5 text-tiny text-mute">
-                          Eksportuje czystą paczkę GTFS wyłącznie z zaznaczonymi liniami własnymi.
-                        </div>
+                        <div className="text-2sm font-extrabold text-ink">Samodzielny GTFS</div>
                       </button>
                     </div>
                   </section>
@@ -2344,13 +2309,8 @@ export default function CustomGtfsBuilderDialog({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h3 className="text-2sm font-extrabold text-ink">
-                          2. Wybierz, które dodatkowe linie dodać do GTFS (
-                          {selectedLinesForExport.length} z {lines.length})
+                          2. Linie do eksportu ({selectedLinesForExport.length} z {lines.length})
                         </h3>
-                        <p className="text-tiny text-mute">
-                          Zaznaczone linie zostaną dopisane do `routes.txt`, `stops.txt`,
-                          `shapes.txt`, `trips.txt`, `stop_times.txt` i `calendar.txt`.
-                        </p>
                       </div>
                       {lines.length > 0 && (
                         <div className="flex gap-1.5 text-tiny font-bold">
@@ -2375,9 +2335,7 @@ export default function CustomGtfsBuilderDialog({
 
                     {lines.length === 0 ? (
                       <p className="mt-2 rounded-lg border border-dashed border-line bg-raised/30 p-4 text-center text-2sm text-mute">
-                        Nie utworzono jeszcze żadnej dodatkowej linii. Możesz utworzyć nową linię po
-                        lewej stronie albo wyeksportować samo źródło z poprawkami kształtów z
-                        Edytora linii.
+                        Brak dodatkowych linii.
                       </p>
                     ) : (
                       <div className="mt-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -2446,10 +2404,7 @@ export default function CustomGtfsBuilderDialog({
                           onChange={(e) => setIncludeRouteOverrides(e.target.checked)}
                           className="h-3.5 w-3.5 accent-brand"
                         />
-                        <span>
-                          Wbuduj do `shapes.txt` także poprawione przebiegi istniejących linii z
-                          Edytora tras ({overridesCount} zapisanych poprawek)
-                        </span>
+                        <span>Uwzględnij poprawki tras ({overridesCount}).</span>
                       </label>
                     )}
                   </section>
@@ -2467,8 +2422,7 @@ export default function CustomGtfsBuilderDialog({
                           </div>
                           <div className="metric text-tiny text-amber-800/80 dark:text-amber-300/80">
                             {previewStatus.routeCount ?? 0} linii · {previewStatus.stopCount ?? 0}{" "}
-                            przystanków · {previewStatus.tripCount ?? 0} kursów (działa tylko w
-                            pamięci — oryginał nie został nadpisany)
+                            przystanków · {previewStatus.tripCount ?? 0} kursów · tylko pamięć.
                           </div>
                         </div>
                         <button
@@ -2566,7 +2520,7 @@ export default function CustomGtfsBuilderDialog({
                         ) : (
                           <Play className="h-4 w-4" />
                         )}
-                        Załaduj połączony GTFS do podglądu w aplikacji
+                        Wczytaj podgląd GTFS
                       </button>
 
                       <button
@@ -2581,15 +2535,12 @@ export default function CustomGtfsBuilderDialog({
                         ) : (
                           <FileArchive className="h-4 w-4" />
                         )}
-                        Połącz ze źródłem i eksportuj GTFS (.zip)
+                        Eksportuj GTFS (.zip)
                       </button>
                     </div>
 
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2">
-                      <span className="text-tiny text-mute">
-                        Podgląd ładuje połączony GTFS na żywo na mapę, do przystanków, Linii,
-                        Kursówek i Planera podróży (1 klik przywraca oryginał).
-                      </span>
+                      <span className="text-tiny text-mute">Podgląd lokalny.</span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"

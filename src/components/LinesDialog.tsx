@@ -349,7 +349,7 @@ export default function LinesDialog({
           </span>
           <h2 className="text-md font-extrabold tracking-[-0.02em] text-ink">Linie Wałbrzych</h2>
           <span className="hidden min-w-0 truncate text-mini text-mute md:inline">
-            Wszystkie linie i przebieg ich tras według aktualnego rozkładu
+            Aktualny rozkład.
           </span>
           <button
             type="button"
@@ -499,9 +499,7 @@ export default function LinesDialog({
                 );
               })}
               {!filtered.length && (
-                <li className="px-3 py-8 text-center text-body text-mute">
-                  Brak linii pasujących do wyszukiwania.
-                </li>
+                <li className="px-3 py-8 text-center text-body text-mute">Brak linii.</li>
               )}
             </ul>
           </aside>

@@ -17,7 +17,7 @@ import {
  * (patrz `@theme` w `globals.css`), a te przyciski pozwalają dopasować
  * rozmiar do wzroku: jeden stopień w dół, trzy w górę.
  *
- * Przyciski znajdują się w dolnej części menu lub szyny.
+ * Pełny wiersz znajduje się w panelu **Ustawienia**, obok wyboru motywu.
  *
  * Znak „A+” / „A−” to zwykły tekst, nie ikona SVG: to utrwalony symbol
  * (serwisy publiczne, czytniki), a przy `font-black` jest czytelny bez
@@ -72,8 +72,8 @@ export const STEP_GLYPHS: Record<TextSizeStepDirection, string> = {
 
 /**
  * Pełna nazwa dostępna przycisku kroku: „Powiększ rozmiar tekstu, A+ (teraz:
- * Średni)”. Jedno źródło dla szyny (`RailButton`) i paska telefonu, żeby oba
- * warianty nie rozjechały się w nazwie — oba mają ten sam widoczny glif.
+ * Średni)”. Jedno źródło nazwy dla przycisków w panelu ustawień, żeby widoczny
+ * glif i nazwa dostępna nie rozjechały się.
  */
 export function textSizeStepLabel(direction: TextSizeStepDirection, current: string): string {
   return `${STEP_LABELS[direction]}, ${STEP_GLYPHS[direction]} (teraz: ${current})`;
@@ -121,7 +121,7 @@ export function TextSizeStepButton({
 }
 
 /**
- * Pełny wiersz ustawienia do panelu głównego: ikona, nazwa, bieżący stopień
+ * Pełny wiersz ustawienia do panelu Ustawienia: ikona, nazwa, bieżący stopień
  * z pięcioma kropkami (wskaznik zakresu) i przyciski kroku.
  */
 export function TextSizeControl({
