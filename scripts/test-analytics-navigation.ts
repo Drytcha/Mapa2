@@ -159,7 +159,7 @@ assert.equal(
   1,
   "jeden select autobusu w Historii pojazdu",
 );
-assert.match(analyticsSource, /analytics-vehicle-hint/);
+assert.doesNotMatch(analyticsSource, /analytics-vehicle-hint/);
 // Zakładki muszą stać w miejscu: `sticky` z ujemnymi marginesami w panelu
 // przewijanym w obu osiach drgał, więc klik w „Historia” na wdrożeniu kończył
 // się „element is not stable” i timeoutem. Pasek zakładek jest teraz na stałe

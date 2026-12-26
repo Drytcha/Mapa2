@@ -112,7 +112,7 @@ export default function SpeedControl({
           </div>
           {!valid && (
             <p role="alert" className="mt-1 text-mini text-danger">
-              Wpisz liczbę od 1 do 200. Czas używa ostatniej poprawnej wartości.
+              Wpisz 1–200.
             </p>
           )}
 
@@ -146,15 +146,15 @@ export default function SpeedControl({
               speed > maximumSpeed ? "text-warning" : "text-mute",
             )}
           >
-            {speed > maximumSpeed ? "Prędkość przekracza limit autostradowy profilu. " : ""}
-            Czas bazowy bez postojów. Opcjonalną korektę korków włączysz w planie przejazdu poniżej.
+            {speed > maximumSpeed ? "Limit autostradowy przekroczony. " : ""}
+            Czas bez postojów.
           </p>
         </div>
       ) : (
         <div className="mt-1.5 flex items-center justify-between gap-2">
           <p className="text-mini leading-relaxed text-mute">
-            Czas wyliczony przez OSRM. Stała prędkość tego wozu:{" "}
-            <strong className="text-ink-soft">{assignedSpeed.toLocaleString("pl-PL")} km/h</strong>.
+            OSRM ·{" "}
+            <strong className="text-ink-soft">{assignedSpeed.toLocaleString("pl-PL")} km/h</strong>
           </p>
           <button
             type="button"

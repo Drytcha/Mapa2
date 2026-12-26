@@ -336,13 +336,16 @@ const crons = cronsRaw
   .split(",")
   .map((c) => c.trim().replace(/"/g, ""))
   .filter(Boolean);
-assert.equal(crons.length, 1, "dokładnie jeden harmonogram crona");
-assert.equal(
-  (crons[0] as string).split(/\s+/).length,
-  5,
-  "cron ma 5 pól (minuta, godzina, dzień, miesiąc, tydzień)",
-);
+assert.equal(crons.length, 2, "dwa harmonogramy: GPS i cotygodniowe wylogowanie");
+for (const cron of crons) {
+  assert.equal(
+    (cron as string).split(/\s+/).length,
+    5,
+    "cron ma 5 pól (minuta, godzina, dzień, miesiąc, tydzień)",
+  );
+}
 assert.equal(crons[0], "* * * * *", "GPS sprawdzany co minutę (1440 uruchomień dziennie)");
+assert.equal(crons[1], "0 3 * * 1", "cotygodniowe globalne wylogowanie w poniedziałek o 03:00 UTC");
 
 /* 8. wrangler.toml: wejście, assets, SPA i binding D1. */
 const main = wrangler.match(/^main = "([^"]+)"/m)?.[1];

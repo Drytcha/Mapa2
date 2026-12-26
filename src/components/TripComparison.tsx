@@ -88,12 +88,9 @@ export function TripComparison({ item }: { item: TripDiffItem }) {
       {open && (
         <>
           <TripMap item={item} />
-          <p>
-            Czerwony: A · zielony: B · niebieski: identyczne odcinki · pomarańczowy: zmiana
-            przystanku lub czasu.
-          </p>
+          <p>A · B · identyczne · zmiana.</p>
           {((a && !a.path?.length) || (b && !b.path?.length)) && (
-            <p>Brak geometrii – połączono przystanki linią prostą.</p>
+            <p>Brak geometrii · linia prosta.</p>
           )}
           <div className="grid grid-cols-2 gap-2">
             {[a, b].map((t, j) => (

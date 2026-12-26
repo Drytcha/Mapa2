@@ -49,9 +49,7 @@ export default function CustomStop({
         >
           Wskaż miejsce na mapie
         </button>
-        <p className="text-mini text-mute">
-          Kliknij na mapie, aby dodać przystanek do trasy. Nie zmienia to oficjalnej bazy GTFS.
-        </p>
+
         <div className="grid max-h-44 overflow-y-auto">
           {stops
             .filter((s) => s.name.toLowerCase().includes(name.trim().toLowerCase()))

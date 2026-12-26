@@ -34,6 +34,23 @@ import {
   delayColumnsNeedMigration,
   nullableDelayMigrationSql,
 } from "./migrations";
+import {
+  authenticateStaffUser,
+  verifyStaffSession,
+  logoutStaffSession,
+  changeStaffPassword,
+  purgeExpiredStaffSessions,
+  logoutStaffSessionsBefore,
+  listStaffUsers,
+  createStaffUser,
+  updateStaffUser,
+  deleteStaffUser,
+  getUserSettings,
+  saveUserSettings,
+  isAdministratorStaffRole,
+  type StaffRole,
+} from "./auth";
+export * from "./auth";
 
 /**
  * Cloudflare Worker: wspólna historia kursów (D1, retencja 30 dni) + serwowanie aplikacji.
@@ -115,6 +132,11 @@ interface D1Database {
 
 interface Env {
   DB?: D1Database;
+  /**
+   * Opcjonalna dedykowana baza kont użytkowników (AUTH_DB).
+   * Gdy nie jest ustawiona, Worker używa głównej bazy DB.
+   */
+  AUTH_DB?: D1Database;
   ASSETS?: { fetch(request: Request): Promise<Response> };
   /**
    * Klucz do zapisu tras w planerze nowych tras (sekret Workera:
@@ -176,6 +198,11 @@ const CORS_HEADERS: Record<string, string> = {
  */
 function getDb(env: Env): D1Database | null {
   return env.DB ?? null;
+}
+
+/** Dedykowana baza kont lub główna baza D1. */
+function getAuthDb(env: Env): D1Database | null {
+  return env.AUTH_DB ?? env.DB ?? null;
 }
 
 function formatWarsawDateId(ms: number): { dateId: string; hour: number } {
@@ -2095,10 +2122,304 @@ async function releaseClaim(request: Request, env: Env, url: URL) {
   }
 }
 
+async function ensureStaffTables(db: D1Database): Promise<void> {
+  try {
+    await db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS staff_users (
+        id TEXT PRIMARY KEY,
+        username TEXT UNIQUE NOT NULL,
+        email TEXT,
+        password_hash TEXT NOT NULL,
+        salt TEXT NOT NULL,
+        role TEXT NOT NULL,
+        display_name TEXT,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at_ms INTEGER NOT NULL,
+        last_login_ms INTEGER,
+        settings_json TEXT
+      )`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_staff_users_username ON staff_users (username)`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_staff_users_email ON staff_users (email)`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS staff_sessions (
+        token TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        username TEXT NOT NULL,
+        display_name TEXT,
+        created_at_ms INTEGER NOT NULL,
+        expires_at_ms INTEGER NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES staff_users(id) ON DELETE CASCADE
+      )`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_staff_sessions_user ON staff_sessions (user_id)`),
+      db.prepare(
+        `CREATE INDEX IF NOT EXISTS idx_staff_sessions_expires ON staff_sessions (expires_at_ms)`,
+      ),
+    ]);
+  } catch (error) {
+    console.warn("ensureStaffTables skipped or failed", error);
+  }
+  try {
+    await db.prepare(`ALTER TABLE staff_users ADD COLUMN settings_json TEXT`).run();
+  } catch {
+    // Kolumna już istnieje
+  }
+}
+
+async function handleAuthRequest(request: Request, env: Env, url: URL): Promise<Response> {
+  const db = getAuthDb(env);
+  if (!db) {
+    return Response.json(
+      { ok: false, error: "Baza danych D1 nie jest podłączona." },
+      { status: 503, headers: CORS_HEADERS },
+    );
+  }
+
+  const authHeaders = {
+    ...CORS_HEADERS,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, x-staff-token",
+    "Cache-Control": "no-store",
+  };
+
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: authHeaders });
+  }
+
+  await ensureStaffTables(db);
+
+  // POST /api/auth/login
+  if (url.pathname === "/api/auth/login" && request.method === "POST") {
+    try {
+      const body = ((await request.json().catch(() => ({}))) || {}) as {
+        username?: string;
+        password?: string;
+      };
+      const result = await authenticateStaffUser(db, body.username ?? "", body.password ?? "");
+      return Response.json(result, {
+        status: result.ok ? 200 : 401,
+        headers: authHeaders,
+      });
+    } catch (error) {
+      console.error("auth login error", error);
+      return Response.json(
+        { ok: false, error: "Błąd serwera podczas logowania." },
+        { status: 500, headers: authHeaders },
+      );
+    }
+  }
+
+  // GET /api/auth/verify (lub /api/auth/me)
+  if (
+    (url.pathname === "/api/auth/verify" || url.pathname === "/api/auth/me") &&
+    request.method === "GET"
+  ) {
+    const authHeader = request.headers.get("Authorization") ?? "";
+    const token = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7)
+      : (request.headers.get("x-staff-token") ?? url.searchParams.get("token") ?? "");
+    const session = await verifyStaffSession(db, token);
+    if (!session) {
+      return Response.json(
+        { ok: false, error: "Sesja wygasła lub jest nieprawidłowa." },
+        { status: 401, headers: authHeaders },
+      );
+    }
+    return Response.json({ ok: true, session }, { status: 200, headers: authHeaders });
+  }
+
+  // POST /api/auth/logout
+  if (url.pathname === "/api/auth/logout" && request.method === "POST") {
+    const authHeader = request.headers.get("Authorization") ?? "";
+    const token = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7)
+      : (request.headers.get("x-staff-token") ?? "");
+    await logoutStaffSession(db, token);
+    return Response.json({ ok: true }, { status: 200, headers: authHeaders });
+  }
+
+  // POST /api/auth/change-password
+  if (url.pathname === "/api/auth/change-password" && request.method === "POST") {
+    const authHeader = request.headers.get("Authorization") ?? "";
+    const token = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7)
+      : (request.headers.get("x-staff-token") ?? "");
+    const session = await verifyStaffSession(db, token);
+    if (!session) {
+      return Response.json(
+        { ok: false, error: "Brak autoryzacji do zmiany hasła." },
+        { status: 401, headers: authHeaders },
+      );
+    }
+    const body = ((await request.json().catch(() => ({}))) || {}) as {
+      oldPassword?: string;
+      newPassword?: string;
+    };
+    const result = await changeStaffPassword(
+      db,
+      session.userId,
+      body.oldPassword ?? "",
+      body.newPassword ?? "",
+    );
+    return Response.json(result, {
+      status: result.ok ? 200 : 400,
+      headers: authHeaders,
+    });
+  }
+
+  // ── Ustawienia i ulubione użytkownika (synchronizacja z kontem w D1) ──
+  if (url.pathname === "/api/auth/settings") {
+    const authHeader = request.headers.get("Authorization") ?? "";
+    const token = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7)
+      : (request.headers.get("x-staff-token") ?? "");
+    const session = await verifyStaffSession(db, token);
+    if (!session) {
+      return Response.json(
+        { ok: false, error: "Wymagane logowanie do synchronizacji ustawień." },
+        { status: 401, headers: authHeaders },
+      );
+    }
+
+    if (request.method === "GET") {
+      const settings = (await getUserSettings(db, session.userId)) || session.settings || {};
+      return Response.json({ ok: true, settings }, { headers: authHeaders });
+    }
+
+    if (request.method === "PUT" || request.method === "POST" || request.method === "PATCH") {
+      const body = ((await request.json().catch(() => ({}))) || {}) as {
+        settings?: Record<string, unknown>;
+        [key: string]: unknown;
+      };
+      const incoming =
+        body.settings && typeof body.settings === "object" ? body.settings : { ...body };
+      delete incoming.settings;
+
+      const current = (await getUserSettings(db, session.userId)) || {};
+      const merged = { ...current, ...incoming };
+      const saved = await saveUserSettings(db, session.userId, merged);
+      return Response.json(
+        { ok: saved, settings: merged },
+        { status: saved ? 200 : 500, headers: authHeaders },
+      );
+    }
+  }
+  // ── Zarządzanie kontami użytkowników (administrator / planista) ──
+  if (url.pathname === "/api/auth/users" || url.pathname.startsWith("/api/auth/users/")) {
+    const authHeader = request.headers.get("Authorization") ?? "";
+    const token = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7)
+      : (request.headers.get("x-staff-token") ?? "");
+    const session = await verifyStaffSession(db, token);
+    if (!session || !isAdministratorStaffRole(session.role)) {
+      return Response.json(
+        { ok: false, error: "Dostęp tylko dla administratora." },
+        { status: 403, headers: authHeaders },
+      );
+    }
+
+    // GET /api/auth/users — lista kont
+    if (request.method === "GET") {
+      const users = await listStaffUsers(db);
+      return Response.json({ ok: true, users }, { status: 200, headers: authHeaders });
+    }
+
+    // POST /api/auth/users — tworzenie nowego konta
+    if (request.method === "POST") {
+      const body = ((await request.json().catch(() => ({}))) || {}) as {
+        username?: string;
+        email?: string;
+        password?: string;
+        role?: StaffRole;
+        displayName?: string;
+      };
+      const result = await createStaffUser(db, {
+        username: body.username ?? "",
+        email: body.email ?? null,
+        password: body.password ?? "",
+        role: body.role ?? "dyspozytor",
+        displayName: body.displayName ?? null,
+      });
+      return Response.json(result, {
+        status: result.ok ? 201 : 400,
+        headers: authHeaders,
+      });
+    }
+
+    // PATCH /api/auth/users — aktualizacja (rola, aktywność, dane, reset hasła)
+    if (request.method === "PATCH") {
+      const body = ((await request.json().catch(() => ({}))) || {}) as {
+        userId?: string;
+        active?: boolean;
+        role?: StaffRole;
+        displayName?: string;
+        email?: string;
+        newPassword?: string;
+      };
+      const targetId = body.userId || url.pathname.split("/").pop() || "";
+      if (!targetId || targetId === "users") {
+        return Response.json(
+          { ok: false, error: "Brak identyfikatora użytkownika." },
+          { status: 400, headers: authHeaders },
+        );
+      }
+      const result = await updateStaffUser(db, targetId, {
+        active: body.active,
+        role: body.role,
+        displayName: body.displayName,
+        email: body.email,
+        newPassword: body.newPassword,
+      });
+      return Response.json(result, {
+        status: result.ok ? 200 : 400,
+        headers: authHeaders,
+      });
+    }
+
+    // DELETE /api/auth/users — usunięcie konta
+    if (request.method === "DELETE") {
+      const targetId =
+        (url.searchParams.get("userId") ?? "").trim() || (url.pathname.split("/").pop() ?? "");
+      if (!targetId || targetId === "users") {
+        return Response.json(
+          { ok: false, error: "Brak identyfikatora użytkownika." },
+          { status: 400, headers: authHeaders },
+        );
+      }
+      const result = await deleteStaffUser(db, targetId);
+      return Response.json(result, {
+        status: result.ok ? 200 : 400,
+        headers: authHeaders,
+      });
+    }
+  }
+
+  return Response.json(
+    { ok: false, error: "Nieznany endpoint autoryzacji." },
+    { status: 404, headers: authHeaders },
+  );
+}
+
+export const WEEKLY_STAFF_LOGOUT_CRON = "0 3 * * 1";
+
 export default {
-  async scheduled(_event: unknown, env: Env): Promise<void> {
+  async scheduled(event: { cron?: string; scheduledTime?: number }, env: Env): Promise<void> {
+    const authDb = getAuthDb(env);
+    if (authDb && event.cron === WEEKLY_STAFF_LOGOUT_CRON) {
+      try {
+        await ensureStaffTables(authDb);
+        // Cutoff chroni nowe logowania przed powtórzeniem tego samego zdarzenia.
+        const removed = await logoutStaffSessionsBefore(authDb, event.scheduledTime ?? Date.now());
+        console.log(`cron: cotygodniowe wylogowanie, usuniętych sesji ${removed}`);
+      } catch (error) {
+        // Nie wolno cicho zostawić aktywnych sesji po nieudanym cotygodniowym jobie.
+        console.error("cron: cotygodniowe wylogowanie nie powiodło się", error);
+      }
+    }
     try {
       const { saved, parsed } = await pollAndStore(env);
+      if (authDb && saved > 0) {
+        await purgeExpiredStaffSessions(authDb);
+      }
       // Logi w panelu Cloudflare (Workers & Pages → mapa2 → Logs → Cron).
       console.log(`cron: pozycji ${parsed}, zapisanych kursów ${saved}`);
     } catch (error) {
@@ -2109,6 +2430,9 @@ export default {
 
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/auth/")) {
+      return handleAuthRequest(request, env, url);
+    }
     if (request.method === "GET" && url.pathname.startsWith("/api/history/gtfs/"))
       return archiveResponse(url, env).catch(() => jsonError(503, "Archiwum niedostępne"));
     if (url.pathname.startsWith("/api/history/release/")) return releaseClaim(request, env, url);

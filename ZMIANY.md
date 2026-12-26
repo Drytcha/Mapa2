@@ -1,5 +1,113 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0al. Pozycje autobusów pobierane raz na 10 s w każdym trybie (12/25)
+
+**Potrzeba.** Odbiorcy zewnętrznych API (zbiorkom, ODT, GTFS-RT) mieli zmienny rytm zapytań: 2,5 s przy otwartej karcie jednego wozu, 4 s przy widocznych warstwach „na żywo”, 20 s w tle. Ten sam użytkownik generował różne obciążenie w zależności od tego, co miał otwarte, a po stronie źródła danych trudno było wytłumaczyć serię zapytań. Wymaganie: **pobieranie lokalizacji autobusów raz na 10 s w każdym wariancie**.
+
+**Zmiany:**
+
+- **`src/lib/core/runtimeHub.ts`:** jedna stała `FLEET_POLL_INTERVAL_MS = 10_000` i jedna funkcja `desiredPollIntervalMs()`. Zniknęły rozgałęzienia `anyFast`/`anyActive` i rytmy 2,5 s / 4 s / 20 s. `null` (brak pollingu) zostaje tylko dla ukrytej karty i braku jakiegokolwiek konsumenta — to nie jest „wolny tryb”, to brak harmonogramu. Backoff awarii (`computeFleetPollDelay`, ×2 do 60 s) bez zmian: bezpiecznik przy błędach, nie wariant rytmu.
+- **`setFleetDemand`:** bez „skracania interwału” (nie ma czego skracać). Nowa warstwa może poprosić o jedno pobranie od razu, gdy nie ma jeszcze snapshotu albo gdy timer nie jest uzbrojony; powtórki w tym samym oknie odbija TTL źródła. Flaga `FleetDemand.fast` zostaje dla UI („śledzę ten wóz”), ale nie przyspiesza już harmonogramu.
+- **`src/lib/engine/gtfsRt.ts`:** `LIVE_CACHE_TTL_MS` i `RT_CACHE_TTL_MS` to teraz `FLEET_POLL_INTERVAL_MS` (było 3 s i 8 s). Twarda podłoga 10 s obowiązuje **wszystkie** miejsca wołające `getLiveWalbrzychBuses()` bez `force` (m.in. `brigades.ts`, `gtfsStore.ts`), więc nawet dwa niezależne komponenty nie wyślą dwóch zapytań w jednym cyklu. Ręczne odświeżenie i zmiana przewoźnika nadal omijają cache (`force`).
+- **`getLatestFleetSnapshot`:** domyślne okno świeżości to `FLEET_POLL_INTERVAL_MS + 2_000` (było 12 s), czyli jeden cykl plus zapas.
+- **`src/lib/busInterpolation.ts`:** cap płynnego przejścia markera rósł z 4,9 s do 9,5 s (stała `MAX_GLIDE_DURATION_MS`), a „normalny krok jazdy” przyjmujemy dla odstępów GPS do 12 s. Bez tego po spowolnieniu pollingu autobus jechałby 3 s i stał 7 s — czyli skakałby co cykl.
+
+**Czego nie zmieniono:** harmonogramy innych zapytań (rozkłady przystanków, kursówki, historia, geokodowanie) mają własne interwały i nie są „lokalizacjami autobusów”; przy ukrytej karcie polling nadal stoi.
+
+**Testy:** `scripts/test-optimizations.ts` — nowy blok pilnuje stałej 10 s, braku rozgałęzień po trybie (asercja na źródle `runtimeHub`), braku powrotu 2,5/4/20 s, TTL-i równych cyklowi w `gtfsRt.ts`, połączenia rytmu z backoffem i tego, że płynne przejście markera pokrywa cały cykl.
+
+## 0ak. Wygląd paneli statystyk: Analityka i Historia w jednym języku wizualnym (12/25)
+
+**Potrzeba.** Panel „Analityka” (zakładki Na żywo / Historia) oraz panel „Historia” (kursy i pojazdy) miały kilkanaście własnych wariantów kart: `rounded-xl` obok `rounded-lg`, nagłówki 12 px obok 16 px, wykresy w kolorach (niebieski, żółty) niepowiązanych z firmowym akcentem, a mierniki wciśnięte w jedną ramkę `dl`. Efekt: ekran wyglądał jak zlepka trzech aplikacji, a na telefonie nie było widać, co jest najważniejsze. Cel: układ jak w mobilnych statystykach komunikacji miejskiej (karta-bohater z dużym procentem, siatka kafelków, pasek rozkładu opóźnień z legendą), ale w firmowej, limonkowo-zielonej kolorystyce Mapa2.
+
+**Zmiany:**
+
+- **`src/components/StatsKit.tsx` (nowy):** wspólne klocki wyglądu — `StatCard` (karta 2xl z nagłówkiem i podtytułem), `StatTile` + `StatTiles` (kafelki liczb w dwóch kolumnach), `StatsLegend` + `LegendDot` (legenda wykresów z kropkami kolorów). Jedno miejsce na promień, obramowanie, padding i typografię nagłówka.
+- **`AnalyticsPanel`:**
+  - przełącznik Na żywo / Historia to teraz zakładki z firmowym podkreśleniem (nie pigułki w ramce), wyższe (`ctl-h-11`) i czytelniejsze na telefonie,
+  - karta punktualności w Historii to karta-bohater: duży procent (`text-4xl2`), zdanie podsumowania i ciemniejsza wnęka z „Najgorszą godziną” i „Najgorszym dniem”,
+  - cztery mierniki (średnia, mediana, 90%, zmiana w obserwacji) plus „Kursy” i „Punktualnie” zeszły do siatki kafelków z podpisami,
+  - karta „Zakres i filtry” dostała nagłówek 16 px, pigułki zakresu dni i select linii w jednym języku; „Na żywo” używa tej samej karty i kafelków co Historia.
+- **`PunctualityBreakdown`:** pasek rozkładu opóźnień jest cieńszy i zaokrąglony, pod nim legenda z udziałami procentowymi (jak w aplikacjach komunikacji), a tabela progów 1/3/5/10/15/20 min została pod spodem jako dokładne źródło liczb (bez zmian w logice progów kumulatywnych).
+- **`HistoryCharts`:** wykres godzinowy rysuje średnią firmowym akcentem (`--color-brand`) z delikatnym wypełnieniem pola, 90 percentyl bursztynem; legendy pasm opóźnień są w dwóch kolumnach, tabela linii ma nagłówki uppercase i wyrównane liczby. Identyfikatory testów i teksty dostępności bez zmian.
+- **`HistoryHeatmap`:** siatka dnia i godziny z przyklejoną kolumną dat, zaokrąglonymi komórkami i legendą pasm; komunikat „Dotknij pola.” i opisy `aria-label` bez zmian.
+- **`HistoryHourRange`:** „Pora dnia” to wyższy histogram z aktywnym zakresem w akcencie i dwoma białymi uchwytami; presety („Cały dzień”, „Szczyt poranny”…) są przewijalnymi pigułkami.
+- **`TripsHistoryPanel`, `VehicleHistory`, `StopHistoryPanel`:** karty `rounded-2xl` z delikatniejszym obramowaniem, nagłówki 16 px, przełącznik „Wg linii / Wg pojazdu” na tle podniesionym, kafelki dni z akcentem dla wybranego dnia.
+
+**Dev (osobno od wyglądu):** w świeżym klonie brakuje `src/assets/walbrzych-gtfs.zip` (plik jest w `.gitignore`, dowozi go CI), a dev-serwer nie ma proxy `/api/transit/gtfs` — bez paczki mapa jest pusta, bez przystanków i bez autobusów. Doszły: skrypt `npm run dev:gtfs` (opakowanie `scripts/fetch-gtfs.sh --local` z tym samym pobieraniem, walidacją ZIP-a i kontrolą brygad 30/01–30/02 co w CI, ale bez adnotacji GitHuba i z podpowiedzią o restarcie dev-serwera) oraz sekcja README „GTFS w trybie dev”, która mówi wprost, że pusta mapa to brak danych, a nie awaria kodu.
+
+**Zakres:** wyłącznie wygląd — żadne dane, filtry ani zapisane preferencje się nie zmieniły; testy `test:history-insights`, `test:analytics-punctuality`, `test:analytics-navigation`, `test:a11y`, `test:mobile-legibility`, `test:type-scale` i `test:text-controls` przechodzą bez modyfikacji.
+
+## 0aj. Pełna hierarchia 5 ról: administrator, planista, dyspozytor, kierowca, użytkownik (12/24)
+
+**Potrzeba.** Precyzyjne rozdzielenie uprawnień i widoków w aplikacji pomiędzy 5 ról: Administrator, Planista, Dyspozytor, Kierowca i Użytkownik (pasażer).
+
+**Struktura ról i uprawnień:**
+
+- **`administrator` (Administrator):**
+  - Pełny dostęp do wszystkich funkcji systemu.
+  - Wyłączne uprawnienie do zarządzania kontami użytkowników w Cloudflare D1 (`UserAccountsDialog`, API `/api/auth/users`).
+  - Dostęp do edytora tras, kreatora GTFS, audytów tras, raportów, analityki, floty, kursówek, brygad i nawigacji.
+- **`planista` (Planista):**
+  - Narzędzia planistyczne: edytor tras i wariantów (`planner`, `newRoutes`), porównywarka rozkładów (Schedule Diff, NS vs NH), audyt jakości geometrii GTFS, kreator Custom GTFS, eksport PDF, raporty wzkm, analityka punktualności (`analytics`).
+- **`dyspozytor` (Dyspozytor):**
+  - Narzędzia operacyjne i nadzór ruchu: kursówki i brygady na żywo (`kursowki`), podgląd floty GPS, prędkości i opóźnień, dopasowanie GPS-brygada, licznik kilometrów (`mileage`), historia kursów (`history`).
+- **`kierowca` (Kierowca):**
+  - Dedykowany tryb pracy kierowcy: asystent aktywnego kursu (nawigacja HUD / krok po kroku), podgląd rozkładu jazdy własnej brygady, informacja o punktualności na żywo (opóźnienie/przyspieszenie względem rozkładu w czasie rzeczywistym), kalkulator km.
+- **`uzytkownik` (Użytkownik / Pasażer):**
+  - Widok publiczny: mapa, śledzenie autobusów na żywo, wyszukiwarka przystanków i tablice odjazdów w czasie rzeczywistym, ulubione linie i przystanki, planer podróży, logowanie do kont służbowych.
+
+**Zmiany w kodzie:**
+
+- Aktualizacja typów `StaffRole` oraz `AppRole` w `src/lib/types.ts`.
+- Dodanie dedykowanych selektorów i hooków uprawnień w `src/lib/stores/rolePreferences.ts`: `useIsAdministrator()`, `useIsPlanner()`, `useIsDispatcher()`, `useIsDriver()`, `useIsStaff()`, `getRoleDisplayName()`.
+- Wzbogacenie okna `UserAccountsDialog` o wybór wszystkich 4 ról służbowych z dedykowanymi ikonami i kolorami odznak.
+- Obsługa wszystkich ról w backendzie Workera (`worker/auth.ts`, `worker/index.ts`, `src/lib/auth.ts`, `scripts/create-staff-user.ts`).
+
+## 0ai. Bezpieczne konta służbowe (D1): e-mail, binding AUTH_DB, panel zarządzania użytkownikami (12/24)
+
+**Potrzeba.** Uwierzytelnianie planistów i dyspozytorów wymagało możliwości powiązania kont z adresem e-mail, opcji wydzielenia bazy autoryzacji do osobnego bindingu D1 oraz wygodnego interfejsu w aplikacji do zarządzania kontami, resetowania haseł i blokowania dostępu przez administratora.
+
+**Poprawka.**
+
+- **Osobna baza lub wspólna (Cloudflare D1):** Dodano obsługę opcjonalnego bindingu `AUTH_DB` z automatycznym fallbackiem do `DB` (`getAuthDb(env)`), co pozwala użytkownikowi podpiąć dedykowaną bazę autoryzacji lub współdzielić bazę z historią kursów.
+- **Model użytkownika z e-mailem:** Tabela `staff_users` wzbogacona o kolumnę `email TEXT` oraz indeks `idx_staff_users_email` w schemacie `worker/schema.sql`, migracji `worker/migrations/002-staff-users.sql` i dynamicznym `ensureStaffTables`.
+- **API zarządzania kontami:** Endpoints `/api/auth/users` w Cloudflare Worker (`GET`, `POST`, `PATCH`, `DELETE`) zabezpieczone weryfikacją roli planisty/administratora.
+- **Interfejs zarządzania kontami (`UserAccountsDialog`):**
+  - Dostępny w menu bocznym i na pasku szyny nawigacyjnej dla planisty (`Konta służbowe`).
+  - Podgląd zarejestrowanych kont z ich rolami, powiązanym e-mailem i czasem ostatniego logowania.
+  - Formularz tworzenia nowego konta (login, e-mail, rola: Planista / Dyspozytor, generator bezpiecznych losowych haseł).
+  - Narzędzia administratora: reset hasła użytkownika, blokowanie/odblokowywanie konta, usuwanie konta.
+- **Narzędzie CLI i instrukcja D1 Console:** Skrypt `scripts/create-staff-user.ts` generujący gotowe zapytania SQL `INSERT INTO staff_users` z bezpiecznym hashem PBKDF2-SHA256 (100k iteracji) do bezpośredniego wklejenia w konsoli Cloudflare D1.
+
+**Testy.** `scripts/test-worker-auth.ts` testuje hashing haseł, sesje z tokenem, endpointy logowania, sesji, tworzenia, edycji, zmiany hasła i usuwania kont, a także fallback bazy `AUTH_DB` / `DB`.
+
+## 0ah. Sidebar: wyrównanie paska do lewej; Historia: wyszukiwarka pojazdu i pełne kursy (12/24)
+
+**Potrzeba.** Rozszerzony pasek menu na komputerze centrował wiersze, a moduł
+„Historia kursów” nie pozwalał na wyszukanie konkretnego pojazdu i obejrzenie
+wszystkich wykonanych przez niego kursów w historii.
+
+**Poprawka.**
+
+- Rozwinięty pasek ikon (`showRail`) ma wyrównanie elementów do lewej krawędzi
+  (`items-start`, `justify-start`, `text-left`), a dolny wskaźnik prędkości GPS
+  również zaczyna się od lewej krawędzi.
+- Moduł przemianowany na **Historia** (w menu, szynie nawigacji i nagłówkach).
+- Tryb „Wg pojazdu” zyskał **wyszukiwarkę numeru taborowego** z dynamicznym
+  filtrowaniem siatki wozów i czyszczeniem zapytania.
+- Po wybraniu pojazdu panel pokazuje **wszystkie kursy wykonane przez ten pojazd
+  w całej 30-dniowej historii**, pogrupowane dniami od najnowszych dat.
+- Dodano podsumowanie aktywności pojazdu (łączna liczba kursów, dni z kursami,
+  lista obsłużonych linii) oraz filtr linii dla wybranego wozu.
+- Zachowano pełną zgodność z dotychczasową historią linii (wybór dnia, filtr
+  brygad, zestawienie brygada → wozy, podgląd szczegółów i nawigacja między kursami).
+
+**Testy.** `scripts/test-history-navigation.tsx` sprawdza przełączenie na tryb pojazdu,
+dostępność wyszukiwarki, wybór wozu, widok grup dat i parametry URL;
+`scripts/test-sidebar-mobile.tsx` oraz `scripts/test-accessibility.ts` sprawdzają
+dostępność i formatowanie paska.
+
 ## 0ag. Kierunek opcją widoczności (domyślnie wyłączony), etykieta zwija się po wyłączeniu funkcji (12/24)
 
 **Potrzeba.** Kierunek był zawsze doklejany jako trzeci rząd pigułki, a
@@ -57,9 +165,10 @@ lint, `prettier` i build — zielone.
 
 **Objaw.** Gdy brygada należała do tej samej linii co autobus, etykieta
 sklejała ją z numerem linii w jeden kod „15/01” (klasa `live-bus-primary`
-+ końcówka po ukośniku) — nie było rozdzielenia linii od brygady jak
-w schemacie „Linia | Brygada | Numer wozu”. Rzędy etykiety były też
-wyrównane do lewej.
+
+- końcówka po ukośniku) — nie było rozdzielenia linii od brygady jak
+  w schemacie „Linia | Brygada | Numer wozu”. Rzędy etykiety były też
+  wyrównane do lewej.
 
 **Poprawka.**
 

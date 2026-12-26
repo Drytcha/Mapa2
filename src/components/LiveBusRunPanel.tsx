@@ -40,7 +40,7 @@ export default function LiveBusRunPanel({
       <p className="py-2 text-mini text-mute">
         {loading ? (
           <span className="flex items-center gap-1.5">
-            <Loader2 className="h-3 w-3 animate-spin" /> Wczytywanie przebiegu kursu…
+            <Loader2 className="h-3 w-3 animate-spin" /> Wczytywanie kursu…
           </span>
         ) : (
           emptyLabel
@@ -58,13 +58,12 @@ export default function LiveBusRunPanel({
       </div>
       {estimated && (
         <p className="mt-1 rounded border border-warning/35 bg-warning-soft/60 px-1.5 py-1 text-tiny leading-snug text-warning">
-          Kurs z rozkładu na podstawie brygady, czasu i pozycji.
+          Kurs z rozkładu.
         </p>
       )}
       {!complete && (
         <p className="mt-1 rounded border border-warning/35 bg-warning-soft/60 px-1.5 py-1 text-tiny leading-snug text-warning">
-          Nie udało się potwierdzić pełnego kursu — pokazano tylko znane przystanki GPS; trasa
-          kończy się na ostatnim z nich.
+          Niepełny kurs GPS.
         </p>
       )}
       <ul
@@ -101,10 +100,7 @@ export default function LiveBusRunPanel({
             Tylko rozkład
           </span>
         </div>
-        <p className="mt-1 text-2xs leading-snug text-mute">
-          Czasy przyjazdu pochodzą z trasy GTFS, rozkładu i prędkości GPS albo ze źródła GTFS-RT.
-          Czas polski.
-        </p>
+        <p className="mt-1 text-2xs text-mute">Czas polski.</p>
       </details>
     </div>
   );

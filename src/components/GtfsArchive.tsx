@@ -96,7 +96,7 @@ export default function GtfsArchive({
               </p>
               {e.delta && (
                 <p>
-                  Zmiana liczby linii / kursów / przystanków:{" "}
+                  Zmiany: linie / kursy / przystanki:{" "}
                   {[e.delta.lines, e.delta.trips, e.delta.stops]
                     .map((v) => (v > 0 ? "+" + v : v))
                     .join(" / ")}

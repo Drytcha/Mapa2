@@ -331,15 +331,12 @@ export default function BusStopPanel({
 
               {shown.length === 0 && (
                 <p className="py-4 text-center text-2sm text-mute">
-                  {scope === "near"
-                    ? "Wyznacz trasę, aby zobaczyć przystanki leżące przy niej."
-                    : "Brak przystanków pasujących do filtra."}
+                  {scope === "near" ? "Wyznacz trasę." : "Brak przystanków."}
                 </p>
               )}
               {groups.length > shown.length && (
                 <p className="pt-1.5 text-center text-tiny font-semibold text-mute">
-                  Pokazano pierwsze {shown.length} z {groups.length} przystanków — użyj filtra
-                  powyżej.
+                  {shown.length} z {groups.length}.
                 </p>
               )}
             </div>

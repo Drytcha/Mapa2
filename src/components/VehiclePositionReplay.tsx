@@ -102,19 +102,12 @@ export default function VehiclePositionReplay({
       <h5 className="text-2sm font-extrabold text-ink">
         Odtwarzanie GPS · #{vehicle} · {date}
       </h5>
-      <p className="mt-1 text-tiny text-mute">
-        Pozycje całego pojazdu z wybranego dnia, nie tylko tego kursu. Każdy punkt to pomiar źródła;
-        przerwy i brak sygnału nie są interpolowane. Pozycja nie potwierdza odjazdu z przystanku.
-      </p>
+
       {status === "loading" && <p className="mt-2 text-2sm">Pobieranie pozycji…</p>}
       {status === "error" && (
         <p className="mt-2 text-2sm">Nie udało się pobrać historii pozycji.</p>
       )}
-      {status === "ok" && !point && (
-        <p className="mt-2 text-2sm">
-          Brak zapisanych pozycji w tym dniu. Starsze dane mogły nie być zbierane.
-        </p>
-      )}
+      {status === "ok" && !point && <p className="mt-2 text-2sm">Brak zapisanych pozycji.</p>}
       {point && (
         <>
           <div
@@ -127,11 +120,11 @@ export default function VehiclePositionReplay({
             {point.line || "brak danych"}
           </p>
           <p className="text-tiny text-mute">
-            GPS: {point.latitude.toFixed(5)}, {point.longitude.toFixed(5)} · opóźnienie źródła:{" "}
+            GPS: {point.latitude.toFixed(5)}, {point.longitude.toFixed(5)} · opóźn. źródła:{" "}
             {!pointDelayKnown || point.delayMs == null
               ? "brak danych"
               : `${Math.round(point.delayMs / 60000)} min`}{" "}
-            · numer z wozu: {point.brigade || "brak danych"} (niepełna brygada)
+            · brygada: {point.brigade || "brak danych"} (niepełna brygada)
           </p>
           <input
             aria-label="Wybierz próbkę GPS"
