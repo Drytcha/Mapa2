@@ -610,6 +610,33 @@ try {
   assert.equal(await verifyClientStaffSession(), null);
   assert.equal(getVerifiedStaffSession(), null);
   assert.equal(getStoredStaffSession(), null);
+
+  // Chwilowa awaria (5xx albo błąd sieci/timeout) NIE kasuje sesji: token był
+  // już potwierdzony przy logowaniu, więc jedno opóźnienie sieci nie może
+  // wyrzucać użytkownika z powrotem do okna logowania (pętla na telefonie).
+  saveStoredStaffSession({
+    token: "transient-token",
+    role: "administrator",
+    username: "admin",
+    displayName: "Chwilowa awaria",
+    expiresAtMs: Date.now() + 100000,
+  });
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ ok: false, error: "Błąd serwera" }), {
+      status: 503,
+      headers: { "Content-Type": "application/json" },
+    })) as typeof fetch;
+  assert.equal((await verifyClientStaffSession())?.token, "transient-token");
+  assert.equal(getVerifiedStaffSession()?.token, "transient-token");
+  assert.equal(getStoredStaffSession()?.token, "transient-token");
+
+  globalThis.fetch = (async () => {
+    throw new TypeError("Failed to fetch");
+  }) as typeof fetch;
+  assert.equal((await verifyClientStaffSession())?.token, "transient-token");
+  assert.equal(getVerifiedStaffSession()?.token, "transient-token");
+  assert.equal(getStoredStaffSession()?.token, "transient-token");
+  clearStoredStaffSession();
 } finally {
   globalThis.fetch = originalFetch;
   clearStoredStaffSession();
