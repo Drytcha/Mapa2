@@ -8,8 +8,10 @@
  * - nawigacja (HTML): network-first z awaryjnym cache — nowe wdrożenie
  *   widoczne od razu, ale offline nadal działa;
  * - `/assets/*` (nazwy z hashem): cache-first — te pliki nigdy się nie zmieniają;
- * - API i wszystko cross-origin: bez przechwytywania (krótko żyjące dane,
- *   własna obsługa błędów w aplikacji, a kafle mapy mają swoje cache HTTP).
+ * - kafle mapy (OSM/Esri): cache-first w osobnym, przycinanym cache'u —
+ *   powrót do obejrzanego obszaru działa offline i nie pobiera ponownie;
+ * - API i reszta cross-origin: bez przechwytywania (krótko żyjące dane,
+ *   własna obsługa błędów w aplikacji).
  */
 
 const VERSION = "__SW_VERSION__";
@@ -28,6 +30,21 @@ const PRECACHE_ASSETS = __PRECACHE_ASSETS__;
 const ASSET_CACHE_PREFIX = "mapplaner-assets-";
 const SHELL_CACHE_PREFIX = "mapplaner-shell-";
 const KEEP_ASSET_VERSIONS = 3;
+// Kafle mapy: adresy deterministyczne (z/x/y), więc cache-first jest bezpieczny.
+// Bez przycinania cache urósłby bez końca przy eksploracji mapy.
+const TILE_CACHE = "mapplaner-tiles-v1";
+const TILE_HOSTS = [/^([a-c]\.)?tile\.openstreetmap\.org$/, /^server\.arcgisonline\.com$/];
+const MAX_TILES = 400;
+
+async function pruneTileCache(cache) {
+  try {
+    const keys = await cache.keys();
+    // Cache.keys() zwraca wpisy w kolejności dodawania — usuwamy najstarsze.
+    for (let i = 0; i < keys.length - MAX_TILES; i++) await cache.delete(keys[i]);
+  } catch {
+    // Przycinanie nie może blokować odpowiedzi.
+  }
+}
 
 function validAsset(response, url) {
   if (!response || !response.ok) return false;
@@ -141,7 +158,29 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
-  // Cross-origin (API, kafle mapy) zostawiamy sieci — decyduje o tym aplikacja.
+  // Kafle mapy: cache-first (także offline). `<img>` bez CORS daje odpowiedź
+  // opaque (status 0) — taką też wolno zapisać; warunek to nie błąd sieci.
+  if (TILE_HOSTS.some((host) => host.test(url.hostname))) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(TILE_CACHE);
+        const hit = await cache.match(request);
+        if (hit) return hit;
+        const response = await fetch(request);
+        if (response.status === 200 || response.type === "opaque") {
+          try {
+            await cache.put(request, response.clone());
+            await pruneTileCache(cache);
+          } catch {
+            // Brak miejsca w cache nie może zablokować kafli.
+          }
+        }
+        return response;
+      })(),
+    );
+    return;
+  }
+  // Cross-origin (API) zostawiamy sieci — decyduje o tym aplikacja.
   if (url.origin !== self.location.origin) return;
   // Rozszerzenia przeglądarki i inne schematy.
   if (url.protocol !== "http:" && url.protocol !== "https:") return;

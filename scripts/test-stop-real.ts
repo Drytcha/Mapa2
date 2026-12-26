@@ -2,7 +2,12 @@
 // Unlike the other browser tests, this consumes the supplied actual GTFS archive.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { DateTime } from "luxon";
+import {
+  parseWarsawDateId,
+  shiftWarsawDayStart,
+  warsawDayStartMs,
+  warsawWeekday,
+} from "../src/lib/core/time";
 import { strFromU8, unzipSync } from "fflate";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
@@ -55,14 +60,14 @@ const stopTimeText = readText("stop_times.txt");
 assert.ok(trips.size && stopTimeText, "The archive must contain trips.txt and stop_times.txt.");
 
 function isActive(serviceId: string, dateId: string): boolean {
-  const day = DateTime.fromFormat(dateId, "yyyyLLdd", { zone: "Europe/Warsaw" });
+  const dayMs = parseWarsawDateId(dateId);
   const weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
   let active = calendar.some(
     (row) =>
       row.service_id === serviceId &&
       row.start_date <= dateId &&
       row.end_date >= dateId &&
-      row[weekdays[day.weekday - 1]] === "1",
+      row[weekdays[warsawWeekday(dayMs) - 1]] === "1",
   );
   for (const row of exceptions) {
     if (row.service_id === serviceId && row.date === dateId) {
@@ -108,9 +113,9 @@ assert.equal(
   "Each GTFS stop may belong to only one visible platform.",
 );
 assert.ok(byId.size, "No boardable stops found in the supplied GTFS archive.");
-const start = DateTime.now().setZone("Europe/Warsaw").startOf("day");
-const fromMs = start.toMillis();
-const toMs = start.plus({ days: 1 }).toMillis();
+const startMs = warsawDayStartMs(Date.now());
+const fromMs = startMs;
+const toMs = shiftWarsawDayStart(startMs, 1);
 const server = await createServer({
   logLevel: "error",
   server: { host: "0.0.0.0", port: 5173, strictPort: false },

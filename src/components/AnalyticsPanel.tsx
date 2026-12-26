@@ -37,6 +37,12 @@ import { HISTORY_HOUR_PRESETS, matchesHistoryRange, validHistoryRange } from "@/
 import { isPlannerOnlyLine } from "@/lib/core/text";
 import { cn } from "@/utils/cn";
 import type { LiveBusVehicle } from "@/lib/types";
+import { subscribeSharedClock } from "@/lib/core/runtimeHub";
+import {
+  getScheduledLayovers,
+  getScheduledVehicleDestinations,
+  getVehicleDestinations,
+} from "@/lib/engine/gtfsStore";
 
 export interface AnalyticsPanelProps {
   vehicles: readonly LiveBusVehicle[];
@@ -176,10 +182,11 @@ export default function AnalyticsPanel({
         });
     };
     refresh();
-    const timer = window.setInterval(refresh, 60_000);
+    // Wspólny zegar: pomija ticki w tle i współdzieli jeden timer z innymi panelami.
+    const unsubscribe = subscribeSharedClock(60_000, refresh);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      unsubscribe();
     };
   }, [tab, historyReload]);
 
@@ -288,12 +295,11 @@ export default function AnalyticsPanel({
     let cancelled = false;
     const expiryTimers: number[] = [];
     const timer = window.setTimeout(() => {
-      void import("@/lib/engine/gtfsStore")
-        .then(async ({ getVehicleDestinations, getScheduledVehicleDestinations }) => {
-          const [matched, planned] = await Promise.all([
-            getVehicleDestinations(visibleVehicles),
-            getScheduledVehicleDestinations(visibleVehicles),
-          ]);
+      void Promise.all([
+        getVehicleDestinations(visibleVehicles),
+        getScheduledVehicleDestinations(visibleVehicles),
+      ])
+        .then(([matched, planned]) => {
           for (const [id, destination] of planned)
             if (!matched.has(id)) matched.set(id, destination);
           return matched;
@@ -346,8 +352,7 @@ export default function AnalyticsPanel({
     const refresh = () => {
       const request = ++generation;
       setLayoverNow(Date.now());
-      void import("@/lib/engine/gtfsStore")
-        .then(({ getScheduledLayovers }) => getScheduledLayovers(visibleVehicles))
+      void getScheduledLayovers(visibleVehicles)
         .then((values) => {
           if (!cancelled && request === generation) setLayovers({ key: destinationKey, values });
         })
@@ -356,10 +361,11 @@ export default function AnalyticsPanel({
         });
     };
     refresh();
-    const timer = window.setInterval(refresh, 15_000);
+    // Wspólny zegar: pomija ticki w tle i współdzieli jeden timer z innymi panelami.
+    const unsubscribe = subscribeSharedClock(15_000, refresh);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      unsubscribe();
     };
     // destinationKey zawiera dane pojazdu istotne dla dopasowania.
     // eslint-disable-next-line react-hooks/exhaustive-deps

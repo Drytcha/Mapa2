@@ -1,4 +1,4 @@
-import { DateTime } from "luxon";
+import { formatWarsawDateId, shiftWarsawDayStart, warsawDayStartMs } from "../core/time";
 import { distanceCoords } from "../core/spatial";
 import { parseDutyPair } from "../core/text";
 import type { LiveBusVehicle } from "../types";
@@ -55,12 +55,11 @@ export function estimateDutyFromPositions(
     .sort((a, b) => a.observedMs - b.observedMs);
   if (points.length < 3 || bus.timestamp - points[points.length - 1].observedMs > 150_000)
     return null;
-  const reference = DateTime.fromMillis(bus.timestamp, { zone: "Europe/Warsaw" });
+  const refDayStartMs = warsawDayStartMs(bus.timestamp);
   const matches: GpsDutyEstimate[] = [];
-  for (const day of [reference.startOf("day"), reference.minus({ days: 1 }).startOf("day")]) {
-    const active = base.serviceIdsByDate.get(Number(day.toFormat("yyyyMMdd")));
+  for (const dayStartMs of [refDayStartMs, shiftWarsawDayStart(refDayStartMs, -1)]) {
+    const active = base.serviceIdsByDate.get(Number(formatWarsawDateId(dayStartMs)));
     if (!active?.size) continue;
-    const dayStartMs = day.toMillis();
     for (const trip of base.rawTrips) {
       const duty = parseDutyPair(trip.kursowkaCode);
       if (

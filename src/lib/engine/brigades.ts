@@ -1,4 +1,3 @@
-import { DateTime } from "luxon";
 import {
   formatKilometresExact,
   formatServiceHours,
@@ -7,7 +6,18 @@ import {
 } from "../brigadeMetrics";
 import { getLatestFleetSnapshot } from "../core/runtimeHub";
 import { compareLineCodes, dedupeLines, formatDutyCode, parseDutyPair } from "../core/text";
-import { formatWarsawClock, WARSAW_ZONE } from "../core/time";
+import {
+  formatWarsawClock,
+  formatWarsawDateId,
+  formatWarsawLongDate,
+  formatWarsawMonthDay,
+  formatWarsawWeekdayShort,
+  parseWarsawDateId,
+  shiftWarsawDayStart,
+  warsawDayStartMs,
+  warsawHourMinuteWeekday,
+  WARSAW_ZONE,
+} from "../core/time";
 import { OPERATOR_STYLES } from "../transit";
 import type { WalbrzychOperatorKey } from "../types";
 import {
@@ -107,37 +117,32 @@ export interface BrigadeDate {
 export const formatBrigadeClock = formatWarsawClock;
 
 export function shiftDateId(dateId: string, days: number): string {
-  const parsed = DateTime.fromFormat(dateId, "yyyyLLdd", {
-    zone: BRIGADE_ZONE,
-  });
-  const base = parsed.isValid ? parsed : DateTime.now().setZone(BRIGADE_ZONE);
-  return base.plus({ days }).toFormat("yyyyLLdd");
+  const parsedMs = parseWarsawDateId(dateId);
+  const baseDayStartMs = Number.isFinite(parsedMs) ? parsedMs : warsawDayStartMs(Date.now());
+  return formatWarsawDateId(shiftWarsawDayStart(baseDayStartMs, days));
 }
 
 /** Yesterday / today / tomorrow in the Europe/Warsaw transit day (switch at 04:00). */
 export function getActiveDates(now = Date.now()): BrigadeDate[] {
-  let base = DateTime.fromMillis(now, { zone: BRIGADE_ZONE }).minus({
-    minutes: 5,
-  });
-  if (base.hour < 4) base = base.minus({ days: 1 });
+  const shiftedMs = now - 5 * 60_000;
+  const hour = warsawHourMinuteWeekday(shiftedMs).hour;
+  const baseDayStartMs = warsawDayStartMs(hour < 4 ? shiftedMs - 86_400_000 : shiftedMs);
   return [-1, 0, 1].map((offset) => {
-    const date = base.plus({ days: offset });
+    const dateMs = shiftWarsawDayStart(baseDayStartMs, offset) + 12 * 3_600_000;
     return {
-      id: date.toFormat("yyyyLLdd"),
+      id: formatWarsawDateId(dateMs),
       offset,
       label: offset === -1 ? "Wczoraj" : offset === 1 ? "Jutro" : "Dziś",
-      shortDate: date.setLocale("pl").toFormat("d LLL"),
-      weekday: date.setLocale("pl").toFormat("ccc"),
+      shortDate: formatWarsawMonthDay(dateMs),
+      weekday: formatWarsawWeekdayShort(dateMs),
       current: offset === 0,
     };
   });
 }
 
 export function formatBrigadeDate(dateId: string): string {
-  const parsed = DateTime.fromFormat(dateId, "yyyyLLdd", {
-    zone: BRIGADE_ZONE,
-  });
-  return parsed.isValid ? parsed.setLocale("pl").toFormat("cccc, d LLLL yyyy") : dateId;
+  const parsedMs = parseWarsawDateId(dateId);
+  return Number.isFinite(parsedMs) ? formatWarsawLongDate(parsedMs) : dateId;
 }
 
 export function describeServiceIds(serviceIds: Iterable<string>): string {
@@ -260,10 +265,8 @@ export async function loadBrigades(
   const serviceList = [...activeServices].sort();
   const serviceLabel = describeServiceIds(serviceList);
 
-  const day = DateTime.fromFormat(dateId, "yyyyLLdd", { zone: BRIGADE_ZONE });
-  const dayStartMs = (
-    day.isValid ? day.startOf("day") : DateTime.now().setZone(BRIGADE_ZONE).startOf("day")
-  ).toMillis();
+  const parsedDayMs = parseWarsawDateId(dateId);
+  const dayStartMs = Number.isFinite(parsedDayMs) ? parsedDayMs : warsawDayStartMs(Date.now());
 
   const tripLengths = await getTripLengthMap();
   const officialById = await loadOfficialStopsByIdAsync();

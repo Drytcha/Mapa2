@@ -11,6 +11,7 @@ import { loadRole } from "./lib/stores/rolePreferences";
 import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { registerServiceWorker } from "./app/serviceWorker";
+import { preloadKursowki, shouldEagerLoadKursowki } from "./lib/kursowkiPreload";
 
 installEmbeddedGtfs();
 // Baza IndexedDB (rozklad, obserwacje GPS) otwiera sie od razu, rownolegle
@@ -34,6 +35,14 @@ createRoot(document.getElementById("root")!).render(
 // (`startupPrefetchKeys`): pasażer nie potrzebuje sygnalizacji, zawracania ani
 // migawki brygad (razem ~22 kB gzip), a te pliki i tak trafiałyby do jego
 // pamięci bez pożytku.
+// Kursówki mają być widoczne od razu po kliknięciu rail „Kursowki i brygady”,
+// nie po kilkusetmiliskundowym parsowaniu GTFS. Dlatego preload startuje **od razu**
+// po renderze (równolegle z mapą; parsowanie idzie w Workerze), a nie dopiero
+// w idle — `preloadKursowki` grzeje chunki widoku, linie i katalog brygad
+// dzisiejszego dnia. Przy Save-Data / 2g zostaje oszczędna ścieżka idle niżej.
+const eagerKursowki = shouldEagerLoadKursowki();
+if (eagerKursowki) void preloadKursowki();
+
 const scheduleIdle =
   typeof window.requestIdleCallback === "function"
     ? window.requestIdleCallback.bind(window)

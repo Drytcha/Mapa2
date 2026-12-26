@@ -1,12 +1,11 @@
 import { jsPDF } from "jspdf";
-import { DateTime } from "luxon";
 import { summariseBrigade } from "../brigadeMetrics";
+import { formatWarsawLongDay, formatWarsawStamp, parseWarsawDateId } from "../core/time";
 import { distanceCoords } from "../core/spatial";
 import { isTechnicalRoute } from "../core/text";
 import { legendCodesForTrip, legendLines, legendText, lineLegend } from "../lineLegend";
 import type { WalbrzychOperatorKey } from "../types";
 import {
-  BRIGADE_ZONE,
   describeServiceIds,
   loadBrigades,
   loadBrigadeTrips,
@@ -452,8 +451,11 @@ export async function createTimetablePdf(data: TimetablePdfData): Promise<jsPDF>
   const ws = widths.map((width) => width * scale);
   const xs = [margin];
   for (const width of ws) xs.push(xs[xs.length - 1] + width);
-  const date = DateTime.fromFormat(data.dateId, "yyyyLLdd", { zone: BRIGADE_ZONE }).setLocale("pl");
-  const dateLabel = date.isValid ? date.toFormat("cccc, dd.MM.yyyy") : formatDate(data.dateId);
+  const dateMs = parseWarsawDateId(data.dateId);
+  const dateLabel =
+    Number.isFinite(dateMs) && dateMs !== null && formatWarsawLongDay(dateMs) !== ""
+      ? formatWarsawLongDay(dateMs)
+      : formatDate(data.dateId);
   const sheets = timetablePdfSheets(data.duties);
 
   // Horizontal scaling preserves the full stop name without wrapping into a
@@ -493,7 +495,7 @@ export async function createTimetablePdf(data: TimetablePdfData): Promise<jsPDF>
   //  - tabela: Linia | Uwagi | Godz. | Początek | Przystanki kontrolne | Koniec | Zakoń.,
   //  - stopka „UWAGI:” z legendą liter (jedna płaska lista, bez podziału na linie).
   const brand = ">>> MAPA2 / ROZKŁAD KURSÓW";
-  const stamp = DateTime.now().setZone(BRIGADE_ZONE).toFormat("dd.MM.yyyy HH:mm");
+  const stamp = formatWarsawStamp(Date.now());
 
   const centered = (value: string, x: number, y: number, width: number, size: number) => {
     if (!value) return;

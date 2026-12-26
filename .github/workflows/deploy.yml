@@ -193,6 +193,11 @@ jobs:
           VITE_HISTORY_API_URL: ${{ vars.WORKERS_ORIGIN || 'https://mapa2.xdrytcha.workers.dev' }}
         run: npm run build
 
+      # Bramka rozmiaru: ten sam budżet gzip co w PR-owym CI — wdrożenie nie
+      # powinno przejść z bundlem większym niż dopuszczony limit.
+      - name: Budżet bundla
+        run: npm run check:bundle
+
       - name: Sprawdź wynik builda
         shell: bash
         run: |

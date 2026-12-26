@@ -1,0 +1,19 @@
+# Nagłówki dla Cloudflare Workers Static Assets (plik w katalogu assets).
+# GitHub Pages ten plik ignoruje — tam cache dyktuje Service Worker.
+#
+# /assets/* ma haszowane nazwy plików (Vite), więc może żyć w cache rok:
+# nowa wersja aplikacji to zawsze nowe URL-e chunków.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Powłoka i SW muszą być świeże — inaczej przeglądarka trzymałaby starą
+# wersję aplikacji mimo nowego wdrożenia (SW i tak robi network-first dla
+# HTML, ale bez sieci lepszy jest ostatni znany dokument niż agresywny cache).
+/index.html
+  Cache-Control: no-cache
+
+/sw.js
+  Cache-Control: no-cache
+
+/manifest.webmanifest
+  Cache-Control: public, max-age=86400

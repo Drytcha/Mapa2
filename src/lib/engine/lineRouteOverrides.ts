@@ -72,7 +72,17 @@ interface RemoteCacheRecord {
   fetchedAt: number;
   source: "dev-api" | "github-raw" | "github-api" | "custom";
   file: LineRouteOverridesFile;
+  /** ETag odpowiedzi, z której pochodzi `file` (warunkowe GET przy kolejnym odświeżeniu). */
+  etag?: string;
 }
+
+/**
+ * Świeżość cache'a zdalnego pliku w tle: plik korekt zmienia się rzadko
+ * (publikacja przez planistę), a pobieranie go przy każdym starcie kosztuje
+ * ~315 kB i czas. Wersja z cache'a jest używana do 6 h bez sieci; jawne
+ * „Odśwież” (`forceFresh`) i tak omija TTL.
+ */
+export const REMOTE_OVERRIDES_TTL_MS = 6 * 3600_000;
 
 export type OverrideSyncStatus = "none" | "published" | "local-modified" | "local-deleted";
 
@@ -248,6 +258,7 @@ async function ensureBundledOverridesChunk(): Promise<void> {
 let remoteFile: LineRouteOverridesFile | null = null;
 let remoteSource: LineRouteOverridesSummary["remoteSource"] = "bundled";
 let lastRemoteFetchAt: number | null = null;
+let remoteCacheEtag: string | null = null;
 let devApiAvailable = false;
 let localDiff: LocalDiffState = { saved: {}, deleted: [] };
 let mergedMap = new Map<string, LineRouteOverride>();
@@ -657,22 +668,25 @@ async function fetchJsonWithTimeout(
   url: string,
   init?: RequestInit,
   timeoutMs = 7_000,
-): Promise<{ ok: boolean; status: number; json: unknown | null }> {
+): Promise<{ ok: boolean; status: number; json: unknown | null; etag: string | null }> {
   const timeout = AbortSignal.timeout(timeoutMs);
   const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
   try {
     const res = await fetch(url, { ...init, signal, cache: "no-store" });
-    if (!res.ok) return { ok: false, status: res.status, json: null };
+    const etag = res.headers.get("etag");
+    // 304 = warunkowe GET z `If-None-Match` potwierdziło, że cache jest aktualny.
+    if (res.status === 304) return { ok: false, status: 304, json: null, etag };
+    if (!res.ok) return { ok: false, status: res.status, json: null, etag };
     const ct = res.headers.get("content-type") ?? "";
     const text = await res.text();
     if (!text.trim().startsWith("{") && !ct.includes("json")) {
-      return { ok: false, status: res.status, json: null };
+      return { ok: false, status: res.status, json: null, etag };
     }
-    return { ok: true, status: res.status, json: JSON.parse(text) };
+    return { ok: true, status: res.status, json: JSON.parse(text), etag };
   } catch (error) {
     // Timeout/CORS to normalny stan offline — zapisujemy tylko do diagnostyki.
     reportDiagnostic("warn", "route-overrides", error, url);
-    return { ok: false, status: 0, json: null };
+    return { ok: false, status: 0, json: null, etag: null };
   }
 }
 
@@ -730,6 +744,7 @@ export async function initLineRouteOverrides(): Promise<void> {
         remoteFile = parsed;
         remoteSource = storedRemote.source;
         lastRemoteFetchAt = storedRemote.fetchedAt;
+        remoteCacheEtag = storedRemote.etag ?? null;
       }
     }
 
@@ -752,8 +767,34 @@ export async function refreshRemoteLineRouteOverrides(
     return { ok: false, source: remoteSource, count: mergedMap.size };
   }
 
+  // Tło (start aplikacji) nie pobiera pliku, który mamy świeży w cache'u:
+  // ani pełnego GET-a, ani zapytań kaskadowych. Jawne odświeżenie omija TTL.
+  if (
+    !forceFresh &&
+    lastRemoteFetchAt !== null &&
+    Date.now() - lastRemoteFetchAt < REMOTE_OVERRIDES_TTL_MS &&
+    remoteFile
+  ) {
+    return { ok: true, source: remoteSource, count: Object.keys(remoteFile.overrides).length };
+  }
+
   return runDeduped(`lineRouteOverrides:refresh:${forceFresh ? "fresh" : "bg"}`, async () => {
     const cfg = loadGitHubPublishConfig();
+
+    const persistRemote = async (
+      source: RemoteCacheRecord["source"],
+      file: LineRouteOverridesFile,
+      etag: string | null,
+    ) => {
+      lastRemoteFetchAt = Date.now();
+      remoteCacheEtag = etag;
+      await idbSetKv<RemoteCacheRecord>(REMOTE_CACHE_KV_KEY, {
+        fetchedAt: lastRemoteFetchAt,
+        source,
+        file,
+        ...(etag ? { etag } : {}),
+      });
+    };
 
     // 1. Local dev server middleware (present during `npm run dev` or custom backend)
     const devRes = await fetchJsonWithTimeout(DEV_API_ENDPOINT, undefined, 2_500);
@@ -763,12 +804,7 @@ export async function refreshRemoteLineRouteOverrides(
         devApiAvailable = true;
         remoteFile = parsed;
         remoteSource = "dev-api";
-        lastRemoteFetchAt = Date.now();
-        await idbSetKv<RemoteCacheRecord>(REMOTE_CACHE_KV_KEY, {
-          fetchedAt: lastRemoteFetchAt,
-          source: "dev-api",
-          file: parsed,
-        });
+        await persistRemote("dev-api", parsed, devRes.etag);
         rebuildMerged(true);
         return { ok: true, source: "dev-api", count: Object.keys(parsed.overrides).length };
       }
@@ -777,17 +813,20 @@ export async function refreshRemoteLineRouteOverrides(
     // 2. Optional custom URL override
     const customUrl = customRemoteUrl();
     if (customUrl) {
-      const res = await fetchJsonWithTimeout(customUrl);
+      const customHeaders =
+        remoteSource === "custom" && remoteCacheEtag
+          ? { headers: { "If-None-Match": remoteCacheEtag } }
+          : undefined;
+      const res = await fetchJsonWithTimeout(customUrl, customHeaders);
+      if (res.status === 304 && remoteFile && remoteSource === "custom") {
+        await persistRemote("custom", remoteFile, remoteCacheEtag);
+        return { ok: true, source: "custom", count: Object.keys(remoteFile.overrides).length };
+      }
       const parsed = res.ok ? parseOverridesFile(res.json) : null;
       if (parsed) {
         remoteFile = parsed;
         remoteSource = "custom";
-        lastRemoteFetchAt = Date.now();
-        await idbSetKv<RemoteCacheRecord>(REMOTE_CACHE_KV_KEY, {
-          fetchedAt: lastRemoteFetchAt,
-          source: "custom",
-          file: parsed,
-        });
+        await persistRemote("custom", parsed, res.etag);
         rebuildMerged(true);
         return { ok: true, source: "custom", count: Object.keys(parsed.overrides).length };
       }
@@ -808,12 +847,8 @@ export async function refreshRemoteLineRouteOverrides(
             if (parsed) {
               remoteFile = parsed;
               remoteSource = "github-api";
-              lastRemoteFetchAt = Date.now();
-              await idbSetKv<RemoteCacheRecord>(REMOTE_CACHE_KV_KEY, {
-                fetchedAt: lastRemoteFetchAt,
-                source: "github-api",
-                file: parsed,
-              });
+              // ETag API zależy od uwierzytelnienia — zapisujemy tylko anonimowy.
+              await persistRemote("github-api", parsed, cfg.token ? null : apiRes.etag);
               rebuildMerged(true);
               return {
                 ok: true,
@@ -829,17 +864,24 @@ export async function refreshRemoteLineRouteOverrides(
     }
 
     // 4. GitHub Raw (public, CORS-enabled, no rate-limit for anonymous visitors)
-    const rawRes = await fetchJsonWithTimeout(githubRawUrl(cfg));
+    const rawHeaders =
+      remoteSource === "github-raw" && remoteCacheEtag
+        ? { headers: { "If-None-Match": remoteCacheEtag } }
+        : undefined;
+    const rawRes = await fetchJsonWithTimeout(githubRawUrl(cfg), rawHeaders);
+    if (rawRes.status === 304 && remoteFile && remoteSource === "github-raw") {
+      await persistRemote("github-raw", remoteFile, remoteCacheEtag);
+      return {
+        ok: true,
+        source: "github-raw",
+        count: Object.keys(remoteFile.overrides).length,
+      };
+    }
     const parsedRaw = rawRes.ok ? parseOverridesFile(rawRes.json) : null;
     if (parsedRaw) {
       remoteFile = parsedRaw;
       remoteSource = "github-raw";
-      lastRemoteFetchAt = Date.now();
-      await idbSetKv<RemoteCacheRecord>(REMOTE_CACHE_KV_KEY, {
-        fetchedAt: lastRemoteFetchAt,
-        source: "github-raw",
-        file: parsedRaw,
-      });
+      await persistRemote("github-raw", parsedRaw, rawRes.etag);
       rebuildMerged(true);
       return {
         ok: true,
@@ -881,6 +923,7 @@ export async function saveLineRouteOverride(
     remoteFile = file;
     remoteSource = "dev-api";
     lastRemoteFetchAt = Date.now();
+    remoteCacheEtag = null;
     localDiff = { saved: {}, deleted: [] };
     await idbSetKv<RemoteCacheRecord>(REMOTE_CACHE_KV_KEY, {
       fetchedAt: lastRemoteFetchAt,
@@ -918,6 +961,7 @@ export async function deleteLineRouteOverride(
     remoteFile = file;
     remoteSource = "dev-api";
     lastRemoteFetchAt = Date.now();
+    remoteCacheEtag = null;
     localDiff = { saved: {}, deleted: [] };
     await idbSetKv<RemoteCacheRecord>(REMOTE_CACHE_KV_KEY, {
       fetchedAt: lastRemoteFetchAt,
@@ -1060,6 +1104,7 @@ export async function publishLineRouteOverridesToGitHub(
   remoteFile = nextFile;
   remoteSource = "github-api";
   lastRemoteFetchAt = Date.now();
+  remoteCacheEtag = null;
   localDiff = { saved: {}, deleted: [] };
 
   await Promise.all([
@@ -1119,6 +1164,7 @@ export async function importLineRouteOverridesJson(
     remoteFile = file;
     remoteSource = "dev-api";
     lastRemoteFetchAt = Date.now();
+    remoteCacheEtag = null;
     localDiff = { saved: {}, deleted: [] };
     await idbSetKv<RemoteCacheRecord>(REMOTE_CACHE_KV_KEY, {
       fetchedAt: lastRemoteFetchAt,
@@ -1234,6 +1280,7 @@ export function resetLineRouteOverridesForTests(): void {
   remoteFile = null;
   remoteSource = "bundled";
   lastRemoteFetchAt = null;
+  remoteCacheEtag = null;
   devApiAvailable = false;
   localDiff = { saved: {}, deleted: [] };
   initialized = false;

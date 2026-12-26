@@ -1,5 +1,5 @@
 import { matchStopSchedules } from "../src/lib/stopScheduleMatch";
-import { DateTime } from "luxon";
+import { parseWarsawDateId } from "../src/lib/core/time";
 import assert from "node:assert/strict";
 import {
   buildAllStopRouteRows,
@@ -152,9 +152,9 @@ const headsignChoices = buildStopRouteChoices(
 );
 assert.equal(headsignChoices[0].label, "7 → Podzamcze przez Piaskową Górę");
 
-const scheduleDay = DateTime.fromISO("2026-12-03", { zone: "Europe/Warsaw" }).startOf("day");
+const scheduleDay = parseWarsawDateId("20261203");
 const scheduleBase = { ...base, serviceIdsByDate: new Map([[20261203, new Set(["s"])]]) };
-const scheduledSample = { ...sample("Rynek"), scheduledMs: scheduleDay.toMillis() };
+const scheduledSample = { ...sample("Rynek"), scheduledMs: scheduleDay };
 assert.equal(
   matchStopSchedules(scheduleBase, [scheduledSample])[0],
   null,
@@ -164,7 +164,7 @@ const rt = matchStopSchedules(scheduleBase, [{ ...scheduledSample, tripId: "a" }
 assert.equal(rt?.stopId, "409");
 assert.equal(rt?.method, "gtfs-rt");
 const schedule = matchStopSchedules(scheduleBase, [
-  { ...sample("Plac"), scheduledMs: scheduleDay.toMillis() },
+  { ...sample("Plac"), scheduledMs: scheduleDay },
 ])[0];
 assert.equal(schedule?.stopId, "284");
 assert.equal(schedule?.tripIds.length, 2);
@@ -206,7 +206,7 @@ const stops16 = [
   stop("744", "Boguszów-Gorce -Kamieniogórska (nż)"),
   stop("745", "Boguszów-Gorce -Główna"),
 ];
-const serviceStart = DateTime.fromISO("2026-12-04", { zone: "Europe/Warsaw" }).startOf("day");
+const serviceStart = parseWarsawDateId("20261204");
 const minutes16 = [437, 439, 442, 445];
 const base16: StopRouteBase & { serviceIdsByDate: Map<number, Set<string>> } = {
   rawTrips: [trip16],
@@ -229,7 +229,7 @@ const samples16: StopObservation[] = [0, 2, 3].map((index) => ({
   brigade: "08",
   tripId: "3a4fd461bc808bf9",
   sequence: index,
-  scheduledMs: serviceStart.plus({ minutes: minutes16[index] }).toMillis(),
+  scheduledMs: serviceStart + minutes16[index] * 60_000,
 }));
 assert.equal(matchObservedTrip(base16, samples16), "388_2466");
 assert.deepEqual(

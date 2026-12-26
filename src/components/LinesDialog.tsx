@@ -12,10 +12,9 @@ import {
   Waypoints,
   X,
 } from "lucide-react";
-import { DateTime } from "luxon";
 import { onRuntimeEvent } from "@/lib/core/runtimeHub";
 import { foldPolish, isPlannerOnlyLine } from "@/lib/core/text";
-import { WARSAW_ZONE } from "@/lib/core/time";
+import { formatWarsawDateId } from "@/lib/core/time";
 import { getBrigadeShapeOverlay } from "@/lib/engine/gtfsStore";
 import { getLineCatalogue, type LineEntry, type LineVariant } from "@/lib/engine/lineRoutes";
 import { lineLegend } from "@/lib/lineLegend";
@@ -198,7 +197,7 @@ export default function LinesDialog({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [embeddedDetailOpen, setEmbeddedDetailOpen] = useState(false);
 
-  const today = useMemo(() => Number(DateTime.now().setZone(WARSAW_ZONE).toFormat("yyyyLLdd")), []);
+  const today = useMemo(() => Number(formatWarsawDateId(Date.now())), []);
 
   const load = useCallback(async () => {
     setLoading(true);

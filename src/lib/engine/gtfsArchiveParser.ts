@@ -1,9 +1,8 @@
 import { strFromU8, unzipSync } from "fflate";
-import { DateTime } from "luxon";
 import { CSV_CHUNK_ROWS, yieldToMain } from "../core/cooperative";
 import { createLap, measureSync } from "../core/perfMarks";
 import { foldStopKey } from "../core/text";
-import { WARSAW_ZONE } from "../core/time";
+import { formatWarsawDateId } from "../core/time";
 import type { WalbrzychOperatorKey } from "../types";
 import { dutyCodeFromBlock, resolveDutyOperator } from "./brigadeVerification";
 import { technicalTripCode, type TechnicalTripCode } from "./technicalTrips";
@@ -374,16 +373,41 @@ export async function parseArchiveBytesDirect(
     const hasMask = weekdayCols.some((col) => cal[col] === "1");
     if (!hasMask) continue;
     const set = rawServiceDates.get(sid) ?? new Set<number>();
-    let cursor = DateTime.fromFormat(String(startNum), "yyyyLLdd", { zone: "UTC" });
-    const limit = DateTime.fromFormat(String(endNum), "yyyyLLdd", { zone: "UTC" });
+    // Iteracja po datach kalendarzowych w UTC (bez strefy): `start/end_date`
+    // z calendar.txt to dni, nie momenty — Luxon robił to samo w strefie UTC.
+    const toUtcMs = (dateNum: number): number => {
+      const ds = String(dateNum).padStart(8, "0");
+      const y = Number(ds.slice(0, 4));
+      const m = Number(ds.slice(4, 6));
+      const d = Number(ds.slice(6, 8));
+      const ms = Date.UTC(y, m - 1, d);
+      const check = new Date(ms);
+      return check.getUTCFullYear() === y &&
+        check.getUTCMonth() === m - 1 &&
+        check.getUTCDate() === d
+        ? ms
+        : Number.NaN;
+    };
+    let cursorMs = toUtcMs(startNum);
+    const limitMs = toUtcMs(endNum);
     let guard = 0;
-    while (cursor.isValid && limit.isValid && cursor <= limit && guard < 400) {
+    while (
+      Number.isFinite(cursorMs) &&
+      Number.isFinite(limitMs) &&
+      cursorMs <= limitMs &&
+      guard < 400
+    ) {
       guard += 1;
-      const dow = cursor.weekday % 7;
+      const cursorDate = new Date(cursorMs);
+      const dow = cursorDate.getUTCDay();
       if (cal[weekdayCols[dow]] === "1") {
-        set.add(Number(cursor.toFormat("yyyyLLdd")));
+        set.add(
+          cursorDate.getUTCFullYear() * 10000 +
+            (cursorDate.getUTCMonth() + 1) * 100 +
+            cursorDate.getUTCDate(),
+        );
       }
-      cursor = cursor.plus({ days: 1 });
+      cursorMs += 86_400_000;
     }
     if (set.size > 0) rawServiceDates.set(sid, set);
   }
@@ -432,7 +456,7 @@ export async function parseArchiveBytesDirect(
   dayTypeDates.saturday.sort((a, b) => a - b);
   dayTypeDates.sunday.sort((a, b) => a - b);
 
-  const todayNum = Number(DateTime.fromMillis(nowMs).setZone(WARSAW_ZONE).toFormat("yyyyLLdd"));
+  const todayNum = Number(formatWarsawDateId(nowMs));
   const pickNearestDate = (list: number[], fallback: number) =>
     list.find((d) => d >= todayNum) ?? list[list.length - 1] ?? fallback;
 

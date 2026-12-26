@@ -120,7 +120,7 @@ import {
   type Bounds,
   type BusStopsCacheInfo,
 } from "@/lib/busStops";
-import { onRuntimeEvent } from "@/lib/core/runtimeHub";
+import { onRuntimeEvent, subscribeSharedClock } from "@/lib/core/runtimeHub";
 import { guardEffect, traceAction } from "@/lib/core/diagnostics";
 import { coordKey, polylineLengthMeters } from "@/lib/core/spatial";
 import { foldStopKey } from "@/lib/core/text";
@@ -183,7 +183,11 @@ import {
   reverseGeocode,
   stopsAlongRoute,
 } from "@/lib/geo";
-import { defaultSchedule, scheduleSummaryLines, SCHEDULE_STORAGE_KEY } from "@/lib/schedule";
+import {
+  defaultSchedule,
+  scheduleSummaryLines,
+  SCHEDULE_STORAGE_KEY,
+} from "@/lib/scheduleSettings";
 import {
   cleanSpeeds,
   clearLastRoute,
@@ -1585,11 +1589,11 @@ function MapPlanerWorkspace() {
     const onVisibilityChange = () => {
       if (!document.hidden) revalidate();
     };
-    const interval = window.setInterval(revalidate, 5 * 60 * 1000);
+    const unsubscribe = subscribeSharedClock(5 * 60 * 1000, revalidate);
     window.addEventListener("focus", revalidate);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
-      window.clearInterval(interval);
+      unsubscribe();
       window.removeEventListener("focus", revalidate);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
@@ -2636,10 +2640,11 @@ function MapPlanerWorkspace() {
         });
     };
     refresh();
-    const timer = window.setInterval(refresh, 30_000);
+    // Wspólny zegar: pomija ticki w tle i współdzieli jeden timer z innymi panelami.
+    const unsubscribe = subscribeSharedClock(30_000, refresh);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      unsubscribe();
     };
   }, [selectedLiveBus, setKursowkaOverlay]);
 

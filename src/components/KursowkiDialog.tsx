@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { BusFront, DownloadCloud, Loader2, ShoppingBag, X } from "lucide-react";
 import { onRuntimeEvent } from "@/lib/core/runtimeHub";
 import { getGtfsLines, syncWalbrzychGtfs, type GtfsLineItem } from "@/lib/engine/gtfsStore";
+import { getKursowkiPreloadSnapshot } from "@/lib/kursowkiPreload";
 import type { LiveBusVehicle, Waypoint } from "@/lib/types";
 import { cn } from "@/utils/cn";
 import BrigadesPanel from "./BrigadesPanel";
@@ -49,8 +50,13 @@ export default function KursowkiDialog({
   canLoadToPlanner = true,
   isPlanner = false,
 }: Props) {
-  const [routes, setRoutes] = useState<GtfsLineItem[]>([]);
-  const [feedInfo, setFeedInfo] = useState<{ version: string; source: string } | null>(null);
+  // Migawka preloadu (patrz `kursowkiPreload`): gdy jest gotowa, dialog
+  // otwiera się z liniami i katalogiem brygad od pierwszej klatki.
+  const [preloaded] = useState(() => getKursowkiPreloadSnapshot());
+  const [routes, setRoutes] = useState<GtfsLineItem[]>(() => preloaded?.routes ?? []);
+  const [feedInfo, setFeedInfo] = useState<{ version: string; source: string } | null>(
+    () => preloaded?.feed ?? null,
+  );
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
@@ -159,6 +165,7 @@ export default function KursowkiDialog({
             <BrigadesPanel
               onSimulate={onSimulate}
               routes={routes}
+              preloadedResult={preloaded?.brigades ?? null}
               liveVehicles={liveVehicles}
               onSelectBus={onSelectBus}
               onShowShapeOverlay={onShowShapeOverlay}
@@ -261,6 +268,7 @@ export default function KursowkiDialog({
           <BrigadesPanel
             onSimulate={onSimulate}
             routes={routes}
+            preloadedResult={preloaded?.brigades ?? null}
             liveVehicles={liveVehicles}
             onSelectBus={onSelectBus}
             onShowShapeOverlay={

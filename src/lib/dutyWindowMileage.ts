@@ -1,6 +1,5 @@
-import { DateTime } from "luxon";
 import { distanceCoords } from "./core/spatial";
-import { WARSAW_ZONE } from "./core/time";
+import { parseWarsawDateId, warsawDayStartMs } from "./core/time";
 import { isTechnicalLine } from "./brigadeMetrics";
 import type { BrigadeTripView } from "./engine/brigades";
 import type { TripProgressProfile } from "./engine/gtfsStore";
@@ -82,10 +81,8 @@ export function resolveDutyWindowTimestamps(
   const toMinRaw = parseDutyWindowClock(toClock);
   if (fromMinRaw === null || toMinRaw === null) return null;
 
-  const day = DateTime.fromFormat(dateId, "yyyyLLdd", { zone: WARSAW_ZONE });
-  const dayStartMs = (
-    day.isValid ? day.startOf("day") : DateTime.now().setZone(WARSAW_ZONE).startOf("day")
-  ).toMillis();
+  const parsedDayMs = parseWarsawDateId(dateId);
+  const dayStartMs = Number.isFinite(parsedDayMs) ? parsedDayMs : warsawDayStartMs(Date.now());
 
   let fromMin = fromMinRaw;
   let toMin = toMinRaw;

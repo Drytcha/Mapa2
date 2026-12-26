@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { DateTime } from "luxon";
+import { parseWarsawDateId } from "../src/lib/core/time";
 import { estimateDutyFromPositions } from "../src/lib/engine/gpsDutyMatching";
 import type { ParsedArchiveBase } from "../src/lib/engine/gtfsArchiveParser";
 import type { LiveBusVehicle } from "../src/lib/types";
 
-const day = DateTime.fromISO("2026-12-05T00:00:00", { zone: "Europe/Warsaw" }).toMillis();
+const day = parseWarsawDateId("20261205");
 const now = day + (10 * 60 + 23) * 60_000;
 const bus = {
   vehicleId: "352",

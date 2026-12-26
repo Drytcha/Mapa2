@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { DateTime } from "luxon";
+import { parseWarsawDateId } from "../src/lib/core/time";
 import sample from "./fixtures/zbiorkom-stop-sample.json";
 import { getSnapshotBusStopsAsync } from "../src/lib/busStops";
 import {
@@ -27,8 +27,8 @@ assert.equal(
   "ambiguous",
 );
 
-const from = DateTime.fromISO("2026-11-19", { zone: "Europe/Warsaw" }).startOf("day").toMillis();
-const to = DateTime.fromISO("2026-11-20", { zone: "Europe/Warsaw" }).startOf("day").toMillis();
+const from = parseWarsawDateId("20261119");
+const to = parseWarsawDateId("20261120");
 const realRows = sample.departuresByStop["pilsudskiego-plac-tuwima-a8ncm"];
 // Add synthetic simultaneous and cancelled departures to exercise paging.
 const rows = [

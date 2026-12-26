@@ -5,9 +5,8 @@
  * Dane pochodzą z tej samej paczki GTFS co kursówki, więc linia 30 (od 1 grudnia)
  * i linie planistyczne S1–S4 są w niej, o ile są w paczce „GTFS (full).zip".
  */
-import { DateTime } from "luxon";
 import { polylineLengthMeters } from "../core/spatial";
-import { WARSAW_ZONE } from "../core/time";
+import { formatWarsawDateId } from "../core/time";
 import {
   ensureGtfsSeeded,
   ensureShapesReady,
@@ -110,7 +109,7 @@ export async function getLineCatalogue(): Promise<LineEntry[]> {
     return cache.entries;
   }
 
-  const today = Number(DateTime.now().setZone(WARSAW_ZONE).toFormat("yyyyLLdd"));
+  const today = Number(formatWarsawDateId(Date.now()));
 
   // Okres obowiązywania każdego rozkładu (service_id) i lista dni roboczych.
   const span = new Map<string, { from: number; to: number }>();

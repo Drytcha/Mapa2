@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { isAdministratorRole, isStaffRole } from "@/lib/stores/rolePreferences";
 import { useSharedClock } from "@/lib/core/runtimeHub";
+import { preloadKursowki } from "@/lib/kursowkiPreload";
 import { formatDistanceCompact } from "@/lib/geo";
 import type {
   AppRole,
@@ -209,6 +210,7 @@ function SidebarNavItem({
   icon,
   title,
   onClick,
+  onIntent,
   testId,
   badge,
   disabled = false,
@@ -216,6 +218,8 @@ function SidebarNavItem({
   icon: ReactNode;
   title: string;
   onClick: () => void;
+  /** Intencja otwarcia (hover/focus) — np. preload kursówek przed kliknięciem. */
+  onIntent?: () => void;
   testId?: string;
   badge?: ReactNode;
   disabled?: boolean;
@@ -225,6 +229,8 @@ function SidebarNavItem({
       type="button"
       data-testid={testId}
       onClick={onClick}
+      onMouseEnter={onIntent}
+      onFocus={onIntent}
       disabled={disabled}
       className="sidebar-nav-item group flex ctl-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-body font-semibold text-ink transition-colors hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-40"
     >
@@ -249,6 +255,7 @@ function RailButton({
   active,
   dotColor,
   onClick,
+  onIntent,
   testId,
   disabled,
 }: {
@@ -264,6 +271,8 @@ function RailButton({
   active?: boolean;
   dotColor?: string;
   onClick: () => void;
+  /** Intencja otwarcia (hover/focus) — np. preload kursówek przed kliknięciem. */
+  onIntent?: () => void;
   testId?: string;
   /** Przyciski „A−” / „A+” wyłączają się na końcach zakresu. */
   disabled?: boolean;
@@ -277,6 +286,8 @@ function RailButton({
       aria-pressed={active}
       title={ariaLabel ?? label}
       onClick={onClick}
+      onMouseEnter={onIntent}
+      onFocus={onIntent}
       disabled={disabled}
       className={cn(
         "relative flex ctl-h-9 shrink-0 items-center rounded-[10px] text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-ink-soft",
@@ -742,6 +753,7 @@ function MapInfoSidebarInner({
               testId="sidebar-nav-kursowki"
               icon={<BusFront className="h-4 w-4" />}
               title="Kursówki i brygady"
+              onIntent={() => void preloadKursowki()}
               onClick={() => {
                 onOpenKursowki();
                 setView("kursowki");
@@ -963,6 +975,7 @@ function MapInfoSidebarInner({
                 testId="rail-kursowki"
                 label="Panel: Kursówki i brygady"
                 active={open && (view === "kursowki" || view === "course")}
+                onIntent={() => void preloadKursowki()}
                 onClick={() => handleRailSelect("kursowki")}
                 icon={<BusFront className="h-4.5 w-4.5" strokeWidth={2} />}
               />

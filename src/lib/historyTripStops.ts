@@ -1,4 +1,4 @@
-import { DateTime } from "luxon";
+import { formatWarsawDateId, parseWarsawDateId, shiftWarsawDayStart } from "./core/time";
 import type { HistoricalTripRecord } from "./analyticsHistoryStore";
 import type { ParsedArchiveBase } from "./engine/gtfsArchiveParser";
 
@@ -38,15 +38,16 @@ export function matchHistoricalScheduledStops(
   const trip = base.rawTripsById.get(key);
   if (!trip || trip.routeShort.trim().toUpperCase() !== record.line.trim().toUpperCase())
     return null;
-  const observationDay = DateTime.fromISO(record.dateId, { zone: "Europe/Warsaw" }).startOf("day");
-  if (!observationDay.isValid) return null;
-  for (const day of [observationDay, observationDay.minus({ days: 1 })]) {
-    if (!base.serviceIdsByDate.get(Number(day.toFormat("yyyyLLdd")))?.has(trip.serviceId)) continue;
-    const start = day.toMillis() + trip.startMinutes * 60_000;
-    const end = day.toMillis() + trip.endMinutes * 60_000;
+  const observationDayMs = parseWarsawDateId(record.dateId.replace(/-/g, ""));
+  if (!Number.isFinite(observationDayMs)) return null;
+  for (const dayStartMs of [observationDayMs, shiftWarsawDayStart(observationDayMs, -1)]) {
+    if (!base.serviceIdsByDate.get(Number(formatWarsawDateId(dayStartMs)))?.has(trip.serviceId))
+      continue;
+    const start = dayStartMs + trip.startMinutes * 60_000;
+    const end = dayStartMs + trip.endMinutes * 60_000;
     if (record.firstSeenMs < start - 30 * 60_000 || record.firstSeenMs > end + 30 * 60_000)
       continue;
-    return scheduleOfTrip(base, key, day.toMillis());
+    return scheduleOfTrip(base, key, dayStartMs);
   }
   return null;
 }
@@ -79,20 +80,20 @@ export function matchHistoricalScheduledStopsByLine(
   if (!Number.isFinite(record.firstSeenMs)) return null;
   const line = record.line.trim().toUpperCase();
   if (!line) return null;
-  const observationDay = DateTime.fromISO(record.dateId, { zone: "Europe/Warsaw" }).startOf("day");
-  if (!observationDay.isValid) return null;
+  const observationDayMs = parseWarsawDateId(record.dateId.replace(/-/g, ""));
+  if (!Number.isFinite(observationDayMs)) return null;
   const MAX_FIRST_STOP_KM = 0.6;
   const MAX_START_SHIFT_MS = 25 * 60_000;
 
   let best: { score: number; tripId: string; dayMs: number } | null = null;
   let tie = false;
-  for (const day of [observationDay, observationDay.minus({ days: 1 })]) {
-    const serviceIds = base.serviceIdsByDate.get(Number(day.toFormat("yyyyLLdd")));
+  for (const dayStartMs of [observationDayMs, shiftWarsawDayStart(observationDayMs, -1)]) {
+    const serviceIds = base.serviceIdsByDate.get(Number(formatWarsawDateId(dayStartMs)));
     if (!serviceIds?.size) continue;
     for (const trip of base.rawTrips) {
       if (trip.routeShort.trim().toUpperCase() !== line) continue;
       if (!serviceIds.has(trip.serviceId)) continue;
-      const startMs = day.toMillis() + trip.startMinutes * 60_000;
+      const startMs = dayStartMs + trip.startMinutes * 60_000;
       const shift = record.firstSeenMs - startMs;
       if (Math.abs(shift) > MAX_START_SHIFT_MS) continue;
       // Kierunek: początek trasy musi być tam, gdzie wóz pojawił się pierwszy raz.
@@ -107,7 +108,7 @@ export function matchHistoricalScheduledStopsByLine(
       // Ten sam kurs może wystąpić dwa razy (dzień i dzień −1) — liczy się czas.
       const score = Math.abs(shift) / 60_000 + originPenalty * 10;
       if (!best || score < best.score - 0.5) {
-        best = { score, tripId: trip.rawTripId, dayMs: day.toMillis() };
+        best = { score, tripId: trip.rawTripId, dayMs: dayStartMs };
         tie = false;
       } else if (Math.abs(score - best.score) <= 0.5) {
         tie = true;

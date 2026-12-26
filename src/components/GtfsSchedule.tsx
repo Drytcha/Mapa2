@@ -9,10 +9,14 @@ import {
   MapPinned,
   RefreshCw,
 } from "lucide-react";
-import { DateTime } from "luxon";
 import { subscribeSharedClock } from "@/lib/core/runtimeHub";
 import { filterLinesForRole, isPlannerOnlyLine } from "@/lib/core/text";
-import { formatWarsawClock, WARSAW_ZONE } from "@/lib/core/time";
+import {
+  formatWarsawClock,
+  parseWarsawDateId,
+  shiftWarsawDayStart,
+  warsawDayKey,
+} from "@/lib/core/time";
 import type { BusStop, StopDepartureItem } from "@/lib/types";
 import { cn } from "@/utils/cn";
 import { describeDelay } from "@/lib/delay";
@@ -23,8 +27,7 @@ import StopDepartureDetail from "@/components/StopDepartureDetail";
 import { boardLegend, formatEta, nextDepartures, PUNCTUALITY_LEGEND } from "@/lib/stopBoard";
 
 export type { StopDepartureItem };
-const ZONE = WARSAW_ZONE;
-const today = () => DateTime.now().setZone(ZONE).toISODate()!;
+const today = () => warsawDayKey(Date.now());
 const EMPTY_DEPARTURES: StopDepartureItem[] = [];
 
 interface Props {
@@ -359,8 +362,8 @@ export default function GtfsSchedule({
     let cancelled = false;
     let primaryWins = false;
     const fallbackController = new AbortController();
-    const start = DateTime.fromISO(date, { zone: ZONE }).startOf("day");
-    if (!start.isValid) return;
+    const startMs = parseWarsawDateId(date.replace(/-/g, ""));
+    if (!Number.isFinite(startMs)) return;
     const key = `${stop.id}|${date}`;
     const options = {
       lat: stop.lat,
@@ -368,8 +371,8 @@ export default function GtfsSchedule({
       name: stop.name,
       stopId: stop.gtfsId,
       stopIds: stop.gtfsIds,
-      fromMs: start.toMillis(),
-      toMs: start.plus({ days: 1 }).toMillis(),
+      fromMs: startMs,
+      toMs: shiftWarsawDayStart(startMs, 1),
     };
     if (loadedKey.current !== key) {
       setDepartures([]);
@@ -512,7 +515,7 @@ export default function GtfsSchedule({
     [stop.lines, groups, hidePlannerOnlyLines],
   );
   const changeDay = (days: number) => {
-    setDate(DateTime.fromISO(date, { zone: ZONE }).plus({ days }).toISODate()!);
+    setDate(warsawDayKey(shiftWarsawDayStart(parseWarsawDateId(date.replace(/-/g, "")), days)));
     setTab("day");
   };
 

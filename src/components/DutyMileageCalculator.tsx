@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DateTime } from "luxon";
 import {
   CalendarDays,
   ChevronDown,
@@ -17,10 +16,15 @@ import {
 } from "lucide-react";
 import { formatKilometresExact, formatServiceHours } from "@/lib/brigadeMetrics";
 import { onRuntimeEvent } from "@/lib/core/runtimeHub";
+import {
+  formatWarsawClock,
+  formatWarsawDateId,
+  parseWarsawDateId,
+  warsawDayKey,
+} from "@/lib/core/time";
 import { formatDutyCode } from "@/lib/core/text";
 import { calculateDutyWindowMileage, type DutyWindowMileageResult } from "@/lib/dutyWindowMileage";
 import {
-  BRIGADE_ZONE,
   describeServiceIds,
   formatBrigadeClock,
   formatBrigadeDate,
@@ -94,7 +98,7 @@ const formatDiffPct = (diffMeters: number, beforeMeters: number): string | null 
 };
 
 const clockFromMs = (ms: number): string => {
-  return DateTime.fromMillis(ms, { zone: BRIGADE_ZONE }).toFormat("HH:mm");
+  return formatWarsawClock(ms);
 };
 
 export default function DutyMileageCalculator({
@@ -112,7 +116,7 @@ export default function DutyMileageCalculator({
 }: DutyMileageCalculatorProps) {
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [internalDateId, setInternalDateId] = useState(
-    () => getActiveDates()[1]?.id ?? DateTime.now().setZone(BRIGADE_ZONE).toFormat("yyyyLLdd"),
+    () => getActiveDates()[1]?.id ?? formatWarsawDateId(Date.now()),
   );
   const dateId = controlledDateId ?? internalDateId;
   const setDateId = (next: string) => {
@@ -365,7 +369,7 @@ export default function DutyMileageCalculator({
     if (!trips.length) return;
     const ordered = [...trips].sort((a, b) => a.startMs - b.startMs);
     setFromClock(clockFromMs(ordered[0].startMs));
-    setToClock(DateTime.now().setZone(BRIGADE_ZONE).toFormat("HH:mm"));
+    setToClock(formatWarsawClock(Date.now()));
   };
 
   const handleExportCsv = () => {
@@ -541,14 +545,10 @@ export default function DutyMileageCalculator({
                   <input
                     type="date"
                     aria-label="Wybierz datę rozkładu dla kalkulatora km"
-                    value={DateTime.fromFormat(dateId, "yyyyLLdd")
-                      .setZone(BRIGADE_ZONE)
-                      .toFormat("yyyy-MM-dd")}
+                    value={warsawDayKey(parseWarsawDateId(dateId))}
                     onChange={(e) => {
-                      const parsed = DateTime.fromISO(e.target.value, {
-                        zone: BRIGADE_ZONE,
-                      });
-                      if (parsed.isValid) setDateId(parsed.toFormat("yyyyLLdd"));
+                      const value = e.target.value.replace(/-/g, "");
+                      if (Number.isFinite(parseWarsawDateId(value))) setDateId(value);
                     }}
                     className="min-w-0 flex-1 bg-transparent text-sm2 font-bold text-ink outline-none"
                   />

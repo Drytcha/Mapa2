@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { DateTime } from "luxon";
+import { parseWarsawDateId } from "../src/lib/core/time";
 import { resolveFleetDuties } from "../src/lib/engine/brigadeVerification";
 import type { LiveBusVehicle } from "../src/lib/types";
 
@@ -14,11 +14,12 @@ import type { LiveBusVehicle } from "../src/lib/types";
  *     więc licznik „02” przeważał nad prawdziwą brygadą 5/01.
  */
 const day = "2026-12-07";
-const at = DateTime.fromISO(`${day}T21:47:00`, { zone: "Europe/Warsaw" }).toMillis();
+const at = parseWarsawDateId(day.replace(/-/g, "")) + (21 * 60 + 47) * 60_000;
 /** Kurs wozu (GTFS-RT): identyfikator i rozkładowy start — najbardziej twardy dowód. */
 const tripAt = (hhmm: string) => ({ tripId: `trip-5-${hhmm}`, tripStartMs: dep(hhmm) });
 const dep = (hhmm: string) =>
-  DateTime.fromISO(`${day}T${hhmm}:00`, { zone: "Europe/Warsaw" }).toMillis();
+  parseWarsawDateId(day.replace(/-/g, "")) +
+  (Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))) * 60_000;
 
 function bus(over: Partial<LiveBusVehicle>): LiveBusVehicle {
   return {

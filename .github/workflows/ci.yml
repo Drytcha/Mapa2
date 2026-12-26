@@ -52,3 +52,11 @@ jobs:
 
       - name: Testy (typecheck + check:env + test:unit)
         run: npm test
+
+      # Budżet bundla: regresja rozmiaru (ciężka zależność w initialu, utrata
+      # podziału na chunki) nie łapie się w testach jednostkowych, bo te nie
+      # budują produkcyjnie. Bramka liczy rozmiary gzip z `dist` po buildzie.
+      - name: Build produkcyjny + budżet bundla
+        run: |
+          npm run build
+          npm run check:bundle

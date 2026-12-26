@@ -191,5 +191,32 @@ for (const base of ["https://example.test/", "https://example.test/Mapa2/"]) {
     },
   } as never);
   assert.equal(intercepted, false);
+  // Kafle mapy: pierwsze pobranie trafia do cache, drugie jest z cache'a
+  // (bez sieci) — tak samo dla OSM i Esri; inne hosty nadal bez przechwytu.
+  const tileBefore = networkCalls.length;
+  await (await get("https://b.tile.openstreetmap.org/12/2048/2048.png")).text();
+  await (await get("https://b.tile.openstreetmap.org/12/2048/2048.png")).text();
+  assert.equal(
+    networkCalls.filter((u) => u.includes("tile.openstreetmap.org")).length,
+    1,
+    "kafel OSM pobierany raz, potem cache-first",
+  );
+  await (
+    await get(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/12/2048/2048",
+    )
+  ).text();
+  await (
+    await get(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/12/2048/2048",
+    )
+  ).text();
+  assert.equal(
+    networkCalls.filter((u) => u.includes("arcgisonline")).length,
+    1,
+    "kafel Esri pobierany raz, potem cache-first",
+  );
+  assert.ok(networkCalls.length > tileBefore);
+  assert.ok(stores.has("mapplaner-tiles-v1"), "kafle mają osobny cache");
 }
 console.log("OK: SW przechowuje wersje, wykrywa HTML zamiast chunków i działa pod /Mapa2/");

@@ -3,7 +3,12 @@ import { parseDutyPair } from "../src/lib/core/text";
 import { forecastRoute } from "../src/lib/routeForecast";
 /** One-shot aggregate diagnostics; does not write history or publish individual vehicle data. */
 import { readFile } from "node:fs/promises";
-import { DateTime } from "luxon";
+import {
+  formatWarsawDateId,
+  shiftWarsawDayStart,
+  warsawDayKey,
+  warsawDayStartMs,
+} from "../src/lib/core/time";
 import {
   parseArchiveBytesDirect,
   parseShapesBytesDirect,
@@ -38,7 +43,7 @@ const payload = (await positionsRes.json()) as {
   }>;
 };
 const evidence = decodeGtfsRtEvidence(new Uint8Array(await rtRes.arrayBuffer()));
-const dateISO = DateTime.fromMillis(now, { zone: "Europe/Warsaw" }).toISODate()!;
+const dateISO = warsawDayKey(now);
 const speedByVehicle = new Map<string, number>();
 await Promise.all(
   payload.positions.slice(0, 40).map(async (pos) => {
@@ -118,13 +123,12 @@ for (const pos of payload.positions) {
   }
   if (inferTripFromShape(base, { ...bus, bearing: pos.bearing ?? null, speedKmh: 15 }, now))
     inc("uniqueWithMovingBearingScenario");
-  const ref = DateTime.fromMillis(now, { zone: "Europe/Warsaw" });
+  const refDayStartMs = warsawDayStartMs(now);
   let viable = 0,
     candidates = 0;
   const reasons = new Set<string>();
-  for (const day of [ref.startOf("day"), ref.minus({ days: 1 }).startOf("day")]) {
-    const start = day.toMillis();
-    const services = base.serviceIdsByDate.get(Number(day.toFormat("yyyyMMdd")));
+  for (const start of [refDayStartMs, shiftWarsawDayStart(refDayStartMs, -1)]) {
+    const services = base.serviceIdsByDate.get(Number(formatWarsawDateId(start)));
     for (const trip of base.rawTrips) {
       const duty = parseDutyPair(trip.kursowkaCode);
       if (
@@ -178,7 +182,7 @@ for (const pos of payload.positions) {
   );
   if (viable === 0) for (const reason of reasons) inc(`reject_${reason}`);
 }
-const date = Number(DateTime.fromMillis(now, { zone: "Europe/Warsaw" }).toFormat("yyyyMMdd"));
+const date = Number(formatWarsawDateId(now));
 console.log(
   "::notice title=Fleet coverage::",
   JSON.stringify({

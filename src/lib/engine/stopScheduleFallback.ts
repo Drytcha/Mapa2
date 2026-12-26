@@ -1,7 +1,11 @@
-import { DateTime } from "luxon";
 import { distanceCoords } from "@/lib/core/spatial";
 import { foldStopKey } from "@/lib/core/text";
-import { formatWarsawClock, formatWarsawShortDate, WARSAW_ZONE } from "@/lib/core/time";
+import {
+  formatWarsawClock,
+  formatWarsawDateId,
+  formatWarsawShortDate,
+  warsawHourMinuteWeekday,
+} from "@/lib/core/time";
 import type { BusStop, StopDepartureItem } from "@/lib/types";
 import type { getStopDepartures } from "./gtfsStore";
 
@@ -174,13 +178,12 @@ export async function getFallbackStopDepartures(
       const headsign = typeof row.trip?.headsign === "string" ? row.trip.headsign.trim() : "";
       const rawColor = typeof row.trip?.route?.color === "string" ? row.trip.route.color : "";
       const color = /^#[0-9a-f]{6}$/i.test(rawColor) ? rawColor : "#0d4f3b";
-      const dt = DateTime.fromMillis(atMs, { zone: WARSAW_ZONE });
       const key = `${line}|${headsign}|${atMs}`;
       departures.set(key, {
         // This key identifies a displayed row only; it is not a GTFS trip ID.
         tripId: `fallback:${key}`,
         canPreviewCourse: false,
-        serviceDateId: dt.toFormat("yyyyLLdd"),
+        serviceDateId: formatWarsawDateId(atMs),
         kursowkaId: "",
         kursowka: "",
         brigadeSource: "none",
@@ -191,7 +194,7 @@ export async function getFallbackStopDepartures(
         headsign,
         finalStop: headsign || "Nieznany kierunek",
         direction: 0,
-        minutes: dt.hour * 60 + dt.minute,
+        minutes: warsawHourMinuteWeekday(atMs).hour * 60 + warsawHourMinuteWeekday(atMs).minute,
         atMs,
         clock: formatWarsawClock(atMs),
         dateLabel: formatWarsawShortDate(atMs),

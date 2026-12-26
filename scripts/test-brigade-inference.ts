@@ -6,7 +6,7 @@
  * taki wóz dostawał „brak brygady” i tyle.
  */
 import assert from "node:assert/strict";
-import { DateTime } from "luxon";
+import { parseWarsawDateId } from "../src/lib/core/time";
 import {
   MAX_GAP_MINUTES,
   dutyActiveAt,
@@ -23,7 +23,8 @@ import type { LiveBusVehicle } from "../src/lib/types";
 
 const day = "2026-12-08";
 const at = (hhmm: string) =>
-  DateTime.fromISO(`${day}T${hhmm}:00`, { zone: "Europe/Warsaw" }).toMillis();
+  parseWarsawDateId(day.replace(/-/g, "")) +
+  (Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))) * 60_000;
 
 const duty = (over: Partial<InferenceDuty> & { code: string }): InferenceDuty => ({
   line: "11",

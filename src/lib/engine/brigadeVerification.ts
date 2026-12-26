@@ -21,7 +21,6 @@
  * odrzucany na rzecz bieżącego rozkładu operatora.
  */
 
-import { DateTime } from "luxon";
 import { unambiguousDutyAssignments } from "./dutyAssignment";
 import { inferBrigades, soleRemainingDuty, type InferenceDuty } from "./brigadeInference";
 
@@ -29,7 +28,15 @@ import knownLinesJson from "@/data/live-duty-lines.json";
 import dutyOperatorsJson from "@/data/live-duty-operators.json";
 import { formatDutyCode, TECHNICAL_ROUTE_CODES } from "../core/text";
 import { fullDutyCode } from "../core/dutyCode";
-import { WARSAW_ZONE } from "../core/time";
+import {
+  formatWarsawClock,
+  formatWarsawDateId,
+  parseWarsawDateId,
+  shiftWarsawDayStart,
+  warsawDayStartMs,
+  warsawHourMinuteWeekday,
+  WARSAW_ZONE,
+} from "../core/time";
 import type { LiveBusVehicle, WalbrzychOperatorKey } from "../types";
 import { LINE_SEVEN_DUTY } from "./lineSevenDuty";
 import { fetchLiveBlocks } from "./liveBrigades";
@@ -303,16 +310,16 @@ export interface DutyResolution {
 /* -------------------------------------------------------------------------- */
 
 export function localDutyDateId(ms: number = Date.now()): string {
-  return DateTime.fromMillis(ms, { zone: DUTY_VERIFICATION_ZONE }).toFormat("yyyyLLdd");
+  return formatWarsawDateId(ms);
 }
 
 function serviceMidnight(dateId: string): number | null {
-  const day = DateTime.fromFormat(dateId, "yyyyLLdd", { zone: DUTY_VERIFICATION_ZONE });
-  return day.isValid ? day.startOf("day").toMillis() : null;
+  const dayStartMs = parseWarsawDateId(dateId);
+  return Number.isFinite(dayStartMs) ? dayStartMs : null;
 }
 
 function clock(ms: number): string {
-  return DateTime.fromMillis(ms, { zone: DUTY_VERIFICATION_ZONE }).toFormat("HH:mm");
+  return formatWarsawClock(ms);
 }
 
 /**
@@ -649,11 +656,12 @@ function isStrongPair(pair: Pair): boolean {
 
 function serviceDateFor(bus: LiveBusVehicle, now: number): string {
   if (bus.tripServiceDate && /^\d{8}$/.test(bus.tripServiceDate)) return bus.tripServiceDate;
-  const at = DateTime.fromMillis(Number.isFinite(bus.timestamp) ? bus.timestamp : now, {
-    zone: DUTY_VERIFICATION_ZONE,
-  });
+  const atMs = Number.isFinite(bus.timestamp) ? bus.timestamp : now;
   // Kursy nocne po północy należą jeszcze do poprzedniego dnia rozkładowego.
-  return (at.hour < 3 ? at.minus({ days: 1 }) : at).toFormat("yyyyLLdd");
+  const atDayStart = warsawDayStartMs(atMs);
+  const serviceDayStart =
+    warsawHourMinuteWeekday(atMs).hour < 3 ? shiftWarsawDayStart(atDayStart, -1) : atDayStart;
+  return formatWarsawDateId(serviceDayStart);
 }
 
 function scheduledReference(bus: LiveBusVehicle): number | null {
@@ -1374,6 +1382,8 @@ export async function assignTripFallbackDuties(
     (bus) => bus.dutyStatus !== "confirmed" && KNOWN_OPERATIONAL_LINES.has(currentLine(bus)),
   );
   if (!eligible.length) return vehicles;
+  // Dynamiczny import jest tu celowy (cykl modułów): `gtfsStore` importuje
+  // ten moduł, a `gtfsWorker` nie może pociągnąć `gtfsStore` do chunka Workera.
   let getVehicleTripDuty: (bus: LiveBusVehicle) => Promise<VehicleTripDuty | null>;
   try {
     ({ getVehicleTripDuty } = await import("./gtfsStore"));
