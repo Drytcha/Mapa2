@@ -22,6 +22,7 @@ i `import.meta.glob` w wersjach dostępnych od Node 20.3+/22).
 | Komenda                 | Co robi                                                                |
 | ----------------------- | ---------------------------------------------------------------------- |
 | `npm run dev`           | Serwer developerski Vite z HMR                                         |
+| `npm run dev:gtfs`      | Pobiera paczkę GTFS do `src/assets/` (bez niej dev pokaże pustą mapę)  |
 | `npm run build`         | Build produkcyjny do `dist/`                                           |
 | `npm run preview`       | Podgląd builda lokalnie                                                |
 | `npm run typecheck`     | `tsc --noEmit` (strict + `noUnusedLocals`)                             |
@@ -50,6 +51,34 @@ Pojedyncze zestawy uruchamia się przez `npm run test:<nazwa>`, np.
 `npm run test:journey-planner`, `npm run test:bus`, `npm run test:route-editor`.
 
 ---
+
+## GTFS w trybie dev
+
+`src/assets/walbrzych-gtfs.zip` jest w `.gitignore` — paczkę rozkładu dowozi CI
+(`scripts/fetch-gtfs.sh` w `.github/workflows/deploy*.yml`), więc w świeżym
+klonie **jej nie ma**. Dev-serwer nie ma też proxy `/api/transit/gtfs`
+(zapytanie wraca jako `index.html`, nie jako zip), a zapasowy feed
+`api.zbiorkom.live` wymaga dostępu do internetu z przeglądarki. Skutek: bez
+paczki aplikacja nie zna przystanków ani tras i mapa zostaje pusta — bez
+przystanków i bez autobusów. To nie awaria kodu, tylko brak danych.
+
+```bash
+npm run dev:gtfs     # to samo, co robi CI: pełna paczka + walidacja linii 30
+npm run dev          # restart po pobraniu — glob wczytuje paczkę przy starcie
+```
+
+Skrypt korzysta z `scripts/fetch-gtfs.sh --local`: pobiera `GTFS (full).zip`
+z gtfs.walbrzych.eu (z `-k`, bo certyfikat tej domeny nie pasuje do nazwy),
+sprawdza archiwum (`stops.txt`, `routes.txt`), kontroluje, czy paczka
+obejmująca grudzień ma brygady 30/01 i 30/02, i przepuszcza ją przez
+`scripts/validate-deployed-gtfs.ts`. Gdy sieci nie ma, próbuje jeszcze
+snapshotu z `data/fallback/walbrzych-gtfs.zip`. Po pobraniu zrestartuj
+`npm run dev` — `import.meta.glob` czyta listę plików przy starcie, więc
+podgrzany serwer nowej paczki nie zauważy.
+
+Jeśli mapa jest pusta, a paczka na miejscu, sprawdź w DevTools → Network
+`api.zbiorkom.live/.../positions/...`: pozycje autobusów pobiera przeglądarka,
+więc blokada CORS albo brak internetu wygląda dokładnie jak „brak autobusów”.
 
 ## Architektura
 
