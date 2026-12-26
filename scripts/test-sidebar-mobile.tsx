@@ -45,6 +45,25 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
   if (role !== "planner") assert.doesNotMatch(mobile, /data-testid="sidebar-nav-analytics"/);
   else assert.match(mobile, /data-testid="sidebar-nav-analytics"/);
   assert.match(mobile, /data-testid="sidebar-settings"/);
+  // Odznaka roli przy „Menu”: pasażer bez odznaki, planista i dyspozytor
+  // z własną nazwą roli (administrator i kierowcę sprawdza blok niżej).
+  const expectedBadge =
+    role === "planner" ? "Planista" : role === "dispatcher" ? "Dyspozytor" : null;
+  if (expectedBadge) {
+    assert.match(
+      mobile,
+      new RegExp(`data-testid="role-badge"[^>]*>${expectedBadge}<`),
+      `odznaka roli: ${expectedBadge}`,
+    );
+  } else {
+    assert.doesNotMatch(mobile, /data-testid="role-badge"/);
+  }
+  // Zębatka ustawień jest pierwszym elementem dolnego paska (po lewej),
+  // bez odstępu-wypełniacza spycha jącego przycisk na prawo.
+  assert.match(
+    mobile,
+    /data-testid="sidebar-bottom-actions"[^>]*>\s*<button[^>]*data-testid="sidebar-settings"/,
+  );
   const settings = renderToStaticMarkup(
     <MapInfoSidebar {...props} showRail={false} view="settings" />,
   );
@@ -158,6 +177,33 @@ for (const role of ["traveler", "planner", "dispatcher"] as const) {
     assert.match(desktopDetail, /data-mobile-full="false"/);
   }
 }
+
+// Pozostałe role: administrator i kierowca widzą własną odznakę,
+// zwykły użytkownik (uzytkownik) — żadnej.
+for (const [badgeRole, badgeLabel] of [
+  ["administrator", "Administrator"],
+  ["kierowca", "Kierowca"],
+  ["uzytkownik", null],
+] as const) {
+  const html = renderToStaticMarkup(
+    <MapInfoSidebar
+      {...base}
+      role={badgeRole}
+      isPlanner={badgeRole === "administrator"}
+      showRail={false}
+    />,
+  );
+  if (badgeLabel) {
+    assert.match(
+      html,
+      new RegExp(`data-testid="role-badge"[^>]*>${badgeLabel}<`),
+      `odznaka roli: ${badgeLabel}`,
+    );
+  } else {
+    assert.doesNotMatch(html, /data-testid="role-badge"/);
+  }
+}
+
 console.log("OK: analityka w menu tylko dla planisty; historia dla służb");
 
 // Sprawdzenie rzeczywistych kliknięć w telefonicznym menu, nie tylko SSR.

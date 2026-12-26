@@ -34,7 +34,7 @@ import {
   History,
   Settings,
 } from "lucide-react";
-import { isAdministratorRole, isStaffRole } from "@/lib/stores/rolePreferences";
+import { getRoleDisplayName, isAdministratorRole, isStaffRole } from "@/lib/stores/rolePreferences";
 import { useSharedClock } from "@/lib/core/runtimeHub";
 import { preloadKursowki } from "@/lib/kursowkiPreload";
 import { formatDistanceCompact } from "@/lib/geo";
@@ -545,6 +545,16 @@ function MapInfoSidebarInner({
   courseContent,
 }: MapInfoSidebarProps) {
   const isStaff = isStaffRole(role);
+  // Odznaka roli przy nagłówku menu: administrator/planista/dyspozytor/
+  // kierowca widzą własną nazwę roli; zwykły użytkownik (uzytkownik/
+  // traveler) nie widzi żadnej. Fallback na `isDispatcher` chroni miejsca,
+  // które przekazują tylko tę flagę bez zgodnej roli.
+  const roleBadgeLabel =
+    role === "uzytkownik" || role === "traveler"
+      ? isDispatcher
+        ? "Dyspozytor"
+        : null
+      : getRoleDisplayName(role);
   const isAdministrator = isAdministratorRole(role);
   const [internalView, setInternalView] = useState<SidebarView>(initialView);
   const [menuOverlayOpen, setMenuOverlayOpen] = useState(false);
@@ -874,7 +884,6 @@ function MapInfoSidebarInner({
           className="flex shrink-0 items-center gap-1 border-t border-line/60 bg-surface px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
           data-testid="sidebar-bottom-actions"
         >
-          <span className="flex-1" />
           <button
             type="button"
             data-testid="sidebar-settings"
@@ -1262,12 +1271,12 @@ function MapInfoSidebarInner({
                     </span>
                   </div>
                 )}
-                {isDispatcher && (
+                {roleBadgeLabel && (
                   <span
-                    data-testid="dispatcher-role-badge"
+                    data-testid="role-badge"
                     className="rounded-full bg-brand-soft px-2 py-0.5 text-2sm font-extrabold uppercase tracking-[0.08em] text-brand-ink"
                   >
-                    Dyspozytor
+                    {roleBadgeLabel}
                   </span>
                 )}
               </div>
