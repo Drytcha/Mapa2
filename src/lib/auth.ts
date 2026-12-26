@@ -308,14 +308,26 @@ async function verifyStaffSessionRequest(): Promise<StoredStaffSession | null> {
       }
       return updated;
     }
+    // Serwer definitywnie odrzuca sesję (401) albo odpowiada 200 bez ważnej
+    // roli — wtedy kasujemy ją (fail-closed). Pozostałe statusy (5xx, 429…)
+    // to chwilowe awarie: nie wylogowujemy użytkownika z tego powodu.
+    if (res.status === 401 || res.ok) {
+      if (generation === staffSessionGeneration) clearStoredStaffSession();
+      return null;
+    }
   } catch {
-    // Błąd sieci nie może pozostawić aktywnych uprawnień bez weryfikacji.
+    // Błąd sieci / timeout (np. zimny start Workera na telefonie): sesja była
+    // już potwierdzona przy logowaniu, więc chwilowa niedostępność serwera
+    // nie może jej kasować — inaczej jedno opóźnienie sieci wyrzuca z powrotem
+    // do okna logowania przy każdym focusie karty.
   } finally {
     clearTimeout(timer);
   }
 
-  if (generation === staffSessionGeneration) clearStoredStaffSession();
-  return null;
+  // Chwilowa niedostępność serwera: zostawiamy zapisaną (wcześniej zweryfikowaną
+  // przy logowaniu) sesję i jej rolę; kolejna weryfikacja ponowi próbę.
+  if (generation === staffSessionGeneration) acceptVerifiedStaffSession(session);
+  return session;
 }
 
 /**
