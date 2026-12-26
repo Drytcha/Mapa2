@@ -480,6 +480,9 @@ export default function DutyMileageCalculator({
               <h2 className="break-words text-body font-extrabold leading-snug text-ink">
                 {title}
               </h2>
+              <p className="text-2sm text-mute">
+                Wybierz kursówkę oraz godziny od–do, aby policzyć przejechany dystans
+              </p>
             </div>
           </div>
         )}
@@ -609,7 +612,9 @@ export default function DutyMileageCalculator({
             >
               {filteredDuties.length === 0 ? (
                 <option value="">
-                  {loadingBrigades ? "Wczytywanie kursówek…" : "Brak pasujących kursówek"}
+                  {loadingBrigades
+                    ? "Wczytywanie kursówek z rozkładu GTFS…"
+                    : "Brak pasujących kursówek"}
                 </option>
               ) : (
                 filteredDuties.map((item) => {
@@ -729,7 +734,7 @@ export default function DutyMileageCalculator({
           {loadingProfiles && !result ? (
             <div className="flex items-center gap-2 rounded-xl bg-soft/60 px-3 py-4 text-sm2 text-mute">
               <Loader2 className="h-4 w-4 animate-spin text-brand-ink" />
-              Przeliczanie kursówki…
+              Przeliczanie geometrii i przystanków kursówki…
             </div>
           ) : result && activeDuty ? (
             <div
@@ -854,14 +859,16 @@ export default function DutyMileageCalculator({
                 </dl>
                 {!originalResult && !!result.trips.length && (
                   <p className="mt-1 text-mini text-mute">
-                    {loadingProfiles ? "Wczytywanie geometrii…" : "Brak geometrii."}
+                    {loadingProfiles
+                      ? "Wczytywanie geometrii…"
+                      : "Niepełna geometria GTFS — brak porównania."}
                   </p>
                 )}
-                <p className="mt-1 text-mini text-mute">Rozkład, nie GPS.</p>
+                <p className="mt-1 text-mini text-mute">Obliczenia rozkładowe, nie pomiar GPS.</p>
               </div>
               {result.deadheadMeters > 0 && (
                 <p className="rounded-lg bg-surface/75 px-2.5 py-1.5 text-2sm font-semibold text-ink-soft">
-                  Z dojazdami:{" "}
+                  Razem z przejazdami między krańcami:{" "}
                   <strong className="metric text-brand-ink">
                     {formatKmExact2(result.totalWithDeadheadMeters)}
                   </strong>
@@ -872,7 +879,11 @@ export default function DutyMileageCalculator({
                 <summary className="cursor-pointer font-bold">
                   Rozlicz kursy · pominięte: {excluded.size} · skrócone: {cutoffs.size}
                 </summary>
-
+                <p className="my-2 text-mini text-mute">
+                  Odznacz cały niewykonany kurs lub wybierz ostatni obsłużony przystanek. Dalsza
+                  część trasy nie będzie liczona. Korekty są tymczasowe. Ręczny eksport CSV
+                  uwzględnia wynik.
+                </p>
                 <div className="max-h-72 overflow-y-auto">
                   {trips.map((t) => {
                     const data = allocation(t.id);
@@ -934,12 +945,13 @@ export default function DutyMileageCalculator({
               {/* Lista kursów i wycinków wchodzących w skład wyliczenia */}
               {result.trips.length === 0 ? (
                 <p className="rounded-lg bg-surface/80 px-3 py-2.5 text-center text-2sm font-medium text-mute">
-                  Brak kursów w tym przedziale ({fromClock} – {toClock}).
+                  W wybranym przedziale ({fromClock} – {toClock}) ta kursówka nie wykonuje żadnego
+                  kursu (postój / przerwa lub poza godzinami służby).
                 </p>
               ) : (
                 <details className="group rounded-lg border border-line/70 bg-surface/90">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-2.5 py-2 text-2sm font-bold text-ink [&::-webkit-details-marker]:hidden">
-                    <span>Kursy w przedziale ({result.trips.length})</span>
+                    <span>Szczegóły kursów w przedziale ({result.trips.length})</span>
                     <ChevronDown className="h-3.5 w-3.5 text-mute transition-transform group-open:rotate-180" />
                   </summary>
                   <div className="scroll-area max-h-56 divide-y divide-line/60 overflow-y-auto border-t border-line/60">

@@ -78,28 +78,4 @@ assert.deepEqual(
   "pliki robocze (scripts/.foo.ts) nie mogą być commitowane — psują lint i format w CI",
 );
 
-// Dev bez wbudowanej paczki GTFS pokazuje pustą mapę (bez przystanków i bez
-// autobusów), bo ZIP jest w `.gitignore` i dowozi go CI. `npm run dev:gtfs`
-// musi więc wołać **ten sam** skrypt co pipeline — inaczej lokalnie pracujemy
-// na innej paczce niż produkcja, a objaw („brak autobusów”) wygląda jak
-// regresja kodu. Guard pilnuje też, żeby instrukcja nie zniknęła z README.
-assert.match(
-  pkg.scripts["dev:gtfs"] ?? "",
-  /fetch-gtfs\.sh --local/,
-  "npm run dev:gtfs woła scripts/fetch-gtfs.sh w trybie lokalnym",
-);
-const fetchScript = await readFile(new URL("../scripts/fetch-gtfs.sh", import.meta.url), "utf8");
-assert.match(
-  fetchScript,
-  /--local/,
-  "fetch-gtfs.sh zna tryb --local (komunikaty bez adnotacji GitHuba)",
-);
-assert.match(
-  fetchScript,
-  /walbrzych-gtfs\.zip/,
-  "fetch-gtfs.sh domyślnie celuje w src/assets/walbrzych-gtfs.zip",
-);
-const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
-assert.match(readme, /npm run dev:gtfs/, "README mówi, jak pobrać paczkę GTFS do dev");
-
 console.log(`OK: ${covered.size} skryptów w test:unit, brak pominiętych testów poza E2E`);

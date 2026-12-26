@@ -221,13 +221,7 @@ export function useSharedClock(intervalMs: number, enabled = true): number {
 export interface FleetDemand {
   /** True when live buses, trip planner, stop timetable, or kursówki are open. */
   active: boolean;
-  /**
-   * True when a single bus card is open. **Nie zmienia już rytmu pobierania** —
-   * od 2026-12 pozycje z zewnętrznych API schodzą raz na 10 s w każdym trybie
-   * (`FLEET_POLL_INTERVAL_MS`). Flaga zostaje, bo UI oznacza nią „śledzenie”
-   * jednego wozu (i może po niej wymusić odświeżenie), ale nie przyspiesza
-   * harmonogramu.
-   */
+  /** True when a single bus card is open and requires smooth 2.5 s tracking. */
   fast?: boolean;
 }
 
@@ -347,39 +341,25 @@ export function recordFleetSnapshot(snapshot: LiveFleetSnapshot): LiveFleetSnaps
   return snapshot;
 }
 
-export function getLatestFleetSnapshot(
-  maxAgeMs = FLEET_POLL_INTERVAL_MS + 2_000,
-): LiveFleetSnapshot | null {
+export function getLatestFleetSnapshot(maxAgeMs = 12_000): LiveFleetSnapshot | null {
   if (!latestFleet) return null;
   if (Date.now() - latestFleet.at > maxAgeMs) return null;
   return latestFleet.snapshot;
 }
 
-/**
- * Rytm odpytywania zewnętrznych źródeł pozycji: **10 s, w każdym trybie**.
- *
- * Wcześniej harmonogram zmieniał się z kontekstem (2,5 s przy otwartej karcie
- * jednego wozu, 4 s przy widocznych warstwach „na żywo”, 20 s w tle). Efekt:
- * zewnętrzne API dostawało serię zapytań o nieregularnym rytmie, zależną od
- * tego, co ktoś miał otwarte — trudno to było wytłumaczyć po stronie źródła
- * danych i trudno przewidzieć (timer przeskakiwał między trybami w trakcie
- * sesji). Teraz rytm jest jeden: pozycje pobieramy raz na 10 s, a płynność
- * między odczytami zapewnia interpolacja po stronie mapy.
- *
- * Czego to nie zmienia: przy awarii nadal działa backoff
- * (`computeFleetPollDelay`, do 60 s), a przy ukrytej karcie polling stoi.
- */
-export const FLEET_POLL_INTERVAL_MS = 10_000;
-
-/**
- * Rytm obowiązuje wszystkich konsumentów UI — `fast`/`active` nie mają już
- * wpływu na interwał; `null` oznacza brak harmonogramu (ukryta karta albo
- * zero konsumentów), a nie „wolniejszy tryb”.
- */
-export function desiredPollIntervalMs(): number | null {
+function desiredPollIntervalMs(): number | null {
   if (typeof document !== "undefined" && document.hidden) return null;
   if (fleetDemands.size === 0) return null;
-  return FLEET_POLL_INTERVAL_MS;
+  let anyFast = false;
+  let anyActive = false;
+  for (const demand of fleetDemands.values()) {
+    if (demand.fast) anyFast = true;
+    if (demand.active) anyActive = true;
+  }
+  if (anyFast) return 2_500;
+  if (anyActive) return 4_000;
+  // Eco heartbeat when all live layers & transit panels are hidden
+  return 20_000;
 }
 
 function clearFleetTimer(): void {
@@ -442,9 +422,7 @@ function ensureFleetVisibilityListener(): void {
     if (document.hidden) {
       clearFleetTimer();
     } else if (fleetDemands.size > 0) {
-      // Bez `force`: TTL w źródle (10 s) pilnuje, żeby powrót do karty nie
-      // wywołał drugiego pobrania w tym samym oknie.
-      void triggerFleetRefresh(false);
+      void triggerFleetRefresh(true);
     }
   });
 }
@@ -454,19 +432,25 @@ function ensureFleetVisibilityListener(): void {
  */
 export function setFleetDemand(consumerId: string, demand: FleetDemand): () => void {
   ensureFleetVisibilityListener();
-  const previous = fleetDemands.get(consumerId);
+  const prevInterval = desiredPollIntervalMs();
   fleetDemands.set(consumerId, demand);
+  const nextInterval = desiredPollIntervalMs();
 
-  // Rytm jest wspólny (10 s), więc nie ma już „skracania interwału”: nowa
-  // warstwa może co najwyżej poprosić o jedno pobranie od razu — i to tylko
-  // wtedy, gdy w ogóle nie mamy snapshotu albo gdy warstwa właśnie się
-  // pojawiła, a timer nie jest uzbrojony. Powtórzenia w tym samym oknie
-  // i tak odbije TTL w źródle (`LIVE_CACHE_TTL_MS`).
-  const becameActive = demand.active && !previous?.active;
-  if (!latestFleet || (becameActive && fleetTimer === null)) {
+  if (!latestFleet) {
     void triggerFleetRefresh(false);
-  } else if (fleetTimer === null) {
-    scheduleNextFleetPoll();
+  } else if (nextInterval !== null && (prevInterval === null || nextInterval < prevInterval)) {
+    const elapsed = Date.now() - latestFleet.at;
+    if (elapsed >= nextInterval) {
+      void triggerFleetRefresh(demand.fast === true);
+    } else {
+      clearFleetTimer();
+      fleetTimer = setTimeout(
+        () => {
+          void triggerFleetRefresh(false);
+        },
+        Math.max(150, nextInterval - elapsed),
+      );
+    }
   }
 
   return () => {

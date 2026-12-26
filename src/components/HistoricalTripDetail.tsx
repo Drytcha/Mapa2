@@ -147,7 +147,12 @@ export default function HistoricalTripDetail({ record }: { record: HistoricalTri
       ) : (
         <>
           {estimated && <p className="mt-2 text-body text-mute">Kurs dopasowany szacunkowo.</p>}
-          {!stops && <p className="mt-2 text-2sm text-mute">Nie dopasowano kursu.</p>}
+          {!stops && (
+            <p className="mt-2 text-2sm text-mute">
+              Nie udało się jednoznacznie dopasować kursu do dostępnego GTFS. Pełna lista
+              przystanków jest niedostępna.
+            </p>
+          )}
           <TripStopTimeline
             stops={stops}
             observations={observations}

@@ -868,7 +868,8 @@ export default function TripPlannerPanel({
           <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2 py-1.5 text-tiny font-bold text-sky-700 dark:text-sky-300">
             <Crosshair className="h-3 w-3 shrink-0" strokeWidth={2.4} />
             <span className="min-w-0 flex-1">
-              Wskaż {pickTarget === "origin" ? "start" : "cel"}.
+              Kliknij na mapie (lub na przystanku), aby zaznaczyć{" "}
+              {pickTarget === "origin" ? "punkt startowy" : "cel"}.
             </span>
             <button
               type="button"
@@ -1314,9 +1315,14 @@ export default function TripPlannerPanel({
                   strokeWidth={2.3}
                 />
                 <span>
-                  <strong>Prawy przycisk</strong>: start / cel.
+                  Kliknij <strong>prawym przyciskiem na mapie</strong>, aby od razu ustawić miejsce
+                  startowe lub docelowe.
                 </span>
               </div>
+              <p className="text-tiny leading-snug text-mute">
+                Możesz też użyć GPS, przycisku Mapa lub wyszukiwarki przystanków. Planer liczy
+                połączenia z przesiadkami, dojścia piesze i koryguje czasy o opóźnienia wozów z GPS.
+              </p>
             </div>
           )}
 
@@ -1410,6 +1416,13 @@ export default function TripPlannerPanel({
                       <span className="h-2 w-2 rounded-full bg-[#e11d48]" /> cel
                     </span>
                   </div>
+                  <p className="px-0.5 text-2xs font-semibold leading-snug text-mute">
+                    Domyślnie pierwszy jest potwierdzony najbliższy przystanek; dalsze dojścia mają
+                    podaną własną odległość. Możesz przełączyć priorytet na najszybsze połączenie.
+                    Czasy z rozkładu GTFS, dojścia po drogach i ścieżkach OpenStreetMap są
+                    szacunkowe; dla kursów z wozem na mapie uwzględniamy opóźnienie GPS. Lista
+                    odświeża się co 30 s.
+                  </p>
                 </>
               )}
             </div>

@@ -86,8 +86,11 @@ export default function ManualDutyEditor({
       className="m-2 max-h-[50dvh] shrink-0 overflow-y-auto rounded-xl border border-brand/30 bg-surface p-3 text-2sm"
     >
       <h3 className="font-extrabold text-ink">Ręczne przypisywanie kursów</h3>
-      <p className="mt-1 text-tiny text-mute">Tylko lokalnie.</p>
-
+      <p className="mt-1 text-tiny leading-relaxed text-mute">
+        Szkic planisty jest zapisywany tylko w tej przeglądarce, dla wybranej daty. Nie zmienia
+        oficjalnego GTFS, danych GPS, widoku pasażera ani eksportów PDF. Kursy zachowują godziny i
+        są sortowane automatycznie.
+      </p>
       {error && (
         <p role="alert" className="mt-2 rounded bg-warning-soft p-2 text-warning">
           {error}
@@ -95,7 +98,8 @@ export default function ManualDutyEditor({
       )}
       {resolved.rejected.length > 0 && (
         <p role="status" className="mt-2 text-warning">
-          Odrzucono {resolved.rejected.length} zmian: konflikt.
+          Nie zastosowano {resolved.rejected.length} zapisanych zmian: kurs lub brygada zmieniły się
+          albo występuje konflikt. Usuń je lub sprawdź rozkład.
         </p>
       )}
       <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -164,7 +168,11 @@ export default function ManualDutyEditor({
                 Możliwe okna: {suggestedTrip.lineId} · {formatBrigadeClock(suggestedTrip.startMs)}–
                 {formatBrigadeClock(suggestedTrip.endMs)}
               </h4>
-
+              <p className="mt-1 text-tiny text-mute">
+                Tylko brak nakładania się w czasie, nie potwierdzenie brygady. Kolejność: okno
+                między kursami, zgodne przystanki, krótsze przerwy. Sprawdź dojazd, postoje i
+                przewoźnika — odległość nie jest czasem przejazdu.
+              </p>
               <div className="mt-2 max-h-60 overflow-y-auto">
                 {suggestions.length === 0 && (
                   <p className="text-tiny text-mute">Brak możliwego okna w dostępnych brygadach.</p>
@@ -253,7 +261,9 @@ export default function ManualDutyEditor({
             className={`mt-2 max-h-80 overflow-y-auto rounded border border-dashed p-2 ${dragging ? "border-brand bg-brand-soft" : "border-line"}`}
           >
             <p className="text-tiny text-mute">
-              {target ? "Przeciągnij lub przypisz." : "Wybierz brygadę."}
+              {target
+                ? "Przeciągnij tutaj kurs lub użyj przycisku Przypisz. Godziny nie zmienią się."
+                : "Wybierz brygadę, aby zobaczyć jej kursy."}
             </p>
             {target?.trips.map((trip) => (
               <div

@@ -11,7 +11,6 @@ import { hasUsableDelay } from "../core/delayQuality";
 import { fetchWithRetry } from "@/lib/core/fetchRetry";
 import { fetchOdtPositions } from "./odtPositions";
 import {
-  FLEET_POLL_INTERVAL_MS,
   emitRuntimeEvent,
   onRuntimeEvent,
   recordFleetSnapshot,
@@ -234,14 +233,7 @@ interface RawZbiorkomPosition {
 }
 
 let liveCache: { at: number; data: LiveFleetPayload } | null = null;
-/**
- * Twarda podłoga dla **nie-wymuszonych** odczytów pozycji: 10 s, czyli ten sam
- * rytm, który nadaje harmonogram floty w `runtimeHub`. Dzięki temu żadne
- * miejsce w aplikacji (powrót do karty, nowa warstwa, dwa komponenty naraz)
- * nie pobierze GPS dwa razy w jednym oknie. `force` nadal omija cache — tego
- * wymaga ręczne odświeżenie i zmiana przypisania przewoźnika.
- */
-const LIVE_CACHE_TTL_MS = FLEET_POLL_INTERVAL_MS;
+const LIVE_CACHE_TTL_MS = 3_000;
 
 // Publish completed calculations immediately and fill freed lookup slots, without fetching GPS again.
 onFleetForecastReady(() => {
@@ -260,11 +252,10 @@ onGpsDutyEstimateReady(() => {
 });
 /**
  * Trip updates (GTFS-RT) zmieniają się rzadziej niż pozycje, więc dekodowany
- * protobuf jest cache'owany osobno. Od 2026-12 okno jest równe rytmowi floty
- * (10 s), a nie krótsze: to też zewnętrzne źródło i nie ma powodu pytać go
- * częściej niż o pozycje.
+ * protobuf jest cache'owany osobno — jedno zapytanie HTTP mniej przy każdym
+ * odświeżeniu pozycji.
  */
-const RT_CACHE_TTL_MS = FLEET_POLL_INTERVAL_MS;
+const RT_CACHE_TTL_MS = 8_000;
 /** Deduplikacja równoległych wywołań — interval nigdy nie gromadzi zapytań. */
 let liveInFlight: Promise<LiveFleetPayload> | null = null;
 
@@ -434,7 +425,7 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
     // (GTFS-RT: linia + godzina startu), a numer z wozu tylko to potwierdza.
     // Kod nigdy nie powstaje ze sklejenia aktualnej linii z numerem (np. 19/01).
     // Dopasowanie zależy od kursu (nie od pozycji), więc wynik jest memoizowany —
-    // przy odświeżaniu co 10 s liczy się tylko przy realnej zmianie kursów.
+    // przy odświeżaniu co 3 s liczy się tylko przy realnej zmianie kursów.
     const fleet = await resolveFleetDutiesMemo(vehicles);
     if (fleet.missingDates.length) ensureDutyRosters(fleet.missingDates);
     const dutiesResolved = updateFleetForecasts(updateGpsDutyEstimates(fleet.vehicles));

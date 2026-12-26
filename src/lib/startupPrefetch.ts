@@ -22,16 +22,9 @@
 export type StartupDataKey = "signals" | "turnarounds" | "officialStops" | "dutySnapshot";
 
 /** Role, które obsługują warstwy planisty (sygnalizacja, zawracanie). */
-const PLANNER_ROLES = new Set(["administrator", "planista", "planner"]);
-/** Role, które widzą brygady/kursówki (administrator, planista, dyspozytor, kierowca). */
-const STAFF_ROLES = new Set([
-  "administrator",
-  "planista",
-  "dyspozytor",
-  "kierowca",
-  "planner",
-  "dispatcher",
-]);
+const PLANNER_ROLES = new Set(["planner"]);
+/** Role, które widzą brygady/kursówki (planista i dyspozytor). */
+const STAFF_ROLES = new Set(["planner", "dispatcher"]);
 
 /**
  * Migawki do pobrania w tle dla danej roli.

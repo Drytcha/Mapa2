@@ -4,6 +4,7 @@ import {
   FileArchive,
   FileDown,
   GitCompareArrows,
+  MousePointer2,
   Pencil,
   Route as RouteIcon,
   Share2,
@@ -202,7 +203,9 @@ export default function PlanningPanel(props: PlanningPanelProps) {
               więc tutaj zostaje tylko jednozdaniowy kontekst — bez drugiego
               tytułu tej samej rzeczy na dwóch poziomach.
             */}
-            <p className="text-sm2 leading-relaxed text-mute">Maks. 50 punktów.</p>
+            <p className="text-sm2 leading-relaxed text-mute">
+              Do 50 punktów, kursówki GTFS Wałbrzych, światła, korki i autobusy GPS na żywo.
+            </p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
             <IconButton label="Zapisz trasę" onClick={props.onSave}>
@@ -430,7 +433,8 @@ export default function PlanningPanel(props: PlanningPanelProps) {
             role="alert"
             className="mt-2.5 rounded-xl border border-warning/25 bg-warning-soft px-3.5 py-2.5 text-body font-medium leading-relaxed text-warning"
           >
-            {props.routingError} · eksport zablokowany.
+            {props.routingError} Poprzednia trasa została wyczyszczona. Eksport jest zablokowany do
+            udanego przeliczenia.
           </div>
         )}
         {props.route.warnings?.map((warning) => (
@@ -551,6 +555,11 @@ export default function PlanningPanel(props: PlanningPanelProps) {
             <SlidersHorizontal className="h-3 w-3" /> Źródła
           </button>
         </div>
+
+        <p className="mt-2.5 flex items-center gap-1.5 px-1 text-2sm leading-snug text-mute">
+          <MousePointer2 className="h-3.5 w-3.5 shrink-0" />
+          Prawy przycisk na mapie ustawia start A lub metę B.
+        </p>
       </div>
     </div>
   );

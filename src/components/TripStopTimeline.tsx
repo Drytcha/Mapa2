@@ -140,10 +140,10 @@ export default function TripStopTimeline({
     <div className="mt-3" data-testid="trip-stop-timeline">
       <p className="text-body leading-snug text-mute">
         {hasVisits
-          ? "Przejazd wykryty · postój GPS."
+          ? "Faktyczny przejazd wykryty z kolejności przystanków. Postój (przyjazd i odjazd) tylko wtedy, gdy dwa pomiary trafiły przy przystanku."
           : proximity && proximity.size > 0
-            ? "GPS przy przystanku · nie potwierdzony odjazd."
-            : "GPS przed przystankiem · nie potwierdzony odjazd."}
+            ? "Czas przy przystanku z odczytu GPS (≤ 25 m od słupka) wobec planu. To nie jest potwierdzony odjazd."
+            : "GPS: pozycja przed przystankiem, nie potwierdzony odjazd."}
       </p>
       {stops && (
         <ol className="ml-2 mt-3 border-l-[3px] border-brand pl-5">
@@ -246,7 +246,8 @@ export default function TripStopTimeline({
                           <>GPS w pobliżu o {clock(sample.observedMs)}</>
                         )}{" "}
                         <span className="text-mute">
-                          · ~{Math.ceil(sample.distanceMeters)} m od przystanku · GPS
+                          · ~{Math.ceil(sample.distanceMeters)} m od przystanku, nie potwierdzony
+                          odjazd
                         </span>
                       </p>
                     );
@@ -261,7 +262,11 @@ export default function TripStopTimeline({
           <h5 className="text-lg2 font-bold text-ink">
             {stops ? "Nieprzypisane obserwacje" : "Zapisane obserwacje GPS"}
           </h5>
-
+          <p className="mt-1 text-body text-mute">
+            {stops
+              ? "Nie udało się jednoznacznie powiązać tych próbek z numerem przystanku w rozkładzie."
+              : "Nie ustalono pełnej listy przystanków tego kursu."}
+          </p>
           <ol className="ml-2 mt-3 border-l-2 border-brand pl-4">
             {unmatched.map((sample) => (
               <li key={`${sample.sequence}|${sample.scheduledMs}`} className="relative pb-4">

@@ -714,7 +714,7 @@ export default function NewRoutesPanel({
         return;
       }
       if (editingIndex === null && vias.length >= MAX_NEW_ROUTE_VIA_POINTS) {
-        onToast(`Limit: ${MAX_NEW_ROUTE_VIA_POINTS} punktów pośrednich.`);
+        onToast(`Osiągnięto limit ${MAX_NEW_ROUTE_VIA_POINTS} punktów pośrednich.`);
         onViaPickActiveChange(false);
         return;
       }
@@ -1481,7 +1481,8 @@ export default function NewRoutesPanel({
           {NEW_ROUTES_NOTICE}
         </p>
         <p className="mt-1">
-          <strong>Niezatwierdzone</strong> · nie rozkład.
+          Trasy zaproponowane przez planistę. <strong>Nie są zatwierdzone</strong> przez przewoźnika
+          ani BKM (Biuro Komunikacji Miejskiej) — nie są rozkładem jazdy.
         </p>
       </div>
 
@@ -1613,7 +1614,9 @@ export default function NewRoutesPanel({
               </div>
             </dl>
             {currentPreview && !currentPreview.snapped && (
-              <p className="mt-2 text-tiny text-mute">Trasa odcinkami prostymi.</p>
+              <p className="mt-2 text-tiny text-mute">
+                Trasa narysowana odcinkami prostymi — nie udało się dopasować do ulic.
+              </p>
             )}
           </div>
 
@@ -1686,7 +1689,7 @@ export default function NewRoutesPanel({
             {isPlanner && (
               <div className="mt-3 border-t border-line pt-3">
                 <p className="text-tiny text-mute">
-                  Usunięcie trwałe · link i QR przestaną działać.
+                  Usunięcie jest trwałe. Link i kod QR przestaną działać dla wszystkich.
                 </p>
                 <button
                   type="button"
@@ -1704,12 +1707,14 @@ export default function NewRoutesPanel({
                 </button>
               </div>
             )}
-            <p className="mt-2 text-tiny text-mute">Link wymaga autoryzacji.</p>
+            <p className="mt-2 text-tiny text-mute">
+              Każdy z tym linkiem zobaczy trasę i ostrzeżenie o braku autoryzacji.
+            </p>
           </div>
 
           {saved && saved.slug === viewing.slug && (
             <p className="rounded-lg bg-emerald-50 p-2 text-tiny font-bold text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100">
-              Zapisano · link bez zmian.
+              Zmiany zapisane. Link pozostaje ten sam.
             </p>
           )}
         </div>
@@ -1805,6 +1810,10 @@ export default function NewRoutesPanel({
             >
               <div>
                 <h3 className="text-2sm font-extrabold text-ink">Punkty geometrii trasy</h3>
+                <p className="text-tiny text-mute">
+                  Zaznacz wiele wierzchołków zakrętu ramką, usuń je lub przesuń. Przystanki, punkty
+                  pośrednie OSRM i końce trasy są fioletowe i chronione.
+                </p>
               </div>
               <div className="grid grid-cols-3 gap-1">
                 <button
@@ -1850,6 +1859,13 @@ export default function NewRoutesPanel({
                   <BoxSelect className="h-3.5 w-3.5" /> Ramka
                 </button>
               </div>
+              <p className="text-tiny text-mute">
+                {geometryEditor.mode === "vertices"
+                  ? "Przeciągnij zwykły punkt, aby ułożyć zakręt. Kliknij linię, aby dodać punkt."
+                  : geometryEditor.mode === "delete"
+                    ? "Kliknij punkt, aby go usunąć. Shift + ramka zaznacza wiele punktów."
+                    : "Przeciągnij ramkę po mapie. Shift + ramka dodaje do zaznaczenia; Delete usuwa, Esc odznacza."}
+              </p>
               <div className="grid grid-cols-2 gap-1">
                 <button
                   type="button"
@@ -1895,7 +1911,7 @@ export default function NewRoutesPanel({
                 }}
                 className="rounded-lg border border-brand/30 bg-brand-soft px-3 py-2 text-tiny font-extrabold text-brand-ink"
               >
-                Geometria według przystanków.
+                Ułóż geometrię według przystanków (OSRM)
               </button>
               {geometryEditor.selected.length > 0 && (
                 <button
@@ -1925,6 +1941,11 @@ export default function NewRoutesPanel({
           >
             <div>
               <h3 className="text-2sm font-extrabold">Punkty pośrednie OSRM</h3>
+              <p className="text-tiny text-mute">
+                Prowadzą trasę przez wybrane miejsca w kolejności wskazywania, ale nie są
+                przystankami. Możesz dodawać wiele punktów i przesuwać istniejące. Po zakończeniu
+                wybierania przeciągnij linię na mapie, aby zmienić przebieg trasy.
+              </p>
             </div>
             <label className="grid gap-1 text-tiny font-bold text-ink">
               Odcinek dla punktu z mapy
@@ -1938,7 +1959,7 @@ export default function NewRoutesPanel({
                   )
                 }
               >
-                <option value="auto">Automatycznie</option>
+                <option value="auto">Automatycznie — według rzeczywistej trasy</option>
                 {draftStops.slice(0, -1).map((stop, index) => (
                   <option key={index} value={index}>
                     {index + 1}. {stop.name} → {draftStops[index + 1].name}
@@ -1987,7 +2008,7 @@ export default function NewRoutesPanel({
             </button>
             {(draft.viaPoints ?? []).length >= MAX_NEW_ROUTE_VIA_POINTS && (
               <p className="text-tiny text-mute">
-                Limit: {MAX_NEW_ROUTE_VIA_POINTS} punktów pośrednich.
+                Osiągnięto limit {MAX_NEW_ROUTE_VIA_POINTS} punktów pośrednich.
               </p>
             )}
             {(draft.viaPoints ?? []).length > 0 && (
@@ -2067,9 +2088,16 @@ export default function NewRoutesPanel({
             <MapPin className="h-4 w-4" />
             {pickActive ? "Zakończ zaznaczanie" : "Zaznacz przystanki na mapie"}
           </button>
-          <p className="-mt-1 text-tiny text-mute">Przystanki: {draftStops.length}.</p>
+          <p className="-mt-1 text-tiny text-mute">
+            Przystanki: {draftStops.length}. „Zacznij tutaj” i „Zakończ tutaj” skracają kurs do
+            wskazanego przystanku.
+          </p>
 
-          <p className="text-mini">{SOMETIMES_STOP_LABEL} · kolejność.</p>
+          <p className="text-mini">
+            Otwórz opcje przystanku i zaznacz „{SOMETIMES_STOP_LABEL}”, aby wyróżnić odpowiednie
+            odcinki na mapie i w PDF. Przeciągnij numer przystanku lub chwyć linię między
+            przystankami, aby poprawić przebieg.
+          </p>
           {draftStops.length >= 2 && (
             <button
               type="button"
@@ -2102,7 +2130,9 @@ export default function NewRoutesPanel({
             </button>
           )}
           {draftStopEntries.length === 0 ? (
-            <p className="text-tiny text-mute">Dodaj przystanek.</p>
+            <p className="text-tiny text-mute">
+              Dodaj pierwszy przystanek z mapy lub wyszukiwarki.
+            </p>
           ) : (
             <StopTiles
               items={draftStops}
@@ -2207,7 +2237,7 @@ export default function NewRoutesPanel({
           >
             Zapisz bez udostępniania
           </button>
-          <p className="text-mini text-mute">Tylko lokalnie.</p>
+          <p className="text-mini text-mute">Tylko w tej przeglądarce. Bez klucza i bez linku.</p>
           <details>
             <summary className="cursor-pointer text-2sm font-bold">
               Publikacja dla wszystkich
@@ -2218,7 +2248,10 @@ export default function NewRoutesPanel({
                   <p className="flex items-center gap-1.5 text-tiny font-extrabold text-ink">
                     <Unlock className="h-3.5 w-3.5" /> Klucz planisty
                   </p>
-
+                  <p className="mt-1 text-tiny text-mute">
+                    Klucz planisty to sekret serwera Cloudflare (PLANNER_WRITE_KEY). Potrzebujesz go
+                    do publikacji, nie do zapisu na urządzeniu.
+                  </p>
                   <input
                     type="password"
                     value={plannerKey}
@@ -2255,7 +2288,9 @@ export default function NewRoutesPanel({
               </button>
             </div>
           </details>
-          {draftStops.length < 2 && <p className="text-tiny text-mute">Min. 2 przystanki.</p>}
+          {draftStops.length < 2 && (
+            <p className="text-tiny text-mute">Potrzebne są co najmniej dwa przystanki.</p>
+          )}
         </div>
       ) : (
         /* ─────── Lista tras ─────── */
@@ -2372,8 +2407,10 @@ export default function NewRoutesPanel({
               data-testid="new-routes-unavailable"
               className="rounded-xl border border-amber-500/70 bg-amber-50 p-3 text-tiny text-ink dark:bg-amber-950/40"
             >
-              <p className="font-bold">Błąd pobierania tras.</p>
-
+              <p className="font-bold">Nie udało się pobrać listy tras z serwera.</p>
+              <p className="mt-1">
+                Link do konkretnej trasy nadal może działać — spróbuj go otworzyć albo odśwież.
+              </p>
               <button
                 type="button"
                 onClick={() => void refresh()}
@@ -2386,14 +2423,19 @@ export default function NewRoutesPanel({
 
           {load.state === "ready" && !load.dbConfigured && (
             <div className="rounded-xl border border-line bg-surface p-3 text-tiny text-mute">
-              Brak bazy serwera.
+              Serwer nie ma podpiętej bazy, więc trasy nie są nigdzie zapisywane.
             </div>
           )}
 
           {load.state === "ready" && routes.length === 0 && (
             <div className="rounded-xl border border-line bg-surface p-5 text-center">
               <RouteIcon className="mx-auto h-7 w-7 text-mute/60" />
-              <p className="mt-2 text-2sm font-bold text-ink">Brak tras.</p>
+              <p className="mt-2 text-2sm font-bold text-ink">Nie ma jeszcze żadnej nowej trasy</p>
+              <p className="mt-1 text-tiny text-mute">
+                {isPlanner
+                  ? "Narysuj pierwszą trasę i udostępnij ją linkiem lub kodem QR."
+                  : "Gdy planista opublikuje trasę, pojawi się tutaj."}
+              </p>
             </div>
           )}
 
@@ -2403,6 +2445,12 @@ export default function NewRoutesPanel({
                 Grupa: {NEW_ROUTES_GROUP} · {routes.length}{" "}
                 {routes.length === 1 ? "trasa" : "trasy"}
               </p>
+              {isPlanner && (
+                <p className="-mt-1 text-mini text-mute">
+                  Przeciągnij uchwyt, aby zmienić kolejność. Przesuń kafelek w prawo, aby odsłonić
+                  czerwony kosz — kliknij go, aby trwale usunąć trasę.
+                </p>
+              )}
               <DndContext
                 sensors={routeSortSensors}
                 collisionDetection={closestCenter}
@@ -2465,6 +2513,12 @@ export default function NewRoutesPanel({
             >
               <RefreshCw className="h-3 w-3" /> Odśwież listę
             </button>
+          )}
+
+          {routes.length > 0 && !isPlanner && (
+            <p className="text-tiny text-mute">
+              Wybierz trasę, żeby zobaczyć jej przebieg na mapie.
+            </p>
           )}
         </div>
       )}

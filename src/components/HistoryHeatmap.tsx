@@ -1,19 +1,5 @@
 import { useMemo, useState } from "react";
 import type { HourlyObservation } from "@/lib/analyticsHistoryStore";
-import { StatCard, StatsLegend } from "./StatsKit";
-
-/*
- * Pasma kolorów komórek — te same progi, co przy wykresie godzinowym, żeby
- * legenda pod siatką miała sens: ciemna zieleń = przed czasem, limonka =
- * punktualnie, bursztyn/oranż = spóźnienia, czerwień = poważne opóźnienia.
- */
-const CELL_BANDS = [
-  { key: "early", label: "Przed czasem", color: "#15803d" },
-  { key: "onTime", label: "Punktualnie", color: "#10b981" },
-  { key: "small", label: "1–3 min", color: "#fbbf24" },
-  { key: "late", label: "4–9 min", color: "#f97316" },
-  { key: "veryLate", label: "10+ min", color: "#dc2626" },
-] as const;
 
 /** Komórki opisują wyłącznie dostępne obserwacje, nie przystanki ani pełne kursy. */
 export default function HistoryHeatmap({ samples }: { samples: readonly HourlyObservation[] }) {
@@ -33,16 +19,19 @@ export default function HistoryHeatmap({ samples }: { samples: readonly HourlyOb
   }, [samples]);
   if (!rows.length) return null;
   return (
-    <StatCard
-      testId="history-observation-heatmap"
-      title="Opóźnienia według dnia i godziny"
-      subtitle="Średnia z obserwacji w danej godzinie"
+    <section
+      className="shrink-0 rounded-xl border border-line bg-surface p-3"
+      data-testid="history-observation-heatmap"
     >
-      <div className="max-h-80 overflow-auto">
-        <table className="w-full min-w-[650px] border-separate border-spacing-[3px] text-center text-tiny">
+      <h3 className="text-2sm font-extrabold text-ink">Opóźnienia według dnia i godziny</h3>
+      <p className="mt-1 text-tiny text-mute">
+        Średnie z zapisanych obserwacji GPS. Puste pola oznaczają brak danych, nie brak kursów.
+      </p>
+      <div className="mt-2 max-h-80 overflow-auto">
+        <table className="w-full min-w-[650px] border-separate border-spacing-1 text-center text-tiny">
           <thead>
-            <tr className="text-2xs font-bold uppercase tracking-wider text-mute">
-              <th scope="col" className="sticky left-0 z-10 bg-surface text-left">
+            <tr>
+              <th scope="col" className="text-left">
                 Dzień
               </th>
               {Array.from({ length: 24 }, (_, h) => (
@@ -55,10 +44,7 @@ export default function HistoryHeatmap({ samples }: { samples: readonly HourlyOb
           <tbody>
             {rows.map(([date, hours]) => (
               <tr key={date}>
-                <th
-                  scope="row"
-                  className="metric sticky left-0 z-10 whitespace-nowrap bg-surface text-left text-tiny font-semibold text-ink-soft"
-                >
+                <th scope="row" className="whitespace-nowrap text-left font-semibold">
                   {date}
                 </th>
                 {Array.from({ length: 24 }, (_, h) => {
@@ -82,14 +68,14 @@ export default function HistoryHeatmap({ samples }: { samples: readonly HourlyOb
                       {cell ? (
                         <button
                           type="button"
-                          className={`block h-5 w-full rounded-[4px] ${color} transition-transform hover:scale-[1.15] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand`}
+                          className={`block h-5 w-full rounded-sm ${color} focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand`}
                           aria-label={description}
                           title={description}
                           onClick={() => setActive(description)}
                         />
                       ) : (
                         <div
-                          className="h-5 rounded-[4px] bg-raised ring-1 ring-line/40 ring-inset"
+                          className="h-5 rounded-sm bg-raised"
                           title={description}
                           aria-label={description}
                         />
@@ -103,16 +89,12 @@ export default function HistoryHeatmap({ samples }: { samples: readonly HourlyOb
         </table>
       </div>
       <p className="mt-2 text-tiny font-bold text-ink" role="status">
-        {active || "Dotknij pola."}
+        {active || "Dotknij pola, aby zobaczyć szczegóły."}
       </p>
-      <StatsLegend
-        className="mt-2"
-        entries={CELL_BANDS.map((band) => ({
-          key: band.key,
-          label: band.label,
-          color: band.color,
-        }))}
-      />
-    </StatCard>
+      <p className="mt-2 text-tiny text-mute">
+        Ciemna zieleń: przed czasem · zielony: punktualnie · żółty: 1–3 min · pomarańczowy: 4–9 min
+        · czerwony: 10+ min.
+      </p>
+    </section>
   );
 }

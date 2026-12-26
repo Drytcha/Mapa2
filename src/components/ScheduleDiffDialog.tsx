@@ -556,6 +556,11 @@ export default function ScheduleDiffDialog({
               ? "Porównywarka rozkładów NS vs NH"
               : "Porównanie dwóch wersji rozkładu (GTFS)"}
           </h2>
+          <p className="hidden text-tiny text-mute sm:block">
+            {isNsVsNh
+              ? "Porównanie niedzieli niehandlowej / święta (NS) z niedzielą handlową (NH): zmienione linie, dodatkowe kursy i relacje, przesunięcia oraz wozokilometry brygad."
+              : "Różnice między okresami w paczce (np. 387 vs 388), niedzielą NS vs NH lub dwoma plikami ZIP: kursy, przesunięcia odjazdów i wozokilometry brygad."}
+          </p>
         </div>
 
         <div className="ml-auto flex items-center gap-1.5">
@@ -605,7 +610,7 @@ export default function ScheduleDiffDialog({
           className="flex flex-1 items-center justify-center gap-2 p-8 text-sm2 text-mute"
         >
           <Loader2 className="h-4 w-4 animate-spin" />
-          Analizowanie GTFS…
+          Analizowanie okresów i wozokilometrów w paczce GTFS…
         </div>
       ) : (
         <div
@@ -873,7 +878,8 @@ export default function ScheduleDiffDialog({
             )}
             {sameSelection && (
               <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-mini font-semibold text-amber-800 dark:text-amber-200">
-                Ten sam rozkład po obu stronach.
+                Wybrano ten sam rozkład po obu stronach. Wybierz inny okres (np. 387 vs 388), inny
+                typ dnia albo wgraj drugą paczkę GTFS (.zip).
               </div>
             )}
           </div>
@@ -1250,7 +1256,7 @@ export default function ScheduleDiffDialog({
                   <div className="space-y-1.5">
                     {filteredLines.length === 0 ? (
                       <div className="rounded-xl border border-line bg-raised/40 p-8 text-center text-2sm text-mute">
-                        Brak różnic.
+                        Brak różnic w liniach dla wybranych filtrów.
                         {onlyChanged && (
                           <button
                             type="button"
@@ -1363,7 +1369,7 @@ export default function ScheduleDiffDialog({
                   <div className="space-y-1.5">
                     {filteredTrips.length === 0 ? (
                       <div className="rounded-xl border border-line bg-raised/40 p-8 text-center text-2sm text-mute">
-                        Brak zmienionych kursów.
+                        Brak zmienionych kursów pasujących do wybranych filtrów.
                       </div>
                     ) : (
                       <>
@@ -1393,7 +1399,7 @@ export default function ScheduleDiffDialog({
                   <div className="space-y-1.5">
                     {filteredBrigades.length === 0 ? (
                       <div className="rounded-xl border border-line bg-raised/40 p-8 text-center text-2sm text-mute">
-                        Brak zmian brygad.
+                        Brak brygad ze zmianami dla wybranych filtrów.
                         {onlyChanged && (
                           <button
                             type="button"

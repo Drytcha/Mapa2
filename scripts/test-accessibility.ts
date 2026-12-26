@@ -48,15 +48,14 @@ const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 
   );
 
   const sidebar = await read("src/components/MapInfoSidebar.tsx");
-  assert.match(
-    sidebar,
-    /<TextSizeControl textScale=\{textScale\} onStep=\{onStepTextScale\} \/>/,
-    "panel Ustawienia korzysta z kontroli ze wspólną nazwą dostępną",
+  const labels = sidebar.match(
+    /label=\{textSizeStepLabel\(-?1, TEXT_SCALE_LABELS\[textScale\]\)\}/g,
   );
+  assert.equal(labels?.length, 2, "oba przyciski w szynie (A− i A+) mają nazwę z widocznym glifem");
   assert.doesNotMatch(
     sidebar,
-    /testId="rail-text-size-/,
-    "nie ma osobnych przycisków szyny bez wspólnej obsługi dostępności",
+    /label=\{`(?:Powiększ|Zmniejsz) rozmiar tekstu \(teraz/,
+    "szyna nie wraca do nazwy bez glifu (regres axe: label-content-name-mismatch)",
   );
 
   // Przycisk odświeżania przystanków: widoczny tekst to „Odśwież przystanki

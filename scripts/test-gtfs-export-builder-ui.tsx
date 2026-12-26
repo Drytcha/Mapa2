@@ -15,7 +15,10 @@ const builderHtml = renderToStaticMarkup(
     onShowOnMap: () => {},
   }),
 );
-assert.ok(builderHtml.includes("Kreator GTFS"), "Dialog title should render");
+assert.ok(
+  builderHtml.includes("Kreator nowych linii i eksport paczki GTFS"),
+  "Dialog title should render",
+);
 assert.ok(builderHtml.includes("Nowa linia"), "Create new custom line button should render");
 assert.ok(builderHtml.includes("1. Linia i warianty"), "Tab 1 should render");
 assert.ok(builderHtml.includes("2. Przystanki i trasa"), "Tab 2 should render");
@@ -112,7 +115,10 @@ const pickStopHtml = renderToStaticMarkup(
     onCancel: () => {},
   }),
 );
-assert.ok(pickStopHtml.includes("Nowy przystanek"), "Pick-stop banner should render");
+assert.ok(
+  pickStopHtml.includes("Kliknij na mapie lokalizację nowego przystanku"),
+  "Pick-stop banner should render",
+);
 
 const builderSrc = fs.readFileSync(
   path.resolve(process.cwd(), "src/components/CustomGtfsBuilderDialog.tsx"),

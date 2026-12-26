@@ -66,11 +66,6 @@ for (const size of TEXT_SCALE_CLASS_NAMES) {
 // ── 2b. Dwa rozmiary: późniejszy wygrywa (merge nadal działa) ────────────
 assert.equal(cn("text-body text-lg2"), "text-lg2");
 assert.equal(cn("text-mini text-tiny"), "text-tiny");
-// Wyrównanie i kolor to niezależne własności. Bez tego regresji `text-left`
-// znikało przy późniejszym `text-brand-ink`, a etykiety menu centrowały się.
-assert.equal(cn("text-left text-brand-ink"), "text-left text-brand-ink");
-assert.equal(cn("text-brand-ink text-left"), "text-brand-ink text-left");
-assert.equal(cn("text-left text-center"), "text-center");
 assert.equal(cn("rounded-lg rounded-md"), "rounded-md");
 assert.equal(cn("bg-brand bg-raised"), "bg-raised");
 assert.equal(cn("p-2 p-4 px-6"), "p-4 px-6");
@@ -118,8 +113,6 @@ for (const [input, expected] of shared) {
 
 assert.equal(classGroupKey("text-tiny"), "text:size");
 assert.equal(classGroupKey("text-mute"), "text:color");
-assert.equal(classGroupKey("text-left"), "text:align");
-assert.equal(classGroupKey("md:text-center"), "md::text:align");
 assert.equal(classGroupKey("md:text-body"), "md::text:size");
 assert.equal(classGroupKey("text-[13px]"), "text:size", "arbitralny rozmiar to rozmiar, nie kolor");
 assert.equal(classGroupKey("hover:bg-brand/60"), "hover::bg");

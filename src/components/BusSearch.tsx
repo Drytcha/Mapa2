@@ -366,7 +366,12 @@ export default function BusSearch({
             </div>
           )}
 
-          {hasStopSearch && !trimmedQuery && scope === "all" ? null : (
+          {hasStopSearch && !trimmedQuery && scope === "all" ? (
+            <p className="px-2 py-2 text-2sm leading-relaxed text-mute">
+              Wpisz nazwę przystanku, linię, brygadę (np. 2/03) lub numer wozu (#404) — albo
+              przełącz na listę przystanków lub autobusów powyżej.
+            </p>
+          ) : (
             <div className="scroll-area min-h-0 overflow-y-auto">
               {shownBuses.length > 0 && (
                 <div>
@@ -473,7 +478,9 @@ export default function BusSearch({
                       </span>
                     </div>
                   ))}
-                  <p className="px-2 py-1 text-tiny text-mute">Ostatnia obserwacja.</p>
+                  <p className="px-2 py-1 text-tiny text-mute">
+                    Ostatnia zapisana obserwacja; nie jest pozycją na żywo.
+                  </p>
                 </div>
               )}
               {shownStops.length > 0 && (
@@ -521,7 +528,13 @@ export default function BusSearch({
 
               {shownBuses.length === 0 && shownOffline.length === 0 && shownStops.length === 0 && (
                 <p className="px-2.5 py-3 text-sm2 leading-relaxed text-mute" role="status">
-                  {trimmedQuery ? `Brak wyników dla „${query}”.` : "Brak wyników."}
+                  {hasStopSearch && scope === "stops"
+                    ? "Brak przystanków pasujących do wyszukiwania."
+                    : hasStopSearch && scope === "all"
+                      ? `Brak przystanków pasujących do wyszukiwania oraz aktywnych autobusów GPS dla „${query}”.`
+                      : trimmedQuery
+                        ? `Brak autobusu GPS dla „${query}”. Wpisz brygadę (np. 9/01), linię lub numer wozu — autobus może być teraz poza trasą.`
+                        : "Brak aktywnych autobusów GPS w tej chwili."}
                 </p>
               )}
             </div>

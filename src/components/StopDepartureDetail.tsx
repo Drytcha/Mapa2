@@ -66,8 +66,10 @@ export default function StopDepartureDetail({
         </p>
       ) : (
         <p className="text-mute">
-          Rozkład · brak GPS.
-          {departure.vehicleId ? " · wóz bez dopasowania." : ""}
+          Według rozkładu; brak pomiaru GPS dla tego odjazdu.
+          {departure.vehicleId
+            ? " Wóz jest widoczny na GPS, ale nie udało się dopasować jego pozycji do tego kursu i przystanku."
+            : " Nie oznacza to braku pozycji GPS pojazdów na mapie."}
         </p>
       )}
       {departure.vehicleId ? (

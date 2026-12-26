@@ -10,7 +10,7 @@ import {
   StepsDrawer,
 } from "./Modals";
 import type {
-  StaffRole,
+  AppRole,
   BrigadeInfo,
   ProfileMetrics,
   RouteData,
@@ -24,17 +24,12 @@ const ScheduleDiffDialog = lazy(() => import("./ScheduleDiffDialog"));
 const RouteAuditDialog = lazy(() => import("./RouteAuditDialog"));
 const CustomGtfsBuilderDialog = lazy(() => import("./CustomGtfsBuilderDialog"));
 const PdfExportDialog = lazy(() => import("./PdfExportDialog"));
-const UserAccountsDialog = lazy(() =>
-  import("./UserAccountsDialog").then((m) => ({ default: m.UserAccountsDialog })),
-);
 
 export interface WorkspaceDialogsProps {
   isPlanner: boolean;
   plannerLoginOpen: boolean;
   onClosePlannerLogin: () => void;
-  onSuccessPlannerLogin: (role: StaffRole) => void;
-  userAccountsOpen?: boolean;
-  onCloseUserAccounts?: () => void;
+  onSuccessPlannerLogin: (role: Extract<AppRole, "planner" | "dispatcher">) => void;
   scheduleDiffOpen: boolean;
   scheduleDiffPreset: "default" | "ns-nh";
   onCloseScheduleDiff: () => void;
@@ -78,8 +73,6 @@ export default function WorkspaceDialogs({
   plannerLoginOpen,
   onClosePlannerLogin,
   onSuccessPlannerLogin,
-  userAccountsOpen,
-  onCloseUserAccounts,
   scheduleDiffOpen,
   scheduleDiffPreset,
   onCloseScheduleDiff,
@@ -207,16 +200,6 @@ export default function WorkspaceDialogs({
           onOpenPdf={onOpenPdf}
           pdfDisabled={!exportReady}
         />
-      )}
-
-      {userAccountsOpen && onCloseUserAccounts && (
-        <Suspense fallback={null}>
-          <UserAccountsDialog
-            open={userAccountsOpen}
-            onClose={onCloseUserAccounts}
-            onShowToast={showToast}
-          />
-        </Suspense>
       )}
 
       {pdfOpen && (

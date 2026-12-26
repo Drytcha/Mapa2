@@ -1,15 +1,6 @@
 import { chromium } from "playwright";
 
 // Rzeczywisty frontend musi pobrać oba API, a nie tylko mieć działający endpoint.
-// Analityka jest dostępna dla Planisty, więc potrzebujemy prawdziwej sesji D1.
-// Token podaje się wyłącznie przez środowisko; skrypt nie zawiera konta ani hasła.
-const staffSessionToken = process.env.STAFF_SESSION_TOKEN?.trim();
-if (!staffSessionToken) {
-  throw new Error(
-    "Ustaw STAFF_SESSION_TOKEN na ważny token sesji konta Planisty. " +
-      "Sam lokalny zapis mapplaner.role nie wystarcza do testu wdrożenia.",
-  );
-}
 const browser = await chromium.launch({ headless: true });
 
 /**
@@ -212,22 +203,11 @@ try {
       desktopProblems.push(`asset requestfailed: ${url.pathname}`);
     }
   });
-  // Token jest weryfikowany przez produkcyjny Worker. Rola z lokalnego zapisu
-  // jest tylko placeholderem do czasu odpowiedzi /api/auth/verify.
-  const useStaffSession = (token) => {
-    if (location.hostname !== "mapa2.xdrytcha.workers.dev") return;
-    localStorage.setItem(
-      "mapplaner.auth.session",
-      JSON.stringify({
-        token,
-        role: "uzytkownik",
-        username: "verification-pending",
-        displayName: "Verification pending",
-        expiresAtMs: Date.now() + 7 * 24 * 60 * 60 * 1000,
-      }),
-    );
+  // Analytics is planner-only; seed the same role that a logged-in planner uses.
+  const usePlannerRole = () => {
+    if (!localStorage.getItem("mapplaner.role")) localStorage.setItem("mapplaner.role", "planner");
   };
-  await page.addInitScript(useStaffSession, staffSessionToken);
+  await page.addInitScript(usePlannerRole);
   const responses = new Map();
   page.on("response", (response) => {
     const url = new URL(response.url());
@@ -398,7 +378,7 @@ try {
     hasTouch: true,
     timezoneId: "Europe/Warsaw",
   });
-  await mobile.addInitScript(useStaffSession, staffSessionToken);
+  await mobile.addInitScript(usePlannerRole);
   await mobile.goto("https://mapa2.xdrytcha.workers.dev/", {
     waitUntil: "domcontentloaded",
     timeout: 60_000,
@@ -455,7 +435,7 @@ try {
   )
     throw new Error("Odświeżenie nie przywróciło zakładki i zakresu analityki");
   const direct = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
-  await direct.addInitScript(useStaffSession, staffSessionToken);
+  await direct.addInitScript(usePlannerRole);
   const directProblems = [];
   direct.on("pageerror", (error) =>
     directProblems.push(`pageerror: ${error.message.slice(0, 160)}`),

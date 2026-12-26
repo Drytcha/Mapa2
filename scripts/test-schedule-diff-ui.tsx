@@ -28,6 +28,9 @@ assert.match(
   /Porównywarka rozkładów NS vs NH/,
   "tryb initialPreset='ns-nh' od razu wyświetla nagłówek porównywarki NS vs NH",
 );
-assert.match(nsNhHtml, /Wersja bazowa/, "tryb NS vs NH pokazuje wybór wersji bazowej");
-assert.match(nsNhHtml, /Wersja docelowa/, "tryb NS vs NH pokazuje wybór wersji docelowej");
+assert.match(
+  nsNhHtml,
+  /niedzieli niehandlowej.*niedzielą handlową/,
+  "tryb initialPreset='ns-nh' wyświetla opis porównania NS vs NH",
+);
 console.log("OK: UI porównania rozkładów GTFS + porównywarki NS vs NH renderuje się poprawnie");

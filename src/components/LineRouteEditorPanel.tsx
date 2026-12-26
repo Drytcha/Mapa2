@@ -1388,6 +1388,9 @@ export default function LineRouteEditorPanel({
             <h1 className="text-xl2 font-extrabold leading-tight tracking-[-0.02em] text-ink">
               Edytor przebiegu linii
             </h1>
+            <p className="mt-0.5 text-2sm leading-snug text-mute">
+              Popraw przebieg trasy zgodnie z realiami i zapisz dla wszystkich.
+            </p>
           </div>
         </div>
       </div>
@@ -1518,7 +1521,7 @@ export default function LineRouteEditorPanel({
                   {editScope === "direction" ? (
                     <div className="space-y-1.5">
                       <span className="text-tiny font-bold uppercase tracking-[0.1em] text-mute">
-                        Kierunek jazdy
+                        Kierunek jazdy (automatyczne rozróżnienie tam / powrót)
                       </span>
                       <div
                         className={cn(
@@ -1617,6 +1620,11 @@ export default function LineRouteEditorPanel({
                               {coverageDetailsOpen ? "Ukryj" : "Szczegóły"}
                             </button>
                           </div>
+                          <p className="mt-1 text-mini leading-snug text-mute">
+                            Kursy skrócone zostaną automatycznie przycięte od ich pierwszego do
+                            ostatniego przystanku, a kursy w przeciwną stronę dopasowane do drugiego
+                            kierunku.
+                          </p>
 
                           {coverageDetailsOpen && (
                             <ul className="mt-2 max-h-44 space-y-1 overflow-y-auto border-t border-line pt-1.5">
@@ -1705,11 +1713,12 @@ export default function LineRouteEditorPanel({
                             Przejmij z kierunku przeciwnego
                           </div>
                           <p className="mt-0.5 text-tiny leading-snug text-ink-soft">
+                            Zapisano już kierunek{" "}
                             <b>
                               {oppositeDirectionGroup.savedCorridor.firstStopName} →{" "}
                               {oppositeDirectionGroup.savedCorridor.lastStopName}
-                            </b>{" "}
-                            · odwróć.
+                            </b>
+                            . Możesz go odwrócić po drogach (uwzględniając ulice jednokierunkowe).
                           </p>
                           <div className="mt-1.5 grid grid-cols-2 gap-1">
                             <button
@@ -1770,6 +1779,10 @@ export default function LineRouteEditorPanel({
                           })}
                         </select>
                       </label>
+                      <p className="mt-1 text-tiny leading-snug text-mute">
+                        Zapis w trybie pojedynczego wariantu nadpisuje wspólną trasę kierunku tylko
+                        dla tej jednej odnogi.
+                      </p>
                     </div>
                   )}
                 </div>
@@ -1920,24 +1933,35 @@ export default function LineRouteEditorPanel({
                   <div className="mt-2 rounded-[10px] border border-line bg-surface px-2.5 py-1.5 text-tiny leading-snug text-ink-soft">
                     {mode === "vertices" && (
                       <>
-                        <b>Przeciągnij</b> punkt · <b>klik linii</b> dodaje · <b>PPM</b> usuwa.
+                        <b>Przeciągnij</b> punkt, aby przesunąć trasę · <b>Kliknij linię</b>, aby
+                        dodać nowy punkt · <b>PPM / Shift+klik</b> na punkcie usuwa go.
+                        <span className="mt-1 block text-brand-ink">
+                          Wszystkie punkty na widoku mają widoczne uchwyty. Przy gęstej trasie („
+                          {draftPath.length} punktów”) możesz kliknąć „Uprość punkty”, aby uprościć
+                          edycję.
+                        </span>
                       </>
                     )}
                     {mode === "draw" && (
                       <>
-                        <b>Klikaj punkty</b> · OSRM: drogi / odcinki.
+                        <b>Klikaj kolejne punkty na mapie</b>, aby przedłużyć trasę (albo użyj
+                        „Wyczyść” i narysuj od zera). Przy włączonym OSRM trasa prowadzi po drogach;
+                        przy wyłączonym — dokładnie po kliknięciach (pętle, buspasy).
                       </>
                     )}
                     {mode === "delete" && (
                       <>
-                        <b>Kliknij punkt</b> · <b>Shift+ramka</b> zaznacza.
+                        <b>Kliknij dowolny czerwony punkt</b> na trasie, aby go natychmiast usunąć,
+                        albo przytrzymaj <b>Shift i przeciągnij</b>, aby zaznaczyć ramką wiele
+                        punktów.
                       </>
                     )}
                     {mode === "box-delete" && (
                       <div className="space-y-1.5">
                         <span>
-                          <b>Ramka</b> · <b>Shift</b> dodaje · <b>Delete</b> usuwa · <b>Esc</b>{" "}
-                          odznacza.
+                          <b>Przeciągnij prostokąt (ramkę)</b> po mapie, aby zaznaczyć wiele punktów
+                          trasy naraz (<b>Shift+ramka</b> dodaje kolejne, klik w punkt przełącza,{" "}
+                          <b>Delete</b> usuwa, <b>Esc</b> odznacza).
                         </span>
                         {selectedVertexIndices.length > 0 && (
                           <div className="flex flex-wrap items-center gap-1 pt-0.5">
@@ -1970,12 +1994,15 @@ export default function LineRouteEditorPanel({
                           </span>
                         ) : segmentEndIndex === null ? (
                           <span>
-                            <b>Krok 2/3:</b> Punkt <b>B</b>.
+                            <b>Krok 2/3:</b> Kliknij na trasie punkt <b>B</b> (koniec błędnego
+                            odcinka).
                           </span>
                         ) : (
                           <div className="space-y-1.5">
                             <span>
-                              <b>Krok 3/3:</b> Punkty pośrednie ({segmentDraftPoints.length}).
+                              <b>Krok 3/3:</b> Kliknij opcjonalne punkty pośrednie na właściwej
+                              ulicy ({segmentDraftPoints.length} dodanych) i zastosuj zielony
+                              podgląd.
                             </span>
                             <div className="flex flex-wrap gap-1 pt-0.5">
                               <button
@@ -2021,7 +2048,9 @@ export default function LineRouteEditorPanel({
                       <span className="block text-2sm font-bold text-ink">
                         Przyciągaj do dróg (OSRM)
                       </span>
-                      <span className="block text-tiny text-mute">Pętle i buspasy.</span>
+                      <span className="block text-tiny text-mute">
+                        Wyłącz dla pętli, buspasów i skrótów niedostępnych dla aut
+                      </span>
                     </span>
                     <input
                       type="checkbox"
@@ -2202,8 +2231,9 @@ export default function LineRouteEditorPanel({
                         data-testid="editor-saved-next-direction"
                       >
                         <p className="text-tiny font-bold text-emerald-800 dark:text-emerald-200">
-                          Zapisano · powrót: {oppositeDirectionGroup.masterVariant.firstStop} →{" "}
-                          {oppositeDirectionGroup.masterVariant.lastStop}
+                          Zapisano ten kierunek! Chcesz od razu ustawić kierunek powrotny (
+                          {oppositeDirectionGroup.masterVariant.firstStop} →{" "}
+                          {oppositeDirectionGroup.masterVariant.lastStop})?
                         </p>
                         <button
                           type="button"
@@ -2358,8 +2388,13 @@ export default function LineRouteEditorPanel({
                       Publikacja bezpośrednia na GitHub
                     </div>
                     <p className="text-tiny leading-snug text-mute">
-                      Token GitHub · <b>Contents: Read and write</b> · {ghConfig.owner}/
-                      {ghConfig.repo} · zapis lokalnie.
+                      Aplikacja działa statycznie na GitHub Pages. Aby każda poprawiona trasa była
+                      od razu widoczna u wszystkich użytkowników, wklej jednorazowo token GitHub
+                      (Fine-grained PAT z uprawnieniem <b>Contents: Read and write</b> dla{" "}
+                      <code>
+                        {ghConfig.owner}/{ghConfig.repo}
+                      </code>
+                      ). Token jest zapisywany wyłącznie w Twojej przeglądarce.
                     </p>
 
                     <div className="grid grid-cols-2 gap-1.5">
@@ -2445,7 +2480,7 @@ export default function LineRouteEditorPanel({
                       ) : (
                         <CloudUpload className="h-3 w-3" />
                       )}
-                      Opublikuj zmiany
+                      Opublikuj wszystkie zmiany dla wszystkich
                     </button>
                   </div>
 

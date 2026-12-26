@@ -97,41 +97,13 @@ try {
   // ── 1. Sesja Planisty ──────────────────────────────────────────────────
   const plannerCtx = await browser.newContext({ viewport: { width: 1360, height: 900 } });
   await setupRoutes(plannerCtx);
-  // Testowe konto istnieje wyłącznie w mocku /api/auth/verify. Sam zapis roli
-  // w localStorage nie nadaje uprawnień w nowym modelu autoryzacji.
-  await plannerCtx.route("**/api/auth/verify", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        ok: true,
-        session: {
-          token: "e2e-verified-token",
-          role: "planner",
-          username: "e2e-planner",
-          displayName: "E2E Planista",
-          expiresAtMs: 4102444800000,
-          settings: null,
-        },
-      }),
-    }),
-  );
   const plannerPage = await plannerCtx.newPage();
   const pageErrors = [];
   plannerPage.on("pageerror", (err) => pageErrors.push(err.message));
 
-  // Token do ponownej weryfikacji przez Worker; rola przychodzi z odpowiedzi.
+  // Ustaw rolę Planisty i otwórz aplikację
   await plannerPage.addInitScript(() => {
-    localStorage.setItem(
-      "mapplaner.auth.session",
-      JSON.stringify({
-        token: "e2e-verified-token",
-        role: "planner",
-        username: "e2e-planner",
-        displayName: "E2E Planista",
-        expiresAtMs: 4102444800000,
-      }),
-    );
+    localStorage.setItem("mapplaner.role", "planner");
   });
   await plannerPage.goto(baseUrl, { waitUntil: "domcontentloaded" });
 

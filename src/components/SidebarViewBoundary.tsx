@@ -31,7 +31,10 @@ export class SidebarViewBoundary extends Component<
         className="m-3 rounded-xl border border-line bg-surface p-4 text-ink"
       >
         <h2 className="text-body font-extrabold">Nie udało się otworzyć widoku</h2>
-        <p className="mt-2 text-2sm text-ink-soft">Sprawdź połączenie · odśwież.</p>
+        <p className="mt-2 text-2sm text-ink-soft">
+          Przyczyną może być przerwane połączenie lub aktualizacja aplikacji. Mapa pozostaje
+          otwarta. Sprawdź połączenie i odśwież stronę; niezapisane zmiany mogą zostać utracone.
+        </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             type="button"
