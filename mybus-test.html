@@ -33,6 +33,7 @@
 <p>
   <button id="btnProxy">1. Pobierz pozycje przez lokalny serwer proxy</button>
   <button id="btnDirect">2. Test bezpośredniego połączenia z serwisem MYBUS</button>
+  <button id="btnDiag">3. Diagnostyka połączenia (DNS / TCP / HTTP)</button>
 </p>
 
 <p id="status">Nic jeszcze nie pobrano.</p>
@@ -122,6 +123,35 @@ document.getElementById("btnDirect").addEventListener("click", async () => {
       "(serwis nie ma CORS). To nie przesądza o dostępności — sprawdź przycisk 1 z proxy.";
     log("Błąd fetch: " + error.message);
     log("Szczegóły błędu CORS zobaczysz w konsoli deweloperskiej przeglądarki (F12).");
+  }
+});
+
+// Przycisk 3: diagnostyka połączenia wykonywana przez lokalny serwer proxy.
+document.getElementById("btnDiag").addEventListener("click", async () => {
+  statusEl.textContent = "Diagnozuję połączenie z serwisem operatora…";
+  logEl.textContent = "";
+  try {
+    const res = await fetch("http://localhost:8787/api/diag", { cache: "no-store" });
+    const data = await res.json();
+    if (!data.ok) {
+      statusEl.innerHTML = '<span class="fail">DIAGNOSTYKA NIEUDANA</span>';
+      log("Serwer proxy nie odpowiedział poprawnie: " + JSON.stringify(data));
+      return;
+    }
+    let okCount = 0;
+    for (const step of data.steps) {
+      if (step.ok) okCount += 1;
+      log((step.ok ? "OK   " : "FAIL ") + step.name + ": " + step.detail);
+    }
+    statusEl.innerHTML =
+      okCount === data.steps.length
+        ? '<span class="ok">POŁĄCZENIE DZIAŁA</span> — wszystkie kroki OK (' + okCount + "/" + data.steps.length + ")."
+        : '<span class="fail">POŁĄCZENIE NIE DZIAŁA</span> — działa ' + okCount + "/" + data.steps.length +
+          ' kroków. Przepisz mi linie FAIL powyżej (albo zrób zrzut ekranu okna proxy).';
+  } catch (error) {
+    statusEl.innerHTML =
+      '<span class="fail">BRAK POŁĄCZENIA Z PROXY</span> — czy działa <code>node mybus-test-proxy.mjs</code>?';
+    log("Błąd fetch: " + error.message);
   }
 });
 </script>
