@@ -116,7 +116,11 @@ scripts/                  # testy i narzędzia (uruchamiane przez tsx)
 3. **Dane na żywo** (`lib/engine/gtfsRt.ts`, `liveBrigades.ts`) są odpytywane
    cyklicznie. Każde żądanie ma limit czasu i ponawianie z backoffem
    (`lib/core/fetchRetry.ts`); pollowanie floty zwalnia przy niepowodzeniach
-   i zatrzymuje się, gdy karta jest w tle.
+   i zatrzymuje się, gdy karta jest w tle. **Rytm pozycji autobusów jest jeden:
+   10 s** (`FLEET_POLL_INTERVAL_MS` w `lib/core/runtimeHub.ts`) — otwarta karta
+   jednego wozu, widoczne warstwy „na żywo” i tryb tła nie zmieniają interwału,
+   a cache w źródle (`LIVE_CACHE_TTL_MS`, `RT_CACHE_TTL_MS`) nie pozwala pobrać
+   tych samych danych dwa razy w jednym oknie.
 4. **Geokodowanie i marszruty piesze** (Nominatim, OSRM) mają dwupoziomowy
    cache: pamięć + IndexedDB (`lib/core/persistentCache.ts`), żeby po
    odświeżeniu strony nie płacić limitów publicznych API.

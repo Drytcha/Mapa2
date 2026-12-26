@@ -1,5 +1,21 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0al. Pozycje autobusów pobierane raz na 10 s w każdym trybie (12/25)
+
+**Potrzeba.** Odbiorcy zewnętrznych API (zbiorkom, ODT, GTFS-RT) mieli zmienny rytm zapytań: 2,5 s przy otwartej karcie jednego wozu, 4 s przy widocznych warstwach „na żywo”, 20 s w tle. Ten sam użytkownik generował różne obciążenie w zależności od tego, co miał otwarte, a po stronie źródła danych trudno było wytłumaczyć serię zapytań. Wymaganie: **pobieranie lokalizacji autobusów raz na 10 s w każdym wariancie**.
+
+**Zmiany:**
+
+- **`src/lib/core/runtimeHub.ts`:** jedna stała `FLEET_POLL_INTERVAL_MS = 10_000` i jedna funkcja `desiredPollIntervalMs()`. Zniknęły rozgałęzienia `anyFast`/`anyActive` i rytmy 2,5 s / 4 s / 20 s. `null` (brak pollingu) zostaje tylko dla ukrytej karty i braku jakiegokolwiek konsumenta — to nie jest „wolny tryb”, to brak harmonogramu. Backoff awarii (`computeFleetPollDelay`, ×2 do 60 s) bez zmian: bezpiecznik przy błędach, nie wariant rytmu.
+- **`setFleetDemand`:** bez „skracania interwału” (nie ma czego skracać). Nowa warstwa może poprosić o jedno pobranie od razu, gdy nie ma jeszcze snapshotu albo gdy timer nie jest uzbrojony; powtórki w tym samym oknie odbija TTL źródła. Flaga `FleetDemand.fast` zostaje dla UI („śledzę ten wóz”), ale nie przyspiesza już harmonogramu.
+- **`src/lib/engine/gtfsRt.ts`:** `LIVE_CACHE_TTL_MS` i `RT_CACHE_TTL_MS` to teraz `FLEET_POLL_INTERVAL_MS` (było 3 s i 8 s). Twarda podłoga 10 s obowiązuje **wszystkie** miejsca wołające `getLiveWalbrzychBuses()` bez `force` (m.in. `brigades.ts`, `gtfsStore.ts`), więc nawet dwa niezależne komponenty nie wyślą dwóch zapytań w jednym cyklu. Ręczne odświeżenie i zmiana przewoźnika nadal omijają cache (`force`).
+- **`getLatestFleetSnapshot`:** domyślne okno świeżości to `FLEET_POLL_INTERVAL_MS + 2_000` (było 12 s), czyli jeden cykl plus zapas.
+- **`src/lib/busInterpolation.ts`:** cap płynnego przejścia markera rósł z 4,9 s do 9,5 s (stała `MAX_GLIDE_DURATION_MS`), a „normalny krok jazdy” przyjmujemy dla odstępów GPS do 12 s. Bez tego po spowolnieniu pollingu autobus jechałby 3 s i stał 7 s — czyli skakałby co cykl.
+
+**Czego nie zmieniono:** harmonogramy innych zapytań (rozkłady przystanków, kursówki, historia, geokodowanie) mają własne interwały i nie są „lokalizacjami autobusów”; przy ukrytej karcie polling nadal stoi.
+
+**Testy:** `scripts/test-optimizations.ts` — nowy blok pilnuje stałej 10 s, braku rozgałęzień po trybie (asercja na źródle `runtimeHub`), braku powrotu 2,5/4/20 s, TTL-i równych cyklowi w `gtfsRt.ts`, połączenia rytmu z backoffem i tego, że płynne przejście markera pokrywa cały cykl.
+
 ## 0ak. Wygląd paneli statystyk: Analityka i Historia w jednym języku wizualnym (12/25)
 
 **Potrzeba.** Panel „Analityka” (zakładki Na żywo / Historia) oraz panel „Historia” (kursy i pojazdy) miały kilkanaście własnych wariantów kart: `rounded-xl` obok `rounded-lg`, nagłówki 12 px obok 16 px, wykresy w kolorach (niebieski, żółty) niepowiązanych z firmowym akcentem, a mierniki wciśnięte w jedną ramkę `dl`. Efekt: ekran wyglądał jak zlepka trzech aplikacji, a na telefonie nie było widać, co jest najważniejsze. Cel: układ jak w mobilnych statystykach komunikacji miejskiej (karta-bohater z dużym procentem, siatka kafelków, pasek rozkładu opóźnień z legendą), ale w firmowej, limonkowo-zielonej kolorystyce Mapa2.
@@ -149,9 +165,10 @@ lint, `prettier` i build — zielone.
 
 **Objaw.** Gdy brygada należała do tej samej linii co autobus, etykieta
 sklejała ją z numerem linii w jeden kod „15/01” (klasa `live-bus-primary`
-+ końcówka po ukośniku) — nie było rozdzielenia linii od brygady jak
-w schemacie „Linia | Brygada | Numer wozu”. Rzędy etykiety były też
-wyrównane do lewej.
+
+- końcówka po ukośniku) — nie było rozdzielenia linii od brygady jak
+  w schemacie „Linia | Brygada | Numer wozu”. Rzędy etykiety były też
+  wyrównane do lewej.
 
 **Poprawka.**
 
