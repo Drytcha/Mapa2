@@ -1,5 +1,5 @@
 import { busDelayCaption, busDisplayDelay, busScheduledDeparture } from "@/lib/busDisplayDelay";
-import { forwardRef, memo, useEffect, useRef, useState } from "react";
+import { forwardRef, memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   ArrowUpDown,
@@ -15,10 +15,12 @@ import {
   Crosshair,
   Flag,
   Heart,
+  Info,
   ListOrdered,
   MapPinned,
   Maximize2,
   MousePointer2,
+  MoreVertical,
   PanelLeftOpen,
   Pause,
   Play,
@@ -60,6 +62,7 @@ import { cn } from "@/utils/cn";
 import { OPERATOR_STYLES } from "@/lib/transit";
 import { onRuntimeEvent, subscribeSharedClock } from "@/lib/core/runtimeHub";
 import BusSearch from "./BusSearch";
+import BusInfoDialog from "./BusInfoDialog";
 import {
   type DelayTone,
   DELAY_STYLES,
@@ -750,6 +753,11 @@ export function LiveBusCard({
   });
   const [stopsLoading, setStopsLoading] = useState(false);
   const [identityHelp, setIdentityHelp] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const closeInfo = useCallback(() => setInfoOpen(false), []);
   /** myBus 3.0: dolne zakładki karty pojazdu. */
   const [pane, setPane] = useState<"odjazdy" | "szczegoly">("odjazdy");
   /** Telefon: karta jako dolna szuflada — można ją zwinąć do paska stanu. */
@@ -757,7 +765,25 @@ export function LiveBusCard({
 
   useEffect(() => {
     setIdentityHelp(false);
+    setMenuOpen(false);
+    setInfoOpen(false);
   }, [bus.vehicleId]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const closeEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside, true);
+    window.addEventListener("keydown", closeEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside, true);
+      window.removeEventListener("keydown", closeEscape);
+    };
+  }, [menuOpen]);
 
   const firstSeq = bus.upcomingStops[0]?.sequence ?? -1;
   const firstDep = bus.upcomingStops[0]?.scheduledDeparture ?? 0;
@@ -950,7 +976,7 @@ export function LiveBusCard({
           data-testid="bus-card-header"
           className={cn(
             MAP_PANEL_HEADER,
-            "relative flex-col items-start gap-2 px-3.5 py-3 pr-10 max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2 max-sm:gap-y-1 max-sm:px-3 max-sm:py-2 max-sm:pr-10",
+            "relative flex-col items-start gap-2 px-3.5 py-3 pr-16 max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2 max-sm:gap-y-1 max-sm:px-3 max-sm:py-2 max-sm:pr-16",
             !embedded && "bg-brand-soft/80",
           )}
         >
@@ -1112,14 +1138,58 @@ export function LiveBusCard({
               </span>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Zamknij kartę autobusu"
-            className={cn(PANEL_ICON_BUTTON, "absolute right-2 top-2")}
-          >
-            <X className="h-3.5 w-3.5" strokeWidth={2.3} />
-          </button>
+          <div ref={menuRef} className="absolute right-2 top-2 flex items-center gap-1">
+            <button
+              type="button"
+              ref={menuButtonRef}
+              onClick={() => setMenuOpen((open) => !open)}
+              aria-label="Opcje autobusu"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-controls={`bus-card-menu-${bus.vehicleId}`}
+              data-testid="bus-card-menu-toggle"
+              className={cn(PANEL_ICON_BUTTON, menuOpen && "bg-brand-soft text-brand-ink")}
+            >
+              <MoreVertical className="h-4 w-4" strokeWidth={2.2} />
+            </button>
+            <div
+              id={`bus-card-menu-${bus.vehicleId}`}
+              role="menu"
+              aria-label={`Opcje autobusu ${vehNum || bus.vehicleId}`}
+              aria-hidden={!menuOpen}
+              hidden={!menuOpen}
+              data-testid="bus-card-menu"
+              className={cn(
+                "absolute right-0 top-9 z-50 w-56 overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-[0_16px_40px_rgba(8,30,20,0.24)]",
+                !menuOpen && "hidden",
+              )}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="bus-info-button"
+                onClick={() => {
+                  // Dialog przywraca fokus po zamknięciu. Przekazujemy mu
+                  // widoczny przycisk menu, nie ukryty element menuitem.
+                  menuButtonRef.current?.focus({ preventScroll: true });
+                  setInfoOpen(true);
+                  setMenuOpen(false);
+                }}
+                className="flex ctl-h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm2 font-bold text-ink transition-colors hover:bg-raised focus-visible:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              >
+                <Info className="h-4 w-4 shrink-0 text-brand-ink" aria-hidden="true" />
+                Informacje o autobusie
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Zamknij kartę autobusu"
+              className={PANEL_ICON_BUTTON}
+            >
+              <X className="h-3.5 w-3.5" strokeWidth={2.3} />
+            </button>
+          </div>
         </div>
 
         {/* myBus 3.0: kierunek, stan pojazdu, zadanie i zakładki Odjazdy/Szczegóły */}
@@ -1429,6 +1499,14 @@ export function LiveBusCard({
           </div>
         ) : null}
       </div>
+      <BusInfoDialog
+        open={infoOpen}
+        bus={bus}
+        destination={destination}
+        duty={cleanDutyCode ? `${cleanDutyCode}${inferredDuty ? " ~" : ""}` : bus.kursowka}
+        delayDescription={delayDescription}
+        onClose={closeInfo}
+      />
     </div>
   );
 }

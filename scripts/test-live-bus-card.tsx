@@ -2,6 +2,7 @@ import React from "react";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import LiveBusRunPanel from "../src/components/LiveBusRunPanel";
+import BusInfoDialog from "../src/components/BusInfoDialog";
 import { LiveBusCard } from "../src/components/MapOverlaysLazy";
 import FleetOperatorPanel from "../src/components/FleetOperatorPanel";
 import type { VehicleTripStop } from "../src/lib/engine/gtfsStore";
@@ -163,6 +164,25 @@ assert.match(card, /data-testid="bus-card-vertical"/);
 assert.match(card, /max-sm:flex-row/);
 assert.match(card, /max-sm:gap-y-1/);
 assert.match(card, /data-testid="bus-card-actions"/);
+assert.match(card, /data-testid="bus-card-menu-toggle"/);
+assert.match(card, /data-testid="bus-info-button"/);
+assert.match(card, /Informacje o autobusie/);
+const busInfo = renderToStaticMarkup(
+  <BusInfoDialog
+    open
+    bus={bus}
+    destination="Kozice"
+    duty="9/01"
+    delayDescription="2 min opóźnienia"
+    onClose={() => undefined}
+  />,
+);
+assert.match(busInfo, /data-testid="bus-info-panel"/);
+assert.match(busInfo, /Informacje o autobusie/);
+assert.match(busInfo, /#1234/);
+assert.match(busInfo, /Solaris Urbino 12/);
+assert.match(busInfo, /Kozice/);
+assert.match(busInfo, /Ostatnia pozycja GPS/);
 assert.match(card, /flex-col items-stretch/);
 assert.match(card, /data-testid="bus-pane-odjazdy"/);
 assert.match(card, /data-testid="bus-pane-szczegoly"/);
