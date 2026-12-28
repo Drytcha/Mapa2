@@ -3452,6 +3452,7 @@ function MapPlanerWorkspace() {
           }}
           canLoadToPlanner={isPlanner}
           isPlanner={isStaff}
+          showDepotLegs={isPlanner}
         />
       </Suspense>
     ),
