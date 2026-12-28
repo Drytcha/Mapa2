@@ -35,7 +35,6 @@ import {
 import { OPERATOR_NAMES } from "./fleetOperators";
 import { ensureGtfsSeeded, getTripLengthMap, type GtfsLineItem } from "./gtfsStore";
 import { getLiveWalbrzychBuses } from "./gtfsRt";
-import { blockNumber, fetchLiveTrips } from "./liveBrigades";
 import { loadOfficialStopsByIdAsync } from "./officialStops";
 import { loadLiveObservations } from "./storage";
 
@@ -78,7 +77,7 @@ export interface BrigadeItem {
   tripCount: number;
   workSpans: string[];
   lineIds: string[];
-  source: "official_gtfs" | "live" | "gtfs";
+  source: "official_gtfs" | "gtfs";
   unassigned: boolean;
   trips: BrigadeTripView[];
   metrics: BrigadeMetrics;
@@ -87,7 +86,7 @@ export interface BrigadeItem {
 
 export interface BrigadesResult {
   items: BrigadeItem[];
-  source: "official_gtfs" | "live" | "gtfs";
+  source: "official_gtfs" | "gtfs";
   /** Active GTFS service IDs on this date (e.g. ["387_RS"] or ["388_NH"]). */
   serviceIds?: string[];
   serviceLabel?: string;
@@ -177,7 +176,7 @@ export function resolveBrigadeReference(
 }
 
 export function brigadeNumber(blockId: string): string {
-  return blockNumber(blockId);
+  return blockId.includes("_") ? blockId.split("_").at(-1) || blockId : blockId;
 }
 
 /** Split a duty into work spans at breaks > 1.5 h. */
@@ -644,40 +643,66 @@ export async function loadBrigadeTrips(
 ): Promise<BrigadeTripView[]> {
   if (item.unassigned || item.trips.length > 0) return item.trips;
 
-  const raw = await fetchLiveTrips(item.blockId);
-  if (!raw.length) return item.trips;
+  // Brygada bez kursów (np. pozycja spoza załadowanej paczki): dokłada je GTFS
+  // tym samym podziałem co loadBrigades, a pojazd dokleja bieżący snapshot.
+  const store = await ensureGtfsSeeded().catch(() => null);
+  if (!store) return item.trips;
+  const dateId = item.blockId.split("_")[0] ?? "";
+  const dateKey = Number(dateId);
+  if (!Number.isFinite(dateKey)) return item.trips;
+  const resolved = resolveActiveServices(dateKey, store.base.serviceIdsByDate, {
+    from: store.base.feedStartDate,
+    to: store.base.feedEndDate,
+  });
+  if (!resolved.services) return item.trips;
+  const activeServices = resolved.services;
 
+  const parsedDayMs = parseWarsawDateId(dateId);
+  const dayStartMs = Number.isFinite(parsedDayMs) ? parsedDayMs : warsawDayStartMs(Date.now());
+  const wanted = formatDutyCode(item.number, "-");
+  if (!wanted) return item.trips;
+
+  const tripLengths = await getTripLengthMap();
   const officialById = await loadOfficialStopsByIdAsync();
-  const resolveStop = (rawStop?: { id: string; scheduled: number }): BrigadeStop => {
-    if (!rawStop) return { id: "", name: "—" };
-    const official = officialById.get(String(rawStop.id));
+  const toStop = (id: string, fallbackName: string): BrigadeStop => {
+    const gtfs = store.base.stopsById.get(id);
+    const official = officialById.get(id);
     return {
-      id: String(rawStop.id),
-      name: official?.name ?? `Przystanek ${rawStop.id}`,
-      lat: official?.lat,
-      lon: official?.lon,
+      id,
+      name: gtfs?.name ?? official?.name ?? fallbackName,
+      lat: gtfs?.lat ?? official?.lat,
+      lon: gtfs?.lon ?? official?.lon,
     };
   };
 
-  const tripLengths = await getTripLengthMap();
-  return raw
-    .map((trip) => {
-      const first = trip.stops[0];
-      const last = trip.stops[trip.stops.length - 1];
-      return {
-        id: trip.id,
-        lineId: trip.lineId,
-        destination: trip.destination || "Kurs techniczny",
-        length: trip.length > 0 ? trip.length : (tripLengths.get(trip.id) ?? 0),
-        startMs: first?.scheduled ?? 0,
-        endMs: last?.scheduled ?? 0,
-        firstStop: resolveStop(first),
-        lastStop: resolveStop(last),
-        operatorKey: item.operatorKey,
-        vehicleId: trip.vehicleId,
-      };
-    })
-    .sort((a, b) => a.startMs - b.startMs);
+  return store.base.rawTrips
+    .filter(
+      (rawTrip) =>
+        activeServices.has(rawTrip.serviceId) &&
+        rawTrip.kursowkaCode &&
+        formatDutyCode(rawTrip.kursowkaCode, "-") === wanted,
+    )
+    .map((rawTrip) => ({
+      id: rawTrip.rawTripId,
+      lineId: (
+        rawTrip.technicalCode ||
+        store.base.routesById.get(rawTrip.routeId)?.shortName ||
+        rawTrip.routeShort
+      ).toUpperCase(),
+      destination: rawTrip.headsign || rawTrip.lastStopName,
+      length: tripLengths.get(rawTrip.rawTripId) ?? 0,
+      startMs: dayStartMs + rawTrip.startMinutes * 60_000,
+      endMs: dayStartMs + rawTrip.endMinutes * 60_000,
+      firstStop: toStop(rawTrip.firstStopId, rawTrip.firstStopName),
+      lastStop: toStop(rawTrip.lastStopId, rawTrip.lastStopName),
+      shapeId: rawTrip.shapeId,
+      operatorKey:
+        rawTrip.operatorKey !== "other"
+          ? rawTrip.operatorKey
+          : resolveDutyOperator(rawTrip.serviceId, rawTrip.kursowkaCode ?? ""),
+      vehicleId: item.vehicleId,
+    }))
+    .sort((a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id));
 }
 
 /** Generuje plik CSV rozliczenia brygad (firmy, km, godziny, linie) dla planisty. */

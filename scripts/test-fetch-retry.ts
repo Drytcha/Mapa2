@@ -164,7 +164,6 @@ try {
 {
   const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
   const gtfsRt = await read("src/lib/engine/gtfsRt.ts");
-  const brigades = await read("src/lib/engine/liveBrigades.ts");
 
   assert.match(
     gtfsRt,
@@ -176,7 +175,6 @@ try {
     /fetchWithRetry\(\s*ZBIORKOM_GTFS_RT_URL/,
     "feed GTFS-RT jest ponawiany (podpisy kursów)",
   );
-  assert.match(brigades, /fetchWithRetry\(/, "dane brygad (publiczne proxye 429/502) są ponawiane");
   assert.doesNotMatch(
     gtfsRt,
     /await fetch\(ZBIORKOM_/,

@@ -113,7 +113,7 @@ scripts/                  # testy i narzędzia (uruchamiane przez tsx)
 2. **GTFS** (zip ~1 MB) trafia do **Web Workera** (`lib/engine/gtfsWorker.ts`):
    parsowanie, budowa rozkładu i planowanie podróży dzieją się poza wątkiem UI.
    Wynik jest trzymany w IndexedDB, więc drugie wejście startuje z cache.
-3. **Dane na żywo** (`lib/engine/gtfsRt.ts`, `liveBrigades.ts`) są odpytywane
+3. **Dane na żywo** (`lib/engine/gtfsRt.ts`) są odpytywane
    cyklicznie. Każde żądanie ma limit czasu i ponawianie z backoffem
    (`lib/core/fetchRetry.ts`); pollowanie floty zwalnia przy niepowodzeniach
    i zatrzymuje się, gdy karta jest w tle. **Rytm pozycji autobusów jest jeden:

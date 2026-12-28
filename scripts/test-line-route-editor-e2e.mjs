@@ -69,7 +69,7 @@ async function setupRoutes(context) {
     if (url.includes("tile.openstreetmap.org") || url.includes("arcgisonline")) {
       return route.fulfill({ status: 200, contentType: "image/svg+xml", body: tile });
     }
-    if (url.includes("zbiorkom.live") || url.includes("livetransport.eu")) {
+    if (url.includes("zbiorkom.live")) {
       return route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
     }
     if (url.includes(".zip") || url.includes("/api/transit/gtfs")) {
