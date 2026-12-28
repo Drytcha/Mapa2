@@ -1,5 +1,17 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0am. Zajezdnia w kursówkach: czas i km dojazdu/zjazdu tylko dla planisty (12/28)
+
+**Potrzeba.** W kursówce planista widział km liniowe i przejazdy krańcowe, ale nie dojazd z zajezdni na pierwszy kraniec brygady ani zjazd z ostatniego krańca do zajezdni — ani w kilometrach, ani w czasie (godzina wyjazdu spod zajezdni / przyjazdu do niej). Wymaganie: wybór zajezdni w trybie planisty; zwykły użytkownik nie widzi tych danych w ogóle.
+
+**Zmiany:**
+
+- **`src/lib/depotLegs.ts` (nowy):** katalog zajezdni z punktami z oficjalnej bazy przystanków — MZUK „Beethovena - MZUK” (50.75674, 16.26026) oraz ŚKA „Zajezdnia” przy Ludowej (50.78475, 16.26085) — oraz `estimateDepotLegs()`: dojazd (WY) zajezdnia → pierwszy kraniec i zjazd (ZJ) ostatni kraniec → zajezdnia. Szacunek tym samym modelem co przejazdy krańcowe w `brigadeMetrics`: km = odległość prosta × 1,28, czas przy 25 km/h; wynik dokłada godzinę wyjazdu spod zajezdni (start pierwszego kursu − dojazd) i przyjazdu do niej (koniec ostatniego kursu + zjazd). Jawne kursy WY/ZJ z GTFS na krawędziach brygady są brane z rozkładu (bez podwójnego liczenia), a brak współrzędnych krańca daje nogę „niepoliczoną” zamiast zera.
+- **`src/components/BrigadesPanel.tsx`:** w panelu metryk planisty blok „Zajezdnia (dojazd / zjazd)” z selectem zajezdni (domyślnie dobierana wg przewoźnika brygady, wybór zapisywany w `mapa2.dutyDepot`), wierszami WY i ZJ (km, czas, godzina wyjazdu/przyjazdu) oraz sumą dojazd + zjazd. Blok powstaje tylko przy `showTechnicalNotes && showDepotLegs` i nie dla brygady „bez przypisania”.
+- **`src/components/KursowkiDialog.tsx` / `MapPlanerApp.tsx`:** osobna bramka `showDepotLegs` przepinana z prawdziwej roli planisty (`isPlanner`), niezależnie od `isPlanner={isStaff}` przy notatkach technicznych — dyspozytor, kierowca i zwykły użytkownik wyboru ani wyników nie widzą.
+
+**Testy:** `scripts/test-depot-legs.ts` (`npm run test:depot-legs`, dopięty do `test:unit`) — katalog i mapowanie na przewoźnika, szacunek km/czasu i godziny wyjazdu/przyjazdu, kursy WY/ZJ z rozkładu bez podwójnego liczenia, brak współrzędnych, pusta brygada oraz asercje źródłowe bramki tylko-dla-planisty w panelu, dialogu i aplikacji.
+
 ## 0al. Pozycje autobusów pobierane raz na 10 s w każdym trybie (12/25)
 
 **Potrzeba.** Odbiorcy zewnętrznych API (zbiorkom, ODT, GTFS-RT) mieli zmienny rytm zapytań: 2,5 s przy otwartej karcie jednego wozu, 4 s przy widocznych warstwach „na żywo”, 20 s w tle. Ten sam użytkownik generował różne obciążenie w zależności od tego, co miał otwarte, a po stronie źródła danych trudno było wytłumaczyć serię zapytań. Wymaganie: **pobieranie lokalizacji autobusów raz na 10 s w każdym wariancie**.

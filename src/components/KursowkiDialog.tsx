@@ -19,6 +19,12 @@ interface Props {
   onSelectBus: (bus: LiveBusVehicle) => void;
   /** Uwagi techniczne, rozliczenie km/godzin i podział wg firm widzi planista. */
   isPlanner?: boolean;
+  /**
+   * Wybór zajezdni i wyliczenia dojazdu/zjazdu — wyłącznie rola planisty
+   * (osobno od `isPlanner`, które z `MapPlanerApp` dostaje całą służbę).
+   * Zwykły użytkownik tych danych nie widzi w ogóle.
+   */
+  showDepotLegs?: boolean;
   onClose: () => void;
   onOpenNsNhDiff?: () => void;
   onShowShapeOverlay?: (overlay: KursowkaShapeOverlay) => void;
@@ -49,6 +55,7 @@ export default function KursowkiDialog({
   onLoadTripToPlanner,
   canLoadToPlanner = true,
   isPlanner = false,
+  showDepotLegs = false,
 }: Props) {
   // Migawka preloadu (patrz `kursowkiPreload`): gdy jest gotowa, dialog
   // otwiera się z liniami i katalogiem brygad od pierwszej klatki.
@@ -175,6 +182,7 @@ export default function KursowkiDialog({
               initialKursowkaCode={initialKursowkaCode}
               canLoadToPlanner={canLoadToPlanner}
               showTechnicalNotes={isPlanner}
+              showDepotLegs={showDepotLegs}
               compact
             />
           )}
@@ -293,6 +301,7 @@ export default function KursowkiDialog({
             initialKursowkaCode={initialKursowkaCode}
             canLoadToPlanner={canLoadToPlanner}
             showTechnicalNotes={isPlanner}
+            showDepotLegs={showDepotLegs}
           />
         )}
       </div>

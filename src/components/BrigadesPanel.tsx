@@ -48,6 +48,13 @@ import {
 import { onRuntimeEvent, subscribeSharedClock, useSharedClock } from "@/lib/core/runtimeHub";
 import { dedupeLines, isPlannerOnlyLine } from "@/lib/core/text";
 import {
+  DEPOTS,
+  depotById,
+  depotForOperator,
+  estimateDepotLegs,
+  type DepotId,
+} from "@/lib/depotLegs";
+import {
   brigadeMatchesVehicle,
   buildBrigadesCsv,
   computeWorkSpans,
@@ -107,6 +114,12 @@ interface Props {
   canLoadToPlanner?: boolean;
   /** Pełne metryki planisty (km, godziny, zmiany, rozliczenie firm i linii). */
   showTechnicalNotes?: boolean;
+  /**
+   * Wybór zajezdni i wyliczenia dojazdu (WY) / zjazdu (ZJ) dla brygady.
+   * Włączane wyłącznie dla roli planisty — zwykły użytkownik nie widzi
+   * ani wyboru, ani wyników, nawet gdy prześle mu się panel służbowy.
+   */
+  showDepotLegs?: boolean;
   /**
    * Katalog brygad policzony w tle przez preload kursówek (`loadBrigades`
    * dla linii `all` i bieżącego dnia). Użyty raz, tylko gdy bieżący widok
@@ -198,6 +211,7 @@ export default function BrigadesPanel({
   initialKursowkaCode,
   canLoadToPlanner = true,
   showTechnicalNotes = false,
+  showDepotLegs = false,
   preloadedResult = null,
   compact = false,
 }: Props) {
@@ -235,6 +249,16 @@ export default function BrigadesPanel({
   useEffect(() => {
     writeStorageText("mapa2.dutyOperator", operatorFilter);
   }, [operatorFilter]);
+  // Wybrana przez planistę zajezdnia do liczenia dojazdu/zjazdu. Puste =
+  // „dobierz wg przewoźnika wybranej brygady” (MZUK → Beethovena,
+  // ŚKA → Ludowa). Zapis w storage tylko wtedy, gdy planista sam wybierze.
+  const [depotChoice, setDepotChoice] = useState<DepotId | "">(() => {
+    const saved = readStorageText("mapa2.dutyDepot");
+    return saved === "mzuk" || saved === "ska" ? saved : "";
+  });
+  useEffect(() => {
+    writeStorageText("mapa2.dutyDepot", depotChoice);
+  }, [depotChoice]);
   const clock = useSharedClock(30000, true);
   // Zawsze dzisiejszy dzień przy otwarciu panelu. Wybrana w trakcie sesji data
   // żyje tylko w tym stanie komponentu — nie zapisujemy jej ani w adresie URL
@@ -707,6 +731,19 @@ export default function BrigadesPanel({
         ? computeWorkSpans(detail.map((trip) => [trip.startMs, trip.endMs]))
         : (selected?.workSpans ?? []),
     [selected, detail],
+  );
+
+  // Dojazd/zjazd z zajezdni: tylko planista (`showTechnicalNotes &&
+  // showDepotLegs`). Zwykły widok pasażera nie dostaje ani wyboru
+  // zajezdni, ani tych wyliczeń — blok w ogóle nie powstaje w DOM.
+  const depotLegsEnabled = showTechnicalNotes && showDepotLegs;
+  const selectedDepot = depotById(depotChoice) ?? depotForOperator(selected?.operatorKey) ?? null;
+  const depotLegs = useMemo(
+    () =>
+      depotLegsEnabled && selected && !selected.unassigned && selectedDepot
+        ? estimateDepotLegs(selectedDepot, detail?.length ? detail : selected.trips)
+        : null,
+    [depotLegsEnabled, selected, selectedDepot, detail],
   );
 
   const displayDuty = (value: string) => value.replace(/-([0-9]+)$/, "/$1");
@@ -1977,6 +2014,129 @@ export default function BrigadesPanel({
                           </span>
                         );
                       })}
+                    </div>
+                  )}
+
+                  {/*
+                    Zajezdnia: dojazd (WY) i zjazd (ZJ) wyłącznie dla planisty.
+                    `depotLegsEnabled` wymaga roli planisty przekazanej z góry
+                    (`showDepotLegs`) — w widoku zwykłego użytkownika ten blok
+                    nie powstaje, więc nie ma ani wyboru zajezdni, ani wyników.
+                  */}
+                  {depotLegsEnabled && !selected.unassigned && (
+                    <div
+                      data-testid="brigade-depot-legs"
+                      className="mt-1.5 border-t border-line/70 pt-1.5"
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Building2 className="h-3 w-3 shrink-0 text-mute" />
+                        <label
+                          htmlFor="duty-depot-select"
+                          className="text-2sm font-extrabold text-ink"
+                        >
+                          Zajezdnia (dojazd / zjazd)
+                        </label>
+                        <select
+                          id="duty-depot-select"
+                          data-testid="duty-depot-select"
+                          aria-label="Zajezdnia do obliczenia dojazdu i zjazdu brygady"
+                          value={selectedDepot?.id ?? ""}
+                          onChange={(event) => {
+                            const next = event.target.value;
+                            setDepotChoice(next === "mzuk" || next === "ska" ? next : "");
+                          }}
+                          className={cn(
+                            "ctl-h-7 max-w-full min-w-0 items-center rounded-md border border-line bg-surface px-2 text-2sm font-semibold text-ink",
+                            compact && "flex-1",
+                          )}
+                        >
+                          {!selectedDepot && <option value="">Wybierz zajezdnię</option>}
+                          {DEPOTS.map((depot) => (
+                            <option key={depot.id} value={depot.id}>
+                              {depot.label}
+                            </option>
+                          ))}
+                        </select>
+                        {!depotChoice && selectedDepot && (
+                          <span className="text-tiny text-mute">
+                            dobierana wg przewoźnika brygady
+                          </span>
+                        )}
+                      </div>
+
+                      {depotLegs ? (
+                        <div
+                          className="mt-1 flex flex-col gap-0.5"
+                          data-testid="brigade-depot-legs-result"
+                        >
+                          {[depotLegs.pullOut, depotLegs.pullIn].map((leg) => (
+                            <div
+                              key={leg.kind}
+                              className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-2sm"
+                            >
+                              <span className="font-extrabold text-ink">
+                                {leg.kind === "WY" ? "Dojazd (WY):" : "Zjazd (ZJ):"}
+                              </span>
+                              <span className="min-w-0 font-semibold text-ink-soft">
+                                {leg.fromName} → {leg.toName}
+                              </span>
+                              {leg.meters != null ? (
+                                <>
+                                  <span className="metric font-extrabold text-brand-ink">
+                                    {formatKilometresExact(leg.meters)}
+                                  </span>
+                                  {leg.minutes != null && (
+                                    <span className="metric font-bold text-ink">
+                                      {minutesLabel(leg.minutes)}
+                                    </span>
+                                  )}
+                                  {leg.depotMs != null && (
+                                    <span className="text-mute">
+                                      {leg.kind === "WY" ? "wyjazd o " : "przyjazd o "}
+                                      {formatWarsawClock(leg.depotMs)}
+                                    </span>
+                                  )}
+                                  {leg.source === "scheduled" && (
+                                    <span className="text-tiny text-mute">
+                                      kurs techniczny z rozkładu
+                                    </span>
+                                  )}
+                                </>
+                              ) : (
+                                <span className="font-semibold text-warning">
+                                  brak współrzędnych krańca — nie policzono
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                          <p
+                            data-testid="brigade-depot-legs-total"
+                            className="text-2sm text-ink-soft"
+                          >
+                            Razem dojazd + zjazd:{" "}
+                            <strong className="metric text-ink">
+                              {formatKilometresExact(depotLegs.totalMeters)}
+                            </strong>{" "}
+                            ·{" "}
+                            <strong className="metric text-ink">
+                              {minutesLabel(depotLegs.totalMinutes)}
+                            </strong>
+                            {!depotLegs.complete && (
+                              <span className="text-mute"> (policzono tylko dostępne nogi)</span>
+                            )}
+                          </p>
+                          <p className="text-tiny leading-snug text-mute">
+                            Szacunek planistyczny: km ≈ odległość prosta ×1,28, czas przy 25 km/h.
+                            Jawne kursy WY/ZJ z GTFS liczono z rozkładu.
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="mt-1 text-2sm text-mute">
+                          {selectedDepot
+                            ? "Brak kursów do policzenia dojazdu i zjazdu."
+                            : "Wybierz zajezdnię, aby policzyć dojazd i zjazd tej brygady."}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
