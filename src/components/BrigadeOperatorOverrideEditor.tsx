@@ -3,6 +3,9 @@ import { onRuntimeEvent } from "@/lib/core/runtimeHub";
 import { formatDutyCode } from "@/lib/core/text";
 import {
   listBrigadeOperatorOverrides,
+  pushBrigadeOperatorOverrideRemovalToServer,
+  pushBrigadeOperatorOverrideToServer,
+  refreshBrigadeOperatorOverridesFromServer,
   removeBrigadeOperatorOverride,
   setBrigadeOperatorOverride,
   type BrigadeOperatorKey,
@@ -29,9 +32,12 @@ function dateIdToInputValue(dateId: string): string {
 
 /**
  * Oznaczanie „ta brygada od tej daty należy do tej firmy" (panel brygad).
- * Zapis trafia do localStorage tej przeglądarki i wygrywa z automatycznym
- * przypisaniem z paczek GTFS dla dni od podanej daty; wcześniejsze dni
- * zostają przy automacie. Pełna logika: `brigadeOperatorOverrides.ts`.
+ * Zapis działa od razu lokalnie, a po zalogowaniu jako planista jest też
+ * udostępniany wszystkim użytkownikom (serwer Workera) — dzięki temu
+ * oznaczenie i liczenie brygad są spójne między urządzeniami. Wygrywa
+ * z automatycznym przypisaniem z paczek GTFS dla dni od podanej daty;
+ * wcześniejsze dni zostają przy automacie. Pełna logika:
+ * `brigadeOperatorOverrides.ts`.
  */
 export default function BrigadeOperatorOverrideEditor({ dateId, brigadeCodes = [] }: Props) {
   const [brigade, setBrigade] = useState("");
@@ -43,6 +49,12 @@ export default function BrigadeOperatorOverrideEditor({ dateId, brigadeCodes = [
   useEffect(() => {
     setFromDate(dateIdToInputValue(dateId));
   }, [dateId]);
+
+  // Świeże oznaczenia współdzielone przy otwarciu panelu (poza tym odświeża
+  // je cyklicznie pobieranie floty w `gtfsRt.ts`).
+  useEffect(() => {
+    void refreshBrigadeOperatorOverridesFromServer(true);
+  }, []);
 
   useEffect(
     () =>
@@ -57,16 +69,30 @@ export default function BrigadeOperatorOverrideEditor({ dateId, brigadeCodes = [
     [brigadeCodes],
   );
 
-  const save = () => {
+  const save = async () => {
     try {
       setBrigadeOperatorOverride(brigade, operator, fromDate);
+      const code = formatDutyCode(brigade, "/");
+      const shared = await pushBrigadeOperatorOverrideToServer({ brigade, fromDate, operator });
       setNotice(
-        `Zapisano: brygada ${formatDutyCode(brigade, "/")} należy do firmy ${OPERATOR_LABELS[operator]} od ${fromDate}.`,
+        shared
+          ? `Zapisano i udostępniono wszystkim: brygada ${code} należy do firmy ${OPERATOR_LABELS[operator]} od ${fromDate}.`
+          : `Zapisano w tej przeglądarce: brygada ${code} należy do firmy ${OPERATOR_LABELS[operator]} od ${fromDate}. Aby widzieli to wszyscy, zaloguj się jako planista (Ustawienia) i zapisz ponownie.`,
       );
       setBrigade("");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Nie udało się zapisać oznaczenia.");
     }
+  };
+
+  const remove = async (entryBrigade: string, entryFromDate: string) => {
+    removeBrigadeOperatorOverride(entryBrigade, entryFromDate);
+    const shared = await pushBrigadeOperatorOverrideRemovalToServer(entryBrigade, entryFromDate);
+    setNotice(
+      shared
+        ? "Usunięto oznaczenie (także dla wszystkich użytkowników)."
+        : "Usunięto oznaczenie z tej przeglądarki. Aby usunąć je wszędzie, zaloguj się jako planista i usuń ponownie.",
+    );
   };
 
   const inputClass =
@@ -112,16 +138,17 @@ export default function BrigadeOperatorOverrideEditor({ dateId, brigadeCodes = [
         />
         <button
           type="button"
-          onClick={save}
+          onClick={() => void save()}
           className="ctl-h-7 inline-flex items-center justify-center rounded-md bg-brand px-2.5 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90"
         >
           Zapisz od tej daty
         </button>
       </div>
       <p className="mt-1 text-tiny text-mute">
-        Od wybranej daty ta brygada liczy się jako wybrana firma (wcześniejsze dni bez zmian).
-        Oznaczenie zapisuje się w tej przeglądarce i wygrywa z automatycznym przypisaniem z paczek
-        GTFS.
+        Od wybranej daty ta brygada liczy się jako wybrana firma — także w liczeniu i eksporcie CSV
+        (wcześniejsze dni bez zmian). Oznaczenie wygrywa z automatycznym przypisaniem z paczek GTFS
+        i jest współdzielone między użytkownikami (zapis na serwerze wymaga zalogowania jako
+        planista; bez niego działa tylko w tej przeglądarce).
       </p>
       {notice && (
         <p role="status" className="mt-1 text-tiny font-semibold text-brand-ink">
@@ -141,7 +168,7 @@ export default function BrigadeOperatorOverrideEditor({ dateId, brigadeCodes = [
               </span>
               <button
                 type="button"
-                onClick={() => removeBrigadeOperatorOverride(entry.brigade, entry.fromDate)}
+                onClick={() => void remove(entry.brigade, entry.fromDate)}
                 aria-label={`Usuń oznaczenie brygady ${formatDutyCode(entry.brigade, "/")} od ${entry.fromDate}`}
                 className="ctl-h-5 inline-flex items-center justify-center rounded border border-line bg-surface px-1.5 text-tiny font-bold text-mute transition-colors hover:border-red-400/60 hover:text-red-500"
               >

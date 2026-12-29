@@ -33,6 +33,7 @@ import {
   resolveWalbrzychOperator,
   setDynamicVehicleCorrections,
 } from "./fleetOperators";
+import { refreshBrigadeOperatorOverridesFromServer } from "./brigadeOperatorOverrides";
 import { upsertLiveObservations, type LiveTripObservation } from "./storage";
 import { pruneSpeedHistory, trackSpeed } from "./vehicleSpeed";
 
@@ -324,6 +325,7 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
 
   const job = (async (): Promise<LiveFleetPayload> => {
     await refreshDynamicVehicleCorrections(forceRefresh);
+    await refreshBrigadeOperatorOverridesFromServer(forceRefresh);
     const [posRes, tripMap] = await Promise.all([
       fetchWithRetry(
         ZBIORKOM_POSITIONS_URL,

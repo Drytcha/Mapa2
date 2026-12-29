@@ -33,6 +33,7 @@ import {
   rosterDutiesForTrips,
 } from "./brigadeVerification";
 import { OPERATOR_NAMES } from "./fleetOperators";
+import { resolveBrigadeOperatorOverride } from "./brigadeOperatorOverrides";
 import { ensureGtfsSeeded, getTripLengthMap, type GtfsLineItem } from "./gtfsStore";
 import { getLiveWalbrzychBuses } from "./gtfsRt";
 import { loadOfficialStopsByIdAsync } from "./officialStops";
@@ -321,10 +322,14 @@ export async function loadBrigades(
       rawTrip.routeShort
     ).toUpperCase();
 
+    // Oznaczenie ręczne (panel) wygrywa też z operatorem wbudowanym
+    // w migawkę GTFS — inaczej liczenie brygad nie widziałoby zmiany firmy
+    // dla kursów z wypieczonym operatorKey.
     const opKey =
-      rawTrip.operatorKey !== "other"
+      resolveBrigadeOperatorOverride(rawTrip.kursowkaCode, dateId) ??
+      (rawTrip.operatorKey !== "other"
         ? rawTrip.operatorKey
-        : resolveDutyOperator(rawTrip.serviceId, rawTrip.kursowkaCode, dateId);
+        : resolveDutyOperator(rawTrip.serviceId, rawTrip.kursowkaCode, dateId));
 
     let bucket = groupedOfficial.get(dashNumber);
     if (!bucket) {
@@ -697,9 +702,10 @@ export async function loadBrigadeTrips(
       lastStop: toStop(rawTrip.lastStopId, rawTrip.lastStopName),
       shapeId: rawTrip.shapeId,
       operatorKey:
-        rawTrip.operatorKey !== "other"
+        resolveBrigadeOperatorOverride(rawTrip.kursowkaCode ?? "", dateId) ??
+        (rawTrip.operatorKey !== "other"
           ? rawTrip.operatorKey
-          : resolveDutyOperator(rawTrip.serviceId, rawTrip.kursowkaCode ?? "", dateId),
+          : resolveDutyOperator(rawTrip.serviceId, rawTrip.kursowkaCode ?? "", dateId)),
       vehicleId: item.vehicleId,
     }))
     .sort((a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id));
