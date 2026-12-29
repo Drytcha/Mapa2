@@ -113,7 +113,7 @@ export default function BrigadeOperatorOverrideEditor({ dateId, brigadeCodes = [
         <button
           type="button"
           onClick={save}
-          className="ctl-h-7 rounded-md bg-brand px-2.5 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90"
+          className="ctl-h-7 inline-flex items-center justify-center rounded-md bg-brand px-2.5 text-2sm font-extrabold text-on-brand transition-opacity hover:opacity-90"
         >
           Zapisz od tej daty
         </button>
@@ -143,7 +143,7 @@ export default function BrigadeOperatorOverrideEditor({ dateId, brigadeCodes = [
                 type="button"
                 onClick={() => removeBrigadeOperatorOverride(entry.brigade, entry.fromDate)}
                 aria-label={`Usuń oznaczenie brygady ${formatDutyCode(entry.brigade, "/")} od ${entry.fromDate}`}
-                className="ctl-h-5 rounded border border-line bg-surface px-1.5 text-tiny font-bold text-mute transition-colors hover:border-red-400/60 hover:text-red-500"
+                className="ctl-h-5 inline-flex items-center justify-center rounded border border-line bg-surface px-1.5 text-tiny font-bold text-mute transition-colors hover:border-red-400/60 hover:text-red-500"
               >
                 Usuń
               </button>
