@@ -26,7 +26,7 @@ assert.equal(inferVehicleModel("1", "  "), "Solaris Urbino 12 Hydrogen");
 assert.equal(inferVehicleModel("07"), "Solaris Urbino 12 Hydrogen");
 assert.equal(inferVehicleModel("20"), "Solaris Urbino 12 Hydrogen");
 // Od 21 wzwyż to Mercedes-Benz eCitaro fuel cell, nie Solaris Urbino hydrogen.
-for (const id of ["21", "22", "24", "30", "34", "45"]) {
+for (const id of ["21", "22", "24", "30", "34"]) {
   assert.equal(
     inferVehicleModel(id),
     "Mercedes-Benz eCitaro Fuel Cell",
@@ -34,8 +34,19 @@ for (const id of ["21", "22", "24", "30", "34", "45"]) {
   );
 }
 assert.equal(inferVehicleModel("46"), null);
+// Flota MZUK kończy się na 34 (20 wodorowych + 14 eCitaro) — dalej nie ma eCitaro.
+assert.equal(inferVehicleModel("35"), null);
+assert.equal(classifyVehicleNumber("34"), "mzuk");
+assert.equal(classifyVehicleNumber("35"), "other");
 assert.equal(inferVehicleModel("201"), "Solaris Urbino 12");
 assert.equal(inferVehicleModel("204"), "Mercedes-Benz Conecto LF");
+// Diesle 201–206 to MZUK (2026-12-29); 205/206 bez widoczności w feedzie i bez
+// zweryfikowanego modelu w tabeli — nie zgadujemy modelu, ale przewoźnik to MZUK.
+for (let id = 201; id <= 206; id += 1) {
+  assert.equal(classifyVehicleNumber(String(id)), "mzuk", `wóz ${id} to diesel MZUK`);
+}
+assert.equal(inferVehicleModel("205"), null);
+assert.equal(inferVehicleModel("206"), null);
 assert.equal(inferVehicleModel("301"), "Solaris Urbino 12");
 assert.equal(inferVehicleModel("344"), "Mercedes-Benz Conecto");
 assert.equal(inferVehicleModel("346"), "Mercedes-Benz eCitaro");
@@ -49,7 +60,7 @@ assert.equal(inferVehicleModel("bus-1"), null);
 assert.equal(inferVehicleModel("9999"), null);
 
 // Żaden numer 21+ nie może już wrócić jako Solaris wodorowy.
-for (let id = 21; id <= 45; id += 1) {
+for (let id = 21; id <= 34; id += 1) {
   assert.doesNotMatch(
     String(inferVehicleModel(String(id))),
     /Solaris/,
