@@ -326,7 +326,7 @@ podwójnego pobrania przy sukcesie obu. Niski priorytet.
 
 ### 4.7 Retry jest tylko w trzech modułach 🟢
 
-`fetchWithRetry` używają `gtfsRt`, `liveBrigades`, `odtPositions`.
+`fetchWithRetry` używają `gtfsRt`, `odtPositions`.
 Reszta ma timeouty (dobrze), ale bez ponowień — w praktyce dotyczy
 głównie geokodowania/wyszukiwarki miejsc, gdzie użytkownik i tak
 ponawia sam. Nie dopłacać złożoności; ewentualnie objąć retry

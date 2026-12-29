@@ -150,7 +150,6 @@ podmienić 509 najczęstszych wystąpień. **Zysk:** ~15–20 kB CSS mniej i rea
 | Miejsce | Ocena |
 |---|---|
 | `gtfsRt.ts` (×2) | ✅ `AbortSignal.timeout(6000/7000)` |
-| `liveBrigades.ts` | ✅ własny `AbortController` |
 | `geo.ts` (×2) | ✅ `signal` z zewnątrz |
 | `gtfsStore.ts` (×6) | ✅ timeouty 8 s / 12 s |
 | `overpass.ts` | ✅ `setTimeout(abort, timeoutMs)` |
@@ -166,7 +165,7 @@ timeout zbiorkom.live = brak autobusów do następnego pollu. `runtimeHub` ma ba
 w fazie 2), ale **nie ponawia** nieudanego żądania — po prostu czeka dłużej.
 
 **Fix:** `fetchWithRetry(url, {attempts: 3, backoff: [400, 1200, 3000]})` w `core/`, użyte dla
-`gtfsRt` i `liveBrigades` (idempotentne GET-y). **Zysk:** realna odporność na chwilowe awarie.
+`gtfsRt` (idempotentne GET-y). **Zysk:** realna odporność na chwilowe awarie.
 
 ### 3.3 Cache geokodowania żyje tylko w pamięci 🟠
 
@@ -287,7 +286,6 @@ gtfsWorker            295 l.
 gtfsWorkerClient      286 l.
 turnarounds           261 l.
 trafficSignals        222 l.
-liveBrigades          196 l.
 ```
 
 **`journeyPlannerCore` to najbardziej złożona logika w projekcie** (przesiadki, okna czasowe,
@@ -354,7 +352,7 @@ Wszystkie 14 `bindTooltip` przechodzą przez `escapeHtml()` albo to stałe strin
 ### Następnie (1 tydzień, narzędzia + sieć)
 5. **ESLint + Prettier** — `eslint-plugin-react-hooks` sam wyłapie część z 28 `useEffect`.
 6. **Self-host fontów** + preload + `font-display` (zysk i RODO).
-7. **`fetchWithRetry`** dla `gtfsRt` i `liveBrigades`.
+7. **`fetchWithRetry`** dla `gtfsRt`.
 8. **Persystencja cache** geokodowania/tras w IndexedDB.
 9. **README** — jak odpalić, jak testować, co gdzie leży.
 
