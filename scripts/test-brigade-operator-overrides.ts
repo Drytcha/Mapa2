@@ -15,8 +15,15 @@ import {
   removeBrigadeOperatorOverride,
   resolveBrigadeOperatorOverride,
   resolveFromRanges,
+  brigadeOverridesApiUrl,
   setBrigadeOperatorOverride,
+  setBrigadeOperatorOverridesFromServer,
 } from "../src/lib/engine/brigadeOperatorOverrides.ts";
+import {
+  formatBrigadeSlashCode,
+  normalizeOverrideDateKey as normalizeWorkerOverrideDateKey,
+  parseOverrideInput,
+} from "../worker/brigadeOverrides.ts";
 
 /* ── Normalizacja dat ──────────────────────────────────────────────────── */
 
@@ -94,6 +101,78 @@ assert.equal(resolveDutyOperator("388_RS", "30/01", "2026-12-15"), defaultBefore
 removeBrigadeOperatorOverride("5/02", "2026-12-10");
 assert.deepEqual(listBrigadeOperatorOverrides(), []);
 
+/* ── Warstwa serwerowa: współdzielone oznaczenia wygrywają z lokalnymi ────── */
+
+setBrigadeOperatorOverridesFromServer([
+  { brigade: "30-1", fromDate: "20261201", operator: "mzuk" },
+  { brigade: "", fromDate: "2026-12-01", operator: "ska" },
+  { brigade: "9/01", fromDate: "2026-02-30", operator: "ska" },
+  { brigade: "5/02", fromDate: "2026-01-01", operator: "xxx" },
+]);
+assert.equal(
+  resolveBrigadeOperatorOverride("30/01", "2026-12-05"),
+  "mzuk",
+  "serwer: kanoniczny kod i data",
+);
+assert.equal(
+  resolveDutyOperator("388_RS", "30/01", "2026-12-15"),
+  "mzuk",
+  "oznaczenie serwerowe wygrywa z paczką GTFS",
+);
+assert.equal(
+  resolveBrigadeOperatorOverride("9/01", "2026-12-05"),
+  undefined,
+  "nieistniejąca data odrzucona",
+);
+assert.equal(
+  resolveBrigadeOperatorOverride("5/02", "2026-12-05"),
+  undefined,
+  "nieznany operator odrzucony",
+);
+
+// Konflikt lokalny↔serwer: wygrywa serwer; po wycofaniu serwera wraca lokalny.
+setBrigadeOperatorOverride("30/01", "ska", "2026-12-01");
+assert.equal(
+  resolveBrigadeOperatorOverride("30/01", "2026-12-05"),
+  "mzuk",
+  "serwer wygrywa z lokalnym dla tej samej pary",
+);
+setBrigadeOperatorOverridesFromServer([]);
+assert.equal(
+  resolveBrigadeOperatorOverride("30/01", "2026-12-05"),
+  "ska",
+  "bez warstwy serwerowej wraca oznaczenie lokalne",
+);
+removeBrigadeOperatorOverride("30/01", "2026-12-01");
+assert.deepEqual(listBrigadeOperatorOverrides(), []);
+
+// URL API kończy się na ścieżce endpointu (względny bez origina Workera w env).
+assert.ok(brigadeOverridesApiUrl().endsWith("/api/brigade-operator-overrides"));
+
+/* ── Czysta walidacja Workera (worker/brigadeOverrides.ts) ────────────────── */
+
+assert.equal(formatBrigadeSlashCode("20-1"), "20/01");
+assert.equal(formatBrigadeSlashCode("20/01"), "20/01");
+assert.equal(formatBrigadeSlashCode("6-2"), "6/02");
+assert.equal(formatBrigadeSlashCode(" a:3 "), "A/03");
+assert.equal(formatBrigadeSlashCode("WY"), "WY");
+assert.equal(formatBrigadeSlashCode(""), null);
+assert.equal(formatBrigadeSlashCode(null), null);
+assert.equal(formatBrigadeSlashCode("x".repeat(33)), null);
+assert.equal(normalizeWorkerOverrideDateKey("2026-12-01"), "2026-12-01");
+assert.equal(normalizeWorkerOverrideDateKey("20261201"), "2026-12-01");
+assert.equal(normalizeWorkerOverrideDateKey("2026-02-30"), null);
+assert.deepEqual(parseOverrideInput({ brigade: "30-1", fromDate: "20261201", operator: "ska" }), {
+  brigade: "30/01",
+  fromDate: "2026-12-01",
+  operator: "ska",
+});
+assert.equal(
+  parseOverrideInput({ brigade: "30/01", fromDate: "2026-12-01", operator: "xxx" }),
+  null,
+);
+assert.equal(parseOverrideInput(null), null);
+
 console.log(
-  "OK: oznaczenia brygada→firma od dnia — zakresy dat, pierwszeństwo nad automatem, lista i usuwanie",
+  "OK: oznaczenia brygada→firma od dnia — zakresy dat, pierwszeństwo nad automatem, warstwa serwerowa (Worker) i walidacja",
 );

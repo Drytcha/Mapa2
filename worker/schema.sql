@@ -172,3 +172,17 @@ CREATE TABLE IF NOT EXISTS vehicle_id_corrections (
   active INTEGER NOT NULL DEFAULT 1, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_dyn_corr_pair ON vehicle_id_corrections(pair_key, active);
+
+-- Ręczne oznaczenia „brygada → firma od dnia" (panel brygad), współdzielone
+-- między użytkownikami. Logika walidacji: worker/brigadeOverrides.ts;
+-- endpointy GET/POST/DELETE /api/brigade-operator-overrides w worker/index.ts
+-- (zapis wymaga sesji służbowej planisty/dyspozytora). Frontend dodatkowo
+-- trzyma kopię lokalną w localStorage jako fallback offline.
+CREATE TABLE IF NOT EXISTS brigade_operator_overrides (
+  brigade_code TEXT NOT NULL,
+  from_date TEXT NOT NULL,
+  operator TEXT NOT NULL CHECK (operator IN ('ska', 'mzuk')),
+  updated_ms INTEGER NOT NULL,
+  updated_by TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (brigade_code, from_date)
+);

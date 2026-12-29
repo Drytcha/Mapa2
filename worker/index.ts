@@ -42,6 +42,11 @@ import {
   type FeedVehicleForMatch,
   type SipVehicle,
 } from "./mybusCrosscheck";
+import {
+  formatBrigadeSlashCode,
+  normalizeOverrideDateKey,
+  parseOverrideInput,
+} from "./brigadeOverrides";
 import { historyRouteSql, isExcludedHistoryRoute } from "../src/lib/core/historyRoutes";
 import {
   TRIP_OBSERVATIONS_TABLE,
@@ -214,7 +219,7 @@ function invertCorrectionMap(map: Record<string, string>): Record<string, string
 async function fetchSipText(
   url: string,
   timeoutMs: number,
-): Promise<{ status: number; contentType: string; text: string } | null> {
+): Promise<{ status: number; contentType: string; text: string; error?: string }> {
   try {
     const res = await fetch(url, {
       headers: {
@@ -228,8 +233,13 @@ async function fetchSipText(
       contentType: res.headers.get("content-type") ?? "",
       text: await res.text(),
     };
-  } catch {
-    return null;
+  } catch (error) {
+    return {
+      status: 0,
+      contentType: "",
+      text: "",
+      error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+    };
   }
 }
 
@@ -314,7 +324,7 @@ async function fetchSipVehicles(
           url,
           res?.status ?? 0,
           res?.contentType ?? "",
-          res ? res.text.slice(0, 400) : "",
+          res?.error ? `Błąd fetch: ${res.error}`.slice(0, 400) : res ? res.text.slice(0, 400) : "",
           parsed.length,
         )
         .run();
@@ -536,6 +546,122 @@ async function runMybusCrossCheck(
       }`,
     );
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Oznaczenia „brygada → firma od dnia" (współdzielone dla wszystkich */
+/* użytkowników; frontend: `brigadeOperatorOverrides.ts`)            */
+/* ------------------------------------------------------------------ */
+
+let brigadeOverridesSchemaReady = false;
+
+async function ensureBrigadeOverridesSchema(db: D1Database): Promise<void> {
+  if (brigadeOverridesSchemaReady) return;
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS brigade_operator_overrides (
+         brigade_code TEXT NOT NULL,
+         from_date TEXT NOT NULL,
+         operator TEXT NOT NULL CHECK (operator IN ('ska', 'mzuk')),
+         updated_ms INTEGER NOT NULL,
+         updated_by TEXT NOT NULL DEFAULT '',
+         PRIMARY KEY (brigade_code, from_date)
+       )`,
+    )
+    .run();
+  brigadeOverridesSchemaReady = true;
+}
+
+interface BrigadeOverrideRow {
+  brigade: string;
+  fromDate: string;
+  operator: string;
+}
+
+/** Wszystkie oznaczenia (do GET i odpowiedzi po zapisie), posortowane po kodzie i dacie. */
+async function loadBrigadeOperatorOverrides(
+  db: D1Database,
+): Promise<Array<{ brigade: string; fromDate: string; operator: string }>> {
+  await ensureBrigadeOverridesSchema(db);
+  const rows =
+    (
+      await db
+        .prepare(
+          `SELECT brigade_code AS brigade, from_date AS fromDate, operator
+           FROM brigade_operator_overrides ORDER BY brigade_code, from_date`,
+        )
+        .all<BrigadeOverrideRow>()
+    ).results ?? [];
+  return rows.map((row) => ({
+    brigade: String(row.brigade),
+    fromDate: String(row.fromDate),
+    operator: String(row.operator),
+  }));
+}
+
+async function brigadeOverridesResponse(db: D1Database): Promise<Response> {
+  const overrides = await loadBrigadeOperatorOverrides(db);
+  return Response.json(overrides, {
+    headers: { ...CORS_HEADERS, "Cache-Control": "public, max-age=60" },
+  });
+}
+
+/**
+ * Zapis/usunięcie oznaczenia. Wymaga zalogowanej sesji służbowej
+ * (planista/dyspozytor) — odczyt jest publiczny, żeby oznaczenie widzieli
+ * wszyscy użytkownicy; zapis tylko zalogowani, żeby przypadkowy odwiedzający
+ * nie mógł zmieniać rozliczeń. Zwraca pełną listę po zmianie.
+ */
+async function brigadeOverrideWrite(request: Request, env: Env): Promise<Response> {
+  const db = getDb(env);
+  const authDb = getAuthDb(env);
+  if (!db || !authDb) return jsonError(503, "D1 unavailable");
+  const authHeader = request.headers.get("Authorization") ?? "";
+  const token = authHeader.startsWith("Bearer ")
+    ? authHeader.slice(7)
+    : (request.headers.get("x-staff-token") ?? "");
+  const session = token ? await verifyStaffSession(authDb, token) : null;
+  if (!session) {
+    return jsonError(401, "Zapis oznaczeń wymaga zalogowania jako planista/dyspozytor.");
+  }
+  await ensureBrigadeOverridesSchema(db);
+  const nowMs = Date.now();
+  const noStore = { ...CORS_HEADERS, "Cache-Control": "no-store" };
+  if (request.method === "POST") {
+    const input = parseOverrideInput(await request.json().catch(() => null));
+    if (!input) {
+      return jsonError(400, "Nieprawidłowe oznaczenie (brygada, data RRRR-MM-DD, firma ska/mzuk).");
+    }
+    await db
+      .prepare(
+        `INSERT INTO brigade_operator_overrides (brigade_code, from_date, operator, updated_ms, updated_by)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(brigade_code, from_date) DO UPDATE SET
+           operator = excluded.operator,
+           updated_ms = excluded.updated_ms,
+           updated_by = excluded.updated_by`,
+      )
+      .bind(input.brigade, input.fromDate, input.operator, nowMs, String(session.userId ?? ""))
+      .run();
+    return Response.json(
+      { ok: true, overrides: await loadBrigadeOperatorOverrides(db) },
+      { headers: noStore },
+    );
+  }
+  const params = new URL(request.url).searchParams;
+  const brigade = formatBrigadeSlashCode(params.get("brigade"));
+  const fromDate = normalizeOverrideDateKey(params.get("fromDate"));
+  if (!brigade || !fromDate) {
+    return jsonError(400, "Brak parametrów: brigade oraz fromDate (RRRR-MM-DD).");
+  }
+  await db
+    .prepare(`DELETE FROM brigade_operator_overrides WHERE brigade_code = ? AND from_date = ?`)
+    .bind(brigade, fromDate)
+    .run();
+  return Response.json(
+    { ok: true, overrides: await loadBrigadeOperatorOverrides(db) },
+    { headers: noStore },
+  );
 }
 
 /** Aktywne auto-korekty dla frontendu (mapa strict statyczna ma pierwszeństwo po jego stronie). */
@@ -3022,6 +3148,35 @@ export default {
       const db = getDb(env);
       if (!db) return jsonError(503, "D1 unavailable");
       return mybusStatusResponse(db).catch(() => jsonError(503, "D1 unavailable"));
+    }
+    if (url.pathname === "/api/brigade-operator-overrides") {
+      if (request.method === "OPTIONS") {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            ...CORS_HEADERS,
+            "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type, Authorization, x-staff-token",
+            "Cache-Control": "no-store",
+          },
+        });
+      }
+      if (request.method === "GET") {
+        const db = getDb(env);
+        if (!db)
+          return Response.json([], {
+            headers: { ...CORS_HEADERS, "Cache-Control": "public, max-age=60" },
+          });
+        return brigadeOverridesResponse(db).catch(() =>
+          Response.json([], {
+            headers: { ...CORS_HEADERS, "Cache-Control": "public, max-age=60" },
+          }),
+        );
+      }
+      if (request.method === "POST" || request.method === "DELETE") {
+        return brigadeOverrideWrite(request, env).catch(() => jsonError(503, "D1 unavailable"));
+      }
+      return jsonError(405, "Method not allowed");
     }
     if (url.pathname.startsWith("/api/history/release/")) return releaseClaim(request, env, url);
 
