@@ -606,3 +606,81 @@ fontów), wszystkie chunki JS 808 kB, `route-overrides` 46,2 kB
   poza gord wymagałoby async przeróbki hooka; jest już bez Luxona.
 - Canvas dla przystanków i React Compiler — tylko po telemetrii
   polowej, zgodnie z §8.
+
+## 11. Status wdrożenia (2026-12-29, branch `arena/523580d8-mapa2`)
+
+Druga tura po §10. Punkt wyjścia zweryfikowany świeżym buildem na HEAD
+(`ba4928b`): graf wejścia **261,4 kB gzip**, Luxon już usunięty, bramki
+zielone. Po tej turze graf wejścia **248,4 kB gzip** (budżet 278,3 kB),
+wszystkie chunki JS 811,1 kB — bez wzrostu sumy, czyste przesunięcie
+z preloadu do leniwych ścieżek.
+
+**Bundle:**
+
+- **`schedule.ts` → osobny chunk `schedule-core`** (10,7 kB raw / 3,7 kB gzip)
+  zamiast całej grupy `cards-support` w grafie wejścia.
+- **Usunięto chunk `cards-support`.** Założenie reguły („moduły tylko dla
+  kart nad mapą”) przestało być prawdą: `gtfsStore`, `transit`,
+  `liveBusProgress`, `courseRoute` i `stopBoard` importują te moduły
+  statycznie z entry, więc wymuszona grupa preloadowała na starcie także
+  moduły czysto leniwe (`dutyWindowMileage`, `lotsForecast`, `dutyPdfDays`).
+  Bez reguły Rollup odkłada je do chunków paneli, a współdzielone trzyma
+  w entry — dokładnie tak, jak każe graf.
+- **`CourseNavigationHud` leniwy** (render tylko z aktywną nawigacją kursu);
+  jako import statyczny ciągnął `delay.ts` (i przez dawną regułę cały
+  `cards-support`) do entry.
+- **CSS Leafleta przeniesione z `globals.css` do `MapView.tsx`** — arkusz
+  (3,5 kB gzip) leci teraz z leniwym chunkem mapy, nie z preloadem.
+
+**Runtime / konstrukcja:**
+
+- **`memo(MapView)`** po stabilizacji propsów w `MapPlanerApp`: ok. 25
+  handlerów/funkcji przeszło z inline/plain na `useCallback` (m.in.
+  `handleMapClick`, `assignStopToPoint`, `clearMapContent` — przeniesione
+  przed użyciem, żeby tablice zależności nie wpadały w TDZ), stała
+  `EMPTY_WAYPOINTS`. Render przy tyknięciach niezwiązanych z mapą (toast,
+  zegar planera) jest teraz pomijany; tyki floty nadal renderują (świadomie).
+- **Widoki sidebara `trip`/`lines`/`kursowki` montują się przy pierwszej
+  aktywacji** i zostają zamontowane (stan paneli przetrwa zamknięcie).
+  Wcześniej węzły renderowały panele od startu, więc leniwe chunki
+  (30 + 18 + 92 kB) pobierały się bez otwarcia widoków.
+- **Interwał nawigacji 170 ms** (`usePlannerRouting`) przeszedł na
+  `subscribeSharedClock` — nie ticka w ukrytej karcie.
+- **`public/_headers`**: nagłówki bezpieczeństwa na `/*`
+  (`frame-ancestors 'none'`, `X-Frame-Options`, `nosniff`,
+  `Referrer-Policy`, `Permissions-Policy`). Działają na wdrożeniu
+  Workers; GitHub Pages plik ignoruje (tam broni SW/meta CSP).
+
+**Backend (Worker + D1):**
+
+- **Dwupoziomowa retencja `raw_json`**: po 7 dniach (`RAW_JSON_RETENTION_DAYS`)
+  collector zeruje payload do `'{}'` w tej samej partii co DELETE retencji
+  30-dniowej. Kolumna zostaje `NOT NULL` (brak migracji na produkcji),
+  konsumenci traktują `{}` jak brak danych; kolumny pozycji/opóźnienia
+  zostają. Rebuild i replay świeżych dat działają jak dotąd.
+- **Cache zamkniętych zakresów historii**: `positions`, `stops`, `visits`,
+  `trips` z zakresem kończącym się przed dziś dostają
+  `Cache-Control: public, max-age=86400` (nie `immutable` — ręczny rebuild
+  może nadpisać przeszłe dni); zakres z „dziś” bez zmian.
+
+**CI:**
+
+- Wspólny composite action `.github/actions/setup-node` (Node 22 + cache npm)
+  zamiast trzech kopii w `ci.yml` / `deploy.yml` / `deploy-cloudflare.yml`.
+- `deploy-cloudflare.yml` pomija lint/typecheck na PR-ach (robi je `ci.yml`
+  wraz z typecheckiem Workera); przy pushu na main i `workflow_dispatch`
+  bramki bronią wdrożenia jak dotąd. `deploy.yml` celowo zostawia swoje
+  bramki — cron GTFS i bezpośrednie pushe na main nie przechodzą przez PR CI.
+
+**Świadomie nie wdrożono / zostało:**
+
+- **Split `gtfsStore` (3614 linii)** — naturalne granice to: typy i stałe
+  (linie ~64–279) → nowy moduł typów; cykl życia store'a (seed/sync/preview,
+  singleton `memoryStore`) ↔ rozwiązywanie kształtów ↔ zapytania
+  (`getDutyCatalog`, `getStopDepartures`…). Wymaga osobnego PR-a
+  z weryfikacją w przeglądarce; sama kosmetyka typów dawałaby ~4% pliku.
+- **`vitest isolate: false`** — odrzucone: wykluczenie `test-shape-repair.ts`
+  („zależy od stanu pamięci”) dowodzi, że singletony stanu przeciekałyby
+  między plikami testów. Zysk (~22 s) nie jest wart flakiness.
+- Telemetria Web Vitals, React Compiler, canvas dla przystanków — nadal
+  tylko po danych polowych (§8 bez zmian).

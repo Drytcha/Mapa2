@@ -73,6 +73,29 @@ export * from "./auth";
 // Retencja 30 dni: limit bazy D1 to 5 GB, a 90 dni przy ~1,17 kB na wiersz pozycji
 // dawało ~5,8 GB. Musi być zgodne z `MAX_HISTORY_DAYS` w `src/lib/analyticsHistoryStore.ts`.
 const MAX_HISTORY_DAYS = 30;
+/**
+ * Surowy JSON pozycji (`raw_json`, ~1,17 kB/wiersz) zostaje w całości tylko
+ * przez ten okres — tyle realnie sięga rebuild historii i replay świeżych dat.
+ * Starsze wiersze zamieniamy w `{}` przy okazji retencji (kolumny pozycji
+ * i opóźnienia zostają), co tnie rozmiar bazy D1 o ok. 3/4. Kolumna jest
+ * `NOT NULL`, więc tombstone'em jest pusty obiekt, nie NULL; konsumenci
+ * (rebuild, `stopProximity`, replay) traktują `{}` jak brak danych.
+ */
+const RAW_JSON_RETENTION_DAYS = 7;
+/**
+ * Zamienione nadajniki GPS wozów #26 i #414 (identyczna korekta jak frontend
+ * — `VEHICLE_ID_CORRECTIONS` w `src/lib/engine/fleetOperators.ts`; Worker nie
+ * importuje modułów Reacta, więc mapa jest tu zduplikowana): feed raportuje
+ * fizycznego eCitaro FC #26 jako „414", a fizyczne Citaro G #414 jako „26".
+ * Kolektor zamienia numery przy zapisie, żeby historia D1 pokazywała te same
+ * numery fizyczne co mapa na żywo. Klucze dowodu GTFS-RT (`rtEvidence`)
+ * nadal używają numerów z feedu. Usunąć wpis po naprawie w zajezdni.
+ */
+const VEHICLE_ID_CORRECTIONS: Record<string, string> = { "414": "26", "26": "414" };
+function correctVehicleId(vehicleId: string): string {
+  const clean = String(vehicleId ?? "").trim();
+  return VEHICLE_ID_CORRECTIONS[clean] ?? clean;
+}
 /** Maksymalna liczba rekordów w jednej odpowiedzi API (frontend i tak filtruje po dniach). */
 const MAX_ROWS_PER_RESPONSE = 20_000;
 /** D1 przyjmuje do 100 statementów w `batch()`; zostawiamy zapas na limit rozmiaru. */
@@ -191,6 +214,24 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
+
+/** Cache odpowiedzi historii dla zakresów kończących się przed dziś. */
+const HISTORY_CLOSED_CACHE = "public, max-age=86400";
+
+/**
+ * Zakres historii kończący się wczoraj jest niemutowalny: collector dopisuje
+ * wiersze wyłącznie pod bieżącą datą (Warszawa), więc przeszłe dni nie dostaną
+ * nowych rekordów. Wyjątkiem jest ręczny rebuild — dlatego 1 dzień cache'u,
+ * nie `immutable`. Zakres obejmujący dziś dostaje `mutableCache` (domyślnie
+ * `no-store`, żeby analityka odpytywała świeże dane).
+ */
+function historyCacheControl(
+  lastDateId: string,
+  todayDateId: string,
+  mutableCache = "no-store",
+): string {
+  return lastDateId < todayDateId ? HISTORY_CLOSED_CACHE : mutableCache;
+}
 
 /**
  * Binding D1 jest opcjonalny: bez niego Worker nadal serwuje aplikację, a API
@@ -1148,12 +1189,26 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   const rtEvidence = await fetchGtfsRtEvidence();
   const tripIds = new Map<string, string>();
   for (const pos of list) {
-    const vehicleId = String(pos.vehicle?.id ?? "").trim();
-    const evidence = rtEvidence.get(vehicleId);
-    if (isCurrentRtEvidence(evidence, pos, nowMs)) tripIds.set(vehicleId, evidence!.tripId);
+    // Dowód GTFS-RT jest kluczowany numerem z feedu; mapa kursów — już
+    // numerem fizycznym po korekcie zamienionych nadajników (wyżej).
+    const feedVehicleId = String(pos.vehicle?.id ?? "").trim();
+    const evidence = rtEvidence.get(feedVehicleId);
+    if (isCurrentRtEvidence(evidence, pos, nowMs))
+      tripIds.set(correctVehicleId(feedVehicleId), evidence!.tripId);
   }
+  // Korekta zamienionych nadajników: od tego miejsca `pos.vehicle.id` jest
+  // numerem fizycznego wozu, więc zapisy D1 i `raw_json` (odtwarzanie historii
+  // czyta numer wozu z JSON-a) są zgodne z mapą na żywo frontendu.
+  const correctedList = list.map((pos) => {
+    const feedVehicleId = String(pos.vehicle?.id ?? "").trim();
+    const vehicleId = correctVehicleId(feedVehicleId);
+    return vehicleId === feedVehicleId
+      ? pos
+      : { ...pos, vehicle: { ...pos.vehicle, id: vehicleId } };
+  });
   const { dateId, hour } = formatWarsawDateId(nowMs);
   const cutoffDateId = shiftDateId(dateId, -(MAX_HISTORY_DAYS - 1));
+  const rawJsonCutoffDateId = shiftDateId(dateId, -(RAW_JSON_RETENTION_DAYS - 1));
 
   const stmt = db.prepare(
     `INSERT INTO trip_observations (
@@ -1191,8 +1246,11 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   const positionBatch: D1PreparedStatement[] = [];
   const hourlyBatch: D1PreparedStatement[] = [];
   const tripBatch: D1PreparedStatement[] = [];
-  for (const pos of list) {
+  for (const pos of correctedList) {
     const vehicleId = String(pos.vehicle?.id ?? "").trim();
+    // Numer z feedu dla kluczy GTFS-RT: mapa korekty jest symetryczną zamianą
+    // pary numerów, więc jej ponowne zastosowanie odtwarza numer źródłowy.
+    const feedVehicleId = correctVehicleId(vehicleId);
     const line = String(pos.routeName ?? "").trim();
     if (!vehicleId) continue;
 
@@ -1228,19 +1286,23 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
             ...pos,
             _stopProximity: captureStopProximity(
               pos,
-              tripIds.has(vehicleId) ? rtEvidence.get(vehicleId) : undefined,
+              tripIds.has(vehicleId) ? rtEvidence.get(feedVehicleId) : undefined,
               nowMs,
             ),
             _gtfsRtEvidence: tripIds.has(vehicleId)
               ? {
                   capturedMs: nowMs,
-                  tripId: rtEvidence.get(vehicleId)!.tripId,
-                  sourceMs: rtEvidence.get(vehicleId)!.sourceMs,
-                  updateMs: rtEvidence.get(vehicleId)!.updateMs,
-                  reportedDelaySeconds: rtEvidence.get(vehicleId)!.reportedDelaySeconds,
-                  stopUpdates: rtEvidence.get(vehicleId)!.stopUpdates,
-                  usableReportedDelaySeconds: usableRtDelay(rtEvidence.get(vehicleId), pos, nowMs),
-                  tripUpdateBase64: rtEvidence.get(vehicleId)!.tripUpdateBase64,
+                  tripId: rtEvidence.get(feedVehicleId)!.tripId,
+                  sourceMs: rtEvidence.get(feedVehicleId)!.sourceMs,
+                  updateMs: rtEvidence.get(feedVehicleId)!.updateMs,
+                  reportedDelaySeconds: rtEvidence.get(feedVehicleId)!.reportedDelaySeconds,
+                  stopUpdates: rtEvidence.get(feedVehicleId)!.stopUpdates,
+                  usableReportedDelaySeconds: usableRtDelay(
+                    rtEvidence.get(feedVehicleId),
+                    pos,
+                    nowMs,
+                  ),
+                  tripUpdateBase64: rtEvidence.get(feedVehicleId)!.tripUpdateBase64,
                 }
               : null,
           }),
@@ -1318,11 +1380,17 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   }
 
   // Retencja: usuń rekordy starsze niż 30 dni (porównanie tekstowe YYYY-MM-DD jest
-  // poprawne leksykalnie i korzysta z indeksu idx_trip_obs_date).
+  // poprawne leksykalnie i korzysta z indeksu idx_trip_obs_date). Przy okazji
+  // zerujemy `raw_json` starszy niż tydzień (patrz RAW_JSON_RETENTION_DAYS).
   const retentionBatch = [
     db.prepare("DELETE FROM trip_observations WHERE date_id < ?").bind(cutoffDateId),
     db.prepare("DELETE FROM hourly_observations WHERE date_id < ?").bind(cutoffDateId),
     db.prepare("DELETE FROM vehicle_position_observations WHERE date_id < ?").bind(cutoffDateId),
+    db
+      .prepare(
+        "UPDATE vehicle_position_observations SET raw_json = '{}' WHERE date_id < ? AND raw_json != '{}'",
+      )
+      .bind(rawJsonCutoffDateId),
   ];
 
   const saved = list.length;
@@ -1345,7 +1413,7 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`);
     const stopBatch: D1PreparedStatement[] = [];
     let stopCount = 0;
-    for (const pos of list) {
+    for (const pos of correctedList) {
       const sample = stopObservationCandidate(pos, nowMs);
       if (!sample) continue;
       const observed = formatWarsawDateId(sample.observedMs);
@@ -1406,7 +1474,7 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   // Przejazdy przystanków: dowód z `upcomingStops[0].sequence`, nie prognoza.
   // Osobna transakcja i własny `catch`, żeby awaria tej kolekcji nie zatrzymała historii.
   try {
-    const visitCount = await storeStopVisits(db, list, tripIds, cutoffDateId);
+    const visitCount = await storeStopVisits(db, correctedList, tripIds, cutoffDateId);
     if (visitCount) console.log(`cron: przejazdów przystanków ${visitCount}`);
   } catch (error) {
     console.error("cron: zapis przejazdów przystanków nie powiódł się", error);
@@ -2612,7 +2680,7 @@ export default {
           .all();
         return Response.json(
           { records: rows.results ?? [], dbConfigured: true, limit },
-          { headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } },
+          { headers: { ...CORS_HEADERS, "Cache-Control": historyCacheControl(date, today) } },
         );
       } catch (error) {
         console.error("positions: D1 unavailable", error);
@@ -2666,7 +2734,7 @@ export default {
           .all();
         return Response.json(
           { records: rows.results ?? [], dbConfigured: true, limit: MAX_ROWS_PER_RESPONSE },
-          { headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } },
+          { headers: { ...CORS_HEADERS, "Cache-Control": historyCacheControl(to, today) } },
         );
       } catch (error) {
         console.error("stops: D1 unavailable", error);
@@ -2722,7 +2790,7 @@ export default {
           .all();
         return Response.json(
           { records: rows.results ?? [], dbConfigured: true, limit: MAX_ROWS_PER_RESPONSE },
-          { headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } },
+          { headers: { ...CORS_HEADERS, "Cache-Control": historyCacheControl(to, today) } },
         );
       } catch (error) {
         console.error("visits: D1 unavailable", error);
@@ -2821,7 +2889,12 @@ export default {
 
         return Response.json(
           { records, nextCursor, dbConfigured: true, days, limit },
-          { headers: { ...CORS_HEADERS, "Cache-Control": "public, max-age=30" } },
+          {
+            headers: {
+              ...CORS_HEADERS,
+              "Cache-Control": historyCacheControl(maxDateId, dateId, "public, max-age=30"),
+            },
+          },
         );
       } catch (error) {
         console.error("trips: zapytanie do D1 nie powiodło się", error);

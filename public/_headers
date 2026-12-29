@@ -1,6 +1,17 @@
 # Nagłówki dla Cloudflare Workers Static Assets (plik w katalogu assets).
 # GitHub Pages ten plik ignoruje — tam cache dyktuje Service Worker.
 #
+# Nagłówki bezpieczeństwa na całym originie. `frame-ancestors` nie da się
+# ustawić przez `<meta>` (przeglądarki to ignorują), więc ochrona przed
+# clickjackingiem jest dopiero tutaj — na wdrożeniu Workers. `X-Frame-Options`
+# zostaje jako fallback dla starszych przeglądarek.
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), payment=(), geolocation=(self)
+
 # /assets/* ma haszowane nazwy plików (Vite), więc może żyć w cache rok:
 # nowa wersja aplikacji to zawsze nowe URL-e chunków.
 /assets/*

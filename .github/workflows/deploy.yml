@@ -19,7 +19,6 @@ concurrency:
 
 env:
   BUILD_DIR: dist
-  NODE_VERSION: 22
   GTFS_DEST: src/assets/walbrzych-gtfs.zip
   GTFS_FALLBACK: data/fallback/walbrzych-gtfs.zip
 
@@ -31,18 +30,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      - name: Cache npm
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json', 'npm-shrinkwrap.json', 'package.json') }}
-          restore-keys: |
-            npm-${{ runner.os }}-
+      - name: Setup Node.js + cache npm
+        uses: ./.github/actions/setup-node
 
       - name: Install dependencies
         shell: bash

@@ -293,10 +293,12 @@ export function usePlannerRouting({
 
   useEffect(() => {
     if (!navActive || !navPlaying) return;
-    const interval = window.setInterval(() => {
+    // Wspólny, widoczności-aware zegar z `runtimeHub`: w tle timer nie ticka,
+    // więc nawigacja nie aktualizuje stanu w ukrytej karcie (ta sama mechanizm
+    // co pozostałe odpytywania). 170 ms daje ~6 klatek postępu na sekundę.
+    return subscribeSharedClock(170, () => {
       setNavProgress((current) => Math.min(1, current + 0.0055));
-    }, 170);
-    return () => window.clearInterval(interval);
+    });
   }, [navActive, navPlaying]);
 
   useEffect(() => {

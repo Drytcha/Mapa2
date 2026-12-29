@@ -12,7 +12,11 @@
  * Mercedes-Benz eCitaro fuel cell — pierwsze dwa wyjechały na linię 30 1.12.2026.
  */
 import assert from "node:assert/strict";
-import { classifyVehicleNumber, inferVehicleModel } from "../src/lib/engine/fleetOperators.ts";
+import {
+  classifyVehicleNumber,
+  correctVehicleId,
+  inferVehicleModel,
+} from "../src/lib/engine/fleetOperators.ts";
 
 // Model z feedu ma zawsze pierwszeństwo — nawet sprzeczny z tabelą.
 assert.equal(inferVehicleModel("999", "Solaris Urbino 18"), "Solaris Urbino 18");
@@ -56,4 +60,23 @@ for (let id = 21; id <= 45; id += 1) {
 assert.equal(classifyVehicleNumber("24", "Mercedes-Benz eCitaro Fuel Cell"), "mzuk");
 assert.equal(classifyVehicleNumber("24"), "mzuk");
 
-console.log("OK: model wozu z numeru taborowego, priorytet feedu i wyjątki tabeli floty");
+// Zamienione nadajniki GPS #26/#414 (2026-12-29): feed raportuje fizyczne
+// wozy numerami pary zamienionymi miejscami, więc ingestia zamienia je z
+// powrotem. Po korekcie model i przewoźnik muszą odpowiadać numerowi
+// fizycznemu, nie numerowi z feedu ani modelowi z rejestru nadajnika.
+assert.equal(correctVehicleId("414"), "26", "nadajnik 414 jedzie w fizycznym wozie 26");
+assert.equal(correctVehicleId("26"), "414", "nadajnik 26 jedzie w fizycznym wozie 414");
+assert.equal(correctVehicleId("202"), "202", "wozy spoza pary bez zmian");
+assert.equal(correctVehicleId(" 414 "), "26", "korekta przycina białe znaki jak reszta ingestii");
+assert.equal(
+  inferVehicleModel(correctVehicleId("414")),
+  "Mercedes-Benz eCitaro Fuel Cell",
+  "fizyczny #26 to eCitaro, nie Citaro G z rejestru nadajnika",
+);
+assert.equal(inferVehicleModel(correctVehicleId("26")), "Mercedes-Benz O530G C2");
+assert.equal(classifyVehicleNumber(correctVehicleId("414")), "mzuk");
+assert.equal(classifyVehicleNumber(correctVehicleId("26")), "ska");
+
+console.log(
+  "OK: model wozu z numeru taborowego, priorytet feedu, wyjątki tabeli floty i korekta zamienionych nadajników 26/414",
+);

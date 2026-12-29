@@ -367,21 +367,26 @@ export default defineConfig({
               if (id.includes("/node_modules/lucide-react/")) {
                 return "vendor-icons";
               }
-              // Moduły, które trafiają do bundla **wyłącznie** przez
-              // `MapOverlaysLazy` (karty nad mapą) — a nie przez `MapPlanerApp`.
-              // Bez tego Rollup wrzucał je do wejściowego chunku i cały podział
-              // na leniwe karty był pozorny (402 kB, z czego karty to 67 kB).
+              // Dawniej istniał tu chunk `cards-support` grupujący moduły
+              // „tylko dla kart nad mapą” (delay, lineLegend, routeProgress…).
+              // Fałszywe dziś: `gtfsStore`, `transit`, `liveBusProgress`,
+              // `courseRoute` i `stopBoard` importują je statycznie z entry,
+              // więc wymuszona grupa preloadowała na starcie cały chunk
+              // (44 kB raw / 16 kB gzip), także moduły czysto leniwe
+              // (`dutyWindowMileage`, `lotsForecast`, `dutyPdfDays`).
+              // Bez reguły Rollup sam odkłada moduły używane wyłącznie przez
+              // leniwe panele do ich chunków, a współdzielone — do chunków
+              // ładowanych dopiero z potrzebą.
               //
               // Świadomie **nie** ruszamy `gtfsStore` ani `brigadeVerification`:
               // `MapPlanerApp` importuje je statycznie, więc wydzielenie ich
               // dałoby cykliczne chunki („Circular chunk”), a nie mniejszy start.
-              if (
-                /\/src\/lib\/(delay|lineLegend|departureGroups|schedule|routeProgress|routeForecast|lotsForecast|dutyWindowMileage)\.ts$/.test(
-                  id,
-                ) ||
-                /\/src\/lib\/engine\/(lineSevenDuty|dutyPdfDays)\.ts$/.test(id)
-              ) {
-                return "cards-support";
+              // `schedule.ts` jest importowany **statycznie** przez
+              // `usePlannerRouting` (entry), a także przez leniwe panele.
+              // Osobny chunk trzyma w entry tylko logikę planera (3,7 kB gzip)
+              // zamiast całej dawnej grupy `cards-support`.
+              if (/\/src\/lib\/schedule\.ts$/.test(id)) {
+                return "schedule-core";
               }
               if (!id.includes("node_modules")) return undefined;
               if (

@@ -1080,7 +1080,12 @@ assert.match(
 );
 assert.match(
   app,
-  /onBusStopClick=\{\(stop\) => \{[\s\S]*?if \(newRouteViaPick\)[\s\S]*?if \(handleNewRouteStopClick\(stop\)\) return;/,
+  /onBusStopClick=\{handleMapBusStopClick\}/,
+  "klik w przystanek na mapie idzie przez nazwany handler (stabilny dla memo MapView)",
+);
+assert.match(
+  app,
+  /const handleMapBusStopClick = useCallback\([\s\S]*?\(stop: BusStop\) => \{[\s\S]*?if \(newRouteViaPick\)[\s\S]*?if \(handleNewRouteStopClick\(stop\)\) return;/,
   "klik w mapę rozróżnia via OSRM od przystanku i przerywa dalszą obsługę",
 );
 assert.match(
@@ -1121,7 +1126,7 @@ assert.match(
 );
 assert.match(
   app,
-  /waypoints=\{isPlanner && !newRouteViewActive \? waypoints : \[\]\}/,
+  /waypoints=\{isPlanner && !newRouteViewActive \? waypoints : EMPTY_WAYPOINTS\}/,
   "widok nowych tras ukrywa stare punkty planera, ale zachowuje punkty nowej nakładki",
 );
 assert.match(app, /buildNewRouteOverlay/, "trasa jest rysowana istniejącą nakładką mapy");

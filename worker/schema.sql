@@ -61,6 +61,9 @@ CREATE TABLE IF NOT EXISTS stop_observation_details (
 CREATE INDEX IF NOT EXISTS idx_stop_detail_date ON stop_observation_details (date_id);
 
 -- Świeże pozycje GPS; powtórzone próbki źródła nie tworzą nowych wierszy.
+-- `raw_json` (pełny payload zbiorkom.live) worker zeruje do `{}` po 7 dniach
+-- (RAW_JSON_RETENTION_DAYS w worker/index.ts); starsze wiersze zachowują
+-- pozycję i opóźnienie z osobnych kolumn. Kolumna zostaje NOT NULL.
 CREATE TABLE IF NOT EXISTS vehicle_position_observations (
   vehicle_id TEXT NOT NULL, observed_ms INTEGER NOT NULL, date_id TEXT NOT NULL,
   line TEXT NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL,

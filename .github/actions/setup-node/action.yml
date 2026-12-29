@@ -1,0 +1,24 @@
+# Wspólny setup Node + cache npm dla CI i deployów.
+#
+# Wcześniej ten sam blok (setup-node 22 + cache po hashFiles lockfile) był
+# skopiowany w ci.yml, deploy.yml i deploy-cloudflare.yml — z drobnymi
+# rozjazdami w kluczu cache'a. Jedno miejsce: łatwiej podbić wersję Node
+# i politykę cache'a w jednym commicie.
+name: Setup Node.js + cache npm
+description: Node 22 oraz cache ~/.npm kluczowany lockfilem i package.json
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v5
+      with:
+        node-version: 22
+
+    - name: Cache npm
+      uses: actions/cache@v4
+      with:
+        path: ~/.npm
+        key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json', 'package.json') }}
+        restore-keys: |
+          npm-${{ runner.os }}-

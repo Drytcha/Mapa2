@@ -6,7 +6,7 @@
  * przywracania z storage i linii podsumowania — bez całej maszynerii
  * liczenia czasu jazdy (presja godzinowa, przesunięcia DST). Dzięki temu
  * statyczny import w entry nie ciągnie `schedule.ts` do chunku startowego
- * (patrz reguła `cards-support` w `vite.config.ts`).
+ * (patrz chunk `schedule-core` w `vite.config.ts`).
  */
 
 import { formatWarsawClock, formatWarsawDateTime, warsawDayKey, WARSAW_ZONE } from "./core/time";
