@@ -96,6 +96,7 @@ export interface RuntimeEventMap {
   "fleet:updated": { snapshot: LiveFleetSnapshot; signature: string };
   "fleet:loading": boolean;
   "routes:overrides-updated": { revision: number };
+  "brigades:operator-overrides-updated": { brigade: string };
 }
 
 type EventListener<K extends keyof RuntimeEventMap> = (payload: RuntimeEventMap[K]) => void;

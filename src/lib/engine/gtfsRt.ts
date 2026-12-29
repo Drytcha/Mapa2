@@ -31,6 +31,7 @@ import {
   inferVehicleModel,
   loadOperatorOverrides,
   resolveWalbrzychOperator,
+  setDynamicVehicleCorrections,
 } from "./fleetOperators";
 import { upsertLiveObservations, type LiveTripObservation } from "./storage";
 import { pruneSpeedHistory, trackSpeed } from "./vehicleSpeed";
@@ -285,6 +286,36 @@ async function getGtfsRtTripsCached(): Promise<Map<string, RtVehicleTrip>> {
   return data;
 }
 
+let dynamicCorrectionsFetchedAt = 0;
+let dynamicCorrectionsInFlight: Promise<void> | null = null;
+
+/**
+ * Auto-korekty numerów z cross-checka SIP/myBus po stronie Workera
+ * (`/api/vehicle-corrections`), odświeżane co najwyżej co 5 minut.
+ * Na statycznym hostingu bez API Workera odpowiedź jest błędna i po prostu
+ * zostaje mapa statyczna — nigdy nie blokujemy tym pobierania floty.
+ */
+async function refreshDynamicVehicleCorrections(force = false): Promise<void> {
+  const now = Date.now();
+  if (!force && now - dynamicCorrectionsFetchedAt < 5 * 60_000) return;
+  if (dynamicCorrectionsInFlight) return dynamicCorrectionsInFlight;
+  dynamicCorrectionsInFlight = (async () => {
+    try {
+      const res = await fetch("/api/vehicle-corrections", {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(3_000),
+      });
+      if (res.ok) setDynamicVehicleCorrections((await res.json()) as Record<string, unknown>);
+    } catch {
+      // Brak API (statyczny hosting) — obowiązuje mapa statyczna.
+    } finally {
+      dynamicCorrectionsFetchedAt = Date.now();
+      dynamicCorrectionsInFlight = null;
+    }
+  })();
+  return dynamicCorrectionsInFlight;
+}
+
 export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveFleetPayload> {
   if (!forceRefresh && liveCache && Date.now() - liveCache.at < LIVE_CACHE_TTL_MS) {
     return liveCache.data;
@@ -292,6 +323,7 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
   if (liveInFlight) return liveInFlight;
 
   const job = (async (): Promise<LiveFleetPayload> => {
+    await refreshDynamicVehicleCorrections(forceRefresh);
     const [posRes, tripMap] = await Promise.all([
       fetchWithRetry(
         ZBIORKOM_POSITIONS_URL,

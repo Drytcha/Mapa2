@@ -149,3 +149,26 @@ CREATE TABLE IF NOT EXISTS staff_sessions (
 CREATE INDEX IF NOT EXISTS idx_staff_sessions_user ON staff_sessions (user_id);
 CREATE INDEX IF NOT EXISTS idx_staff_sessions_expires ON staff_sessions (expires_at_ms);
 
+
+-- Cross-check numeracji z SIP/myBus (auto-korekty zamienionych nadajników GPS).
+-- Logika: worker/mybusCrosscheck.ts + sekcja SIP w worker/index.ts (ensureSipSchema
+-- zakłada te tabele przy pierwszym cronie; tu dokumentacja schematu).
+CREATE TABLE IF NOT EXISTS sip_probe_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, probed_ms INTEGER NOT NULL,
+  url TEXT NOT NULL, status INTEGER, content_type TEXT, sample TEXT,
+  parsed_count INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_sip_probe_time ON sip_probe_log(probed_ms);
+CREATE TABLE IF NOT EXISTS vehicle_swap_candidates (
+  feed_id TEXT NOT NULL, physical_id TEXT NOT NULL,
+  mismatch_count INTEGER NOT NULL DEFAULT 0, agree_count INTEGER NOT NULL DEFAULT 0,
+  first_seen_ms INTEGER NOT NULL, last_seen_ms INTEGER NOT NULL,
+  promoted INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(feed_id, physical_id)
+);
+CREATE INDEX IF NOT EXISTS idx_swap_candidates_physical ON vehicle_swap_candidates(physical_id);
+CREATE TABLE IF NOT EXISTS vehicle_id_corrections (
+  feed_id TEXT PRIMARY KEY, physical_id TEXT NOT NULL, pair_key TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_dyn_corr_pair ON vehicle_id_corrections(pair_key, active);

@@ -40,6 +40,8 @@ import {
 import type { LiveBusVehicle, WalbrzychOperatorKey } from "../types";
 import { LINE_SEVEN_DUTY } from "./lineSevenDuty";
 import { loadBuiltInData, peekBuiltInData, type DutySnapshotFile } from "./builtInData";
+import { onRuntimeEvent } from "../core/runtimeHub";
+import { resolveBrigadeOperatorOverride } from "./brigadeOperatorOverrides";
 import type { VehicleTripDuty } from "./gtfsStore";
 
 export const DUTY_VERIFICATION_ZONE = WARSAW_ZONE;
@@ -174,13 +176,21 @@ export function exportDynamicDutyOperators(): Record<string, "ska" | "mzuk"> {
   return Object.fromEntries(dynamicDutyOperators);
 }
 
-/** Zwraca oficjalnego przewoźnika (ŚKA lub MZUK) dla brygady i identyfikatora rozkładu (np. 387_RS, 5/02). */
+/**
+ * Zwraca oficjalnego przewoźnika (ŚKA lub MZUK) dla brygady i identyfikatora rozkładu (np. 387_RS, 5/02).
+ * Ręczne oznaczenie „brygada od dnia należy do firmy" (panel brygad,
+ * `brigadeOperatorOverrides`) ma pierwszeństwo; bez podanej daty obowiązuje
+ * oznaczenie na dziś.
+ */
 export function resolveDutyOperator(
   serviceId: string | null | undefined,
   blockOrCode: string | null | undefined,
+  dateId?: string | null,
 ): WalbrzychOperatorKey {
   if (!blockOrCode) return "other";
   const slashCode = formatDutyCode(blockOrCode, "/");
+  const manual = resolveBrigadeOperatorOverride(slashCode, dateId);
+  if (manual) return manual;
   if (serviceId) {
     const exact = dynamicDutyOperators.get(`${serviceId}|${slashCode}`);
     if (exact) return exact;
@@ -218,6 +228,8 @@ export async function resolveDutyOperatorForDate(
 ): Promise<WalbrzychOperatorKey> {
   if (!blockOrCode) return "other";
   const slashCode = formatDutyCode(blockOrCode, "/");
+  const manual = resolveBrigadeOperatorOverride(slashCode, dateId);
+  if (manual) return manual;
   if (activeServices) {
     for (const sid of activeServices) {
       const exact = dynamicDutyOperators.get(`${sid}|${slashCode}`);
@@ -388,6 +400,12 @@ let rosterRevision = 0;
 export function getDutyRosterRevision(): number {
   return rosterRevision;
 }
+
+/** Ręczne oznaczenia brygada→firma z datą unieważniają cache'e rosterów jak podmiana paczki operatora. */
+onRuntimeEvent("brigades:operator-overrides-updated", () => {
+  rosterRevision += 1;
+  snapshotRosters.clear();
+});
 
 /** The known duty number is supplied externally; its trips come from the active GTFS. */
 export function registerLineSevenRosters(

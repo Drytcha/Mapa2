@@ -1,4 +1,5 @@
 import ManualDutyEditor from "./ManualDutyEditor";
+import BrigadeOperatorOverrideEditor from "./BrigadeOperatorOverrideEditor";
 import {
   applyManualAssignments,
   loadManualAssignments,
@@ -1174,6 +1175,11 @@ export default function BrigadesPanel({
           <RefreshCw className={cn("h-3 w-3", loading && "animate-spin")} />
         </button>
       </div>
+
+      <BrigadeOperatorOverrideEditor
+        dateId={dateId}
+        brigadeCodes={visibleItems.map((item) => item.number)}
+      />
 
       {showTechnicalNotes && canLoadToPlanner && (
         <div className="shrink-0">
