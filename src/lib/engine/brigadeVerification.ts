@@ -16,9 +16,9 @@
  *
  * Rozkład brygad: wbudowane wzorce typów dni (dni robocze, niedziele/święta),
  * wygenerowane z rozkładu operatora i sprawdzone na kilku dniach, a dla innych
- * dni — bieżący rozkład operatora wczytywany w tle. Gdy kursy z GTFS-RT
+ * dni — rozkład budowany z GTFS. Gdy kursy z GTFS-RT
  * przestają pasować do wzorca (np. po zmianie rozkładu), wzorzec jest
- * odrzucany na rzecz bieżącego rozkładu operatora.
+ * odrzucany na rzecz rozkładu z GTFS.
  */
 
 import { unambiguousDutyAssignments } from "./dutyAssignment";
@@ -39,9 +39,7 @@ import {
 } from "../core/time";
 import type { LiveBusVehicle, WalbrzychOperatorKey } from "../types";
 import { LINE_SEVEN_DUTY } from "./lineSevenDuty";
-import { fetchLiveBlocks } from "./liveBrigades";
 import { loadBuiltInData, peekBuiltInData, type DutySnapshotFile } from "./builtInData";
-import { idbGetKv, idbSetKv } from "./storage";
 import { onRuntimeEvent } from "../core/runtimeHub";
 import { resolveBrigadeOperatorOverride } from "./brigadeOperatorOverrides";
 import type { VehicleTripDuty } from "./gtfsStore";
@@ -55,7 +53,7 @@ type TimeWindow = [number, number];
 
 /**
  * Migawka brygad (85 kB JSON) jest ładowana leniwie, raz na sesję.
- * Do czasu jej wczytania działa rozkład z sieci/GTFS oraz statyczna lista
+ * Do czasu jej wczytania działa rozkład budowany z GTFS oraz statyczna lista
  * linii (`live-duty-lines.json`, ~110 B) — ta sama, którą migawka zawiera.
  */
 let snapshot: DutySnapshotFile | null = peekBuiltInData<DutySnapshotFile>("dutySnapshot") ?? null;
@@ -270,8 +268,7 @@ const EXACT_TRIP_MS = 90_000;
 const NEAR_TRIP_MINUTES = 15;
 const WINDOW_MARGIN_MS = 5 * MINUTE;
 const NEAR_SCHEDULE_MINUTES = 25;
-const NETWORK_TTL_MS = 12 * 60 * MINUTE;
-const NETWORK_RETRY_MS = 3 * MINUTE;
+const GTFS_RETRY_MS = 3 * MINUTE;
 /** Pamięć brygady wozu ważna przez całą zmianę (dateId i tak musi pasować). */
 const MEMORY_MAX_AGE_MS = 12 * 60 * MINUTE;
 const GAP_MAX_MINUTES = 75;
@@ -303,7 +300,7 @@ interface DutyEntry {
 
 interface DayRoster {
   dateId: string;
-  source: "snapshot" | "network" | "gtfs";
+  source: "snapshot" | "gtfs";
   label: string;
   duties: DutyEntry[];
 }
@@ -461,24 +458,8 @@ async function snapshotRoster(dateId: string): Promise<DayRoster | null> {
   return roster;
 }
 
-interface StoredRoster {
-  at: number;
-  duties: Array<{ code: string; servedLines: string[]; windows: TimeWindow[] }>;
-}
-
-const networkRosters = new Map<string, DayRoster>();
-const networkState = new Map<string, { loading: boolean; failedAt?: number }>();
-
-function rosterFromStored(dateId: string, stored: StoredRoster): DayRoster {
-  return {
-    dateId,
-    source: "network",
-    label: "Rozkład brygad operatora",
-    duties: stored.duties
-      .map((duty) => makeEntry(duty.code, duty.servedLines, new Map(), duty.windows))
-      .filter((duty): duty is DutyEntry => Boolean(duty)),
-  };
-}
+const gtfsRosters = new Map<string, DayRoster>();
+const gtfsState = new Map<string, { loading: boolean; failedAt?: number }>();
 
 async function mapLimit<T>(items: T[], limit: number, worker: (item: T) => Promise<void>) {
   let next = 0;
@@ -489,75 +470,90 @@ async function mapLimit<T>(items: T[], limit: number, worker: (item: T) => Promi
   );
 }
 
-async function loadNetworkRoster(dateId: string): Promise<void> {
-  const key = `dutyRoster.v2.${dateId}`;
-  const stored = await idbGetKv<StoredRoster>(key);
-  if (stored?.duties?.length && Date.now() - stored.at < NETWORK_TTL_MS) {
-    networkRosters.set(dateId, rosterFromStored(dateId, stored));
-    rosterRevision += 1;
-    tripIndexCache.clear();
-    return;
-  }
-  const served = new Map<string, Set<string>>();
-  const windows = new Map<string, TimeWindow[]>();
-  await mapLimit([...KNOWN_OPERATIONAL_LINES], 3, async (line) => {
-    try {
-      for (const block of await fetchLiveBlocks(line, dateId)) {
-        const code = blockCodeFromBlock(block.blockId);
-        if (!code) continue;
-        const set = served.get(code) ?? new Set<string>();
-        set.add(line);
-        served.set(code, set);
-        windows.set(
-          code,
-          block.times.map(([start, end]) => [start, end] as TimeWindow),
-        );
-      }
-    } catch {
-      /* Pozostałe linie nadal mogą się wczytać. */
-    }
+async function loadGtfsRoster(dateId: string): Promise<void> {
+  // Rozkład brygad budowany z GTFS: kursy grupowane po kodzie brygady,
+  // linie z tras kursów (brygada międzyliniowa łapie się sama).
+  // Import dynamiczny, bo gtfsStore odwołuje się do tego modułu
+  // (rejestracja rozkładu linii 7) — statyczny import utworzyłby cykl.
+  const [{ ensureGtfsSeeded }, { resolveActiveServices }] = await Promise.all([
+    import("./gtfsStore"),
+    import("./brigadeBuilder"),
+  ]);
+  const store = await ensureGtfsSeeded();
+  const resolved = resolveActiveServices(Number(dateId), store.base.serviceIdsByDate, {
+    from: store.base.feedStartDate,
+    to: store.base.feedEndDate,
   });
-  if (!served.size) throw new Error("Rozkład brygad chwilowo niedostępny.");
-  const payload: StoredRoster = {
-    at: Date.now(),
-    duties: [...served.entries()].map(([code, lines]) => ({
-      code,
-      servedLines: [...lines],
-      windows: windows.get(code) ?? [],
-    })),
-  };
-  networkRosters.set(dateId, rosterFromStored(dateId, payload));
+  if (!resolved.services) throw new Error("Rozkład brygad chwilowo niedostępny.");
+  const activeServices = resolved.services;
+  const dayStartMs = serviceMidnight(dateId);
+  if (dayStartMs === null) throw new Error("Rozkład brygad chwilowo niedostępny.");
+
+  const grouped = new Map<
+    string,
+    { served: Set<string>; byLine: Map<string, TimeWindow[]>; all: TimeWindow[] }
+  >();
+  for (const rawTrip of store.base.rawTrips) {
+    if (!activeServices.has(rawTrip.serviceId) || !rawTrip.kursowkaCode) continue;
+    const code = blockCodeFromBlock(formatDutyCode(rawTrip.kursowkaCode, "-"));
+    if (!code) continue;
+    const line = (
+      rawTrip.technicalCode ||
+      store.base.routesById.get(rawTrip.routeId)?.shortName ||
+      rawTrip.routeShort
+    ).toUpperCase();
+    const window: TimeWindow = [
+      dayStartMs + rawTrip.startMinutes * MINUTE,
+      dayStartMs + rawTrip.endMinutes * MINUTE,
+    ];
+    const acc = grouped.get(code) ?? {
+      served: new Set<string>(),
+      byLine: new Map<string, TimeWindow[]>(),
+      all: [] as TimeWindow[],
+    };
+    acc.served.add(line);
+    const lineWindows = acc.byLine.get(line) ?? [];
+    lineWindows.push(window);
+    acc.byLine.set(line, lineWindows);
+    acc.all.push(window);
+    grouped.set(code, acc);
+  }
+  if (!grouped.size) throw new Error("Rozkład brygad chwilowo niedostępny.");
+  const duties = [...grouped.entries()]
+    .map(([code, acc]) => makeEntry(code, acc.served, acc.byLine, acc.all))
+    .filter((duty): duty is DutyEntry => Boolean(duty));
+  if (!duties.length) throw new Error("Rozkład brygad chwilowo niedostępny.");
+  gtfsRosters.set(dateId, { dateId, source: "gtfs", label: "Rozkład z GTFS", duties });
   rosterRevision += 1;
   tripIndexCache.clear();
-  void idbSetKv(key, payload);
 }
 
-/** Wczytuje w tle rozkład brygad dla dni spoza (lub z podejrzanych) wzorców. */
+/** Buduje w tle rozkład brygad z GTFS dla dni spoza (lub z podejrzanych) wzorców. */
 export function ensureDutyRosters(dateIds: string[]): void {
   for (const dateId of new Set(dateIds)) {
-    if (networkRosters.has(dateId)) continue;
-    const state = networkState.get(dateId);
+    if (gtfsRosters.has(dateId)) continue;
+    const state = gtfsState.get(dateId);
     if (state?.loading) continue;
-    if (state?.failedAt && Date.now() - state.failedAt < NETWORK_RETRY_MS) continue;
-    networkState.set(dateId, { loading: true });
+    if (state?.failedAt && Date.now() - state.failedAt < GTFS_RETRY_MS) continue;
+    gtfsState.set(dateId, { loading: true });
     void (async () => {
       // Migawka jest leniwa: sprawdzamy ją dopiero, gdy mamy już dane.
       const trustedSnapshot = (await snapshotRoster(dateId)) && !suspectSnapshots.has(dateId);
-      if (trustedSnapshot || networkRosters.has(dateId)) {
-        networkState.set(dateId, { loading: false });
+      if (trustedSnapshot || gtfsRosters.has(dateId)) {
+        gtfsState.set(dateId, { loading: false });
         return;
       }
-      await loadNetworkRoster(dateId);
-      networkState.set(dateId, { loading: false });
-    })().catch(() => networkState.set(dateId, { loading: false, failedAt: Date.now() }));
+      await loadGtfsRoster(dateId);
+      gtfsState.set(dateId, { loading: false });
+    })().catch(() => gtfsState.set(dateId, { loading: false, failedAt: Date.now() }));
   }
 }
 
 async function rosterFor(dateId: string): Promise<DayRoster | null> {
   const official =
-    suspectSnapshots.has(dateId) && networkRosters.has(dateId)
-      ? (networkRosters.get(dateId) ?? null)
-      : ((await snapshotRoster(dateId)) ?? networkRosters.get(dateId) ?? null);
+    suspectSnapshots.has(dateId) && gtfsRosters.has(dateId)
+      ? (gtfsRosters.get(dateId) ?? null)
+      : ((await snapshotRoster(dateId)) ?? gtfsRosters.get(dateId) ?? null);
   const supplemental = supplementalRosters.get(dateId);
   if (!supplemental || official?.duties.some((duty) => duty.code === supplemental.code)) {
     return official;

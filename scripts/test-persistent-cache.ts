@@ -153,10 +153,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
   );
 
   // Cache trwały nie może być używany dla danych, które zmieniają się co chwilę.
-  for (const [name, source] of [
-    ["gtfsRt.ts", await read("src/lib/engine/gtfsRt.ts")],
-    ["liveBrigades.ts", await read("src/lib/engine/liveBrigades.ts")],
-  ] as const) {
+  for (const [name, source] of [["gtfsRt.ts", await read("src/lib/engine/gtfsRt.ts")]] as const) {
     assert.doesNotMatch(
       source,
       /PersistentCache/,

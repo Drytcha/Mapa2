@@ -1,5 +1,19 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0ao. Rozkłady brygad wyłącznie z GTFS: usunięcie zewnętrznego źródła brygad (12/28)
+
+**Potrzeba.** Rozkłady brygad dla dni spoza wzorców oraz kursy brygady o pustej liście były pobierane z zewnętrznego API (na GitHub Pages przez publiczne proxye tekstowe), a jego host widniał w `connect-src` CSP. Aplikacja ma te dane w GTFS, więc ostatnia zależność od zewnętrznego źródła została usunięta.
+
+**Zmiany:**
+
+- **Usunięto moduł klienta zewnętrznych brygad** (188 linii): znika sztywny adres API, trzy publiczne proxye tekstowe, cache IndexedDB wpisów brygad oraz nieużywany eksport czyszczący cache.
+- **`brigadeVerification.ts`:** rozkład dla dni spoza (lub z podejrzanych) wzorców jest budowany z GTFS (`loadGtfsRoster`) — kursy grupowane po kodzie brygady, linie z tras kursów, więc brygady międzyliniowe wynikają z samego grupowania. Import `gtfsStore`/`brigadeBuilder` jest dynamiczny, bo statyczny utworzyłby cykl (rejestracja linii 7). Usunięto cache IndexedDB poprzedniego źródła oraz etykietę „Rozkład brygad operatora” (teraz „Rozkład z GTFS”).
+- **`brigades.ts`:** `loadBrigadeTrips` dokłada kursy brygady z GTFS (aktywne usługi daty z `blockId`, ten sam podział co `loadBrigades`) zamiast zewnętrznego API; `brigadeNumber` liczy numer lokalnie; usunięto martwą wartość `"live"` z unii źródeł brygad.
+- **`index.html`:** z `connect-src` usunięto host zewnętrznego źródła brygad oraz `r.jina.ai`, `api.allorigins.win` i `api.codetabs.com` (ich jedynym klientem był usunięty moduł).
+- **Dokumentacja i testy:** wzmianki o usuniętym module wyczyszczono w `README.md` i audytach (`AUDYT.md`, `AUDYT-2.md`, `AUDYT-OPTYMALIZACJA.md`); zdjęto asercje o kliencie brygad z `test-fetch-retry.ts` i `test-persistent-cache.ts` oraz warunek mocka w `test-line-route-editor-e2e.mjs`.
+
+**Testy:** `typecheck`, `lint`, `format`, build oraz `test:csp`, `test:fetch-retry`, `test:persistent-cache`, `test:odt`, `test:duty-operator-split`, `test:duty-operators`, `test:brigade-signal`, `test:brigade-inference`, `test:brigades-date`, `test:brigade-merge`, `test:duty-pdf`, `test:worker` i pełne `npm test` — wszystko zielone.
+
 ## 0am. Zajezdnia w kursówkach: czas i km dojazdu/zjazdu tylko dla planisty (12/28)
 
 **Potrzeba.** W kursówce planista widział km liniowe i przejazdy krańcowe, ale nie dojazd z zajezdni na pierwszy kraniec brygady ani zjazd z ostatniego krańca do zajezdni — ani w kilometrach, ani w czasie (godzina wyjazdu spod zajezdni / przyjazdu do niej). Wymaganie: wybór zajezdni w trybie planisty; zwykły użytkownik nie widzi tych danych w ogóle.
