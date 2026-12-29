@@ -47,7 +47,9 @@ const OVERRIDES_STORAGE_KEY = "mapplaner.operator-overrides.v1";
  * Automatic assignment by fleet (side) number, based on the published fleet lists:
  *  - MZUK:  01–20 Solaris Urbino 12 hydrogen (dostawa 2024–2025),
  *           21–34 Mercedes-Benz eCitaro fuel cell (14 szt., dostawy od X 2026),
- *           201–203 Solaris Urbino 12, 204 Mercedes Conecto LF (2025)
+ *           201–206 diesle (201–203 Solaris Urbino 12, 204 Mercedes Conecto LF;
+ *           sześć sztuk ex-Mediolan od RAFATEX — 205/206 bez widoczności
+ *           w feedzie, ale to nadal wozy MZUK)
  *  - ŚKA:   301–352 Solaris Urbino 12 (339+ IV gen), 401–406 Urbino 18,
  *           407–416 Mercedes O530G C2, 501–503 Urbino 8.9 LE
  *  - ZDKiUM no longer runs vehicles (liquidated 1 Jan 2025).
@@ -61,7 +63,7 @@ export function classifyVehicleNumber(
   if (model && /hydrogen|fuel cell/i.test(model)) return "mzuk";
   const num = Number.parseInt(vehicleId, 10);
   if (!Number.isFinite(num)) return "other";
-  if (num >= 1 && num <= 45) return "mzuk";
+  if (num >= 1 && num <= 34) return "mzuk";
   if (num >= 200 && num <= 299) return "mzuk";
   if (num >= 300 && num <= 599) return "ska";
   return "other";
@@ -82,15 +84,19 @@ const VEHICLE_MODEL_RANGES: ReadonlyArray<readonly [number, number, string]> = [
    * a dwa pierwsze („Jan Matejko” i „Ignacy Paderewski”) wyjechały na linię 30
    * 1 grudnia 2026. Mylenie ich z Solarisem to błąd w karcie każdego wozu 21+.
    *
-   * Górna granica 45 zostaje: gdyby dostawy poszły dalej, lepiej pokazać model
-   * eCitaro niż żaden — ale realna flota kończy się na 34 (20 + 14).
+   * Flota MZUK kończy się na 34 (20 wodorowych + 14 eCitaro; potwierdzenie
+   * użytkownika, 2026-12-29) — powyżej 34 nie doliczamy modelu eCitaro na zapas.
    */
   [1, 20, "Solaris Urbino 12 Hydrogen"],
-  [21, 45, "Mercedes-Benz eCitaro Fuel Cell"],
+  [21, 34, "Mercedes-Benz eCitaro Fuel Cell"],
   [101, 103, "Solaris Urbino 18"],
   [104, 120, "Solaris Urbino 12"],
   [201, 203, "Solaris Urbino 12"],
   [204, 204, "Mercedes-Benz Conecto LF"],
+  // 205–206: diesle MZUK bez widoczności w feedzie (2026-12-29) — przewoźnik
+  // wynika z zakresu 200–299 w classifyVehicleNumber(), a modelu nie wpisujemy
+  // bez weryfikacji; gdyby kiedykolwiek zgłosiły się w feedzie, jego model
+  // i tak miałby pierwszeństwo.
   [301, 352, "Solaris Urbino 12"],
   [401, 406, "Solaris Urbino 18"],
   [407, 416, "Mercedes-Benz O530G C2"],
