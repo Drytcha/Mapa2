@@ -10,6 +10,37 @@ export const OPERATOR_NAMES: Record<WalbrzychOperatorKey, string> = {
 
 export type OperatorOverrides = Map<string, WalbrzychOperatorKey>;
 
+/**
+ * Korekta numerów taborowych raportowanych przez feed (zgłoszenie 2026-12-29):
+ * nadajniki GPS wozów #26 (MZUK, Mercedes-Benz eCitaro Fuel Cell) i #414
+ * (ŚKA, Mercedes-Benz O530G C2) są ze sobą zamienione w źródle
+ * (zbiorkom.live / GTFS-RT raportuje każdy z nich numerem tego drugiego) —
+ * w efekcie „414" jeździ na linii 30 (brygada 30-02, kursówka MZUK), a „26"
+ * na linii C. Bez korekty aplikacja pokazuje zamienione numery wszędzie,
+ * bo wszystkie widoki korzystają z tego samego strumienia floty.
+ *
+ * Korekta działa przy ingestii (pętla pozycji w `gtfsRt.ts` oraz kolektor
+ * Workera — tam identyczna mapa, bo Worker nie importuje modułów Reacta),
+ * więc mapa, karta wozu, Kursówki i historia D1 pokazują numer fizycznego
+ * wozu. Klucze map GTFS-RT nadal używają numerów z feedu — tam korekta
+ * celowo nie dotyka dopasowania po kursie.
+ *
+ * Wpis usunąć, gdy zajezdnia zamieni nadajniki z powrotem (objaw zamiany:
+ * pojazd „414" na linii 30 z nierealnym opóźnieniem −54 min i prognozami
+ * przystanków sprzed godziny). Mapa jest jawna i celowo krótka: to korekta
+ * danych źródłowych, nie mechanizm ogólny.
+ */
+export const VEHICLE_ID_CORRECTIONS: Readonly<Record<string, string>> = {
+  "414": "26",
+  "26": "414",
+};
+
+/** Numer fizycznego wozu dla numeru raportowanego przez feed. */
+export function correctVehicleId(vehicleId: string): string {
+  const clean = String(vehicleId ?? "").trim();
+  return VEHICLE_ID_CORRECTIONS[clean] ?? clean;
+}
+
 const OVERRIDES_STORAGE_KEY = "mapplaner.operator-overrides.v1";
 
 /**

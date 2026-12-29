@@ -82,7 +82,11 @@ const CustomGtfsMapDrawToolbar = lazy(() => import("./CustomGtfsMapDrawToolbar")
 const TripPlannerPanel = lazy(() => import("./TripPlannerPanel"));
 const CoursePreviewCard = lazy(() => import("./CoursePreviewCard"));
 const WorkspaceDialogs = lazy(() => import("./WorkspaceDialogs"));
-import CourseNavigationHud from "./CourseNavigationHud";
+// HUD nawigacji kursu renderuje się dopiero po starcie nawigacji, więc nie
+// musi lecieć w preloadzie entry. Jako import statyczny ciągnął dodatkowo
+// `delay.ts`, a przez regułę `manualChunks` — cały chunk `cards-support`
+// do grafu wejścia.
+const CourseNavigationHud = lazy(() => import("./CourseNavigationHud"));
 import { useLiveFleetState } from "@/lib/hooks/useLiveFleetState";
 import { useCourseNavigation } from "@/lib/hooks/useCourseNavigation";
 import { usePlannerRouting } from "@/lib/hooks/usePlannerRouting";
@@ -221,6 +225,7 @@ const FAVORITE_STOPS_STORAGE_KEY = "mapplaner.favorite-stops.v1";
 const EMPTY_STRING_SET = new Set<string>();
 const EMPTY_NEAR_MAP = new Map<string, number>();
 const EMPTY_LIVE_VEHICLES: LiveBusVehicle[] = [];
+const EMPTY_WAYPOINTS: Waypoint[] = [];
 
 function loadFavoriteStops(): BusStop[] {
   const saved = readStorageJson<unknown>(FAVORITE_STOPS_STORAGE_KEY);
@@ -1900,109 +1905,125 @@ function MapPlanerWorkspace() {
     setCenterUserNonce((value) => value + 1);
   }, [locationStatus, showToast, startLocation, userLocation]);
 
-  const updateCoordinate = (
-    id: string,
-    lat: number,
-    lon: number,
-    options: { fit?: boolean; resolveAddress?: boolean } = {},
-  ) => {
-    stopNavigation();
-    if (options.fit) queueFitOnNextRoute();
-    setWaypoints((current) =>
-      current.map((point) => {
-        if (point.id !== id) return point;
-        const coordinate = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
-        return {
-          ...point,
-          lat,
-          lon,
-          label: coordinate,
-          short: coordinate,
-          empty: false,
-        };
-      }),
-    );
-    if (options.resolveAddress !== false) {
-      reverseGeocode(lat, lon)
-        .then((place) => {
-          if (!place) return;
-          setWaypoints((current) =>
-            current.map((point) =>
-              point.id === id &&
-              !point.empty &&
-              Math.abs(point.lat - lat) < 0.000001 &&
-              Math.abs(point.lon - lon) < 0.000001
-                ? { ...point, label: place.label, short: place.short.slice(0, 46), empty: false }
-                : point,
-            ),
-          );
-        })
-        .catch(() => undefined);
-    }
-  };
+  const nearestStop = useCallback(
+    (lat: number, lon: number, maxMetres: number) => {
+      let best: BusStop | null = null;
+      let bestDistance = maxMetres;
+      for (const stop of busStops) {
+        const distance = haversine([lat, lon], [stop.lat, stop.lon]);
+        if (distance <= bestDistance) {
+          bestDistance = distance;
+          best = stop;
+        }
+      }
+      return best;
+    },
+    [busStops],
+  );
 
-  const handleMapContextMenu = (
-    lat: number,
-    lon: number,
-    clientX: number,
-    clientY: number,
-    explicitStop?: BusStop,
-  ) => {
-    const bounds = mapAreaRef.current?.getBoundingClientRect();
-    if (!bounds) return;
-    const matchedStop = explicitStop ?? nearestStop(lat, lon, 18) ?? undefined;
-    const targetLat = matchedStop ? matchedStop.lat : lat;
-    const targetLon = matchedStop ? matchedStop.lon : lon;
+  const updateCoordinate = useCallback(
+    (
+      id: string,
+      lat: number,
+      lon: number,
+      options: { fit?: boolean; resolveAddress?: boolean } = {},
+    ) => {
+      stopNavigation();
+      if (options.fit) queueFitOnNextRoute();
+      setWaypoints((current) =>
+        current.map((point) => {
+          if (point.id !== id) return point;
+          const coordinate = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+          return {
+            ...point,
+            lat,
+            lon,
+            label: coordinate,
+            short: coordinate,
+            empty: false,
+          };
+        }),
+      );
+      if (options.resolveAddress !== false) {
+        reverseGeocode(lat, lon)
+          .then((place) => {
+            if (!place) return;
+            setWaypoints((current) =>
+              current.map((point) =>
+                point.id === id &&
+                !point.empty &&
+                Math.abs(point.lat - lat) < 0.000001 &&
+                Math.abs(point.lon - lon) < 0.000001
+                  ? { ...point, label: place.label, short: place.short.slice(0, 46), empty: false }
+                  : point,
+              ),
+            );
+          })
+          .catch(() => undefined);
+      }
+    },
+    [stopNavigation, queueFitOnNextRoute],
+  );
 
-    const menuWidth = Math.min(248, Math.max(180, bounds.width - 16));
-    const extraTravelerRows = !isPlanner
-      ? 1 + (tripOrigin && tripDest ? 1 : 0) + (tripOrigin || tripDest ? 1 : 0)
-      : 0;
-    const menuHeight = 152 + extraTravelerRows * 34;
+  const handleMapContextMenu = useCallback(
+    (lat: number, lon: number, clientX: number, clientY: number, explicitStop?: BusStop) => {
+      const bounds = mapAreaRef.current?.getBoundingClientRect();
+      if (!bounds) return;
+      const matchedStop = explicitStop ?? nearestStop(lat, lon, 18) ?? undefined;
+      const targetLat = matchedStop ? matchedStop.lat : lat;
+      const targetLon = matchedStop ? matchedStop.lon : lon;
 
-    const rawLeft = clientX - bounds.left;
-    const rawTop = clientY - bounds.top;
-    const maxLeft = Math.max(8, bounds.width - menuWidth - 8);
-    const maxTop = Math.max(8, bounds.height - menuHeight - 8);
-    const left =
-      rawLeft + menuWidth <= bounds.width - 8
-        ? Math.max(8, rawLeft)
-        : Math.max(8, Math.min(rawLeft - menuWidth, maxLeft));
-    const top =
-      rawTop + menuHeight <= bounds.height - 8
-        ? Math.max(8, rawTop)
-        : Math.max(8, Math.min(rawTop - menuHeight, maxTop));
+      const menuWidth = Math.min(248, Math.max(180, bounds.width - 16));
+      const extraTravelerRows = !isPlanner
+        ? 1 + (tripOrigin && tripDest ? 1 : 0) + (tripOrigin || tripDest ? 1 : 0)
+        : 0;
+      const menuHeight = 152 + extraTravelerRows * 34;
 
-    setSelectedStop(null);
-    setSelectedLiveBus(null);
-    setPickTarget(null);
-    setTripPick(null);
-    setAddMode(false);
-    setContextMenu({
-      lat: targetLat,
-      lon: targetLon,
-      left,
-      top,
-      stop: matchedStop,
-      addressLabel: null,
-    });
+      const rawLeft = clientX - bounds.left;
+      const rawTop = clientY - bounds.top;
+      const maxLeft = Math.max(8, bounds.width - menuWidth - 8);
+      const maxTop = Math.max(8, bounds.height - menuHeight - 8);
+      const left =
+        rawLeft + menuWidth <= bounds.width - 8
+          ? Math.max(8, rawLeft)
+          : Math.max(8, Math.min(rawLeft - menuWidth, maxLeft));
+      const top =
+        rawTop + menuHeight <= bounds.height - 8
+          ? Math.max(8, rawTop)
+          : Math.max(8, Math.min(rawTop - menuHeight, maxTop));
 
-    if (!matchedStop) {
-      reverseGeocode(targetLat, targetLon)
-        .then((place) => {
-          if (!place?.short) return;
-          setContextMenu((current) =>
-            current &&
-            !current.stop &&
-            Math.abs(current.lat - targetLat) < 0.00001 &&
-            Math.abs(current.lon - targetLon) < 0.00001
-              ? { ...current, addressLabel: place.short.slice(0, 56) }
-              : current,
-          );
-        })
-        .catch(() => undefined);
-    }
-  };
+      setSelectedStop(null);
+      setSelectedLiveBus(null);
+      setPickTarget(null);
+      setTripPick(null);
+      setAddMode(false);
+      setContextMenu({
+        lat: targetLat,
+        lon: targetLon,
+        left,
+        top,
+        stop: matchedStop,
+        addressLabel: null,
+      });
+
+      if (!matchedStop) {
+        reverseGeocode(targetLat, targetLon)
+          .then((place) => {
+            if (!place?.short) return;
+            setContextMenu((current) =>
+              current &&
+              !current.stop &&
+              Math.abs(current.lat - targetLat) < 0.00001 &&
+              Math.abs(current.lon - targetLon) < 0.00001
+                ? { ...current, addressLabel: place.short.slice(0, 56) }
+                : current,
+            );
+          })
+          .catch(() => undefined);
+      }
+    },
+    [isPlanner, tripOrigin, tripDest, nearestStop, setSelectedLiveBus, setTripPick],
+  );
 
   const setContextCoordinate = (target: "start" | "end") => {
     if (!contextMenu) return;
@@ -2067,51 +2088,54 @@ function MapPlanerWorkspace() {
     showToast(`${target === "start" ? "Miejsce startowe" : "Miejsce końcowe"} ustawione.`);
   };
 
-  const appendMapPoint = (lat: number, lon: number, insertIndex?: number, geometryOnly = false) => {
-    const current = waypointsRef.current;
-    const stops = routeStops(current);
-    const first = stops[0];
-    const last = stops[stops.length - 1];
-    const firstId = first?.id;
-    const lastId = last?.id;
-    if (firstId && !isWaypointSet(first)) {
-      updateCoordinate(firstId, lat, lon, { fit: false, resolveAddress: false });
-      return;
-    }
-    if (lastId && !isWaypointSet(last)) {
-      updateCoordinate(lastId, lat, lon, { fit: true, resolveAddress: false });
-      return;
-    }
-    if (current.length >= MAX_WAYPOINTS) {
-      setAddMode(false);
-      showToast(`Osiągnięto limit ${MAX_WAYPOINTS} punktów.`);
-      return;
-    }
-    stopNavigation();
-    const newPoint: Waypoint = {
-      id: waypointId(),
-      lat,
-      lon,
-      label: `Punkt na mapie (${lat.toFixed(5)}, ${lon.toFixed(5)})`,
-      short: `Punkt ${current.length - 1}`,
-      isStop: !geometryOnly,
-    };
-    const next = [...current];
-    const nextStops = routeStops(next);
-    const destinationId = nextStops[nextStops.length - 1]?.id;
-    const destinationIndex = destinationId
-      ? next.findIndex((point) => point.id === destinationId)
-      : next.length - 1;
-    const lastIndex = destinationIndex >= 0 ? destinationIndex : next.length - 1;
-    const firstStopIndex = next.findIndex((point) => point.isStop !== false);
-    const requestedIndex = insertIndex ?? lastIndex;
-    const lowerBound = firstStopIndex >= 0 ? firstStopIndex + 1 : 1;
-    next.splice(Math.min(Math.max(requestedIndex, lowerBound), lastIndex), 0, newPoint);
-    waypointsRef.current = next;
-    setWaypoints(next);
-    if (next.length >= MAX_WAYPOINTS) setAddMode(false);
-    queueFitOnNextRoute();
-  };
+  const appendMapPoint = useCallback(
+    (lat: number, lon: number, insertIndex?: number, geometryOnly = false) => {
+      const current = waypointsRef.current;
+      const stops = routeStops(current);
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      const firstId = first?.id;
+      const lastId = last?.id;
+      if (firstId && !isWaypointSet(first)) {
+        updateCoordinate(firstId, lat, lon, { fit: false, resolveAddress: false });
+        return;
+      }
+      if (lastId && !isWaypointSet(last)) {
+        updateCoordinate(lastId, lat, lon, { fit: true, resolveAddress: false });
+        return;
+      }
+      if (current.length >= MAX_WAYPOINTS) {
+        setAddMode(false);
+        showToast(`Osiągnięto limit ${MAX_WAYPOINTS} punktów.`);
+        return;
+      }
+      stopNavigation();
+      const newPoint: Waypoint = {
+        id: waypointId(),
+        lat,
+        lon,
+        label: `Punkt na mapie (${lat.toFixed(5)}, ${lon.toFixed(5)})`,
+        short: `Punkt ${current.length - 1}`,
+        isStop: !geometryOnly,
+      };
+      const next = [...current];
+      const nextStops = routeStops(next);
+      const destinationId = nextStops[nextStops.length - 1]?.id;
+      const destinationIndex = destinationId
+        ? next.findIndex((point) => point.id === destinationId)
+        : next.length - 1;
+      const lastIndex = destinationIndex >= 0 ? destinationIndex : next.length - 1;
+      const firstStopIndex = next.findIndex((point) => point.isStop !== false);
+      const requestedIndex = insertIndex ?? lastIndex;
+      const lowerBound = firstStopIndex >= 0 ? firstStopIndex + 1 : 1;
+      next.splice(Math.min(Math.max(requestedIndex, lowerBound), lastIndex), 0, newPoint);
+      waypointsRef.current = next;
+      setWaypoints(next);
+      if (next.length >= MAX_WAYPOINTS) setAddMode(false);
+      queueFitOnNextRoute();
+    },
+    [updateCoordinate, showToast, stopNavigation, queueFitOnNextRoute],
+  );
 
   const handleToggleAddMode = () => {
     stopNavigation();
@@ -2121,19 +2145,6 @@ function MapPlanerWorkspace() {
       return;
     }
     setAddMode((current) => !current);
-  };
-
-  const nearestStop = (lat: number, lon: number, maxMetres: number) => {
-    let best: BusStop | null = null;
-    let bestDistance = maxMetres;
-    for (const stop of busStops) {
-      const distance = haversine([lat, lon], [stop.lat, stop.lon]);
-      if (distance <= bestDistance) {
-        bestDistance = distance;
-        best = stop;
-      }
-    }
-    return best;
   };
 
   /**
@@ -2157,17 +2168,20 @@ function MapPlanerWorkspace() {
     },
     [customStopName, showToast],
   );
-  const createNewRouteVia = (lat: number, lon: number) => {
-    const editingExisting = newRouteViaEditIndex !== null;
-    window.dispatchEvent(new CustomEvent(NEW_ROUTE_VIA_POINT_EVENT, { detail: { lat, lon } }));
-    // Adding several anchors is a continuous mode. Only moving an existing
-    // anchor is a one-shot action; the panel can still cancel at the limit or
-    // when the draft no longer has enough stops.
-    if (editingExisting) {
-      setNewRouteViaPick(false);
-      setNewRouteViaEditIndex(null);
-    }
-  };
+  const createNewRouteVia = useCallback(
+    (lat: number, lon: number) => {
+      const editingExisting = newRouteViaEditIndex !== null;
+      window.dispatchEvent(new CustomEvent(NEW_ROUTE_VIA_POINT_EVENT, { detail: { lat, lon } }));
+      // Adding several anchors is a continuous mode. Only moving an existing
+      // anchor is a one-shot action; the panel can still cancel at the limit or
+      // when the draft no longer has enough stops.
+      if (editingExisting) {
+        setNewRouteViaPick(false);
+        setNewRouteViaEditIndex(null);
+      }
+    },
+    [newRouteViaEditIndex],
+  );
   const handleNewRouteStopClick = useCallback(
     (stop: BusStop) => {
       if (!newRoutePick) return false;
@@ -2186,78 +2200,201 @@ function MapPlanerWorkspace() {
     [newRoutePick, showToast, customStopName, createStopHere],
   );
 
-  const lastBlankClick = useRef(-Infinity);
-  const handleMapClick = (lat: number, lon: number) => {
+  // Kolejność ma znaczenie: `handleMapClick` niżej jest stabilizowany
+  // `useCallback` i powołuje się na te handlery w tablicy zależności,
+  // więc muszą powstać przed nią (inaczej TDZ). Ich stabilne tożsamości
+  // nie unieważniają `memo(MapView)`.
+
+  const assignStopToPoint = useCallback(
+    (id: string, stop: BusStop) => {
+      stopNavigation();
+      setAddMode(false);
+      setPickTarget(null);
+      setSelectedStop(stop);
+      setWaypoints((current) =>
+        current.map((point) =>
+          point.id === id
+            ? {
+                ...point,
+                lat: stop.lat,
+                lon: stop.lon,
+                label: `Przystanek autobusowy ${stopDisplayName(stop)}, Polska`,
+                short: stopDisplayName(stop).slice(0, 46),
+                empty: false,
+                isStop: true,
+              }
+            : point,
+        ),
+      );
+      queueFitOnNextRoute();
+      const stops = routeStops(waypointsRef.current);
+      const role =
+        id === stops[0]?.id ? "Start" : id === stops[stops.length - 1]?.id ? "Meta" : "Punkt";
+      showToast(`${role}: ${stopDisplayName(stop)}. Trasa zostanie przeliczona.`);
+    },
+    [stopNavigation, queueFitOnNextRoute, showToast],
+  );
+
+  const handleClearRoute = useCallback(() => {
+    cancelDuty();
+    stopCourseNavigation();
+    stopNavigation();
+    resetRoutingState({ clearSavedSignature: true, cancelPendingFit: true });
+    clearLastRoute();
+    setAddMode(false);
+    setPickTarget(null);
+    setKursowkaOverlay(null);
+    setSelectedStop(null);
     setContextMenu(null);
-    if (tripPick) {
-      const point: TripPoint = { lat, lon, label: `Punkt (${lat.toFixed(5)}, ${lon.toFixed(5)})` };
-      setTripOpen(true);
-      if (tripPick === "origin") {
-        updateTripOrigin(point);
-        resolveTripPointAddress("origin", lat, lon);
-        showToast("Punkt startowy ustawiony.");
-      } else {
-        updateTripDest(point);
-        resolveTripPointAddress("destination", lat, lon);
-        showToast("Cel ustawiony na mapie.");
-      }
-      setTripPick(null);
-      return;
-    }
-    if (addMode) {
-      appendMapPoint(lat, lon);
-      return;
-    }
-    const now = performance.now();
-    const elapsed = now - lastBlankClick.current;
-    if (!pickTarget && hasMapContent && elapsed > 3500) lastBlankClick.current = now;
-    if (!pickTarget) {
-      const sidebar = useSidebarNavigation.getState();
-      if (sidebar.open) {
-        sidebarActions.setOpen(false);
-        setKursowkiOpen(false);
-        setLinesOpen(false);
-        if (sidebar.view === "course") setCourseSidebarOpen(false);
-      } else if (hasMapContent && !lineEditorOpen && !customGtfsMapSession) {
-        // Leave Leaflet's quick double-click zoom alone.
-        if (elapsed >= 350 && elapsed <= 3500) clearMapContent();
-        else if (elapsed > 3500)
-          showToast("Kliknij ponownie w tło mapy lub naciśnij Esc, aby wyczyścić trasę.");
-      }
-      return;
-    }
-    const stop = nearestStop(lat, lon, 40);
-    if (stop) {
-      assignStopToPoint(pickTarget, stop);
-      return;
-    }
-    const target = pickTarget;
-    setPickTarget(null);
-    updateCoordinate(target, lat, lon, { fit: true });
-    showToast("Punkt został ustawiony na mapie.");
-  };
+    setClearNonce((current) => current + 1);
+    setWaypoints(createInitialWaypoints());
+    showToast("Trasa wyczyszczona.");
+  }, [
+    cancelDuty,
+    stopCourseNavigation,
+    stopNavigation,
+    resetRoutingState,
+    showToast,
+    setKursowkaOverlay,
+  ]);
 
-  const handleMarkerDrag = (id: string, lat: number, lon: number) => {
-    setPickTarget(null);
-    updateCoordinate(id, lat, lon);
-    showToast("Punkt przesunięty — trasa jest przeliczana.");
-  };
+  const hasMapContent = Boolean(
+    waypoints.some(isWaypointSet) ||
+    activeRoute.coords.length ||
+    tripOrigin ||
+    tripDest ||
+    tripMapPlan ||
+    kursowkaOverlay ||
+    newRouteOverlayState ||
+    selectedStop ||
+    selectedLiveBus ||
+    courseNavRoute,
+  );
 
-  const handleLineClick = (point: [number, number]) => {
-    if (addMode || pickTarget) {
-      handleMapClick(point[0], point[1]);
-      return;
-    }
-    // The line is only rendered for a drawable route; while it is visible (including as a
-    // preview during a recalculation) it can always be dragged / clicked to add a point.
-    if (route.coords.length < 2) {
-      showToast("Wyznacz najpierw trasę, aby dodawać punkty przeciągając linię.");
-      return;
-    }
-    const insertIndex = routeInsertionIndex(route, waypoints, point);
-    appendMapPoint(point[0], point[1], insertIndex, true);
-    showToast("Dodano punkt geometrii. Przeciągnij pinezkę, aby go przesunąć.");
-  };
+  const clearMapContent = useCallback(() => {
+    lastBlankClick.current = -Infinity;
+    overlayEpochRef.current++;
+    busOverlayRequestRef.current = null;
+    setSelectedLiveBus(null);
+    setBusOverlay(false);
+    setNewRouteOverlayState(null);
+    setNewRouteGeometryEditor(null);
+    newRouteGeometryHandlersRef.current = null;
+    setEditingOnMap(false);
+    setNewRouteGeometryMapActive(false);
+    setNewRoutePick(false);
+    setNewRouteViaPick(false);
+    setCourseSidebarOpen(false);
+    setCourseTargetStop(null);
+    setTripOpen(false);
+    handleClearTripPoints();
+    handleClearRoute();
+    showToast("Mapa wyczyszczona.");
+  }, [handleClearTripPoints, handleClearRoute, showToast, setSelectedLiveBus, setTripOpen]);
+
+  const lastBlankClick = useRef(-Infinity);
+  const handleMapClick = useCallback(
+    (lat: number, lon: number) => {
+      setContextMenu(null);
+      if (tripPick) {
+        const point: TripPoint = {
+          lat,
+          lon,
+          label: `Punkt (${lat.toFixed(5)}, ${lon.toFixed(5)})`,
+        };
+        setTripOpen(true);
+        if (tripPick === "origin") {
+          updateTripOrigin(point);
+          resolveTripPointAddress("origin", lat, lon);
+          showToast("Punkt startowy ustawiony.");
+        } else {
+          updateTripDest(point);
+          resolveTripPointAddress("destination", lat, lon);
+          showToast("Cel ustawiony na mapie.");
+        }
+        setTripPick(null);
+        return;
+      }
+      if (addMode) {
+        appendMapPoint(lat, lon);
+        return;
+      }
+      const now = performance.now();
+      const elapsed = now - lastBlankClick.current;
+      if (!pickTarget && hasMapContent && elapsed > 3500) lastBlankClick.current = now;
+      if (!pickTarget) {
+        const sidebar = useSidebarNavigation.getState();
+        if (sidebar.open) {
+          sidebarActions.setOpen(false);
+          setKursowkiOpen(false);
+          setLinesOpen(false);
+          if (sidebar.view === "course") setCourseSidebarOpen(false);
+        } else if (hasMapContent && !lineEditorOpen && !customGtfsMapSession) {
+          // Leave Leaflet's quick double-click zoom alone.
+          if (elapsed >= 350 && elapsed <= 3500) clearMapContent();
+          else if (elapsed > 3500)
+            showToast("Kliknij ponownie w tło mapy lub naciśnij Esc, aby wyczyścić trasę.");
+        }
+        return;
+      }
+      const stop = nearestStop(lat, lon, 40);
+      if (stop) {
+        assignStopToPoint(pickTarget, stop);
+        return;
+      }
+      const target = pickTarget;
+      setPickTarget(null);
+      updateCoordinate(target, lat, lon, { fit: true });
+      showToast("Punkt został ustawiony na mapie.");
+    },
+    [
+      tripPick,
+      updateTripOrigin,
+      updateTripDest,
+      resolveTripPointAddress,
+      showToast,
+      addMode,
+      appendMapPoint,
+      pickTarget,
+      hasMapContent,
+      lineEditorOpen,
+      customGtfsMapSession,
+      clearMapContent,
+      nearestStop,
+      assignStopToPoint,
+      updateCoordinate,
+      setTripOpen,
+      setTripPick,
+    ],
+  );
+
+  const handleMarkerDrag = useCallback(
+    (id: string, lat: number, lon: number) => {
+      setPickTarget(null);
+      updateCoordinate(id, lat, lon);
+      showToast("Punkt przesunięty — trasa jest przeliczana.");
+    },
+    [updateCoordinate, showToast],
+  );
+
+  const handleLineClick = useCallback(
+    (point: [number, number]) => {
+      if (addMode || pickTarget) {
+        handleMapClick(point[0], point[1]);
+        return;
+      }
+      // The line is only rendered for a drawable route; while it is visible (including as a
+      // preview during a recalculation) it can always be dragged / clicked to add a point.
+      if (route.coords.length < 2) {
+        showToast("Wyznacz najpierw trasę, aby dodawać punkty przeciągając linię.");
+        return;
+      }
+      const insertIndex = routeInsertionIndex(route, waypoints, point);
+      appendMapPoint(point[0], point[1], insertIndex, true);
+      showToast("Dodano punkt geometrii. Przeciągnij pinezkę, aby go przesunąć.");
+    },
+    [addMode, pickTarget, handleMapClick, route, waypoints, appendMapPoint, showToast],
+  );
 
   const handleAddVia = () => {
     if (waypoints.length >= MAX_WAYPOINTS) {
@@ -2333,22 +2470,6 @@ function MapPlanerWorkspace() {
     );
   };
 
-  const handleClearRoute = () => {
-    cancelDuty();
-    stopCourseNavigation();
-    stopNavigation();
-    resetRoutingState({ clearSavedSignature: true, cancelPendingFit: true });
-    clearLastRoute();
-    setAddMode(false);
-    setPickTarget(null);
-    setKursowkaOverlay(null);
-    setSelectedStop(null);
-    setContextMenu(null);
-    setClearNonce((current) => current + 1);
-    setWaypoints(createInitialWaypoints());
-    showToast("Trasa wyczyszczona.");
-  };
-
   const handleSwap = () => {
     stopNavigation();
     setWaypoints((current) => [...current].reverse());
@@ -2383,33 +2504,6 @@ function MapPlanerWorkspace() {
     const next = pickTarget === id ? null : id;
     setPickTarget(next);
     setSelectedStop(null);
-  };
-
-  const assignStopToPoint = (id: string, stop: BusStop) => {
-    stopNavigation();
-    setAddMode(false);
-    setPickTarget(null);
-    setSelectedStop(stop);
-    setWaypoints((current) =>
-      current.map((point) =>
-        point.id === id
-          ? {
-              ...point,
-              lat: stop.lat,
-              lon: stop.lon,
-              label: `Przystanek autobusowy ${stopDisplayName(stop)}, Polska`,
-              short: stopDisplayName(stop).slice(0, 46),
-              empty: false,
-              isStop: true,
-            }
-          : point,
-      ),
-    );
-    queueFitOnNextRoute();
-    const stops = routeStops(waypointsRef.current);
-    const role =
-      id === stops[0]?.id ? "Start" : id === stops[stops.length - 1]?.id ? "Meta" : "Punkt";
-    showToast(`${role}: ${stopDisplayName(stop)}. Trasa zostanie przeliczona.`);
   };
 
   const handleVehicleChange = (next: VehicleId) => {
@@ -3069,38 +3163,6 @@ function MapPlanerWorkspace() {
     reportOpen ||
     pdfOpen;
 
-  const hasMapContent = Boolean(
-    waypoints.some(isWaypointSet) ||
-    activeRoute.coords.length ||
-    tripOrigin ||
-    tripDest ||
-    tripMapPlan ||
-    kursowkaOverlay ||
-    newRouteOverlayState ||
-    selectedStop ||
-    selectedLiveBus ||
-    courseNavRoute,
-  );
-  function clearMapContent() {
-    lastBlankClick.current = -Infinity;
-    overlayEpochRef.current++;
-    busOverlayRequestRef.current = null;
-    setSelectedLiveBus(null);
-    setBusOverlay(false);
-    setNewRouteOverlayState(null);
-    setNewRouteGeometryEditor(null);
-    newRouteGeometryHandlersRef.current = null;
-    setEditingOnMap(false);
-    setNewRouteGeometryMapActive(false);
-    setNewRoutePick(false);
-    setNewRouteViaPick(false);
-    setCourseSidebarOpen(false);
-    setCourseTargetStop(null);
-    setTripOpen(false);
-    handleClearTripPoints();
-    handleClearRoute();
-    showToast("Mapa wyczyszczona.");
-  }
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (
@@ -3289,43 +3351,57 @@ function MapPlanerWorkspace() {
     stopCourseNavigation();
   }, [cancelDuty, stopCourseNavigation]);
 
-  /* Węzły treści sidebara zawsze zamontowane w DOM (TripPlanner, LinesDialog,
-     KursowkiDialog) — bez memo ich elementy powstawały od nowa przy każdym
-     renderze rodzica i unieważniałyby `MapInfoSidebar` w `memo`. Warunki
-     `sidebarView === ...` leżą w depach, więc przy tyknięciu floty tożsamość
-     węzła się nie zmienia (nieaktywne widoki i tak dają `null`). */
+  /* Węzły treści sidebara (TripPlanner, LinesDialog, KursowkiDialog) w `useMemo`:
+   * bez memo ich elementy powstawałyby od nowa przy każdym renderze rodzica
+   * i unieważniałyby `MapInfoSidebar` w `memo`. Warunki `sidebarView === ...`
+   * leżą w depach, więc przy tyknięciu floty tożsamość węzła się nie zmienia.
+   * Panele montujemy przy **pierwszej** aktywacji widoku i zostawiamy zamontowane
+   * (wewnętrzny stan przetrwa zamknięcie); wcześniej renderowały się od startu
+   * aplikacji, więc ich leniwe chunki — m.in. 92 kB `KursowkiDialog` — pobierały
+   * się, choć użytkownik nigdy nie otworzył tych widoków. */
+  const [tripViewSeen, setTripViewSeen] = useState(() => sidebarView === "trip");
+  const [linesViewSeen, setLinesViewSeen] = useState(() => sidebarView === "lines");
+  const [kursowkiViewSeen, setKursowkiViewSeen] = useState(() => sidebarView === "kursowki");
+  useEffect(() => {
+    if (sidebarView === "trip") setTripViewSeen(true);
+    if (sidebarView === "lines") setLinesViewSeen(true);
+    if (sidebarView === "kursowki") setKursowkiViewSeen(true);
+  }, [sidebarView]);
+
   const tripContentNode = useMemo(
-    () => (
-      <Suspense fallback={null}>
-        <TripPlannerPanel
-          embedded
-          buses={sidebarView === "trip" ? fleetVisibleBuses : EMPTY_LIVE_VEHICLES}
-          origin={tripOrigin}
-          destination={tripDest}
-          onOriginChange={updateTripOrigin}
-          onDestinationChange={updateTripDest}
-          onSwap={handleSwapTripPoints}
-          onClearAll={handleClearTripPoints}
-          savedPlaces={savedPlaces}
-          onDeleteSavedPlace={handleDeleteSavedPlace}
-          lastSavedTrip={lastSavedTrip}
-          onRestoreLastTrip={handleRestoreLastTrip}
-          pickTarget={tripPick}
-          onPickTargetChange={setTripPick}
-          onSelectBus={handleSelectBus}
-          onCenter={(lat, lon, zoom = 15) => mapRef.current?.centerOn(lat, lon, zoom)}
-          onPreview={setTripPreview}
-          onRefresh={() => setTripNonce((value) => value + 1)}
-          onClose={() => {
-            setTripOpen(false);
-            setTripPick(null);
-            sidebarActions.setView("home");
-          }}
-          refreshNonce={tripNonce}
-        />
-      </Suspense>
-    ),
+    () =>
+      tripViewSeen ? (
+        <Suspense fallback={null}>
+          <TripPlannerPanel
+            embedded
+            buses={sidebarView === "trip" ? fleetVisibleBuses : EMPTY_LIVE_VEHICLES}
+            origin={tripOrigin}
+            destination={tripDest}
+            onOriginChange={updateTripOrigin}
+            onDestinationChange={updateTripDest}
+            onSwap={handleSwapTripPoints}
+            onClearAll={handleClearTripPoints}
+            savedPlaces={savedPlaces}
+            onDeleteSavedPlace={handleDeleteSavedPlace}
+            lastSavedTrip={lastSavedTrip}
+            onRestoreLastTrip={handleRestoreLastTrip}
+            pickTarget={tripPick}
+            onPickTargetChange={setTripPick}
+            onSelectBus={handleSelectBus}
+            onCenter={(lat, lon, zoom = 15) => mapRef.current?.centerOn(lat, lon, zoom)}
+            onPreview={setTripPreview}
+            onRefresh={() => setTripNonce((value) => value + 1)}
+            onClose={() => {
+              setTripOpen(false);
+              setTripPick(null);
+              sidebarActions.setView("home");
+            }}
+            refreshNonce={tripNonce}
+          />
+        </Suspense>
+      ) : null,
     [
+      tripViewSeen,
       sidebarView,
       fleetVisibleBuses,
       tripOrigin,
@@ -3349,49 +3425,51 @@ function MapPlanerWorkspace() {
   );
 
   const linesContentNode = useMemo(
-    () => (
-      <Suspense fallback={null}>
-        <LinesDialog
-          open={sidebarView === "lines"}
-          embedded
-          isPlanner={isStaff}
-          favoriteLines={favoriteLines}
-          onToggleFavoriteLine={toggleFavoriteLine}
-          onActiveFavoriteLineChange={setActiveFavoriteLine}
-          focusLineShortName={focusFavoriteLine}
-          onFavoriteLineFocusHandled={() => setFocusFavoriteLine(null)}
-          onClose={() => {
-            setLinesOpen(false);
-            sidebarActions.setView("home");
-          }}
-          onEditLineRoute={
-            isPlanner
-              ? (lineShort, variantKey) => {
-                  openLineRouteEditor(lineShort, variantKey ?? null);
-                }
-              : undefined
-          }
-          onShowShapeOverlay={(overlay) => {
-            if (overlayEpoch !== overlayEpochRef.current) return;
-            cancelDuty();
-            stopCourseNavigation();
-            setKursowkaOverlay(overlay);
-            collapseMobileDrawersForNav();
-            showToast(
-              overlay.unresolvedGaps
-                ? `${overlay.unresolvedGaps} odcinków poprowadzono w linii prostej (brak geometrii dróg). Wyświetlono przebieg: ${overlay.title}.`
-                : `Wyświetlono przebieg: ${overlay.title}.`,
-            );
-          }}
-          onStartLineNavigation={(overlay) => {
-            if (overlayEpoch !== overlayEpochRef.current) return;
-            setKursowkaOverlay(overlay);
-            startCourseNavigation(overlay);
-          }}
-        />
-      </Suspense>
-    ),
+    () =>
+      linesViewSeen ? (
+        <Suspense fallback={null}>
+          <LinesDialog
+            open={sidebarView === "lines"}
+            embedded
+            isPlanner={isStaff}
+            favoriteLines={favoriteLines}
+            onToggleFavoriteLine={toggleFavoriteLine}
+            onActiveFavoriteLineChange={setActiveFavoriteLine}
+            focusLineShortName={focusFavoriteLine}
+            onFavoriteLineFocusHandled={() => setFocusFavoriteLine(null)}
+            onClose={() => {
+              setLinesOpen(false);
+              sidebarActions.setView("home");
+            }}
+            onEditLineRoute={
+              isPlanner
+                ? (lineShort, variantKey) => {
+                    openLineRouteEditor(lineShort, variantKey ?? null);
+                  }
+                : undefined
+            }
+            onShowShapeOverlay={(overlay) => {
+              if (overlayEpoch !== overlayEpochRef.current) return;
+              cancelDuty();
+              stopCourseNavigation();
+              setKursowkaOverlay(overlay);
+              collapseMobileDrawersForNav();
+              showToast(
+                overlay.unresolvedGaps
+                  ? `${overlay.unresolvedGaps} odcinków poprowadzono w linii prostej (brak geometrii dróg). Wyświetlono przebieg: ${overlay.title}.`
+                  : `Wyświetlono przebieg: ${overlay.title}.`,
+              );
+            }}
+            onStartLineNavigation={(overlay) => {
+              if (overlayEpoch !== overlayEpochRef.current) return;
+              setKursowkaOverlay(overlay);
+              startCourseNavigation(overlay);
+            }}
+          />
+        </Suspense>
+      ) : null,
     [
+      linesViewSeen,
       sidebarView,
       isStaff,
       isPlanner,
@@ -3410,53 +3488,55 @@ function MapPlanerWorkspace() {
   );
 
   const kursowkiContentNode = useMemo(
-    () => (
-      <Suspense fallback={null}>
-        <KursowkiDialog
-          onSimulate={simulateDuty}
-          open={sidebarView === "kursowki"}
-          embedded
-          initialKursowkaId={kursowkaDeepLink.id}
-          initialKursowkaCode={kursowkaDeepLink.code}
-          onClose={() => {
-            setKursowkiOpen(false);
-            sidebarActions.setView("home");
-          }}
-          onOpenNsNhDiff={
-            isPlanner
-              ? () => {
-                  openScheduleDiff("ns-nh");
-                }
-              : undefined
-          }
-          liveVehicles={sidebarView === "kursowki" ? liveVehicles : EMPTY_LIVE_VEHICLES}
-          onSelectBus={handleSelectBus}
-          onShowShapeOverlay={(overlay) => {
-            if (overlayEpoch !== overlayEpochRef.current) return;
-            cancelDuty();
-            stopCourseNavigation();
-            setKursowkaOverlay(overlay);
-            collapseMobileDrawersForNav();
-            showToast(
-              overlay.unresolvedGaps
-                ? `${overlay.unresolvedGaps} odcinków poprowadzono w linii prostej (brak geometrii dróg). Wyświetlono przebieg: ${overlay.title}.`
-                : `Wyświetlono przebieg: ${overlay.title}.`,
-            );
-          }}
-          onPreviewCourse={handlePreviewCourse}
-          onLoadTripToPlanner={(payload) => {
-            handleLoadTripToPlanner(payload);
-            setKursowkiOpen(false);
-            sidebarActions.setView("planner");
-            sidebarActions.setOpen(true);
-          }}
-          canLoadToPlanner={isPlanner}
-          isPlanner={isStaff}
-          showDepotLegs={isPlanner}
-        />
-      </Suspense>
-    ),
+    () =>
+      kursowkiViewSeen ? (
+        <Suspense fallback={null}>
+          <KursowkiDialog
+            onSimulate={simulateDuty}
+            open={sidebarView === "kursowki"}
+            embedded
+            initialKursowkaId={kursowkaDeepLink.id}
+            initialKursowkaCode={kursowkaDeepLink.code}
+            onClose={() => {
+              setKursowkiOpen(false);
+              sidebarActions.setView("home");
+            }}
+            onOpenNsNhDiff={
+              isPlanner
+                ? () => {
+                    openScheduleDiff("ns-nh");
+                  }
+                : undefined
+            }
+            liveVehicles={sidebarView === "kursowki" ? liveVehicles : EMPTY_LIVE_VEHICLES}
+            onSelectBus={handleSelectBus}
+            onShowShapeOverlay={(overlay) => {
+              if (overlayEpoch !== overlayEpochRef.current) return;
+              cancelDuty();
+              stopCourseNavigation();
+              setKursowkaOverlay(overlay);
+              collapseMobileDrawersForNav();
+              showToast(
+                overlay.unresolvedGaps
+                  ? `${overlay.unresolvedGaps} odcinków poprowadzono w linii prostej (brak geometrii dróg). Wyświetlono przebieg: ${overlay.title}.`
+                  : `Wyświetlono przebieg: ${overlay.title}.`,
+              );
+            }}
+            onPreviewCourse={handlePreviewCourse}
+            onLoadTripToPlanner={(payload) => {
+              handleLoadTripToPlanner(payload);
+              setKursowkiOpen(false);
+              sidebarActions.setView("planner");
+              sidebarActions.setOpen(true);
+            }}
+            canLoadToPlanner={isPlanner}
+            isPlanner={isStaff}
+            showDepotLegs={isPlanner}
+          />
+        </Suspense>
+      ) : null,
     [
+      kursowkiViewSeen,
       sidebarView,
       simulateDuty,
       kursowkaDeepLink.id,
@@ -3483,6 +3563,224 @@ function MapPlanerWorkspace() {
       ? customGtfsMapHandlersRef
       : lineEditorHandlersRef;
 
+  /* — Handlery mapy dla `MapView` w `memo` ————————————————————————————
+   * Te same zamknięcia, które wcześniej były strzałkami inline w JSX,
+   * ze stałą tożsamością przy niezmienionych zależnościach. Dzięki temu
+   * `memo(MapView)` faktycznie pomija render przy tyknięciach niezwiązanych
+   * z mapą (toast, zegar planera, zmiana skali tekstu…). Handlery edytora
+   * linii delegują przez ref, więc są stabilne niezależnie od trybu. */
+  const selectedLiveBusId = selectedLiveBus?.vehicleId ?? null;
+
+  const handleMapBusStopClick = useCallback(
+    (stop: BusStop) => {
+      /*
+       * Planer nowych tras: kliknięty przystanek jest punktem trasy,
+       * chyba że planista wskazuje właśnie osobny punkt dla OSRM.
+       */
+      if (newRouteViaPick) {
+        createNewRouteVia(stop.lat, stop.lon);
+        return;
+      }
+      if (handleNewRouteStopClick(stop)) return;
+      if (isPlanner && lineEditorOpen && lineEditorMapState) {
+        if (
+          lineEditorMapState.mode === "draw" ||
+          (lineEditorMapState.mode === "segment" &&
+            lineEditorMapState.segmentStartIndex !== null &&
+            lineEditorMapState.segmentEndIndex !== null)
+        ) {
+          lineEditorHandlersRef.current?.onMapClick(stop.lat, stop.lon);
+          return;
+        }
+      }
+      if (tripPick) {
+        const point: TripPoint = {
+          lat: stop.lat,
+          lon: stop.lon,
+          label: stop.name,
+          stopId: stop.gtfsId,
+          stopIds: stop.gtfsIds,
+        };
+        if (tripPick === "origin") {
+          updateTripOrigin(point);
+          showToast("Punkt startowy ustawiony na przystanku.");
+        } else {
+          updateTripDest(point);
+          showToast("Cel ustawiony na przystanku.");
+        }
+        setTripPick(null);
+        return;
+      }
+      if (pickTarget) {
+        assignStopToPoint(pickTarget, stop);
+        return;
+      }
+      if (addMode) {
+        addBusStop(stop, "via");
+        return;
+      }
+      selectBusStop(stop, false);
+    },
+    [
+      newRouteViaPick,
+      createNewRouteVia,
+      handleNewRouteStopClick,
+      isPlanner,
+      lineEditorOpen,
+      lineEditorMapState,
+      tripPick,
+      updateTripOrigin,
+      updateTripDest,
+      showToast,
+      pickTarget,
+      assignStopToPoint,
+      addMode,
+      addBusStop,
+      selectBusStop,
+      setTripPick,
+    ],
+  );
+
+  const handleMapLiveBusClick = useCallback(
+    (bus: LiveBusVehicle) => {
+      // Klik w ten sam autobus zamyka kartę i chowa jego trasę;
+      // klik w inny otwiera kartę i rysuje trasę jego kursu.
+      if (liveBusTap(selectedLiveBusId, bus.vehicleId) === "close") {
+        closeLiveBus();
+        return;
+      }
+      handleSelectBus(bus);
+    },
+    [selectedLiveBusId, closeLiveBus, handleSelectBus],
+  );
+
+  const handleTripOriginPick = useCallback(() => {
+    setTripPick("origin");
+    setSelectedStop(null);
+    showToast("Przeciągnij start lub kliknij nowe miejsce na mapie. Esc anuluje wybór.");
+  }, [showToast, setTripPick]);
+
+  const handleTripOriginMove = useCallback(
+    (lat: number, lon: number) => {
+      setTripOpen(true);
+      updateTripOrigin({
+        lat,
+        lon,
+        label: `Start (${lat.toFixed(5)}, ${lon.toFixed(5)})`,
+      });
+      resolveTripPointAddress("origin", lat, lon);
+      setTripPick(null);
+      showToast("Start przesunięty. Przeliczam połączenia i dojścia piesze.");
+    },
+    [updateTripOrigin, resolveTripPointAddress, showToast, setTripPick, setTripOpen],
+  );
+
+  const handleTripDestinationPick = useCallback(() => {
+    setTripPick("destination");
+    setSelectedStop(null);
+    showToast("Przeciągnij cel lub kliknij nowe miejsce na mapie. Esc anuluje wybór.");
+  }, [showToast, setTripPick]);
+
+  const handleTripDestinationMove = useCallback(
+    (lat: number, lon: number) => {
+      setTripOpen(true);
+      updateTripDest({ lat, lon, label: `Cel (${lat.toFixed(5)}, ${lon.toFixed(5)})` });
+      resolveTripPointAddress("destination", lat, lon);
+      setTripPick(null);
+      showToast("Cel przesunięty. Przeliczam połączenia i dojścia piesze.");
+    },
+    [updateTripDest, resolveTripPointAddress, showToast, setTripPick, setTripOpen],
+  );
+
+  const handleUserPan = useCallback(() => {
+    userPannedRef.current = true;
+    setFollowUser(false);
+    if (courseNavRoute) setCourseNavFollowCamera(false);
+  }, [courseNavRoute, setCourseNavFollowCamera]);
+
+  const handlePlannerMapClick = useCallback(
+    (lat: number, lon: number) => {
+      if (editingOnMap) return;
+      if (newRouteViaPick) {
+        createNewRouteVia(lat, lon);
+        return;
+      }
+      if (newRoutePick) {
+        if (customStopName) {
+          createStopHere(lat, lon);
+          return;
+        }
+        const stop = nearestStop(lat, lon, 35);
+        if (stop) handleNewRouteStopClick(stop);
+        else showToast("Kliknij bliżej przystanku lub dodaj go po nazwie.");
+        return;
+      }
+      if (mapOverlay?.onAdjust) return;
+      if (!seekMap(lat, lon)) handleMapClick(lat, lon);
+    },
+    [
+      editingOnMap,
+      newRouteViaPick,
+      createNewRouteVia,
+      newRoutePick,
+      customStopName,
+      createStopHere,
+      nearestStop,
+      handleNewRouteStopClick,
+      showToast,
+      mapOverlay,
+      seekMap,
+      handleMapClick,
+    ],
+  );
+
+  const handleLineEditorVertexMove = useCallback(
+    (index: number, lat: number, lon: number) =>
+      activeLineEditorHandlersRef.current?.onVertexMove(index, lat, lon),
+    [activeLineEditorHandlersRef],
+  );
+
+  const handleLineEditorVertexInsert = useCallback(
+    (lat: number, lon: number) => activeLineEditorHandlersRef.current?.onVertexInsert(lat, lon),
+    [activeLineEditorHandlersRef],
+  );
+
+  const handleLineEditorVertexRemove = useCallback(
+    (index: number) => activeLineEditorHandlersRef.current?.onVertexRemove(index),
+    [activeLineEditorHandlersRef],
+  );
+
+  const handleLineEditorMapClick = useCallback(
+    (lat: number, lon: number) => activeLineEditorHandlersRef.current?.onMapClick(lat, lon),
+    [activeLineEditorHandlersRef],
+  );
+
+  const handleLineEditorSegmentPickVertex = useCallback(
+    (index: number) => activeLineEditorHandlersRef.current?.onSegmentPickVertex(index),
+    [activeLineEditorHandlersRef],
+  );
+
+  const handleLineEditorBoxSelect = useCallback(
+    (indices: number[], additive: boolean) =>
+      activeLineEditorHandlersRef.current?.onBoxSelect(indices, additive),
+    [activeLineEditorHandlersRef],
+  );
+
+  const handleLineEditorToggleSelectVertex = useCallback(
+    (index: number) => activeLineEditorHandlersRef.current?.onToggleSelectVertex(index),
+    [activeLineEditorHandlersRef],
+  );
+
+  const handleLineEditorDeleteSelected = useCallback(
+    () => activeLineEditorHandlersRef.current?.onDeleteSelected(),
+    [activeLineEditorHandlersRef],
+  );
+
+  const handleLineEditorClearSelection = useCallback(
+    () => activeLineEditorHandlersRef.current?.onClearSelection(),
+    [activeLineEditorHandlersRef],
+  );
+
   return (
     <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-canvas text-ink">
       <PerfHud />
@@ -3507,7 +3805,7 @@ function MapPlanerWorkspace() {
             <MapView
               ref={setMapHandle}
               route={newRouteViewActive ? EMPTY_ROUTE : activeRoute}
-              waypoints={isPlanner && !newRouteViewActive ? waypoints : []}
+              waypoints={isPlanner && !newRouteViewActive ? waypoints : EMPTY_WAYPOINTS}
               mapStyle={mapStyle}
               theme={theme}
               fitNonce={fitNonce}
@@ -3518,55 +3816,7 @@ function MapPlanerWorkspace() {
               selectedStopId={selectedStop?.id ?? null}
               nearRouteIds={nearRouteIds}
               usedStopKeys={usedStopKeys}
-              onBusStopClick={(stop) => {
-                /*
-                 * Planer nowych tras: kliknięty przystanek jest punktem trasy,
-                 * chyba że planista wskazuje właśnie osobny punkt dla OSRM.
-                 */
-                if (newRouteViaPick) {
-                  createNewRouteVia(stop.lat, stop.lon);
-                  return;
-                }
-                if (handleNewRouteStopClick(stop)) return;
-                if (isPlanner && lineEditorOpen && lineEditorMapState) {
-                  if (
-                    lineEditorMapState.mode === "draw" ||
-                    (lineEditorMapState.mode === "segment" &&
-                      lineEditorMapState.segmentStartIndex !== null &&
-                      lineEditorMapState.segmentEndIndex !== null)
-                  ) {
-                    lineEditorHandlersRef.current?.onMapClick(stop.lat, stop.lon);
-                    return;
-                  }
-                }
-                if (tripPick) {
-                  const point: TripPoint = {
-                    lat: stop.lat,
-                    lon: stop.lon,
-                    label: stop.name,
-                    stopId: stop.gtfsId,
-                    stopIds: stop.gtfsIds,
-                  };
-                  if (tripPick === "origin") {
-                    updateTripOrigin(point);
-                    showToast("Punkt startowy ustawiony na przystanku.");
-                  } else {
-                    updateTripDest(point);
-                    showToast("Cel ustawiony na przystanku.");
-                  }
-                  setTripPick(null);
-                  return;
-                }
-                if (pickTarget) {
-                  assignStopToPoint(pickTarget, stop);
-                  return;
-                }
-                if (addMode) {
-                  addBusStop(stop, "via");
-                  return;
-                }
-                selectBusStop(stop, false);
-              }}
+              onBusStopClick={handleMapBusStopClick}
               liveBuses={mapVehicles}
               showLiveBuses={showLiveBuses}
               busLabelKursowka={visibility.busKursowka}
@@ -3574,16 +3824,8 @@ function MapPlanerWorkspace() {
               busLabelSpeed={visibility.busSpeed}
               busLabelDirection={visibility.busDirection}
               favoriteBusIds={favoriteBusIds}
-              selectedLiveBusId={selectedLiveBus?.vehicleId ?? null}
-              onLiveBusClick={(bus) => {
-                // Klik w ten sam autobus zamyka kartę i chowa jego trasę;
-                // klik w inny otwiera kartę i rysuje trasę jego kursu.
-                if (liveBusTap(selectedLiveBus?.vehicleId ?? null, bus.vehicleId) === "close") {
-                  closeLiveBus();
-                  return;
-                }
-                handleSelectBus(bus);
-              }}
+              selectedLiveBusId={selectedLiveBusId}
+              onLiveBusClick={handleMapLiveBusClick}
               trafficSignals={trafficSignals}
               showTrafficSignals={showTrafficSignals}
               turnaroundSpots={turnaroundSpots}
@@ -3595,37 +3837,11 @@ function MapPlanerWorkspace() {
               bottomSheetOpen={Boolean(selectedLiveBus) && busOverlay}
               tripPlan={kursowkaOverlay ? null : tripMapPlan}
               tripOriginEditing={tripPick === "origin"}
-              onTripOriginPick={() => {
-                setTripPick("origin");
-                setSelectedStop(null);
-                showToast(
-                  "Przeciągnij start lub kliknij nowe miejsce na mapie. Esc anuluje wybór.",
-                );
-              }}
-              onTripOriginMove={(lat, lon) => {
-                setTripOpen(true);
-                updateTripOrigin({
-                  lat,
-                  lon,
-                  label: `Start (${lat.toFixed(5)}, ${lon.toFixed(5)})`,
-                });
-                resolveTripPointAddress("origin", lat, lon);
-                setTripPick(null);
-                showToast("Start przesunięty. Przeliczam połączenia i dojścia piesze.");
-              }}
+              onTripOriginPick={handleTripOriginPick}
+              onTripOriginMove={handleTripOriginMove}
               tripDestinationEditing={tripPick === "destination"}
-              onTripDestinationPick={() => {
-                setTripPick("destination");
-                setSelectedStop(null);
-                showToast("Przeciągnij cel lub kliknij nowe miejsce na mapie. Esc anuluje wybór.");
-              }}
-              onTripDestinationMove={(lat, lon) => {
-                setTripOpen(true);
-                updateTripDest({ lat, lon, label: `Cel (${lat.toFixed(5)}, ${lon.toFixed(5)})` });
-                resolveTripPointAddress("destination", lat, lon);
-                setTripPick(null);
-                showToast("Cel przesunięty. Przeliczam połączenia i dojścia piesze.");
-              }}
+              onTripDestinationPick={handleTripDestinationPick}
+              onTripDestinationMove={handleTripDestinationMove}
               navBearing={courseNavState?.bearing}
               navCoord={navCoord}
               followNav={courseNavState ? courseNavFollowCamera : navActive && navPlaying}
@@ -3634,32 +3850,10 @@ function MapPlanerWorkspace() {
               userLocation={userLocation}
               followUser={followUser}
               centerUserNonce={centerUserNonce}
-              onUserPan={() => {
-                userPannedRef.current = true;
-                setFollowUser(false);
-                if (courseNavRoute) setCourseNavFollowCamera(false);
-              }}
+              onUserPan={handleUserPan}
               onLineClick={handleLineClick}
               onMarkerDrag={handleMarkerDrag}
-              onMapClick={(lat, lon) => {
-                if (editingOnMap) return;
-                if (newRouteViaPick) {
-                  createNewRouteVia(lat, lon);
-                  return;
-                }
-                if (newRoutePick) {
-                  if (customStopName) {
-                    createStopHere(lat, lon);
-                    return;
-                  }
-                  const stop = nearestStop(lat, lon, 35);
-                  if (stop) handleNewRouteStopClick(stop);
-                  else showToast("Kliknij bliżej przystanku lub dodaj go po nazwie.");
-                  return;
-                }
-                if (mapOverlay?.onAdjust) return;
-                if (!seekMap(lat, lon)) handleMapClick(lat, lon);
-              }}
+              onMapClick={handlePlannerMapClick}
               onMapContextMenu={handleMapContextMenu}
               lineRouteEditor={
                 isPlanner && newRouteGeometryEditor
@@ -3670,33 +3864,15 @@ function MapPlanerWorkspace() {
                       ? lineEditorMapState
                       : null
               }
-              onLineEditorVertexMove={(index, lat, lon) =>
-                activeLineEditorHandlersRef.current?.onVertexMove(index, lat, lon)
-              }
-              onLineEditorVertexInsert={(lat, lon) =>
-                activeLineEditorHandlersRef.current?.onVertexInsert(lat, lon)
-              }
-              onLineEditorVertexRemove={(index) =>
-                activeLineEditorHandlersRef.current?.onVertexRemove(index)
-              }
-              onLineEditorMapClick={(lat, lon) =>
-                activeLineEditorHandlersRef.current?.onMapClick(lat, lon)
-              }
-              onLineEditorSegmentPickVertex={(index) =>
-                activeLineEditorHandlersRef.current?.onSegmentPickVertex(index)
-              }
-              onLineEditorBoxSelect={(indices, additive) =>
-                activeLineEditorHandlersRef.current?.onBoxSelect(indices, additive)
-              }
-              onLineEditorToggleSelectVertex={(index) =>
-                activeLineEditorHandlersRef.current?.onToggleSelectVertex(index)
-              }
-              onLineEditorDeleteSelected={() =>
-                activeLineEditorHandlersRef.current?.onDeleteSelected()
-              }
-              onLineEditorClearSelection={() =>
-                activeLineEditorHandlersRef.current?.onClearSelection()
-              }
+              onLineEditorVertexMove={handleLineEditorVertexMove}
+              onLineEditorVertexInsert={handleLineEditorVertexInsert}
+              onLineEditorVertexRemove={handleLineEditorVertexRemove}
+              onLineEditorMapClick={handleLineEditorMapClick}
+              onLineEditorSegmentPickVertex={handleLineEditorSegmentPickVertex}
+              onLineEditorBoxSelect={handleLineEditorBoxSelect}
+              onLineEditorToggleSelectVertex={handleLineEditorToggleSelectVertex}
+              onLineEditorDeleteSelected={handleLineEditorDeleteSelected}
+              onLineEditorClearSelection={handleLineEditorClearSelection}
             />
           </Suspense>
 
@@ -3899,34 +4075,36 @@ function MapPlanerWorkspace() {
                 </div>
               )}
               {!dutyRun?.loading && courseNavRoute && courseNavState && (
-                <CourseNavigationHud
-                  route={courseNavRoute}
-                  state={courseNavState}
-                  startedAtMs={courseNavStartedAt}
-                  mode={courseNavMode}
-                  onModeChange={handleNavModeChange}
-                  simPlaying={courseNavSimPlaying}
-                  onToggleSimPlay={handleToggleSimPlay}
-                  simMode={simMode}
-                  onSimMode={setSimMode}
-                  simKmh={simKmh}
-                  simSpeedMultiplier={courseNavSimSpeed}
-                  onSimSpeedChange={setCourseNavSimSpeed}
-                  gpsAvailable={Boolean(userLocation)}
-                  gpsSpeedKmh={userLocation?.speedKmh ?? null}
-                  followingCamera={courseNavFollowCamera}
-                  onRecenterCamera={handleRecenterNavCamera}
-                  punctualityMode={courseNavPunctualityMode}
-                  onTogglePunctualityMode={handleTogglePunctualityMode}
-                  onStepStop={handleStepNavStop}
-                  onJumpToStop={handleJumpToNavStop}
-                  onStopNavigation={stopCourseNavigationAction}
-                  dutyProgress={
-                    dutyRun && dutyRun.ids.length > 1
-                      ? `Kurs ${dutyRun.index + 1}/${dutyRun.ids.length}`
-                      : undefined
-                  }
-                />
+                <Suspense fallback={null}>
+                  <CourseNavigationHud
+                    route={courseNavRoute}
+                    state={courseNavState}
+                    startedAtMs={courseNavStartedAt}
+                    mode={courseNavMode}
+                    onModeChange={handleNavModeChange}
+                    simPlaying={courseNavSimPlaying}
+                    onToggleSimPlay={handleToggleSimPlay}
+                    simMode={simMode}
+                    onSimMode={setSimMode}
+                    simKmh={simKmh}
+                    simSpeedMultiplier={courseNavSimSpeed}
+                    onSimSpeedChange={setCourseNavSimSpeed}
+                    gpsAvailable={Boolean(userLocation)}
+                    gpsSpeedKmh={userLocation?.speedKmh ?? null}
+                    followingCamera={courseNavFollowCamera}
+                    onRecenterCamera={handleRecenterNavCamera}
+                    punctualityMode={courseNavPunctualityMode}
+                    onTogglePunctualityMode={handleTogglePunctualityMode}
+                    onStepStop={handleStepNavStop}
+                    onJumpToStop={handleJumpToNavStop}
+                    onStopNavigation={stopCourseNavigationAction}
+                    dutyProgress={
+                      dutyRun && dutyRun.ids.length > 1
+                        ? `Kurs ${dutyRun.index + 1}/${dutyRun.ids.length}`
+                        : undefined
+                    }
+                  />
+                </Suspense>
               )}
               {kursowkaOverlay && !kursowkaOverlay.course && !courseNavRoute && (
                 <ShapeOverlayControl

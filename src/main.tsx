@@ -55,7 +55,7 @@ scheduleIdle(() => {
   // Kursowki: `KursowkiDialog` w MapPlanerApp jest lazy i dotychczas pobieral
   // sie dopiero przy pierwszym kliknieciu — a otwarcie ciagnie od razu kilka
   // chunkow naraz (KursowkiDialog ~88 kB + brigades, Modals,
-  // DutyMileageCalculator, vendor-luxon, cards-support...), stad dlugie
+  // DutyMileageCalculator...), stad dlugie
   // ladowanie przy pierwszym wejsciu do widoku. `import()` po pierwszej klatce
   // grzeje ten sam graf chunkow (identyczny modul, co lazy w MapPlanerApp)
   // oraz cache `getGtfsLines()`, wiec widok otwiera sie od razu.

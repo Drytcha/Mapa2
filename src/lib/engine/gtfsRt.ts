@@ -27,6 +27,7 @@ import {
   resolveFleetDuties,
 } from "./brigadeVerification";
 import {
+  correctVehicleId,
   inferVehicleModel,
   loadOperatorOverrides,
   resolveWalbrzychOperator,
@@ -341,19 +342,30 @@ export async function getLiveWalbrzychBuses(forceRefresh = false): Promise<LiveF
     let trackedOnTripCount = 0;
 
     for (const pos of rawPositions) {
-      const vehicleId = String(pos.vehicle?.id ?? "").trim();
+      // Numer z feedu i numer fizycznego wozu mogą się różnić przy
+      // zamienionych nadajnikach GPS (VEHICLE_ID_CORRECTIONS w fleetOperators):
+      // dopasowanie GTFS-RT kluczuje numer z feedu, cała reszta (etykieta,
+      // model, przewoźnik, brygady, historia) — numer fizycznego wozu.
+      const feedVehicleId = String(pos.vehicle?.id ?? "").trim();
+      const vehicleId = correctVehicleId(feedVehicleId);
       const loc = pos.location;
       if (!vehicleId || !Array.isArray(loc) || loc.length < 2) continue;
       const [lon, lat] = loc;
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
 
-      const model = inferVehicleModel(vehicleId, pos.vehicle?.model);
+      // Model z feedu należy do rejestru nadajnika, nie fizycznego wozu —
+      // przy skorygowanym numerze liczy się model z tabeli floty dla tego
+      // numeru, inaczej eCitaro #26 miałby model Citaro G swojego nadajnika.
+      const model =
+        vehicleId === feedVehicleId
+          ? inferVehicleModel(vehicleId, pos.vehicle?.model)
+          : inferVehicleModel(vehicleId);
       const op = resolveWalbrzychOperator(vehicleId, model, overrides);
       operatorBreakdown[op.key] += 1;
 
       const routeName = String(pos.routeName ?? "").trim();
       const brigade = rawBrigadeSignal(pos.brigade === undefined ? "" : String(pos.brigade));
-      const candidateRt = tripMap.get(vehicleId);
+      const candidateRt = tripMap.get(feedVehicleId);
       const rtMatch = isCurrentRtEvidence(candidateRt?.evidence, pos, Date.now())
         ? candidateRt
         : undefined;

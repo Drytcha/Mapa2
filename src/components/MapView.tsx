@@ -3,7 +3,10 @@ import { bindRouteDrag, type Adjustment } from "@/lib/routeDrag";
 
 import { stopsVisibleAtZoom } from "@/lib/stopVisibilityZoom";
 
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+// CSS Leafleta musi tutaj, a nie w `globals.css`: `MapView` jest leniwym
+// chunkiem, więc arkusz (3,5 kB gzip) nie powinien lecieć w preloadzie entry.
+import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { coordKey } from "@/lib/core/spatial";
 import { subscribeSharedClock } from "@/lib/core/runtimeHub";
@@ -3465,4 +3468,10 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
   );
 });
 
-export default MapView;
+// `memo` ma sens tylko przy stabilnych propsach z `MapPlanerApp` (handlery
+// wyciągnięte do `useCallback`, stałe `EMPTY_*`): przy każdym tyknięciu
+// niezwiązanym z mapą (toast, zegar planera, GPS przy innym stanie) porównanie
+// propsów pozwala pominąć render 3,4k-liniowego komponentu i jego efekty.
+// Tyki floty i tak zmieniają `liveBuses`, więc render wtedy zostaje — ale to
+// render potrzebny, nie przypadkowy.
+export default memo(MapView);
