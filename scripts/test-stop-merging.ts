@@ -12,7 +12,9 @@ const wilczaSnapshot = snapshot.filter(
   (s) => s.snapshotIds?.includes("503") || s.snapshotIds?.includes("949"),
 );
 assert.equal(wilczaSnapshot.length, 1);
-assert.deepEqual(wilczaSnapshot[0].snapshotIds?.sort(), ["503", "949"]);
+// Paczka GTFS 390_389 dodała 504 na ten sam peron (nazwa, symbol 9659 i
+// współrzędne jak 949), więc snapshot grupuje wszystkie trzy id.
+assert.deepEqual(wilczaSnapshot[0].snapshotIds?.sort(), ["503", "504", "949"]);
 
 const stop = (id: string, lat = 50.8): BusStop => ({
   id,
