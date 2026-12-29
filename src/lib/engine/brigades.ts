@@ -325,7 +325,7 @@ export async function loadBrigades(
     const opKey =
       rawTrip.operatorKey !== "other"
         ? rawTrip.operatorKey
-        : resolveDutyOperator(rawTrip.serviceId, rawTrip.kursowkaCode);
+        : resolveDutyOperator(rawTrip.serviceId, rawTrip.kursowkaCode, dateId);
 
     let bucket = groupedOfficial.get(dashNumber);
     if (!bucket) {
