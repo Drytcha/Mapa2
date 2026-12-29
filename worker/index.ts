@@ -28,6 +28,20 @@ import {
 export { decodeGtfsRtEvidence } from "../src/lib/core/rtEvidence";
 import { hasUsableDelay } from "../src/lib/core/delayQuality";
 import { stopObservationCandidate } from "./stopObservations";
+import {
+  DYNAMIC_PAIR_STALE_MS,
+  PROMOTION_MIN_MISMATCHES,
+  discoverCandidateUrls,
+  matchAssignments,
+  normalizeBrigade,
+  normalizeFleetId,
+  normalizeLine,
+  pairKeyFor,
+  parseSipVehicles,
+  shouldPromote,
+  type FeedVehicleForMatch,
+  type SipVehicle,
+} from "./mybusCrosscheck";
 import { historyRouteSql, isExcludedHistoryRoute } from "../src/lib/core/historyRoutes";
 import {
   TRIP_OBSERVATIONS_TABLE,
@@ -99,9 +113,476 @@ const VEHICLE_ID_CORRECTIONS: Record<string, string> = {
   "27": "352",
   "352": "27",
 };
-function correctVehicleId(vehicleId: string): string {
+
+/* ------------------------------------------------------------------ */
+/* Cross-check numeracji z SIP/myBus (auto-korekty zamienionych nadajników) */
+/* ------------------------------------------------------------------ */
+
+/**
+ * SIP (R&G PLUS, rozklad.walbrzych.eu) wystawia numery fizyczne zgodne
+ * z przydziałem dyspozytora, niezależnie od tego, który nadajnik GPS
+ * fizycznie jedzie w wozie — to niezależne źródło prawdy wobec feedu
+ * zbiorkom. Worker co ~5 minut pobiera przydziały SIP, porównuje je
+ * z surowymi ID z feedu i po trwałej niezgodności tej samej pary numerów
+ * dopisuje ją do aktywnych auto-korekt (`vehicle_id_corrections`).
+ * Czysta logika (parsowanie/dopasowanie/promocja): `worker/mybusCrosscheck.ts`.
+ * Diagnostyka sond: `GET /api/mybus-status`; aktywne korekty dla frontendu:
+ * `GET /api/vehicle-corrections` (statyczna mapa ręczna ma pierwszeństwo).
+ */
+const SIP_BASE = "https://rozklad.walbrzych.eu";
+let sipSchemaReady = false;
+let lastSipPollMs = 0;
+let sipCandidateCache: { atMs: number; urls: string[] } | null = null;
+
+async function ensureSipSchema(db: D1Database): Promise<void> {
+  if (sipSchemaReady) return;
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS sip_probe_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, probed_ms INTEGER NOT NULL,
+      url TEXT NOT NULL, status INTEGER, content_type TEXT, sample TEXT,
+      parsed_count INTEGER NOT NULL DEFAULT 0
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS vehicle_swap_candidates (
+      feed_id TEXT NOT NULL, physical_id TEXT NOT NULL,
+      mismatch_count INTEGER NOT NULL DEFAULT 0, agree_count INTEGER NOT NULL DEFAULT 0,
+      first_seen_ms INTEGER NOT NULL, last_seen_ms INTEGER NOT NULL,
+      promoted INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY(feed_id, physical_id)
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS vehicle_id_corrections (
+      feed_id TEXT PRIMARY KEY, physical_id TEXT NOT NULL, pair_key TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL
+    )`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_sip_probe_time ON sip_probe_log(probed_ms)`),
+    db.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_dyn_corr_pair ON vehicle_id_corrections(pair_key, active)`,
+    ),
+    db.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_swap_candidates_physical ON vehicle_swap_candidates(physical_id)`,
+    ),
+  ]);
+  sipSchemaReady = true;
+}
+
+interface DynamicCorrectionRow {
+  feedId: string;
+  physicalId: string;
+  pairKey: string;
+}
+
+/** Aktywne auto-korekty z SIP (bez mapy statycznej — ona ma pierwszeństwo). */
+async function loadDynamicCorrections(db: D1Database): Promise<Record<string, string>> {
+  try {
+    await ensureSipSchema(db);
+    const rows =
+      (
+        await db
+          .prepare(
+            `SELECT feed_id AS feedId, physical_id AS physicalId, pair_key AS pairKey
+             FROM vehicle_id_corrections WHERE active = 1`,
+          )
+          .all<DynamicCorrectionRow>()
+      ).results ?? [];
+    const map: Record<string, string> = {};
+    for (const row of rows) {
+      const feedId = String(row.feedId ?? "").trim();
+      const physicalId = String(row.physicalId ?? "").trim();
+      if (!feedId || !physicalId || feedId === physicalId) continue;
+      if (VEHICLE_ID_CORRECTIONS[feedId]) continue; // statyczna wygrywa
+      map[feedId] = physicalId;
+    }
+    return map;
+  } catch (error) {
+    console.error("sip: odczyt auto-korekt nie powiódł się", error);
+    return {};
+  }
+}
+
+function correctWithMap(map: Record<string, string>, vehicleId: string): string {
   const clean = String(vehicleId ?? "").trim();
-  return VEHICLE_ID_CORRECTIONS[clean] ?? clean;
+  return map[clean] ?? clean;
+}
+
+function invertCorrectionMap(map: Record<string, string>): Record<string, string> {
+  const inverse: Record<string, string> = {};
+  for (const [feedId, physicalId] of Object.entries(map)) {
+    if (!(physicalId in inverse)) inverse[physicalId] = feedId;
+  }
+  return inverse;
+}
+
+async function fetchSipText(
+  url: string,
+  timeoutMs: number,
+): Promise<{ status: number; contentType: string; text: string } | null> {
+  try {
+    const res = await fetch(url, {
+      headers: {
+        Accept: "application/json, text/html;q=0.9, */*;q=0.5",
+        "User-Agent": "Mapa2-Walbrzych-SIPCheck/1.0",
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return {
+      status: res.status,
+      contentType: res.headers.get("content-type") ?? "",
+      text: await res.text(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Odkrywa kandydatów na endpoint pojazdów SIP: pobiera stronę główną
+ * aplikacji webowej i jej skrypty, wyciąga z nich ścieżki wyglądające na
+ * API pojazdów (patrz `discoverCandidateUrls`) i dokleja typowe ścieżki
+ * zapasowe. Wynik cache'owany w pamięci Workera na 24 h; sondy i tak idą
+ * co ~5 minut, więc zły trop kosztuje tylko kilka martwych zapytań.
+ */
+async function discoverSipCandidateUrls(): Promise<string[]> {
+  const now = Date.now();
+  if (sipCandidateCache && now - sipCandidateCache.atMs < 24 * 3600_000) {
+    return sipCandidateCache.urls;
+  }
+  const texts: string[] = [];
+  const home = await fetchSipText(`${SIP_BASE}/`, 10_000);
+  if (home?.text) texts.push(home.text.slice(0, 500_000));
+  const scriptUrls = [...(home?.text ?? "").matchAll(/<script[^>]*\ssrc=["']([^"']+)["']/gi)]
+    .slice(0, 6)
+    .map((m) => {
+      try {
+        return new URL(m[1], SIP_BASE).toString();
+      } catch {
+        return null;
+      }
+    })
+    .filter((u): u is string => Boolean(u));
+  const scripts = await Promise.all(scriptUrls.map((u) => fetchSipText(u, 10_000)));
+  for (const script of scripts) {
+    if (script?.text) texts.push(script.text.slice(0, 600_000));
+  }
+  const discovered = discoverCandidateUrls(texts, SIP_BASE);
+  const fallbacks = [
+    "/api/vehicles",
+    "/api/pojazdy",
+    "/api/v1/vehicles",
+    "/vehicles",
+    "/pojazdy",
+    "/api/positions",
+  ].map((path) => new URL(path, SIP_BASE).toString());
+  const urls = [...new Set([...discovered, ...fallbacks])].slice(0, 12);
+  sipCandidateCache = { atMs: now, urls };
+  return urls;
+}
+
+/**
+ * Pobiera listę pojazdów z SIP: próbuje kandydatów po kolei, każdą sondę
+ * zapisuje do `sip_probe_log` (status, fragment odpowiedzi, ile sparsowano),
+ * więc kształt prawdziwego endpointu da się poznać z `/api/mybus-status`
+ * i dopisać parser bez zgadywania. Zwraca `null`, gdy żaden kandydat nie
+ * dał parsowalnych pojazdów.
+ */
+async function fetchSipVehicles(
+  db: D1Database,
+  env: Env,
+  nowMs: number,
+): Promise<SipVehicle[] | null> {
+  const override = String(env.MYBUS_VEHICLES_URL ?? "").trim();
+  const urls = override ? [override] : await discoverSipCandidateUrls();
+  const startedMs = Date.now();
+  for (const url of urls) {
+    // Twardy budżet sondy: martwy kandydat nie może zjeść całego crona.
+    if (Date.now() - startedMs > 25_000) break;
+    const res = await fetchSipText(url, 8_000);
+    let parsed: SipVehicle[] = [];
+    if (res && res.status >= 200 && res.status < 300) {
+      try {
+        parsed = parseSipVehicles(JSON.parse(res.text) as unknown);
+      } catch {
+        parsed = [];
+      }
+    }
+    try {
+      await db
+        .prepare(
+          `INSERT INTO sip_probe_log (probed_ms, url, status, content_type, sample, parsed_count)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(
+          nowMs,
+          url,
+          res?.status ?? 0,
+          res?.contentType ?? "",
+          res ? res.text.slice(0, 400) : "",
+          parsed.length,
+        )
+        .run();
+    } catch {
+      // Sonda diagnostyczna nigdy nie wykłada cross-checka.
+    }
+    if (parsed.length) return parsed;
+  }
+  try {
+    await db
+      .prepare(`DELETE FROM sip_probe_log WHERE probed_ms < ?`)
+      .bind(nowMs - 7 * 24 * 3600_000)
+      .run();
+  } catch {
+    // Retencja logu sond jest best-effort.
+  }
+  return null;
+}
+
+interface SwapCandidateRow {
+  feedId: string;
+  physicalId: string;
+  mismatchCount: number;
+  agreeCount: number;
+  firstSeenMs: number;
+  lastSeenMs: number;
+}
+
+/**
+ * Jedno wywołanie cross-checka: SIP ↔ surowe ID feedu, aktualizacja
+ * liczników kandydatów, dezaktywacja nieświeżych par i promocje trwałych
+ * niezgodności do aktywnych auto-korekt (obie kierunki pary, pod wspólnym
+ * `pair_key`). Wyłącznie błędy zapisywane w logu — wołający i tak ma
+ * osobny try/catch, ale metoda sama też niczego nie rzuca poza błędami D1.
+ */
+async function runMybusCrossCheck(
+  db: D1Database,
+  env: Env,
+  rawList: RawZbiorkomPosition[],
+  nowMs: number,
+): Promise<void> {
+  await ensureSipSchema(db);
+  const sipVehicles = await fetchSipVehicles(db, env, nowMs);
+  if (!sipVehicles?.length) {
+    console.log("sip: brak sparsowanych pojazdów z SIP (szczegóły: /api/mybus-status)");
+    return;
+  }
+  const feed: FeedVehicleForMatch[] = [];
+  for (const pos of rawList) {
+    const vehicleId = normalizeFleetId(pos.vehicle?.id) ?? String(pos.vehicle?.id ?? "").trim();
+    if (!vehicleId) continue;
+    const loc = Array.isArray(pos.location) ? pos.location : [];
+    const lon = Number(loc[0]);
+    const lat = Number(loc[1]);
+    feed.push({
+      vehicleId,
+      line: normalizeLine(String(pos.routeName ?? "")),
+      ...(pos.brigade ? { brigade: normalizeBrigade(pos.brigade) ?? undefined } : {}),
+      ...(Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : {}),
+    });
+  }
+  const { mismatches, agreements } = matchAssignments(sipVehicles, feed);
+
+  const statements: D1PreparedStatement[] = [];
+  for (const m of mismatches) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO vehicle_swap_candidates
+             (feed_id, physical_id, mismatch_count, agree_count, first_seen_ms, last_seen_ms, promoted)
+           VALUES (?, ?, 1, 0, ?, ?, 0)
+           ON CONFLICT(feed_id, physical_id) DO UPDATE SET
+             mismatch_count = mismatch_count + 1, last_seen_ms = excluded.last_seen_ms`,
+        )
+        .bind(m.feedId, m.physicalId, nowMs, nowMs),
+    );
+  }
+  for (const physicalId of agreements) {
+    statements.push(
+      db
+        .prepare(
+          `UPDATE vehicle_swap_candidates SET agree_count = agree_count + 1
+           WHERE physical_id = ? AND promoted = 0`,
+        )
+        .bind(physicalId),
+    );
+  }
+  for (let i = 0; i < statements.length; i += D1_BATCH_CHUNK) {
+    await db.batch(statements.slice(i, i + D1_BATCH_CHUNK));
+  }
+
+  const activeRows =
+    (
+      await db
+        .prepare(
+          `SELECT feed_id AS feedId, physical_id AS physicalId, pair_key AS pairKey
+           FROM vehicle_id_corrections WHERE active = 1`,
+        )
+        .all<DynamicCorrectionRow>()
+    ).results ?? [];
+  const activeFeedIds = new Set(activeRows.map((r) => String(r.feedId)));
+  const activePhysicalIds = new Set(activeRows.map((r) => String(r.physicalId)));
+  const activePairKeys = new Set(activeRows.map((r) => String(r.pairKey)));
+
+  // Dezaktywacja par bez świeżych niezgodności (np. zajezdnia zamieniła nadajniki z powrotem).
+  for (const pairKey of [...activePairKeys]) {
+    const [a, b] = pairKey.split("|");
+    const seen =
+      (
+        await db
+          .prepare(
+            `SELECT MAX(last_seen_ms) AS lastSeenMs FROM vehicle_swap_candidates
+             WHERE (feed_id = ? AND physical_id = ?) OR (feed_id = ? AND physical_id = ?)`,
+          )
+          .bind(a, b, b, a)
+          .first<{ lastSeenMs: number | null }>()
+      )?.lastSeenMs ?? null;
+    if (seen === null || nowMs - seen > DYNAMIC_PAIR_STALE_MS) {
+      await db
+        .prepare(
+          `UPDATE vehicle_id_corrections SET active = 0, updated_ms = ?
+           WHERE pair_key = ? AND active = 1`,
+        )
+        .bind(nowMs, pairKey)
+        .run();
+      activeFeedIds.delete(a);
+      activeFeedIds.delete(b);
+      activePhysicalIds.delete(a);
+      activePhysicalIds.delete(b);
+      activePairKeys.delete(pairKey);
+      console.log(
+        `sip: dezaktywowano auto-korektę pary ${pairKey} (brak niezgodności od ${
+          seen ? new Date(seen).toISOString() : "brak danych kandydatów"
+        })`,
+      );
+    }
+  }
+
+  // Promocje: trwałe niezgodności bez kolizji ze statyczną mapą i aktywnymi parami.
+  const staticFeedIds = new Set(Object.keys(VEHICLE_ID_CORRECTIONS));
+  const staticPhysicalIds = new Set(Object.values(VEHICLE_ID_CORRECTIONS));
+  const candidates =
+    (
+      await db
+        .prepare(
+          `SELECT feed_id AS feedId, physical_id AS physicalId,
+                  mismatch_count AS mismatchCount, agree_count AS agreeCount,
+                  first_seen_ms AS firstSeenMs, last_seen_ms AS lastSeenMs
+           FROM vehicle_swap_candidates
+           WHERE promoted = 0 AND mismatch_count >= ? ORDER BY mismatch_count DESC LIMIT 20`,
+        )
+        .bind(PROMOTION_MIN_MISMATCHES)
+        .all<SwapCandidateRow>()
+    ).results ?? [];
+  let promotedCount = 0;
+  for (const candidate of candidates) {
+    const feedId = String(candidate.feedId);
+    const physicalId = String(candidate.physicalId);
+    if (
+      staticFeedIds.has(feedId) ||
+      staticFeedIds.has(physicalId) ||
+      staticPhysicalIds.has(feedId) ||
+      staticPhysicalIds.has(physicalId)
+    ) {
+      continue;
+    }
+    if (
+      !shouldPromote(
+        {
+          mismatchCount: Number(candidate.mismatchCount),
+          agreeCount: Number(candidate.agreeCount),
+          firstSeenMs: Number(candidate.firstSeenMs),
+          lastSeenMs: Number(candidate.lastSeenMs),
+        },
+        feedId,
+        physicalId,
+        activeFeedIds,
+        activePhysicalIds,
+        activePairKeys.size,
+      )
+    ) {
+      continue;
+    }
+    const pairKey = pairKeyFor(feedId, physicalId);
+    const upsert = (feed: string, physical: string) =>
+      db
+        .prepare(
+          `INSERT INTO vehicle_id_corrections (feed_id, physical_id, pair_key, active, created_ms, updated_ms)
+           VALUES (?, ?, ?, 1, ?, ?)
+           ON CONFLICT(feed_id) DO UPDATE SET
+             physical_id = excluded.physical_id, pair_key = excluded.pair_key,
+             active = 1, updated_ms = excluded.updated_ms`,
+        )
+        .bind(feed, physical, pairKey, nowMs, nowMs);
+    await db.batch([
+      upsert(feedId, physicalId),
+      upsert(physicalId, feedId),
+      db
+        .prepare(
+          `UPDATE vehicle_swap_candidates SET promoted = 1
+           WHERE (feed_id = ? AND physical_id = ?) OR (feed_id = ? AND physical_id = ?)`,
+        )
+        .bind(feedId, physicalId, physicalId, feedId),
+    ]);
+    activeFeedIds.add(feedId);
+    activeFeedIds.add(physicalId);
+    activePhysicalIds.add(feedId);
+    activePhysicalIds.add(physicalId);
+    activePairKeys.add(pairKey);
+    promotedCount++;
+    console.log(
+      `sip: AUTO-KOREKTA numerów ${feedId}<->${physicalId} (niezgodności: ${candidate.mismatchCount}, zgodności: ${candidate.agreeCount})`,
+    );
+  }
+  if (mismatches.length || agreements.length) {
+    console.log(
+      `sip: pojazdów SIP ${sipVehicles.length}, niezgodności ${mismatches.length}, zgodności ${agreements.length}${
+        promotedCount ? `, promocji ${promotedCount}` : ""
+      }`,
+    );
+  }
+}
+
+/** Aktywne auto-korekty dla frontendu (mapa strict statyczna ma pierwszeństwo po jego stronie). */
+async function vehicleCorrectionsResponse(db: D1Database): Promise<Response> {
+  const map = await loadDynamicCorrections(db);
+  return Response.json(map, {
+    headers: { ...CORS_HEADERS, "Cache-Control": "public, max-age=300" },
+  });
+}
+
+/** Diagnostyka SIP: ostatnie sondy endpointów, kandydaci na pary i aktywne auto-korekty. */
+async function mybusStatusResponse(db: D1Database): Promise<Response> {
+  await ensureSipSchema(db);
+  const probes =
+    (
+      await db
+        .prepare(
+          `SELECT probed_ms AS probedMs, url, status, parsed_count AS parsedCount, sample
+           FROM sip_probe_log ORDER BY probed_ms DESC LIMIT 10`,
+        )
+        .all()
+    ).results ?? [];
+  const candidates =
+    (
+      await db
+        .prepare(
+          `SELECT feed_id AS feedId, physical_id AS physicalId,
+                  mismatch_count AS mismatchCount, agree_count AS agreeCount,
+                  first_seen_ms AS firstSeenMs, last_seen_ms AS lastSeenMs, promoted
+           FROM vehicle_swap_candidates ORDER BY mismatch_count DESC LIMIT 20`,
+        )
+        .all()
+    ).results ?? [];
+  const active =
+    (
+      await db
+        .prepare(
+          `SELECT feed_id AS feedId, physical_id AS physicalId, pair_key AS pairKey,
+                  created_ms AS createdMs, updated_ms AS updatedMs
+           FROM vehicle_id_corrections WHERE active = 1 ORDER BY pair_key`,
+        )
+        .all()
+    ).results ?? [];
+  return Response.json(
+    { ok: true, lastPollMs: lastSipPollMs, probes, candidates, activeCorrections: active },
+    { headers: CORS_HEADERS },
+  );
 }
 /** Maksymalna liczba rekordów w jednej odpowiedzi API (frontend i tak filtruje po dniach). */
 const MAX_ROWS_PER_RESPONSE = 20_000;
@@ -179,6 +660,11 @@ interface Env {
    * nim zapisywać tras, a odtworzenie historii nie wymagało klucza planisty.
    */
   HISTORY_REBUILD_KEY?: string;
+  /**
+   * Opcjonalny bezpośredni URL listy pojazdów SIP/myBus (cross-check numeracji).
+   * Bez niego Worker odkrywa endpointy z aplikacji webowej SIP (strona główna + jej skrypty).
+   */
+  MYBUS_VEHICLES_URL?: string;
 }
 
 /** Surowy wpis z `positions` — pole `vehicle.id`, nie płaskie `vehicleId`. */
@@ -1193,6 +1679,11 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   if (list.length === 0) return { saved: 0, parsed: allPositions.length };
   await ensureSchema(db);
   await ensurePositionSchema(db);
+  // Korekty numerów: statyczna mapa (zweryfikowana ręcznie) ma pierwszeństwo
+  // przed auto-korektami z cross-checka SIP/myBus.
+  const dynamicCorrections = await loadDynamicCorrections(db);
+  const effectiveCorrections = { ...dynamicCorrections, ...VEHICLE_ID_CORRECTIONS };
+  const inverseCorrections = invertCorrectionMap(effectiveCorrections);
   const rtEvidence = await fetchGtfsRtEvidence();
   const tripIds = new Map<string, string>();
   for (const pos of list) {
@@ -1201,18 +1692,28 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
     const feedVehicleId = String(pos.vehicle?.id ?? "").trim();
     const evidence = rtEvidence.get(feedVehicleId);
     if (isCurrentRtEvidence(evidence, pos, nowMs))
-      tripIds.set(correctVehicleId(feedVehicleId), evidence!.tripId);
+      tripIds.set(correctWithMap(effectiveCorrections, feedVehicleId), evidence!.tripId);
   }
   // Korekta zamienionych nadajników: od tego miejsca `pos.vehicle.id` jest
   // numerem fizycznego wozu, więc zapisy D1 i `raw_json` (odtwarzanie historii
   // czyta numer wozu z JSON-a) są zgodne z mapą na żywo frontendu.
   const correctedList = list.map((pos) => {
     const feedVehicleId = String(pos.vehicle?.id ?? "").trim();
-    const vehicleId = correctVehicleId(feedVehicleId);
+    const vehicleId = correctWithMap(effectiveCorrections, feedVehicleId);
     return vehicleId === feedVehicleId
       ? pos
       : { ...pos, vehicle: { ...pos.vehicle, id: vehicleId } };
   });
+  // Cross-check numeracji z SIP/myBus co ~5 minut, na SUROWYCH id z feedu
+  // (przed korektą). Osobny try/catch: awaria sondy SIP nie zatrzymuje historii.
+  if (new Date(nowMs).getUTCMinutes() % 5 === 0 && nowMs - lastSipPollMs >= 4 * 60_000) {
+    lastSipPollMs = nowMs;
+    try {
+      await runMybusCrossCheck(db, env, list, nowMs);
+    } catch (error) {
+      console.error("sip: cross-check numeracji nie powiódł się", error);
+    }
+  }
   const { dateId, hour } = formatWarsawDateId(nowMs);
   const cutoffDateId = shiftDateId(dateId, -(MAX_HISTORY_DAYS - 1));
   const rawJsonCutoffDateId = shiftDateId(dateId, -(RAW_JSON_RETENTION_DAYS - 1));
@@ -1255,9 +1756,9 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   const tripBatch: D1PreparedStatement[] = [];
   for (const pos of correctedList) {
     const vehicleId = String(pos.vehicle?.id ?? "").trim();
-    // Numer z feedu dla kluczy GTFS-RT: mapa korekty jest symetryczną zamianą
-    // pary numerów, więc jej ponowne zastosowanie odtwarza numer źródłowy.
-    const feedVehicleId = correctVehicleId(vehicleId);
+    // Numer z feedu dla kluczy GTFS-RT: odwrotność efektywnej mapy korekty
+    // (mapa jest symetryczną zamianą par numerów, więc odwracanie jest ścisłe).
+    const feedVehicleId = inverseCorrections[vehicleId] ?? vehicleId;
     const line = String(pos.routeName ?? "").trim();
     if (!vehicleId) continue;
 
@@ -2510,6 +3011,18 @@ export default {
     }
     if (request.method === "GET" && url.pathname.startsWith("/api/history/gtfs/"))
       return archiveResponse(url, env).catch(() => jsonError(503, "Archiwum niedostępne"));
+    if (request.method === "GET" && url.pathname === "/api/vehicle-corrections") {
+      const db = getDb(env);
+      if (!db) return Response.json({}, { headers: CORS_HEADERS });
+      return vehicleCorrectionsResponse(db).catch(() =>
+        Response.json({}, { headers: CORS_HEADERS }),
+      );
+    }
+    if (request.method === "GET" && url.pathname === "/api/mybus-status") {
+      const db = getDb(env);
+      if (!db) return jsonError(503, "D1 unavailable");
+      return mybusStatusResponse(db).catch(() => jsonError(503, "D1 unavailable"));
+    }
     if (url.pathname.startsWith("/api/history/release/")) return releaseClaim(request, env, url);
 
     if (request.method === "OPTIONS" && url.pathname.startsWith("/api/history")) {
