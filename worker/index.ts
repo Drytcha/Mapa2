@@ -83,15 +83,22 @@ const MAX_HISTORY_DAYS = 30;
  */
 const RAW_JSON_RETENTION_DAYS = 7;
 /**
- * Zamienione nadajniki GPS wozów #26 i #414 (identyczna korekta jak frontend
- * — `VEHICLE_ID_CORRECTIONS` w `src/lib/engine/fleetOperators.ts`; Worker nie
- * importuje modułów Reacta, więc mapa jest tu zduplikowana): feed raportuje
- * fizycznego eCitaro FC #26 jako „414", a fizyczne Citaro G #414 jako „26".
+ * Zamienione nadajniki GPS wozów #26/#414 oraz #27/#352 (identyczna korekta
+ * jak frontend — `VEHICLE_ID_CORRECTIONS` w `src/lib/engine/fleetOperators.ts`;
+ * Worker nie importuje modułów Reacta, więc mapa jest tu zduplikowana): feed
+ * raportuje fizycznego eCitaro FC #26 jako „414", fizyczne Citaro G #414 jako
+ * „26", a fizycznego ŚKA #352 (brygada 20-01) jako „27" (prawdziwa #27 stoi
+ * w bazie i nie wyjeżdża).
  * Kolektor zamienia numery przy zapisie, żeby historia D1 pokazywała te same
  * numery fizyczne co mapa na żywo. Klucze dowodu GTFS-RT (`rtEvidence`)
  * nadal używają numerów z feedu. Usunąć wpis po naprawie w zajezdni.
  */
-const VEHICLE_ID_CORRECTIONS: Record<string, string> = { "414": "26", "26": "414" };
+const VEHICLE_ID_CORRECTIONS: Record<string, string> = {
+  "414": "26",
+  "26": "414",
+  "27": "352",
+  "352": "27",
+};
 function correctVehicleId(vehicleId: string): string {
   const clean = String(vehicleId ?? "").trim();
   return VEHICLE_ID_CORRECTIONS[clean] ?? clean;

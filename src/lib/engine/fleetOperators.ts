@@ -11,13 +11,17 @@ export const OPERATOR_NAMES: Record<WalbrzychOperatorKey, string> = {
 export type OperatorOverrides = Map<string, WalbrzychOperatorKey>;
 
 /**
- * Korekta numerów taborowych raportowanych przez feed (zgłoszenie 2026-12-29):
- * nadajniki GPS wozów #26 (MZUK, Mercedes-Benz eCitaro Fuel Cell) i #414
- * (ŚKA, Mercedes-Benz O530G C2) są ze sobą zamienione w źródle
- * (zbiorkom.live / GTFS-RT raportuje każdy z nich numerem tego drugiego) —
- * w efekcie „414" jeździ na linii 30 (brygada 30-02, kursówka MZUK), a „26"
- * na linii C. Bez korekty aplikacja pokazuje zamienione numery wszędzie,
- * bo wszystkie widoki korzystają z tego samego strumienia floty.
+ * Korekta numerów taborowych raportowanych przez feed (zgłoszenia 2026-12-29):
+ * nadajniki GPS dwóch par wozów są ze sobą zamienione w źródle
+ * (zbiorkom.live / GTFS-RT raportuje każdy z nich numerem tego drugiego):
+ *  - #26 (MZUK, Mercedes-Benz eCitaro Fuel Cell) ↔ #414 (ŚKA, Mercedes-Benz
+ *    O530G C2): „414" jeździ na linii 30 (brygada 30-02, kursówka MZUK),
+ *    a „26" na linii C;
+ *  - #27 (MZUK eCitaro, aktualnie nie wyjeżdża z bazy) ↔ #352 (ŚKA, Solaris
+ *    Urbino 12): nadajnik „27" jeździ w fizycznym #352 na brygadzie 20-01 (ŚKA),
+ *    a fizyczna #27 stoi w bazie, więc feed nie raportuje dla niej kursów.
+ * Bez korekty aplikacja pokazuje zamienione numery wszędzie, bo wszystkie
+ * widoki korzystają z tego samego strumienia floty.
  *
  * Korekta działa przy ingestii (pętla pozycji w `gtfsRt.ts` oraz kolektor
  * Workera — tam identyczna mapa, bo Worker nie importuje modułów Reacta),
@@ -25,14 +29,16 @@ export type OperatorOverrides = Map<string, WalbrzychOperatorKey>;
  * wozu. Klucze map GTFS-RT nadal używają numerów z feedu — tam korekta
  * celowo nie dotyka dopasowania po kursie.
  *
- * Wpis usunąć, gdy zajezdnia zamieni nadajniki z powrotem (objaw zamiany:
+ * Wpis usunąć, gdy zajezdnia zamieni nadajniki z powrotem (objawy zamiany:
  * pojazd „414" na linii 30 z nierealnym opóźnieniem −54 min i prognozami
- * przystanków sprzed godziny). Mapa jest jawna i celowo krótka: to korekta
- * danych źródłowych, nie mechanizm ogólny.
+ * przystanków sprzed godziny; „27" MZUK na brygadzie 20-01 ŚKA). Mapa jest
+ * jawna i celowo krótka: to korekta danych źródłowych, nie mechanizm ogólny.
  */
 export const VEHICLE_ID_CORRECTIONS: Readonly<Record<string, string>> = {
   "414": "26",
   "26": "414",
+  "27": "352",
+  "352": "27",
 };
 
 /** Numer fizycznego wozu dla numeru raportowanego przez feed. */

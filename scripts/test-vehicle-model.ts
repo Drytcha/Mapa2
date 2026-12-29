@@ -88,6 +88,20 @@ assert.equal(inferVehicleModel(correctVehicleId("26")), "Mercedes-Benz O530G C2"
 assert.equal(classifyVehicleNumber(correctVehicleId("414")), "mzuk");
 assert.equal(classifyVehicleNumber(correctVehicleId("26")), "ska");
 
+// Druga zamieniona para (2026-12-29): fizyczna #27 (MZUK eCitaro) nie
+// wyjeżdża z bazy, a jej nadajnik jeździ w ŚKA #352 na brygadzie 20-01 —
+// bez korekty aplikacja pokazywałaby „27" (MZUK) na kursówce ŚKA.
+assert.equal(correctVehicleId("27"), "352", "nadajnik 27 jedzie w fizycznym wozie 352");
+assert.equal(correctVehicleId("352"), "27", "nadajnik 352 siedzi w fizycznej 27 w bazie");
+assert.equal(
+  inferVehicleModel(correctVehicleId("27")),
+  "Solaris Urbino 12",
+  "fizyczny #352 to Solaris, nie eCitaro z nadajnika",
+);
+assert.equal(inferVehicleModel(correctVehicleId("352")), "Mercedes-Benz eCitaro Fuel Cell");
+assert.equal(classifyVehicleNumber(correctVehicleId("27")), "ska");
+assert.equal(classifyVehicleNumber(correctVehicleId("352")), "mzuk");
+
 console.log(
-  "OK: model wozu z numeru taborowego, priorytet feedu, wyjątki tabeli floty i korekta zamienionych nadajników 26/414",
+  "OK: model wozu z numeru taborowego, priorytet feedu, wyjątki tabeli floty i korekty zamienionych nadajników 26/414 oraz 27/352",
 );
