@@ -427,6 +427,16 @@ for (const [configured, staticPages, expected] of [
 assert.equal(resolveHistoryApiBase("", true, "mapa2.xdrytcha.workers.dev"), "/api/history");
 assert.equal(resolveHistoryApiBase("off", true, "mapa2.xdrytcha.workers.dev"), null);
 assert.equal(resolveHistoryApiBase("", true, "drytcha.github.io"), null);
+assert.equal(
+  resolveHistoryApiBase("self", false, "mapa.twojadomena.pl"),
+  "/api/history",
+  "build Workera na własnej domenie: API z tego samego originu",
+);
+assert.equal(
+  resolveHistoryApiBase("", false, "mapa.twojadomena.pl"),
+  "/api/history",
+  "brak konfiguracji w buildzie z backendem też trafia w ten sam origin",
+);
 assert.match(
   historyStore,
   /fetchHistoryPage\(`\$\{base\}\/\$\{endpoint\}\?\$\{query\}`/,

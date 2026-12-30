@@ -2,6 +2,15 @@ name = "mapa2"
 main = "worker/index.ts"
 compatibility_date = "2026-01-01"
 
+# Własna domena: po zakupie domeny i dodaniu jej jako strefy w tym samym
+# koncie Cloudflare odkomentuj routes poniżej (apex + www). `wrangler deploy`
+# (CI robi to po pushu na main) sam utworzy rekordy DNS i certyfikat SSL;
+# adres *.workers.dev działa dalej równolegle. Szczegóły: README, „Własna domena".
+#routes = [
+#  { pattern = "twojadomena.pl", custom_domain = true },
+#  { pattern = "www.twojadomena.pl", custom_domain = true },
+#]
+
 # Co minutę zbiera GPS; dodatkowo co poniedziałek o 03:00 UTC globalnie
 # unieważnia sesje służbowe (konta D1 pozostają bez zmian).
 # Przy aktywnych pojazdach także zapisy pozycji obciążają D1: monitoruj limity.
