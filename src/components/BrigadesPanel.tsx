@@ -47,6 +47,14 @@ import {
   writeStorageText,
 } from "@/lib/core/time";
 import { onRuntimeEvent, subscribeSharedClock, useSharedClock } from "@/lib/core/runtimeHub";
+import {
+  normalizeOverrideDateKey,
+  pushBrigadeOperatorOverrideRemovalToServer,
+  pushBrigadeOperatorOverrideToServer,
+  removeBrigadeOperatorOverride,
+  resolveBrigadeOperatorOverride,
+  setBrigadeOperatorOverride,
+} from "@/lib/engine/brigadeOperatorOverrides";
 import { dedupeLines, isPlannerOnlyLine } from "@/lib/core/text";
 import {
   DEPOTS,
@@ -276,6 +284,9 @@ export default function BrigadesPanel({
   // pozycją listy.
   const pendingBrigadeRef = useRef(pendingBrigade);
   pendingBrigadeRef.current = pendingBrigade;
+  // Przeładowanie katalogu z zachowaniem otwartej brygady (np. po zmianie
+  // jej firmy w szczegółach) — `applyResult` przywraca wybór z tego refa.
+  const restoreSelectionRef = useRef<string | null>(null);
   const [missingBrigade, setMissingBrigade] = useState<string | null>(null);
   // Katalog z preloadu kursówek pasuje do widoku startowego tylko dla
   // listy „wszystkie linie” (planista zawsze ładuje `all`, pasażer — gdy nie
@@ -497,7 +508,11 @@ export default function BrigadesPanel({
               (!isPlannerOnlyLine(item.primaryLine) ||
                 item.lineIds.some((line) => !isPlannerOnlyLine(line))),
           );
-      if (firstVisible && !pendingBrigadeRef.current) {
+      const restoreId = restoreSelectionRef.current;
+      restoreSelectionRef.current = null;
+      if (restoreId && data.items.some((item) => item.blockId === restoreId)) {
+        setSelectedBlockId(restoreId);
+      } else if (firstVisible && !pendingBrigadeRef.current) {
         setSelectedBlockId(firstVisible.blockId);
       }
     };
@@ -525,9 +540,11 @@ export default function BrigadesPanel({
     setMissingBrigade(null);
     setResult(null);
     setResultKey("");
-    setSelectedBlockId(null);
+    if (!restoreSelectionRef.current) {
+      setSelectedBlockId(null);
+      setMobileView("list");
+    }
     setDetail(null);
-    setMobileView("list");
     setListLimit(100);
     loadBrigades(routes, showTechnicalNotes ? "all" : lineId, dateId)
       .then((data) => {
@@ -535,6 +552,7 @@ export default function BrigadesPanel({
       })
       .catch((cause) => {
         if (!cancelled) {
+          restoreSelectionRef.current = null;
           setError(
             cause instanceof Error ? cause.message : "Nie udało się wczytać katalogu brygad.",
           );
@@ -860,6 +878,31 @@ export default function BrigadesPanel({
     } finally {
       setLoadingTripId(null);
     }
+  };
+
+  /**
+   * Zmiana firmy otwartej brygady jednym kliknięciem (kontrolka w nagłówku
+   * szczegółów): zapisuje oznaczenie od dnia panelu — lokalnie od razu
+   * i na serwerze (po zalogowaniu jako planista) — a potem przeładowuje
+   * katalog z zachowaniem wyboru, żeby badge, liczenie i CSV się zgadzały.
+   */
+  const applyDutyOperatorOverride = async (value: string) => {
+    if (!selected || selected.unassigned) return;
+    const dateKey = normalizeOverrideDateKey(dateId);
+    if (!dateKey) return;
+    restoreSelectionRef.current = selectedBlockId;
+    if (value === "ska" || value === "mzuk") {
+      setBrigadeOperatorOverride(selected.number, value, dateKey);
+      void pushBrigadeOperatorOverrideToServer({
+        brigade: selected.number,
+        fromDate: dateKey,
+        operator: value,
+      });
+    } else {
+      removeBrigadeOperatorOverride(selected.number, dateKey);
+      void pushBrigadeOperatorOverrideRemovalToServer(selected.number, dateKey);
+    }
+    setReload((v) => v + 1);
   };
 
   const handlePreviewShapeOnMap = async (item: BrigadeItem, unique = false) => {
@@ -1811,6 +1854,22 @@ export default function BrigadesPanel({
                     </span>
                   )}
                   <div className="ml-auto flex min-w-0 flex-wrap items-center gap-1 max-[420px]:ml-0 max-[420px]:w-full">
+                    {!selected.unassigned && (
+                      <label className="flex ctl-h-6 items-center gap-1 text-mini font-bold text-ink-soft">
+                        Firma
+                        <select
+                          value={resolveBrigadeOperatorOverride(selected.number, dateId) ?? "auto"}
+                          onChange={(event) => void applyDutyOperatorOverride(event.target.value)}
+                          aria-label={`Firma brygady ${displayDuty(selected.number)} od wybranego dnia panelu`}
+                          title="Zmiana od wybranego dnia panelu; zapisywana lokalnie i (po zalogowaniu jako planista) współdzielona ze wszystkimi"
+                          className="ctl-h-6 rounded-md border border-line bg-raised px-1.5 text-mini font-bold text-ink outline-none focus-within:border-brand/60"
+                        >
+                          <option value="auto">Automat</option>
+                          <option value="ska">ŚKA</option>
+                          <option value="mzuk">MZUK</option>
+                        </select>
+                      </label>
+                    )}
                     {vehicleFor(selected) && (
                       <button
                         type="button"
