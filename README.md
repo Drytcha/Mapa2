@@ -423,6 +423,31 @@ Workera przy każdym pushu na `main`. Bez sekretów pipeline tylko testuje.
 Sprawdź, czy krok Deploy faktycznie się wykonał, a następnie sprawdź
 `/api/history/health`: `dbConfigured: true` i rosnący `count`.
 
+### Własna domena
+
+Worker serwuje aplikację i API z jednego originu, więc własna domena to
+dopisanie jej jako custom domain w `wrangler.toml` (zakomentowany szablon
+jest u góry pliku):
+
+```toml
+routes = [
+  { pattern = "twojadomena.pl", custom_domain = true },
+  { pattern = "www.twojadomena.pl", custom_domain = true },
+]
+```
+
+Warunek: strefa DNS domeny musi być w tym samym koncie Cloudflare co Worker.
+Najprościej kupić domenę przez Cloudflare Registrar (strefa powstaje sama);
+przy rejestratorze zewnętrznym dodaj strefę w panelu Cloudflare i przepisz
+jej nameserwery u rejestratora. Po `wrangler deploy` (CI po pushu na `main`)
+Cloudflare sam tworzy rekordy DNS i certyfikat SSL dla obu hostów — nie ma
+serwera do stawiania. Adres `*.workers.dev` działa nadal równolegle.
+
+Build Workera ustawia API na `self` (`VITE_HISTORY_API_URL=self`), więc
+logowanie, historia, oznaczenia brygad i korekty numerów działają pod
+własną domeną bez zmian w kodzie (ten sam origin). Frontend na GitHub Pages
+może potem wskazywać własną domenę zmienną `WORKERS_ORIGIN` (sekcja niżej).
+
 ### Konta służbowe i cotygodniowe wylogowanie
 
 Worker nie tworzy wbudowanych kont startowych ani nie ma lokalnego fallbacku
