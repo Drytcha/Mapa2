@@ -44,8 +44,10 @@ import {
 } from "./mybusCrosscheck";
 import {
   formatBrigadeSlashCode,
+  isOverrideScope,
   normalizeOverrideDateKey,
   parseOverrideInput,
+  type BrigadeOverrideScope,
 } from "./brigadeOverrides";
 import { historyRouteSql, isExcludedHistoryRoute } from "../src/lib/core/historyRoutes";
 import {
@@ -562,39 +564,79 @@ async function ensureBrigadeOverridesSchema(db: D1Database): Promise<void> {
       `CREATE TABLE IF NOT EXISTS brigade_operator_overrides (
          brigade_code TEXT NOT NULL,
          from_date TEXT NOT NULL,
+         day_type TEXT NOT NULL DEFAULT 'all' CHECK (day_type IN ('all', 'RS', 'SO', 'NS')),
          operator TEXT NOT NULL CHECK (operator IN ('ska', 'mzuk')),
          updated_ms INTEGER NOT NULL,
          updated_by TEXT NOT NULL DEFAULT '',
-         PRIMARY KEY (brigade_code, from_date)
+         PRIMARY KEY (brigade_code, from_date, day_type)
        )`,
     )
     .run();
+  // Migracja tabeli sprzed zakresów dni (PK bez day_type): przepisujemy ją
+  // raz na nowy kształt z day_type='all' — dotychczasowe oznaczenia działały
+  // dla wszystkich dni i ta semantyka zostaje zachowana.
+  const schemaRow =
+    (
+      await db
+        .prepare(
+          `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'brigade_operator_overrides'`,
+        )
+        .first<{ sql: string | null }>()
+    )?.sql ?? "";
+  const needsRebuild =
+    !schemaRow.includes("day_type") ||
+    !/PRIMARY KEY\s*\(\s*brigade_code\s*,\s*from_date\s*,\s*day_type\s*\)/i.test(schemaRow);
+  if (needsRebuild) {
+    await db.batch([
+      db.prepare(
+        `CREATE TABLE IF NOT EXISTS brigade_operator_overrides_new (
+           brigade_code TEXT NOT NULL,
+           from_date TEXT NOT NULL,
+           day_type TEXT NOT NULL DEFAULT 'all' CHECK (day_type IN ('all', 'RS', 'SO', 'NS')),
+           operator TEXT NOT NULL CHECK (operator IN ('ska', 'mzuk')),
+           updated_ms INTEGER NOT NULL,
+           updated_by TEXT NOT NULL DEFAULT '',
+           PRIMARY KEY (brigade_code, from_date, day_type)
+         )`,
+      ),
+      db.prepare(
+        `INSERT OR IGNORE INTO brigade_operator_overrides_new
+           (brigade_code, from_date, day_type, operator, updated_ms, updated_by)
+         SELECT brigade_code, from_date, 'all', operator, updated_ms, updated_by
+         FROM brigade_operator_overrides`,
+      ),
+      db.prepare(`DROP TABLE brigade_operator_overrides`),
+      db.prepare(`ALTER TABLE brigade_operator_overrides_new RENAME TO brigade_operator_overrides`),
+    ]);
+  }
   brigadeOverridesSchemaReady = true;
 }
 
 interface BrigadeOverrideRow {
   brigade: string;
   fromDate: string;
+  dayType: string;
   operator: string;
 }
 
 /** Wszystkie oznaczenia (do GET i odpowiedzi po zapisie), posortowane po kodzie i dacie. */
 async function loadBrigadeOperatorOverrides(
   db: D1Database,
-): Promise<Array<{ brigade: string; fromDate: string; operator: string }>> {
+): Promise<Array<{ brigade: string; fromDate: string; dayType: string; operator: string }>> {
   await ensureBrigadeOverridesSchema(db);
   const rows =
     (
       await db
         .prepare(
-          `SELECT brigade_code AS brigade, from_date AS fromDate, operator
-           FROM brigade_operator_overrides ORDER BY brigade_code, from_date`,
+          `SELECT brigade_code AS brigade, from_date AS fromDate, day_type AS dayType, operator
+           FROM brigade_operator_overrides ORDER BY brigade_code, from_date, day_type`,
         )
         .all<BrigadeOverrideRow>()
     ).results ?? [];
   return rows.map((row) => ({
     brigade: String(row.brigade),
     fromDate: String(row.fromDate),
+    dayType: String(row.dayType ?? "all"),
     operator: String(row.operator),
   }));
 }
@@ -634,14 +676,21 @@ async function brigadeOverrideWrite(request: Request, env: Env): Promise<Respons
     }
     await db
       .prepare(
-        `INSERT INTO brigade_operator_overrides (brigade_code, from_date, operator, updated_ms, updated_by)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(brigade_code, from_date) DO UPDATE SET
+        `INSERT INTO brigade_operator_overrides (brigade_code, from_date, day_type, operator, updated_ms, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(brigade_code, from_date, day_type) DO UPDATE SET
            operator = excluded.operator,
            updated_ms = excluded.updated_ms,
            updated_by = excluded.updated_by`,
       )
-      .bind(input.brigade, input.fromDate, input.operator, nowMs, String(session.userId ?? ""))
+      .bind(
+        input.brigade,
+        input.fromDate,
+        input.dayType,
+        input.operator,
+        nowMs,
+        String(session.userId ?? ""),
+      )
       .run();
     return Response.json(
       { ok: true, overrides: await loadBrigadeOperatorOverrides(db) },
@@ -651,12 +700,17 @@ async function brigadeOverrideWrite(request: Request, env: Env): Promise<Respons
   const params = new URL(request.url).searchParams;
   const brigade = formatBrigadeSlashCode(params.get("brigade"));
   const fromDate = normalizeOverrideDateKey(params.get("fromDate"));
-  if (!brigade || !fromDate) {
-    return jsonError(400, "Brak parametrów: brigade oraz fromDate (RRRR-MM-DD).");
+  const dayTypeRaw = params.get("dayType");
+  const dayType: BrigadeOverrideScope | null =
+    dayTypeRaw === null ? "all" : isOverrideScope(dayTypeRaw) ? dayTypeRaw : null;
+  if (!brigade || !fromDate || !dayType) {
+    return jsonError(400, "Brak parametrów: brigade, fromDate (RRRR-MM-DD) i dayType.");
   }
   await db
-    .prepare(`DELETE FROM brigade_operator_overrides WHERE brigade_code = ? AND from_date = ?`)
-    .bind(brigade, fromDate)
+    .prepare(
+      `DELETE FROM brigade_operator_overrides WHERE brigade_code = ? AND from_date = ? AND day_type = ?`,
+    )
+    .bind(brigade, fromDate, dayType)
     .run();
   return Response.json(
     { ok: true, overrides: await loadBrigadeOperatorOverrides(db) },

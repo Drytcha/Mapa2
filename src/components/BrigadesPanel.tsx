@@ -48,12 +48,16 @@ import {
 } from "@/lib/core/time";
 import { onRuntimeEvent, subscribeSharedClock, useSharedClock } from "@/lib/core/runtimeHub";
 import {
+  dayTypeForDateKey,
+  dayTypeForServiceId,
   normalizeOverrideDateKey,
   pushBrigadeOperatorOverrideRemovalToServer,
   pushBrigadeOperatorOverrideToServer,
   removeBrigadeOperatorOverride,
   resolveBrigadeOperatorOverride,
   setBrigadeOperatorOverride,
+  type BrigadeDayType,
+  type BrigadeOverrideScope,
 } from "@/lib/engine/brigadeOperatorOverrides";
 import { dedupeLines, isPlannerOnlyLine } from "@/lib/core/text";
 import {
@@ -355,6 +359,13 @@ export default function BrigadesPanel({
   }, [mobileView, selectedBlockId]);
   const [listLimit, setListLimit] = useState(100);
   const [reload, setReload] = useState(0);
+  // Wybrany przez użytkownika zakres dni kontrolki „Firma" w szczegółach
+  // brygady, kluczowany parą (brygada, dzień panelu); bez wyboru domyślnym
+  // zakresem jest typ dnia tej brygady (z sufiksu usługi albo z daty).
+  const [dutyScopeChoice, setDutyScopeChoice] = useState<{
+    key: string;
+    scope: BrigadeOverrideScope;
+  } | null>(null);
   const [historyData, setHistoryData] = useState<{
     dateId: string;
     records: HistoricalTripRecord[];
@@ -880,11 +891,23 @@ export default function BrigadesPanel({
     }
   };
 
+  /** Domyślny zakres dni otwartej brygady: z sufiksu jej usług, ostatecznie z dnia panelu. */
+  const derivedDutyScope: BrigadeDayType =
+    (selected && !selected.unassigned
+      ? selected.serviceIds.map((sid) => dayTypeForServiceId(sid)).find((t) => t !== null)
+      : null) ??
+    dayTypeForDateKey(normalizeOverrideDateKey(dateId)) ??
+    "RS";
+  const dutyScopeKey = `${selectedBlockId ?? ""}|${dateId}`;
+  const dutyScope: BrigadeOverrideScope =
+    dutyScopeChoice?.key === dutyScopeKey ? dutyScopeChoice.scope : derivedDutyScope;
+
   /**
-   * Zmiana firmy otwartej brygady jednym kliknięciem (kontrolka w nagłówku
-   * szczegółów): zapisuje oznaczenie od dnia panelu — lokalnie od razu
-   * i na serwerze (po zalogowaniu jako planista) — a potem przeładowuje
-   * katalog z zachowaniem wyboru, żeby badge, liczenie i CSV się zgadzały.
+   * Zmiana firmy otwartej brygady jednym kliknięciem (kontrolki w nagłówku
+   * szczegółów): zapisuje oznaczenie od dnia panelu dla wybranego zakresu
+   * dni (domyślnie typu dnia tej brygady) — lokalnie od razu i na serwerze
+   * (po zalogowaniu jako planista) — a potem przeładowuje katalog
+   * z zachowaniem wyboru, żeby badge, liczenie i CSV się zgadzały.
    */
   const applyDutyOperatorOverride = async (value: string) => {
     if (!selected || selected.unassigned) return;
@@ -892,15 +915,16 @@ export default function BrigadesPanel({
     if (!dateKey) return;
     restoreSelectionRef.current = selectedBlockId;
     if (value === "ska" || value === "mzuk") {
-      setBrigadeOperatorOverride(selected.number, value, dateKey);
+      setBrigadeOperatorOverride(selected.number, value, dateKey, dutyScope);
       void pushBrigadeOperatorOverrideToServer({
         brigade: selected.number,
         fromDate: dateKey,
         operator: value,
+        dayType: dutyScope,
       });
     } else {
-      removeBrigadeOperatorOverride(selected.number, dateKey);
-      void pushBrigadeOperatorOverrideRemovalToServer(selected.number, dateKey);
+      removeBrigadeOperatorOverride(selected.number, dateKey, dutyScope);
+      void pushBrigadeOperatorOverrideRemovalToServer(selected.number, dateKey, dutyScope);
     }
     setReload((v) => v + 1);
   };
@@ -1858,15 +1882,43 @@ export default function BrigadesPanel({
                       <label className="flex ctl-h-6 items-center gap-1 text-mini font-bold text-ink-soft">
                         Firma
                         <select
-                          value={resolveBrigadeOperatorOverride(selected.number, dateId) ?? "auto"}
+                          value={
+                            resolveBrigadeOperatorOverride(
+                              selected.number,
+                              dateId,
+                              dutyScope === "all" ? derivedDutyScope : dutyScope,
+                            ) ?? "auto"
+                          }
                           onChange={(event) => void applyDutyOperatorOverride(event.target.value)}
                           aria-label={`Firma brygady ${displayDuty(selected.number)} od wybranego dnia panelu`}
-                          title="Zmiana od wybranego dnia panelu; zapisywana lokalnie i (po zalogowaniu jako planista) współdzielona ze wszystkimi"
+                          title="Zmiana od wybranego dnia panelu dla wybranego zakresu dni; zapisywana lokalnie i (po zalogowaniu jako planista) współdzielona ze wszystkimi"
                           className="ctl-h-6 rounded-md border border-line bg-raised px-1.5 text-mini font-bold text-ink outline-none focus-within:border-brand/60"
                         >
                           <option value="auto">Automat</option>
                           <option value="ska">ŚKA</option>
                           <option value="mzuk">MZUK</option>
+                        </select>
+                      </label>
+                    )}
+                    {!selected.unassigned && (
+                      <label className="flex ctl-h-6 items-center gap-1 text-mini font-bold text-ink-soft">
+                        Zakres
+                        <select
+                          value={dutyScope}
+                          onChange={(event) =>
+                            setDutyScopeChoice({
+                              key: dutyScopeKey,
+                              scope: event.target.value as BrigadeOverrideScope,
+                            })
+                          }
+                          aria-label="Zakres dni oznaczenia firmy brygady"
+                          title="Oznaczenie dotyczy tylko dni roboczych, sobót albo niedziel i świąt (domyślnie: typ dnia tej brygady); „Wszystkie dni” obejmuje każdy dzień"
+                          className="ctl-h-6 rounded-md border border-line bg-raised px-1.5 text-mini font-bold text-ink outline-none focus-within:border-brand/60"
+                        >
+                          <option value="RS">Roboczy</option>
+                          <option value="SO">Sobota</option>
+                          <option value="NS">Niedz./święta</option>
+                          <option value="all">Wszystkie dni</option>
                         </select>
                       </label>
                     )}

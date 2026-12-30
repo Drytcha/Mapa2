@@ -9,6 +9,7 @@ import {
   removeBrigadeOperatorOverride,
   setBrigadeOperatorOverride,
   type BrigadeOperatorKey,
+  type BrigadeOverrideScope,
 } from "@/lib/engine/brigadeOperatorOverrides";
 
 interface Props {
@@ -21,6 +22,14 @@ interface Props {
 const OPERATOR_LABELS: Record<BrigadeOperatorKey, string> = {
   mzuk: "MZUK",
   ska: "ŚKA",
+};
+
+/** Etykiety zakresu dni oznaczenia (osobno dla każdego typu dnia usługi). */
+const SCOPE_LABELS: Record<BrigadeOverrideScope, string> = {
+  RS: "dni robocze",
+  SO: "soboty",
+  NS: "niedziele i święta",
+  all: "wszystkie dni",
 };
 
 function dateIdToInputValue(dateId: string): string {
@@ -42,6 +51,7 @@ function dateIdToInputValue(dateId: string): string {
 export default function BrigadeOperatorOverrideEditor({ dateId, brigadeCodes = [] }: Props) {
   const [brigade, setBrigade] = useState("");
   const [operator, setOperator] = useState<BrigadeOperatorKey>("ska");
+  const [scope, setScope] = useState<BrigadeOverrideScope>("all");
   const [fromDate, setFromDate] = useState(() => dateIdToInputValue(dateId));
   const [notice, setNotice] = useState<string | null>(null);
   const [overrides, setOverrides] = useState(listBrigadeOperatorOverrides);
@@ -71,13 +81,19 @@ export default function BrigadeOperatorOverrideEditor({ dateId, brigadeCodes = [
 
   const save = async () => {
     try {
-      setBrigadeOperatorOverride(brigade, operator, fromDate);
+      setBrigadeOperatorOverride(brigade, operator, fromDate, scope);
       const code = formatDutyCode(brigade, "/");
-      const shared = await pushBrigadeOperatorOverrideToServer({ brigade, fromDate, operator });
+      const shared = await pushBrigadeOperatorOverrideToServer({
+        brigade,
+        fromDate,
+        operator,
+        dayType: scope,
+      });
+      const scopeSuffix = scope === "all" ? "" : ` (${SCOPE_LABELS[scope]})`;
       setNotice(
         shared
-          ? `Zapisano i udostępniono wszystkim: brygada ${code} należy do firmy ${OPERATOR_LABELS[operator]} od ${fromDate}.`
-          : `Zapisano w tej przeglądarce: brygada ${code} należy do firmy ${OPERATOR_LABELS[operator]} od ${fromDate}. Aby widzieli to wszyscy, zaloguj się jako planista (Ustawienia) i zapisz ponownie.`,
+          ? `Zapisano i udostępniono wszystkim: brygada ${code} należy do firmy ${OPERATOR_LABELS[operator]} od ${fromDate}${scopeSuffix}.`
+          : `Zapisano w tej przeglądarce: brygada ${code} należy do firmy ${OPERATOR_LABELS[operator]} od ${fromDate}${scopeSuffix}. Aby widzieli to wszyscy, zaloguj się jako planista (Ustawienia) i zapisz ponownie.`,
       );
       setBrigade("");
     } catch (error) {
@@ -85,9 +101,17 @@ export default function BrigadeOperatorOverrideEditor({ dateId, brigadeCodes = [
     }
   };
 
-  const remove = async (entryBrigade: string, entryFromDate: string) => {
-    removeBrigadeOperatorOverride(entryBrigade, entryFromDate);
-    const shared = await pushBrigadeOperatorOverrideRemovalToServer(entryBrigade, entryFromDate);
+  const remove = async (
+    entryBrigade: string,
+    entryFromDate: string,
+    entryScope: BrigadeOverrideScope,
+  ) => {
+    removeBrigadeOperatorOverride(entryBrigade, entryFromDate, entryScope);
+    const shared = await pushBrigadeOperatorOverrideRemovalToServer(
+      entryBrigade,
+      entryFromDate,
+      entryScope,
+    );
     setNotice(
       shared
         ? "Usunięto oznaczenie (także dla wszystkich użytkowników)."
@@ -136,6 +160,18 @@ export default function BrigadeOperatorOverrideEditor({ dateId, brigadeCodes = [
           aria-label="Data obowiązywania od"
           className={inputClass}
         />
+        <select
+          value={scope}
+          onChange={(event) => setScope(event.target.value as BrigadeOverrideScope)}
+          aria-label="Zakres dni oznaczenia"
+          title="Oznaczenie dotyczy tylko dni roboczych, sobót albo niedziel i świąt (albo wszystkich dni)"
+          className={`${inputClass} w-40`}
+        >
+          <option value="all">Wszystkie dni</option>
+          <option value="RS">Dni robocze</option>
+          <option value="SO">Soboty</option>
+          <option value="NS">Niedziele i święta</option>
+        </select>
         <button
           type="button"
           onClick={() => void save()}
@@ -145,10 +181,11 @@ export default function BrigadeOperatorOverrideEditor({ dateId, brigadeCodes = [
         </button>
       </div>
       <p className="mt-1 text-tiny text-mute">
-        Od wybranej daty ta brygada liczy się jako wybrana firma — także w liczeniu i eksporcie CSV
-        (wcześniejsze dni bez zmian). Oznaczenie wygrywa z automatycznym przypisaniem z paczek GTFS
-        i jest współdzielone między użytkownikami (zapis na serwerze wymaga zalogowania jako
-        planista; bez niego działa tylko w tej przeglądarce).
+        Od wybranej daty i dla wybranego zakresu dni ta brygada liczy się jako wybrana firma — także
+        w liczeniu i eksporcie CSV (wcześniejsze dni bez zmian; przy tej samej dacie zakres dni
+        roboczych/sobot/niedziel wygrywa z „wszystkie dni"). Oznaczenie wygrywa z automatycznym
+        przypisaniem z paczek GTFS i jest współdzielone między użytkownikami (zapis na serwerze
+        wymaga zalogowania jako planista; bez niego działa tylko w tej przeglądarce).
       </p>
       {notice && (
         <p role="status" className="mt-1 text-tiny font-semibold text-brand-ink">
@@ -159,17 +196,18 @@ export default function BrigadeOperatorOverrideEditor({ dateId, brigadeCodes = [
         <ul className="mt-1.5 max-h-36 space-y-1 overflow-y-auto">
           {overrides.map((entry) => (
             <li
-              key={`${entry.brigade}|${entry.fromDate}`}
+              key={`${entry.brigade}|${entry.fromDate}|${entry.dayType}`}
               className="flex flex-wrap items-center gap-x-2 text-2sm text-ink-soft"
             >
               <span className="font-bold text-ink">{formatDutyCode(entry.brigade, "/")}</span>
               <span>
                 {OPERATOR_LABELS[entry.operator]} od {entry.fromDate}
+                {entry.dayType !== "all" ? ` (${SCOPE_LABELS[entry.dayType]})` : ""}
               </span>
               <button
                 type="button"
-                onClick={() => void remove(entry.brigade, entry.fromDate)}
-                aria-label={`Usuń oznaczenie brygady ${formatDutyCode(entry.brigade, "/")} od ${entry.fromDate}`}
+                onClick={() => void remove(entry.brigade, entry.fromDate, entry.dayType)}
+                aria-label={`Usuń oznaczenie brygady ${formatDutyCode(entry.brigade, "/")} od ${entry.fromDate} (${SCOPE_LABELS[entry.dayType]})`}
                 className="ctl-h-5 inline-flex items-center justify-center rounded border border-line bg-surface px-1.5 text-tiny font-bold text-mute transition-colors hover:border-red-400/60 hover:text-red-500"
               >
                 Usuń

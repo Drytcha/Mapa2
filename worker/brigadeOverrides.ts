@@ -13,6 +13,13 @@
 
 export type BrigadeOperatorKey = "ska" | "mzuk";
 
+/** Zakres dni oznaczenia: typ dnia usługi albo wszystkie dni (lustro frontendu). */
+export type BrigadeOverrideScope = "all" | "RS" | "SO" | "NS";
+
+export function isOverrideScope(value: unknown): value is BrigadeOverrideScope {
+  return value === "all" || value === "RS" || value === "SO" || value === "NS";
+}
+
 /**
  * Kanoniczny kod brygady w formacie „NN/NN" — lustro `formatDutyCode(.., "/")`
  * z `src/lib/core/text.ts` (w tym gałęzi „clean as-is" bez separatora).
@@ -58,6 +65,7 @@ export interface BrigadeOperatorOverrideInput {
   brigade: string;
   fromDate: string;
   operator: BrigadeOperatorKey;
+  dayType: BrigadeOverrideScope;
 }
 
 /** Walidacja ciała `POST /api/brigade-operator-overrides`. `null` = odrzuć (400). */
@@ -67,5 +75,11 @@ export function parseOverrideInput(body: unknown): BrigadeOperatorOverrideInput 
   const brigade = formatBrigadeSlashCode(record.brigade);
   const fromDate = normalizeOverrideDateKey(record.fromDate);
   if (!brigade || !fromDate || !isBrigadeOperatorKey(record.operator)) return null;
-  return { brigade, fromDate, operator: record.operator };
+  if (record.dayType !== undefined && !isOverrideScope(record.dayType)) return null;
+  return {
+    brigade,
+    fromDate,
+    operator: record.operator,
+    dayType: isOverrideScope(record.dayType) ? record.dayType : "all",
+  };
 }
