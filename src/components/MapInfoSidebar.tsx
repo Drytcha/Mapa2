@@ -57,6 +57,7 @@ import { formatWarsawClock, formatWarsawShortDate } from "@/lib/core/time";
 import { cn } from "@/utils/cn";
 import { LAYERS, layerStyle } from "@/config/ui";
 import { PANEL_ICON_BUTTON } from "./UI";
+import InstallAppHint from "./InstallAppHint";
 import { warsawDayKey } from "@/lib/core/time";
 import {
   describeLinePeriods,
@@ -1817,6 +1818,7 @@ function MapInfoSidebarInner({
                 onOpenStaffLogin={onOpenStaffLogin}
                 onLogoutStaff={onLogoutStaff}
               />
+              <InstallAppHint />
               {(onStepTextScale || onToggleTheme) && (
                 <div className="flex flex-col gap-1 border-b border-line/45 pb-3.5">
                   <h3 className="px-1 text-md font-extrabold text-ink">Wygląd i czytelność</h3>

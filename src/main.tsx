@@ -11,6 +11,7 @@ import { loadRole } from "./lib/stores/rolePreferences";
 import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { registerServiceWorker } from "./app/serviceWorker";
+import "./app/installPrompt";
 import { preloadKursowki, shouldEagerLoadKursowki } from "./lib/kursowkiPreload";
 
 installEmbeddedGtfs();
