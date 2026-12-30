@@ -49,6 +49,11 @@ import {
   parseOverrideInput,
   type BrigadeOverrideScope,
 } from "./brigadeOverrides";
+import {
+  normalizeVehicleNumberInput,
+  parseVehicleNumberOverrideInput,
+  type VehicleNumberOverrideRow,
+} from "./vehicleNumberOverrides";
 import { historyRouteSql, isExcludedHistoryRoute } from "../src/lib/core/historyRoutes";
 import {
   TRIP_OBSERVATIONS_TABLE,
@@ -134,7 +139,8 @@ const VEHICLE_ID_CORRECTIONS: Record<string, string> = {
  * dopisuje ją do aktywnych auto-korekt (`vehicle_id_corrections`).
  * Czysta logika (parsowanie/dopasowanie/promocja): `worker/mybusCrosscheck.ts`.
  * Diagnostyka sond: `GET /api/mybus-status`; aktywne korekty dla frontendu:
- * `GET /api/vehicle-corrections` (statyczna mapa ręczna ma pierwszeństwo).
+ * `GET /api/vehicle-corrections` (auto-korekty SIP + ręczne oznaczenia
+ * planisty, które wygrywają ze statyczną mapą).
  */
 const SIP_BASE = "https://rozklad.walbrzych.eu";
 let sipSchemaReady = false;
@@ -167,6 +173,10 @@ async function ensureSipSchema(db: D1Database): Promise<void> {
     db.prepare(
       `CREATE INDEX IF NOT EXISTS idx_swap_candidates_physical ON vehicle_swap_candidates(physical_id)`,
     ),
+    db.prepare(`CREATE TABLE IF NOT EXISTS vehicle_number_overrides (
+      feed_id TEXT PRIMARY KEY, physical_id TEXT NOT NULL,
+      created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL
+    )`),
   ]);
   sipSchemaReady = true;
 }
@@ -203,6 +213,55 @@ async function loadDynamicCorrections(db: D1Database): Promise<Record<string, st
     console.error("sip: odczyt auto-korekt nie powiódł się", error);
     return {};
   }
+}
+
+interface VehicleNumberOverrideDbRow {
+  feedId: string;
+  physicalId: string;
+  createdMs: number;
+  updatedMs: number;
+}
+
+/**
+ * Ręczne korekty numerów wpisane przez planistę wg myBus (osobna tabela —
+ * dezaktywacja auto-korekt SIP ich nie dotyczy, bo tamte wygasają po 48 h
+ * bez świeżych niezgodności, a ręczne mają działać do odwołania).
+ */
+async function loadVehicleNumberOverrides(db: D1Database): Promise<VehicleNumberOverrideRow[]> {
+  try {
+    await ensureSipSchema(db);
+    const rows =
+      (
+        await db
+          .prepare(
+            `SELECT feed_id AS feedId, physical_id AS physicalId,
+                    created_ms AS createdMs, updated_ms AS updatedMs
+             FROM vehicle_number_overrides`,
+          )
+          .all<VehicleNumberOverrideDbRow>()
+      ).results ?? [];
+    return rows
+      .map((row) => ({
+        feedNumber: String(row.feedId ?? "").trim(),
+        trueNumber: String(row.physicalId ?? "").trim(),
+        createdMs: Number(row.createdMs ?? 0),
+        updatedMs: Number(row.updatedMs ?? 0),
+      }))
+      .filter((row) => row.feedNumber && row.trueNumber && row.feedNumber !== row.trueNumber)
+      .sort((a, b) => a.feedNumber.localeCompare(b.feedNumber, undefined, { numeric: true }));
+  } catch (error) {
+    console.error("sip: odczyt ręcznych korekt numerów nie powiódł się", error);
+    return [];
+  }
+}
+
+/** Ręczne korekty planisty jako mapa feed → prawdziwy numer. */
+async function loadManualVehicleCorrections(db: D1Database): Promise<Record<string, string>> {
+  const map: Record<string, string> = {};
+  for (const row of await loadVehicleNumberOverrides(db)) {
+    map[row.feedNumber] = row.trueNumber;
+  }
+  return map;
 }
 
 function correctWithMap(map: Record<string, string>, vehicleId: string): string {
@@ -484,6 +543,11 @@ async function runMybusCrossCheck(
   // Promocje: trwałe niezgodności bez kolizji ze statyczną mapą i aktywnymi parami.
   const staticFeedIds = new Set(Object.keys(VEHICLE_ID_CORRECTIONS));
   const staticPhysicalIds = new Set(Object.values(VEHICLE_ID_CORRECTIONS));
+  // Ręczne korekty planisty blokują auto-promocję tych numerów (planista
+  // jest źródłem prawdy o numerach z myBus).
+  const manualIds = new Set(
+    (await loadVehicleNumberOverrides(db)).flatMap((row) => [row.feedNumber, row.trueNumber]),
+  );
   const candidates =
     (
       await db
@@ -507,6 +571,9 @@ async function runMybusCrossCheck(
       staticPhysicalIds.has(feedId) ||
       staticPhysicalIds.has(physicalId)
     ) {
+      continue;
+    }
+    if (manualIds.has(feedId) || manualIds.has(physicalId)) {
       continue;
     }
     if (
@@ -734,9 +801,82 @@ async function brigadeOverrideWrite(request: Request, env: Env): Promise<Respons
   );
 }
 
-/** Aktywne auto-korekty dla frontendu (mapa strict statyczna ma pierwszeństwo po jego stronie). */
+/**
+ * Lista ręcznych korekt numerów (feed → prawdziwy numer z myBus) dla edytora
+ * w panelu planisty. Odczyt publiczny jak przy oznaczeniach brygad.
+ */
+async function vehicleNumberOverridesResponse(db: D1Database): Promise<Response> {
+  return Response.json(await loadVehicleNumberOverrides(db), {
+    headers: { ...CORS_HEADERS, "Cache-Control": "public, max-age=60" },
+  });
+}
+
+/**
+ * Zapis/usunięcie ręcznej korekty numeru. Wymaga sesji służbowej
+ * (planista/dyspozytor) — korekta działa potem dla wszystkich użytkowników.
+ * Zwraca pełną listę po zmianie.
+ */
+async function vehicleNumberOverrideWrite(request: Request, env: Env): Promise<Response> {
+  const db = getDb(env);
+  const authDb = getAuthDb(env);
+  if (!db || !authDb) return jsonError(503, "D1 unavailable");
+  const authHeader = request.headers.get("Authorization") ?? "";
+  const token = authHeader.startsWith("Bearer ")
+    ? authHeader.slice(7)
+    : (request.headers.get("x-staff-token") ?? "");
+  const session = token ? await verifyStaffSession(authDb, token) : null;
+  if (!session) {
+    return jsonError(401, "Zapis korekt numerów wymaga zalogowania jako planista/dyspozytor.");
+  }
+  await ensureSipSchema(db);
+  const nowMs = Date.now();
+  const noStore = { ...CORS_HEADERS, "Cache-Control": "no-store" };
+  if (request.method === "POST") {
+    const input = parseVehicleNumberOverrideInput(await request.json().catch(() => null));
+    if (!input) {
+      return jsonError(
+        400,
+        "Nieprawidłowa korekta (numer z feedu i prawdziwy numer z myBus — liczby, różne).",
+      );
+    }
+    await db
+      .prepare(
+        `INSERT INTO vehicle_number_overrides (feed_id, physical_id, created_ms, updated_ms)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(feed_id) DO UPDATE SET
+           physical_id = excluded.physical_id,
+           updated_ms = excluded.updated_ms`,
+      )
+      .bind(input.feedNumber, input.trueNumber, nowMs, nowMs)
+      .run();
+    return Response.json(
+      { ok: true, overrides: await loadVehicleNumberOverrides(db) },
+      { headers: noStore },
+    );
+  }
+  const feedNumber = normalizeVehicleNumberInput(
+    new URL(request.url).searchParams.get("feedNumber"),
+  );
+  if (!feedNumber) {
+    return jsonError(400, "Brak parametru feedNumber.");
+  }
+  await db.prepare(`DELETE FROM vehicle_number_overrides WHERE feed_id = ?`).bind(feedNumber).run();
+  return Response.json(
+    { ok: true, overrides: await loadVehicleNumberOverrides(db) },
+    { headers: noStore },
+  );
+}
+
+/**
+ * Aktywne korekty dla frontendu: auto-korekty SIP (Worker odfiltrował je
+ * przeciw statycznej) + ręczne oznaczenia planisty, które wygrywają ze
+ * statyczną mapą po stronie frontendu.
+ */
 async function vehicleCorrectionsResponse(db: D1Database): Promise<Response> {
-  const map = await loadDynamicCorrections(db);
+  const map = {
+    ...(await loadDynamicCorrections(db)),
+    ...(await loadManualVehicleCorrections(db)),
+  };
   return Response.json(map, {
     headers: { ...CORS_HEADERS, "Cache-Control": "public, max-age=300" },
   });
@@ -776,7 +916,14 @@ async function mybusStatusResponse(db: D1Database): Promise<Response> {
         .all()
     ).results ?? [];
   return Response.json(
-    { ok: true, lastPollMs: lastSipPollMs, probes, candidates, activeCorrections: active },
+    {
+      ok: true,
+      lastPollMs: lastSipPollMs,
+      probes,
+      candidates,
+      activeCorrections: active,
+      manualCorrections: await loadVehicleNumberOverrides(db),
+    },
     { headers: CORS_HEADERS },
   );
 }
@@ -1875,10 +2022,15 @@ async function pollAndStore(env: Env): Promise<{ saved: number; parsed: number }
   if (list.length === 0) return { saved: 0, parsed: allPositions.length };
   await ensureSchema(db);
   await ensurePositionSchema(db);
-  // Korekty numerów: statyczna mapa (zweryfikowana ręcznie) ma pierwszeństwo
-  // przed auto-korektami z cross-checka SIP/myBus.
+  // Korekty numerów: ręczne oznaczenia planisty (myBus) wygrywają ze
+  // statyczną mapą, a statyczna — z auto-korektami cross-checka SIP/myBus.
   const dynamicCorrections = await loadDynamicCorrections(db);
-  const effectiveCorrections = { ...dynamicCorrections, ...VEHICLE_ID_CORRECTIONS };
+  const manualCorrections = await loadManualVehicleCorrections(db);
+  const effectiveCorrections = {
+    ...dynamicCorrections,
+    ...VEHICLE_ID_CORRECTIONS,
+    ...manualCorrections,
+  };
   const inverseCorrections = invertCorrectionMap(effectiveCorrections);
   const rtEvidence = await fetchGtfsRtEvidence();
   const tripIds = new Map<string, string>();
@@ -3213,6 +3365,37 @@ export default {
       return vehicleCorrectionsResponse(db).catch(() =>
         Response.json({}, { headers: CORS_HEADERS }),
       );
+    }
+    if (url.pathname === "/api/vehicle-number-overrides") {
+      if (request.method === "OPTIONS") {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            ...CORS_HEADERS,
+            "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type, Authorization, x-staff-token",
+            "Cache-Control": "no-store",
+          },
+        });
+      }
+      if (request.method === "GET") {
+        const db = getDb(env);
+        if (!db)
+          return Response.json([], {
+            headers: { ...CORS_HEADERS, "Cache-Control": "public, max-age=60" },
+          });
+        return vehicleNumberOverridesResponse(db).catch(() =>
+          Response.json([], {
+            headers: { ...CORS_HEADERS, "Cache-Control": "public, max-age=60" },
+          }),
+        );
+      }
+      if (request.method === "POST" || request.method === "DELETE") {
+        return vehicleNumberOverrideWrite(request, env).catch(() =>
+          jsonError(503, "D1 unavailable"),
+        );
+      }
+      return jsonError(405, "Method not allowed");
     }
     if (request.method === "GET" && url.pathname === "/api/mybus-status") {
       const db = getDb(env);

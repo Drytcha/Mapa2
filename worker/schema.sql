@@ -172,6 +172,15 @@ CREATE TABLE IF NOT EXISTS vehicle_id_corrections (
   active INTEGER NOT NULL DEFAULT 1, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_dyn_corr_pair ON vehicle_id_corrections(pair_key, active);
+-- Ręczne korekty numerów wpisywane przez planistę wg myBus (feed → prawdziwy
+-- numer), współdzielone między użytkownikami: GET/POST/DELETE
+-- /api/vehicle-number-overrides; walidacja: worker/vehicleNumberOverrides.ts.
+-- Osobna tabela, bo auto-korekty SIP wygasają po 48 h bez niezgodności,
+-- a ręczne oznaczenie ma działać do odwołania. Zakłada ją też ensureSipSchema.
+CREATE TABLE IF NOT EXISTS vehicle_number_overrides (
+  feed_id TEXT PRIMARY KEY, physical_id TEXT NOT NULL,
+  created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL
+);
 
 -- Ręczne oznaczenia „brygada → firma od dnia" (panel brygad), współdzielone
 -- między użytkownikami. Logika walidacji: worker/brigadeOverrides.ts;

@@ -34,7 +34,9 @@ export type OperatorOverrides = Map<string, WalbrzychOperatorKey>;
  * przystanków sprzed godziny; „27" MZUK na brygadzie 20-01 ŚKA). Mapa jest
  * jawna i celowo krótka: to korekta danych źródłowych, nie mechanizm ogólny.
  * Kolejne pary dokłada automatycznie cross-check SIP/myBus w Workerze
- * (trwała niezgodność przydziałów) — patrz `setDynamicVehicleCorrections`.
+ * (trwała niezgodność przydziałów), a planista może dopisać zamiany
+ * ręcznie w panelu „Przewoźnik wozów" (korekty serwerowe wygrywają
+ * z tą mapą) — patrz `setDynamicVehicleCorrections`.
  */
 export const VEHICLE_ID_CORRECTIONS: Readonly<Record<string, string>> = {
   "414": "26",
@@ -45,10 +47,12 @@ export const VEHICLE_ID_CORRECTIONS: Readonly<Record<string, string>> = {
 
 /** Numer fizycznego wozu dla numeru raportowanego przez feed. */
 /**
- * Dynamiczne korekty wykryte automatycznie przez cross-check SIP/myBus
- * w Workerze (`GET /api/vehicle-corrections`): para numerów, dla której
- * przydziały SIP (numer fizyczny) trwale rozmijają się z ID z feedu.
- * Statyczna mapa powyżej (ręcznie zweryfikowana) ma zawsze pierwszeństwo.
+ * Korekty z serwera (`GET /api/vehicle-corrections`): auto-korekty
+ * cross-checka SIP/myBus (Worker odfiltrowuje je przeciw statycznej,
+ * bo przydziały SIP trwale rozmijają się z ID z feedu) oraz ręczne
+ * oznaczenia planisty wpisane wg myBus (panel „Przewoźnik wozów") —
+ * te drugie wygrywają ze statyczną mapą powyżej, bo planista jest
+ * źródłem prawdy o prawdziwych numerach.
  */
 let dynamicVehicleCorrections: Record<string, string> = {};
 
@@ -61,7 +65,6 @@ export function setDynamicVehicleCorrections(
       const feedId = String(key ?? "").trim();
       const physicalId = String(value ?? "").trim();
       if (!feedId || !physicalId || feedId === physicalId) continue;
-      if (VEHICLE_ID_CORRECTIONS[feedId]) continue;
       next[feedId] = physicalId;
     }
   }
@@ -70,7 +73,9 @@ export function setDynamicVehicleCorrections(
 
 export function correctVehicleId(vehicleId: string): string {
   const clean = String(vehicleId ?? "").trim();
-  return VEHICLE_ID_CORRECTIONS[clean] ?? dynamicVehicleCorrections[clean] ?? clean;
+  // Korekty z serwera najpierw: ręczne oznaczenia planisty (myBus) wygrywają
+  // ze statyczną mapą; auto-korekty SIP Worker odfiltrował już przeciw niej.
+  return dynamicVehicleCorrections[clean] ?? VEHICLE_ID_CORRECTIONS[clean] ?? clean;
 }
 
 const OVERRIDES_STORAGE_KEY = "mapplaner.operator-overrides.v1";
