@@ -6,6 +6,7 @@ import { OPERATOR_STYLES } from "@/lib/transit";
 import { cn } from "@/utils/cn";
 import { formatVehicleNumber } from "@/lib/delay";
 import { CollapseToggle, FieldLabel, Pill } from "./UI";
+import VehicleNumberOverrideEditor from "./VehicleNumberOverrideEditor";
 
 /**
  * Przewoźnicy, których planista może przypisać ręcznie do wozu.
@@ -169,6 +170,10 @@ export default function FleetOperatorPanel({
               )}
             </>
           )}
+
+          <div className="mt-3 border-t border-line pt-2.5">
+            <VehicleNumberOverrideEditor />
+          </div>
         </div>
       )}
     </section>

@@ -25,6 +25,7 @@ import {
   type FeedVehicleForMatch,
   type SipVehicle,
 } from "../worker/mybusCrosscheck.ts";
+import { parseVehicleNumberOverrideInput } from "../worker/vehicleNumberOverrides.ts";
 
 /* ── Normalizacja numerów i brygad ─────────────────────────────────────── */
 
@@ -228,12 +229,28 @@ assert.equal(correctVehicleId("999"), "999");
 setDynamicVehicleCorrections({ "999": "1000", "1000": "999", "414": "777", "55": "55" });
 assert.equal(correctVehicleId("999"), "1000", "dynamiczna para działa");
 assert.equal(correctVehicleId("1000"), "999");
-assert.equal(correctVehicleId("414"), "26", "statyczna para wygrywa z dynamiczną");
+assert.equal(correctVehicleId("414"), "777", "ręczna korekta z serwera wygrywa ze statyczną mapą");
 assert.equal(correctVehicleId("202"), "202", "wozy spoza par bez zmian");
 setDynamicVehicleCorrections(null);
 assert.equal(correctVehicleId("999"), "999", "reset dynamicznych");
 assert.equal(correctVehicleId("414"), "26", "statyczna nadal trzyma");
 
+/* ── Ręczne korekty numerów (planista wg myBus): walidacja wejścia ─────── */
+
+assert.deepEqual(parseVehicleNumberOverrideInput({ feedNumber: "0352", trueNumber: "#27" }), {
+  feedNumber: "352",
+  trueNumber: "27",
+});
+assert.deepEqual(parseVehicleNumberOverrideInput({ feedId: 500, physicalId: 600 }), {
+  feedNumber: "500",
+  trueNumber: "600",
+});
+assert.equal(parseVehicleNumberOverrideInput({ feedNumber: "352", trueNumber: "352" }), null);
+assert.equal(parseVehicleNumberOverrideInput({ feedNumber: "", trueNumber: "27" }), null);
+assert.equal(parseVehicleNumberOverrideInput({ feedNumber: "nie numer!", trueNumber: "27" }), null);
+assert.equal(parseVehicleNumberOverrideInput(null), null);
+assert.equal(parseVehicleNumberOverrideInput("352"), null);
+
 console.log(
-  "OK: cross-check SIP/myBus — parsowanie, dopasowanie po brygadzie/pozycji, progi promocji, odkrywanie endpointów i scalanie korekt",
+  "OK: cross-check SIP/myBus — parsowanie, dopasowanie po brygadzie/pozycji, progi promocji, odkrywanie endpointów, scalanie korekt i ręczne korekty numerów",
 );
