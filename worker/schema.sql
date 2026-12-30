@@ -181,8 +181,12 @@ CREATE INDEX IF NOT EXISTS idx_dyn_corr_pair ON vehicle_id_corrections(pair_key,
 CREATE TABLE IF NOT EXISTS brigade_operator_overrides (
   brigade_code TEXT NOT NULL,
   from_date TEXT NOT NULL,
+  day_type TEXT NOT NULL DEFAULT 'all' CHECK (day_type IN ('all', 'RS', 'SO', 'NS')),
   operator TEXT NOT NULL CHECK (operator IN ('ska', 'mzuk')),
   updated_ms INTEGER NOT NULL,
   updated_by TEXT NOT NULL DEFAULT '',
-  PRIMARY KEY (brigade_code, from_date)
+  PRIMARY KEY (brigade_code, from_date, day_type)
 );
+-- Uwaga: tabela sprzed zakresów dni (PK bez day_type) jest migrowana przy
+-- pierwszym użyciu przez ensureBrigadeOverridesSchema w worker/index.ts
+-- (przepisanie z day_type='all').

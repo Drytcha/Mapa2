@@ -10,9 +10,21 @@
  * (automatycznym) przypisaniu.
  *
  * Model danych: dla każdego kodu brygady (format „20/01") lista zakresów
- * `{ fromDate: "2026-12-01", operator: "ska" }` posortowana po dacie.
- * Obowiązuje zakres z najnowszą datą ≤ dzień zapytania; brak zakresu
+ * `{ fromDate: "2026-12-01", operator: "ska", dayType: "SO" }` posortowana
+ * po dacie. Obowiązuje zakres z najnowszą datą ≤ dzień zapytania; brak zakresu
  * oznacza „wg automatu" (istniejące reguły GTFS/nadrzędne).
+ *
+ * Zakres dnia (`dayType`) jest konieczny, bo ta sama numeracja brygad ma
+ * innych przewoźników w dni robocze, soboty i niedziele/święta (sufiksy
+ * usług GTFS `_RS`/`_SO`/`_NS`/`_NH`): oznaczenie zapisane np. z sobotniego
+ * widoku panelu dotyczy tylko sobót, dopóki nie wybrano inaczej. Wartości:
+ *  - `"RS"` — dni robocze,
+ *  - `"SO"` — soboty,
+ *  - `"NS"` — niedziele i święta (usługi `_NS` i `_NH` — niedziela handlowa),
+ *  - `"all"` — wszystkie dni (domyślnie dla oznaczeń sprzed zakresu dni).
+ * Przy tej samej dacie zakres szczegółowy (RS/SO/NS) wygrywa z `"all"`.
+ * Resolver wyznacza typ dnia zapytania z sufiksu usługi, gdy jest dostępny
+ * (dokładnie tak, jak automat), a ostatecznie z dnia tygodnia daty.
  *
  * Przechowywanie jest dwuwarstwowe, bo oznaczenie ma być widoczne i liczone
  * identycznie przez wszystkich użytkowników:
@@ -22,9 +34,9 @@
  *    `GET/POST/DELETE /api/brigade-operator-overrides` (zapis wymaga
  *    zalogowanej sesji służbowej planisty/dyspozytora; odczyt publiczny).
  * Efektywny stan to scalenie obu warstw z pierwszeństwem serwera dla tej
- * samej pary (kod, data) — serwer jest wspólną prawdą dla wszystkich.
- * Po zalogowaniu różnice lokalne są dopisywane na serwer (migracja
- * oznaczeń utworzonych przed współdzieleniem / offline).
+ * samej pary (kod, data, zakres dnia) — serwer jest wspólną prawdą dla
+ * wszystkich. Po zalogowaniu różnice lokalne są dopisywane na serwer
+ * (migracja oznaczeń utworzonych przed współdzieleniem / offline).
  * Zmiana emituje `brigades:operator-overrides-updated`, na który
  * `brigadeVerification` reaguje unieważnieniem cache'y rosterów.
  */
@@ -37,10 +49,18 @@ import type { WalbrzychOperatorKey } from "@/lib/types";
 
 export type BrigadeOperatorKey = Extract<WalbrzychOperatorKey, "ska" | "mzuk">;
 
+/** Typ dnia usługi GTFS: roboczy / sobota / niedziela+święta (`_NS` i `_NH`). */
+export type BrigadeDayType = "RS" | "SO" | "NS";
+
+/** Zakres dni oznaczenia: konkretny typ dnia albo wszystkie dni. */
+export type BrigadeOverrideScope = BrigadeDayType | "all";
+
 export interface BrigadeOperatorRange {
   /** Data od której zakres obowiązuje, „YYYY-MM-DD". */
   fromDate: string;
   operator: BrigadeOperatorKey;
+  /** Zakres dni: `"RS"`/`"SO"`/`"NS"` albo `"all"` (wszystkie). */
+  dayType: BrigadeOverrideScope;
 }
 
 export interface BrigadeOperatorOverrideEntry extends BrigadeOperatorRange {
@@ -54,6 +74,40 @@ export type BrigadeOperatorOverrides = Map<string, BrigadeOperatorRange[]>;
 const STORAGE_KEY = "mapplaner.brigade-operator-overrides.v1";
 const SERVER_REFRESH_MS = 5 * 60_000;
 const EMPTY_MAP: BrigadeOperatorOverrides = new Map();
+
+export function isBrigadeOverrideScope(value: unknown): value is BrigadeOverrideScope {
+  return value === "all" || value === "RS" || value === "SO" || value === "NS";
+}
+
+/**
+ * Typ dnia z daty „YYYY-MM-DD" (dzień tygodnia samej daty kalendarzowej —
+ * identyczny w Warszawie i UTC): sob. → `"SO"`, niedz. → `"NS"`, reszta → `"RS"`.
+ * Święta wypadające w tygodniu daje tylko przybliżenie (faktyczną usługę
+ * znają paczki GTFS — resolwery preferują sufiks usługi, gdy jest dostępny).
+ */
+export function dayTypeForDateKey(dateKey: string | null | undefined): BrigadeDayType | null {
+  if (!dateKey) return null;
+  if (!normalizeOverrideDateKey(dateKey)) return null;
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const dow = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  if (dow === 6) return "SO";
+  if (dow === 0) return "NS";
+  return "RS";
+}
+
+/**
+ * Typ dnia z sufiksu identyfikatora rozkładu (`388_SO` → `"SO"`, `_NH` też
+ * niedziela → `"NS"`). `null`, gdy sufiks nieznany — wtedy wołający spada
+ * do typu z daty.
+ */
+export function dayTypeForServiceId(serviceId: string | null | undefined): BrigadeDayType | null {
+  if (!serviceId) return null;
+  const suffix = /_(RS|SO|NS|NH)$/i.exec(serviceId.trim())?.[1]?.toUpperCase();
+  if (suffix === "RS") return "RS";
+  if (suffix === "SO") return "SO";
+  if (suffix === "NS" || suffix === "NH") return "NS";
+  return null;
+}
 
 /**
  * Normalizuje datę do klucza „YYYY-MM-DD" z wejść „YYYY-MM-DD" lub
@@ -88,45 +142,50 @@ function isOperatorKey(value: unknown): value is BrigadeOperatorKey {
 }
 
 function sortRanges(ranges: BrigadeOperatorRange[]): BrigadeOperatorRange[] {
-  return ranges.sort((a, b) => (a.fromDate < b.fromDate ? -1 : 1));
+  return ranges.sort((a, b) =>
+    a.fromDate < b.fromDate ? -1 : a.fromDate > b.fromDate ? 1 : a.dayType < b.dayType ? -1 : 1,
+  );
 }
 
-/** Sanitizacja zapisu lokalnego: mapa kod → lista zakresów. */
+function rangeKey(range: BrigadeOperatorRange): string {
+  return `${range.fromDate}|${range.dayType}`;
+}
+
+/** Sanitizacja zapisu lokalnego: mapa kod → lista zakresów (brak `dayType` = `"all"`). */
 function sanitizeRecord(parsed: unknown): BrigadeOperatorOverrides {
   const map: BrigadeOperatorOverrides = new Map();
   if (!parsed || typeof parsed !== "object") return map;
   for (const [rawCode, rawRanges] of Object.entries(parsed as Record<string, unknown>)) {
     const code = formatDutyCode(String(rawCode ?? ""), "/");
     if (!code || !Array.isArray(rawRanges)) continue;
-    const byDate = new Map<string, BrigadeOperatorKey>();
+    const byKey = new Map<string, BrigadeOperatorRange>();
     for (const raw of rawRanges as Array<Record<string, unknown>>) {
       if (!raw || typeof raw !== "object") continue;
       const fromDate = normalizeOverrideDateKey(
         typeof raw.fromDate === "string" ? raw.fromDate : null,
       );
       if (!fromDate || !isOperatorKey(raw.operator)) continue;
-      byDate.set(fromDate, raw.operator);
+      const dayType: BrigadeOverrideScope = isBrigadeOverrideScope(raw.dayType)
+        ? raw.dayType
+        : "all";
+      const range: BrigadeOperatorRange = { fromDate, operator: raw.operator, dayType };
+      byKey.set(rangeKey(range), range);
     }
-    if (byDate.size) {
-      map.set(
-        code,
-        sortRanges([...byDate.entries()].map(([fromDate, operator]) => ({ fromDate, operator }))),
-      );
-    }
+    if (byKey.size) map.set(code, sortRanges([...byKey.values()]));
   }
   return map;
 }
 
-/** Sanitizacja listy z serwera: płaskie wpisy `{ brigade, fromDate, operator }`. */
+/** Sanitizacja listy z serwera: płaskie wpisy `{ brigade, fromDate, operator, dayType? }`. */
 function sanitizeEntryList(list: unknown): BrigadeOperatorOverrides {
   if (!Array.isArray(list)) return new Map();
-  const grouped: Record<string, Array<{ fromDate: unknown; operator: unknown }>> = {};
+  const grouped: Record<string, Array<Record<string, unknown>>> = {};
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
     const entry = item as Record<string, unknown>;
     const code = formatDutyCode(String(entry.brigade ?? ""), "/");
     if (!code) continue;
-    (grouped[code] ??= []).push({ fromDate: entry.fromDate, operator: entry.operator });
+    (grouped[code] ??= []).push(entry);
   }
   return sanitizeRecord(grouped);
 }
@@ -137,7 +196,17 @@ function flattenOverrides(map: BrigadeOperatorOverrides): BrigadeOperatorOverrid
     for (const range of ranges) out.push({ brigade, ...range });
   }
   return out.sort((a, b) =>
-    a.brigade === b.brigade ? (a.fromDate < b.fromDate ? -1 : 1) : a.brigade < b.brigade ? -1 : 1,
+    a.brigade === b.brigade
+      ? a.fromDate < b.fromDate
+        ? -1
+        : a.fromDate > b.fromDate
+          ? 1
+          : a.dayType < b.dayType
+            ? -1
+            : 1
+      : a.brigade < b.brigade
+        ? -1
+        : 1,
   );
 }
 
@@ -145,7 +214,7 @@ function overrideMapsEqual(a: BrigadeOperatorOverrides, b: BrigadeOperatorOverri
   return JSON.stringify(flattenOverrides(a)) === JSON.stringify(flattenOverrides(b));
 }
 
-/** Scalenie warstw: lokalna jako baza, serwer nadpisuje te same pary (kod, data). */
+/** Scalenie warstw: lokalna jako baza, serwer nadpisuje te same pary (kod, data, zakres). */
 function mergeOverrideMaps(
   local: BrigadeOperatorOverrides,
   server: BrigadeOperatorOverrides | null,
@@ -153,14 +222,11 @@ function mergeOverrideMaps(
   const merged: BrigadeOperatorOverrides = new Map();
   const apply = (source: BrigadeOperatorOverrides) => {
     for (const [code, ranges] of source) {
-      const byDate = new Map<string, BrigadeOperatorKey>(
-        (merged.get(code) ?? []).map((range) => [range.fromDate, range.operator]),
+      const byKey = new Map<string, BrigadeOperatorRange>(
+        (merged.get(code) ?? []).map((range) => [rangeKey(range), range]),
       );
-      for (const range of ranges) byDate.set(range.fromDate, range.operator);
-      merged.set(
-        code,
-        sortRanges([...byDate.entries()].map(([fromDate, operator]) => ({ fromDate, operator }))),
-      );
+      for (const range of ranges) byKey.set(rangeKey(range), range);
+      merged.set(code, sortRanges([...byKey.values()]));
     }
   };
   apply(local);
@@ -184,8 +250,8 @@ function loadLocalOverrides(): BrigadeOperatorOverrides {
 
 /**
  * Efektywne oznaczenia (lokalne ⨯ serwerowe, serwer wygrywa przy tej samej
- * parze kod+data). Do czasu pierwszego pobrania z serwera obowiązuje sama
- * warstwa lokalna.
+ * trójce kod+data+zakres). Do czasu pierwszego pobrania z serwera
+ * obowiązuje sama warstwa lokalna.
  */
 export function loadBrigadeOperatorOverrides(): BrigadeOperatorOverrides {
   if (!effectiveCache) {
@@ -206,35 +272,47 @@ export function listBrigadeOperatorOverrides(): BrigadeOperatorOverrideEntry[] {
 }
 
 /**
- * Ustawia (albo nadpisuje dla tej samej daty) zakres w warstwie lokalnej:
- * brygada należy do firmy od `fromDate` (włącznie) do następnego zakresu tej
- * brygady albo bez końca. Udostępnienie innym użytkownikom robi wołający
- * przez `pushBrigadeOperatorOverrideToServer` (edytor panelu brygad).
+ * Ustawia (albo nadpisuje dla tej samej daty i zakresu dni) zakres w warstwie
+ * lokalnej: brygada należy do firmy od `fromDate` (włącznie) do następnego
+ * zakresu tej brygady albo bez końca. Udostępnienie innym użytkownikom robi
+ * wołający przez `pushBrigadeOperatorOverrideToServer` (UI panelu brygad).
  */
 export function setBrigadeOperatorOverride(
   brigade: string,
   operator: BrigadeOperatorKey,
   fromDate: string,
+  dayType: BrigadeOverrideScope = "all",
 ): void {
   const code = formatDutyCode(String(brigade ?? ""), "/");
   if (!code) throw new Error("Podaj numer brygady (np. 20/01).");
   const key = normalizeOverrideDateKey(fromDate);
   if (!key) throw new Error("Podaj poprawną datę obowiązywania (RRRR-MM-DD).");
+  if (!isBrigadeOverrideScope(dayType)) {
+    throw new Error("Nieprawidłowy zakres dni (robocze/sobota/niedziela/wszystkie).");
+  }
   const map = new Map(loadLocalOverrides());
-  const ranges = (map.get(code) ?? []).filter((r) => r.fromDate !== key);
-  ranges.push({ fromDate: key, operator });
+  const ranges = (map.get(code) ?? []).filter(
+    (r) => !(r.fromDate === key && r.dayType === dayType),
+  );
+  ranges.push({ fromDate: key, operator, dayType });
   map.set(code, sortRanges(ranges));
   persistLocal(map);
   emitRuntimeEvent("brigades:operator-overrides-updated", { brigade: code });
 }
 
-/** Usuwa jeden zakres z warstwy lokalnej (brygada + data). Pozostałe zakresy zostają. */
-export function removeBrigadeOperatorOverride(brigade: string, fromDate: string): void {
+/** Usuwa jeden zakres z warstwy lokalnej (brygada + data + zakres dni). Pozostałe zostają. */
+export function removeBrigadeOperatorOverride(
+  brigade: string,
+  fromDate: string,
+  dayType: BrigadeOverrideScope = "all",
+): void {
   const code = formatDutyCode(String(brigade ?? ""), "/");
   const key = normalizeOverrideDateKey(fromDate);
-  if (!code || !key) return;
+  if (!code || !key || !isBrigadeOverrideScope(dayType)) return;
   const map = new Map(loadLocalOverrides());
-  const ranges = (map.get(code) ?? []).filter((r) => r.fromDate !== key);
+  const ranges = (map.get(code) ?? []).filter(
+    (r) => !(r.fromDate === key && r.dayType === dayType),
+  );
   if (ranges.length) map.set(code, ranges);
   else map.delete(code);
   persistLocal(map);
@@ -242,37 +320,56 @@ export function removeBrigadeOperatorOverride(brigade: string, fromDate: string)
 }
 
 /**
- * Czyste rozwiązanie zakresu dla dnia `dateKey` („YYYY-MM-DD"): najnowszy
- * zakres z `fromDate ≤ dateKey`. `undefined`, gdy żaden zakres jeszcze nie
- * obowiązuje (wtedy decyduje automatyczne wyznaczanie przewoźnika).
+ * Czyste rozwiązanie zakresu dla dnia `dateKey` („YYYY-MM-DD") i typu dnia:
+ * najnowszy zakres z `fromDate ≤ dateKey`, którego zakres dni pasuje
+ * (`"all"` albo równy typowi). Przy tej samej dacie zakres szczegółowy
+ * wygrywa z `"all"`. Bez podanego typu dnia jest on wyznaczany z daty.
+ * `undefined`, gdy żaden zakres nie obowiązuje (wtedy automat GTFS).
  */
 export function resolveFromRanges(
   ranges: readonly BrigadeOperatorRange[] | undefined,
   dateKey: string | null,
+  dayType?: BrigadeDayType | null,
 ): BrigadeOperatorKey | undefined {
   if (!ranges?.length || !dateKey) return undefined;
-  let found: BrigadeOperatorKey | undefined;
+  const type = dayType ?? dayTypeForDateKey(dateKey);
+  let best: { fromDate: string; specificity: number; operator: BrigadeOperatorKey } | undefined;
   for (const range of ranges) {
-    if (range.fromDate <= dateKey) found = range.operator;
-    else break;
+    if (range.fromDate > dateKey) continue;
+    const specificity = range.dayType === "all" ? 0 : 1;
+    if (specificity === 1 && type && range.dayType !== type) continue;
+    if (
+      !best ||
+      range.fromDate > best.fromDate ||
+      (range.fromDate === best.fromDate && specificity > best.specificity)
+    ) {
+      best = { fromDate: range.fromDate, specificity, operator: range.operator };
+    }
   }
-  return found;
+  return best?.operator;
 }
 
 /**
  * Ręczne oznaczenie dla brygady na dzień `dateId` („YYYYMMDD" albo
- * „YYYY-MM-DD"; bez daty — dziś w Warszawie). `undefined` = brak oznaczenia,
- * wołający przechodzi do automatycznych reguł.
+ * „YYYY-MM-DD"; bez daty — dziś w Warszawie). Gdy znany jest typ dnia
+ * zapytania (np. z sufiksu usługi), należy go przekazać — inaczej jest
+ * wyznaczany z dnia tygodnia daty. `undefined` = brak oznaczenia, wołający
+ * przechodzi do automatycznych reguł.
  */
 export function resolveBrigadeOperatorOverride(
   blockOrCode: string | null | undefined,
   dateId?: string | null,
+  dayType?: BrigadeDayType | null,
 ): BrigadeOperatorKey | undefined {
   if (!blockOrCode) return undefined;
   const code = formatDutyCode(String(blockOrCode), "/");
   const dateKey = dateId ? normalizeOverrideDateKey(dateId) : todayOverrideDateKey();
   if (!dateKey) return undefined;
-  return resolveFromRanges(loadBrigadeOperatorOverrides().get(code), dateKey);
+  return resolveFromRanges(
+    loadBrigadeOperatorOverrides().get(code),
+    dateKey,
+    dayType ?? dayTypeForDateKey(dateKey),
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -335,7 +432,7 @@ function applyServerResponse(json: unknown): void {
 
 /**
  * Dopisuje jedno oznaczenie na serwerze (wymaga zalogowanej sesji służbowej).
- * Zwraca `true` przy udanym zapisie — edytor pokazuje wtedy informację
+ * Zwraca `true` przy udanym zapisie — UI pokazuje wtedy informację
  * o udostępnieniu wszystkim użytkownikom; `false` (brak logowania/offline)
  * oznacza, że oznaczenie na razie działa tylko lokalnie.
  */
@@ -343,15 +440,19 @@ export async function pushBrigadeOperatorOverrideToServer(entry: {
   brigade: string;
   fromDate: string;
   operator: string;
+  dayType?: string;
 }): Promise<boolean> {
   const code = formatDutyCode(String(entry.brigade ?? ""), "/");
   const key = normalizeOverrideDateKey(entry.fromDate);
+  const dayType: BrigadeOverrideScope = isBrigadeOverrideScope(entry.dayType)
+    ? entry.dayType
+    : "all";
   if (!code || !key || !isOperatorKey(entry.operator) || !staffToken()) return false;
   try {
     const res = await fetch(brigadeOverridesApiUrl(), {
       method: "POST",
       headers: { Accept: "application/json", "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({ brigade: code, fromDate: key, operator: entry.operator }),
+      body: JSON.stringify({ brigade: code, fromDate: key, operator: entry.operator, dayType }),
       signal: AbortSignal.timeout(6_000),
     });
     if (!res.ok) return false;
@@ -366,12 +467,13 @@ export async function pushBrigadeOperatorOverrideToServer(entry: {
 export async function pushBrigadeOperatorOverrideRemovalToServer(
   brigade: string,
   fromDate: string,
+  dayType: BrigadeOverrideScope = "all",
 ): Promise<boolean> {
   const code = formatDutyCode(String(brigade ?? ""), "/");
   const key = normalizeOverrideDateKey(fromDate);
-  if (!code || !key || !staffToken()) return false;
+  if (!code || !key || !isBrigadeOverrideScope(dayType) || !staffToken()) return false;
   try {
-    const params = new URLSearchParams({ brigade: code, fromDate: key }).toString();
+    const params = new URLSearchParams({ brigade: code, fromDate: key, dayType }).toString();
     const res = await fetch(`${brigadeOverridesApiUrl()}?${params}`, {
       method: "DELETE",
       headers: { Accept: "application/json", ...authHeaders() },
@@ -394,11 +496,13 @@ async function pushMissingLocalOverridesToServer(): Promise<void> {
   if (!staffToken()) return;
   const serverKeys = new Set(
     flattenOverrides(serverCache ?? EMPTY_MAP).map(
-      (entry) => `${entry.brigade}|${entry.fromDate}|${entry.operator}`,
+      (entry) => `${entry.brigade}|${entry.fromDate}|${entry.operator}|${entry.dayType}`,
     ),
   );
   for (const entry of flattenOverrides(loadLocalOverrides())) {
-    if (serverKeys.has(`${entry.brigade}|${entry.fromDate}|${entry.operator}`)) continue;
+    if (serverKeys.has(`${entry.brigade}|${entry.fromDate}|${entry.operator}|${entry.dayType}`)) {
+      continue;
+    }
     await pushBrigadeOperatorOverrideToServer(entry);
   }
 }

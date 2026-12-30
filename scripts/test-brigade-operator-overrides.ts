@@ -10,6 +10,8 @@ import {
   resolveDutyOperatorForDate,
 } from "../src/lib/engine/brigadeVerification.ts";
 import {
+  dayTypeForDateKey,
+  dayTypeForServiceId,
   listBrigadeOperatorOverrides,
   normalizeOverrideDateKey,
   removeBrigadeOperatorOverride,
@@ -38,8 +40,8 @@ assert.equal(normalizeOverrideDateKey(""), null);
 /* ── Czyste rozwiązywanie zakresów ─────────────────────────────────────── */
 
 const ranges = [
-  { fromDate: "2026-01-01", operator: "mzuk" as const },
-  { fromDate: "2026-12-01", operator: "ska" as const },
+  { fromDate: "2026-01-01", operator: "mzuk" as const, dayType: "all" as const },
+  { fromDate: "2026-12-01", operator: "ska" as const, dayType: "all" as const },
 ];
 assert.equal(resolveFromRanges(ranges, "2025-12-31"), undefined, "przed pierwszym zakresem");
 assert.equal(resolveFromRanges(ranges, "2026-01-01"), "mzuk", "pierwszy dzień zakresu");
@@ -166,13 +168,95 @@ assert.deepEqual(parseOverrideInput({ brigade: "30-1", fromDate: "20261201", ope
   brigade: "30/01",
   fromDate: "2026-12-01",
   operator: "ska",
+  dayType: "all",
 });
+assert.deepEqual(
+  parseOverrideInput({ brigade: "30/01", fromDate: "2026-12-01", operator: "mzuk", dayType: "NS" }),
+  { brigade: "30/01", fromDate: "2026-12-01", operator: "mzuk", dayType: "NS" },
+);
+assert.equal(
+  parseOverrideInput({ brigade: "30/01", fromDate: "2026-12-01", operator: "ska", dayType: "XX" }),
+  null,
+);
 assert.equal(
   parseOverrideInput({ brigade: "30/01", fromDate: "2026-12-01", operator: "xxx" }),
   null,
 );
 assert.equal(parseOverrideInput(null), null);
 
+/* ── Zakresy dni: oznaczenie tylko roboczy / sobota / niedziela+święta ────── */
+
+assert.equal(dayTypeForServiceId("388_RS"), "RS");
+assert.equal(dayTypeForServiceId("388_SO"), "SO");
+assert.equal(dayTypeForServiceId("388_NS"), "NS");
+assert.equal(dayTypeForServiceId("388_NH"), "NS", "niedziela handlowa liczy się jak niedziela");
+assert.equal(dayTypeForServiceId("388"), null);
+assert.equal(dayTypeForServiceId(null), null);
+assert.equal(dayTypeForDateKey("2026-12-05"), "SO", "2026-12-05 to sobota");
+assert.equal(dayTypeForDateKey("2026-12-06"), "NS", "2026-12-06 to niedziela");
+assert.equal(dayTypeForDateKey("2026-12-07"), "RS", "2026-12-07 to poniedziałek");
+assert.equal(dayTypeForDateKey("nie-data"), null);
+
+// Wszystkie dni od stycznia, potem MZUK dla wszystkich od grudnia i ŚKA
+// tylko dla sobót od grudnia (przy tej samej dacie zakres dni wygrywa).
+setBrigadeOperatorOverride("30/01", "ska", "2026-01-01");
+setBrigadeOperatorOverride("30/01", "mzuk", "2026-12-01");
+setBrigadeOperatorOverride("30/01", "ska", "2026-12-01", "SO");
+assert.equal(
+  resolveBrigadeOperatorOverride("30/01", "2026-12-05", "SO"),
+  "ska",
+  "sobota: zakres dni wygrywa z ogólnym",
+);
+assert.equal(
+  resolveBrigadeOperatorOverride("30/01", "2026-12-07", "RS"),
+  "mzuk",
+  "roboczy: zakres ogólny",
+);
+assert.equal(
+  resolveBrigadeOperatorOverride("30/01", "2026-11-28", "SO"),
+  "ska",
+  "sobota przed grudniem: styczniowy zakres ogólny",
+);
+assert.equal(
+  resolveBrigadeOperatorOverride("30/01", "2026-12-05"),
+  "ska",
+  "bez typu: sobota wyznaczona z daty",
+);
+assert.equal(
+  resolveBrigadeOperatorOverride("30/01", "2026-12-07"),
+  "mzuk",
+  "bez typu: poniedziałek wyznaczony z daty",
+);
+// Przez resolwery usług GTFS: sufiks usługi decyduje o zakresie.
+assert.equal(
+  resolveDutyOperator("388_SO", "30/01", "2026-12-15"),
+  "ska",
+  "usługa sobotnia widzi zakres SO",
+);
+assert.equal(
+  resolveDutyOperator("388_RS", "30/01", "2026-12-15"),
+  "mzuk",
+  "usługa robocza widzi zakres ogólny",
+);
+assert.equal(await resolveDutyOperatorForDate("20261205", "30/01", ["388_SO"]), "ska");
+assert.equal(await resolveDutyOperatorForDate("20261207", "30/01", ["388_RS"]), "mzuk");
+
+// Lista pokazuje zakresy; usunięcie jednego zakresu zostawia pozostałe.
+const scoped = listBrigadeOperatorOverrides().filter((e) => e.brigade === "30/01");
+assert.equal(scoped.length, 3);
+assert.ok(
+  scoped.some((e) => e.dayType === "SO" && e.operator === "ska" && e.fromDate === "2026-12-01"),
+);
+removeBrigadeOperatorOverride("30/01", "2026-12-01", "SO");
+assert.equal(
+  resolveBrigadeOperatorOverride("30/01", "2026-12-05", "SO"),
+  "mzuk",
+  "po usunięciu zakresu SO wraca ogólny",
+);
+removeBrigadeOperatorOverride("30/01", "2026-12-01");
+removeBrigadeOperatorOverride("30/01", "2026-01-01");
+assert.deepEqual(listBrigadeOperatorOverrides(), []);
+
 console.log(
-  "OK: oznaczenia brygada→firma od dnia — zakresy dat, pierwszeństwo nad automatem, warstwa serwerowa (Worker) i walidacja",
+  "OK: oznaczenia brygada→firma od dnia — zakresy dat i dni (roboczy/sobota/niedziela), pierwszeństwo nad automatem, warstwa serwerowa (Worker) i walidacja",
 );

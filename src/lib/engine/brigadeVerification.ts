@@ -41,7 +41,7 @@ import type { LiveBusVehicle, WalbrzychOperatorKey } from "../types";
 import { LINE_SEVEN_DUTY } from "./lineSevenDuty";
 import { loadBuiltInData, peekBuiltInData, type DutySnapshotFile } from "./builtInData";
 import { onRuntimeEvent } from "../core/runtimeHub";
-import { resolveBrigadeOperatorOverride } from "./brigadeOperatorOverrides";
+import { dayTypeForServiceId, resolveBrigadeOperatorOverride } from "./brigadeOperatorOverrides";
 import type { VehicleTripDuty } from "./gtfsStore";
 
 export const DUTY_VERIFICATION_ZONE = WARSAW_ZONE;
@@ -189,7 +189,7 @@ export function resolveDutyOperator(
 ): WalbrzychOperatorKey {
   if (!blockOrCode) return "other";
   const slashCode = formatDutyCode(blockOrCode, "/");
-  const manual = resolveBrigadeOperatorOverride(slashCode, dateId);
+  const manual = resolveBrigadeOperatorOverride(slashCode, dateId, dayTypeForServiceId(serviceId));
   if (manual) return manual;
   if (serviceId) {
     const exact = dynamicDutyOperators.get(`${serviceId}|${slashCode}`);
@@ -228,7 +228,16 @@ export async function resolveDutyOperatorForDate(
 ): Promise<WalbrzychOperatorKey> {
   if (!blockOrCode) return "other";
   const slashCode = formatDutyCode(blockOrCode, "/");
-  const manual = resolveBrigadeOperatorOverride(slashCode, dateId);
+  // Typ dnia zapytania z sufiksu aktywnych usług (jak automat poniżej);
+  // bez sufiksu resolver oznaczań sam wyznaczy go z daty.
+  let overrideDayType: ReturnType<typeof dayTypeForServiceId> = null;
+  if (activeServices) {
+    for (const sid of activeServices) {
+      overrideDayType = dayTypeForServiceId(sid);
+      if (overrideDayType) break;
+    }
+  }
+  const manual = resolveBrigadeOperatorOverride(slashCode, dateId, overrideDayType);
   if (manual) return manual;
   if (activeServices) {
     for (const sid of activeServices) {
