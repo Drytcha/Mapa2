@@ -258,13 +258,21 @@ async function discoverSipCandidateUrls(): Promise<string[]> {
     return sipCandidateCache.urls;
   }
   const texts: string[] = [];
-  const home = await fetchSipText(`${SIP_BASE}/`, 10_000);
+  let base = SIP_BASE;
+  let home = await fetchSipText(`${SIP_BASE}/`, 10_000);
+  if (!home?.text) {
+    const httpHome = await fetchSipText("http://rozklad.walbrzych.eu/", 10_000);
+    if (httpHome?.text) {
+      home = httpHome;
+      base = "http://rozklad.walbrzych.eu";
+    }
+  }
   if (home?.text) texts.push(home.text.slice(0, 500_000));
   const scriptUrls = [...(home?.text ?? "").matchAll(/<script[^>]*\ssrc=["']([^"']+)["']/gi)]
     .slice(0, 6)
     .map((m) => {
       try {
-        return new URL(m[1], SIP_BASE).toString();
+        return new URL(m[1], base).toString();
       } catch {
         return null;
       }
@@ -274,15 +282,23 @@ async function discoverSipCandidateUrls(): Promise<string[]> {
   for (const script of scripts) {
     if (script?.text) texts.push(script.text.slice(0, 600_000));
   }
-  const discovered = discoverCandidateUrls(texts, SIP_BASE);
+  const discovered = discoverCandidateUrls(texts, base);
+  // Ścieżki zapasowe przeplatane wariantami http/www: sonda ma twardy budżet
+  // ~25 s przy 8-sekundowych timeoutach, więc http musi trafić do pierwszej
+  // rundy, jeśli host po https jest czarną dziurą (produkcja: same timeouty).
   const fallbacks = [
-    "/api/vehicles",
-    "/api/pojazdy",
-    "/api/v1/vehicles",
-    "/vehicles",
-    "/pojazdy",
-    "/api/positions",
-  ].map((path) => new URL(path, SIP_BASE).toString());
+    "https://rozklad.walbrzych.eu/api/vehicles",
+    "http://rozklad.walbrzych.eu/api/vehicles",
+    "https://rozklad.walbrzych.eu/api/pojazdy",
+    "http://rozklad.walbrzych.eu/api/pojazdy",
+    "https://rozklad.walbrzych.eu/api/v1/vehicles",
+    "https://rozklad.walbrzych.eu/vehicles",
+    "http://rozklad.walbrzych.eu/vehicles",
+    "https://rozklad.walbrzych.eu/pojazdy",
+    "https://rozklad.walbrzych.eu/api/positions",
+    "https://www.rozklad.walbrzych.eu/api/vehicles",
+    "http://www.rozklad.walbrzych.eu/api/vehicles",
+  ];
   const urls = [...new Set([...discovered, ...fallbacks])].slice(0, 12);
   sipCandidateCache = { atMs: now, urls };
   return urls;
