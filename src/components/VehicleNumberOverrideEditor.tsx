@@ -40,8 +40,6 @@ export default function VehicleNumberOverrideEditor() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const loggedIn = Boolean(getStoredStaffSession());
-
   const refreshList = useCallback(async () => {
     try {
       const res = await fetch("/api/vehicle-number-overrides");
@@ -176,6 +174,10 @@ export default function VehicleNumberOverrideEditor() {
   const inputClass =
     "ctl-h-7 w-full rounded-md border border-line bg-raised px-2 text-2sm font-semibold text-ink outline-none focus-within:border-brand/60";
 
+  // Edytor widzą tylko zalogowani planiści/dyspozytorzy (jak oznaczenia
+  // brygad); same korekty działają dla wszystkich użytkowników.
+  if (!getStoredStaffSession()) return null;
+
   return (
     <section aria-label="Korekty numerów taborowych (feed → myBus)">
       <div className="text-2sm font-extrabold text-ink">Korekty numerów: feed → myBus</div>
@@ -224,8 +226,7 @@ export default function VehicleNumberOverrideEditor() {
       <p className="mt-1 text-tiny leading-snug text-mute">
         Numer z feedu zostanie zamieniony na prawdziwy numer wozu z myBus we wszystkich widokach i
         dla wszystkich użytkowników. Korekta wygrywa ze statyczną mapą w kodzie. Zapis wymaga
-        zalogowania jako planista/dyspozytor (Ustawienia)
-        {loggedIn ? "" : " — przed zapisaniem najpierw się zaloguj"}.
+        zalogowania jako planista/dyspozytor (Ustawienia).
       </p>
       {notice && (
         <p role="status" className="mt-1 text-tiny font-semibold text-brand-ink">

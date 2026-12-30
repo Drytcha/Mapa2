@@ -133,4 +133,32 @@ assert.equal(
 const readme = await read("README.md");
 assert.match(readme, /Service Worker|offline/i, "README opisuje pracę offline");
 
-console.log("OK: PWA — manifest, ikony, Service Worker z wersją i zgodność z CSP");
+assert.match(
+  html,
+  /name="mobile-web-app-capable"[^>]*content="yes"/,
+  "meta mobile-web-app-capable (nowoczesna instalowalność)",
+);
+assert.match(
+  html,
+  /name="apple-mobile-web-app-capable"[^>]*content="yes"/,
+  "meta apple-mobile-web-app-capable (iOS)",
+);
+const splashRefs = [
+  ...html.matchAll(
+    /apple-touch-startup-image"[^>]*href="%BASE_URL%(splash\/splash-(\d+)x(\d+)\.png)"/g,
+  ),
+];
+assert.ok(
+  splashRefs.length >= 4,
+  "ekrany startowe iOS (apple-touch-startup-image) są zadeklarowane",
+);
+for (const [, ref, width, height] of splashRefs) {
+  const buffer = await readFile(new URL(`../public/${ref}`, import.meta.url));
+  assert.equal(buffer.subarray(1, 4).toString("ascii"), "PNG", `${ref} jest PNG`);
+  assert.equal(buffer.readUInt32BE(16), Number(width), `${ref} ma szerokość ${width}px`);
+  assert.equal(buffer.readUInt32BE(20), Number(height), `${ref} ma wysokość ${height}px`);
+}
+
+console.log(
+  "OK: PWA — manifest, ikony, Service Worker z wersją, zgodność z CSP i instalacja na iPhonie",
+);

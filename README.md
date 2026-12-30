@@ -276,6 +276,10 @@ wersje cache, aby otwarte karty mogły nadal wczytać swoje moduły po wdrożeni
 Wymaga to dodatkowego transferu i miejsca; offline lub przy braku miejsca
 pobieranie jest pomijane. HTML zwrócony zamiast brakującego pliku JS nie trafia
 do cache. Rejestracja jest wyłączona w dev-serwerze (`src/app/serviceWorker.ts`).
+Na iPhonie aplikację instaluje się w Safari przez Udostępnij → „Dodaj do ekranu
+początkowego” (ikona `apple-touch-icon.png`, ekrany startowe w `public/splash/`);
+w Ustawieniach aplikacji sekcja „Aplikacja na telefonie” pokazuje tę instrukcję
+iOS oraz przycisk natywnej instalacji na Androidzie (`beforeinstallprompt`).
 
 ### Awaria nie może dać białego ekranu
 
