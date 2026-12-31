@@ -14,6 +14,14 @@
  * po dacie. Obowiązuje zakres z najnowszą datą ≤ dzień zapytania; brak zakresu
  * oznacza „wg automatu" (istniejące reguły GTFS/nadrzędne).
  *
+ * Oprócz oznaczeń pojedynczych brygad jest **reguła domyślna** („reszta brygad
+ * od dnia należy do firmy", `BRIGADE_DEFAULT_RULE_KEY`): od podanej daty
+ * wszystkie brygady, które nie mają własnego oznaczenia, liczą się jako wybrana
+ * firma — niezależnie od tego, co mówią paczki GTFS. To odpowiada sytuacji
+ * „od 1.01.2027 MZUK jeździ tylko tym, co mu oznaczyłem, a resztę przejmuje
+ * ŚKA": oznaczasz brygady MZUK, ustawiasz regułę domyślną na ŚKA od tej daty.
+ * Kolejność pierwszeństwa: oznaczenie brygady → reguła domyślna → automat GTFS.
+ *
  * Zakres dnia (`dayType`) jest konieczny, bo ta sama numeracja brygad ma
  * innych przewoźników w dni robocze, soboty i niedziele/święta (sufiksy
  * usług GTFS `_RS`/`_SO`/`_NS`/`_NH`): oznaczenie zapisane np. z sobotniego
@@ -74,6 +82,16 @@ export type BrigadeOperatorOverrides = Map<string, BrigadeOperatorRange[]>;
 const STORAGE_KEY = "mapplaner.brigade-operator-overrides.v1";
 const SERVER_REFRESH_MS = 5 * 60_000;
 const EMPTY_MAP: BrigadeOperatorOverrides = new Map();
+
+/**
+ * Rezerwowany „kod brygady" dla reguły domyślnej („reszta brygad od dnia").
+ * Mieści się w tym samym modelu danych co oznaczenia brygad (osobny klucz
+ * w localStorage i osobny wiersz `brigade_code = "*"` w D1), dzięki czemu
+ * reguła jest współdzielona między użytkownikami bez zmian w schemacie
+ * serwera i API. Nie jest prawdziwą brygadą: `formatDutyCode("*", "/")`
+ * zostawia ją bez zmian, a resolver oznaczeń nigdy nie pyta o ten kod.
+ */
+export const BRIGADE_DEFAULT_RULE_KEY = "*";
 
 export function isBrigadeOverrideScope(value: unknown): value is BrigadeOverrideScope {
   return value === "all" || value === "RS" || value === "SO" || value === "NS";
@@ -268,7 +286,10 @@ function persistLocal(map: BrigadeOperatorOverrides): void {
 
 /** Płaska, posortowana lista efektywnych oznaczeń (do UI w panelu brygad). */
 export function listBrigadeOperatorOverrides(): BrigadeOperatorOverrideEntry[] {
-  return flattenOverrides(loadBrigadeOperatorOverrides());
+  // Reguła domyślna („reszta brygad") ma własną listę: `listBrigadeOperatorDefaults`.
+  return flattenOverrides(loadBrigadeOperatorOverrides()).filter(
+    (entry) => entry.brigade !== BRIGADE_DEFAULT_RULE_KEY,
+  );
 }
 
 /**
@@ -326,11 +347,11 @@ export function removeBrigadeOperatorOverride(
  * wygrywa z `"all"`. Bez podanego typu dnia jest on wyznaczany z daty.
  * `undefined`, gdy żaden zakres nie obowiązuje (wtedy automat GTFS).
  */
-export function resolveFromRanges(
+function pickRange(
   ranges: readonly BrigadeOperatorRange[] | undefined,
   dateKey: string | null,
   dayType?: BrigadeDayType | null,
-): BrigadeOperatorKey | undefined {
+): { fromDate: string; operator: BrigadeOperatorKey } | undefined {
   if (!ranges?.length || !dateKey) return undefined;
   const type = dayType ?? dayTypeForDateKey(dateKey);
   let best: { fromDate: string; specificity: number; operator: BrigadeOperatorKey } | undefined;
@@ -346,7 +367,15 @@ export function resolveFromRanges(
       best = { fromDate: range.fromDate, specificity, operator: range.operator };
     }
   }
-  return best?.operator;
+  return best ? { fromDate: best.fromDate, operator: best.operator } : undefined;
+}
+
+export function resolveFromRanges(
+  ranges: readonly BrigadeOperatorRange[] | undefined,
+  dateKey: string | null,
+  dayType?: BrigadeDayType | null,
+): BrigadeOperatorKey | undefined {
+  return pickRange(ranges, dateKey, dayType)?.operator;
 }
 
 /**
@@ -369,6 +398,114 @@ export function resolveBrigadeOperatorOverride(
     loadBrigadeOperatorOverrides().get(code),
     dateKey,
     dayType ?? dayTypeForDateKey(dateKey),
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Reguła domyślna: „reszta brygad → firma od dnia"                    */
+/* ------------------------------------------------------------------ */
+
+function normalizeDefaultRuleInput(
+  fromDate: string,
+  dayType: BrigadeOverrideScope,
+): { key: string; dayType: BrigadeOverrideScope } {
+  const key = normalizeOverrideDateKey(fromDate);
+  if (!key) throw new Error("Podaj poprawną datę obowiązywania (RRRR-MM-DD).");
+  if (!isBrigadeOverrideScope(dayType)) {
+    throw new Error("Nieprawidłowy zakres dni (robocze/sobota/niedziela/wszystkie).");
+  }
+  return { key, dayType };
+}
+
+/**
+ * Ustawia (albo nadpisuje dla tej samej daty i zakresu dni) regułę domyślną
+ * w warstwie lokalnej: od `fromDate` wszystkie brygady **bez własnego
+ * oznaczenia** należą do `operator`. Własne oznaczenia brygad mają
+ * pierwszeństwo, a dni przed `fromDate` zostają przy automacie GTFS.
+ * Udostępnienie innym użytkownikom robi wołający przez
+ * `pushBrigadeOperatorOverrideToServer({ brigade: BRIGADE_DEFAULT_RULE_KEY, … })`.
+ */
+export function setBrigadeOperatorDefault(
+  operator: BrigadeOperatorKey,
+  fromDate: string,
+  dayType: BrigadeOverrideScope = "all",
+): void {
+  if (!isOperatorKey(operator)) throw new Error("Nieprawidłowa firma (ska/mzuk).");
+  const { key } = normalizeDefaultRuleInput(fromDate, dayType);
+  const map = new Map(loadLocalOverrides());
+  const ranges = (map.get(BRIGADE_DEFAULT_RULE_KEY) ?? []).filter(
+    (range) => !(range.fromDate === key && range.dayType === dayType),
+  );
+  ranges.push({ fromDate: key, operator, dayType });
+  map.set(BRIGADE_DEFAULT_RULE_KEY, sortRanges(ranges));
+  persistLocal(map);
+  emitRuntimeEvent("brigades:operator-overrides-updated", { brigade: BRIGADE_DEFAULT_RULE_KEY });
+}
+
+/** Usuwa jeden zakres reguły domyślnej (data + zakres dni); pozostałe zostają. */
+export function removeBrigadeOperatorDefault(
+  fromDate: string,
+  dayType: BrigadeOverrideScope = "all",
+): void {
+  const key = normalizeOverrideDateKey(fromDate);
+  if (!key || !isBrigadeOverrideScope(dayType)) return;
+  const map = new Map(loadLocalOverrides());
+  const ranges = (map.get(BRIGADE_DEFAULT_RULE_KEY) ?? []).filter(
+    (range) => !(range.fromDate === key && range.dayType === dayType),
+  );
+  if (ranges.length) map.set(BRIGADE_DEFAULT_RULE_KEY, ranges);
+  else map.delete(BRIGADE_DEFAULT_RULE_KEY);
+  persistLocal(map);
+  emitRuntimeEvent("brigades:operator-overrides-updated", { brigade: BRIGADE_DEFAULT_RULE_KEY });
+}
+
+/** Zakresy reguły domyślnej (posortowane po dacie) — do listy w panelu brygad. */
+export function listBrigadeOperatorDefaults(): BrigadeOperatorRange[] {
+  return [...(loadBrigadeOperatorOverrides().get(BRIGADE_DEFAULT_RULE_KEY) ?? [])];
+}
+
+/**
+ * Obowiązująca reguła domyślna dla dnia `dateId`: firma i data, od której
+ * zakres obowiązuje (do pokazania w UI). `null` = brak reguły tego dnia.
+ */
+export function describeBrigadeOperatorDefault(
+  dateId?: string | null,
+  dayType?: BrigadeDayType | null,
+): { operator: BrigadeOperatorKey; fromDate: string } | null {
+  const dateKey = dateId ? normalizeOverrideDateKey(dateId) : todayOverrideDateKey();
+  if (!dateKey) return null;
+  return (
+    pickRange(loadBrigadeOperatorOverrides().get(BRIGADE_DEFAULT_RULE_KEY), dateKey, dayType) ??
+    null
+  );
+}
+
+/**
+ * Firma z reguły domyślnej dla dnia `dateId` (bez daty — dziś w Warszawie).
+ * `undefined` = brak reguły obowiązującej tego dnia (wtedy automat GTFS).
+ */
+export function resolveBrigadeOperatorDefault(
+  dateId?: string | null,
+  dayType?: BrigadeDayType | null,
+): BrigadeOperatorKey | undefined {
+  return describeBrigadeOperatorDefault(dateId, dayType)?.operator;
+}
+
+/**
+ * Firma brygady wg reguł użytkownika na dzień `dateId`: oznaczenie brygady,
+ * a gdy go nie ma — reguła domyślna. `undefined` = brak obu (automat GTFS).
+ * To jest jedno miejsce pierwszeństwa „oznaczenie → reszta brygad → GTFS",
+ * z którego korzystają `resolveDutyOperator*` (`brigadeVerification`) oraz
+ * liczenie brygad (`brigades.ts`).
+ */
+export function resolveBrigadeOperatorRule(
+  blockOrCode: string | null | undefined,
+  dateId?: string | null,
+  dayType?: BrigadeDayType | null,
+): BrigadeOperatorKey | undefined {
+  return (
+    resolveBrigadeOperatorOverride(blockOrCode, dateId, dayType) ??
+    resolveBrigadeOperatorDefault(dateId, dayType)
   );
 }
 

@@ -1,5 +1,20 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0ap. Zmiana firmy kursówki guzikiem i reguła „reszta brygad na ŚKA od 1.01.2027" (12/31)
+
+**Potrzeba.** Od 1.01.2027 zmienia się podział kursówek między MZUK i ŚKA: dyspozytor poustawiał już ręcznie wszystkie brygady MZUK, a **wszystko, czego nie oznaczył jako MZUK, ma liczyć się jako ŚKA** — niezależnie od tego, co mówią paczki GTFS. Dodatkowo przy otwartej kursówce brakowało jednego kliknięcia „zmień firmę": dotąd trzeba było użyć selecta „Firma" w nagłówku szczegółów (tylko dla zalogowanej służby) albo wpisać brygadę w panelu oznaczeń.
+
+**Zmiany:**
+
+- **`src/lib/engine/brigadeOperatorOverrides.ts`:** nowa **reguła domyślna** „reszta brygad od dnia" (`BRIGADE_DEFAULT_RULE_KEY = "*"`, `setBrigadeOperatorDefault` / `removeBrigadeOperatorDefault` / `listBrigadeOperatorDefaults` / `resolveBrigadeOperatorDefault`) oraz jedno miejsce pierwszeństwa `resolveBrigadeOperatorRule`: **oznaczenie brygady → reguła domyślna → automat GTFS**. Reguła żyje w tym samym modelu danych co oznaczenia brygad (rezerwowany klucz `"*"` w localStorage i wiersz `brigade_code = "*"` w D1), więc jest współdzielona przez API bez zmian w schemacie. `listBrigadeOperatorOverrides()` nie pokazuje już rezerwowanego klucza na liście brygad.
+- **`src/lib/engine/brigadeVerification.ts`:** `resolveDutyOperator` i `resolveDutyOperatorForDate` pytają `resolveBrigadeOperatorRule` zamiast samego oznaczenia brygady — brygada z GTFS-owym MZUK, której nikt nie oznaczył, od daty reguły liczy się jako ŚKA.
+- **`src/lib/engine/brigades.ts`:** to samo w dwóch miejscach liczenia brygad i kursów (`loadBrigades`, `loadBrigadeTrips`), więc reguła wchodzi do badge'ów, liczników MZUK/ŚKA, metryk i eksportu CSV.
+- **`src/components/BrigadeOperatorOverrideEditor.tsx`:** druga sekcja „Reszta brygad od dnia" (firma + data + zakres dni + „Ustaw dla reszty"), gotowy preset **„ŚKA od 1.01.2027"** oraz lista obowiązujących reguł z usuwaniem — wszystko zapisywane tą samą ścieżką co oznaczenia brygad (lokalnie od razu, na serwer po zalogowaniu jako planista).
+- **`src/components/BrigadesPanel.tsx`:** guzik **„→ ŚKA" / „→ MZUK"** przy badge'u firmy w nagłówku otwartej kursówki (`data-testid="duty-operator-toggle"`) — jedno kliknięcie przełącza firmę od dnia panelu i zakresu dni z sąsiedniego selecta, korzystając z tej samej funkcji zapisu co select „Firma". Panel słucha teraz `brigades:operator-overrides-updated`, więc po każdym zapisie (także z sekcji reguły nad listą) badge, liczniki i CSV przeliczają się same; przy filtrach pojawia się pigułka **„Reszta brygad: ŚKA od 2027-01-01"** (`data-testid="duty-default-rule"`), żeby było widać, skąd bierze się firma brygad bez własnego oznaczenia.
+- **`worker/brigadeOverrides.ts` / `worker/schema.sql`:** dokumentacja rezerwowanego kodu `"*"` (walidacja Workera przepuszcza go bez zmian, więc zapis/odczyt/usunięcie reguły działa tym samym endpointem).
+
+**Testy:** rozszerzony `scripts/test-brigade-operator-overrides.ts` (`npm run test:brigade-operator-overrides`) — reguła domyślna: brak wpływu przed datą, ŚKA od 1.01.2027 dla brygady z GTFS-owym MZUK, pierwszeństwo oznaczenia brygady, zakresy dni (SO vs „wszystkie dni"), walidacja daty, warstwa serwerowa przez kod `"*"`, brak reguły na liście brygad, `describeBrigadeOperatorDefault` dla pigułki, render panelu (SSR) z sekcją „Reszta brygad" i presetem oraz asercje źródłowe guzika i pigułki. Dodatkowo zielone: `typecheck`, `lint`, `format`, `test:duty-operators`, `test:duty-operator-split`, `test:brigade-merge`, `test:brigades-date`, `test:brigade-inference`, `test:a11y`, `test:render-loop`, `test:depot-legs`, `test:duty-pdf`, `test:worker`.
+
 ## 0ao. Rozkłady brygad wyłącznie z GTFS: usunięcie zewnętrznego źródła brygad (12/28)
 
 **Potrzeba.** Rozkłady brygad dla dni spoza wzorców oraz kursy brygady o pustej liście były pobierane z zewnętrznego API (na GitHub Pages przez publiczne proxye tekstowe), a jego host widniał w `connect-src` CSP. Aplikacja ma te dane w GTFS, więc ostatnia zależność od zewnętrznego źródła została usunięta.

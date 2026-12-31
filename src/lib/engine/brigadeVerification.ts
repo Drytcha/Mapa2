@@ -41,7 +41,7 @@ import type { LiveBusVehicle, WalbrzychOperatorKey } from "../types";
 import { LINE_SEVEN_DUTY } from "./lineSevenDuty";
 import { loadBuiltInData, peekBuiltInData, type DutySnapshotFile } from "./builtInData";
 import { onRuntimeEvent } from "../core/runtimeHub";
-import { dayTypeForServiceId, resolveBrigadeOperatorOverride } from "./brigadeOperatorOverrides";
+import { dayTypeForServiceId, resolveBrigadeOperatorRule } from "./brigadeOperatorOverrides";
 import type { VehicleTripDuty } from "./gtfsStore";
 
 export const DUTY_VERIFICATION_ZONE = WARSAW_ZONE;
@@ -178,9 +178,10 @@ export function exportDynamicDutyOperators(): Record<string, "ska" | "mzuk"> {
 
 /**
  * Zwraca oficjalnego przewoźnika (ŚKA lub MZUK) dla brygady i identyfikatora rozkładu (np. 387_RS, 5/02).
- * Ręczne oznaczenie „brygada od dnia należy do firmy" (panel brygad,
- * `brigadeOperatorOverrides`) ma pierwszeństwo; bez podanej daty obowiązuje
- * oznaczenie na dziś.
+ * Reguły użytkownika z panelu brygad (`brigadeOperatorOverrides`) mają
+ * pierwszeństwo przed automatem z paczek GTFS: najpierw oznaczenie samej
+ * brygady, a gdy go nie ma — reguła domyślna „reszta brygad od dnia"
+ * (`resolveBrigadeOperatorRule`). Bez podanej daty obowiązuje stan na dziś.
  */
 export function resolveDutyOperator(
   serviceId: string | null | undefined,
@@ -189,7 +190,7 @@ export function resolveDutyOperator(
 ): WalbrzychOperatorKey {
   if (!blockOrCode) return "other";
   const slashCode = formatDutyCode(blockOrCode, "/");
-  const manual = resolveBrigadeOperatorOverride(slashCode, dateId, dayTypeForServiceId(serviceId));
+  const manual = resolveBrigadeOperatorRule(slashCode, dateId, dayTypeForServiceId(serviceId));
   if (manual) return manual;
   if (serviceId) {
     const exact = dynamicDutyOperators.get(`${serviceId}|${slashCode}`);
@@ -237,7 +238,7 @@ export async function resolveDutyOperatorForDate(
       if (overrideDayType) break;
     }
   }
-  const manual = resolveBrigadeOperatorOverride(slashCode, dateId, overrideDayType);
+  const manual = resolveBrigadeOperatorRule(slashCode, dateId, overrideDayType);
   if (manual) return manual;
   if (activeServices) {
     for (const sid of activeServices) {
