@@ -3,12 +3,12 @@ export const majorUpdate = {
   id: "firma-kursowki-2027-01",
   changes: [
     [
-      "Firma kursówki jednym guzikiem",
-      "W Kursówkach otwórz brygadę i kliknij „→ ŚKA” albo „→ MZUK” obok plakietki firmy — firma zmieni się od wybranego dnia. Działa bez logowania: zmiana liczy się od razu w tej przeglądarce, a po zalogowaniu jako planista widzą ją wszyscy.",
+      "Firma każdej brygady na plakietce",
+      "W Kursówkach brygady mają plakietkę firmy (MZUK albo ŚKA) — w liście, w szczegółach i w filtrach MZUK/ŚKA. Firmę ustala planista, więc to, co widzisz, jest wspólne dla wszystkich użytkowników.",
     ],
     [
-      "Reszta brygad na ŚKA od 1.01.2027",
-      "W panelu „Firma brygady od dnia” jest gotowy przycisk „ŚKA od 1.01.2027”: od tej daty każda brygada bez własnego oznaczenia liczy się jako ŚKA, a brygady oznaczone na MZUK zostają MZUK. Regułę możesz zmienić albo usunąć w każdej chwili.",
+      "Od 1.01.2027 reszta brygad to ŚKA",
+      "Od stycznia brygady, których planista nie oznaczył jako MZUK, liczą się jako ŚKA — także w rozliczeniu kilometrów i godzin oraz w plikach CSV. Nad listą brygad widać, od kiedy obowiązuje ta reguła.",
     ],
   ],
 };

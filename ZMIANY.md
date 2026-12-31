@@ -1,6 +1,20 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0ar. Edycja firmy brygad znowu tylko dla służby; „Co nowego" bez obietnicy edycji (12/31)
+
+**Potrzeba.** Po 0aq zwykły użytkownik mógł w Kursówkach zmieniać, która brygada od jakiego dnia należy do jakiej firmy. To rodzi **konflikt z administratorem**: użytkownik ustawiał sobie własne oznaczenia (localStorage), które przykrywały wspólne oznaczenia planisty z serwera, a rozliczenie brygad przestawało się zgadzać między urządzeniami. Edycja ma wrócić do służby, a publikacja w „Co nowego w Mapa2?" ma zostać — ale jako informacja, nie zaproszenie do zmiany.
+
+**Zmiany:**
+
+- **`src/components/BrigadesPanel.tsx`:** wraca bramka sesji służbowej (`getStoredStaffSession()`) i panel „Firma brygady od dnia" oraz trzy kontrolki w nagłówku kursówki — guzik **„→ ŚKA / → MZUK"**, select **„Firma"** i select **„Zakres"** — renderują się tylko dla planisty/dyspozytora. Zwykły użytkownik widzi dalej **skutek**: plakietkę firmy przy brygadzie i kursach, filtry MZUK/ŚKA, liczniki, metryki, PDF/CSV oraz pigułkę **„Reszta brygad: ŚKA od 2027-01-01"** (`data-testid="duty-default-rule"`), więc wie, skąd bierze się firma.
+- **`src/components/BrigadeOperatorOverrideEditor.tsx`:** usunięta informacja „zapis tylko w tej przeglądarce" (panel nie jest już pokazywany bez sesji służbowej) i sprawdzanie sesji w tym module; dokumentacja modułu mówi wprost, że panel renderuje `BrigadesPanel` pod `isStaff`.
+- **`src/config/majorUpdate.ts`:** ten sam identyfikator wydania (`firma-kursowki-2027-01`), ale treść przepisana pod zwykłego użytkownika: plakietka firmy przy brygadzie, filtry MZUK/ŚKA i reguła „od 1.01.2027 reszta brygad to ŚKA" — z zaznaczeniem, że **firmę ustala planista**, i bez wzmianki o własnych zmianach czy logowaniu.
+
+**Testy:** `scripts/test-brigade-operator-overrides.ts` — asercje odwrócone względem 0aq: panel brygad sprawdza sesję służbową, edytor „brygada + data" jest pod `isStaff`, a guzik i oba selecty (3 kontrolki) są pod `isStaff && !selected.unassigned`; komunikat `majorUpdate` zawiera „ŚKA", datę 1.01.2027 i słowo „planista" oraz **nie** obiecuje użytkownikowi własnych zmian (brak „zaloguj"/„bez logowania"). Reszta bez zmian: `npm test`, `lint`, `format`, `build`, `check:bundle`.
+
 ## 0aq. Firma kursówki dla każdego użytkownika i publikacja w „Co nowego?" (12/31)
+
+> **Częściowo wycofane w 0ar:** edycja firmy brygad wróciła do służby (konflikt z ustawieniami planisty). Publikacja w „Co nowego?" zostaje, z przepisaną treścią dla zwykłego użytkownika.
 
 **Potrzeba.** Zmiana firmy kursówki i reguła „reszta brygad od dnia" (0ap) były schowane za sesją służbową: select „Firma"/„Zakres" i panel „Firma brygady od dnia" renderowały się tylko przy `isStaff`, więc zwykły użytkownik nie mógł nic zmienić. Dodatkowo zmiana nie pojawiała się w komunikacie „Co nowego w Mapa2?" (`majorUpdate`), bo jego `id` nie został podbity — nikt spoza służby się o niej nie dowiedział.
 
