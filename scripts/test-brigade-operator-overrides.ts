@@ -5,19 +5,30 @@
  * (`resolveDutyOperator*` w `brigadeVerification`).
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import BrigadeOperatorOverrideEditor from "../src/components/BrigadeOperatorOverrideEditor.tsx";
 import {
   resolveDutyOperator,
   resolveDutyOperatorForDate,
 } from "../src/lib/engine/brigadeVerification.ts";
 import {
+  BRIGADE_DEFAULT_RULE_KEY,
   dayTypeForDateKey,
   dayTypeForServiceId,
+  listBrigadeOperatorDefaults,
   listBrigadeOperatorOverrides,
   normalizeOverrideDateKey,
+  removeBrigadeOperatorDefault,
   removeBrigadeOperatorOverride,
+  describeBrigadeOperatorDefault,
+  resolveBrigadeOperatorDefault,
   resolveBrigadeOperatorOverride,
+  resolveBrigadeOperatorRule,
   resolveFromRanges,
   brigadeOverridesApiUrl,
+  setBrigadeOperatorDefault,
   setBrigadeOperatorOverride,
   setBrigadeOperatorOverridesFromServer,
 } from "../src/lib/engine/brigadeOperatorOverrides.ts";
@@ -257,6 +268,172 @@ removeBrigadeOperatorOverride("30/01", "2026-12-01");
 removeBrigadeOperatorOverride("30/01", "2026-01-01");
 assert.deepEqual(listBrigadeOperatorOverrides(), []);
 
+/* ── Reguła domyślna: „reszta brygad od dnia" (1.01.2027 → ŚKA) ──────────── */
+
+// Punkt odniesienia automatu dla brygady, której nikt nie oznaczył.
+const autoOther = resolveDutyOperator("388_RS", "11/03", "2027-02-01");
+
+setBrigadeOperatorDefault("ska", "2027-01-01");
+assert.deepEqual(listBrigadeOperatorDefaults(), [
+  { fromDate: "2027-01-01", operator: "ska", dayType: "all" },
+]);
+
+// Przed datą reguły obowiązuje automat, od daty — firma z reguły.
+assert.equal(
+  resolveDutyOperator("388_RS", "11/03", "2026-12-31"),
+  autoOther,
+  "dzień przed regułą: nadal automat GTFS",
+);
+assert.equal(
+  resolveDutyOperator("388_RS", "11/03", "2027-01-01"),
+  "ska",
+  "pierwszy dzień reguły: ŚKA dla brygady bez własnego oznaczenia",
+);
+assert.equal(
+  resolveDutyOperator("388_SO", "11/03", "2027-06-12"),
+  "ska",
+  "reguła działa też w soboty (zakres „wszystkie dni”)",
+);
+/* Sedno zgłoszenia: brygada, której paczka GTFS przypisuje MZUK, ale której
+   nikt nie oznaczył ręcznie, po 1.01.2027 liczy się jako ŚKA. */
+assert.equal(
+  resolveDutyOperator("388_RS", "30/01", "2026-12-31"),
+  "mzuk",
+  "przed regułą: automat GTFS mówi MZUK",
+);
+assert.equal(
+  resolveDutyOperator("388_RS", "30/01", "2027-01-05"),
+  "ska",
+  "od 1.01.2027 brygada MZUK bez własnego oznaczenia przechodzi na ŚKA",
+);
+
+assert.equal(await resolveDutyOperatorForDate("20270110", "11/03"), "ska");
+assert.equal(await resolveDutyOperatorForDate("20270110", "11/03", ["388_RS"]), "ska");
+assert.equal(resolveBrigadeOperatorDefault("20270110"), "ska");
+assert.equal(resolveBrigadeOperatorDefault("20261231"), undefined);
+assert.equal(resolveBrigadeOperatorRule("11/03", "20270110"), "ska");
+assert.deepEqual(
+  describeBrigadeOperatorDefault("20270110"),
+  { operator: "ska", fromDate: "2027-01-01" },
+  "panel pokazuje firmę i datę obowiązującej reguły",
+);
+assert.equal(describeBrigadeOperatorDefault("20261231"), null);
+
+// Oznaczenie brygady wygrywa z regułą domyślną (MZUK zostaje MZUK).
+setBrigadeOperatorOverride("11/03", "mzuk", "2027-01-01");
+assert.equal(resolveBrigadeOperatorRule("11/03", "20270110"), "mzuk");
+assert.equal(resolveDutyOperator("388_RS", "11/03", "20270110"), "mzuk");
+assert.equal(
+  resolveDutyOperator("388_RS", "11/04", "20270110"),
+  "ska",
+  "inna brygada dalej z reguły domyślnej",
+);
+removeBrigadeOperatorOverride("11/03", "2027-01-01");
+assert.equal(resolveDutyOperator("388_RS", "11/03", "20270110"), "ska");
+
+// Zakres dni: reguła tylko na soboty nie rusza dni roboczych.
+setBrigadeOperatorDefault("mzuk", "2027-01-01", "SO");
+assert.equal(resolveBrigadeOperatorDefault("2027-01-09", "SO"), "mzuk", "sobota: zakres SO");
+assert.equal(
+  resolveBrigadeOperatorDefault("2027-01-11", "RS"),
+  "ska",
+  "roboczy: zakres „wszystkie dni”",
+);
+assert.equal(
+  resolveBrigadeOperatorDefault("2027-01-09"),
+  "mzuk",
+  "bez typu: sobota wyznaczona z daty",
+);
+// Usunięcie zakresu SO zostawia ogólny (ŚKA).
+removeBrigadeOperatorDefault("2027-01-01", "SO");
+assert.equal(resolveBrigadeOperatorDefault("2027-01-09", "SO"), "ska");
+assert.deepEqual(listBrigadeOperatorDefaults(), [
+  { fromDate: "2027-01-01", operator: "ska", dayType: "all" },
+]);
+
+// Reguła domyślna nie zaśmieca listy oznaczeń pojedynczych brygad.
+assert.deepEqual(listBrigadeOperatorOverrides(), []);
+
+// Walidacja wejścia reguły.
+assert.throws(() => setBrigadeOperatorDefault("ska", "2027-02-30"), /poprawną datę/);
+
+// Warstwa serwerowa: reguła domyślna jedzie tym samym API co oznaczenia brygad
+// (zarezerwowany kod „*”), więc jest współdzielona bez zmian w schemacie D1.
+assert.equal(BRIGADE_DEFAULT_RULE_KEY, "*");
+assert.equal(formatBrigadeSlashCode(BRIGADE_DEFAULT_RULE_KEY), "*", "Worker akceptuje kod reguły");
+assert.deepEqual(parseOverrideInput({ brigade: "*", fromDate: "2027-01-01", operator: "ska" }), {
+  brigade: "*",
+  fromDate: "2027-01-01",
+  operator: "ska",
+  dayType: "all",
+});
+setBrigadeOperatorOverridesFromServer([{ brigade: "*", fromDate: "2027-01-01", operator: "mzuk" }]);
+assert.equal(
+  resolveBrigadeOperatorDefault("20270110"),
+  "mzuk",
+  "reguła z serwera wygrywa z lokalną (ta sama data i zakres)",
+);
+assert.equal(listBrigadeOperatorDefaults()[0]?.operator, "mzuk");
+assert.deepEqual(listBrigadeOperatorOverrides(), [], "kod „*” nie jest brygadą na liście");
+setBrigadeOperatorOverridesFromServer([]);
+assert.equal(
+  resolveBrigadeOperatorDefault("20270110"),
+  "ska",
+  "po wycofaniu serwera wraca lokalna",
+);
+
+// Sprzątanie: bez reguły wraca automat GTFS.
+removeBrigadeOperatorDefault("2027-01-01");
+assert.equal(resolveBrigadeOperatorDefault("20270110"), undefined);
+assert.deepEqual(listBrigadeOperatorDefaults(), []);
+assert.equal(resolveDutyOperator("388_RS", "11/03", "2027-01-10"), autoOther);
+
+/* ── Guzik „zmień firmę" przy kursówce i panel reguły w UI ────────────────── */
+
+const brigadesPanelSource = readFileSync("src/components/BrigadesPanel.tsx", "utf8");
+assert.ok(
+  brigadesPanelSource.includes('data-testid="duty-operator-toggle"'),
+  "nagłówek kursówki ma guzik zmiany firmy",
+);
+assert.ok(
+  brigadesPanelSource.includes("const toggleDutyOperator = async () =>"),
+  "guzik przełącza firmę przez tę samą ścieżkę zapisu co select „Firma”",
+);
+assert.ok(
+  brigadesPanelSource.includes('selected.operatorKey === "mzuk" ? "ska" : "mzuk"'),
+  "guzik przełącza MZUK ↔ ŚKA (a nie tylko w jedną stronę)",
+);
+assert.ok(
+  brigadesPanelSource.includes('data-testid="duty-default-rule"'),
+  "panel brygad pokazuje pigułkę z obowiązującą regułą domyślną",
+);
+
+const overrideEditorSource = readFileSync(
+  "src/components/BrigadeOperatorOverrideEditor.tsx",
+  "utf8",
+);
+assert.ok(
+  overrideEditorSource.includes("setBrigadeOperatorDefault"),
+  "preset zapisuje regułę domyślną (nie pojedyncze brygady)",
+);
+
+// Render panelu (SSR): sekcja „reszta brygad" i preset są w interfejsie,
+// a domyślna data podpowiada dzień panelu.
+const editorHtml = renderToStaticMarkup(
+  React.createElement(BrigadeOperatorOverrideEditor, { dateId: "20270101" }),
+);
+assert.ok(editorHtml.includes("Reszta brygad od dnia"), "panel ma ustawienie dla reszty brygad");
+assert.ok(editorHtml.includes("Ustaw dla reszty"), "panel ma przycisk zapisu reguły domyślnej");
+assert.ok(editorHtml.includes("ŚKA od 1.01.2027"), "panel ma gotowy preset 1.01.2027 → ŚKA");
+assert.ok(
+  editorHtml.includes('value="2027-01-01"'),
+  "data reguły domyślnej podpowiada dzień panelu",
+);
+assert.ok(
+  editorHtml.includes("Firma brygady od dnia"),
+  "oznaczanie pojedynczych brygad zostaje bez zmian",
+);
+
 console.log(
-  "OK: oznaczenia brygada→firma od dnia — zakresy dat i dni (roboczy/sobota/niedziela), pierwszeństwo nad automatem, warstwa serwerowa (Worker) i walidacja",
+  "OK: oznaczenia brygada→firma od dnia — zakresy dat i dni (roboczy/sobota/niedziela), reguła domyślna „reszta brygad od dnia” (1.01.2027 → ŚKA), pierwszeństwo nad automatem, warstwa serwerowa (Worker), guzik zmiany firmy przy kursówce i walidacja",
 );

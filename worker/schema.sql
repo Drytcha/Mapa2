@@ -183,7 +183,9 @@ CREATE TABLE IF NOT EXISTS vehicle_number_overrides (
 );
 
 -- Ręczne oznaczenia „brygada → firma od dnia" (panel brygad), współdzielone
--- między użytkownikami. Logika walidacji: worker/brigadeOverrides.ts;
+-- między użytkownikami. Wiersz z brigade_code = '*' to reguła domyślna
+-- („reszta brygad od dnia" — wszystkie brygady bez własnego oznaczenia),
+-- więc mieści się w tym samym schemacie. Logika walidacji: worker/brigadeOverrides.ts;
 -- endpointy GET/POST/DELETE /api/brigade-operator-overrides w worker/index.ts
 -- (zapis wymaga sesji służbowej planisty/dyspozytora). Frontend dodatkowo
 -- trzyma kopię lokalną w localStorage jako fallback offline.

@@ -33,7 +33,7 @@ import {
   rosterDutiesForTrips,
 } from "./brigadeVerification";
 import { OPERATOR_NAMES } from "./fleetOperators";
-import { dayTypeForServiceId, resolveBrigadeOperatorOverride } from "./brigadeOperatorOverrides";
+import { dayTypeForServiceId, resolveBrigadeOperatorRule } from "./brigadeOperatorOverrides";
 import { ensureGtfsSeeded, getTripLengthMap, type GtfsLineItem } from "./gtfsStore";
 import { getLiveWalbrzychBuses } from "./gtfsRt";
 import { loadOfficialStopsByIdAsync } from "./officialStops";
@@ -322,11 +322,11 @@ export async function loadBrigades(
       rawTrip.routeShort
     ).toUpperCase();
 
-    // Oznaczenie ręczne (panel) wygrywa też z operatorem wbudowanym
-    // w migawkę GTFS — inaczej liczenie brygad nie widziałoby zmiany firmy
-    // dla kursów z wypieczonym operatorKey.
+    // Oznaczenie ręczne (panel) i reguła domyślna „reszta brygad od dnia"
+    // wygrywają też z operatorem wbudowanym w migawkę GTFS — inaczej liczenie
+    // brygad nie widziałoby zmiany firmy dla kursów z wypieczonym operatorKey.
     const opKey =
-      resolveBrigadeOperatorOverride(
+      resolveBrigadeOperatorRule(
         rawTrip.kursowkaCode,
         dateId,
         dayTypeForServiceId(rawTrip.serviceId),
@@ -706,7 +706,7 @@ export async function loadBrigadeTrips(
       lastStop: toStop(rawTrip.lastStopId, rawTrip.lastStopName),
       shapeId: rawTrip.shapeId,
       operatorKey:
-        resolveBrigadeOperatorOverride(
+        resolveBrigadeOperatorRule(
           rawTrip.kursowkaCode ?? "",
           dateId,
           dayTypeForServiceId(rawTrip.serviceId),

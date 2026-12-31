@@ -13,6 +13,15 @@
 
 export type BrigadeOperatorKey = "ska" | "mzuk";
 
+/**
+ * Zarezerwowany „kod brygady" dla reguły domyślnej „reszta brygad od dnia"
+ * (frontend: `BRIGADE_DEFAULT_RULE_KEY`). Trzymamy ją w tej samej tabeli
+ * i za tym samym API co oznaczenia pojedynczych brygad, bo schemat D1 i
+ * walidacja są wspólne — `formatBrigadeSlashCode` przepuszcza ją bez zmian
+ * (nie wygląda jak „NN/NN", więc nie jest prawdziwą brygadą).
+ */
+export const DEFAULT_RULE_BRIGADE_CODE = "*";
+
 /** Zakres dni oznaczenia: typ dnia usługi albo wszystkie dni (lustro frontendu). */
 export type BrigadeOverrideScope = "all" | "RS" | "SO" | "NS";
 

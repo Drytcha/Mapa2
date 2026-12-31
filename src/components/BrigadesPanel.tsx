@@ -11,6 +11,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Building2,
   BusFront,
   CalendarDays,
@@ -51,6 +52,7 @@ import { onRuntimeEvent, subscribeSharedClock, useSharedClock } from "@/lib/core
 import {
   dayTypeForDateKey,
   dayTypeForServiceId,
+  describeBrigadeOperatorDefault,
   normalizeOverrideDateKey,
   pushBrigadeOperatorOverrideRemovalToServer,
   pushBrigadeOperatorOverrideToServer,
@@ -461,6 +463,15 @@ export default function BrigadesPanel({
     });
   }, []);
 
+  // Oznaczenia brygad i reguła „reszta brygad od dnia" zmieniają firmy brygad,
+  // więc po ich zapisie (także z panelu nad listą albo z innego urządzenia)
+  // katalog jest przeładowywany — badge, liczniki i CSV liczą się od nowa.
+  useEffect(() => {
+    return onRuntimeEvent("brigades:operator-overrides-updated", () => {
+      setReload((v) => v + 1);
+    });
+  }, []);
+
   // W adresie zapisujemy tylko linię (żeby dało się linkować do brygad linii).
   // Daty celowo tu nie ma: zapisana w URL wracałaby po odświeżeniu strony,
   // przywróceniu sesji i następnego dnia jako „ostatnio wybrany dzień”
@@ -686,6 +697,15 @@ export default function BrigadesPanel({
     }
     return { mzuk, ska, total: mzuk + ska };
   }, [visibleItems]);
+
+  /**
+   * Obowiązująca reguła domyślna „reszta brygad od dnia" dla dnia panelu —
+   * pokazujemy ją jako pigułkę przy filtrach, żeby było widać, dlaczego
+   * brygady bez własnego oznaczenia liczą się jako ŚKA (albo MZUK). Liczone
+   * bez memo (kilka zakresów), więc po zapisie reguły i przeładowaniu listy
+   * pigułka odświeża się sama, bez dokładania `reload` do zależności.
+   */
+  const defaultRule = describeBrigadeOperatorDefault(dateId);
 
   const filtered = useMemo(() => {
     const items = visibleItems;
@@ -931,7 +951,20 @@ export default function BrigadesPanel({
       removeBrigadeOperatorOverride(selected.number, dateKey, dutyScope);
       void pushBrigadeOperatorOverrideRemovalToServer(selected.number, dateKey, dutyScope);
     }
-    setReload((v) => v + 1);
+    // Przeładowanie katalogu robi subskrypcja `brigades:operator-overrides-updated`
+    // (oba zapisy emitują to zdarzenie) — bez podwójnego pobierania brygad.
+  };
+
+  /**
+   * Jedno kliknięcie zmienia firmę otwartej kursówki na „tę drugą" (MZUK ↔ ŚKA).
+   * Korzysta z tej samej ścieżki zapisu co select „Firma" — oznaczenie od dnia
+   * panelu, lokalnie od razu i na serwerze po zalogowaniu jako planista — więc
+   * guzik działa także dla brygad, którym automat GTFS przypisał inną firmę.
+   */
+  const toggleDutyOperator = async () => {
+    if (!selected || selected.unassigned) return;
+    const target: "ska" | "mzuk" = selected.operatorKey === "mzuk" ? "ska" : "mzuk";
+    await applyDutyOperatorOverride(target);
   };
 
   const handlePreviewShapeOnMap = async (item: BrigadeItem, unique = false) => {
@@ -1188,6 +1221,16 @@ export default function BrigadesPanel({
             <span className="metric text-tiny text-ink-soft">({operatorCounts.ska})</span>
           </button>
         </div>
+
+        {defaultRule && (
+          <span
+            data-testid="duty-default-rule"
+            title={`Reguła „reszta brygad od dnia": od ${defaultRule.fromDate} każda brygada bez własnego oznaczenia liczy się jako ${OPERATOR_STYLES[defaultRule.operator].label}. Zmienisz ją w panelu „Firma brygady od dnia" (planista).`}
+            className="hidden ctl-h-7 items-center gap-1 rounded-md border border-brand/30 bg-brand-soft px-2 text-tiny font-bold text-brand-ink sm:inline-flex"
+          >
+            Reszta brygad: {OPERATOR_STYLES[defaultRule.operator].label} od {defaultRule.fromDate}
+          </span>
+        )}
 
         <div className="flex ctl-h-7 min-w-[140px] flex-1 items-center gap-1.5 rounded-md border border-line bg-raised px-2 focus-within:border-brand/60">
           <Search className="h-3 w-3 shrink-0 text-mute" />
@@ -1869,6 +1912,23 @@ export default function BrigadesPanel({
                     {selected.unassigned ? "?" : displayDuty(selected.number)}
                   </span>
                   <OperatorBadge operatorKey={selected.operatorKey} />
+                  {!selected.unassigned && (
+                    <button
+                      type="button"
+                      onClick={() => void toggleDutyOperator()}
+                      data-testid="duty-operator-toggle"
+                      aria-label={`Zmień firmę brygady ${displayDuty(selected.number)} na ${
+                        selected.operatorKey === "mzuk" ? "ŚKA" : "MZUK"
+                      } od wybranego dnia panelu`}
+                      title={`Jedno kliknięcie: firma brygady na ${
+                        selected.operatorKey === "mzuk" ? "ŚKA" : "MZUK"
+                      } od wybranego dnia panelu (zakres dni jak w ustawieniu obok); zapis lokalny i — po zalogowaniu jako planista — współdzielony ze wszystkimi`}
+                      className="ctl-h-6 inline-flex items-center gap-1 rounded-md border border-line bg-raised px-1.5 text-mini font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
+                    >
+                      <ArrowLeftRight className="h-3 w-3" />
+                      {selected.operatorKey === "mzuk" ? "→ ŚKA" : "→ MZUK"}
+                    </button>
+                  )}
                   <h3 className="min-w-0 truncate text-body font-extrabold text-ink">
                     {selected.unassigned
                       ? "Kursy bez potwierdzonej kursówki"
