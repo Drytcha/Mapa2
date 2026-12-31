@@ -400,18 +400,21 @@ assert.ok(
   brigadesPanelSource.includes("const toggleDutyOperator = async () =>"),
   "guzik przełącza firmę przez tę samą ścieżkę zapisu co select „Firma”",
 );
-// Ustawienia firmy są dla każdego użytkownika, nie tylko dla zalogowanej służby.
+// Edytowanie firmy brygad należy do służby: zwykły użytkownik nie ma własnych
+// ustawień, które przykrywałyby wspólne oznaczenia planisty (konflikt ról).
 assert.ok(
-  !/isStaff\s*&&/.test(brigadesPanelSource),
-  "panel brygad nie chowa ustawień firmy przed zwykłym użytkownikiem",
+  brigadesPanelSource.includes("getStoredStaffSession"),
+  "panel brygad sprawdza sesję służbową przed pokazaniem ustawień firmy",
 );
-assert.ok(
-  !brigadesPanelSource.includes("getStoredStaffSession"),
-  "panel brygad nie sprawdza sesji służbowej przy pokazywaniu ustawień firmy",
+assert.match(
+  brigadesPanelSource,
+  /\{isStaff && \(\s*<BrigadeOperatorOverrideEditor/,
+  "panel oznaczeń firmy (brygada + data) jest tylko dla służby",
 );
-assert.ok(
-  brigadesPanelSource.includes("<BrigadeOperatorOverrideEditor"),
-  "panel oznaczeń firmy renderuje się bez bramki roli",
+assert.equal(
+  (brigadesPanelSource.match(/isStaff && !selected\.unassigned/g) ?? []).length,
+  3,
+  "guzik „→ ŚKA/MZUK” oraz selecty „Firma” i „Zakres” są tylko dla służby",
 );
 assert.ok(
   brigadesPanelSource.includes('selected.operatorKey === "mzuk" ? "ska" : "mzuk"'),
@@ -447,21 +450,21 @@ assert.ok(
   editorHtml.includes("Firma brygady od dnia"),
   "oznaczanie pojedynczych brygad zostaje bez zmian",
 );
-assert.ok(
-  editorHtml.includes("brigade-operator-local-only"),
-  "bez logowania panel mówi, że zapis działa tylko w tej przeglądarce",
-);
 
 /* ── Publikacja w „Co nowego?" (majorUpdate) ─────────────────────────────── */
 
-// Nowe wydanie = nowy `id`, więc komunikat zobaczą wszyscy (poza służbą,
-// która ma własne widoki) — bez tego użytkownicy nie dowiedzieliby się o guziku.
+// Nowe wydanie = nowy `id`, więc komunikat zobaczą wszyscy użytkownicy końcowi
+// (służba ma własne widoki) — bez tego nikt nie wiedziałby o nowym podziale firm.
 assert.match(majorUpdate.id, /firma-kursowki/, "wydanie ma własny identyfikator");
-assert.ok(majorUpdate.changes.length >= 2, "komunikat opisuje guzik i regułę");
-const releaseText = majorUpdate.changes.map(([, body]) => body).join(" ");
-assert.ok(releaseText.includes("→ ŚKA"), "komunikat pokazuje guzik zmiany firmy");
-assert.ok(/ŚKA od 1\.01\.2027/.test(releaseText), "komunikat opisuje regułę od 1.01.2027");
-assert.ok(/bez logowania/i.test(releaseText), "komunikat mówi, że działa też bez logowania");
+assert.ok(majorUpdate.changes.length >= 2, "komunikat opisuje firmy i regułę");
+const releaseText = majorUpdate.changes.map(([title, body]) => `${title} ${body}`).join(" ");
+assert.ok(releaseText.includes("ŚKA"), "komunikat mówi o firmach MZUK/ŚKA");
+assert.ok(/1\.01\.2027/.test(releaseText), "komunikat opisuje regułę od 1.01.2027");
+assert.ok(/planista/i.test(releaseText), "komunikat mówi, że firmę ustala planista");
+assert.ok(
+  !/zaloguj|bez logowania/i.test(releaseText),
+  "komunikat nie obiecuje użytkownikowi własnych zmian firmy",
+);
 
 console.log(
   "OK: oznaczenia brygada→firma od dnia — zakresy dat i dni (roboczy/sobota/niedziela), reguła domyślna „reszta brygad od dnia” (1.01.2027 → ŚKA), pierwszeństwo nad automatem, warstwa serwerowa (Worker), guzik zmiany firmy przy kursówce i walidacja",

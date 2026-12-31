@@ -1,4 +1,5 @@
 import ManualDutyEditor from "./ManualDutyEditor";
+import { getStoredStaffSession } from "@/lib/auth";
 import BrigadeOperatorOverrideEditor from "./BrigadeOperatorOverrideEditor";
 import {
   applyManualAssignments,
@@ -235,6 +236,14 @@ export default function BrigadesPanel({
     () => resolveBrigadeReference(initialKursowkaId, initialKursowkaCode),
     [initialKursowkaId, initialKursowkaCode],
   );
+  /**
+   * Kontrolki zapisu oznaczeń „brygada → firma" są **tylko dla służby**
+   * (planista/dyspozytor). Zwykły użytkownik widzi wyłącznie skutek: firmę
+   * brygady na plakietce i pigułkę obowiązującej reguły. Dzięki temu nie ma
+   * konfliktu — użytkownik nie ma własnych ustawień, które przykrywałyby
+   * wspólne oznaczenia z serwera.
+   */
+  const isStaff = Boolean(getStoredStaffSession());
   /**
    * Klucz zawartości `routes` (a nie referencji tablicy z propsa).
    *
@@ -923,11 +932,12 @@ export default function BrigadesPanel({
     dutyScopeChoice?.key === dutyScopeKey ? dutyScopeChoice.scope : derivedDutyScope;
 
   /**
-   * Zmiana firmy otwartej brygady jednym kliknięciem (kontrolki w nagłówku
-   * szczegółów): zapisuje oznaczenie od dnia panelu dla wybranego zakresu
-   * dni (domyślnie typu dnia tej brygady) — lokalnie od razu i na serwerze
-   * (po zalogowaniu jako planista) — a potem przeładowuje katalog
-   * z zachowaniem wyboru, żeby badge, liczenie i CSV się zgadzały.
+   * Zmiana firmy otwartej brygady jedną kontrolką (select albo guzik
+   * w nagłówku szczegółów, tylko dla służby): zapisuje oznaczenie od dnia
+   * panelu dla wybranego zakresu dni (domyślnie typu dnia tej brygady) —
+   * lokalnie od razu i na serwerze, żeby widzieli je wszyscy — a katalog
+   * przeładowuje subskrypcja `brigades:operator-overrides-updated`
+   * (badge, liczenie i CSV liczą się od nowa).
    */
   const applyDutyOperatorOverride = async (value: string) => {
     if (!selected || selected.unassigned) return;
@@ -1286,16 +1296,12 @@ export default function BrigadesPanel({
         </button>
       </div>
 
-      {/*
-        Ustawienia firmy brygad są dla wszystkich, nie tylko dla służby:
-        bez zalogowania zapisują się w tej przeglądarce, a zalogowany
-        planista/dyspozytor udostępnia je wszystkim (patrz
-        `BrigadeOperatorOverrideEditor`).
-      */}
-      <BrigadeOperatorOverrideEditor
-        dateId={dateId}
-        brigadeCodes={visibleItems.map((item) => item.number)}
-      />
+      {isStaff && (
+        <BrigadeOperatorOverrideEditor
+          dateId={dateId}
+          brigadeCodes={visibleItems.map((item) => item.number)}
+        />
+      )}
 
       {showTechnicalNotes && canLoadToPlanner && (
         <div className="shrink-0">
@@ -1911,7 +1917,7 @@ export default function BrigadesPanel({
                     {selected.unassigned ? "?" : displayDuty(selected.number)}
                   </span>
                   <OperatorBadge operatorKey={selected.operatorKey} />
-                  {!selected.unassigned && (
+                  {isStaff && !selected.unassigned && (
                     <button
                       type="button"
                       onClick={() => void toggleDutyOperator()}
@@ -1921,7 +1927,7 @@ export default function BrigadesPanel({
                       } od wybranego dnia panelu`}
                       title={`Jedno kliknięcie: firma brygady na ${
                         selected.operatorKey === "mzuk" ? "ŚKA" : "MZUK"
-                      } od wybranego dnia panelu (zakres dni jak w ustawieniu obok); zapis lokalny i — po zalogowaniu jako planista — współdzielony ze wszystkimi`}
+                      } od wybranego dnia panelu (zakres dni jak w ustawieniu obok); zapis współdzielony ze wszystkimi użytkownikami`}
                       className="ctl-h-6 inline-flex items-center gap-1 rounded-md border border-line bg-raised px-1.5 text-mini font-extrabold text-ink-soft transition-colors hover:border-brand/50 hover:text-brand-ink"
                     >
                       <ArrowLeftRight className="h-3 w-3" />
@@ -1944,7 +1950,7 @@ export default function BrigadesPanel({
                     </span>
                   )}
                   <div className="ml-auto flex min-w-0 flex-wrap items-center gap-1 max-[420px]:ml-0 max-[420px]:w-full">
-                    {!selected.unassigned && (
+                    {isStaff && !selected.unassigned && (
                       <label className="flex ctl-h-6 items-center gap-1 text-mini font-bold text-ink-soft">
                         Firma
                         <select
@@ -1957,7 +1963,7 @@ export default function BrigadesPanel({
                           }
                           onChange={(event) => void applyDutyOperatorOverride(event.target.value)}
                           aria-label={`Firma brygady ${displayDuty(selected.number)} od wybranego dnia panelu`}
-                          title="Zmiana od wybranego dnia panelu dla wybranego zakresu dni; zapisywana lokalnie i (po zalogowaniu jako planista) współdzielona ze wszystkimi"
+                          title="Zmiana od wybranego dnia panelu dla wybranego zakresu dni; zapisywana od razu i współdzielona ze wszystkimi użytkownikami (bez serwera — w tej przeglądarce)"
                           className="ctl-h-6 rounded-md border border-line bg-raised px-1.5 text-mini font-bold text-ink outline-none focus-within:border-brand/60"
                         >
                           <option value="auto">Automat</option>
@@ -1966,7 +1972,7 @@ export default function BrigadesPanel({
                         </select>
                       </label>
                     )}
-                    {!selected.unassigned && (
+                    {isStaff && !selected.unassigned && (
                       <label className="flex ctl-h-6 items-center gap-1 text-mini font-bold text-ink-soft">
                         Zakres
                         <select
