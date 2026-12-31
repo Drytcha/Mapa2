@@ -1,5 +1,17 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0aq. Firma kursówki dla każdego użytkownika i publikacja w „Co nowego?" (12/31)
+
+**Potrzeba.** Zmiana firmy kursówki i reguła „reszta brygad od dnia" (0ap) były schowane za sesją służbową: select „Firma"/„Zakres" i panel „Firma brygady od dnia" renderowały się tylko przy `isStaff`, więc zwykły użytkownik nie mógł nic zmienić. Dodatkowo zmiana nie pojawiała się w komunikacie „Co nowego w Mapa2?" (`majorUpdate`), bo jego `id` nie został podbity — nikt spoza służby się o niej nie dowiedział.
+
+**Zmiany:**
+
+- **`src/components/BrigadesPanel.tsx`:** panel oznaczeń firmy (`BrigadeOperatorOverrideEditor`) oraz selecty „Firma" i „Zakres" w nagłówku kursówki renderują się **dla każdego użytkownika** — zniknęła bramka `isStaff` i sprawdzanie `getStoredStaffSession()` w tym panelu. Sam zasięg zapisu bez zmian: bez logowania zmiana obowiązuje w tej przeglądarce, po zalogowaniu jako planista/dyspozytor trafia na serwer i widzą ją wszyscy.
+- **`src/components/BrigadeOperatorOverrideEditor.tsx`:** bez sesji służbowej panel pokazuje na górze jawną informację (`data-testid="brigade-operator-local-only"`), że ustawienia zapisują się tylko w tej przeglądarce i że zalogowany planista udostępnia je wszystkim.
+- **`src/config/majorUpdate.ts`:** nowe wydanie `firma-kursowki-2027-01` w „Co nowego w Mapa2?" — dwa wpisy: guzik „→ ŚKA / → MZUK" przy kursówce (z informacją, że działa bez logowania) oraz reguła „Reszta brygad na ŚKA od 1.01.2027" z presetem. Nowy `id` sprawia, że komunikat (jednorazowy, po jednym na IP) pokaże się wszystkim użytkownikom końcowym; obsługa serwerowa (`POST /api/history/release/<id>`) nie wymaga zmian, bo zawsze porównuje się z `majorUpdate.id`.
+
+**Testy:** `scripts/test-brigade-operator-overrides.ts` — asercje, że panel brygad nie ma już bramki `isStaff`/`getStoredStaffSession`, że edytor renderuje się bez bramki roli, że bez logowania widnieje informacja o zapisie lokalnym oraz że `majorUpdate` ma nowy `id` i opisuje guzik, regułę i działanie bez logowania. Reszta bez zmian: `npm test`, `lint`, `format`, `build`, `check:bundle`.
+
 ## 0ap. Zmiana firmy kursówki guzikiem i reguła „reszta brygad na ŚKA od 1.01.2027" (12/31)
 
 **Potrzeba.** Od 1.01.2027 zmienia się podział kursówek między MZUK i ŚKA: dyspozytor poustawiał już ręcznie wszystkie brygady MZUK, a **wszystko, czego nie oznaczył jako MZUK, ma liczyć się jako ŚKA** — niezależnie od tego, co mówią paczki GTFS. Dodatkowo przy otwartej kursówce brakowało jednego kliknięcia „zmień firmę": dotąd trzeba było użyć selecta „Firma" w nagłówku szczegółów (tylko dla zalogowanej służby) albo wpisać brygadę w panelu oznaczeń.
