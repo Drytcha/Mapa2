@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import BrigadeOperatorOverrideEditor from "../src/components/BrigadeOperatorOverrideEditor.tsx";
+import { majorUpdate } from "../src/config/majorUpdate.ts";
 import {
   resolveDutyOperator,
   resolveDutyOperatorForDate,
@@ -399,6 +400,19 @@ assert.ok(
   brigadesPanelSource.includes("const toggleDutyOperator = async () =>"),
   "guzik przełącza firmę przez tę samą ścieżkę zapisu co select „Firma”",
 );
+// Ustawienia firmy są dla każdego użytkownika, nie tylko dla zalogowanej służby.
+assert.ok(
+  !/isStaff\s*&&/.test(brigadesPanelSource),
+  "panel brygad nie chowa ustawień firmy przed zwykłym użytkownikiem",
+);
+assert.ok(
+  !brigadesPanelSource.includes("getStoredStaffSession"),
+  "panel brygad nie sprawdza sesji służbowej przy pokazywaniu ustawień firmy",
+);
+assert.ok(
+  brigadesPanelSource.includes("<BrigadeOperatorOverrideEditor"),
+  "panel oznaczeń firmy renderuje się bez bramki roli",
+);
 assert.ok(
   brigadesPanelSource.includes('selected.operatorKey === "mzuk" ? "ska" : "mzuk"'),
   "guzik przełącza MZUK ↔ ŚKA (a nie tylko w jedną stronę)",
@@ -433,6 +447,21 @@ assert.ok(
   editorHtml.includes("Firma brygady od dnia"),
   "oznaczanie pojedynczych brygad zostaje bez zmian",
 );
+assert.ok(
+  editorHtml.includes("brigade-operator-local-only"),
+  "bez logowania panel mówi, że zapis działa tylko w tej przeglądarce",
+);
+
+/* ── Publikacja w „Co nowego?" (majorUpdate) ─────────────────────────────── */
+
+// Nowe wydanie = nowy `id`, więc komunikat zobaczą wszyscy (poza służbą,
+// która ma własne widoki) — bez tego użytkownicy nie dowiedzieliby się o guziku.
+assert.match(majorUpdate.id, /firma-kursowki/, "wydanie ma własny identyfikator");
+assert.ok(majorUpdate.changes.length >= 2, "komunikat opisuje guzik i regułę");
+const releaseText = majorUpdate.changes.map(([, body]) => body).join(" ");
+assert.ok(releaseText.includes("→ ŚKA"), "komunikat pokazuje guzik zmiany firmy");
+assert.ok(/ŚKA od 1\.01\.2027/.test(releaseText), "komunikat opisuje regułę od 1.01.2027");
+assert.ok(/bez logowania/i.test(releaseText), "komunikat mówi, że działa też bez logowania");
 
 console.log(
   "OK: oznaczenia brygada→firma od dnia — zakresy dat i dni (roboczy/sobota/niedziela), reguła domyślna „reszta brygad od dnia” (1.01.2027 → ŚKA), pierwszeństwo nad automatem, warstwa serwerowa (Worker), guzik zmiany firmy przy kursówce i walidacja",

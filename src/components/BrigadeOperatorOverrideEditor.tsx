@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { getStoredStaffSession } from "@/lib/auth";
 import { onRuntimeEvent } from "@/lib/core/runtimeHub";
 import { formatDutyCode } from "@/lib/core/text";
 import {
@@ -52,7 +53,8 @@ function dateIdToInputValue(dateId: string): string {
 /**
  * Oznaczanie „ta brygada od tej daty należy do tej firmy" (panel brygad)
  * oraz reguła domyślna „reszta brygad od tej daty należy do firmy".
- * Zapis działa od razu lokalnie, a po zalogowaniu jako planista jest też
+ * Panel jest dostępny dla **każdego** użytkownika (także bez logowania):
+ * zapis działa od razu lokalnie, a po zalogowaniu jako planista jest też
  * udostępniany wszystkim użytkownikom (serwer Workera) — dzięki temu
  * oznaczenia i liczenie brygad są spójne między urządzeniami. Oznaczenie
  * brygady wygrywa z regułą domyślną, a oba wygrywają z automatycznym
@@ -66,6 +68,9 @@ export default function BrigadeOperatorOverrideEditor({ dateId, brigadeCodes = [
   const [fromDate, setFromDate] = useState(() => dateIdToInputValue(dateId));
   const [notice, setNotice] = useState<string | null>(null);
   const [overrides, setOverrides] = useState(listBrigadeOperatorOverrides);
+  // Sesja służbowa decyduje tylko o zasięgu zapisu (wszyscy vs ta przeglądarka),
+  // nie o dostępie do panelu — ustawienia firmy brygad widzi każdy.
+  const [isStaff] = useState(() => Boolean(getStoredStaffSession()));
 
   // Reguła domyślna („reszta brygad od dnia").
   const [defaultOperator, setDefaultOperator] = useState<BrigadeOperatorKey>("ska");
@@ -190,6 +195,13 @@ export default function BrigadeOperatorOverrideEditor({ dateId, brigadeCodes = [
       aria-label="Oznaczenie firmy brygady od dnia"
       className="shrink-0 rounded-md border border-line bg-raised p-2"
     >
+      {!isStaff && (
+        <p data-testid="brigade-operator-local-only" className="mb-1 text-tiny text-mute">
+          Zmieniasz firmę bez logowania: ustawienia zapisują się{" "}
+          <span className="font-semibold">tylko w tej przeglądarce</span>. Po zalogowaniu jako
+          planista (Ustawienia) ten sam zapis udostępnia je wszystkim użytkownikom.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-2sm font-extrabold text-ink">Firma brygady od dnia</span>
         <input

@@ -1,5 +1,4 @@
 import ManualDutyEditor from "./ManualDutyEditor";
-import { getStoredStaffSession } from "@/lib/auth";
 import BrigadeOperatorOverrideEditor from "./BrigadeOperatorOverrideEditor";
 import {
   applyManualAssignments,
@@ -236,10 +235,6 @@ export default function BrigadesPanel({
     () => resolveBrigadeReference(initialKursowkaId, initialKursowkaCode),
     [initialKursowkaId, initialKursowkaCode],
   );
-  // Kontrolki zapisu oznaczeń „brygada → firma" widzą tylko zalogowani
-  // planiści/dyspozytorzy; sam skutek oznaczeń (firma brygady w liczeniu
-  // i widokach) działa dla wszystkich użytkowników.
-  const isStaff = Boolean(getStoredStaffSession());
   /**
    * Klucz zawartości `routes` (a nie referencji tablicy z propsa).
    *
@@ -1291,12 +1286,16 @@ export default function BrigadesPanel({
         </button>
       </div>
 
-      {isStaff && (
-        <BrigadeOperatorOverrideEditor
-          dateId={dateId}
-          brigadeCodes={visibleItems.map((item) => item.number)}
-        />
-      )}
+      {/*
+        Ustawienia firmy brygad są dla wszystkich, nie tylko dla służby:
+        bez zalogowania zapisują się w tej przeglądarce, a zalogowany
+        planista/dyspozytor udostępnia je wszystkim (patrz
+        `BrigadeOperatorOverrideEditor`).
+      */}
+      <BrigadeOperatorOverrideEditor
+        dateId={dateId}
+        brigadeCodes={visibleItems.map((item) => item.number)}
+      />
 
       {showTechnicalNotes && canLoadToPlanner && (
         <div className="shrink-0">
@@ -1945,7 +1944,7 @@ export default function BrigadesPanel({
                     </span>
                   )}
                   <div className="ml-auto flex min-w-0 flex-wrap items-center gap-1 max-[420px]:ml-0 max-[420px]:w-full">
-                    {isStaff && !selected.unassigned && (
+                    {!selected.unassigned && (
                       <label className="flex ctl-h-6 items-center gap-1 text-mini font-bold text-ink-soft">
                         Firma
                         <select
@@ -1967,7 +1966,7 @@ export default function BrigadesPanel({
                         </select>
                       </label>
                     )}
-                    {isStaff && !selected.unassigned && (
+                    {!selected.unassigned && (
                       <label className="flex ctl-h-6 items-center gap-1 text-mini font-bold text-ink-soft">
                         Zakres
                         <select
