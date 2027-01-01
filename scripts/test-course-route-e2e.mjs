@@ -158,9 +158,11 @@ try {
   assert.ok((await overlayPaths()) > 0, "cała trasa kursu jest narysowana");
 
   // ── 2. Trasa do przystanku pośredniego ───────────────────────────────────
-  const thirdStop = page.getByTestId("course-preview-stop").nth(2);
-  const targetName = (await thirdStop.innerText()).split("\n").filter(Boolean).at(-1);
-  await thirdStop.click();
+  const thirdStopRow = page.getByTestId("course-preview-stop").nth(2);
+  const targetName = (await thirdStopRow.innerText()).split("\n").filter(Boolean).at(-1);
+  // Klik w wiersz otwiera rozkład przystanku, więc przystanek docelowy wybiera
+  // osobny guzik przy wierszu (podróżny wysiada wcześniej niż na pętli).
+  await page.getByTestId("course-preview-stop-target").nth(2).click();
 
   const summary = page.getByTestId("course-target-summary");
   await summary.waitFor({ timeout: 10000 });
@@ -205,8 +207,8 @@ try {
   );
   assert.equal(dimmed, true, "po wyborze przystanku cały kurs jest wygaszony");
 
-  // Drugi klik w ten sam przystanek wraca do całej trasy.
-  await page.getByTestId("course-preview-stop").nth(2).click();
+  // Drugi klik w ten sam guzik wraca do całej trasy.
+  await page.getByTestId("course-preview-stop-target").nth(2).click();
   await page.waitForFunction(
     () => document.querySelectorAll(".leaflet-courseTarget-pane path").length === 0,
   );
@@ -223,7 +225,7 @@ try {
   assert.equal(restored, true, "cała trasa wraca do pełnej widoczności");
 
   // ── 3. Przycisk „Cała trasa kursu” w stopce panelu ───────────────────────
-  await page.getByTestId("course-preview-stop").nth(1).click();
+  await page.getByTestId("course-preview-stop-target").nth(1).click();
   await page.getByTestId("course-target-clear").click();
   await page.waitForFunction(
     () => document.querySelectorAll(".leaflet-courseTarget-pane path").length === 0,
@@ -255,6 +257,44 @@ try {
   assert.equal(
     await page.locator('[data-testid="course-preview-stop"][data-target="true"]').count(),
     1,
+  );
+
+  // ── 4b. Klik w przystanek w liście kursu = rozkład przystanku + zoom ────
+  const viewBefore = await page.evaluate(() => {
+    const map = document.querySelector(".leaflet-container");
+    return {
+      zoom: Number(map?.getAttribute("data-zoom") ?? 0),
+      center: map?.getAttribute("data-center") ?? "",
+    };
+  });
+  await page.getByTestId("course-preview-stop").nth(2).click();
+  await page.getByTestId("gtfs-schedule").waitFor({ timeout: 20000 });
+  assert.match(
+    await page.getByTestId("gtfs-schedule").innerText(),
+    /Odjazdy|Rozkład/i,
+    "klik w przystanek kursu otwiera jego rozkład",
+  );
+  // Mapa przybliża się i centruje na przystanku, a przebieg kursu zostaje.
+  assert.ok((await overlayPaths()) > 0, "po otwarciu rozkładu przebieg kursu nadal jest na mapie");
+  await page.waitForFunction(
+    () =>
+      Number(document.querySelector(".leaflet-container")?.getAttribute("data-zoom") ?? 0) >= 15,
+  );
+  const viewAfter = await page.evaluate(() => {
+    const map = document.querySelector(".leaflet-container");
+    return {
+      zoom: Number(map?.getAttribute("data-zoom") ?? 0),
+      center: map?.getAttribute("data-center") ?? "",
+    };
+  });
+  assert.ok(
+    viewAfter.zoom >= 15,
+    `mapa przybliżona na przystanku (${viewBefore.zoom} → ${viewAfter.zoom})`,
+  );
+  assert.notEqual(
+    viewAfter.center,
+    viewBefore.center,
+    "mapa wycentrowana na przystanku (środek widoku się zmienił)",
   );
 
   assert.deepEqual(errors, []);

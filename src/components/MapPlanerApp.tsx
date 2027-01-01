@@ -2831,6 +2831,30 @@ function MapPlanerWorkspace() {
     [showToast],
   );
 
+  /**
+   * Klik w przystanek w przebiegu kursu: otwiera **rozkład tego przystanku**
+   * (widok „stop" w sidebarze) i przybliża mapę na przystanku (`selectStopFromFinder`
+   * centruje na zoomie 16). Trasa kursu zostaje na mapie — overlay nie jest
+   * czyszczony, więc po zamknięciu rozkładu widać ten sam przebieg.
+   */
+  const openStopFromCourse = useCallback(
+    (stop: CoursePreviewStop) => {
+      const course = kursowkaOverlayRef.current?.course;
+      selectStopFromFinder({
+        id: stop.id,
+        name: stop.name,
+        lat: stop.lat,
+        lon: stop.lon,
+        lines: course ? [course.routeShort] : [],
+        shelter: false,
+        source: "timetable",
+        // Identyfikator GTFS z kursu = dokładny rozkład tego przystanku.
+        gtfsId: stop.id,
+      });
+    },
+    [selectStopFromFinder],
+  );
+
   // Klik w kropkę przystanku na mapie działa tak samo jak klik w liście panelu.
   const handleCourseStopClick = useCallback(
     (routeStop: CoursePreviewStop) => {
@@ -4595,6 +4619,7 @@ function MapPlanerWorkspace() {
                     focusStopIndex={courseTargetStop}
                     focusNonce={courseFocusNonce}
                     onSelectRouteTarget={toggleCourseTarget}
+                    onOpenStop={openStopFromCourse}
                     onSelectStop={(lat, lon) => mapRef.current?.centerOn(lat, lon, 16)}
                   />
                 </Suspense>
@@ -4631,6 +4656,7 @@ function MapPlanerWorkspace() {
                 focusStopIndex={courseTargetStop}
                 focusNonce={courseFocusNonce}
                 onSelectRouteTarget={toggleCourseTarget}
+                onOpenStop={openStopFromCourse}
                 onSelectStop={(lat, lon) => mapRef.current?.centerOn(lat, lon, 16)}
                 onDrawerOpenChange={(open) => {
                   setCourseDrawerOpen(open);

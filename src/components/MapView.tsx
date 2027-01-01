@@ -815,12 +815,18 @@ const MapView = forwardRef<MapHandle, MapViewProps>(function MapView(
       const z = map.getZoom();
       const tier = z < 12.5 ? "far" : z < 14.5 ? "city" : "close";
       container.dataset.zoomTier = tier;
+      // Bieżący widok w DOM: testy E2E mogą sprawdzić, że mapa naprawdę
+      // przybliżyła się i wycentrowała na wskazanym punkcie (np. klik w
+      // przystanek w przebiegu kursu) bez sięgania do API Leafleta.
+      const center = map.getCenter();
+      container.dataset.zoom = z.toFixed(2);
+      container.dataset.center = `${center.lat.toFixed(5)},${center.lng.toFixed(5)}`;
     };
     syncZoomTier();
     const syncBadgeZoom = () => refreshStopNumberBadgesRef.current?.();
     map.on("movestart zoomstart", setBusy(true));
     map.on("moveend zoomend", setBusy(false));
-    map.on("zoomend", syncZoomTier);
+    map.on("moveend zoomend", syncZoomTier);
     map.on("zoomend", syncBadgeZoom);
 
     const observer = new ResizeObserver(() => map.invalidateSize({ animate: false }));

@@ -1,5 +1,18 @@
 # Zmiany względem `Drytcha/Mapa2` (v0.32)
 
+## 0as. Klik w przystanek w przebiegu kursu: rozkład przystanku + przybliżenie mapy (12/31)
+
+**Potrzeba.** W podglądzie przebiegu kursu klik w wiersz przystanku wybierał **przystanek docelowy** trasy (`toggleCourseTarget`), a żeby zobaczyć rozkład tego przystanku, trzeba było zamykać panel kursu i szukać przystanku w wyszukiwarce. Użytkownik chce odwrotnie: klik w przystanek = **rozkład przystanku**, a mapa ma się **przybliżyć i wycentrować** na tym przystanku.
+
+**Zmiany:**
+
+- **`src/components/CoursePreviewCard.tsx`:** nowy prop `onOpenStop(stop)` — gdy rodzic go poda, klik wiersza `course-preview-stop` otwiera rozkład przystanku (tytuł wiersza mówi wprost „Otwórz rozkład przystanku: …”, a nagłówek listy „Kliknij przystanek: rozkład i mapa.”). Wybór przystanku docelowego dla podróżnego (wysiadasz wcześniej) zostaje jako **osobny guzik** przy wierszu (`course-preview-stop-target`, ikona flagi, `aria-pressed`). Bez `onOpenStop` zachowanie jest po staremu: klik = trasa do przystanku, a samodzielny guzik `course-preview-stop-center` („Pokaż na mapie”) zostaje tylko wtedy, gdy wiersz nie centruje mapy.
+- **`src/components/MapPlanerApp.tsx`:** `openStopFromCourse(stop)` — składa `BusStop` z przystanku kursu (nazwa, współrzędne, firma kursu jako linia, `gtfsId` = identyfikator GTFS przystanku, `source: "timetable"`) i woła `selectStopFromFinder`: widok `stop` w sidebarze, karta przystanku z rozkładem (`GtfsSchedule`) i `centerOn(lat, lon, 16)`. Handler trafia do **obu** wariantów panelu (rail i telefon). Przebieg kursu **zostaje na mapie** — handler nie czyści overlaya kursu.
+- **`src/components/MapView.tsx`:** kontener mapy publikuje `data-zoom` i `data-center` (obok istniejącego `data-zoom-tier`), odświeżane na `moveend zoomend` — E2E może sprawdzić, że mapa naprawdę przybliżyła się i wycentrowała na przystanku, bez sięgania do API Leafleta.
+- **`src/config/majorUpdate.ts`:** trzecia pozycja w bieżącym wydaniu „Co nowego”: „Przystanek w przebiegu kursu otwiera swój rozkład”.
+
+**Testy:** nowy `scripts/test-course-stops.tsx` (w `test:unit`, więc w CI): SSR panelu — z `onOpenStop` wiersz zapowiada rozkład, jest guzik `course-preview-stop-target`, nie ma `course-preview-stop-center`; bez `onOpenStop` działa dawne zachowanie; asercje źródłowe, że aplikacja podaje `onOpenStop` w obu wariantach, używa `gtfsId`/`source: "timetable"`, centruje na zoomie 16, nie kasuje overlaya kursu, publikuje `data-zoom`/`data-center` i zapowiada funkcję w „Co nowego”. `scripts/test-course-route-e2e.mjs` zaktualizowany: przystanek docelowy wybiera `course-preview-stop-target`, a nowy krok sprawdza, że klik w wiersz otwiera `gtfs-schedule`, zoom ≥ 15, środek mapy się zmienia, a przebieg kursu zostaje. Dodatkowo naprawiona nieaktualna asercja podpowiedzi w `scripts/test-user-view.tsx` (lista mówi teraz „Kliknij przystanek, aby zobaczyć trasę do niego”). Reszta bez zmian: `npm test`, `lint`, `format`, `build`, `check:bundle`.
+
 ## 0ar. Edycja firmy brygad znowu tylko dla służby; „Co nowego" bez obietnicy edycji (12/31)
 
 **Potrzeba.** Po 0aq zwykły użytkownik mógł w Kursówkach zmieniać, która brygada od jakiego dnia należy do jakiej firmy. To rodzi **konflikt z administratorem**: użytkownik ustawiał sobie własne oznaczenia (localStorage), które przykrywały wspólne oznaczenia planisty z serwera, a rozliczenie brygad przestawało się zgadzać między urządzeniami. Edycja ma wrócić do służby, a publikacja w „Co nowego w Mapa2?" ma zostać — ale jako informacja, nie zaproszenie do zmiany.
