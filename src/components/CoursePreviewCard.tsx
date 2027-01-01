@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Flag,
   ListOrdered,
   MapPin,
   Maximize2,
@@ -20,7 +21,7 @@ import {
   ON_REQUEST_STOP_SHORT_LABEL,
   isOnRequestStop,
 } from "@/lib/courseStops";
-import type { CoursePreview } from "@/lib/engine/gtfsStore";
+import type { CoursePreview, CoursePreviewStop } from "@/lib/engine/gtfsStore";
 import { courseStopTarget } from "@/lib/courseRoute";
 import { formatDistanceCompact } from "@/lib/geo";
 import { legendCodeForTrip, legendLineLabel, legendText } from "@/lib/lineLegend";
@@ -37,6 +38,15 @@ interface Props {
   onFit: () => void;
   onBack: () => void;
   onSelectStop: (lat: number, lon: number) => void;
+  /**
+   * Klik w przystanek w liście przebiegu kursu: otwórz jego rozkład i przybliż
+   * mapę na przystanku (robi to rodzic — u nas widok „stop" w sidebarze plus
+   * `centerOn`). Gdy podane, klik wiersza otwiera rozkład, a wybór przystanku
+   * docelowego podróżnego zostaje na osobnym guziku przy wierszu
+   * (`course-preview-stop-target`). Bez tego propa działa dotychczasowe
+   * zachowanie: trasa do przystanku albo samo wycentrowanie mapy.
+   */
+  onOpenStop?: (stop: CoursePreviewStop) => void;
   /** Uruchamia nawigację kierowcy/użytkownika po całym przebiegu tego kursu. */
   onStartNavigation?: () => void;
   onDrawerOpenChange?: (open: boolean) => void;
@@ -66,6 +76,7 @@ export default function CoursePreviewCard({
   onFit,
   onBack,
   onSelectStop,
+  onOpenStop,
   onStartNavigation,
   onDrawerOpenChange,
   targetStopIndex = null,
@@ -366,7 +377,13 @@ export default function CoursePreviewCard({
           <span className="inline-flex items-center gap-1 text-tiny font-extrabold uppercase tracking-[0.12em] text-mute">
             <ListOrdered className="h-3 w-3" /> Przystanki po kolei
           </span>
-          <span className="text-tiny font-semibold text-mute">Wybierz przystanek.</span>
+          <span className="text-tiny font-semibold text-mute">
+            {onOpenStop
+              ? "Kliknij przystanek: rozkład i mapa."
+              : onSelectRouteTarget
+                ? "Kliknij przystanek, aby zobaczyć trasę do niego."
+                : "Wybierz przystanek."}
+          </span>
         </div>
 
         <ol
@@ -413,6 +430,13 @@ export default function CoursePreviewCard({
                     data-target={isTarget ? "true" : undefined}
                     aria-pressed={onSelectRouteTarget ? isTarget : undefined}
                     onClick={() => {
+                      // Klik w przystanek: rozkład przystanku + przybliżenie mapy
+                      // na nim (rodzic robi jedno i drugie).
+                      if (onOpenStop) {
+                        onOpenStop(stop);
+                        collapseOnMobile();
+                        return;
+                      }
                       // Podróżny: klik = trasa do tego przystanku (nie tylko do końca).
                       if (onSelectRouteTarget) {
                         selectTarget(isTarget ? null : index);
@@ -422,11 +446,13 @@ export default function CoursePreviewCard({
                       jumpToStop(stop.lat, stop.lon);
                     }}
                     title={
-                      onSelectRouteTarget
-                        ? isTarget
-                          ? `Pokaż całą trasę kursu (teraz: dojazd do ${stop.name})`
-                          : `Zobacz trasę kursu do przystanku: ${stop.name} (${time})`
-                        : `Pokaż na mapie: ${stop.name} (${time})`
+                      onOpenStop
+                        ? `Otwórz rozkład przystanku: ${stop.name} (${time})`
+                        : onSelectRouteTarget
+                          ? isTarget
+                            ? `Pokaż całą trasę kursu (teraz: dojazd do ${stop.name})`
+                            : `Zobacz trasę kursu do przystanku: ${stop.name} (${time})`
+                          : `Pokaż na mapie: ${stop.name} (${time})`
                     }
                     className="flex min-w-0 flex-1 items-start gap-2 rounded-md py-0.5 text-left focus-visible:outline-2 focus-visible:outline-brand"
                   >
@@ -497,7 +523,31 @@ export default function CoursePreviewCard({
                       </span>
                     ) : null}
                   </button>
-                  {onSelectRouteTarget && (
+                  {onSelectRouteTarget && onOpenStop && (
+                    <button
+                      type="button"
+                      data-testid="course-preview-stop-target"
+                      aria-pressed={isTarget}
+                      onClick={() => {
+                        selectTarget(isTarget ? null : index);
+                        collapseOnMobile();
+                      }}
+                      title={
+                        isTarget
+                          ? `Pokaż całą trasę kursu (teraz: dojazd do ${stop.name})`
+                          : `Zobacz trasę kursu do przystanku: ${stop.name} (${time})`
+                      }
+                      aria-label={
+                        isTarget
+                          ? `Pokaż całą trasę kursu zamiast dojazdu do ${stop.name}`
+                          : `Pokaż trasę kursu do przystanku ${stop.name}`
+                      }
+                      className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded text-mute transition-colors hover:bg-soft hover:text-brand-ink"
+                    >
+                      <Flag className="h-2.5 w-2.5" strokeWidth={2.4} />
+                    </button>
+                  )}
+                  {onSelectRouteTarget && !onOpenStop && (
                     <button
                       type="button"
                       data-testid="course-preview-stop-center"
